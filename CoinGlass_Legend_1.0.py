@@ -523,7 +523,7 @@ class OHLCDataProvider:
         "1h":  {"limit": 120, "minimum": 60, "interval_ms": 60 * 60 * 1000, "max_lag_ms": 90 * 60 * 1000},
         "4h":  {"limit": 90,  "minimum": 40, "interval_ms": 4 * 60 * 60 * 1000, "max_lag_ms": 5 * 60 * 60 * 1000},
         # Optional daily context; failure does not block the intraday analysis.
-        "1d":  {"limit": 120, "minimum": 40, "interval_ms": 24 * 60 * 60 * 1000, "max_lag_ms": 27 * 60 * 60 * 1000},
+        "1d":  {"limit": 365, "minimum": 80, "interval_ms": 24 * 60 * 60 * 1000, "max_lag_ms": 27 * 60 * 60 * 1000},
     }
 
     @classmethod
@@ -3094,6 +3094,345 @@ class BTCAnalysisEngine:
 
 
 
+
+    @classmethod
+    def _build_daily_swing_cycle(cls, candles_1d, candles_4h, candles_1h, candles_15m,
+                                 price, flow_snapshot=None, oi_snapshot=None,
+                                 breakout_lifecycle=None):
+        """Track the full directional 1D swing cycle using closed candles only.
+
+        States cover preparation, early/confirmed breakout, trend continuation,
+        pullback, exhaustion, failed break and reversal. Intraday frames refine timing;
+        this method is a decision-support radar and never grants automatic Entry.
+        """
+        def num(value, default=None):
+            try:
+                value=float(value)
+                return value if math.isfinite(value) else default
+            except (TypeError,ValueError,OverflowError):
+                return default
+
+        def result(state, direction="UNRESOLVED", reason=""):
+            return {
+                "state":state,"direction":direction,"daily_bias":"UNAVAILABLE",
+                "stage":state,"score":0,"daily_close":None,"sma20":None,"sma50":None,
+                "daily_atr":None,"compression_ratio":None,
+                "range_high":None,"range_low":None,"trigger_long":None,
+                "trigger_short":None,"breakout_level":None,"invalidation":None,
+                "event_age_1d_bars":None,"entry_lane":"BLOCKED_NO_DAILY_CONTEXT",
+                "next_action":"Cần OHLC 1D đã đóng hợp lệ.",
+                "structure":{"4h":"UNKNOWN","1h":"UNKNOWN","15m":"UNKNOWN"},
+                "flow_support":{"spot":False,"futures":False},
+                "evidence":[reason] if reason else [],
+                "entry_permission":"NEVER_FROM_DAILY_SWING_RADAR",
+            }
+
+        daily=list(candles_1d or [])
+        c4h=list(candles_4h or [])
+        c1h=list(candles_1h or [])
+        c15=list(candles_15m or [])
+        try:
+            price_now=float(price)
+        except (TypeError,ValueError,OverflowError):
+            price_now=None
+        if price_now is None or not math.isfinite(price_now) or price_now<=0:
+            return result("BLOCKED_INVALID_PRICE",reason="Giá tham chiếu không hợp lệ.")
+        if len(daily)<80:
+            return result("WAIT_DAILY_OHLC",reason=f"Chỉ có {len(daily)} nến 1D; cần tối thiểu 80 nến đóng.")
+        closes=[num(x.get("close")) for x in daily]
+        highs=[num(x.get("high")) for x in daily]
+        lows=[num(x.get("low")) for x in daily]
+        opens=[num(x.get("open")) for x in daily]
+        volumes=[num(x.get("volume"),0.0) for x in daily]
+        if any(v is None for v in closes[-60:]) or any(
+            highs[i] is None or lows[i] is None or opens[i] is None
+            for i in range(len(daily)-60,len(daily))
+        ):
+            return result("BLOCKED_INVALID_DAILY_OHLC",reason="OHLC 1D thiếu hoặc không hợp lệ trong cửa sổ phân tích.")
+
+        def true_range(i):
+            h,l=highs[i],lows[i]
+            prev=closes[i-1] if i>0 else None
+            parts=[h-l]
+            if prev is not None:
+                parts.extend((abs(h-prev),abs(l-prev)))
+            return max(parts)
+        trs=[true_range(i) for i in range(len(daily))]
+        last_idx=len(daily)-1
+        close=closes[-1]
+        high,low,opn=highs[-1],lows[-1],opens[-1]
+        sma20=sum(closes[-20:])/20.0
+        sma50=sum(closes[-50:])/50.0
+        prior_sma20=sum(closes[-25:-5])/20.0
+        atr14=sum(trs[-14:])/14.0
+        baseline20=sorted(trs[-25:-5])[10]
+        recent5=sorted(trs[-5:])[2]
+        compression_ratio=recent5/max(baseline20,1e-9)
+        prior20_high=max(highs[-21:-1])
+        prior20_low=min(lows[-21:-1])
+        prior20_width=max(prior20_high-prior20_low,1e-9)
+        range_position=(close-prior20_low)/prior20_width
+        touch_tol=max(atr14*.25,close*.0015)
+        upper_touches=sum(highs[i]>=prior20_high-touch_tol for i in range(len(daily)-20,len(daily)-1))
+        lower_touches=sum(lows[i]<=prior20_low+touch_tol for i in range(len(daily)-20,len(daily)-1))
+        sma20_rising=sma20>prior_sma20
+        sma20_falling=sma20<prior_sma20
+        if close>sma20 and (sma20>=sma50 or sma20_rising):
+            daily_bias="BULLISH"
+        elif close<sma20 and (sma20<=sma50 or sma20_falling):
+            daily_bias="BEARISH"
+        else:
+            daily_bias="MIXED"
+        prev_close=closes[-2]
+        prior_close_bias=("BULLISH" if prev_close>prior_sma20 and sma20_rising else
+                          "BEARISH" if prev_close<prior_sma20 and sma20_falling else "MIXED")
+
+        flow_snapshot=flow_snapshot if isinstance(flow_snapshot,dict) else {}
+        spot_map=flow_snapshot.get("spot") if isinstance(flow_snapshot.get("spot"),dict) else {}
+        futures_map=flow_snapshot.get("futures") if isinstance(flow_snapshot.get("futures"),dict) else {}
+        def supported(mapping,direction):
+            aligned=sum(v==direction for v in mapping.values())
+            opposed=sum(v in ("BULLISH","BEARISH") and v!=direction for v in mapping.values())
+            return aligned>=2 and aligned>opposed,aligned,opposed
+        oi_snapshot=oi_snapshot if isinstance(oi_snapshot,dict) else {}
+        oi15=str(oi_snapshot.get("15m") or "UNKNOWN")
+        oi1h=str(oi_snapshot.get("1h") or "UNKNOWN")
+        oi_expanding=oi15=="EXPANDING" or oi1h=="EXPANDING"
+        oi_contracting=oi15=="CONTRACTING" or oi1h=="CONTRACTING"
+
+        # Find the first clean crossing from inside a 20-day range in the recent window.
+        daily_event=None
+        scan_start=max(20,len(daily)-61)
+        for i in range(scan_start,len(daily)):
+            ph=max(highs[i-20:i]); pl=min(lows[i-20:i])
+            prior_tr=sorted(trs[max(0,i-20):i])
+            if not prior_tr:
+                continue
+            tr_base=prior_tr[len(prior_tr)//2]
+            event_tr=trs[i]
+            candle_range=max(highs[i]-lows[i],1e-9)
+            body_ratio=abs(closes[i]-opens[i])/candle_range
+            close_loc=(closes[i]-lows[i])/candle_range
+            buffer=max(tr_base*.05,closes[i]*.0004)
+            previous_close=closes[i-1]
+            if (closes[i]>ph+buffer and previous_close<=ph+buffer and
+                closes[i]>opens[i] and event_tr>=tr_base*1.10 and
+                body_ratio>=.38 and close_loc>=.64):
+                daily_event={"direction":"BULLISH","index":i,"level":ph,
+                    "range_high":ph,"range_low":pl,"event_high":highs[i],
+                    "event_low":lows[i],"baseline_tr":tr_base,"event_tr":event_tr,
+                    "body_ratio":body_ratio,"close_location":close_loc}
+            elif (closes[i]<pl-buffer and previous_close>=pl-buffer and
+                  closes[i]<opens[i] and event_tr>=tr_base*1.10 and
+                  body_ratio>=.38 and close_loc<=.36):
+                daily_event={"direction":"BEARISH","index":i,"level":pl,
+                    "range_high":ph,"range_low":pl,"event_high":highs[i],
+                    "event_low":lows[i],"baseline_tr":tr_base,"event_tr":event_tr,
+                    "body_ratio":body_ratio,"close_location":close_loc}
+        intraday=breakout_lifecycle if isinstance(breakout_lifecycle,dict) else {}
+        intra_state=str(intraday.get("state") or "UNKNOWN")
+        intra_dir=str(intraday.get("direction") or "UNRESOLVED")
+        intra_tf=str(intraday.get("timeframe") or "UNKNOWN")
+
+        state="RANGE_WATCH"
+        direction=daily_bias if daily_bias in ("BULLISH","BEARISH") else "UNRESOLVED"
+        breakout_level=None
+        invalidation=None
+        event_age=None
+        retest_detected=False
+        next_action="Chờ phá range Daily; không đuổi giá giữa vùng."
+        evidence=[
+            f"1D close {close:.2f} · SMA20 {sma20:.2f} · SMA50 {sma50:.2f} · Daily bias {daily_bias}",
+            f"1D range 20 phiên {prior20_low:.2f}–{prior20_high:.2f} · vị trí {range_position:.0%}",
+            f"Volatility compression 5D/preceding 20D {compression_ratio:.2f}x",
+        ]
+
+        if daily_event:
+            direction=daily_event["direction"]
+            event_age=last_idx-daily_event["index"]
+            breakout_level=float(daily_event["level"])
+            event_tol=max(daily_event["baseline_tr"]*.65,breakout_level*.002)
+            after=daily[daily_event["index"]+1:]
+            if direction=="BULLISH":
+                failed=close<breakout_level-event_tol
+                retests=[x for x in after if num(x.get("low"),float("inf"))<=breakout_level+event_tol
+                         and num(x.get("close"),0.0)>=breakout_level-event_tol*.25]
+                extension=close>daily_event["event_high"]+atr14*.10
+                latest_pullback=close<closes[-2] and low<=sma20+atr14*.35 and close>=breakout_level-event_tol*.25
+                invalidation=breakout_level-event_tol
+            else:
+                failed=close>breakout_level+event_tol
+                retests=[x for x in after if num(x.get("high"),float("-inf"))>=breakout_level-event_tol
+                         and num(x.get("close"),float("inf"))<=breakout_level+event_tol*.25]
+                extension=close<daily_event["event_low"]-atr14*.10
+                latest_pullback=close>closes[-2] and high>=sma20-atr14*.35 and close<=breakout_level+event_tol*.25
+                invalidation=breakout_level+event_tol
+            retest_detected=bool(retests)
+            if failed:
+                state="FAILED_BREAKOUT"
+                next_action="Daily đóng trở lại sâu trong range; bỏ giả thuyết breakout, đánh giá cấu trúc ngược chiều."
+            elif retest_detected and extension:
+                state="SECOND_LEG"
+                next_action="Sóng Daily đã retest và tạo extreme mới; giữ bias theo xu hướng, tìm pullback 4H/1H kế tiếp."
+            elif retest_detected and latest_pullback:
+                state="RETEST_HOLD_CONTINUATION"
+                next_action="Retest Daily đã giữ vùng breakout; tìm trigger 1H/15m theo hướng sóng, không mua/bán đuổi."
+            elif latest_pullback:
+                state="PULLBACK_WATCH"
+                next_action="Sóng Daily đang hồi về vùng hỗ trợ/kháng cự; chờ phản ứng 4H rồi trigger 1H/15m."
+            elif extension:
+                state="CONTINUATION"
+                next_action="Sóng Daily đang mở rộng; chờ pullback 4H/1H, không đuổi theo nến tăng tốc."
+            elif event_age==0:
+                state="DAILY_BREAKOUT_CONFIRMED" if daily_event["direction"]==daily_bias else "REVERSAL_CONFIRMED"
+                next_action="Daily vừa đóng phá range; xác nhận 4H/1H và chờ retest riêng trước Entry."
+            else:
+                state="TREND_ACTIVE"
+                next_action="Giữ hướng sóng Daily; dùng 4H/1H xác định pullback và 15m tìm trigger."
+            evidence.append(
+                f"Daily {direction} range break at {breakout_level:.2f} · age {event_age} daily bars · "
+                f"body {daily_event['body_ratio']:.0%} · close location {daily_event['close_location']:.0%}"
+            )
+            if retest_detected:
+                evidence.append("Đã có nến Daily retest breakout level và đóng giữ phía ngoài range.")
+            if extension:
+                evidence.append("Daily close đã vượt extreme nến breakout; xác nhận follow-through.")
+            if failed:
+                evidence.append("Daily close quay lại sâu bên trong range; breakout bị vô hiệu.")
+        elif intra_state in ("EARLY_BREAKOUT","CONFIRMED_BREAKOUT","BREAKOUT_HOLDING",
+                             "RETEST_IN_PROGRESS","RETEST_HOLD_CONTINUATION",
+                             "BREAKOUT_CONTINUATION","SECOND_LEG"):
+            direction=intra_dir if intra_dir in ("BULLISH","BEARISH") else direction
+            aligned=(daily_bias in ("MIXED",direction) or daily_bias==direction)
+            if intra_state=="SECOND_LEG":
+                state="SECOND_LEG" if aligned else "COUNTER_TREND_BREAKOUT_WATCH"
+            elif intra_state in ("RETEST_IN_PROGRESS","RETEST_HOLD_CONTINUATION"):
+                state="RETEST_HOLD_CONTINUATION" if aligned else "COUNTER_TREND_BREAKOUT_WATCH"
+            elif intra_state in ("BREAKOUT_CONTINUATION","BREAKOUT_HOLDING"):
+                state="CONTINUATION" if aligned else "COUNTER_TREND_BREAKOUT_WATCH"
+            else:
+                state="EARLY_BREAKOUT" if aligned else "COUNTER_TREND_BREAKOUT_WATCH"
+            breakout_level=num(intraday.get("breakout_level"))
+            invalidation=num(intraday.get("invalidation"))
+            next_action=("4H/1H đã phát hiện breakout trước xác nhận Daily; theo dõi retest và dùng 15m tìm Entry sớm."
+                         if state=="EARLY_BREAKOUT" else
+                         "Breakout ngược Daily bias; chỉ coi là cảnh báo đảo chiều sớm, cần Daily/4H xác nhận.")
+            evidence.append(
+                f"Intraday breakout {intra_dir} on {intra_tf} · state {intra_state}; 1D confirmation pending."
+            )
+        else:
+            # Prepare alerts identify a compressed Daily range near a repeatedly tested edge.
+            upper_pressure=(upper_touches>=2 and range_position>=.65)
+            lower_pressure=(lower_touches>=2 and range_position<=.35)
+            spot_up,spot_up_n,_=supported(spot_map,"BULLISH")
+            fut_up,fut_up_n,_=supported(futures_map,"BULLISH")
+            spot_down,spot_down_n,_=supported(spot_map,"BEARISH")
+            fut_down,fut_down_n,_=supported(futures_map,"BEARISH")
+            if compression_ratio<=.82 and upper_pressure:
+                direction="BULLISH"
+                state="PREPARE_BREAKOUT_LONG"
+                next_action="Daily co hẹp và ép biên trên; cảnh báo trước breakout, chờ đóng vượt range rồi retest 4H/1H."
+            elif compression_ratio<=.82 and lower_pressure:
+                direction="BEARISH"
+                state="PREPARE_BREAKDOWN_SHORT"
+                next_action="Daily co hẹp và ép biên dưới; cảnh báo trước breakdown, chờ đóng dưới range rồi retest 4H/1H."
+            elif daily_bias in ("BULLISH","BEARISH"):
+                state="TREND_ACTIVE"
+                direction=daily_bias
+                next_action="Xu hướng Daily đang hoạt động; chờ pullback về vùng 4H/1H để tham gia theo xu hướng."
+            else:
+                state="RANGE_WATCH"
+                direction="UNRESOLVED"
+                next_action="Daily chưa có xu hướng hoặc điểm ép biên đủ rõ; chờ tích lũy hoặc phá range."
+            if direction=="BULLISH" and (spot_up or fut_up):
+                evidence.append(f"Flow supports LONG: Spot {spot_up} ({spot_up_n} votes) · Futures {fut_up} ({fut_up_n} votes)")
+            elif direction=="BEARISH" and (spot_down or fut_down):
+                evidence.append(f"Flow supports SHORT: Spot {spot_down} ({spot_down_n} votes) · Futures {fut_down} ({fut_down_n} votes)")
+
+        # Exhaustion is an alert against chasing, not an automatic reversal/exit.
+        candle_range=max(high-low,1e-9)
+        body=max(abs(close-opn),atr14*.02)
+        upper_wick=max(0.0,high-max(opn,close))
+        lower_wick=max(0.0,min(opn,close)-low)
+        close_loc=(close-low)/candle_range
+        last_tr=trs[-1]
+        opposite_flow=(direction=="BULLISH" and sum(v=="BEARISH" for v in spot_map.values())>=2 and
+                       sum(v=="BEARISH" for v in futures_map.values())>=2) or (
+                       direction=="BEARISH" and sum(v=="BULLISH" for v in spot_map.values())>=2 and
+                       sum(v=="BULLISH" for v in futures_map.values())>=2)
+        exhaustion=(direction=="BULLISH" and last_tr>=baseline20*1.35 and upper_wick>=body*.8 and close_loc<=.58 and opposite_flow) or (
+                    direction=="BEARISH" and last_tr>=baseline20*1.35 and lower_wick>=body*.8 and close_loc>=.42 and opposite_flow)
+        if exhaustion and state not in ("FAILED_BREAKOUT","REVERSAL_CONFIRMED"):
+            state="EXHAUSTION_WATCH"
+            next_action="Nến Daily mở rộng nhưng bị từ chối và flow ngược chiều; không đuổi sóng, chờ CHoCH 4H/1H."
+            evidence.append("Daily expansion + rejection wick + Spot/Futures opposite-flow alignment: exhaustion warning.")
+        # If a fresh intraday opposite break occurs against an active Daily trend, elevate to a reversal watch.
+        if (daily_bias in ("BULLISH","BEARISH") and intra_dir in ("BULLISH","BEARISH")
+            and intra_dir!=daily_bias and intra_state in ("EARLY_BREAKOUT","CONFIRMED_BREAKOUT","BREAKOUT_CONTINUATION","SECOND_LEG")):
+            if state not in ("FAILED_BREAKOUT","REVERSAL_CONFIRMED"):
+                state="REVERSAL_PREPARE"
+                direction=intra_dir
+                next_action="Intraday breakout ngược xu hướng Daily; theo dõi như ứng viên đảo chiều, cần 4H structure và Daily close xác nhận."
+                evidence.append("Counter-trend intraday breakout against the active Daily bias.")
+
+        # Map the Daily swing into a lower-timeframe execution lane. This is not itself Entry.
+        structures={}
+        for tf,candles in (("4h",c4h),("1h",c1h),("15m",c15)):
+            try:
+                structures[tf]=cls._market_structure(candles).get("state","UNKNOWN") if len(candles)>=20 else "UNKNOWN"
+            except Exception:
+                structures[tf]="UNKNOWN"
+        spot_support,spot_votes,_=supported(spot_map,direction) if direction in ("BULLISH","BEARISH") else (False,0,0)
+        futures_support,futures_votes,_=supported(futures_map,direction) if direction in ("BULLISH","BEARISH") else (False,0,0)
+        trend_points=20 if daily_bias==direction else 10 if direction in ("BULLISH","BEARISH") and daily_bias=="MIXED" else 0
+        compression_points=15 if compression_ratio<=.65 else 10 if compression_ratio<=.82 else 0
+        pressure_points=15 if ((direction=="BULLISH" and upper_touches>=2 and range_position>=.65) or
+                               (direction=="BEARISH" and lower_touches>=2 and range_position<=.35)) else 0
+        flow_points=20 if spot_support and futures_support else 10 if spot_support or futures_support else 0
+        oi_points=5 if oi_expanding else 0
+        intraday_points=15 if intra_dir==direction and intra_state not in ("FAILED_BREAKOUT","NO_RECENT_BREAKOUT") else 0
+        score=min(100,trend_points+compression_points+pressure_points+flow_points+oi_points+intraday_points)
+        if state=="PREPARE_BREAKOUT_LONG":
+            entry_lane="WAIT_DAILY_RANGE_BREAK"
+        elif state=="PREPARE_BREAKDOWN_SHORT":
+            entry_lane="WAIT_DAILY_RANGE_BREAK"
+        elif state in ("EARLY_BREAKOUT","COUNTER_TREND_BREAKOUT_WATCH","REVERSAL_PREPARE"):
+            entry_lane="WAIT_15M_TRIGGER_AND_1H_HOLD"
+        elif state in ("DAILY_BREAKOUT_CONFIRMED","REVERSAL_CONFIRMED"):
+            entry_lane="WAIT_4H_HOLD_AND_1H_RETEST"
+        elif state in ("PULLBACK_WATCH","RETEST_HOLD_CONTINUATION"):
+            entry_lane="WAIT_1H_PULLBACK_REACTION_AND_15M_TRIGGER"
+        elif state in ("CONTINUATION","SECOND_LEG","TREND_ACTIVE"):
+            entry_lane="WAIT_NEXT_4H_1H_PULLBACK"
+        elif state=="EXHAUSTION_WATCH":
+            entry_lane="WAIT_COUNTER_TREND_CHOCH"
+        elif state=="FAILED_BREAKOUT":
+            entry_lane="REASSESS_OPPOSITE_DIRECTION"
+        else:
+            entry_lane="WAIT_DAILY_RANGE_RESOLUTION"
+
+        return {
+            "state":state,"stage":state,"direction":direction,"daily_bias":daily_bias,
+            "score":score,"daily_close":round(close,2),"sma20":round(sma20,2),
+            "sma50":round(sma50,2),"daily_atr":round(atr14,2),
+            "compression_ratio":round(compression_ratio,3),
+            "range_high":round(prior20_high,2),"range_low":round(prior20_low,2),
+            "trigger_long":round(prior20_high+max(atr14*.08,close*.0005),2),
+            "trigger_short":round(prior20_low-max(atr14*.08,close*.0005),2),
+            "breakout_level":round(breakout_level,2) if breakout_level is not None else None,
+            "invalidation":round(invalidation,2) if invalidation is not None else None,
+            "event_age_1d_bars":event_age,"daily_context":"BULLISH" if daily_bias=="BULLISH" else "BEARISH" if daily_bias=="BEARISH" else "MIXED",
+            "flow_support":{"spot":spot_support,"futures":futures_support,
+                            "spot_aligned_votes":spot_votes,"futures_aligned_votes":futures_votes},
+            "oi_participation":{"expanding":oi_expanding,"contracting":oi_contracting},
+            "intraday_breakout":{"state":intra_state,"direction":intra_dir,"timeframe":intra_tf},
+            "structure":structures,"entry_lane":entry_lane,"next_action":next_action,
+            "retest_detected":retest_detected,"exhaustion_warning":bool(exhaustion),
+            "entry_permission":"NEVER_FROM_DAILY_SWING_RADAR",
+            "score_note":"Daily swing score xếp hạng bối cảnh và bằng chứng; không phải xác suất.",
+            "evidence":evidence,
+        }
+
     @classmethod
     def _build_breakout_lifecycle(cls, candles_15m, candles_1h, candles_4h, candles_1d,
                                   price, flow_snapshot=None, oi_snapshot=None):
@@ -3399,6 +3738,7 @@ class BTCAnalysisEngine:
                              "score": 0, "evidence": list(blank["evidence"]),
                              "entry_permission": "NEVER_FROM_RADAR"},
                 "breakout_lifecycle": cls._build_breakout_lifecycle([], [], [], [], price, {}, {}),
+                "daily_swing_cycle": cls._build_daily_swing_cycle([], [], [], [], price, {}, {}, {}),
             }
 
         c15, c1h, c4h = list(candles_15m or []), list(candles_1h or []), list(candles_4h or [])
@@ -3742,12 +4082,16 @@ class BTCAnalysisEngine:
         }
         breakout_lifecycle = cls._build_breakout_lifecycle(
             c15, c1h, c4h, candles_1d or [], price_now, flow_snapshot, oi_snapshot)
+        daily_swing_cycle = cls._build_daily_swing_cycle(
+            candles_1d or [], c4h, c1h, c15, price_now,
+            flow_snapshot, oi_snapshot, breakout_lifecycle)
         return {
             "status": "READY",
             "major_reversal": {"status": major_status, "best_side": best_rev.get("side") if best_rev else None,
                                "LONG": rev_long, "SHORT": rev_short},
             "breakout": breakout,
             "breakout_lifecycle": breakout_lifecycle,
+            "daily_swing_cycle": daily_swing_cycle,
             "data_basis": "CLOSED_BINANCE_USDM_OHLC_15M_1H_4H_1D_OPTIONAL",
             "note": "Prediction Radar độc lập Entry engine; không cấp Entry/SL/TP và không phải xác suất.",
         }
@@ -4772,6 +5116,22 @@ class BTCAnalysisEngine:
         )
         if continuation.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in continuation.get("evidence")[:6]))
+        daily_swing = radar.get("daily_swing_cycle") or {}
+        lines.append(
+            f"DAILY SWING CYCLE: {daily_swing.get('state', 'UNKNOWN')} · {daily_swing.get('direction', 'UNRESOLVED')} · "
+            f"Daily bias {daily_swing.get('daily_bias', 'UNKNOWN')} · score {daily_swing.get('score', 0)}/100 · "
+            f"1D close {px(daily_swing.get('daily_close'))} · SMA20 {px(daily_swing.get('sma20'))} · "
+            f"SMA50 {px(daily_swing.get('sma50'))} · 20D range {px(daily_swing.get('range_low'))}–{px(daily_swing.get('range_high'))}"
+        )
+        lines.append(
+            f"DAILY SWING EXECUTION: {daily_swing.get('entry_lane', 'UNKNOWN')} · "
+            f"4H {((daily_swing.get('structure') or {}).get('4h', 'UNKNOWN'))} · "
+            f"1H {((daily_swing.get('structure') or {}).get('1h', 'UNKNOWN'))} · "
+            f"15M {((daily_swing.get('structure') or {}).get('15m', 'UNKNOWN'))} · "
+            f"next action: {daily_swing.get('next_action', '—')}"
+        )
+        if daily_swing.get("evidence"):
+            lines.append("  Evidence: " + "; ".join(str(x) for x in daily_swing.get("evidence")[:6]))
         lines.append("RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.")
         def reversal_line(side, label):
             """Format a reversal setup as compact, readable rows in copied TXT reports."""
@@ -8985,10 +9345,16 @@ class App:
             f"{continuation.get('direction', 'UNRESOLVED')} · TF {continuation.get('timeframe') or '—'} · "
             f"{continuation.get('score', 0)}/100"
         )
+        daily_swing = radar.get("daily_swing_cycle") or {}
+        daily_swing_summary = (
+            f"DAILY SWING · {daily_swing.get('state', 'UNKNOWN')} · "
+            f"{daily_swing.get('direction', 'UNRESOLVED')} · bias {daily_swing.get('daily_bias', 'UNKNOWN')} · "
+            f"{daily_swing.get('score', 0)}/100 · {daily_swing.get('entry_lane', 'UNKNOWN')}"
+        )
         previous_alert_evidence = self.dashboard_alert_evidence_var.get()
         self.dashboard_alert_evidence_var.set(
             radar_summary + "  |  " + breakout_summary + "  |  " +
-            continuation_summary + "  |  " + previous_alert_evidence
+            continuation_summary + "  |  " + daily_swing_summary + "  |  " + previous_alert_evidence
         )
         self.analysis_summary_text = "\n".join([
             "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY",
@@ -9001,6 +9367,7 @@ class App:
             radar_summary,
             breakout_summary,
             continuation_summary,
+            daily_swing_summary,
         ])
 
     def copy_analysis_summary(self):
