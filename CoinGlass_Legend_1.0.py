@@ -195,19 +195,25 @@ def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, f
     return min(100, sum(components.values())), components
 
 
-def daily_observation_zone_audit_label(side, daily_alerts):
-    """Mark only counter-direction Observation Zones as audit-only under a 1D turn warning."""
+def daily_setup_suppression_reason(side, daily_alerts):
+    """Return the active Daily turn gate for a counter-direction trade setup."""
     side = str(side or "").upper()
     alerts = daily_alerts or {}
     has_top = "top" in alerts
     has_bottom = "bottom" in alerts
     if has_top and has_bottom and side in ("LONG", "SHORT"):
-        return " · AUDIT ONLY · SUPPRESSED BY DAILY TURN CONFLICT"
+        return "DAILY TURN CONFLICT"
     if has_top and side == "LONG":
-        return " · AUDIT ONLY · SUPPRESSED BY 1D TOP"
+        return "1D TOP"
     if has_bottom and side == "SHORT":
-        return " · AUDIT ONLY · SUPPRESSED BY 1D BOTTOM"
+        return "1D BOTTOM"
     return ""
+
+
+def daily_observation_zone_audit_label(side, daily_alerts):
+    """Mark only counter-direction Observation Zones as audit-only under a 1D turn warning."""
+    reason = daily_setup_suppression_reason(side, daily_alerts)
+    return f" · AUDIT ONLY · SUPPRESSED BY {reason}" if reason else ""
 
 
 def breakout_direction_conflict_note(breakout_radar, breakout_lifecycle):
@@ -2502,8 +2508,8 @@ class BTCAnalysisEngine:
         return min(candidates, key=lambda x: (x["distance_pct"], -x["score"]))
 
     @classmethod
-    def _apply_setup_priority(cls, result, price):
-        """Rank valid trade plans separately from actual entry readiness.
+    def _apply_setup_priority(cls, result, price, daily_alerts=None):
+        """Rank only Daily-permitted plans; keep counter-direction events for audit.
 
         A PLAN_VALID label only means TP1/RR are mathematically acceptable. It does
         not mean the retest/trigger has happened or that an order may be placed.
@@ -2512,8 +2518,10 @@ class BTCAnalysisEngine:
         """
         candidates = []
         watch_only = []
+        daily_suppressed = []
         price_value = float(price) if price is not None else None
         pre_alerts = result.get("pre_alerts") or {}
+        daily_alerts = daily_alerts or result.get("daily_alerts") or {}
 
         def valid_plan(plan):
             tp1 = plan.get("take_profit_1")
@@ -2528,6 +2536,27 @@ class BTCAnalysisEngine:
             lifecycle = item.get("lifecycle", "WAIT_SETUP")
             expiry = item.get("expiry") or {}
             item["opposing_pre_alert_overlap"] = None
+            suppression_reason = daily_setup_suppression_reason(side, daily_alerts)
+            if suppression_reason and item.get("signal"):
+                item["daily_turn_gate"] = suppression_reason
+                item["daily_turn_gate_state"] = f"AUDIT_ONLY_SUPPRESSED_BY_{suppression_reason.replace(' ', '_')}"
+                item["raw_entry_readiness"] = item.get("entry_readiness")
+                item["raw_execution_eligibility"] = item.get("execution_eligibility")
+                item["raw_plan_quality"] = item.get("plan_quality")
+                item["priority_rank"] = None
+                item["priority_role"] = "AUDIT_ONLY_SUPPRESSED"
+                item["distance_to_next_action_pct"] = None
+                item["execution_eligibility"] = "AUDIT_ONLY"
+                item["entry_readiness"] = f"SUPPRESSED_BY_{suppression_reason.replace(' ', '_')}"
+                item["opposing_pre_alert_overlap"] = None
+                daily_suppressed.append({
+                    "side": side, "reason": suppression_reason,
+                    "signal": item.get("signal"), "lifecycle": lifecycle,
+                    "event_age_15m_bars": expiry.get("event_age_15m_bars", item.get("event_age_15m_bars")),
+                })
+                continue
+            item.pop("daily_turn_gate", None)
+            item.pop("daily_turn_gate_state", None)
             if (not item.get("signal") or lifecycle not in
                     ("SETUP_ARMED", "TRIGGERED_WAIT_RETEST", "TRIGGERED_WAIT_PERMISSION", "TRIGGERED_WAIT_LIVE_PRICE", "ENTRY_READY")):
                 item["priority_rank"] = None
@@ -2656,9 +2685,15 @@ class BTCAnalysisEngine:
                 "next_action": first["next_action"], "path": first["path"],
             }
         else:
-            priority = {"side": None, "role": "WATCH_ONLY" if watch_only else "NONE", "score": 0,
-                        "distance_to_next_action_pct": None, "next_action": "WATCH_ONLY" if watch_only else "WAIT_NEW_EVENT",
-                        "path": None}
+            priority = {
+                "side": None,
+                "role": "WATCH_ONLY" if watch_only else "AUDIT_ONLY_SUPPRESSED" if daily_suppressed else "NONE",
+                "score": 0,
+                "distance_to_next_action_pct": None,
+                "next_action": ("WATCH_ONLY" if watch_only else
+                                "WAIT_DAILY_GATE_RELEASE" if daily_suppressed else "WAIT_NEW_EVENT"),
+                "path": None,
+            }
 
         if conflicting:
             status = "CONFLICTING_SETUPS"
@@ -2670,6 +2705,15 @@ class BTCAnalysisEngine:
         elif watch_only:
             status = "WATCH_ONLY_SETUPS"
             conflict_text = "Có setup cấu trúc còn hiệu lực nhưng thiếu TP/RR hợp lệ; chỉ theo dõi, không xếp như Entry plan."
+        elif daily_suppressed:
+            status = ("DAILY_TURN_CONFLICT_NO_ACTIVE_SETUP"
+                      if any(x["reason"] == "DAILY TURN CONFLICT" for x in daily_suppressed)
+                      else "DAILY_DIRECTION_SUPPRESSED")
+            conflict_text = (
+                "Không có Active Setup được phép: setup ngược hướng Daily bị hạ xuống AUDIT ONLY "
+                + " · ".join(f"{x['side']} suppressed by {x['reason']}" for x in daily_suppressed)
+                + "; dữ liệu CHoCH và kế hoạch gốc vẫn được giữ trong Full Report."
+            )
         else:
             status = "NO_ACTIVE_SETUP"
             conflict_text = "Không có setup đang Armed; chờ sự kiện mới."
@@ -2710,9 +2754,11 @@ class BTCAnalysisEngine:
         nearest_pre_alert = cls._nearest_pre_alert(pre_alerts)
         result["active_directions"] = [x["side"] for x in candidates]
         result["watch_only_directions"] = [x["side"] for x in watch_only]
+        result["daily_suppressed_directions"] = [x["side"] for x in daily_suppressed]
         result["setup_management"] = {
             "status": status, "active_setup_priority": priority,
             "ranking": candidates, "watch_only": watch_only,
+            "daily_suppressed": daily_suppressed,
             "conflicting_setups": conflicting, "conflict_text": conflict_text,
             "nearest_pre_alert": nearest_pre_alert,
             "opposing_pre_alert_overlaps": overlap_rows,
@@ -5059,15 +5105,19 @@ class BTCAnalysisEngine:
         prediction_radar = cls._build_prediction_radar(
             c15, c1h, c4h, close_price, long_zones, short_zones,
             flow_snapshot, oi_snapshot, metrics, c1d)
+        daily_swing_for_gate = prediction_radar.get("daily_swing_cycle") or {}
+        # Apply the same 1D top/bottom warning gate used by Dashboard and PREPARE.
+        daily_alerts_for_gate = App._dashboard_daily_alert_snapshot(daily_swing_for_gate, prediction_radar)
         result.update(data_status="READY", pre_alerts=pre_alerts,
                        prediction_radar=prediction_radar,
+                       daily_alerts=daily_alerts_for_gate,
                       price_sync=price_sync,
                       early_reversal_candidates=early_reversal_candidates,
                       structure={"15m": s15["state"], "1h": s1h["state"], "4h": s4h["state"]},
                       flow_snapshot=flow_snapshot,
                       last_closed_15m={"open": last["open"], "high": last["high"], "low": last["low"], "close": last["close"],
                                        "close_time_ms": last.get("close_time_ms")})
-        result = cls._apply_setup_priority(result, close_price)
+        result = cls._apply_setup_priority(result, close_price, daily_alerts_for_gate)
         if not result.get("active_directions"):
             if result.get("watch_only_directions"):
                 result["reason"] = ("Có setup cấu trúc còn hiệu lực nhưng thiếu TP1/RR đạt chuẩn; giữ WATCH_ONLY để quan sát, "
