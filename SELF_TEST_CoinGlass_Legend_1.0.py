@@ -495,6 +495,19 @@ class DailyStructureBiasTests(unittest.TestCase):
         self.assertEqual(result["trend_direction"],"BULLISH")
         self.assertIn("MA có độ trễ"," ".join(result["trend_evidence"]))
 
+    def test_intraday_reversal_prepare_does_not_overwrite_mixed_daily_trend_context(self):
+        daily = {
+            "state": "REVERSAL_PREPARE", "direction": "BEARISH", "daily_bias": "MIXED",
+            "daily_structure_bias": "MIXED", "daily_structure_status": "MIXED_SWING_STRUCTURE",
+            "daily_structure_broken": False, "daily_ma_bias": "BULLISH",
+            "daily_bias_basis": "MIXED_1D_SWING_STRUCTURE",
+            "structure": {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"},
+            "turning_points": {"current_leg": "DOWN", "candidate": {"state": "NO_ACTIVE_TURN"}},
+        }
+        result = MODULE.build_trend_reversal_assessment(daily, {})
+        self.assertEqual(result["trend_direction"], "UNRESOLVED")
+        self.assertEqual(result["decision_code"], "WAIT_DAILY_CONTEXT")
+
     def test_broken_daily_swing_marks_trend_broken_not_reversed(self):
         daily={
             "state":"TREND_ACTIVE","direction":"UNRESOLVED","daily_bias":"MIXED",
