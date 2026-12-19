@@ -10165,8 +10165,6 @@ class App:
             levels.append(f"SL {fmt(stop)}")
         if tp1 is not None:
             levels.append(f"TP1 {fmt(tp1)}")
-        if tp2 is not None:
-            levels.append(f"TP2 {fmt(tp2)}")
         if rr is not None:
             levels.append(f"RR {rr}R")
 
@@ -10199,19 +10197,13 @@ class App:
             "eligible_closed_bars_remaining", expiry.get("bars_remaining")
         )
         if expiry_state == "LAST_ELIGIBLE_BAR" or expiry.get("expires_on_next_15m_close"):
-            expiry_text = (
-                f"EXPIRY · LAST ELIGIBLE BAR · EXPIRES NEXT 15M CLOSE "
-                f"({expiry_age}/{expiry_max}) · 0 ELIGIBLE CLOSES LEFT"
-            )
+            expiry_text = f"LAST 15M BAR · {expiry_age}/{expiry_max} · EXPIRES NEXT CLOSE"
         elif expiry_state == "EXPIRED":
-            expiry_text = f"EXPIRY · EXPIRED ({expiry_age}/{expiry_max}) · SETUP INACTIVE"
+            expiry_text = "EXPIRED · SETUP INACTIVE"
         elif expiry_state == "INVALIDATED":
-            expiry_text = f"EXPIRY · INVALIDATED ({expiry_age}/{expiry_max}) · SETUP INACTIVE"
+            expiry_text = "INVALIDATED · SETUP INACTIVE"
         elif expiry_age is not None:
-            expiry_text = (
-                f"EXPIRY · ACTIVE · {expiry_age}/{expiry_max} · "
-                f"{expiry_remaining if expiry_remaining is not None else 0} eligible close(s) remain"
-            )
+            expiry_text = f"ACTIVE · {expiry_age}/{expiry_max} · {expiry_remaining if expiry_remaining is not None else 0} CLOSES LEFT"
         else:
             expiry_text = "EXPIRY · —"
 
@@ -10740,8 +10732,7 @@ class App:
         structures = (report.get("trade_setup") or {}).get("structure_status") or "—"
         self.dashboard_price_var.set(f"BTC {fmt(price) if price is not None else '—'}")
         self.dashboard_market_var.set(
-            f"BIAS {flow.get('bias', '—')} · {flow.get('stage', '—')} · "
-            f"DATA {quality.get('status', '—')} ({quality.get('fresh_metrics', 0)}/{quality.get('expected_metrics', EXPECTED_INDICATOR_COUNT)})"
+            f"FLOW {flow.get('bias', '—')} · {flow.get('stage', '—')}"
         )
         self.dashboard_structure_var.set(f"STRUCTURE · {structures}")
         price_sync = ((report.get("ohlc_data_status") or {}).get("price_sync") or
@@ -10767,10 +10758,10 @@ class App:
         radar = reversal.get("prediction_radar") or {}
         daily_swing = radar.get("daily_swing_cycle") or {}
         cycle_snapshot = self._dashboard_cycle_snapshot(daily_swing)
-        self.dashboard_daily_cycle_title_var.set(
-            f"DAILY · {daily_swing.get('daily_bias', 'UNKNOWN')} · "
-            f"{daily_swing.get('state', 'UNKNOWN')}"
-        )
+        daily_title = cycle_snapshot["title"]
+        if " · " in daily_title:
+            daily_title = daily_title.rsplit(" · ", 1)[0]  # Hide diagnostic score on the landing page.
+        self.dashboard_daily_cycle_title_var.set(daily_title)
         self.dashboard_daily_cycle_explanation_var.set("")
         self.dashboard_daily_cycle_progress_var.set("")
         self.dashboard_daily_cycle_context_var.set("")
@@ -10960,7 +10951,6 @@ class App:
             self.dashboard_price_var.get(),
             self.dashboard_market_var.get(),
             self.dashboard_execution_var.get(),
-            self.dashboard_structure_var.get(),
             "",
             "MARKET · " + self.dashboard_daily_cycle_title_var.get(),
             self.dashboard_swing_progress_var.get(),
