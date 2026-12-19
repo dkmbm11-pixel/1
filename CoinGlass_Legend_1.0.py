@@ -274,15 +274,22 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
 
     # Daily bias represents the trend being tested. Only a Daily-confirmed reversal
     # changes the assessed trend direction to the new side.
+    turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
+    swing_direction = str(daily.get("swing_direction") or "").upper()
+    if swing_direction not in directional:
+        current_leg = str(turn_map.get("current_leg") or "").upper()
+        swing_direction = "BULLISH" if current_leg == "UP" else "BEARISH" if current_leg == "DOWN" else "UNRESOLVED"
     trend_direction = (
         daily_direction if state == "REVERSAL_CONFIRMED" and daily_direction in directional
+        else swing_direction if swing_direction in directional
         else daily_bias if daily_bias in directional
         else daily_direction if daily_direction in directional
         else "UNRESOLVED"
     )
     structure = daily.get("structure") if isinstance(daily.get("structure"), dict) else {}
-    flow_support = daily.get("flow_support") if isinstance(daily.get("flow_support"), dict) else {}
-    turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
+    flow_support = daily.get("swing_flow_support") if isinstance(daily.get("swing_flow_support"), dict) else (
+        daily.get("flow_support") if isinstance(daily.get("flow_support"), dict) else {}
+    )
     turn_candidate = turn_map.get("candidate") if isinstance(turn_map.get("candidate"), dict) else {}
     trend_evidence = []
     reversal_evidence = []
@@ -323,20 +330,29 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     trend_score = 0
     if daily_bias == trend_direction:
         trend_score += 25
-        trend_evidence.append(f"Daily bias {daily_bias} đồng thuận hướng đánh giá.")
+        trend_evidence.append(f"Daily bias {daily_bias} đồng thuận hướng swing hiện tại.")
     elif daily_bias == "MIXED":
         trend_score += 10
         trend_evidence.append("Daily bias MIXED; chưa có đồng thuận xu hướng đầy đủ.")
+    elif daily_bias in directional:
+        trend_score += 12
+        trend_evidence.append(
+            f"Nhịp swing {trend_direction} đang ngược Daily bias {daily_bias}; đánh giá là leg đối ứng, không nhầm với xu hướng nền."
+        )
     elif state == "REVERSAL_CONFIRMED":
         trend_score += 10
         trend_evidence.append("Daily vừa xác nhận hướng đảo chiều mới; cần kiểm tra follow-through.")
 
+    cycle_direction = daily_direction
     continuation_states = {"TREND_ACTIVE", "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION"}
-    if state in continuation_states:
+    if state in continuation_states and cycle_direction == trend_direction:
         trend_score += 20
-        trend_evidence.append(f"Daily cycle {state} đang ở pha xu hướng/tiếp diễn.")
+        trend_evidence.append(f"Daily cycle {state} đồng thuận swing direction.")
+    elif state in continuation_states:
+        trend_score += 10
+        trend_evidence.append(f"Daily cycle {state} thuộc hướng {cycle_direction}; nhịp swing hiện tại là {trend_direction}.")
     elif state == "DAILY_BREAKOUT_CONFIRMED":
-        trend_score += 15
+        trend_score += 15 if cycle_direction == trend_direction else 8
         trend_evidence.append("Daily breakout đã đóng nến xác nhận; retest vẫn cần theo dõi.")
     elif state == "PULLBACK_WATCH":
         trend_score += 12
@@ -507,6 +523,7 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
 
     return {
         "trend_direction": trend_direction,
+        "daily_bias": daily_bias,
         "trend_strength": trend_strength,
         "trend_strength_score": trend_score,
         "reversal_side": reversal_side,
@@ -4003,6 +4020,12 @@ class BTCAnalysisEngine:
                 structures[tf]="UNKNOWN"
         spot_support,spot_votes,_=supported(spot_map,direction) if direction in ("BULLISH","BEARISH") else (False,0,0)
         futures_support,futures_votes,_=supported(futures_map,direction) if direction in ("BULLISH","BEARISH") else (False,0,0)
+        active_leg = str((turning_points or {}).get("current_leg") or "UNRESOLVED").upper()
+        swing_direction = "BULLISH" if active_leg == "UP" else "BEARISH" if active_leg == "DOWN" else (
+            direction if direction in ("BULLISH","BEARISH") else daily_bias
+        )
+        swing_spot_support, swing_spot_votes, _ = supported(spot_map, swing_direction) if swing_direction in ("BULLISH","BEARISH") else (False,0,0)
+        swing_futures_support, swing_futures_votes, _ = supported(futures_map, swing_direction) if swing_direction in ("BULLISH","BEARISH") else (False,0,0)
         trend_points=20 if daily_bias==direction else 10 if direction in ("BULLISH","BEARISH") and daily_bias=="MIXED" else 0
         compression_points=15 if compression_ratio<=.65 else 10 if compression_ratio<=.82 else 0
         pressure_points=15 if ((direction=="BULLISH" and upper_touches>=2 and range_position>=.65) or
@@ -4045,6 +4068,9 @@ class BTCAnalysisEngine:
             "event_age_1d_bars":event_age,"daily_context":"BULLISH" if daily_bias=="BULLISH" else "BEARISH" if daily_bias=="BEARISH" else "MIXED",
             "flow_support":{"spot":spot_support,"futures":futures_support,
                             "spot_aligned_votes":spot_votes,"futures_aligned_votes":futures_votes},
+            "swing_direction":swing_direction,
+            "swing_flow_support":{"spot":swing_spot_support,"futures":swing_futures_support,
+                                  "spot_aligned_votes":swing_spot_votes,"futures_aligned_votes":swing_futures_votes},
             "oi_participation":{"expanding":oi_expanding,"contracting":oi_contracting},
             "intraday_breakout":{"state":intra_state,"direction":intra_dir,"timeframe":intra_tf},
             "structure":structures,"entry_lane":entry_lane,"next_action":next_action,
@@ -5799,7 +5825,7 @@ class BTCAnalysisEngine:
             "MARKET ASSESSMENT · TWO INDEPENDENT AXES",
             f"TREND STRENGTH: {assessment.get('trend_strength', 'UNRESOLVED')} · "
             f"{assessment.get('trend_direction', 'UNRESOLVED')} · "
-            f"{assessment.get('trend_strength_score', 0)}/100",
+            f"{assessment.get('trend_strength_score', 0)}/100 · Daily Bias {assessment.get('daily_bias', 'UNKNOWN')}",
             f"REVERSAL RISK: {assessment.get('reversal_risk', 'UNAVAILABLE')} · "
             f"{assessment.get('reversal_side') or '—'} · "
             f"{assessment.get('reversal_risk_score', 0)}/100",
@@ -11439,7 +11465,8 @@ class App:
         self.dashboard_swing_progress_var.set(
             f"TREND · {assessment.get('trend_strength', 'UNRESOLVED')} "
             f"{assessment.get('trend_direction', 'UNRESOLVED')} "
-            f"{assessment.get('trend_strength_score', 0)}/100  |  "
+            f"{assessment.get('trend_strength_score', 0)}/100 · "
+            f"DAILY BIAS {assessment.get('daily_bias', 'UNKNOWN')}  |  "
             f"REVERSAL RISK · {assessment.get('reversal_risk', 'UNAVAILABLE')} "
             f"{assessment.get('reversal_side') or '—'} "
             f"{assessment.get('reversal_risk_score', 0)}/100"
@@ -11627,7 +11654,8 @@ class App:
             f"DAILY SWING · {daily_swing.get('state', 'UNKNOWN')} · "
             f"{daily_swing.get('direction', 'UNRESOLVED')} · bias {daily_swing.get('daily_bias', 'UNKNOWN')} · "
             f"{daily_swing.get('score', 0)}/100 · {daily_swing.get('entry_lane', 'UNKNOWN')} · "
-            f"TREND {assessment.get('trend_strength', 'UNRESOLVED')} {assessment.get('trend_strength_score', 0)}/100 · "
+            f"TREND {assessment.get('trend_strength', 'UNRESOLVED')} {assessment.get('trend_direction', 'UNRESOLVED')} {assessment.get('trend_strength_score', 0)}/100 · "
+            f"DAILY BIAS {assessment.get('daily_bias', 'UNKNOWN')} · "
             f"REVERSAL {assessment.get('reversal_risk', 'UNAVAILABLE')} {assessment.get('reversal_risk_score', 0)}/100"
         )
         previous_alert_evidence = self.dashboard_alert_evidence_var.get()
