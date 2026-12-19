@@ -2127,10 +2127,11 @@ class DashboardSnapshotTests(unittest.TestCase):
 
     def test_report_uses_explicit_flow_label_and_major_score_breakdown(self):
         source = inspect.getsource(ENGINE.format_report)
+        priority_source = inspect.getsource(MODULE.calculate_setup_priority_urgency)
         self.assertIn("setup.get('flow_confirmation_label', 'NOT_CONFIRMED')", source)
         self.assertIn("SCORE BREAKDOWN (points, not probability)", source)
         self.assertIn("zone-specific", source)
-        self.assertIn("EXPIRY_IMMINENT", source)
+        self.assertIn("EXPIRY_IMMINENT", priority_source)
 
     def test_nearest_pre_alert_summary_immediately_marks_daily_suppression(self):
         source = inspect.getsource(ENGINE.format_report)
