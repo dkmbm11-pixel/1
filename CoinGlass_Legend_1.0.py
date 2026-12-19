@@ -213,6 +213,83 @@ def classify_flow_confirmation_label(full_alignment, spot_scenario_confirmed, fu
     return "NOT_CONFIRMED"
 
 
+def major_reversal_score_breakdown(components):
+    """Group radar points by location, actual zone reaction, and context.
+
+    Pressure exhaustion is separate from a rejection at the liquidity zone: it can
+    be present before price actually touches that zone.
+    """
+    values = components if isinstance(components, dict) else {}
+
+    def points(key):
+        try:
+            value = float(values.get(key, 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            return 0
+        return max(0, int(round(value))) if math.isfinite(value) else 0
+
+    location = points("proximity") + points("liquidity_confluence")
+    rejection = points("closed_15m_rejection")
+    exhaustion = points("pressure_exhaustion")
+    flow = points("spot_futures_context")
+    positioning = points("oi_context") + points("crowding_context")
+    structure = points("4h_swing_overlap")
+    raw_total = location + rejection + exhaustion + flow + positioning + structure
+    return {
+        "location_points": location,
+        "proximity_points": points("proximity"),
+        "liquidity_confluence_points": points("liquidity_confluence"),
+        "at_zone_rejection_points": rejection,
+        "pressure_exhaustion_context_points": exhaustion,
+        "flow_context_points": flow,
+        "positioning_context_points": positioning,
+        "structure_4h_context_points": structure,
+        "uncapped_total_points": raw_total,
+        "total_points": min(100, raw_total),
+        "cap_applied": raw_total > 100,
+    }
+
+
+def calculate_setup_priority_urgency(expiry, next_action, base_tier, base_score):
+    """Demote pending plans with only one eligible 15M close remaining."""
+    expiry = expiry if isinstance(expiry, dict) else {}
+    expiry_state = str(expiry.get("display_state") or expiry.get("state") or "").upper()
+    action = str(next_action or "").upper()
+    candle_actions = {
+        "EARLY_RETEST", "CONFIRMED_RETEST", "CONFIRMED_TRIGGER",
+        "WAIT_CONFIRMATION", "ENTRY_PERMISSION",
+    }
+    last_bar = (
+        expiry_state == "LAST_ELIGIBLE_BAR"
+        or bool(expiry.get("expires_on_next_15m_close"))
+    )
+    imminent = bool(last_bar and action in candle_actions)
+    try:
+        tier = max(0, int(base_tier))
+    except (TypeError, ValueError, OverflowError):
+        tier = 0
+    try:
+        score = float(base_score)
+    except (TypeError, ValueError, OverflowError):
+        score = 0.0
+    if not math.isfinite(score):
+        score = 0.0
+    penalty = 15 if imminent else 0
+    return {
+        "urgency_state": "EXPIRY_IMMINENT" if imminent else "NORMAL",
+        "base_tier": tier,
+        "effective_tier": max(0, tier - 1) if imminent else tier,
+        "base_score": round(score, 1),
+        "priority_score": round(max(0.0, score - penalty), 1),
+        "expiry_priority_penalty": penalty,
+        "expiry_state": expiry_state or "UNKNOWN",
+        "bars_remaining": expiry.get(
+            "eligible_closed_bars_remaining", expiry.get("bars_remaining")
+        ),
+        "expires_on_next_15m_close": bool(expiry.get("expires_on_next_15m_close") or imminent),
+    }
+
+
 def classify_pre_reversal_flow_context(side, flow_snapshot, price_rejection=False,
                                        price_exhaustion=False):
     """Separate cross-venue disagreement from same-venue HTF/LTF reversal divergence.
@@ -397,18 +474,17 @@ def classify_major_reversal_maturity(score, distance_pct, rejection, flow_points
         return "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE"
     qualifies_for_building = (
         score >= 55 and distance_pct <= 1.50
+        and zone_touched and reaction_at_zone
         and ((rejection and flow_points >= 5) or (exhaustion and flow_points == 10))
     )
-    # The fact that price touched the zone takes priority over proximity scores.
-    # A touch without a qualifying response must never be mislabeled as "building".
+    # "Building" requires a closed-candle response at the actual zone.
+    # Exhaustion away from the zone remains a precursor/context warning.
     if zone_touched:
         if reaction_at_zone and qualifies_for_building:
             return "AT_ZONE_REVERSAL_BUILDING"
         if reaction_at_zone:
             return "AT_ZONE_REACTION_WATCH"
         return "AT_ZONE_NO_REACTION_WATCH"
-    if qualifies_for_building:
-        return "NEAR_ZONE_REVERSAL_BUILDING"
     if score >= 35 and distance_pct <= 2.00:
         return "PRECURSOR_WATCH"
     return "LOCATION_ONLY"
@@ -2832,7 +2908,8 @@ class BTCAnalysisEngine:
             candidate=candidate, bias=bias, price=price, ohlc_data=ohlc_context,
             liquidation=liq, spot_confirmed=spot_scenario_confirmed,
             futures_confirmed=futures_scenario_confirmed, data_quality=data_quality,
-            daily_bias=daily_bias)
+            daily_bias=daily_bias, flow_confirmation_label=flow_confirmation_label,
+            full_flow_alignment=full_alignment)
         trend_status = trade_setup.get("status")
         if trend_status == "READY_CONDITIONAL_ENTRY":
             trade_setup["lifecycle"] = "SETUP_ARMED"
@@ -2855,7 +2932,9 @@ class BTCAnalysisEngine:
             second = liq["nearest_long_zones"][1] if len(liq["nearest_long_zones"]) > 1 else None
             primary = (f"Bias nghiêng giảm theo trọng số (Spot {spot_match_count}/4; Futures {futures_match_count}/3). "
                        f"Thanh khoản phía dưới là mục tiêu tham chiếu: {cls._zone_text(downside)}; kế tiếp {cls._zone_text(second)}. "
-                       + ("Flow confirmation đã đạt điều kiện sơ bộ." if scenario_flow_confirmed else "Flow confirmation CHƯA ĐẠT: Spot cần ít nhất 2/4 và CVD 1H hoặc 4H cùng hướng; Futures cần ít nhất 2/3 và CVD 1H cùng hướng. Không coi là xác nhận quét xuống."))
+                       + ("Spot + Futures FULL ALIGNMENT." if full_alignment else
+                          "Spot và Futures đạt PARTIAL SCENARIO CONFIRMATION; chưa phải full alignment." if scenario_flow_confirmed else
+                          "Flow confirmation NOT CONFIRMED: Spot cần ít nhất 2/4 và CVD 1H hoặc 4H cùng hướng; Futures cần ít nhất 2/3 và CVD 1H cùng hướng. Không coi là xác nhận quét xuống."))
             alt = (f"Kịch bản hồi cần được chú ý nếu Spot và Futures xác nhận tăng; vùng Short liquidation gần nhất: {cls._zone_text(liq['nearest_short_zones'][0] if liq['nearest_short_zones'] else None)}.")
         elif bias == "CONFLICT":
             primary = (f"Spot và Futures đang đối nghịch; không ép hướng. Hai bể thanh khoản cần theo dõi: phía trên {cls._zone_text(liq['nearest_short_zones'][0] if liq['nearest_short_zones'] else None)}; phía dưới {cls._zone_text(liq['nearest_long_zones'][0] if liq['nearest_long_zones'] else None)}.")
@@ -3453,13 +3532,26 @@ class BTCAnalysisEngine:
             tier, distance_pct, path, action = scored_routes[0]
             proximity_score = (max(0.0, 20.0 - min(20.0, distance_pct * 20.0))
                                 if distance_pct is not None else 0.0)
-            priority_score = round(tier * 25.0 + proximity_score, 1)
+            base_priority_score = round(tier * 25.0 + proximity_score, 1)
+            urgency = calculate_setup_priority_urgency(
+                expiry, action, tier, base_priority_score
+            )
             age = int(item.get("event_age_15m_bars", 0) or 0)
+            item["priority_urgency"] = urgency["urgency_state"]
+            item["priority_score"] = urgency["priority_score"]
+            item["expiry_priority_penalty"] = urgency["expiry_priority_penalty"]
             candidates.append({
-                "side": side, "path": path, "tier": tier, "priority_score": priority_score,
+                "side": side, "path": path, "tier": urgency["effective_tier"],
+                "base_tier": urgency["base_tier"],
+                "priority_score": urgency["priority_score"],
+                "base_priority_score": urgency["base_score"],
+                "expiry_priority_penalty": urgency["expiry_priority_penalty"],
+                "urgency_state": urgency["urgency_state"],
+                "expiry_state": urgency["expiry_state"],
+                "expires_on_next_15m_close": urgency["expires_on_next_15m_close"],
                 "distance_to_next_action_pct": round(distance_pct, 3) if distance_pct is not None else None,
                 "next_action": action, "event_age_15m_bars": age,
-                "bars_remaining": expiry.get("bars_remaining"),
+                "bars_remaining": urgency["bars_remaining"],
             })
 
         candidates.sort(key=lambda x: (x["tier"], x["priority_score"],
@@ -3479,6 +3571,12 @@ class BTCAnalysisEngine:
             first = candidates[0]
             priority = {
                 "side": first["side"], "role": first["role"], "score": first["priority_score"],
+                "base_score": first["base_priority_score"],
+                "expiry_priority_penalty": first["expiry_priority_penalty"],
+                "urgency_state": first["urgency_state"],
+                "expiry_state": first["expiry_state"],
+                "bars_remaining": first["bars_remaining"],
+                "expires_on_next_15m_close": first["expires_on_next_15m_close"],
                 "distance_to_next_action_pct": first["distance_to_next_action_pct"],
                 "next_action": first["next_action"], "path": first["path"],
             }
@@ -3486,7 +3584,9 @@ class BTCAnalysisEngine:
             priority = {
                 "side": None,
                 "role": "WATCH_ONLY" if watch_only else "AUDIT_ONLY_SUPPRESSED" if daily_suppressed else "NONE",
-                "score": 0,
+                "score": 0, "base_score": 0, "expiry_priority_penalty": 0,
+                "urgency_state": "NONE", "expiry_state": "UNKNOWN",
+                "bars_remaining": None, "expires_on_next_15m_close": False,
                 "distance_to_next_action_pct": None,
                 "next_action": ("WATCH_ONLY" if watch_only else
                                 "WAIT_DAILY_GATE_RELEASE" if daily_suppressed else "WAIT_NEW_EVENT"),
@@ -5857,8 +5957,11 @@ class BTCAnalysisEngine:
                         "AT_ZONE_NO_VALID_REACTION" if zone_touch_candle is not None else
                         "NEAR_ZONE_ONLY"
                     ),
-                    "score_components": components, "evidence": evidence,
+                    "score_components": components,
+                    "score_breakdown": major_reversal_score_breakdown(components),
+                    "evidence": evidence,
                     "rejection_15m": rejection, "exhaustion_15m": exhaustion,
+                    "pressure_exhaustion_zone_specific": bool(exhaustion and zone_touch_candle is not None),
                     "flow_support": {"spot": spot_ok, "futures": futures_ok,
                                      "spot_directional_votes": spot_side_count,
                                      "spot_opposing_votes": spot_opp_count,
@@ -6812,7 +6915,8 @@ class BTCAnalysisEngine:
     @classmethod
     def _build_trade_setup(cls, candidate, bias, price, ohlc_data, liquidation,
                            spot_confirmed, futures_confirmed, data_quality,
-                           daily_bias="UNAVAILABLE"):
+                           daily_bias="UNAVAILABLE", flow_confirmation_label=None,
+                           full_flow_alignment=False):
         daily_bias = str(daily_bias or "UNAVAILABLE").upper()
         base = {"status": "WAIT_OHLC", "direction": None, "setup_type": None,
                 "entry": None, "stop_loss": None, "take_profit_1": None, "take_profit_2": None,
@@ -6821,7 +6925,15 @@ class BTCAnalysisEngine:
                 "execution_lane": "TREND_WITH_DAILY_ONLY",
                 "reason": "Chưa có dữ liệu OHLC 15m/1H/4H đã đóng; không tự tạo Entry/SL.",
                 "source": (ohlc_data or {}).get("source"), "fetched_at_local": (ohlc_data or {}).get("fetched_at_local"),
-                "flow_confirmation": bool(spot_confirmed and futures_confirmed)}
+                "flow_confirmation": bool(spot_confirmed and futures_confirmed),
+                "flow_confirmation_label": (
+                    flow_confirmation_label or classify_flow_confirmation_label(
+                        full_flow_alignment, spot_confirmed, futures_confirmed
+                    )
+                ),
+                "spot_scenario_confirmed": bool(spot_confirmed),
+                "futures_scenario_confirmed": bool(futures_confirmed),
+                "full_flow_alignment": bool(full_flow_alignment)}
         if not ohlc_data or ohlc_data.get("status") != "READY":
             errors = (ohlc_data or {}).get("errors") or []
             if errors:
@@ -7112,7 +7224,9 @@ class BTCAnalysisEngine:
             "", "5) TREND TRADE SETUP · ENTRY / SL / TP",
             f"Status: {setup.get('status', 'WAIT')} · Direction: {setup.get('direction') or '—'} · Setup: {setup.get('setup_type') or '—'}",
             f"Lifecycle: {setup.get('lifecycle', 'WAIT_SETUP')} · Entry trigger: {px(setup.get('entry'))} · Stop Loss: {px(setup.get('stop_loss'))} · TP1: {px(setup.get('take_profit_1'))} · TP2: {px(setup.get('take_profit_2'))} · RR1: {setup.get('risk_reward_1') if setup.get('risk_reward_1') is not None else '—'}",
-            f"Structure: {setup.get('structure_status', '—')} · Flow confirmation: {setup.get('flow_confirmation', False)}",
+            f"Structure: {setup.get('structure_status', '—')} · Flow confirmation: {setup.get('flow_confirmation_label', 'NOT_CONFIRMED')} "
+            f"(Spot scenario {setup.get('spot_scenario_confirmed', False)} · Futures scenario {setup.get('futures_scenario_confirmed', False)} · "
+            f"Full alignment {setup.get('full_flow_alignment', False)})",
             f"Daily bias gate: {setup.get('daily_bias', 'UNAVAILABLE')} · alignment {setup.get('daily_alignment_status', 'NOT_CHECKED')} · Trend Entry chỉ cùng hướng Daily.",
             f"Entry status: {setup.get('status', 'WAIT')} · không phải lệnh đã khớp.",
             "Reason: " + str(setup.get("reason", "Chưa đủ dữ liệu.")),
@@ -7145,6 +7259,22 @@ class BTCAnalysisEngine:
                 f"zone reaction {'YES' if candidate.get('zone_reaction_detected') else 'NO'} · "
                 f"hypothesis invalidation {px(candidate.get('invalidation'))}"
             )
+            breakdown = candidate.get("score_breakdown") or major_reversal_score_breakdown(
+                candidate.get("score_components") or {}
+            )
+            if candidate.get("score_components"):
+                zone_specific = "YES" if candidate.get("pressure_exhaustion_zone_specific") else "NO"
+                lines.append(
+                    "    SCORE BREAKDOWN (points, not probability): "
+                    f"LOCATION {breakdown.get('location_points', 0)} "
+                    f"(proximity {breakdown.get('proximity_points', 0)} + liquidity {breakdown.get('liquidity_confluence_points', 0)}) · "
+                    f"AT-ZONE REJECTION {breakdown.get('at_zone_rejection_points', 0)} · "
+                    f"PRESSURE EXHAUSTION CONTEXT {breakdown.get('pressure_exhaustion_context_points', 0)} "
+                    f"(zone-specific {zone_specific}) · FLOW {breakdown.get('flow_context_points', 0)} · "
+                    f"POSITIONING {breakdown.get('positioning_context_points', 0)} · "
+                    f"4H STRUCTURE {breakdown.get('structure_4h_context_points', 0)} · "
+                    f"uncapped {breakdown.get('uncapped_total_points', 0)} · total {breakdown.get('total_points', candidate.get('score', 0))}/100"
+                )
             if candidate.get("evidence"):
                 lines.append("    Evidence: " + "; ".join(str(x) for x in candidate.get("evidence")[:4]))
         breakout_reference_label = (
@@ -7421,11 +7551,22 @@ class BTCAnalysisEngine:
         priority = management.get("active_setup_priority") or {}
         priority_distance = (f"{priority['distance_to_next_action_pct']:.2f}%"
                              if priority.get("distance_to_next_action_pct") is not None else "—")
+        priority_urgency = str(priority.get("urgency_state") or "NORMAL").upper()
+        priority_penalty = int(priority.get("expiry_priority_penalty") or 0)
+        priority_score_text = (
+            f"{priority.get('score', 0)} (base {priority.get('base_score', priority.get('score', 0))} · "
+            f"expiry penalty -{priority_penalty})"
+            if priority_penalty else str(priority.get("score", 0))
+        )
+        priority_expiry_text = (
+            " · EXPIRES NEXT 15M CLOSE"
+            if priority.get("expires_on_next_15m_close") else ""
+        )
         lines.append(
-            f"ACTIVE SETUP PRIORITY: {management.get('status', 'UNKNOWN')} · "
+            f"ACTIVE SETUP PRIORITY: {management.get('status', 'UNKNOWN')} · {priority_urgency} · "
             f"{priority.get('side') or '—'} ({priority.get('role', 'NONE')}) · "
-            f"next {priority.get('next_action', '—')} · distance {priority_distance} · "
-            f"rank score {priority.get('score', 0)} (không phải xác suất)"
+            f"next {priority.get('next_action', '—')} · distance {priority_distance}"
+            f"{priority_expiry_text} · rank score {priority_score_text} (không phải xác suất)"
         )
         lines.append("CONFLICTING SETUPS: " + ("YES · " if management.get("conflicting_setups") else "NO · ") +
                      str(management.get("conflict_text") or "Không có dữ liệu ưu tiên."))
@@ -11585,8 +11726,10 @@ class App:
                 candidate_summary.append(
                     f"{side}: " + BTCAnalysisEngine._pre_alert_candidate_explanation(pre_item, cand_item))
         manager_text = (
-            f"ACTIVE SETUP PRIORITY: {priority.get('side') or 'NONE'} · {priority.get('role', 'NONE')} · "
-            f"next {priority.get('next_action', 'WAIT_NEW_EVENT')} · cách {priority_distance}\n"
+            f"ACTIVE SETUP PRIORITY: {priority.get('urgency_state', 'NORMAL')} · "
+            f"{priority.get('side') or 'NONE'} · {priority.get('role', 'NONE')} · "
+            f"next {priority.get('next_action', 'WAIT_NEW_EVENT')} · cách {priority_distance} · "
+            f"rank {priority.get('score', 0)} · expiry penalty -{priority.get('expiry_priority_penalty', 0)}\n"
             f"CONFLICTING SETUPS: {'YES' if management.get('conflicting_setups') else 'NO'} · {ranking_text}\n"
             f"{nearest_text}\n{overlap_text}\n{watch_only_text}\nSETUP EXPIRY: {expiry_summary}"
             + (("\nPRE-ALERT ≠ ENTRY: " + " | ".join(candidate_summary)) if candidate_summary else "")
