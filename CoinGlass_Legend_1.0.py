@@ -3685,7 +3685,7 @@ class BTCAnalysisEngine:
                 "approach_score": min(100, approach_score),
                 "reversal_evidence_score": reversal_evidence_score,
                 "flow_context_score": min(100, flow_context_score),
-                "score_type": "SEPARATED_APPROACH_NO_CANDLE_EVIDENCE_FLOW_CONTEXT",
+                "score_type": "SEPARATED_APPROACH_ONLY_NO_CANDLE_OR_REVERSAL_FLOW_POINTS",
                 "absorption": None, "exhaustion": None, "rejection": None,
                 "candle_evidence_available": False, "spring_utad_watch": None,
                 "confluence_ranges": list(zone.get("ranges") or []),
@@ -3699,7 +3699,7 @@ class BTCAnalysisEngine:
                             f"{cls._fmt_price(level)} cách giá {distance:.2f}% · "
                             f"approach {approach_score}/55 · flow {flow_context_score}/10; "
                             "chưa có bằng chứng nến đảo chiều, chưa phải Entry."),
-                "score_note": "Approach/flow score là điểm hội tụ vị trí và bối cảnh dòng tiền; không phải xác suất đảo chiều.",
+                "score_note": "Fallback không có OHLC: chỉ chấm vị trí. Flow disagreement và OI chỉ là bối cảnh, không cộng điểm đảo chiều; không phải xác suất.",
             }
 
         return {"LONG": build("LONG"), "SHORT": build("SHORT")}
@@ -6284,6 +6284,7 @@ class BTCAnalysisEngine:
             flow_divergence = bool(flow_context["reversal_divergence"])
             absorption_candidate = bool(
                 distance <= 1.0 and flow_context["counterflow_vs_htf"] and rejection
+                and not flow_context["venue_disagreement"]
             )
             # Do not call a near-zone hypothesis absorption at the pool before an
             # actual 15M OHLC touch of that pool.
