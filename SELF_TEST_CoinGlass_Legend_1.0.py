@@ -370,6 +370,25 @@ class PredictionRadarTests(unittest.TestCase):
         self.assertTrue(breakout["invalidation_closed_confirmed"])
         self.assertEqual(breakout["invalidation_state"], "INVALIDATED_BY_CLOSED_1H")
 
+    def test_unresolved_compression_marks_midpoint_invalidation_not_applicable(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=True)
+        c4h = self.flat_candles(40, wide=True)
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.0, [], [], {},
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"}, [],
+        )
+        breakout = result["breakout"]
+        self.assertEqual(breakout["direction"], "UNRESOLVED")
+        self.assertEqual(
+            breakout["invalidation_state"],
+            "NOT_APPLICABLE_DIRECTION_UNRESOLVED",
+        )
+        self.assertFalse(breakout["invalidation_live_touched"])
+        self.assertFalse(breakout["invalidation_closed_confirmed"])
+        self.assertTrue(any("chưa xác định hướng breakout" in item.lower()
+                            for item in breakout["evidence"]))
+
 
 class OHLCProviderDailyTests(unittest.TestCase):
     def test_daily_klines_parse_as_closed_optional_context(self):
@@ -1291,6 +1310,27 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertEqual(bottom["daily_reaction"], "DAILY_ACCEPTANCE_LIVE_RECLAIM")
         self.assertTrue(any("chưa có nến 1D đóng xác nhận reclaim" in x for x in bottom["evidence"]))
         self.assertNotEqual(result["best_side"], "LONG")
+
+    def test_high_daily_atr_does_not_hide_live_reclaim_above_long_zone(self):
+        candles = self.daily_rows()
+        for candle in candles:
+            candle.update({"open": 10000.0, "high": 10350.0, "low": 9650.0, "close": 10000.0})
+        candles[-1].update({"open": 10000.0, "high": 10350.0, "low": 9650.0, "close": 9900.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 10080.0, [self.zone("LONG", 10000.0, 10020.0)], [],
+            {}, {}, {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"}, [],
+            [
+                {"open": 10040.0, "high": 10060.0, "low": 10020.0, "close": 10050.0},
+                {"open": 10050.0, "high": 10070.0, "low": 10030.0, "close": 10060.0},
+                {"open": 10060.0, "high": 10080.0, "low": 10040.0, "close": 10070.0},
+            ],
+        )
+        bottom = result["BOTTOM"]
+        self.assertTrue(bottom["daily_acceptance_confirmed"])
+        self.assertTrue(bottom["live_reclaimed_after_acceptance"])
+        self.assertLess(bottom["live_reclaim_tolerance"], 30.0)
+        self.assertEqual(bottom["state"], "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE")
+        self.assertTrue(any("ngưỡng live" in item for item in bottom["evidence"]))
 
     def test_full_report_explains_breakout_invalidation_is_closed_1h_midpoint_with_live_audit(self):
         source = inspect.getsource(ENGINE.format_report)
