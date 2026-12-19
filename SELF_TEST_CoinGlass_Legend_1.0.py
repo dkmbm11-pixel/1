@@ -66,18 +66,53 @@ class FlowConfirmationLabelTests(unittest.TestCase):
 
 
 class MajorReversalScoreBreakdownTests(unittest.TestCase):
-    def test_location_score_is_separate_from_actual_zone_rejection_and_flow(self):
+    def test_location_score_is_precursor_context_not_actual_reversal_evidence(self):
         breakdown = MODULE.major_reversal_score_breakdown({
             "proximity": 24, "liquidity_confluence": 18,
-            "closed_15m_rejection": 0, "pressure_exhaustion": 0,
+            "closed_15m_rejection": 0, "pressure_exhaustion": 10,
             "spot_futures_context": 10, "oi_context": 0,
-            "crowding_context": 0, "4h_swing_overlap": 0,
-        })
+            "crowding_context": 5, "4h_swing_overlap": 0,
+        }, pressure_exhaustion_zone_specific=False)
         self.assertEqual(breakdown["location_points"], 42)
+        self.assertEqual(breakdown["precursor_context_points"], 67)
+        self.assertEqual(breakdown["actual_reversal_evidence_points"], 0)
         self.assertEqual(breakdown["at_zone_rejection_points"], 0)
-        self.assertEqual(breakdown["flow_context_points"], 10)
-        self.assertEqual(breakdown["total_points"], 52)
+        self.assertEqual(breakdown["pressure_exhaustion_context_points"], 10)
+        self.assertEqual(breakdown["total_points"], 67)
         self.assertFalse(breakdown["cap_applied"])
+
+    def test_zone_specific_exhaustion_moves_into_actual_reversal_evidence(self):
+        components = {
+            "proximity": 24, "liquidity_confluence": 18,
+            "closed_15m_rejection": 0, "pressure_exhaustion": 10,
+            "spot_futures_context": 10, "oi_context": 0,
+            "crowding_context": 5, "4h_swing_overlap": 0,
+        }
+        precursor = MODULE.major_reversal_score_breakdown(
+            components, pressure_exhaustion_zone_specific=False
+        )
+        at_zone = MODULE.major_reversal_score_breakdown(
+            components, pressure_exhaustion_zone_specific=True
+        )
+        self.assertEqual(at_zone["precursor_context_points"], 57)
+        self.assertEqual(at_zone["actual_reversal_evidence_points"], 10)
+        self.assertEqual(at_zone["pressure_exhaustion_context_points"], 0)
+        self.assertEqual(at_zone["pressure_exhaustion_at_zone_points"], 10)
+        self.assertEqual(at_zone["total_points"], precursor["total_points"])
+
+    def test_radar_flow_support_never_claims_full_metric_alignment(self):
+        self.assertEqual(
+            MODULE.classify_reversal_radar_flow_support(True, True),
+            "DUAL_VENUE_SCENARIO_SUPPORT",
+        )
+        self.assertEqual(
+            MODULE.classify_reversal_radar_flow_support(True, False),
+            "PARTIAL_SCENARIO_SUPPORT",
+        )
+        self.assertEqual(
+            MODULE.classify_reversal_radar_flow_support(False, False),
+            "NOT_CONFIRMED",
+        )
 
 
 class SetupPriorityExpiryTests(unittest.TestCase):
@@ -2129,7 +2164,10 @@ class DashboardSnapshotTests(unittest.TestCase):
         source = inspect.getsource(ENGINE.format_report)
         priority_source = inspect.getsource(MODULE.calculate_setup_priority_urgency)
         self.assertIn("setup.get('flow_confirmation_label', 'NOT_CONFIRMED')", source)
-        self.assertIn("SCORE BREAKDOWN (points, not probability)", source)
+        self.assertIn("SCORE BREAKDOWN / RADAR RANK (points, not probability)", source)
+        self.assertIn("PRECURSOR / LOCATION CONTEXT", source)
+        self.assertIn("ACTUAL ZONE-REACTION EVIDENCE", source)
+        self.assertIn("FULL METRIC ALIGNMENT NOT ESTABLISHED BY RADAR", source)
         self.assertIn("zone-specific", source)
         self.assertIn("EXPIRY_IMMINENT", priority_source)
 
@@ -2469,6 +2507,7 @@ class DashboardSnapshotTests(unittest.TestCase):
                 },
             },
         })
+        self.assertIn("LAST SETUP · HISTORICAL · LONG", snapshot["title"])
         self.assertIn("EXPIRED", snapshot["title"])
         self.assertIn("HISTORICAL / INACTIVE PLAN", snapshot["levels"])
         self.assertIn("SETUP INACTIVE", snapshot["expiry"])
