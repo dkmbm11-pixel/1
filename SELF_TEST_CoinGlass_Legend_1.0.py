@@ -546,6 +546,22 @@ class DailySwingCycleTests(unittest.TestCase):
         self.assertEqual(result["breakout_watch"]["direction"],"BULLISH")
         self.assertTrue(result["breakout_watch"]["requires_daily_close"])
 
+    def test_stale_daily_breakout_does_not_block_next_compression_watch(self):
+        daily = self.prepare_daily("BULLISH")
+        daily[90] = {
+            "open": 100.0, "high": 111.0, "low": 99.0, "close": 110.0,
+            "volume": 220.0, "close_time_ms": 90 * 86400000,
+        }
+        for i in range(95, 100):
+            daily[i] = {
+                "open": 110.3, "high": 111.0, "low": 109.5, "close": 110.6,
+                "volume": 100.0, "close_time_ms": i * 86400000,
+            }
+        result = self.analyse(daily, price=110.6, flow=self.flow("BULLISH"))
+        self.assertEqual(result["breakout_watch"]["status"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(result["breakout_watch"]["direction"], "BULLISH")
+        self.assertGreater(result["breakout_watch"]["trigger_long"], result["breakout_watch"]["range_high"])
+
     def test_daily_close_breaking_twenty_day_range_confirms_swing(self):
         candles=self.flat_daily()
         candles[-1]={"open":100.5,"high":108.0,"low":100.4,"close":107.2,
