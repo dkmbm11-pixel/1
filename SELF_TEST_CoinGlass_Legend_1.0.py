@@ -698,6 +698,25 @@ class RadarTriggerGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_live_price_extension_is_not_mislabeled_as_daily_retracement(self):
+        snapshot = MODULE.App._dashboard_swing_progress_snapshot({
+            "state": "CONTINUATION", "daily_bias": "BULLISH", "event_age_1d_bars": 0,
+            "retest_detected": False, "exhaustion_warning": False,
+            "entry_lane": "WAIT_NEXT_4H_1H_PULLBACK",
+            "structure": {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL", "15m": "RANGE_OR_MIXED"},
+            "turning_points": {
+                "current_leg": "UP", "retracement_pct": 0, "live_extension_pct": 0.99,
+                "live_extension_direction": "ABOVE",
+                "active_extreme": {"type": "HIGH", "price": 46483.2, "basis": "LAST_CLOSED_1D_CANDLE"},
+                "confirmed_turns": [], "candidate": {"state": "NO_ACTIVE_TURN"},
+            },
+            "intraday_breakout": {"state": "CONFIRMED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
+            "next_action": "Chờ pullback 4H/1H.",
+        })
+        self.assertIn("LAST CLOSED 1D HIGH", snapshot["detail"])
+        self.assertIn("LIVE ABOVE +0.99%", snapshot["detail"])
+        self.assertIn("DAILY CLOSE NOT CONFIRMED", snapshot["detail"])
+
     def test_swing_progress_snapshot_tracks_leg_retest_exhaustion_and_timeframes(self):
         snapshot = MODULE.App._dashboard_swing_progress_snapshot({
             "state": "SECOND_LEG", "daily_bias": "BULLISH",
@@ -742,8 +761,8 @@ class DashboardSnapshotTests(unittest.TestCase):
             "next_action": "Chờ 1H xác nhận và 15M trigger.",
         })
         self.assertIn("1D PIVOTS", snapshot["detail"])
-        self.assertIn("HIGH 60,000", snapshot["detail"])
-        self.assertIn("LOW 42,000", snapshot["detail"])
+        self.assertIn("HIGH $60,000.0", snapshot["detail"])
+        self.assertIn("LOW $42,000.0", snapshot["detail"])
         self.assertIn("ACTIVE DOWN LEG", snapshot["detail"])
         self.assertIn("TURN RADAR · LONG PRECURSOR_WATCH", snapshot["detail"])
 
