@@ -8759,7 +8759,7 @@ class App:
         entry_levels_label.pack(anchor="w", pady=3)
         entry_note_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
                   foreground="#666666", justify="left")
-        entry_note_label.pack(anchor="w", pady=(5, 0))
+        # Detailed gate explanation is retained in Full Technical Report, not repeated on Dashboard.
 
         # A structural setup can be active while Entry Permission is still blocked.
         # Keep it visible and explicitly separate from an executable Entry.
@@ -10758,7 +10758,10 @@ class App:
             ref_text = f"CHART SNAPSHOT FALLBACK · {ref_age_text} · NOT LIVE"
         else:
             ref_text = "UNAVAILABLE · ENTRY BLOCKED"
-        self.dashboard_execution_var.set(f"OHLC SYNC · {ohlc_sync_status}  |  EXECUTION REF · {ref_text}")
+        self.dashboard_execution_var.set(
+            f"DATA {quality.get('status', '—')} {quality.get('fresh_metrics', 0)}/{quality.get('expected_metrics', EXPECTED_INDICATOR_COUNT)}"
+            f" · OHLC {ohlc_sync_status} · {ref_text}"
+        )
 
         reversal = report.get("reversal_setups") or {}
         radar = reversal.get("prediction_radar") or {}
@@ -10942,13 +10945,17 @@ class App:
         alert_summary_lines = []
         for key in ("top", "bottom", "breakout", "bull_continue", "bear_continue"):
             item = daily_alerts.get(key)
-            if item:
+            if item and len(alert_summary_lines) < 2:
+                state_text = str(item.get("state", "ACTIVE"))
+                state_text = state_text.replace(" · NOT ENTRY", "").replace(" · CHƯA XÁC NHẬN ĐỈNH 1D", "")
                 alert_summary_lines.append(
-                    f"{item.get('title', key)} · {item.get('state', 'ACTIVE')} · {item.get('detail', '—')}"
+                    f"{item.get('title', key)} · "
+                    f"{self._compact_dashboard_text(state_text, 58)} · "
+                    f"{self._compact_dashboard_text(item.get('detail', '—'), 82)}"
                 )
         if not alert_summary_lines:
-            alert_summary_lines.append("NO ACTIVE 1D ALERT · Chưa có điều kiện cảnh báo Daily đủ chuẩn.")
-        self.analysis_summary_text = "\\n".join([
+            alert_summary_lines.append("Không có cảnh báo Daily nổi bật.")
+        self.analysis_summary_text = "\n".join([
             "COINGLASS LEGEND 1.0 · BTC DECISION",
             self.dashboard_price_var.get(),
             self.dashboard_market_var.get(),
