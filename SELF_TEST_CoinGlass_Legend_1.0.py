@@ -761,6 +761,32 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertTrue(ready["has_entry"])
         self.assertIn("LONG · REVERSAL EARLY", ready["title"])
 
+    def test_precursor_watch_short_is_shown_as_early_top_warning_on_up_leg(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "REVERSAL_PREPARE", "direction": "BULLISH",
+                "daily_bias": "BEARISH", "daily_close": 45715.6,
+                "turning_points": {
+                    "current_leg": "UP",
+                    "active_extreme": {"type": "HIGH", "price": 46483.2},
+                    "candidate": {"state": "NO_ACTIVE_TURN"},
+                },
+            },
+            {
+                "major_reversal": {
+                    "status": "PRECURSOR_WATCH", "best_side": "SHORT",
+                    "SHORT": {"state": "PRECURSOR_WATCH", "level": 47394.0,
+                              "distance_pct": 0.83, "score": 52},
+                },
+                "breakout": {"status": "NO_CLEAR_COMPRESSION", "direction": "BEARISH"},
+            },
+        )
+        self.assertIn("PRECURSOR WATCH", snapshot["top"]["state"])
+        self.assertIn("CHƯA XÁC NHẬN ĐỈNH 1D", snapshot["top"]["state"])
+        self.assertIn("47,394", snapshot["top"]["detail"])
+        self.assertIn("NOT ENTRY", snapshot["top"]["state"])
+        self.assertIn("NO QUALIFIED TURN", snapshot["bottom"]["state"])
+
     def test_daily_alert_radar_returns_five_separate_non_entry_alerts(self):
         snapshot = MODULE.App._dashboard_daily_alert_snapshot(
             {
