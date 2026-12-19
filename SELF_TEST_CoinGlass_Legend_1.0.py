@@ -485,12 +485,15 @@ class DailySwingCycleTests(unittest.TestCase):
     @classmethod
     def prepare_daily(cls, direction):
         rows=cls.flat_daily()
-        for i in range(80,100):
+        for i in range(80,95):
+            rows[i]={"open":100.0,"high":105.0,"low":95.0,"close":100.5,
+                     "volume":100.0,"close_time_ms":i*86400000}
+        for i in range(95,100):
             if direction=="BULLISH":
-                rows[i]={"open":103.0,"high":104.0,"low":102.0,"close":103.8,
+                rows[i]={"open":104.2,"high":105.0,"low":104.0,"close":104.8,
                          "volume":100.0,"close_time_ms":i*86400000}
             else:
-                rows[i]={"open":103.0,"high":104.0,"low":102.0,"close":102.2,
+                rows[i]={"open":95.8,"high":96.0,"low":95.0,"close":95.2,
                          "volume":100.0,"close_time_ms":i*86400000}
         return rows
 
