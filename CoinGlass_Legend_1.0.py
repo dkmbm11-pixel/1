@@ -11533,7 +11533,8 @@ class App:
         )
         return {
             "title": (
-                f"DAILY CYCLE · STRUCTURE MIXED · MACRO {assessment.get('macro_regime_direction', direction)} · "
+                f"DAILY CYCLE · STRUCTURE MIXED · CYCLE PHASE {labels.get(state, ('DATA / RANGE', 0, ''))[0]} (CONTEXT ONLY) · "
+                f"MACRO {assessment.get('macro_regime_direction', direction)} · "
                 f"DAILY BIAS {bias} · {daily.get('score', 0)}/100"
                 if mixed_daily_structure
                 else (
