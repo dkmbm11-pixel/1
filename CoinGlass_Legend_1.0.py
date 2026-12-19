@@ -10248,7 +10248,7 @@ class App:
                 setup_reason += " " + str(invalidation_detail)
         else:
             setup_reason = str(
-                confirmed.get("trigger") or early.get("trigger") or active_item.get("reason)
+                confirmed.get("trigger") or early.get("trigger") or active_item.get("reason")
                 or (report.get("trade_setup") or {}).get("reason") or "Chờ setup mới."
             )
             if signal_status == "TRIGGERED_WAIT_RETEST":
