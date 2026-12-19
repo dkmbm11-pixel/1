@@ -903,6 +903,14 @@ class TrendReversalAssessmentTests(unittest.TestCase):
         self.assertEqual(result["reversal_side"], "SHORT")
         self.assertEqual(result["reversal_risk"], "HIGH")
 
+    def test_reversal_risk_scope_keeps_intraday_pre_alert_separate(self):
+        result = MODULE.build_trend_reversal_assessment(
+            self.base(),
+            {"SHORT": {"state": "NEAR_ZONE_REVERSAL_BUILDING", "score": 100}},
+        )
+        self.assertEqual(result["reversal_risk_scope"], "DAILY_SWING_MAJOR_RADAR_MTF_FLOW")
+        self.assertEqual(result["pre_reversal_alert_scope"], "SEPARATE_INTRADAY_15M_EARLY_WARNING_NOT_ADDED")
+
     def test_macro_regime_is_separated_from_mixed_daily_structure_and_current_leg(self):
         daily = self.base()
         daily.update({
@@ -938,6 +946,11 @@ class TrendReversalAssessmentTests(unittest.TestCase):
         self.assertIn("DAILY STRUCTURE MIXED", result["decision_label"])
         self.assertIn("CURRENT LEG BULLISH", result["decision_label"])
         self.assertIn("Không coi BEARISH là xu hướng Daily mới", result["next_action"])
+        label = MODULE.daily_cycle_context_label(daily, result)
+        self.assertIn("DAILY CYCLE CONTEXT ONLY", label)
+        self.assertIn("MACRO REGIME BEARISH", label)
+        self.assertIn("ACTIONABLE 1D STRUCTURE MIXED", label)
+        self.assertIn("CURRENT LEG BULLISH", label)
 
     def test_daily_reversal_requires_4h_1h_and_both_flows_before_confirmed_label(self):
         daily = self.base()
@@ -2673,6 +2686,19 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("CHoCH 15M", snapshot["next"])
 
 
+    def test_dashboard_cycle_snapshot_does_not_call_mixed_structure_an_active_daily_trend(self):
+        daily = {
+            "state": "TREND_ACTIVE", "direction": "BEARISH", "daily_bias": "MIXED",
+            "daily_structure_bias": "MIXED", "daily_structure_broken": False,
+            "turning_points": {"current_leg": "UP"},
+        }
+        snapshot = MODULE.App._dashboard_cycle_snapshot(daily)
+        self.assertIn("STRUCTURE MIXED", snapshot["title"])
+        self.assertIn("MACRO BEARISH", snapshot["title"])
+        self.assertIn("CURRENT LEG BULLISH", snapshot["explanation"])
+        self.assertIn("CYCLE CONTEXT ONLY", snapshot["progress"])
+        self.assertNotIn("TREND ACTIVE · BEARISH", snapshot["title"])
+
     def test_daily_bullish_continuation_suppresses_short_only(self):
         alerts = {
             "bull_continue": {
@@ -2846,6 +2872,12 @@ class DashboardSnapshotTests(unittest.TestCase):
         source = inspect.getsource(MODULE.App._record_engine_trade_signal)
         self.assertIn("primary_side", source)
         self.assertIn("daily_setup_suppression_reason(primary_side, daily_alerts)", source)
+
+    def test_full_report_explains_daily_reversal_risk_and_intraday_pre_alert_scopes(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("REVERSAL RISK SCOPE: Daily swing/major-liquidity radar", source)
+        self.assertIn("INTRADAY PRE-REVERSAL SCOPE: 15M early-warning lane is separate", source)
+        self.assertIn("daily_cycle_context_label(daily_swing, assessment)", source)
 
     def test_full_report_labels_daily_suppressed_trend_entry_audit_only(self):
         source = inspect.getsource(ENGINE.format_report)
