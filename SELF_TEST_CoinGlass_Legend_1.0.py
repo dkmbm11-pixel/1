@@ -876,7 +876,7 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
     def test_bottom_early_warning_is_symmetric_for_negative_taker_and_downward_absorption(self):
         candles = self.daily_rows()
         result = ENGINE._build_daily_liquidity_turn_radar(
-            candles, 94.0, [self.zone("LONG", 90.0, 92.0)], [],
+            candles, 92.8, [self.zone("LONG", 90.0, 92.0)], [],
             self.flow("BEARISH"), {}, {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"},
             self.taker_metrics(spot=-500.0, futures=-700.0), self.bottom_intraday()
         )
