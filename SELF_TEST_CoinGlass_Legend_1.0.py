@@ -666,6 +666,33 @@ class TrendReversalAssessmentTests(unittest.TestCase):
         self.assertEqual(result["decision_code"], "TREND_STRONG_REVERSAL_RISK_HIGH")
         self.assertIn("chưa Short/Long ngược xu hướng", result["next_action"])
 
+
+    def test_active_daily_up_leg_can_be_strong_even_when_daily_bias_is_bearish(self):
+        daily = self.base()
+        daily.update({
+            "state": "TREND_ACTIVE",
+            "direction": "BEARISH",
+            "daily_bias": "BEARISH",
+            "swing_direction": "BULLISH",
+            "swing_flow_support": {"spot": True, "futures": True},
+        })
+        daily["turning_points"] = {
+            "current_leg": "UP",
+            "candidate": {
+                "state": "EARLY_REVERSAL_CANDIDATE",
+                "side": "SHORT",
+                "spot_opposing_votes": 2,
+                "futures_opposing_votes": 2,
+            },
+        }
+        major = {"SHORT": {"state": "REVERSAL_BUILDING", "score": 72}}
+        result = MODULE.build_trend_reversal_assessment(daily, major)
+        self.assertEqual(result["trend_direction"], "BULLISH")
+        self.assertEqual(result["daily_bias"], "BEARISH")
+        self.assertEqual(result["trend_strength"], "STRONG")
+        self.assertEqual(result["reversal_side"], "SHORT")
+        self.assertEqual(result["reversal_risk"], "HIGH")
+
     def test_daily_reversal_requires_4h_1h_and_both_flows_before_confirmed_label(self):
         daily = self.base()
         daily.update({
