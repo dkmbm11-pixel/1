@@ -1339,6 +1339,13 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertIn("invalidation_live_price", source)
         self.assertIn("invalidation_1h_close", source)
 
+    def test_full_report_includes_daily_acceptance_live_reclaim_audit(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("LIVE RECLAIM AUDIT", source)
+        self.assertIn("live_reclaimed_after_acceptance", source)
+        self.assertIn("live_reclaim_tolerance", source)
+        self.assertIn("daily_acceptance_confirmed", source)
+
 
 class DailySwingTurnMapTests(unittest.TestCase):
     @staticmethod
@@ -1497,7 +1504,14 @@ class DailyTrendEntryGateTests(unittest.TestCase):
             with self.subTest(daily_bias=daily_bias):
                 result = self.build_trade_setup("BULLISH", daily_bias, data_quality="READY")
                 self.assertEqual(result["status"], "WAIT_DAILY_BIAS")
-                self.assertEqual(result["daily_alignment_status"], "DAILY_BIAS_UNAVAILABLE")
+                expected_alignment = (
+                    "DAILY_STRUCTURE_MIXED" if daily_bias == "MIXED"
+                    else "DAILY_BIAS_UNAVAILABLE"
+                )
+                self.assertEqual(result["daily_alignment_status"], expected_alignment)
+                if daily_bias == "MIXED":
+                    self.assertIn("MIXED", result["reason"])
+                    self.assertNotIn("80 nến", result["reason"])
 
     def test_daily_aligned_trend_passes_daily_gate_then_hits_next_gate(self):
         long_result = self.build_trade_setup("BULLISH", "BULLISH")
