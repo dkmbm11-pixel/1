@@ -4073,6 +4073,12 @@ class BTCAnalysisEngine:
                     latest_close > hi+tolerance if side == "SHORT"
                     else latest_close < lo-tolerance
                 )
+                live_reclaimed_after_acceptance = bool(
+                    accepted and (
+                        (side == "LONG" and price_now > hi+tolerance)
+                        or (side == "SHORT" and price_now < lo-tolerance)
+                    )
+                )
                 touched = touched_index is not None
                 touch_age_1d = (len(recent) - 1 - touched_index) if touched else None
                 event_age_1d = (len(daily) - 1 - event["index"]) if event else None
@@ -4189,7 +4195,13 @@ class BTCAnalysisEngine:
                 historical_reaction and reaction_age_1d is not None
                 and reaction_age_1d > 1 and chosen["distance"] > retest_distance_pct
             )
-            if accepted:
+            if live_reclaimed_after_acceptance:
+                state = (
+                    "UPSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE"
+                    if side == "SHORT" else
+                    "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE"
+                )
+            elif accepted:
                 state = "UPSIDE_ACCEPTANCE_CONTINUATION" if side == "SHORT" else "DOWNSIDE_ACCEPTANCE_CONTINUATION"
             elif confirmed:
                 state = "TOP_REVERSAL_SETUP_CONFIRMED" if side == "SHORT" else "BOTTOM_REVERSAL_SETUP_CONFIRMED"
@@ -4227,8 +4239,14 @@ class BTCAnalysisEngine:
             ]
             if chosen["coverage"] >= 2:
                 evidence.append(f"Liquidation hội tụ {chosen['coverage']} khung.")
-            if accepted:
-                evidence.append("Nến 1D đóng vượt hoàn toàn vùng theo hướng tiếp diễn; vô hiệu hóa cảnh báo đảo chiều tại vùng này.")
+            if live_reclaimed_after_acceptance:
+                evidence.append(
+                    f"Nến 1D đã đóng theo hướng acceptance, nhưng LIVE PRICE {price_now:.2f} "
+                    f"đã reclaim qua vùng {lo:.2f}–{hi:.2f}; chưa có nến 1D đóng xác nhận reclaim, "
+                    "không tiếp tục gọi đây là acceptance đang diễn ra."
+                )
+            elif accepted:
+                evidence.append("Nến 1D đóng vượt hoàn toàn vùng theo hướng tiếp diễn; live price chưa reclaim ngược qua vùng.")
             elif fresh_reaction and sweep:
                 evidence.append("Nến 1D gần nhất quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại vùng.")
             elif fresh_reaction and rejection:
@@ -4244,7 +4262,14 @@ class BTCAnalysisEngine:
                     "chuyển sang WAIT_RETEST, không chờ Taker xác nhận tại nơi giá không còn giao dịch."
                 )
             elif chosen["touched"]:
-                evidence.append("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.")
+                touch_age = chosen.get("touch_age_1d_bars")
+                if touch_age is not None and touch_age <= 1:
+                    evidence.append("Giá vừa test vùng thanh khoản trong 1–2 nến Daily gần nhất; chờ phản ứng mới.")
+                else:
+                    evidence.append(
+                        f"Vùng chỉ được test cách đây {touch_age} nến Daily; đây là historical touch, "
+                        "không phải phản ứng hiện tại. Chờ giá quay lại vùng để xác nhận mới."
+                    )
             if effort.get("status") == "READY":
                 evidence.append(
                     f"15M effort/result: Spot Taker Δ {effort.get('spot_taker_delta')} · "
@@ -4295,6 +4320,7 @@ class BTCAnalysisEngine:
                     "WICK_REJECTION" if rejection else
                     "HISTORICAL_SWEEP_RECLAIM" if raw_sweep else
                     "HISTORICAL_WICK_REJECTION" if raw_rejection else
+                    "DAILY_ACCEPTANCE_LIVE_RECLAIM" if live_reclaimed_after_acceptance else
                     "ACCEPTANCE" if accepted else
                     "TEST" if chosen["touched"] else "NONE"
                 ),
@@ -4302,6 +4328,9 @@ class BTCAnalysisEngine:
                 "daily_event_close_time_ms": event.get("close_time_ms") if event else None,
                 "reaction_age_1d_bars": reaction_age_1d,
                 "daily_reaction_fresh": bool(fresh_reaction),
+                "daily_acceptance_confirmed": bool(accepted),
+                "live_reclaimed_after_acceptance": bool(live_reclaimed_after_acceptance),
+                "live_price": round(price_now, 2),
                 "effort_at_zone": bool(effort_at_zone),
                 "intraday_zone_touch_count": int(chosen.get("intraday_zone_touch_count") or 0),
                 "historical_touch_age_1d_bars": chosen.get("touch_age_1d_bars"),
@@ -4327,6 +4356,8 @@ class BTCAnalysisEngine:
             "HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST": 0,
             "HISTORICAL_REJECTION_WAIT_RETEST": 0,
             "HISTORICAL_LIQUIDITY_TOUCH": 0,
+            "UPSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE": 0,
+            "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE": 0,
             "EXHAUSTION_WATCH": 2, "LIQUIDITY_TEST": 2,
             "LOCATION_FLOW_WATCH": 1, "LOCATION_ONLY": 0,
         }
@@ -4335,6 +4366,8 @@ class BTCAnalysisEngine:
             "NO_VERIFIED_LIQUIDITY_ZONE", "UPSIDE_ACCEPTANCE_CONTINUATION",
             "DOWNSIDE_ACCEPTANCE_CONTINUATION", "HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST",
             "HISTORICAL_REJECTION_WAIT_RETEST", "HISTORICAL_LIQUIDITY_TOUCH",
+            "UPSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE",
+            "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE",
         )]
         best = max(active, key=lambda item: (
             maturity.get(item[1].get("state"), 0), item[1].get("score", 0)
@@ -5470,11 +5503,43 @@ class BTCAnalysisEngine:
             breakout_status, breakout_direction = "COMPRESSION_DIRECTION_UNRESOLVED", "UNRESOLVED"
         else:
             breakout_status, breakout_direction = "NO_CLEAR_COMPRESSION", flow_dir
+        if breakout_direction in ("BULLISH", "BEARISH"):
+            live_invalidation_touched = (
+                price_now < midpoint-buffer if breakout_direction == "BULLISH"
+                else price_now > midpoint+buffer
+            )
+            closed_1h_invalidation = (
+                close1 < midpoint-buffer if breakout_direction == "BULLISH"
+                else close1 > midpoint+buffer
+            )
+        else:
+            live_invalidation_touched = False
+            closed_1h_invalidation = False
+        if closed_1h_invalidation:
+            invalidation_state = "INVALIDATED_BY_CLOSED_1H"
+            reasons.append(
+                f"1H candle đã đóng {close1:.2f} vượt midpoint invalidation {midpoint:.2f} "
+                f"ngược hướng {breakout_direction}; compression hypothesis bị vô hiệu."
+            )
+        elif live_invalidation_touched:
+            invalidation_state = "LIVE_PRICE_CROSSED_WAIT_1H_CLOSE"
+            reasons.append(
+                f"Live ticker {price_now:.2f} đã vượt midpoint invalidation {midpoint:.2f} "
+                f"ngược hướng {breakout_direction}; chờ nến 1H đóng, chưa xác nhận invalidation."
+            )
+        else:
+            invalidation_state = "NOT_CROSSED"
         breakout = {
             "status": breakout_status, "direction": breakout_direction, "score": breakout_score,
             "range_low": round(range_low, 2), "range_high": round(range_high, 2),
             "range_mid": round(midpoint, 2), "trigger_up": round(range_high+buffer, 2),
             "trigger_down": round(range_low-buffer, 2), "invalidation": round(midpoint, 2),
+            "invalidation_reference": "1H_CLOSED_RANGE_MIDPOINT",
+            "invalidation_state": invalidation_state,
+            "invalidation_live_touched": bool(live_invalidation_touched),
+            "invalidation_closed_confirmed": bool(closed_1h_invalidation),
+            "invalidation_live_price": round(price_now, 2),
+            "invalidation_1h_close": round(close1, 2),
             "compression_1h_ratio": round(ratio1, 3) if ratio1 is not None else None,
             "compression_4h_ratio": round(ratio4, 3) if ratio4 is not None else None,
             "range_efficiency": round(efficiency, 3), "upper_touches": upper_touches,
@@ -6551,7 +6616,11 @@ class BTCAnalysisEngine:
             f"BREAKOUT RADAR: {breakout_radar.get('status', 'UNKNOWN')} · direction {breakout_radar.get('direction', 'UNRESOLVED')} · "
             f"score {breakout_radar.get('score', 0)}/100 · range {px(breakout_radar.get('range_low'))}–{px(breakout_radar.get('range_high'))} · "
             f"up trigger {px(breakout_radar.get('trigger_up'))} · down trigger {px(breakout_radar.get('trigger_down'))} · "
-            f"range invalidation {px(breakout_radar.get('invalidation'))}"
+            f"range invalidation {px(breakout_radar.get('invalidation'))} · "
+            f"reference {breakout_radar.get('invalidation_reference', '—')} · "
+            f"live check {breakout_radar.get('invalidation_state', 'UNAVAILABLE')} · "
+            f"live {px(breakout_radar.get('invalidation_live_price'))} · "
+            f"1H close {px(breakout_radar.get('invalidation_1h_close'))}"
         )
         if breakout_radar.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in breakout_radar.get("evidence")[:5]))
