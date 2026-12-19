@@ -213,11 +213,13 @@ def classify_flow_confirmation_label(full_alignment, spot_scenario_confirmed, fu
     return "NOT_CONFIRMED"
 
 
-def major_reversal_score_breakdown(components):
-    """Group radar points by location, actual zone reaction, and context.
+def major_reversal_score_breakdown(components, pressure_exhaustion_zone_specific=False):
+    """Separate precursor/location context from evidence observed at the actual zone.
 
-    Pressure exhaustion is separate from a rejection at the liquidity zone: it can
-    be present before price actually touches that zone.
+    Pressure exhaustion away from the candidate liquidity zone remains context.
+    Once the same exhaustion condition is observed on a candle touching that zone,
+    its points are moved into actual zone-reaction evidence. Total radar points and
+    all original component weights remain unchanged.
     """
     values = components if isinstance(components, dict) else {}
 
@@ -231,16 +233,24 @@ def major_reversal_score_breakdown(components):
     location = points("proximity") + points("liquidity_confluence")
     rejection = points("closed_15m_rejection")
     exhaustion = points("pressure_exhaustion")
+    zone_exhaustion = exhaustion if pressure_exhaustion_zone_specific else 0
+    context_exhaustion = exhaustion - zone_exhaustion
     flow = points("spot_futures_context")
     positioning = points("oi_context") + points("crowding_context")
     structure = points("4h_swing_overlap")
-    raw_total = location + rejection + exhaustion + flow + positioning + structure
+    precursor_context = location + context_exhaustion + flow + positioning + structure
+    actual_reversal_evidence = rejection + zone_exhaustion
+    raw_total = precursor_context + actual_reversal_evidence
     return {
+        "precursor_context_points": precursor_context,
+        "actual_reversal_evidence_points": actual_reversal_evidence,
         "location_points": location,
         "proximity_points": points("proximity"),
         "liquidity_confluence_points": points("liquidity_confluence"),
         "at_zone_rejection_points": rejection,
-        "pressure_exhaustion_context_points": exhaustion,
+        "pressure_exhaustion_points": exhaustion,
+        "pressure_exhaustion_context_points": context_exhaustion,
+        "pressure_exhaustion_at_zone_points": zone_exhaustion,
         "flow_context_points": flow,
         "positioning_context_points": positioning,
         "structure_4h_context_points": structure,
@@ -248,6 +258,15 @@ def major_reversal_score_breakdown(components):
         "total_points": min(100, raw_total),
         "cap_applied": raw_total > 100,
     }
+
+
+def classify_reversal_radar_flow_support(spot_ok, futures_ok):
+    """Label Radar vote support without implying full metric-level alignment."""
+    if spot_ok and futures_ok:
+        return "DUAL_VENUE_SCENARIO_SUPPORT"
+    if spot_ok or futures_ok:
+        return "PARTIAL_SCENARIO_SUPPORT"
+    return "NOT_CONFIRMED"
 
 
 def calculate_setup_priority_urgency(expiry, next_action, base_tier, base_score):
@@ -5879,6 +5898,7 @@ class BTCAnalysisEngine:
             spot_ok = bool(spot_side_count >= 2 and spot_side_count > spot_opp_count and spot_htf_ok)
             futures_ok = bool(futures_side_count >= 2 and futures_side_count > futures_opp_count and futures_htf_ok)
             flow_points = 10 if spot_ok and futures_ok else 5 if spot_ok or futures_ok else 0
+            flow_support_label = classify_reversal_radar_flow_support(spot_ok, futures_ok)
             oi_points = 5 if oi15 == "CONTRACTING" or oi1h == "CONTRACTING" else 0
             crowd_points = 0
             if side == "SHORT" and trader in ("LONG_BIAS", "LEAN_LONG_BIAS") and funding is not None and funding >= .01:
@@ -5900,7 +5920,12 @@ class BTCAnalysisEngine:
             if exhaustion:
                 evidence.append("Thân nến co lại sau chuỗi áp lực cùng hướng")
             if flow_points:
-                evidence.append(f"Flow hỗ trợ {side}: Spot {spot_ok} · Futures {futures_ok}")
+                evidence.append(
+                    f"Flow context {side}: {flow_support_label} · "
+                    f"Spot votes {spot_side_count}/{len(spot_map)} (opposing {spot_opp_count}) · "
+                    f"Futures votes {futures_side_count}/{len(futures_map)} (opposing {futures_opp_count}) · "
+                    "FULL METRIC ALIGNMENT NOT ESTABLISHED BY RADAR."
+                )
             if oi_points:
                 evidence.append("OI co lại: bối cảnh đóng vị thế, không xác định bên đóng")
             if crowd_points:
@@ -5958,15 +5983,24 @@ class BTCAnalysisEngine:
                         "NEAR_ZONE_ONLY"
                     ),
                     "score_components": components,
-                    "score_breakdown": major_reversal_score_breakdown(components),
+                    "score_breakdown": major_reversal_score_breakdown(
+                        components,
+                        pressure_exhaustion_zone_specific=bool(exhaustion and zone_touch_candle is not None),
+                    ),
                     "evidence": evidence,
                     "rejection_15m": rejection, "exhaustion_15m": exhaustion,
                     "pressure_exhaustion_zone_specific": bool(exhaustion and zone_touch_candle is not None),
-                    "flow_support": {"spot": spot_ok, "futures": futures_ok,
-                                     "spot_directional_votes": spot_side_count,
-                                     "spot_opposing_votes": spot_opp_count,
-                                     "futures_directional_votes": futures_side_count,
-                                     "futures_opposing_votes": futures_opp_count},
+                    "flow_support": {
+                        "spot": spot_ok, "futures": futures_ok,
+                        "scenario_support_label": flow_support_label,
+                        "full_metric_alignment_status": "NOT_ESTABLISHED_BY_RADAR",
+                        "spot_directional_votes": spot_side_count,
+                        "spot_total_votes": len(spot_map),
+                        "spot_opposing_votes": spot_opp_count,
+                        "futures_directional_votes": futures_side_count,
+                        "futures_total_votes": len(futures_map),
+                        "futures_opposing_votes": futures_opp_count,
+                    },
                     "structure_4h": s4h.get("state"), "entry_permission": "NEVER_FROM_RADAR",
                     "invalidation_note": "Mức vô hiệu hóa cố định ngoài biên swing/Heatmap; KHÔNG phải Stop Loss.",
                     "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất."}
@@ -7265,15 +7299,18 @@ class BTCAnalysisEngine:
             if candidate.get("score_components"):
                 zone_specific = "YES" if candidate.get("pressure_exhaustion_zone_specific") else "NO"
                 lines.append(
-                    "    SCORE BREAKDOWN (points, not probability): "
+                    "    SCORE BREAKDOWN / RADAR RANK (points, not probability): "
+                    f"PRECURSOR / LOCATION CONTEXT {breakdown.get('precursor_context_points', 0)} · "
+                    f"ACTUAL ZONE-REACTION EVIDENCE {breakdown.get('actual_reversal_evidence_points', 0)} · "
                     f"LOCATION {breakdown.get('location_points', 0)} "
                     f"(proximity {breakdown.get('proximity_points', 0)} + liquidity {breakdown.get('liquidity_confluence_points', 0)}) · "
                     f"AT-ZONE REJECTION {breakdown.get('at_zone_rejection_points', 0)} · "
-                    f"PRESSURE EXHAUSTION CONTEXT {breakdown.get('pressure_exhaustion_context_points', 0)} "
+                    f"PRESSURE EXHAUSTION CONTEXT {breakdown.get('pressure_exhaustion_context_points', 0)} · "
+                    f"AT-ZONE EXHAUSTION {breakdown.get('pressure_exhaustion_at_zone_points', 0)} "
                     f"(zone-specific {zone_specific}) · FLOW {breakdown.get('flow_context_points', 0)} · "
                     f"POSITIONING {breakdown.get('positioning_context_points', 0)} · "
                     f"4H STRUCTURE {breakdown.get('structure_4h_context_points', 0)} · "
-                    f"uncapped {breakdown.get('uncapped_total_points', 0)} · total {breakdown.get('total_points', candidate.get('score', 0))}/100"
+                    f"uncapped {breakdown.get('uncapped_total_points', 0)} · radar rank {breakdown.get('total_points', candidate.get('score', 0))}/100"
                 )
             if candidate.get("evidence"):
                 lines.append("    Evidence: " + "; ".join(str(x) for x in candidate.get("evidence")[:4]))
@@ -12385,12 +12422,17 @@ class App:
         if rr is not None:
             levels.append(f"RR {rr}R")
 
-        title = (
-            f"{preferred_side} · {active_item.get('signal') or active_item.get('priority_role') or 'NO ACTIVE SETUP'}"
-            if preferred_side in ("LONG", "SHORT") else "NO ACTIVE STRUCTURAL SETUP"
-        )
-        if terminal_state:
-            title += f" · {terminal_state}"
+        if terminal_state and preferred_side in ("LONG", "SHORT"):
+            title = (
+                f"LAST SETUP · HISTORICAL · {preferred_side} · "
+                f"{active_item.get('signal') or active_item.get('priority_role') or 'STRUCTURAL SETUP'} · "
+                f"{terminal_state}"
+            )
+        else:
+            title = (
+                f"{preferred_side} · {active_item.get('signal') or active_item.get('priority_role') or 'NO ACTIVE SETUP'}"
+                if preferred_side in ("LONG", "SHORT") else "NO ACTIVE STRUCTURAL SETUP"
+            )
         if terminal_state == "EXPIRED":
             state = "EXPIRED · SETUP INACTIVE"
         elif terminal_state == "INVALIDATED":
