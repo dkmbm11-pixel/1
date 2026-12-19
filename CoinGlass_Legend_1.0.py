@@ -171,6 +171,55 @@ def compose_full_report_text(summary_text, engine_report_text) -> str:
     return "\n\n".join(sections)
 
 
+
+def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, futures_coverage, trader_supports):
+    """Score directional evidence from executed Spot/Futures flow and positioning only.
+
+    OI expansion/contraction is intentionally excluded: it measures participation,
+    not which side is initiating the move.
+    """
+    def bounded_ratio(value):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        if not math.isfinite(number):
+            return 0.0
+        return min(1.0, max(0.0, number))
+
+    components = {
+        "spot_weighted_flow_45": round(45 * bounded_ratio(spot_share) * bounded_ratio(spot_coverage)),
+        "futures_weighted_flow_45": round(45 * bounded_ratio(futures_share) * bounded_ratio(futures_coverage)),
+        "top_trader_alignment_10": 10 if trader_supports else 0,
+    }
+    return min(100, sum(components.values())), components
+
+
+def format_raw_metric_audit_lines(metrics):
+    """Return a compact audit row for every active metric, preserving OCR signs."""
+    lines = []
+    for metric in metrics or []:
+        if not isinstance(metric, dict):
+            continue
+        def clean(value):
+            return str(value).replace("\r", " ").replace("\n", " ").strip() if value not in (None, "") else "—"
+        metric_id = clean(metric.get("id"))
+        name = clean(metric.get("name"))
+        raw = clean(metric.get("raw"))
+        parsed = clean(metric.get("display"))
+        if parsed == "—" and metric.get("value") is not None:
+            parsed = clean(metric.get("value"))
+        direction = clean(metric.get("direction"))
+        status = clean(metric.get("status"))
+        freshness = clean(metric.get("freshness"))
+        captured = clean(metric.get("captured_at"))
+        lines.append(
+            f"  {metric_id} [{name}] · raw={raw} · parsed={parsed} · "
+            f"direction={direction} · status={status}/{freshness} · captured={captured}"
+        )
+    return lines or ["  Không có metric audit trong report."]
+
+
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 
 def cleanup_capture_images(directory) -> int:
@@ -1810,13 +1859,9 @@ class BTCAnalysisEngine:
             futures_share = direction_share(futures, candidate)
             spot_coverage = spot.get("available_count", 0) / max(1, spot.get("total_count", 4))
             futures_coverage = futures.get("available_count", 0) / max(1, futures.get("total_count", 4))
-            score_components = {
-                "spot_weighted_flow_40": round(40 * spot_share * spot_coverage),
-                "futures_weighted_flow_30": round(30 * futures_share * futures_coverage),
-                "oi_context_20": 20 if oi_state == "EXPANDING" and aligned else (10 if (oi_15m_state == "CONTRACTING" or oi_state == "CONTRACTING" or oi_4h_state == "CONTRACTING") else 0),
-                "top_trader_alignment_10": 10 if trader_supports else 0,
-            }
-            score = min(100, sum(score_components.values()))
+            score, score_components = calculate_directional_flow_score(
+                spot_share, futures_share, spot_coverage, futures_coverage, trader_supports
+            )
         # Defensive guard: never expose a negative sentinel (for example -1) as a
         # real score. A score exists only when a directional candidate was scoreable.
         if score is not None and (not math.isfinite(float(score)) or float(score) < 0):
@@ -1987,7 +2032,10 @@ class BTCAnalysisEngine:
                     "scenario_flow_confirmed":scenario_flow_confirmed,
                     "signal_score":score,"signal_score_display":score_display,
                     "signal_score_label":score_label,"score_components":score_components,
-                    "score_note":"Weighted category score 0–100; not a probability. Spot and Futures flow are each counted once; OI and trader positioning are context buckets. Passive Order Book is excluded."},
+                    "score_note":"Directional score 0–100; not a probability. Spot flow 45 + Futures flow 45 + Top Trader positioning 10. OI expansion/contraction remains participation/risk context and contributes zero directional points. Passive Order Book is excluded.",
+                    "score_method":"Spot flow 45 + Futures flow 45 + Top Trader positioning 10; OI is context-only and contributes 0 directional points.",
+                    "oi_participation_context":{"15m":oi_15m_state,"1h":oi_state or "UNKNOWN","4h":oi_4h_state,
+                                                "directional_score_contribution":0,"interpretation":oi_read}},
             "positioning":{"top_trader":trader_state,"positions_ratio":pos_ratio,"accounts_ratio":acc_ratio,
                            "top_trader_supports_bias":trader_supports,"open_interest_delta":oi_state,
                            "open_interest_delta_value":oi.get("display"),"open_interest_interpretation":oi_read,
@@ -2029,7 +2077,7 @@ class BTCAnalysisEngine:
                 "CVD/Taker signed values: visible minus is negative; no minus is positive, consistent with the configured OCR rule.",
                 "Single detected color value is parsed; two values are retained separately and not arbitrarily selected.",
                 "Spot flow uses CVD 15M/1H/4H plus Spot Taker 15M; Futures flow uses CVD 15M/1H plus Futures Taker 15M. Higher timeframe CVD is weighted more heavily.",
-                "OI expansion is participation context; OI contraction can reflect closing/deleveraging and is not treated as trend confirmation.",
+                "OI expansion/contraction is participation and risk context only; it contributes zero points to the directional Flow score because OI alone does not identify the initiating side.",
                 "Top Trader ratios and Funding are positioning/crowding context, not standalone directional signals.",
                 "Order Book Depth and Bid/Ask Delta are not part of the active reversal score; passive liquidity can be cancelled and overlaps with executed flow data.",
                 "Liquidation zones combine price-nearby Key Levels; values across 24H/3D/7D are not added because windows overlap.",
@@ -4298,11 +4346,13 @@ class BTCAnalysisEngine:
             f"Bias: {labels.get(flow['bias'],flow['bias'])} · Stage: {flow['stage']} · Confluence: {flow['confluence']} · Full alignment: {flow.get('full_flow_alignment', False)}",
             f"Rule score: {flow.get('signal_score_display') or 'N/A'} · {flow['signal_score_label']} (không phải xác suất)",
             "Score components: "+(", ".join(f"{k}={v}" for k,v in flow.get("score_components",{}).items()) if flow.get("score_components") else "không chấm do CONFLICT/thiếu hướng"),
-            "Score method: Spot flow 40 + Futures flow 30 + OI context 20 + Positioning 10; no passive Order Book points.",
+            flow.get("score_method") or "Score method: Spot flow 45 + Futures flow 45 + Top Trader positioning 10; OI is context-only and contributes 0 directional points.",
             "Active metric set: 15 metrics; Order Book Depth/Bid-Ask panels are excluded from reversal scoring.",
             "OI Delta cycle handling: 15m / 1h / 4h tracked independently by UTC candle boundary; RESET_ZERO is retained as parsed data but excluded from OI interpretation. Equal values across timeframes are not a duplicate warning.",
             "Spot: "+group_text(flow["spot"], flow.get("spot_weighted_bias_share_pct")),
             "Futures: "+group_text(flow["futures"], flow.get("futures_weighted_bias_share_pct")),
+            "OI directional score contribution: 0 · OI is participation/risk context only; " +
+            str((flow.get("oi_participation_context") or {}).get("interpretation") or pos.get("open_interest_interpretation") or "Chưa đủ dữ liệu OI."),
             (f"Scenario gate: N/A · FLOW CONFLICT · Spot Bull {flow['spot']['bullish_count']}/4 Bear {flow['spot']['bearish_count']}/4 · "
              f"Futures Bull {flow['futures']['bullish_count']}/3 Bear {flow['futures']['bearish_count']}/3"
              if flow.get("scenario_gate_status") == "N/A_FLOW_CONFLICT" else
@@ -4321,6 +4371,9 @@ class BTCAnalysisEngine:
             "",
             "3) KEY LIQUIDATION LEVELS BY RANGE · MODEL 2 / COIN",
         ]
+        lines.extend(["", "1B) RAW METRICS AUDIT · ACTIVE METRICS"])
+        lines.extend(format_raw_metric_audit_lines(report.get("metrics") or []))
+        lines.append("Raw = text captured from the indicator ROI; parsed = interpreted numeric value; dấu âm/dương được giữ nguyên. Status/Freshness phải đạt điều kiện mới được dùng trong scoring.")
         for code in ("24h","3d","7d"):
             r=liq["per_range"][code]
             lines.append(f"{r['label']} [{r['freshness']} · {r['validation_status']} · refresh {r['refresh_confirmed']} · coordinate audit {r['coordinate_status']} {r['coordinate_matched_rows']}/{r['coordinate_dom_rows']}]")
