@@ -33,20 +33,212 @@ class PreReversalEvidenceScoringTests(unittest.TestCase):
 
 class FlowConfirmationLabelTests(unittest.TestCase):
     def test_partial_scenario_confirmation_is_not_full_alignment(self):
-        # Scenario gate can pass at the lower per-market threshold while one
-        # or more directional metrics still disagree.
-        spot_scenario_confirmed = True
-        futures_scenario_confirmed = True
-        full_alignment = False
-        label = ("FULL_SPOT_FUTURES_ALIGNMENT" if full_alignment else
-                 "PARTIAL_SCENARIO_CONFIRMATION" if spot_scenario_confirmed and futures_scenario_confirmed else
-                 "NOT_CONFIRMED")
-        self.assertEqual(label, "PARTIAL_SCENARIO_CONFIRMATION")
+        self.assertEqual(
+            MODULE.classify_flow_confirmation_label(False, True, True),
+            "PARTIAL_SCENARIO_CONFIRMATION",
+        )
 
     def test_full_alignment_has_distinct_label(self):
-        full_alignment = True
-        label = "FULL_SPOT_FUTURES_ALIGNMENT" if full_alignment else "PARTIAL_SCENARIO_CONFIRMATION"
-        self.assertEqual(label, "FULL_SPOT_FUTURES_ALIGNMENT")
+        self.assertEqual(
+            MODULE.classify_flow_confirmation_label(True, True, True),
+            "FULL_SPOT_FUTURES_ALIGNMENT",
+        )
+
+    def test_one_failed_scenario_is_not_confirmed(self):
+        self.assertEqual(
+            MODULE.classify_flow_confirmation_label(False, True, False),
+            "NOT_CONFIRMED",
+        )
+
+
+class ReversalFlowClassificationTests(unittest.TestCase):
+    def test_latest_report_spot_futures_conflict_is_not_reversal_divergence(self):
+        snapshot = {
+            "spot": {
+                "spot_cvd_15m": "BEARISH",
+                "spot_cvd_1h": "BEARISH",
+                "spot_cvd_4h": "BEARISH",
+                "spot_taker_delta_15m": "BULLISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BULLISH",
+                "futures_cvd_1h": "BEARISH",
+                "futures_taker_delta_15m": "BULLISH",
+            },
+        }
+        result = MODULE.classify_pre_reversal_flow_context(
+            "SHORT", snapshot, price_rejection=True, price_exhaustion=True
+        )
+        self.assertEqual(result["state"], "FLOW_DISAGREEMENT")
+        self.assertTrue(result["venue_disagreement"])
+        self.assertFalse(result["reversal_divergence"])
+        self.assertEqual(result["score_points"], 0)
+
+    def test_same_venue_htf_pressure_and_confirmed_15m_counterflow_is_divergence(self):
+        snapshot = {
+            "spot": {
+                "spot_cvd_15m": "BEARISH",
+                "spot_cvd_1h": "BULLISH",
+                "spot_cvd_4h": "BULLISH",
+                "spot_taker_delta_15m": "BEARISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BEARISH",
+                "futures_cvd_1h": "BULLISH",
+                "futures_taker_delta_15m": "BEARISH",
+            },
+        }
+        result = MODULE.classify_pre_reversal_flow_context(
+            "SHORT", snapshot, price_rejection=True, price_exhaustion=False
+        )
+        self.assertEqual(result["state"], "REVERSAL_DIVERGENCE")
+        self.assertFalse(result["venue_disagreement"])
+        self.assertTrue(result["counterflow_vs_htf"])
+        self.assertTrue(result["reversal_divergence"])
+        self.assertEqual(result["score_points"], 10)
+
+    def test_flow_shift_without_closed_candle_response_is_not_divergence(self):
+        snapshot = {
+            "spot": {
+                "spot_cvd_15m": "BEARISH",
+                "spot_cvd_1h": "BULLISH",
+                "spot_cvd_4h": "BULLISH",
+                "spot_taker_delta_15m": "BEARISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BEARISH",
+                "futures_cvd_1h": "BULLISH",
+                "futures_taker_delta_15m": "BEARISH",
+            },
+        }
+        result = MODULE.classify_pre_reversal_flow_context("SHORT", snapshot)
+        self.assertEqual(result["state"], "COUNTERFLOW_WAIT_PRICE_RESPONSE")
+        self.assertTrue(result["counterflow_vs_htf"])
+        self.assertFalse(result["reversal_divergence"])
+        self.assertEqual(result["score_points"], 0)
+
+    def test_conflicting_15m_cvd_and_taker_pair_is_not_counterflow(self):
+        snapshot = {
+            "spot": {
+                "spot_cvd_15m": "BEARISH",
+                "spot_cvd_1h": "BULLISH",
+                "spot_cvd_4h": "BULLISH",
+                "spot_taker_delta_15m": "BULLISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BULLISH",
+                "futures_cvd_1h": "BULLISH",
+                "futures_taker_delta_15m": "BULLISH",
+            },
+        }
+        result = MODULE.classify_pre_reversal_flow_context(
+            "SHORT", snapshot, price_rejection=True
+        )
+        self.assertFalse(result["counterflow_vs_htf"])
+        self.assertFalse(result["reversal_divergence"])
+
+
+class DailyPrecursorLabelTests(unittest.TestCase):
+    def test_top_precursor_is_not_presented_as_a_confirmed_daily_top(self):
+        daily = {
+            "turning_points": {
+                "current_leg": "UP",
+                "candidate": {"state": "NO_ACTIVE_TURN"},
+            },
+        }
+        radar = {
+            "major_reversal": {
+                "SHORT": {
+                    "state": "PRECURSOR_WATCH", "score": 52,
+                    "level": 47524.0, "distance_pct": 0.73,
+                    "zone_interaction_state": "NEAR_ZONE_ONLY",
+                    "zone_touch_detected": False, "zone_reaction_detected": False,
+                },
+            },
+        }
+        alerts = MODULE.App._dashboard_daily_alert_snapshot(daily, radar)
+        self.assertEqual(alerts["top"]["title"], "TOP PRECURSOR · SHORT WATCH")
+        self.assertIn("CHƯA CHẠM ZONE", alerts["top"]["state"])
+        self.assertEqual(alerts["top"]["gate_reason"], "1D TOP PRECURSOR")
+        self.assertEqual(
+            MODULE.daily_setup_suppression_reason("LONG", alerts),
+            "1D TOP PRECURSOR",
+        )
+        self.assertEqual(MODULE.daily_setup_suppression_reason("SHORT", alerts), "")
+
+    def test_bottom_precursor_label_is_symmetric(self):
+        daily = {
+            "turning_points": {
+                "current_leg": "DOWN",
+                "candidate": {"state": "NO_ACTIVE_TURN"},
+            },
+        }
+        radar = {
+            "major_reversal": {
+                "LONG": {
+                    "state": "PRECURSOR_WATCH", "score": 48,
+                    "level": 46689.0, "distance_pct": 1.0,
+                    "zone_interaction_state": "NEAR_ZONE_ONLY",
+                    "zone_touch_detected": False, "zone_reaction_detected": False,
+                },
+            },
+        }
+        alerts = MODULE.App._dashboard_daily_alert_snapshot(daily, radar)
+        self.assertEqual(alerts["bottom"]["title"], "BOTTOM PRECURSOR · LONG WATCH")
+        self.assertIn("CHƯA CHẠM ZONE", alerts["bottom"]["state"])
+        self.assertEqual(alerts["bottom"]["gate_reason"], "1D BOTTOM PRECURSOR")
+        self.assertEqual(
+            MODULE.daily_setup_suppression_reason("SHORT", alerts),
+            "1D BOTTOM PRECURSOR",
+        )
+
+
+class PreReversalIntegrationTests(unittest.TestCase):
+    def test_reversal_engine_uses_shared_flow_classifier_and_actual_zone_touch(self):
+        source = inspect.getsource(ENGINE._detect_reversal_setups)
+        self.assertIn("classify_pre_reversal_flow_context(", source)
+        self.assertIn("zone_touch_detected", source)
+        self.assertIn("qualifies_for_early_alert", source)
+        self.assertIn("absorption_scope", source)
+
+
+class NoOhlcPreAlertScoringTests(unittest.TestCase):
+    def test_flow_disagreement_and_oi_do_not_score_reversal_without_ohlc(self):
+        metrics = []
+        directions = {
+            "spot_cvd_15m": "BEARISH",
+            "spot_cvd_1h": "BEARISH",
+            "spot_cvd_4h": "BEARISH",
+            "spot_taker_delta_15m": "BULLISH",
+            "futures_cvd_15m": "BULLISH",
+            "futures_cvd_1h": "BEARISH",
+            "futures_taker_delta_15m": "BULLISH",
+            "open_interest_delta_15m": "CONTRACTING",
+        }
+        for metric_id, direction in directions.items():
+            metrics.append({
+                "id": metric_id, "status": "PARSED", "freshness": "FRESH",
+                "direction": direction,
+            })
+        liquidation = {
+            "long_zones": [{
+                "min_price": 90.0, "max_price": 91.0,
+                "verified_range_count": 1, "range_count": 3,
+                "ranges": ["24h", "3d", "7d"], "score": 80,
+            }],
+            "short_zones": [],
+        }
+        result = ENGINE._pre_alerts_without_ohlc(
+            91.4, liquidation, metrics, "OHLC unavailable"
+        )
+        long_alert = result["LONG"]
+        self.assertEqual(long_alert["flow_context_state"], "FLOW_DISAGREEMENT")
+        self.assertTrue(long_alert["flow_disagreement"])
+        self.assertFalse(long_alert["flow_divergence"])
+        self.assertEqual(long_alert["flow_context_score"], 0)
+        self.assertEqual(long_alert["score"], long_alert["approach_score"])
+        self.assertNotEqual(long_alert["state"], "PRE_REVERSAL_ALERT")
+        self.assertFalse(long_alert["candle_evidence_available"])
 
 
 class DirectionalFlowScoreTests(unittest.TestCase):
