@@ -196,7 +196,7 @@ def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, f
 
 
 def daily_setup_suppression_reason(side, daily_alerts):
-    """Return one shared Daily Direction Gate reason for a counter-direction setup."""
+    """Return the execution gate reason; observation/pre-alert visibility is preserved."""
     side = str(side or "").upper()
     if side not in ("LONG", "SHORT"):
         return ""
@@ -253,9 +253,9 @@ def daily_setup_suppression_reason(side, daily_alerts):
 
 
 def daily_observation_zone_audit_label(side, daily_alerts):
-    """Mark only counter-direction Observation Zones as audit-only under a 1D turn warning."""
+    """Keep counter-direction observations visible while explicitly locking Entry promotion."""
     reason = daily_setup_suppression_reason(side, daily_alerts)
-    return f" · AUDIT ONLY · SUPPRESSED BY {reason}" if reason else ""
+    return f" · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {reason}" if reason else ""
 
 
 def derive_daily_structure_context(confirmed_turns, daily_close=None, atr=None):
@@ -359,6 +359,35 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             else daily_direction if daily_direction in directional
             else "UNRESOLVED"
         )
+    macro_regime_direction = (
+        daily_bias if daily_bias in directional
+        else daily_direction if state in {
+            "TREND_ACTIVE", "CONTINUATION", "SECOND_LEG",
+            "RETEST_HOLD_CONTINUATION", "DAILY_BREAKOUT_CONFIRMED",
+        } and daily_direction in directional
+        else "UNRESOLVED"
+    )
+    current_leg_direction = (
+        swing_direction if swing_direction in directional
+        else "BULLISH" if str(turn_map.get("current_leg") or "").upper() == "UP"
+        else "BEARISH" if str(turn_map.get("current_leg") or "").upper() == "DOWN"
+        else "UNRESOLVED"
+    )
+    if daily_structure_broken:
+        trend_direction_basis = "DAILY_STRUCTURE_BROKEN"
+    elif daily_structure_bias in directional:
+        trend_direction_basis = "CONFIRMED_1D_STRUCTURE"
+    elif daily_structure_bias == "MIXED" and macro_regime_direction in directional:
+        trend_direction_basis = "MACRO_CYCLE_CONTEXT_ONLY"
+    elif daily_bias in directional:
+        trend_direction_basis = "DAILY_BIAS"
+    else:
+        trend_direction_basis = "UNRESOLVED"
+    trend_context_label = (
+        f"MACRO REGIME {macro_regime_direction} · DAILY STRUCTURE {daily_structure_bias or 'UNAVAILABLE'} "
+        f"· CURRENT LEG {current_leg_direction}"
+    )
+
     flow_support = (
         daily.get("trend_flow_support")
         if isinstance(daily.get("trend_flow_support"), dict)
@@ -673,8 +702,33 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         decision_label = "CHỜ THỊ TRƯỜNG XÁC ĐỊNH HƯỚNG"
         next_action = "Chưa có cấu trúc tiếp diễn đủ mạnh; chờ Daily và flow đồng thuận."
 
+    mixed_daily_context = (
+        not daily_structure_broken
+        and daily_structure_bias == "MIXED"
+        and macro_regime_direction in directional
+        and state in {
+            "TREND_ACTIVE", "CONTINUATION", "SECOND_LEG",
+            "RETEST_HOLD_CONTINUATION", "DAILY_BREAKOUT_CONFIRMED",
+        }
+    )
+    if mixed_daily_context:
+        decision_code = "MACRO_REGIME_CONTEXT_ONLY_DAILY_STRUCTURE_MIXED"
+        decision_label = (
+            f"{trend_context_label} · REVERSAL RISK {reversal_risk} {reversal_side}"
+        )
+        next_action = (
+            f"Macro regime {macro_regime_direction} là bối cảnh từ Daily cycle trước; "
+            f"cấu trúc swing 1D hiện MIXED và leg hiện tại {current_leg_direction}. "
+            f"Không coi {macro_regime_direction} là xu hướng Daily mới được tái xác nhận. "
+            "Chờ chuỗi 1D HH/HL hoặc LH/LL rõ hơn; dùng 4H/1H/15M và Spot/Futures để xác nhận, không đuổi lệnh."
+        )
+
     return {
         "trend_direction": trend_direction,
+        "macro_regime_direction": macro_regime_direction,
+        "current_leg_direction": current_leg_direction,
+        "trend_direction_basis": trend_direction_basis,
+        "trend_context_label": trend_context_label,
         "daily_bias": daily_bias,
         "daily_structure_bias": daily_structure_bias or "UNAVAILABLE",
         "daily_structure_status": str(daily.get("daily_structure_status") or "UNAVAILABLE"),
@@ -6794,6 +6848,8 @@ class BTCAnalysisEngine:
             f"TREND STRENGTH: {assessment.get('trend_strength', 'UNRESOLVED')} · "
             f"{assessment.get('trend_direction', 'UNRESOLVED')} · "
             f"{assessment.get('trend_strength_score', 0)}/100 · Daily Bias {assessment.get('daily_bias', 'UNKNOWN')}",
+            f"DAILY CONTEXT SPLIT: {assessment.get('trend_context_label', 'MACRO/STRUCTURE/LEG UNAVAILABLE')} · "
+            f"BASIS {assessment.get('trend_direction_basis', 'UNAVAILABLE')}",
             f"REVERSAL RISK: {assessment.get('reversal_risk', 'UNAVAILABLE')} · "
             f"{assessment.get('reversal_side') or '—'} · "
             f"{assessment.get('reversal_risk_score', 0)}/100",
@@ -11414,7 +11470,7 @@ class App:
             if alert_level is not None else f"PRE-ALERT {alert_state}"
         )
         if suppression_reason and alert_state not in ("", "NO_PRE_ALERT", "WAIT"):
-            alert_text += f" · AUDIT ONLY · SUPPRESSED BY {suppression_reason}"
+            alert_text += f" · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {suppression_reason}"
         def price_text(value):
             return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
         trigger = candidate.get("entry_trigger")
@@ -11427,15 +11483,16 @@ class App:
             f"TP1 {price_text(tp1)} · TP2 {price_text(tp2)} · RR {rr if rr is not None else '—'}"
         )
         if suppression_reason:
-            lane_state = f"AUDIT ONLY · SUPPRESSED BY {suppression_reason} · RAW {structural_state}"
+            lane_state = f"COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {suppression_reason} · RAW {structural_state}"
             next_condition = (
-                "Sự kiện CHoCH/plan gốc chỉ lưu để audit; không được xếp Active Setup, "
-                "không hiện quyền Entry trong lane này. Chờ Daily gate được gỡ hoặc sự kiện mới."
+                "Cảnh báo và plan gốc vẫn hiển thị để theo dõi diễn biến đối diện; "
+                "Daily Gate khóa việc xếp Active Setup và cấp Entry. "
+                "Chỉ đánh giá lại khi Daily context được cập nhật hoặc xuất hiện sự kiện cấu trúc mới."
             )
             return {
-                "title": f"{side} · AUDIT ONLY · SUPPRESSED BY {suppression_reason}",
+                "title": f"{side} · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {suppression_reason}",
                 "state": lane_state,
-                "levels": "AUDIT ONLY / NOT ACTIVE · RAW PLAN " + levels,
+                "levels": "PLAN CONTEXT ONLY / NOT ENTRY · RAW PLAN " + levels,
                 "alert": alert_text,
                 "next": next_condition,
             }
@@ -12398,10 +12455,14 @@ class App:
         for side, reason in suppression_reasons.items():
             if not reason:
                 continue
-            for key in ("sources", "zones", "triggers", "invalidations", "actions", "gates", "items"):
-                lanes[side][key].clear()
+            # Preserve observation/pre-alert material on the counter-Daily side.
+            # The gate is enforced by Entry/setup selection, not by deleting warnings.
             lanes[side]["suppressed"] = True
             lanes[side]["suppressed_reason"] = reason
+            unique_append(
+                lanes[side]["gates"],
+                f"COUNTER-TREND WATCH: dữ liệu cảnh báo vẫn hiển thị; Daily Gate khóa Active Setup/Entry bởi {reason}.",
+            )
 
         flow_bias = str(flow.get("bias") or flow.get("stage") or "").upper()
         if "CONFLICT" in flow_bias or "XUNG ĐỘT" in flow_bias:
@@ -12422,7 +12483,7 @@ class App:
             lane = lanes[side]
             if not lane["sources"]:
                 lane["text"] = (
-                    f"{side} · SUPPRESSED BY {lane.get('suppressed_reason') or 'DAILY DIRECTION GATE'}"
+                    f"{side} · COUNTER-TREND WATCH ONLY · ENTRY GATE LOCKED BY {lane.get('suppressed_reason')}"
                     if lane.get("suppressed")
                     else f"{side} · NO ACTIVE PREPARATION"
                 )
@@ -12433,8 +12494,12 @@ class App:
             invalidations = " | ".join(lane["invalidations"]) if lane["invalidations"] else "chưa có mốc invalidation định lượng"
             actions = " | ".join(lane["actions"])
             gates = " | ".join(lane["gates"])
+            lane_prefix = (
+                f"{side} · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {lane.get('suppressed_reason')} · PREPARE"
+                if lane.get("suppressed") else f"{side} · PREPARE"
+            )
             lane["text"] = (
-                f"{side} · PREPARE · {sources}\n"
+                f"{lane_prefix} · {sources}\n"
                 f"Vùng/context: {zones}\n"
                 f"Trigger cần chờ: {triggers}\n"
                 f"Invalidation tham chiếu: {invalidations}\n"
@@ -12447,11 +12512,11 @@ class App:
         return {
             "active": active,
             "title": (
-                f"TRADE PREPARATION · DAILY GATE · {suppression_reasons['LONG']} / {suppression_reasons['SHORT']} · NO DIRECTION"
+                f"TRADE PREPARATION · BOTH-SIDED COUNTER-TREND WATCH · ENTRY GATES LOCKED ({suppression_reasons['LONG']} / {suppression_reasons['SHORT']})"
                 if suppression_reasons["LONG"] and suppression_reasons["SHORT"]
-                else f"TRADE PREPARATION · DAILY GATE · {suppression_reasons['LONG']} · SHORT ONLY"
+                else f"TRADE PREPARATION · LONG COUNTER-TREND WATCH VISIBLE · ENTRY GATE LOCKED BY {suppression_reasons['LONG']}"
                 if suppression_reasons["LONG"]
-                else f"TRADE PREPARATION · DAILY GATE · {suppression_reasons['SHORT']} · LONG ONLY"
+                else f"TRADE PREPARATION · SHORT COUNTER-TREND WATCH VISIBLE · ENTRY GATE LOCKED BY {suppression_reasons['SHORT']}"
                 if suppression_reasons["SHORT"]
                 else "TRADE PREPARATION · PREPARE ≠ ENTRY"
                 if active else "TRADE PREPARATION · NO ACTIVE PREPARATION"
@@ -12565,7 +12630,9 @@ class App:
             f"TREND · {assessment.get('trend_strength', 'UNRESOLVED')} "
             f"{assessment.get('trend_direction', 'UNRESOLVED')} "
             f"{assessment.get('trend_strength_score', 0)}/100 · "
-            f"DAILY BIAS {assessment.get('daily_bias', 'UNKNOWN')}  |  "
+            f"MACRO {assessment.get('macro_regime_direction', assessment.get('trend_direction', 'UNKNOWN'))} · "
+            f"1D STRUCTURE {assessment.get('daily_structure_bias', assessment.get('daily_bias', 'UNKNOWN'))} · "
+            f"LEG {assessment.get('current_leg_direction', current_leg)}  |  "
             f"REVERSAL RISK · {assessment.get('reversal_risk', 'UNAVAILABLE')} "
             f"{assessment.get('reversal_side') or '—'} "
             f"{assessment.get('reversal_risk_score', 0)}/100"
