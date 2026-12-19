@@ -3095,6 +3095,124 @@ class BTCAnalysisEngine:
 
 
 
+
+    @classmethod
+    def _build_daily_swing_turn_map(cls, candles_1d, candles_4h=None, candles_1h=None,
+                                    flow_snapshot=None, price=None):
+        """Detect major 1D turns with a volatility-adaptive, confirmation-only ZigZag."""
+        def num(value, default=None):
+            try:
+                value=float(value)
+                return value if math.isfinite(value) else default
+            except (TypeError,ValueError,OverflowError):
+                return default
+        blank={"status":"WAIT_DAILY_OHLC","method":"ADAPTIVE_DAILY_ZIGZAG",
+               "threshold_pct":None,"current_leg":"UNRESOLVED","active_extreme":None,
+               "retracement_pct":None,"confirmed_turns":[],"confirmed_legs":[],
+               "candidate":{"state":"WAIT_DATA","side":None,"score":0,
+                            "micro_trigger":None,"invalidation":None},
+               "entry_permission":"NEVER_FROM_DAILY_TURN_MAP"}
+        rows=list(candles_1d or [])[-365:]
+        if len(rows)<40:
+            blank["reason"]=f"Chỉ có {len(rows)} nến 1D; cần tối thiểu 40."
+            return blank
+        h,l,c=[],[],[]
+        for row in rows:
+            hi,lo,cl=num(row.get("high")),num(row.get("low")),num(row.get("close"))
+            if hi is None or lo is None or cl is None or lo<=0 or hi<lo:
+                blank["status"]="BLOCKED_INVALID_DAILY_OHLC"
+                blank["reason"]="OHLC 1D không hợp lệ trong swing map."
+                return blank
+            h.append(hi); l.append(lo); c.append(cl)
+        tr=[]
+        for i in range(len(rows)):
+            parts=[h[i]-l[i]]
+            if i: parts.extend((abs(h[i]-c[i-1]),abs(l[i]-c[i-1])))
+            tr.append(max(parts))
+        vol=sorted(tr[i]/max(c[i],1e-9) for i in range(max(1,len(rows)-30),len(rows)))
+        mid=len(vol)//2
+        atr_pct=vol[mid] if len(vol)%2 else (vol[mid-1]+vol[mid])/2
+        threshold=min(.085,max(.045,atr_pct*1.65))
+        pivots=[]; direction=0
+        hi,hi_i=h[0],0; lo,lo_i=l[0],0
+        def add(kind,p,pi,ci):
+            rev=((p-l[ci])/p*100) if kind=="HIGH" else ((h[ci]-p)/p*100)
+            pivots.append({"type":kind,"price":round(p,2),"index":pi,
+                "confirmation_index":ci,"bars_ago":len(rows)-1-pi,
+                "confirmation_delay_bars":max(1,ci-pi),
+                "confirmation_price":round(c[ci],2),
+                "reversal_pct_at_confirmation":round(max(0,rev),2)})
+        for i in range(1,len(rows)):
+            if direction==0:
+                if h[i]>hi: hi,hi_i=h[i],i
+                if l[i]<lo: lo,lo_i=l[i],i
+                up=lo_i<i and h[i]>=lo*(1+threshold)
+                down=hi_i<i and l[i]<=hi*(1-threshold)
+                if up and not down:
+                    add("LOW",lo,lo_i,i); direction=1; hi,hi_i=h[i],i
+                elif down and not up:
+                    add("HIGH",hi,hi_i,i); direction=-1; lo,lo_i=l[i],i
+            elif direction>0:
+                if h[i]>hi: hi,hi_i=h[i],i; continue
+                if l[i]<=hi*(1-threshold):
+                    add("HIGH",hi,hi_i,i); direction=-1; lo,lo_i=l[i],i
+            else:
+                if l[i]<lo: lo,lo_i=l[i],i; continue
+                if h[i]>=lo*(1+threshold):
+                    add("LOW",lo,lo_i,i); direction=1; hi,hi_i=h[i],i
+        legs=[]
+        for a,b in zip(pivots,pivots[1:]):
+            legs.append({"direction":"BULLISH" if b["type"]=="HIGH" else "BEARISH",
+                "from_type":a["type"],"to_type":b["type"],"from_price":a["price"],
+                "to_price":b["price"],
+                "move_pct":round(abs(b["price"]-a["price"])/max(a["price"],1e-9)*100,2),
+                "duration_bars":b["index"]-a["index"],
+                "confirmation_delay_bars":b["confirmation_delay_bars"]})
+        live=num(price,c[-1])
+        leg="UP" if direction>0 else "DOWN" if direction<0 else "UNRESOLVED"
+        active=hi if direction>0 else lo if direction<0 else None
+        active_i=hi_i if direction>0 else lo_i if direction<0 else None
+        if direction>0:
+            retrace=max(0,(active-live)/active*100); side="SHORT"; opposite="BEARISH"; invalidation=active
+        elif direction<0:
+            retrace=max(0,(live-active)/active*100); side="LONG"; opposite="BULLISH"; invalidation=active
+        else:
+            retrace=0; side=None; opposite=None; invalidation=None
+        flow=flow_snapshot if isinstance(flow_snapshot,dict) else {}
+        spot=flow.get("spot") if isinstance(flow.get("spot"),dict) else {}
+        futures=flow.get("futures") if isinstance(flow.get("futures"),dict) else {}
+        sv=sum(v==opposite for v in spot.values()) if opposite else 0
+        fv=sum(v==opposite for v in futures.values()) if opposite else 0
+        try: m4=cls._market_structure(list(candles_4h or []))
+        except Exception: m4={}
+        try: m1=cls._market_structure(list(candles_1h or []))
+        except Exception: m1={}
+        s4=m4.get("state","UNKNOWN"); s1=m1.get("state","UNKNOWN")
+        opp4=str(s4).startswith(opposite or "NO_SIDE")
+        opp1=str(s1).startswith(opposite or "NO_SIDE")
+        score=min(100,min(25,int(retrace/max(threshold*100,1e-9)*25))
+                  +(20 if opp4 else 0)+(15 if opp1 else 0)
+                  +(15 if sv>=2 else 8 if sv else 0)
+                  +(15 if fv>=2 else 8 if fv else 0))
+        state="NO_ACTIVE_TURN"; trigger=None
+        if side and retrace>=max(1.0,threshold*100*.18) and (opp4 or opp1 or (sv and fv)):
+            state="EARLY_REVERSAL_CANDIDATE" if opp4 and opp1 and sv and fv else "PRECURSOR_WATCH"
+            swings=(m1.get("swing_lows") or []) if side=="SHORT" else (m1.get("swing_highs") or [])
+            if swings: trigger=num(swings[-1].get("price"))
+        return {"status":"READY","method":"ADAPTIVE_DAILY_ZIGZAG",
+            "threshold_pct":round(threshold*100,2),"current_leg":leg,
+            "active_extreme":{"type":"HIGH" if direction>0 else "LOW","price":round(active,2),
+                "index":active_i,"bars_ago":len(rows)-1-active_i} if active is not None else None,
+            "retracement_pct":round(retrace,2),"last_confirmed_turn":dict(pivots[-1]) if pivots else None,
+            "confirmed_turns":[dict(x) for x in pivots[-8:]],"confirmed_legs":legs[-7:],
+            "candidate":{"state":state,"side":side,"score":score,"retracement_pct":round(retrace,2),
+                "micro_trigger":round(trigger,2) if trigger is not None else None,
+                "invalidation":round(invalidation,2) if invalidation is not None else None,
+                "structure_4h":s4,"structure_1h":s1,"spot_opposing_votes":sv,
+                "futures_opposing_votes":fv,"entry_permission":"NEVER_FROM_DAILY_TURN_MAP"},
+            "entry_permission":"NEVER_FROM_DAILY_TURN_MAP",
+            "note":"Pivot xác nhận sau khi đảo chiều đạt ngưỡng volatility; candidate chỉ là radar, không phải Entry."}
+
     @classmethod
     def _build_daily_swing_cycle(cls, candles_1d, candles_4h, candles_1h, candles_15m,
                                  price, flow_snapshot=None, oi_snapshot=None,
@@ -3124,6 +3242,7 @@ class BTCAnalysisEngine:
                 "structure":{"4h":"UNKNOWN","1h":"UNKNOWN","15m":"UNKNOWN"},
                 "flow_support":{"spot":False,"futures":False},
                 "evidence":[reason] if reason else [],
+                "turning_points":{"status":"WAIT_DAILY_OHLC","confirmed_turns":[],"candidate":{"state":"WAIT_DATA"}},
                 "entry_permission":"NEVER_FROM_DAILY_SWING_RADAR",
             }
 
@@ -3190,6 +3309,7 @@ class BTCAnalysisEngine:
         flow_snapshot=flow_snapshot if isinstance(flow_snapshot,dict) else {}
         spot_map=flow_snapshot.get("spot") if isinstance(flow_snapshot.get("spot"),dict) else {}
         futures_map=flow_snapshot.get("futures") if isinstance(flow_snapshot.get("futures"),dict) else {}
+        turning_points=cls._build_daily_swing_turn_map(daily,c4h,c1h,flow_snapshot,price_now)
         def supported(mapping,direction):
             aligned=sum(v==direction for v in mapping.values())
             opposed=sum(v in ("BULLISH","BEARISH") and v!=direction for v in mapping.values())
@@ -3454,6 +3574,7 @@ class BTCAnalysisEngine:
             "oi_participation":{"expanding":oi_expanding,"contracting":oi_contracting},
             "intraday_breakout":{"state":intra_state,"direction":intra_dir,"timeframe":intra_tf},
             "structure":structures,"entry_lane":entry_lane,"next_action":next_action,
+            "turning_points":turning_points,
             "retest_detected":retest_detected,"exhaustion_warning":bool(exhaustion),
             "entry_permission":"NEVER_FROM_DAILY_SWING_RADAR",
             "score_note":"Daily swing score xếp hạng bối cảnh và bằng chứng; không phải xác suất.",
@@ -9310,6 +9431,16 @@ class App:
             f"MTF · 1D {bias} | 4H {structure.get('4h', 'UNKNOWN')} | "
             f"1H {structure.get('1h', 'UNKNOWN')} | 15M {structure.get('15m', 'UNKNOWN')}"
         )
+        turn_map = daily.get("turning_points") or {}
+        confirmed_turns = turn_map.get("confirmed_turns") or []
+        pivot_items = [f"{x.get('type')} {BTCAnalysisEngine._fmt_price(x.get('price'))}" for x in confirmed_turns[-4:]]
+        pivot_text = "1D PIVOTS · " + (" → ".join(pivot_items) if pivot_items else "chưa có pivot xác nhận")
+        current_leg = str(turn_map.get("current_leg") or "UNRESOLVED")
+        active_extreme = turn_map.get("active_extreme") or {}
+        active_text = (f"ACTIVE {current_leg} LEG · {active_extreme.get('type', '—')} {BTCAnalysisEngine._fmt_price(active_extreme.get('price'))} · retracement {turn_map.get('retracement_pct', 0)}%") if active_extreme else f"ACTIVE DAILY LEG · {current_leg}"
+        turn_candidate = turn_map.get("candidate") or {}
+        turn_candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
+        turn_candidate_text = (f"TURN RADAR · {turn_candidate.get('side') or '—'} {turn_candidate_state} · {turn_candidate.get('score', 0)}/100" if turn_candidate_state not in ("NO_ACTIVE_TURN", "WAIT_DATA") else "TURN RADAR · NO ACTIVE REVERSAL CANDIDATE")
         intraday = daily.get("intraday_breakout") or {}
         intraday_state = str(intraday.get("state") or "UNKNOWN").upper()
         intraday_direction = str(intraday.get("direction") or "UNRESOLVED").upper()
@@ -9323,7 +9454,8 @@ class App:
         age = daily.get("event_age_1d_bars")
         age_text = f"{age} daily bars since event" if age is not None else "no active Daily breakout age"
         detail = (
-            f"{tf_text} · {intraday_text} · {retest_text} · {exhaustion_text} · {age_text}"
+            f"{tf_text} · {intraday_text} · {pivot_text} · {active_text} · "
+            f"{turn_candidate_text} · {retest_text} · {exhaustion_text} · {age_text}"
         )
         lane = str(daily.get("entry_lane") or "UNKNOWN")
         next_action = str(daily.get("next_action") or "Chờ dữ liệu Daily và cấu trúc đa khung.")
@@ -9357,6 +9489,8 @@ class App:
             f"MICRO TRIGGER {price_text(trigger)} · INVALIDATION {price_text(invalidation)} · "
             f"TP1 {price_text(tp1)} · TP2 {price_text(tp2)} · RR {rr if rr is not None else '—'}"
         )
+        if candidate_state in ("INVALIDATED", "EXPIRED"):
+            levels = "HISTORICAL / INACTIVE · " + levels
         if candidate_state == "EARLY_CANDIDATE_TRIGGERED":
             lane_state = "MICRO TRIGGER ĐÃ ĐƯỢC NẾN 15M ĐÓNG XÁC NHẬN · CHƯA PHẢI ENTRY READY"
             next_condition = "Bước kế tiếp: chờ retest riêng, giữ đúng hướng và kiểm tra Entry Permission; không đuổi giá."
