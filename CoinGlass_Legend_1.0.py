@@ -258,6 +258,266 @@ def daily_observation_zone_audit_label(side, daily_alerts):
     return f" · AUDIT ONLY · SUPPRESSED BY {reason}" if reason else ""
 
 
+def build_trend_reversal_assessment(daily_swing, major_reversal=None):
+    """Separate continuation strength from reversal risk and return one coherent action.
+
+    Scores rank evidence only; they are not probabilities. Heatmap proximity alone is
+    deliberately excluded from reversal risk. A reversal is CONFIRMED only after Daily
+    reversal state, aligned 4H/1H structure, and Spot+Futures support all agree.
+    """
+    daily = daily_swing if isinstance(daily_swing, dict) else {}
+    majors = major_reversal if isinstance(major_reversal, dict) else {}
+    state = str(daily.get("state") or "UNKNOWN").upper()
+    daily_bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
+    daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
+    directional = ("BULLISH", "BEARISH")
+
+    # Daily bias represents the trend being tested. Only a Daily-confirmed reversal
+    # changes the assessed trend direction to the new side.
+    trend_direction = (
+        daily_direction if state == "REVERSAL_CONFIRMED" and daily_direction in directional
+        else daily_bias if daily_bias in directional
+        else daily_direction if daily_direction in directional
+        else "UNRESOLVED"
+    )
+    structure = daily.get("structure") if isinstance(daily.get("structure"), dict) else {}
+    flow_support = daily.get("flow_support") if isinstance(daily.get("flow_support"), dict) else {}
+    turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
+    turn_candidate = turn_map.get("candidate") if isinstance(turn_map.get("candidate"), dict) else {}
+    trend_evidence = []
+    reversal_evidence = []
+
+    def direction_of(value):
+        value = str(value or "").upper()
+        if value.startswith("BULLISH"):
+            return "BULLISH"
+        if value.startswith("BEARISH"):
+            return "BEARISH"
+        return "UNKNOWN"
+
+    def side_for(direction):
+        return "LONG" if direction == "BULLISH" else "SHORT" if direction == "BEARISH" else None
+
+    def safe_int(value, default=0):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError, OverflowError):
+            return default
+
+    if trend_direction not in directional:
+        return {
+            "trend_direction": "UNRESOLVED",
+            "trend_strength": "UNRESOLVED",
+            "trend_strength_score": 0,
+            "reversal_side": None,
+            "reversal_risk": "UNAVAILABLE",
+            "reversal_risk_score": 0,
+            "decision_code": "WAIT_DAILY_CONTEXT",
+            "decision_label": "CHƯA ĐỦ DỮ LIỆU DAILY",
+            "next_action": "Cần OHLC Daily hợp lệ và hướng Daily rõ ràng; không suy diễn xu hướng từ Heatmap.",
+            "trend_evidence": [],
+            "reversal_evidence": ["Chưa có hướng Daily đủ điều kiện để định lượng rủi ro đảo chiều."],
+            "score_note": "Điểm là thước đo bằng chứng, không phải xác suất.",
+        }
+
+    trend_score = 0
+    if daily_bias == trend_direction:
+        trend_score += 25
+        trend_evidence.append(f"Daily bias {daily_bias} đồng thuận hướng đánh giá.")
+    elif daily_bias == "MIXED":
+        trend_score += 10
+        trend_evidence.append("Daily bias MIXED; chưa có đồng thuận xu hướng đầy đủ.")
+    elif state == "REVERSAL_CONFIRMED":
+        trend_score += 10
+        trend_evidence.append("Daily vừa xác nhận hướng đảo chiều mới; cần kiểm tra follow-through.")
+
+    continuation_states = {"TREND_ACTIVE", "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION"}
+    if state in continuation_states:
+        trend_score += 20
+        trend_evidence.append(f"Daily cycle {state} đang ở pha xu hướng/tiếp diễn.")
+    elif state == "DAILY_BREAKOUT_CONFIRMED":
+        trend_score += 15
+        trend_evidence.append("Daily breakout đã đóng nến xác nhận; retest vẫn cần theo dõi.")
+    elif state == "PULLBACK_WATCH":
+        trend_score += 12
+        trend_evidence.append("Đang là pullback trong cấu trúc breakout, chưa đồng nghĩa đảo chiều.")
+    elif state == "REVERSAL_PREPARE":
+        trend_score += 5
+        trend_evidence.append("Có chuyển động ngược Daily; hướng cũ cần thận trọng.")
+    elif state == "EXHAUSTION_WATCH":
+        trend_evidence.append("Daily có cảnh báo exhaustion; không đuổi theo sóng.")
+
+    structure_points = {"4h": 15, "1h": 10, "15m": 5}
+    opposing_structure_points = {"4h": 8, "1h": 5, "15m": 0}
+    for timeframe, points in structure_points.items():
+        observed = direction_of(structure.get(timeframe))
+        if observed == trend_direction:
+            trend_score += points
+            trend_evidence.append(f"{timeframe.upper()} structure đồng thuận {trend_direction}.")
+        elif observed in directional and observed != trend_direction:
+            trend_score -= opposing_structure_points[timeframe]
+            trend_evidence.append(f"{timeframe.upper()} structure đang ngược {trend_direction}.")
+
+    spot_ok = flow_support.get("spot") is True
+    futures_ok = flow_support.get("futures") is True
+    if spot_ok and futures_ok:
+        trend_score += 15
+        trend_evidence.append("Spot và Futures cùng hỗ trợ hướng Daily.")
+    elif spot_ok or futures_ok:
+        trend_score += 7
+        trend_evidence.append("Chỉ một trong Spot/Futures hỗ trợ; flow chưa đồng thuận đầy đủ.")
+
+    if daily.get("retest_detected"):
+        trend_score += 8
+        trend_evidence.append("Đã ghi nhận retest giữ vùng breakout.")
+    if daily.get("exhaustion_warning") or state == "EXHAUSTION_WATCH":
+        trend_score -= 18
+        trend_evidence.append("Exhaustion làm giảm sức mạnh tiếp diễn; không dùng để kết luận đảo chiều ngay.")
+    if state == "FAILED_BREAKOUT":
+        trend_score = 0
+        trend_strength = "BROKEN"
+        trend_evidence.append("Daily breakout thất bại; giả thuyết breakout cũ bị vô hiệu.")
+    else:
+        trend_score = max(0, min(100, trend_score))
+        trend_strength = (
+            "STRONG" if trend_score >= 70 else
+            "ACTIVE" if trend_score >= 50 else
+            "WEAKENING"
+        )
+
+    # Reversal risk is measured on the side opposite the still-active trend.
+    # A Daily-confirmed reversal instead reports the newly confirmed trade direction.
+    reversal_side = (
+        side_for(trend_direction) if state == "REVERSAL_CONFIRMED"
+        else ("SHORT" if trend_direction == "BULLISH" else "LONG")
+    )
+    major = majors.get(reversal_side) if isinstance(majors.get(reversal_side), dict) else {}
+    major_state = str(major.get("state") or "UNKNOWN").upper()
+    if major_state == "REVERSAL_BUILDING":
+        reversal_score = 30
+        reversal_evidence.append(f"{reversal_side} major-reversal radar BUILDING tại vùng có phản ứng.")
+    elif major_state == "PRECURSOR_WATCH":
+        reversal_score = 15
+        reversal_evidence.append(f"{reversal_side} major-reversal radar mới ở mức precursor.")
+    else:
+        reversal_score = 0
+
+    candidate_side = str(turn_candidate.get("side") or "").upper()
+    candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
+    if candidate_side == reversal_side and candidate_state == "EARLY_REVERSAL_CANDIDATE":
+        reversal_score += 22
+        reversal_evidence.append("Daily turn map có Early Reversal Candidate cùng phía.")
+    elif candidate_side == reversal_side and candidate_state == "PRECURSOR_WATCH":
+        reversal_score += 12
+        reversal_evidence.append("Daily turn map có Precursor Watch cùng phía.")
+
+    if daily.get("exhaustion_warning") or state == "EXHAUSTION_WATCH":
+        reversal_score += 20
+        reversal_evidence.append("Daily expansion/rejection + opposite-flow exhaustion warning.")
+    if state == "REVERSAL_PREPARE":
+        reversal_score += 15
+        reversal_evidence.append("Có breakout intraday ngược xu hướng Daily; vẫn cần Daily/4H xác nhận.")
+    if state == "FAILED_BREAKOUT":
+        reversal_score += 15
+        reversal_evidence.append("Breakout Daily thất bại; cần đánh giá hướng đối diện.")
+
+    opposite_direction = "BEARISH" if trend_direction == "BULLISH" else "BULLISH"
+    for timeframe, points in (("4h", 10), ("1h", 8)):
+        if direction_of(structure.get(timeframe)) == opposite_direction:
+            reversal_score += points
+            reversal_evidence.append(f"{timeframe.upper()} structure đã chuyển ngược xu hướng Daily.")
+
+    spot_opposed = safe_int(turn_candidate.get("spot_opposing_votes")) > 0
+    futures_opposed = safe_int(turn_candidate.get("futures_opposing_votes")) > 0
+    if spot_opposed and futures_opposed:
+        reversal_score += 10
+        reversal_evidence.append("Turn map ghi nhận Spot và Futures đều có vote ngược Daily.")
+    elif spot_opposed or futures_opposed:
+        reversal_score += 5
+        reversal_evidence.append("Một nhóm flow đã có vote ngược Daily; chưa đủ đồng thuận.")
+
+    reversal_score = min(100, max(0, reversal_score))
+    reversal_confirmed = (
+        state == "REVERSAL_CONFIRMED"
+        and direction_of(structure.get("4h")) == trend_direction
+        and direction_of(structure.get("1h")) == trend_direction
+        and spot_ok and futures_ok
+    )
+    if reversal_confirmed:
+        reversal_score = 100
+        reversal_risk = "CONFIRMED"
+        reversal_evidence.append("Daily reversal + 4H/1H structure + Spot/Futures đồng thuận: xác nhận hướng mới.")
+    else:
+        reversal_risk = "HIGH" if reversal_score >= 55 else "ELEVATED" if reversal_score >= 28 else "LOW"
+        if not reversal_evidence:
+            reversal_evidence.append("Chưa có tổ hợp sweep/rejection, exhaustion, cấu trúc và flow đủ mạnh.")
+
+    if reversal_confirmed:
+        decision_code = "CONFIRMED_REVERSAL"
+        decision_label = f"ĐẢO CHIỀU ĐÃ XÁC NHẬN · {trend_direction}"
+        next_action = (
+            f"Ưu tiên theo hướng {reversal_side} mới; chờ 4H hold/1H retest và trigger 15M theo quy trình Entry. "
+            "Daily xác nhận hướng không thay thế điều kiện Entry."
+        )
+    elif state == "FAILED_BREAKOUT":
+        decision_code = "REASSESS_OPPOSITE_DIRECTION"
+        decision_label = f"BREAKOUT GÃY · ĐÁNH GIÁ {reversal_side}"
+        next_action = (
+            f"Bỏ giả thuyết breakout cũ; đánh giá {reversal_side} nhưng chỉ kích hoạt sau cấu trúc 15M/1H "
+            "và Spot/Futures xác nhận."
+        )
+    elif reversal_risk == "HIGH":
+        decision_code = (
+            "TREND_STRONG_REVERSAL_RISK_HIGH" if trend_strength == "STRONG" else
+            "TREND_ACTIVE_REVERSAL_RISK_HIGH" if trend_strength == "ACTIVE" else
+            "PREPARE_REVERSAL_CONFIRMATION"
+        )
+        decision_label = f"RỦI RO {reversal_side} CAO · CHƯA XÁC NHẬN ĐẢO CHIỀU"
+        next_action = (
+            f"Không đuổi theo hướng {trend_direction}; chuẩn bị kịch bản {reversal_side}. "
+            "Chưa vào lệnh ngược xu hướng khi thiếu CHoCH 15M đóng, retest riêng, 1H/4H và Spot/Futures xác nhận."
+        )
+        if trend_strength == "STRONG":
+            next_action = (
+                f"Xu hướng {trend_direction} vẫn STRONG nhưng rủi ro {reversal_side} cao: không đuổi giá, "
+                "chưa Short/Long ngược xu hướng trước CHoCH 15M đóng + retest + 1H/4H + Spot/Futures xác nhận."
+            )
+    elif reversal_risk == "ELEVATED":
+        decision_code = "TREND_CONTINUES_WITH_CAUTION" if trend_strength in ("STRONG", "ACTIVE") else "WAIT_FOR_CONFIRMATION"
+        decision_label = f"XU HƯỚNG {trend_direction} CÒN HIỆU LỰC · REVERSAL RISK ELEVATED"
+        next_action = (
+            f"Ưu tiên {trend_direction} nhưng không đuổi nến; chờ pullback và theo dõi vùng {reversal_side}. "
+            "Chỉ chuyển hướng khi có CHoCH/retest và flow xác nhận."
+        )
+    elif trend_strength in ("STRONG", "ACTIVE"):
+        decision_code = "CONTINUE_TREND"
+        decision_label = f"TIẾP DIỄN {trend_direction} · REVERSAL RISK LOW"
+        next_action = f"Xu hướng {trend_direction} còn được hỗ trợ; chờ pullback 4H/1H và trigger 15M, không đuổi giá."
+    elif trend_strength == "WEAKENING":
+        decision_code = "TREND_WEAKENING_WAIT_CONFIRMATION"
+        decision_label = f"XU HƯỚNG {trend_direction} SUY YẾU · CHƯA CÓ ĐẢO CHIỀU"
+        next_action = "Giảm ưu tiên đuổi theo xu hướng; chờ 4H/1H xác định giữ trend hay chuyển cấu trúc."
+    else:
+        decision_code = "WAIT_MARKET_RESOLUTION"
+        decision_label = "CHỜ THỊ TRƯỜNG XÁC ĐỊNH HƯỚNG"
+        next_action = "Chưa có cấu trúc tiếp diễn đủ mạnh; chờ Daily và flow đồng thuận."
+
+    return {
+        "trend_direction": trend_direction,
+        "trend_strength": trend_strength,
+        "trend_strength_score": trend_score,
+        "reversal_side": reversal_side,
+        "reversal_risk": reversal_risk,
+        "reversal_risk_score": reversal_score,
+        "decision_code": decision_code,
+        "decision_label": decision_label,
+        "next_action": next_action,
+        "trend_evidence": trend_evidence[:8],
+        "reversal_evidence": reversal_evidence[:8],
+        "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất; Heatmap proximity đơn lẻ không cộng Reversal Risk.",
+    }
+
+
 def breakout_direction_conflict_note(breakout_radar, breakout_lifecycle):
     """Flag opposing active directions from the compression radar and closed-candle lifecycle."""
     radar = breakout_radar if isinstance(breakout_radar, dict) else {}
@@ -4444,6 +4704,9 @@ class BTCAnalysisEngine:
         daily_swing_cycle = cls._build_daily_swing_cycle(
             candles_1d or [], c4h, c1h, c15, price_now,
             flow_snapshot, oi_snapshot, breakout_lifecycle)
+        daily_swing_cycle["market_assessment"] = build_trend_reversal_assessment(
+            daily_swing_cycle, {"LONG": rev_long, "SHORT": rev_short}
+        )
         return {
             "status": "READY",
             "major_reversal": {"status": major_status, "best_side": best_rev.get("side") if best_rev else None,
@@ -5528,6 +5791,23 @@ class BTCAnalysisEngine:
                 f"TREND TRADE DAILY DIRECTION GATE: AUDIT ONLY · SUPPRESSED BY {trend_daily_gate} · "
                 f"RAW STATUS {trend_setup.get('status', 'WAIT')} · không được coi là Entry hợp lệ."
             )
+        assessment = daily_swing.get("market_assessment") or build_trend_reversal_assessment(daily_swing, major_radar)
+        lines.extend([
+            "MARKET ASSESSMENT · TWO INDEPENDENT AXES",
+            f"TREND STRENGTH: {assessment.get('trend_strength', 'UNRESOLVED')} · "
+            f"{assessment.get('trend_direction', 'UNRESOLVED')} · "
+            f"{assessment.get('trend_strength_score', 0)}/100",
+            f"REVERSAL RISK: {assessment.get('reversal_risk', 'UNAVAILABLE')} · "
+            f"{assessment.get('reversal_side') or '—'} · "
+            f"{assessment.get('reversal_risk_score', 0)}/100",
+            f"UNIFIED DECISION: {assessment.get('decision_label', 'WAIT')} · "
+            f"{assessment.get('decision_code', 'WAIT')} · {assessment.get('next_action', '—')}",
+            "Trend Strength và Reversal Risk được chấm độc lập; score không phải xác suất. Heatmap proximity đơn lẻ không làm tăng Reversal Risk.",
+        ])
+        if assessment.get("trend_evidence"):
+            lines.append("  TREND EVIDENCE: " + "; ".join(str(x) for x in assessment.get("trend_evidence")[:6]))
+        if assessment.get("reversal_evidence"):
+            lines.append("  REVERSAL EVIDENCE: " + "; ".join(str(x) for x in assessment.get("reversal_evidence")[:6]))
         lines.append(
             f"DAILY SWING CYCLE: {daily_swing.get('state', 'UNKNOWN')} · {daily_swing.get('direction', 'UNRESOLVED')} · "
             f"Daily bias {daily_swing.get('daily_bias', 'UNKNOWN')} · score {daily_swing.get('score', 0)}/100 · "
@@ -8828,7 +9108,7 @@ class App:
         self.dashboard_daily_cycle_context_var = tk.StringVar(value="1D close — · SMA20 — · SMA50 —")
         self.dashboard_daily_cycle_next_var = tk.StringVar(value="Next Daily action —")
         self.dashboard_swing_progress_var = tk.StringVar(value="CURRENT LEG · Chưa phân tích")
-        self.dashboard_swing_detail_var = tk.StringVar(value="MTF · 1D — | 4H — | 1H — | 15M —")
+        self.dashboard_swing_detail_var = tk.StringVar(value="CURRENT LEG · — | MTF · 4H — | 1H — | 15M —")
         self.dashboard_swing_next_var = tk.StringVar(value="NEXT SWING STEP · —")
         self.dashboard_setup_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
         self.dashboard_setup_state_var = tk.StringVar(value="ENTRY PERMISSION · WAIT")
@@ -8878,7 +9158,7 @@ class App:
             font=("Segoe UI", 9, "bold"), justify="left",
         )
         daily_swing_progress_label.pack(anchor="w", pady=(2, 1))
-        daily_swing_detail_label = ttk.Label(
+        self.dashboard_swing_detail_label = ttk.Label(
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_detail_var,
             foreground="#555555", justify="left",
         )
@@ -8889,7 +9169,7 @@ class App:
         daily_swing_next_label.pack(anchor="w", pady=(1, 0))
         self.dashboard_daily_cycle_wrap_labels = [
             daily_cycle_title_label, daily_cycle_explanation_label, daily_cycle_progress_label,
-            daily_cycle_context_label, daily_swing_progress_label, daily_swing_detail_label,
+            daily_cycle_context_label, daily_swing_progress_label, self.dashboard_swing_detail_label,
             daily_swing_next_label,
         ]
 
@@ -9995,6 +10275,17 @@ class App:
                            f"retracement {turn_map.get('retracement_pct', 0)}%")
         else:
             active_text = f"ACTIVE DAILY LEG · {current_leg}"
+        assessment = daily.get("market_assessment") or build_trend_reversal_assessment(daily)
+        trend_strength = str(assessment.get("trend_strength") or "UNRESOLVED")
+        trend_direction = str(assessment.get("trend_direction") or "UNRESOLVED")
+        reversal_risk = str(assessment.get("reversal_risk") or "UNAVAILABLE")
+        reversal_side = str(assessment.get("reversal_side") or "—")
+        assessment_line = (
+            f"TREND STRENGTH · {trend_strength} {trend_direction} "
+            f"{assessment.get('trend_strength_score', 0)}/100 · "
+            f"REVERSAL RISK · {reversal_risk} {reversal_side} "
+            f"{assessment.get('reversal_risk_score', 0)}/100"
+        )
         turn_candidate = turn_map.get("candidate") or {}
         turn_candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
         turn_candidate_text = (f"TURN RADAR · {turn_candidate.get('side') or '—'} {turn_candidate_state} · {turn_candidate.get('score', 0)}/100" if turn_candidate_state not in ("NO_ACTIVE_TURN", "WAIT_DATA") else "TURN RADAR · NO ACTIVE REVERSAL CANDIDATE")
@@ -10011,6 +10302,7 @@ class App:
         age = daily.get("event_age_1d_bars")
         age_text = f"{age} daily bars since event" if age is not None else "no active Daily breakout age"
         detail = "\n".join((
+            assessment_line,
             tf_text,
             intraday_text,
             pivot_text,
@@ -10018,9 +10310,9 @@ class App:
             f"{turn_candidate_text} · {retest_text} · {exhaustion_text} · {age_text}",
         ))
         lane = str(daily.get("entry_lane") or "UNKNOWN")
-        next_action = str(daily.get("next_action") or "Chờ dữ liệu Daily và cấu trúc đa khung.")
+        next_action = str(assessment.get("next_action") or daily.get("next_action") or "Chờ dữ liệu Daily và cấu trúc đa khung.")
         next_text = f"NEXT SWING STEP · {next_action} · EXECUTION LANE {lane}"
-        return {"phase": phase, "detail": detail, "next": next_text}
+        return {"phase": phase, "detail": detail, "next": next_text, "assessment": assessment}
 
     @staticmethod
     def _dashboard_side_lane_snapshot(side, structural=None, candidate=None, pre_alert=None, daily_alerts=None):
@@ -11140,13 +11432,23 @@ class App:
         turn_map = daily_swing.get("turning_points") or {}
         current_leg = str(turn_map.get("current_leg") or "UNRESOLVED").upper()
         structure = daily_swing.get("structure") or {}
+        assessment = daily_swing.get("market_assessment") or swing_snapshot.get("assessment") or {}
         self.dashboard_swing_progress_var.set(
+            f"TREND · {assessment.get('trend_strength', 'UNRESOLVED')} "
+            f"{assessment.get('trend_direction', 'UNRESOLVED')} "
+            f"{assessment.get('trend_strength_score', 0)}/100  |  "
+            f"REVERSAL RISK · {assessment.get('reversal_risk', 'UNAVAILABLE')} "
+            f"{assessment.get('reversal_side') or '—'} "
+            f"{assessment.get('reversal_risk_score', 0)}/100"
+        )
+        self.dashboard_swing_detail_var.set(
             f"CURRENT LEG · {current_leg}  |  4H {structure.get('4h', '—')} · "
             f"1H {structure.get('1h', '—')} · 15M {structure.get('15m', '—')}"
         )
-        self.dashboard_swing_detail_var.set("")
+        if hasattr(self, "dashboard_swing_detail_label") and not self.dashboard_swing_detail_label.winfo_manager():
+            self.dashboard_swing_detail_label.pack(anchor="w", pady=(0, 1))
         self.dashboard_swing_next_var.set(
-            "NEXT · " + self._compact_dashboard_text(swing_snapshot["next"], 135)
+            "NEXT · " + self._compact_dashboard_text(swing_snapshot["next"], 155)
         )
 
         entry_snapshot = self._dashboard_entry_trade_snapshot(report)
@@ -11284,10 +11586,15 @@ class App:
         if active_setup_snapshot["side"] in ("LONG", "SHORT") and "INACTIVE" not in active_setup_snapshot["state"]:
             next_action = active_setup_snapshot["note"]
         elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
-            next_action = "WAIT FLOW · Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M; Spot/Futures cần bớt xung đột."
+            assessment = daily_swing.get("market_assessment") or {}
+            next_action = str(assessment.get("next_action") or daily_swing.get("next_action") or
+                              "Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M.")
+            next_action += " · FLOW CONFLICT: chưa nâng cấp Entry khi Spot/Futures chưa đồng thuận."
         else:
+            assessment = daily_swing.get("market_assessment") or {}
             next_action = str(
-                daily_swing.get("next_action")
+                assessment.get("next_action")
+                or daily_swing.get("next_action")
                 or (report.get("trade_setup") or {}).get("reason")
                 or "Chờ tín hiệu cấu trúc 15M/1H."
             )
@@ -11312,10 +11619,13 @@ class App:
             f"{continuation.get('direction', 'UNRESOLVED')} · TF {continuation.get('timeframe') or '—'} · "
             f"{continuation.get('score', 0)}/100"
         )
+        assessment = daily_swing.get("market_assessment") or {}
         daily_swing_summary = (
             f"DAILY SWING · {daily_swing.get('state', 'UNKNOWN')} · "
             f"{daily_swing.get('direction', 'UNRESOLVED')} · bias {daily_swing.get('daily_bias', 'UNKNOWN')} · "
-            f"{daily_swing.get('score', 0)}/100 · {daily_swing.get('entry_lane', 'UNKNOWN')}"
+            f"{daily_swing.get('score', 0)}/100 · {daily_swing.get('entry_lane', 'UNKNOWN')} · "
+            f"TREND {assessment.get('trend_strength', 'UNRESOLVED')} {assessment.get('trend_strength_score', 0)}/100 · "
+            f"REVERSAL {assessment.get('reversal_risk', 'UNAVAILABLE')} {assessment.get('reversal_risk_score', 0)}/100"
         )
         previous_alert_evidence = self.dashboard_alert_evidence_var.get()
         self.dashboard_alert_evidence_var.set(
@@ -11343,6 +11653,7 @@ class App:
             "",
             "MARKET · " + self.dashboard_daily_cycle_title_var.get(),
             self.dashboard_swing_progress_var.get(),
+            self.dashboard_swing_detail_var.get(),
             self.dashboard_swing_next_var.get(),
             "",
             "ENTRY · " + self.dashboard_entry_title_var.get(),
