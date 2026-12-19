@@ -11010,11 +11010,11 @@ class App:
         return {
             "active": active,
             "title": (
-                "TRADE PREPARATION · DAILY GATE · NO DIRECTION"
+                f"TRADE PREPARATION · DAILY GATE · {suppression_reasons['LONG']} / {suppression_reasons['SHORT']} · NO DIRECTION"
                 if suppression_reasons["LONG"] and suppression_reasons["SHORT"]
-                else "TRADE PREPARATION · DAILY GATE · SHORT ONLY"
+                else f"TRADE PREPARATION · DAILY GATE · {suppression_reasons['LONG']} · SHORT ONLY"
                 if suppression_reasons["LONG"]
-                else "TRADE PREPARATION · DAILY GATE · LONG ONLY"
+                else f"TRADE PREPARATION · DAILY GATE · {suppression_reasons['SHORT']} · LONG ONLY"
                 if suppression_reasons["SHORT"]
                 else "TRADE PREPARATION · PREPARE ≠ ENTRY"
                 if active else "TRADE PREPARATION · NO ACTIVE PREPARATION"
