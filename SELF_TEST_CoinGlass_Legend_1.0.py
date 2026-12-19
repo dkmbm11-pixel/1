@@ -369,6 +369,8 @@ class PredictionRadarTests(unittest.TestCase):
         self.assertTrue(breakout["invalidation_live_touched"])
         self.assertTrue(breakout["invalidation_closed_confirmed"])
         self.assertEqual(breakout["invalidation_state"], "INVALIDATED_BY_CLOSED_1H")
+        self.assertIsNone(breakout["invalidation"])
+        self.assertEqual(breakout["reference_level"], breakout["range_mid"])
 
     def test_unresolved_compression_marks_midpoint_invalidation_not_applicable(self):
         c15 = self.flat_candles(40, wide=False)
