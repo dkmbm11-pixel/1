@@ -2168,12 +2168,13 @@ class DashboardSnapshotTests(unittest.TestCase):
 
     def test_report_uses_explicit_flow_label_and_major_score_breakdown(self):
         source = inspect.getsource(ENGINE.format_report)
+        radar_source = inspect.getsource(ENGINE._build_prediction_radar)
         priority_source = inspect.getsource(MODULE.calculate_setup_priority_urgency)
         self.assertIn("setup.get('flow_confirmation_label', 'NOT_CONFIRMED')", source)
         self.assertIn("SCORE BREAKDOWN / RADAR RANK (points, not probability)", source)
         self.assertIn("PRECURSOR / LOCATION CONTEXT", source)
         self.assertIn("ACTUAL ZONE-REACTION EVIDENCE", source)
-        self.assertIn("FULL METRIC ALIGNMENT NOT ESTABLISHED BY RADAR", source)
+        self.assertIn("FULL METRIC ALIGNMENT NOT ESTABLISHED BY RADAR", radar_source)
         self.assertIn("zone-specific", source)
         self.assertIn("EXPIRY_IMMINENT", priority_source)
 
