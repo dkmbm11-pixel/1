@@ -8500,114 +8500,86 @@ class App:
         ttk.Label(self.dashboard_page, textvariable=self.dashboard_structure_var,
                   foreground="#315b85", font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 4))
 
-        # The Daily cycle is the market-location header: one glance shows stage,
-        # 1D bias, lower-timeframe structure and the next expected transition.
-        cycle_card = ttk.LabelFrame(self.dashboard_content, text="01 · MARKET LOCATION / DAILY SWING CYCLE", padding=8)
-        cycle_card.pack(fill="x", pady=(0, 8))
+        # Compact decision dashboard: one Entry Trade panel and one 1D alert radar.
+        # Keep legacy StringVars populated for report-copy/clear-data compatibility,
+        # but do not render the old multi-card dashboard on the landing page.
         self.dashboard_daily_cycle_title_var = tk.StringVar(value="DAILY CYCLE · Chưa phân tích")
         self.dashboard_daily_cycle_explanation_var = tk.StringVar(value="Chạy ANALYZE để xác định vị trí trong chu kỳ Daily.")
         self.dashboard_daily_cycle_progress_var = tk.StringVar(value="PREPARE → BREAKOUT → RETEST → CONTINUATION → EXHAUSTION → REVERSAL")
         self.dashboard_daily_cycle_context_var = tk.StringVar(value="1D close — · SMA20 — · SMA50 —")
         self.dashboard_daily_cycle_next_var = tk.StringVar(value="Next Daily action —")
-        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_title_var,
-                  font=("Segoe UI", 13, "bold")).pack(anchor="w")
-        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_explanation_var,
-                  wraplength=1200, justify="left").pack(anchor="w", pady=(3, 2))
-        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_progress_var,
-                  font=("Segoe UI", 9, "bold"), wraplength=1200, justify="left").pack(anchor="w", pady=2)
-        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_context_var,
-                  foreground="#666666", wraplength=1200, justify="left").pack(anchor="w", pady=2)
-        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_next_var,
-                  foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w", pady=(2, 0))
-
-        # Swing progress makes the active leg / retest / continuation state explicit.
-        swing_card = ttk.LabelFrame(self.dashboard_content, text="02 · SWING PROGRESS · 1D → 4H → 1H → 15M", padding=8)
-        swing_card.pack(fill="x", pady=(0, 8))
         self.dashboard_swing_progress_var = tk.StringVar(value="CURRENT LEG · Chưa phân tích")
         self.dashboard_swing_detail_var = tk.StringVar(value="MTF · 1D — | 4H — | 1H — | 15M —")
-        self.dashboard_swing_next_var = tk.StringVar(value="NEXT SWING STEP · Chạy ANALYZE để xác định pullback / retest / continuation.")
-        ttk.Label(swing_card, textvariable=self.dashboard_swing_progress_var,
-                  font=("Segoe UI", 10, "bold"), wraplength=1200, justify="left").pack(anchor="w")
-        ttk.Label(swing_card, textvariable=self.dashboard_swing_detail_var,
-                  foreground="#666666", wraplength=1200, justify="left").pack(anchor="w", pady=(3, 2))
-        ttk.Label(swing_card, textvariable=self.dashboard_swing_next_var,
-                  foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w")
-
-        dashboard_cards = ttk.Frame(self.dashboard_content)
-        dashboard_cards.pack(fill="x", pady=(0, 8))
-        dashboard_cards.columnconfigure(0, weight=1, uniform="decision_cards")
-        dashboard_cards.columnconfigure(1, weight=1, uniform="decision_cards")
-        setup_card = ttk.LabelFrame(dashboard_cards, text="ACTIVE SETUP · SIGNAL / ENTRY PERMISSION", padding=8)
-        alert_card = ttk.LabelFrame(dashboard_cards, text="NEAREST REVERSAL ALERT · NOT AN ENTRY", padding=8)
-        setup_card.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
-        alert_card.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
-        self.dashboard_setup_title_var = tk.StringVar(value="Chưa có setup")
-        self.dashboard_setup_state_var = tk.StringVar(value="SIGNAL · WAIT  |  ENTRY PERMISSION · BLOCKED")
-        self.dashboard_setup_levels_var = tk.StringVar(value="Trigger — · Retest — · SL — · TP1 —")
-        self.dashboard_setup_note_var = tk.StringVar(value="Chạy ANALYZE để cập nhật setup ưu tiên.")
+        self.dashboard_swing_next_var = tk.StringVar(value="NEXT SWING STEP · —")
+        self.dashboard_setup_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
+        self.dashboard_setup_state_var = tk.StringVar(value="ENTRY PERMISSION · WAIT")
+        self.dashboard_setup_levels_var = tk.StringVar(value="Entry — · SL — · TP1 — · TP2 —")
+        self.dashboard_setup_note_var = tk.StringVar(value="Chạy ANALYZE để kiểm tra Entry hợp lệ.")
         self.dashboard_expiry_var = tk.StringVar(value="EXPIRY · —")
-        ttk.Label(setup_card, textvariable=self.dashboard_setup_title_var,
-                  font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        ttk.Label(setup_card, textvariable=self.dashboard_setup_state_var,
-                  font=("Segoe UI", 9, "bold"), wraplength=560, justify="left").pack(anchor="w", pady=(5, 3))
-        self.dashboard_expiry_label = ttk.Label(setup_card, textvariable=self.dashboard_expiry_var,
-                  foreground="#b45309", font=("Segoe UI", 9, "bold"), wraplength=560, justify="left")
-        self.dashboard_expiry_label.pack(anchor="w", pady=(0, 3))
-        ttk.Label(setup_card, textvariable=self.dashboard_setup_levels_var,
-                  wraplength=560, justify="left").pack(anchor="w", pady=2)
-        ttk.Label(setup_card, textvariable=self.dashboard_setup_note_var,
-                  foreground="#666666", wraplength=560, justify="left").pack(anchor="w", pady=(4, 0))
-
-        self.dashboard_alert_title_var = tk.StringVar(value="Không có cảnh báo nổi bật")
-        self.dashboard_alert_state_var = tk.StringVar(value="OBSERVATION ZONE / PRE-REVERSAL ≠ ENTRY")
-        self.dashboard_alert_evidence_var = tk.StringVar(value="Cảnh báo chỉ cho biết vùng và bằng chứng sớm.")
-        ttk.Label(alert_card, textvariable=self.dashboard_alert_title_var,
-                  font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        ttk.Label(alert_card, textvariable=self.dashboard_alert_state_var,
-                  font=("Segoe UI", 9, "bold"), wraplength=560, justify="left").pack(anchor="w", pady=(5, 3))
-        ttk.Label(alert_card, textvariable=self.dashboard_alert_evidence_var,
-                  foreground="#666666", wraplength=560, justify="left").pack(anchor="w", pady=2)
-
-        # Directional lanes keep pre-alerts, early candidates and structural Entry states separate.
-        lanes_card = ttk.LabelFrame(self.dashboard_content, text="03 · LONG / SHORT READINESS · ALERT ≠ ENTRY", padding=8)
-        lanes_card.pack(fill="x", pady=(0, 8))
-        lanes_grid = ttk.Frame(lanes_card)
-        lanes_grid.pack(fill="x", expand=True)
-        lanes_grid.columnconfigure(0, weight=1, uniform="direction_lanes")
-        lanes_grid.columnconfigure(1, weight=1, uniform="direction_lanes")
-        self.dashboard_lane_vars = {}
-        for col, side in enumerate(("LONG", "SHORT")):
-            lane = ttk.LabelFrame(lanes_grid, text=f"{side} LANE", padding=7)
-            lane.grid(row=0, column=col, sticky="nsew", padx=(0, 4) if col == 0 else (4, 0))
-            variables = {
+        self.dashboard_alert_title_var = tk.StringVar(value="1D ALERT RADAR")
+        self.dashboard_alert_state_var = tk.StringVar(value="Chưa có cảnh báo.")
+        self.dashboard_alert_evidence_var = tk.StringVar(value="Radar không cấp quyền Entry.")
+        self.dashboard_lane_vars = {
+            side: {
                 "title": tk.StringVar(value=f"{side} · Chưa phân tích"),
                 "state": tk.StringVar(value="CHƯA CÓ SETUP ĐỦ ĐIỀU KIỆN"),
                 "levels": tk.StringVar(value="MICRO TRIGGER — · INVALIDATION — · TP1 — · TP2 — · RR —"),
                 "alert": tk.StringVar(value="PRE-ALERT —"),
                 "next": tk.StringVar(value="Chờ dữ liệu phân tích."),
-            }
-            self.dashboard_lane_vars[side] = variables
-            ttk.Label(lane, textvariable=variables["title"], font=("Segoe UI", 9, "bold"),
-                      wraplength=560, justify="left").pack(anchor="w")
-            ttk.Label(lane, textvariable=variables["state"], font=("Segoe UI", 9, "bold"),
-                      wraplength=560, justify="left").pack(anchor="w", pady=(4, 2))
-            ttk.Label(lane, textvariable=variables["levels"], wraplength=560, justify="left").pack(anchor="w", pady=2)
-            ttk.Label(lane, textvariable=variables["alert"], foreground="#666666",
-                      wraplength=560, justify="left").pack(anchor="w", pady=2)
-            ttk.Label(lane, textvariable=variables["next"], foreground="#315b85",
-                      wraplength=560, justify="left").pack(anchor="w", pady=(3, 0))
-
-        liquidity_card = ttk.LabelFrame(self.dashboard_content, text="TOP LIQUIDITY TARGETS", padding=8)
-        liquidity_card.pack(fill="x", pady=(0, 8))
-        self.dashboard_liquidity_var = tk.StringVar(value="Above —  |  Below —")
-        ttk.Label(liquidity_card, textvariable=self.dashboard_liquidity_var,
-                  wraplength=1200, justify="left").pack(anchor="w")
-
-        action_card = ttk.LabelFrame(self.dashboard_content, text="04 · NEXT ACTION", padding=8)
-        action_card.pack(fill="x")
+            } for side in ("LONG", "SHORT")
+        }
+        self.dashboard_liquidity_var = tk.StringVar(value="ABOVE — · BELOW —")
         self.dashboard_action_var = tk.StringVar(value="Chưa có dữ liệu. Chạy ANALYZE để nhận hành động kế tiếp.")
-        ttk.Label(action_card, textvariable=self.dashboard_action_var,
-                  font=("Segoe UI", 10, "bold"), wraplength=1200, justify="left").pack(anchor="w")
+
+        dashboard_columns = ttk.Frame(self.dashboard_content)
+        dashboard_columns.pack(fill="both", expand=True, pady=(2, 0))
+        dashboard_columns.columnconfigure(0, weight=1, uniform="dashboard_decision")
+        dashboard_columns.columnconfigure(1, weight=1, uniform="dashboard_decision")
+
+        entry_card = ttk.LabelFrame(dashboard_columns, text="ENTRY TRADE · CHỈ HIỂN THỊ KHI ĐỦ ĐIỀU KIỆN", padding=10)
+        entry_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        alert_radar_card = ttk.LabelFrame(dashboard_columns, text="1D ALERT RADAR · CẢNH BÁO, KHÔNG PHẢI ENTRY", padding=10)
+        alert_radar_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        self.dashboard_entry_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
+        self.dashboard_entry_state_var = tk.StringVar(value="Chưa có Entry Trade đủ điều kiện.")
+        self.dashboard_entry_levels_var = tk.StringVar(value="Entry — · SL — · TP1 — · TP2 — · RR —")
+        self.dashboard_entry_note_var = tk.StringVar(value="Pre-alert / Candidate / setup thiếu TP-RR không được hiển thị như lệnh.")
+        ttk.Label(entry_card, textvariable=self.dashboard_entry_title_var,
+                  font=("Segoe UI", 15, "bold"), wraplength=560, justify="left").pack(anchor="w")
+        ttk.Label(entry_card, textvariable=self.dashboard_entry_state_var,
+                  font=("Segoe UI", 10, "bold"), wraplength=560, justify="left").pack(anchor="w", pady=(7, 4))
+        ttk.Label(entry_card, textvariable=self.dashboard_entry_levels_var,
+                  font=("Segoe UI", 10), wraplength=560, justify="left").pack(anchor="w", pady=3)
+        ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
+                  foreground="#666666", wraplength=560, justify="left").pack(anchor="w", pady=(5, 0))
+
+        self.dashboard_daily_alert_vars = {}
+        alert_rows = (
+            ("top", "SẮP ĐỈNH · SHORT TURN"),
+            ("bottom", "SẮP ĐÁY · LONG TURN"),
+            ("breakout", "BREAKOUT · DAILY 1D"),
+            ("bull_continue", "TĂNG TIẾP DIỄN · 1D"),
+            ("bear_continue", "GIẢM TIẾP DIỄN · 1D"),
+        )
+        for key, label in alert_rows:
+            row = ttk.Frame(alert_radar_card)
+            row.pack(fill="x", expand=False, pady=(1, 5))
+            row.columnconfigure(0, weight=1)
+            title_var = tk.StringVar(value=label)
+            state_var = tk.StringVar(value="WAIT · Chưa có cảnh báo")
+            detail_var = tk.StringVar(value="Chờ dữ liệu Daily và xác nhận đa khung.")
+            self.dashboard_daily_alert_vars[key] = {
+                "title": title_var, "state": state_var, "detail": detail_var,
+            }
+            ttk.Label(row, textvariable=title_var, font=("Segoe UI", 9, "bold"),
+                      wraplength=560, justify="left").grid(row=0, column=0, sticky="w")
+            ttk.Label(row, textvariable=state_var, font=("Segoe UI", 9, "bold"),
+                      wraplength=560, justify="left").grid(row=1, column=0, sticky="w", pady=(1, 0))
+            ttk.Label(row, textvariable=detail_var, foreground="#666666",
+                      wraplength=560, justify="left").grid(row=2, column=0, sticky="w", pady=(1, 0))
+            if key != "bear_continue":
+                ttk.Separator(alert_radar_card, orient="horizontal").pack(fill="x", pady=(1, 4))
 
         # Detailed views remain intact; they are no longer forced onto the landing screen.
         market_tools = ttk.Frame(self.market_analysis_page)
@@ -9613,6 +9585,221 @@ class App:
             "next": next_condition,
         }
 
+    @staticmethod
+    def _dashboard_entry_trade_snapshot(report):
+        """Return only executable, fully validated Entry plans; alerts/watch-only plans are excluded."""
+        report = report or {}
+        entries = []
+        trend = report.get("trade_setup") or {}
+        if (str(trend.get("status") or "").upper() == "READY_CONDITIONAL_ENTRY" and
+                all(trend.get(key) is not None for key in ("entry", "stop_loss", "take_profit_1"))):
+            raw_direction = str(trend.get("direction") or "").upper()
+            side = "LONG" if raw_direction in ("LONG", "BULLISH") else "SHORT" if raw_direction in ("SHORT", "BEARISH") else "—"
+            if side in ("LONG", "SHORT"):
+                entries.append({
+                    "title": f"{side} · TREND TRADE",
+                    "state": "ENTRY PLAN READY · CONDITIONAL · NOT AN ORDER",
+                    "entry": trend.get("entry"), "entry_min": trend.get("entry_min"),
+                    "entry_max": trend.get("entry_max"), "stop": trend.get("stop_loss"),
+                    "tp1": trend.get("take_profit_1"), "tp2": trend.get("take_profit_2"),
+                    "rr": trend.get("risk_reward_1"), "note": trend.get("reason") or "Flow, cấu trúc và RR đã qua cổng setup.",
+                })
+
+        reversals = report.get("reversal_setups") or {}
+        for side in ("LONG", "SHORT"):
+            item = reversals.get(side) or {}
+            if str(item.get("entry_readiness") or "").upper() != "ENTRY_READY":
+                continue
+            for phase, ready_status in (("early", "EARLY_ENTRY_READY"), ("confirmed", "CONFIRMED_ENTRY_READY")):
+                plan = item.get(phase) or {}
+                status = str(plan.get("status") or "").upper()
+                if status != ready_status:
+                    continue
+                if any(plan.get(key) is None for key in ("stop_loss", "take_profit_1")):
+                    continue
+                entry_value = plan.get("entry")
+                if entry_value is None and plan.get("entry_min") is None:
+                    continue
+                entries.append({
+                    "title": f"{side} · REVERSAL {phase.upper()}",
+                    "state": f"{ready_status} · ENTRY PERMISSION CONFIRMED · NOT AN ORDER",
+                    "entry": entry_value, "entry_min": plan.get("entry_min"),
+                    "entry_max": plan.get("entry_max"), "stop": plan.get("stop_loss"),
+                    "tp1": plan.get("take_profit_1"), "tp2": plan.get("take_profit_2"),
+                    "rr": plan.get("risk_reward_1"),
+                    "note": plan.get("trigger") or item.get("reason") or "Entry đã vượt qua trigger/retest/permission gates.",
+                })
+                break
+
+        if entries:
+            blocks = []
+            for entry in entries[:2]:
+                entry_value = entry.get("entry")
+                if entry.get("entry_min") is not None or entry.get("entry_max") is not None:
+                    lo = entry.get("entry_min") if entry.get("entry_min") is not None else entry_value
+                    hi = entry.get("entry_max") if entry.get("entry_max") is not None else entry_value
+                    entry_text = (BTCAnalysisEngine._fmt_price(lo) if lo == hi else
+                                  f"{BTCAnalysisEngine._fmt_price(lo)}–{BTCAnalysisEngine._fmt_price(hi)}")
+                else:
+                    entry_text = BTCAnalysisEngine._fmt_price(entry_value)
+                parts = [
+                    f"ENTRY {entry_text}",
+                    f"SL {BTCAnalysisEngine._fmt_price(entry.get('stop'))}",
+                    f"TP1 {BTCAnalysisEngine._fmt_price(entry.get('tp1'))}",
+                ]
+                if entry.get("tp2") is not None:
+                    parts.append(f"TP2 {BTCAnalysisEngine._fmt_price(entry.get('tp2'))}")
+                if entry.get("rr") is not None:
+                    parts.append(f"RR {entry.get('rr')}R")
+                blocks.append({
+                    "title": entry["title"], "state": entry["state"],
+                    "levels": " · ".join(parts), "note": str(entry.get("note") or ""),
+                })
+            return {
+                "has_entry": True,
+                "title": "  |  ".join(item["title"] for item in blocks),
+                "state": "\\n".join(item["state"] for item in blocks),
+                "levels": "\\n".join(item["levels"] for item in blocks),
+                "note": "\\n".join(item["note"] for item in blocks),
+            }
+
+        reasons = []
+        if trend.get("status"):
+            reasons.append(f"TREND · {trend.get('status')}: {trend.get('reason') or 'chưa qua Entry gate'}")
+        for side in ("LONG", "SHORT"):
+            item = reversals.get(side) or {}
+            if item.get("signal") or item.get("entry_readiness"):
+                reason = item.get("watch_only_reason") or item.get("reason") or item.get("entry_readiness")
+                reasons.append(f"{side} · {item.get('signal') or item.get('entry_readiness')} · {reason}")
+        note = " | ".join(str(value) for value in reasons[:2] if value)
+        return {
+            "has_entry": False, "title": "NO ACTIVE ENTRY",
+            "state": "WAIT · Không có setup vượt qua toàn bộ Entry / SL / TP / permission gates.",
+            "levels": "ENTRY — · SL — · TP1 — · TP2 — · RR —",
+            "note": note or "Pre-alert, reversal candidate và breakout radar chỉ là cảnh báo; không phải lệnh giao dịch.",
+        }
+
+    @staticmethod
+    def _dashboard_daily_alert_snapshot(daily_swing, radar):
+        """Build the five compact 1D alerts without promoting intraday radar into Daily confirmation."""
+        daily = daily_swing or {}
+        radar = radar or {}
+        turn_map = daily.get("turning_points") or {}
+        turn_candidate = turn_map.get("candidate") or {}
+        current_leg = str(turn_map.get("current_leg") or "UNRESOLVED").upper()
+        major = radar.get("major_reversal") or {}
+        breakout = radar.get("breakout") or {}
+        breakout_lifecycle = radar.get("breakout_lifecycle") or {}
+        daily_state = str(daily.get("state") or "UNKNOWN").upper()
+        daily_bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
+        daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
+        active_extreme = turn_map.get("active_extreme") or {}
+
+        def fmt_price(value):
+            return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
+
+        def row(title, state, detail):
+            return {"title": title, "state": state, "detail": detail}
+
+        def reversal_watch(side, leg):
+            radar_side = major.get(side) or {}
+            candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
+            candidate_side = str(turn_candidate.get("side") or "").upper()
+            radar_state = str(radar_side.get("state") or "UNKNOWN").upper()
+            eligible_radar = radar_state in ("REVERSAL_BUILDING", "REVERSAL_CONFIRMED", "REVERSAL_PREPARE")
+            eligible_turn = candidate_side == side and candidate_state in (
+                "PRECURSOR_WATCH", "EARLY_REVERSAL_CANDIDATE"
+            )
+            location_matches = current_leg == leg
+            if eligible_turn or (eligible_radar and location_matches):
+                level = radar_side.get("level")
+                if level is None:
+                    level = active_extreme.get("price")
+                score = max(int(radar_side.get("score") or 0), int(turn_candidate.get("score") or 0)
+                            if candidate_side == side else 0)
+                distance = radar_side.get("distance_pct")
+                detail = f"Vùng {fmt_price(level)}"
+                if distance is not None:
+                    detail += f" · cách {float(distance):.2f}%"
+                detail += f" · score {score}/100 · Daily leg {current_leg}"
+                detail += " · RADAR ONLY, chưa xác nhận đỉnh/đáy."
+                return row("SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
+                           "EARLY REVERSAL WARNING · NOT ENTRY", detail)
+            evidence = "Chưa có turn candidate phù hợp."
+            if location_matches:
+                evidence = f"Daily leg {current_leg}; chưa có bằng chứng đảo chiều đối hướng đủ điều kiện."
+            return row("SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
+                       "WAIT · NO QUALIFIED TURN WARNING", evidence)
+
+        top = reversal_watch("SHORT", "UP")
+        bottom = reversal_watch("LONG", "DOWN")
+
+        daily_breakout_states = {
+            "PREPARE_BREAKOUT_LONG", "PREPARE_BREAKDOWN_SHORT",
+            "EARLY_BREAKOUT", "DAILY_BREAKOUT_CONFIRMED", "FAILED_BREAKOUT",
+        }
+        if daily_state in daily_breakout_states:
+            if daily_state == "PREPARE_BREAKOUT_LONG":
+                trigger = daily.get("trigger_long")
+            elif daily_state == "PREPARE_BREAKDOWN_SHORT":
+                trigger = daily.get("trigger_short")
+            elif daily_direction == "BULLISH":
+                trigger = daily.get("trigger_long") or daily.get("breakout_level")
+            elif daily_direction == "BEARISH":
+                trigger = daily.get("trigger_short") or daily.get("breakout_level")
+            else:
+                trigger = daily.get("breakout_level")
+            breakout_detail = f"Direction {daily_direction} · trigger {fmt_price(trigger)} · 1D state {daily_state}"
+            breakout_state = ("FAILED BREAKOUT · REASSESS" if daily_state == "FAILED_BREAKOUT" else
+                              "1D BREAKOUT CONFIRMED" if daily_state == "DAILY_BREAKOUT_CONFIRMED" else
+                              "1D EARLY / PREPARE")
+            breakout_row = row("BREAKOUT · DAILY 1D", breakout_state, breakout_detail)
+        elif str(breakout.get("status") or "").upper() in (
+            "PRE_BREAKOUT_WATCH", "COMPRESSION_DIRECTION_UNRESOLVED", "BREAKOUT_ALREADY_MOVED"
+        ):
+            breakout_row = row(
+                "BREAKOUT · DAILY 1D", "NO 1D BREAKOUT CONFIRMATION",
+                f"Radar compression khung ngắn: {breakout.get('status')} · {breakout.get('direction')} · "
+                "chỉ là 1H/4H watch, không nâng thành breakout Daily."
+            )
+        else:
+            breakout_row = row(
+                "BREAKOUT · DAILY 1D", "WAIT · NO DAILY BREAKOUT",
+                f"Daily state {daily_state} · trigger trên {fmt_price(daily.get('trigger_long'))} / "
+                f"dưới {fmt_price(daily.get('trigger_short'))}."
+            )
+
+        active_continuation_states = {
+            "TREND_ACTIVE", "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION",
+        }
+        pullback_states = {"PULLBACK_WATCH"}
+        if daily_state in active_continuation_states and daily_bias == "BULLISH" and daily_direction == "BULLISH":
+            bull_row = row("TĂNG TIẾP DIỄN · 1D", "ACTIVE · BULLISH DAILY CONTINUATION",
+                           f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
+                           f"next {daily.get('entry_lane') or 'wait pullback'}")
+        elif daily_state in pullback_states and daily_bias == "BULLISH":
+            bull_row = row("TĂNG TIẾP DIỄN · 1D", "PULLBACK WATCH · NOT YET CONTINUING",
+                           str(daily.get("next_action") or "Chờ 4H reaction và 15M trigger."))
+        else:
+            bull_row = row("TĂNG TIẾP DIỄN · 1D", "NO CONFIRMED BULLISH CONTINUATION",
+                           f"Daily bias {daily_bias} · state {daily_state}; không lấy breakout 4H làm xác nhận tiếp diễn 1D.")
+
+        if daily_state in active_continuation_states and daily_bias == "BEARISH" and daily_direction == "BEARISH":
+            bear_row = row("GIẢM TIẾP DIỄN · 1D", "ACTIVE · BEARISH DAILY CONTINUATION",
+                           f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
+                           f"next {daily.get('entry_lane') or 'wait pullback'}")
+        elif daily_state in pullback_states and daily_bias == "BEARISH":
+            bear_row = row("GIẢM TIẾP DIỄN · 1D", "PULLBACK WATCH · NOT YET CONTINUING",
+                           str(daily.get("next_action") or "Chờ 4H reaction và 15M trigger."))
+        else:
+            bear_row = row("GIẢM TIẾP DIỄN · 1D", "NO CONFIRMED BEARISH CONTINUATION",
+                           f"Daily bias {daily_bias} · state {daily_state}; cần cấu trúc giảm đồng pha.")
+
+        return {
+            "top": top, "bottom": bottom, "breakout": breakout_row,
+            "bull_continue": bull_row, "bear_continue": bear_row,
+        }
+
     def _render_decision_dashboard(self, report):
         """Build a compact decision-first snapshot without dropping any source data."""
         report = report or {}
@@ -9657,6 +9844,18 @@ class App:
         self.dashboard_swing_progress_var.set(swing_snapshot["phase"])
         self.dashboard_swing_detail_var.set(swing_snapshot["detail"])
         self.dashboard_swing_next_var.set(swing_snapshot["next"])
+
+        entry_snapshot = self._dashboard_entry_trade_snapshot(report)
+        self.dashboard_entry_title_var.set(entry_snapshot["title"])
+        self.dashboard_entry_state_var.set(entry_snapshot["state"])
+        self.dashboard_entry_levels_var.set(entry_snapshot["levels"])
+        self.dashboard_entry_note_var.set(entry_snapshot["note"])
+        daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
+        for alert_key, alert_snapshot in daily_alerts.items():
+            variables = self.dashboard_daily_alert_vars.get(alert_key) or {}
+            for field in ("title", "state", "detail"):
+                if field in variables:
+                    variables[field].set(alert_snapshot.get(field, "—"))
 
         management = reversal.get("setup_management") or {}
         priority = management.get("active_setup_priority") or {}
