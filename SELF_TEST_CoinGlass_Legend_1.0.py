@@ -2699,6 +2699,21 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("CYCLE CONTEXT ONLY", snapshot["progress"])
         self.assertNotIn("TREND ACTIVE · BEARISH", snapshot["title"])
 
+    def test_dashboard_cycle_snapshot_marks_broken_daily_structure_for_reassessment(self):
+        daily = {
+            "state": "TREND_ACTIVE", "direction": "BEARISH", "daily_bias": "MIXED",
+            "daily_structure_bias": "BEARISH", "daily_structure_broken": True,
+            "turning_points": {"current_leg": "UP"},
+        }
+        snapshot = MODULE.App._dashboard_cycle_snapshot(daily)
+        self.assertIn("STRUCTURE BROKEN", snapshot["title"])
+        self.assertIn("PRIOR BEARISH INVALIDATED", snapshot["title"])
+        self.assertIn("STRUCTURE BROKEN", snapshot["progress"])
+        self.assertIn("CURRENT LEG BULLISH", snapshot["explanation"])
+        label = MODULE.daily_cycle_context_label(daily)
+        self.assertIn("DAILY STRUCTURE BROKEN", label)
+        self.assertIn("PRIOR STRUCTURE BEARISH INVALIDATED", label)
+
     def test_daily_bullish_continuation_suppresses_short_only(self):
         alerts = {
             "bull_continue": {
