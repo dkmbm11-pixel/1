@@ -731,8 +731,8 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("SHORT · TREND TRADE", snapshot["title"])
         self.assertIn("ENTRY PLAN READY", snapshot["state"])
         self.assertIn("47,108.8", snapshot["levels"])
-        self.assertIn("SL 47,204.3", snapshot["levels"])
-        self.assertIn("TP1 46,900.0", snapshot["levels"])
+        self.assertIn("SL $47,204.3", snapshot["levels"])
+        self.assertIn("TP1 $46,900.0", snapshot["levels"])
         self.assertIn("NOT AN ORDER", snapshot["state"])
 
     def test_entry_trade_panel_requires_global_permission_for_reversal(self):
