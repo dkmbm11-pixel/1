@@ -5574,26 +5574,29 @@ class BTCAnalysisEngine:
         )
         lines.append("RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.")
         def reversal_line(side, label):
-            """Format a reversal setup as compact, readable rows in copied TXT reports."""
+            """Format raw reversal plans while clearly separating Daily-suppressed audit-only setups."""
             item = reversal.get(side) or {}
             if not item.get("signal"):
                 return f"{label}: WAIT\n  Lý do: {item.get('reason', 'Chưa có tín hiệu đảo chiều 15M.')}"
             early = item.get("early") or {}
             confirmed = item.get("confirmed") or {}
             expiry = item.get("expiry") or {}
+            daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+            audit_prefix = (f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW "
+                            if daily_gate else "")
             age = expiry.get('event_age_15m_bars', item.get('event_age_15m_bars', 0))
             max_age = expiry.get('max_age_15m_bars', cls.MAX_REVERSAL_EVENT_LIFETIME_BARS)
             remaining = expiry.get('bars_remaining', 0)
             return "\n".join([
-                f"REVERSAL {label} · {item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} · {cls._fmt_price(item.get('level'))} ({item.get('level_source')})",
+                f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} · {cls._fmt_price(item.get('level'))} ({item.get('level_source')})",
                 f"  EXPIRY: {expiry.get('state', item.get('lifecycle', 'UNKNOWN'))} · tuổi {age}/{max_age} nến 15M · còn {remaining} nến",
-                f"  PLAN QUALITY: {item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Có ít nhất một kế hoạch với TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
+                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Có ít nhất một kế hoạch với TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
                 f"  DAILY ALIGNMENT: {item.get('daily_alignment', 'DAILY_BIAS_UNAVAILABLE')} · Daily bias {item.get('daily_bias', 'UNAVAILABLE')} · lane {item.get('execution_lane', 'REVERSAL_DAILY_CONTEXT_UNAVAILABLE')}",
-                f"  ENTRY READINESS: {item.get('entry_readiness', 'UNASSESSED')}",
-                f"  EARLY: {early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
+                f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
+                f"  EARLY: {('AUDIT ONLY RAW · ' if daily_gate else '')}{early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
                 f"    TP1 {cls._fmt_price(early.get('take_profit_1'))} · TP2 {cls._fmt_price(early.get('take_profit_2'))} · RR {early.get('risk_reward_1') if early.get('risk_reward_1') is not None else '—'}",
                 f"    Điều kiện: {early.get('trigger') or 'Chưa có điều kiện kích hoạt.'}",
-                f"  CONFIRMED: {confirmed.get('status', '—')} · plan {confirmed.get('plan_quality', confirmed.get('execution_status', '—'))} · readiness {confirmed.get('entry_readiness', '—')} · Trigger {cls._fmt_price(confirmed.get('entry'))} · Retest {cls._fmt_price(confirmed.get('retest_min'))}–{cls._fmt_price(confirmed.get('retest_max'))}",
+                f"  CONFIRMED: {('AUDIT ONLY RAW · ' if daily_gate else '')}{confirmed.get('status', '—')} · plan {confirmed.get('plan_quality', confirmed.get('execution_status', '—'))} · readiness {confirmed.get('entry_readiness', '—')} · Trigger {cls._fmt_price(confirmed.get('entry'))} · Retest {cls._fmt_price(confirmed.get('retest_min'))}–{cls._fmt_price(confirmed.get('retest_max'))}",
                 f"    SL {cls._fmt_price(confirmed.get('stop_loss'))} · TP1 {cls._fmt_price(confirmed.get('take_profit_1'))} · TP2 {cls._fmt_price(confirmed.get('take_profit_2'))} · RR {confirmed.get('risk_reward_1') if confirmed.get('risk_reward_1') is not None else '—'}",
                 f"    Điều kiện: {confirmed.get('trigger') or 'Chưa có điều kiện xác nhận.'}",
                 f"    TRIGGER AUDIT: {confirmed.get('trigger_confirmation_state', 'UNKNOWN')} · last closed 15M {cls._fmt_price(confirmed.get('latest_closed_15m_close'))} · live ref {cls._fmt_price(confirmed.get('live_execution_reference'))} · first break close {cls._fmt_price(confirmed.get('trigger_confirmation_candle_close'))}",
@@ -10088,8 +10091,13 @@ class App:
                 })
 
         reversals = report.get("reversal_setups") or {}
+        reversal_radar = reversals.get("prediction_radar") or {}
+        daily_swing = reversal_radar.get("daily_swing_cycle") or {}
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, reversal_radar)
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
+            if daily_setup_suppression_reason(side, daily_alerts):
+                continue
             if str(item.get("entry_readiness") or "").upper() != "ENTRY_READY":
                 continue
             for phase, ready_status in (("early", "EARLY_ENTRY_READY"), ("confirmed", "CONFIRMED_ENTRY_READY")):
@@ -10177,8 +10185,18 @@ class App:
         report = report or {}
         reversal = report.get("reversal_setups") or {}
         management = reversal.get("setup_management") or {}
+        radar = reversal.get("prediction_radar") or {}
+        daily_swing = radar.get("daily_swing_cycle") or {}
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
+        suppressed = {
+            side: daily_setup_suppression_reason(side, daily_alerts)
+            for side in ("LONG", "SHORT")
+            if (reversal.get(side) or {}).get("signal") and daily_setup_suppression_reason(side, daily_alerts)
+        }
         priority = management.get("active_setup_priority") or {}
         preferred_side = str(priority.get("side") or "").upper()
+        if daily_setup_suppression_reason(preferred_side, daily_alerts):
+            preferred_side = ""
         active_item = reversal.get(preferred_side) if preferred_side in ("LONG", "SHORT") else None
 
         def is_terminal(item):
@@ -10191,7 +10209,9 @@ class App:
         if not active_item or not active_item.get("signal") or is_terminal(active_item):
             setup_candidates = [
                 (side, reversal.get(side) or {})
-                for side in ("LONG", "SHORT") if (reversal.get(side) or {}).get("signal")
+                for side in ("LONG", "SHORT")
+                if (reversal.get(side) or {}).get("signal")
+                and not daily_setup_suppression_reason(side, daily_alerts)
             ]
             preferred_candidate = next(
                 ((side, item) for side, item in setup_candidates if not is_terminal(item)), None
@@ -10330,7 +10350,13 @@ class App:
             state = "NO ACTIVE SETUP · PRE-ALERT ONLY"
             levels_text = "Chưa có Trigger / Retest / SL / TP hợp lệ."
             expiry_text = "EXPIRY · —"
-            setup_reason = "Chưa có setup cấu trúc; chỉ theo dõi pre-alert."
+            if suppressed:
+                suppressed_text = " · ".join(f"{side} AUDIT ONLY · SUPPRESSED BY {reason}" for side, reason in suppressed.items())
+                title += " · DAILY GATE"
+                state = "DAILY TURN GATE · NO COUNTER-DIRECTION ACTIVE SETUP"
+                setup_reason = f"Setup gốc vẫn được giữ trong Full Report để audit: {suppressed_text}. Không ưu tiên và không cấp Entry."
+            else:
+                setup_reason = "Chưa có setup cấu trúc; chỉ theo dõi pre-alert."
         else:
             levels_text = "   ·   ".join(levels) if levels else "Chưa có Trigger / Retest / SL / TP hợp lệ."
             if terminal_state and levels:
@@ -10708,7 +10734,9 @@ class App:
                     action += f" Micro trigger theo engine: {fmt(micro)} (candidate, chưa phải Entry)."
                 add(side, f"INTRADAY {pre_state.replace('_', ' ')}",
                     zone=fmt(level),
-                    trigger=(f"Micro trigger {fmt(micro)}; phải là nến 15M đã đóng."
+                    trigger=(f"Sweep/rejection + CHoCH giảm 15M; micro trigger {fmt(micro)} cần nến 15M đóng; chờ retest + flow."
+                             if micro is not None and side == "SHORT" else
+                             f"Sweep/reclaim + CHoCH tăng 15M; micro trigger {fmt(micro)} cần nến 15M đóng; chờ retest + flow."
                              if micro is not None else action),
                     invalidation=(f"invalidation ref {fmt(invalidation)}" if invalidation is not None else None),
                     action=action,
