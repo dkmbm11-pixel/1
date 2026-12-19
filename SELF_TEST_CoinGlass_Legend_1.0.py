@@ -2098,6 +2098,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BreakoutLifecycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingCycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TrendReversalAssessmentTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyLiquidityTurnRadarTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingTurnMapTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
