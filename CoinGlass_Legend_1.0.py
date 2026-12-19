@@ -210,6 +210,30 @@ def daily_observation_zone_audit_label(side, daily_alerts):
     return ""
 
 
+def breakout_direction_conflict_note(breakout_radar, breakout_lifecycle):
+    """Flag opposing active directions from the compression radar and closed-candle lifecycle."""
+    radar = breakout_radar if isinstance(breakout_radar, dict) else {}
+    lifecycle = breakout_lifecycle if isinstance(breakout_lifecycle, dict) else {}
+    radar_status = str(radar.get("status") or "").upper()
+    radar_direction = str(radar.get("direction") or "").upper()
+    lifecycle_state = str(lifecycle.get("state") or "").upper()
+    lifecycle_direction = str(lifecycle.get("direction") or "").upper()
+    active_radar = radar_status in ("PRE_BREAKOUT_WATCH", "BREAKOUT_ALREADY_MOVED")
+    inactive_lifecycle = lifecycle_state in ("", "UNKNOWN", "WAIT", "FAILED_BREAKOUT", "NO_ACTIVE_BREAKOUT")
+    if not active_radar or inactive_lifecycle:
+        return ""
+    if radar_direction not in ("BULLISH", "BEARISH") or lifecycle_direction not in ("BULLISH", "BEARISH"):
+        return ""
+    if radar_direction == lifecycle_direction:
+        return ""
+    timeframe = str(lifecycle.get("timeframe") or "—").upper()
+    return (
+        f"BREAKOUT CONTEXT CHECK: DIRECTION CONFLICT · PRE-BREAKOUT RADAR {radar_direction} "
+        f"vs {timeframe} LIFECYCLE {lifecycle_direction}; hai tín hiệu khác phạm vi/khung xác nhận, "
+        "không cộng điểm, không coi là xác nhận đồng thuận và không cấp Entry."
+    )
+
+
 def format_raw_metric_audit_lines(metrics):
     """Return a compact audit row for every active metric, preserving OCR signs."""
     lines = []
@@ -5387,6 +5411,9 @@ class BTCAnalysisEngine:
         )
         if continuation.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in continuation.get("evidence")[:6]))
+        breakout_conflict = breakout_direction_conflict_note(breakout_radar, continuation)
+        if breakout_conflict:
+            lines.append(breakout_conflict)
         daily_swing = radar.get("daily_swing_cycle") or {}
         # Reuse the exact Daily alert gate used by the Dashboard and Trade Preparation.
         daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
@@ -10633,7 +10660,7 @@ class App:
                     zone=fmt(level),
                     trigger=(f"Micro trigger {fmt(micro)}; phải là nến 15M đã đóng."
                              if micro is not None else action),
-                    invalidation=(f"candidate {fmt(invalidation)}" if invalidation is not None else None),
+                    invalidation=(f"invalidation ref {fmt(invalidation)}" if invalidation is not None else None),
                     action=action,
                     gates=["PRE-ALERT/OBSERVATION chưa phải reversal xác nhận; cần retest riêng và Entry Permission."],
                     priority_score=pre.get("score"))
