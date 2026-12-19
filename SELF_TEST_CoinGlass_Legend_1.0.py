@@ -1155,6 +1155,70 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertTrue(any("chưa phải final confirmed 1D pivot" in item for item in assessment["reversal_evidence"]))
 
 
+    def test_nearest_live_top_pool_beats_distant_historical_sweep_zone(self):
+        candles = self.daily_rows()
+        # An old sweep happened at the distant pool five Daily candles ago.
+        candles[-6].update({"open": 112.0, "high": 114.0, "low": 109.0, "close": 110.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [],
+            [
+                self.zone("SHORT", 111.0, 112.0),
+                self.zone("SHORT", 109.5, 110.5),
+            ],
+            {}, {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"}, [],
+            [
+                {"open": 104.0, "high": 104.5, "low": 103.5, "close": 104.0},
+                {"open": 104.0, "high": 104.4, "low": 103.6, "close": 104.0},
+                {"open": 104.0, "high": 104.6, "low": 103.4, "close": 104.0},
+            ],
+        )
+        self.assertAlmostEqual(result["TOP"]["level"], 110.0, places=2)
+        self.assertLess(result["TOP"]["distance_pct"], 1.0)
+        self.assertNotEqual(result["TOP"]["state"], "HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST")
+
+    def test_fresh_distant_top_sweep_waits_for_retest_not_taker_confirmation_at_old_price(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 108.0, "high": 113.0, "low": 107.0, "close": 109.0})
+        away_15m = [
+            {"open": 120.0, "high": 120.5, "low": 119.5, "close": 120.0},
+            {"open": 120.0, "high": 120.4, "low": 119.6, "close": 120.0},
+            {"open": 120.0, "high": 120.6, "low": 119.4, "close": 120.0},
+        ]
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 120.0, [], [self.zone("SHORT", 110.0, 112.0)],
+            self.flow("BEARISH"), {}, {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"},
+            self.taker_metrics(spot=500.0, futures=700.0), away_15m
+        )
+        self.assertEqual(result["TOP"]["state"], "SWEEP_RECLAIM_WAIT_RETEST")
+        self.assertFalse(result["TOP"]["effort_at_zone"])
+        self.assertFalse(result["TOP"]["absorption"])
+        self.assertGreater(result["TOP"]["distance_pct"], 1.5)
+
+    def test_fresh_distant_bottom_sweep_waits_for_retest_symmetrically(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 92.0, "high": 95.0, "low": 88.0, "close": 94.0})
+        away_15m = [
+            {"open": 80.0, "high": 80.5, "low": 79.5, "close": 80.0},
+            {"open": 80.0, "high": 80.4, "low": 79.6, "close": 80.0},
+            {"open": 80.0, "high": 80.6, "low": 79.4, "close": 80.0},
+        ]
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 80.0, [self.zone("LONG", 90.0, 92.0)], [],
+            self.flow("BULLISH"), {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"},
+            self.taker_metrics(spot=-500.0, futures=-700.0), away_15m
+        )
+        self.assertEqual(result["BOTTOM"]["state"], "SWEEP_RECLAIM_WAIT_RETEST")
+        self.assertFalse(result["BOTTOM"]["effort_at_zone"])
+        self.assertFalse(result["BOTTOM"]["absorption"])
+        self.assertGreater(result["BOTTOM"]["distance_pct"], 1.5)
+
+    def test_full_report_displays_daily_trend_flow_and_pullback_flow_separately(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("DAILY TREND FLOW:", source)
+        self.assertIn("DAILY ACTIVE LEG / PULLBACK FLOW:", source)
+        self.assertIn("timing context only, not a Daily trend vote", source)
+
+
 class DailySwingTurnMapTests(unittest.TestCase):
     @staticmethod
     def wave_daily(include_final_down=False):
