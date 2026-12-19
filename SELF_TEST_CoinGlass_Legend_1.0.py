@@ -750,12 +750,20 @@ class DashboardSnapshotTests(unittest.TestCase):
         entry_label = FakeLabel(300)
         radar_label = FakeLabel(420)
         narrow_label = FakeLabel(150)
-        dashboard.dashboard_entry_wrap_labels = [entry_label, narrow_label]
+        very_narrow_label = FakeLabel(90)
+        dashboard.dashboard_entry_wrap_labels = [entry_label, narrow_label, very_narrow_label]
         dashboard.dashboard_radar_wrap_labels = [radar_label]
         MODULE.App._update_dashboard_compact_wraplengths(dashboard)
         self.assertEqual(entry_label.options["wraplength"], 266)
         self.assertEqual(radar_label.options["wraplength"], 386)
-        self.assertEqual(narrow_label.options["wraplength"], 180)
+        self.assertEqual(narrow_label.options["wraplength"], 116)
+        self.assertEqual(very_narrow_label.options["wraplength"], 72)
+
+    def test_dashboard_uses_stacked_panels_when_window_is_narrow(self):
+        self.assertEqual(MODULE.App._dashboard_column_count(540), 1)
+        self.assertEqual(MODULE.App._dashboard_column_count(919), 1)
+        self.assertEqual(MODULE.App._dashboard_column_count(920), 2)
+        self.assertEqual(MODULE.App._dashboard_column_count(1280), 2)
 
     def test_entry_trade_panel_hides_watch_only_candidates(self):
         snapshot = MODULE.App._dashboard_entry_trade_snapshot({
