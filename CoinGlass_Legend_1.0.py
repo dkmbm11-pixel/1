@@ -204,6 +204,122 @@ def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, f
     return min(100, sum(components.values())), components
 
 
+def classify_flow_confirmation_label(full_alignment, spot_scenario_confirmed, futures_scenario_confirmed):
+    """Return an explicit distinction between partial and full flow confirmation."""
+    if full_alignment:
+        return "FULL_SPOT_FUTURES_ALIGNMENT"
+    if spot_scenario_confirmed and futures_scenario_confirmed:
+        return "PARTIAL_SCENARIO_CONFIRMATION"
+    return "NOT_CONFIRMED"
+
+
+def classify_pre_reversal_flow_context(side, flow_snapshot, price_rejection=False,
+                                       price_exhaustion=False):
+    """Separate cross-venue disagreement from same-venue HTF/LTF reversal divergence.
+
+    CVD supplies the higher-timeframe pressure. The 15M CVD + Taker pair is treated
+    as one short-term execution-flow bucket; conflicting readings within that pair
+    are MIXED, not two votes. A reversal divergence needs:
+      1) higher-timeframe pressure in the prior direction,
+      2) counterflow on the same venue at 15M,
+      3) a closed-candle rejection or exhaustion response, and
+      4) no opposing Spot-vs-Futures venue bias.
+    """
+    side = str(side or "").upper()
+    if side not in ("LONG", "SHORT"):
+        return {
+            "state": "INSUFFICIENT_DIRECTION", "venue_disagreement": False,
+            "reversal_divergence": False, "counterflow_vs_htf": False,
+            "score_points": 0, "venue_bias": {"spot": "UNKNOWN", "futures": "UNKNOWN"},
+            "counterflow_venues": [],
+        }
+
+    prior_direction = "BEARISH" if side == "LONG" else "BULLISH"
+    reversal_direction = "BULLISH" if side == "LONG" else "BEARISH"
+    snapshot = flow_snapshot if isinstance(flow_snapshot, dict) else {}
+
+    def valid_directions(values):
+        if not isinstance(values, dict):
+            return []
+        return [str(value).upper() for value in values.values()
+                if str(value).upper() in ("BULLISH", "BEARISH")]
+
+    def consensus(values):
+        directions = valid_directions(values)
+        bullish = directions.count("BULLISH")
+        bearish = directions.count("BEARISH")
+        if bullish == bearish:
+            return "MIXED" if directions else "UNKNOWN"
+        return "BULLISH" if bullish > bearish else "BEARISH"
+
+    def short_term_consensus(group, cvd_key, taker_key):
+        values = group if isinstance(group, dict) else {}
+        pair = {
+            "cvd_15m": values.get(cvd_key),
+            "taker_15m": values.get(taker_key),
+        }
+        return consensus(pair)
+
+    spot = snapshot.get("spot") if isinstance(snapshot.get("spot"), dict) else {}
+    futures = snapshot.get("futures") if isinstance(snapshot.get("futures"), dict) else {}
+    venue_bias = {
+        "spot": consensus(spot),
+        "futures": consensus(futures),
+    }
+    venue_disagreement = bool(
+        venue_bias["spot"] in ("BULLISH", "BEARISH")
+        and venue_bias["futures"] in ("BULLISH", "BEARISH")
+        and venue_bias["spot"] != venue_bias["futures"]
+    )
+
+    counterflow_venues = []
+    htf_pressure_venues = []
+    for name, group, htf_keys, cvd_key, taker_key in (
+        ("spot", spot, ("spot_cvd_1h", "spot_cvd_4h"),
+         "spot_cvd_15m", "spot_taker_delta_15m"),
+        ("futures", futures, ("futures_cvd_1h",),
+         "futures_cvd_15m", "futures_taker_delta_15m"),
+    ):
+        htf_values = {key: group.get(key) for key in htf_keys}
+        htf_bias = consensus(htf_values)
+        short_bias = short_term_consensus(group, cvd_key, taker_key)
+        if htf_bias == prior_direction:
+            htf_pressure_venues.append(name)
+            if short_bias == reversal_direction:
+                counterflow_venues.append(name)
+
+    counterflow_vs_htf = bool(counterflow_venues)
+    price_response = bool(price_rejection or price_exhaustion)
+    reversal_divergence = bool(
+        counterflow_vs_htf and price_response and not venue_disagreement
+    )
+
+    if venue_disagreement:
+        state = "FLOW_DISAGREEMENT"
+    elif reversal_divergence:
+        state = "REVERSAL_DIVERGENCE"
+    elif counterflow_vs_htf:
+        state = "COUNTERFLOW_WAIT_PRICE_RESPONSE"
+    elif htf_pressure_venues:
+        state = "HTF_PRESSURE_WITHOUT_COUNTERFLOW"
+    else:
+        state = "FLOW_UNRESOLVED"
+
+    return {
+        "state": state,
+        "venue_disagreement": venue_disagreement,
+        "venue_bias": venue_bias,
+        "htf_pressure_venues": htf_pressure_venues,
+        "counterflow_venues": counterflow_venues,
+        "counterflow_vs_htf": counterflow_vs_htf,
+        "price_response": price_response,
+        "reversal_divergence": reversal_divergence,
+        "score_points": 10 if reversal_divergence else 0,
+        "prior_direction": prior_direction,
+        "reversal_direction": reversal_direction,
+    }
+
+
 def daily_setup_suppression_reason(side, daily_alerts):
     """Return the execution gate reason; observation/pre-alert visibility is preserved."""
     side = str(side or "").upper()
@@ -221,9 +337,13 @@ def daily_setup_suppression_reason(side, daily_alerts):
     if has_top and has_bottom:
         return "DAILY TURN CONFLICT"
     if has_top:
-        return "1D TOP" if side == "LONG" else ""
+        alert = active.get("top") or {}
+        reason = str(alert.get("gate_reason") or "1D TOP").strip() or "1D TOP"
+        return reason if side == "LONG" else ""
     if has_bottom:
-        return "1D BOTTOM" if side == "SHORT" else ""
+        alert = active.get("bottom") or {}
+        reason = str(alert.get("gate_reason") or "1D BOTTOM").strip() or "1D BOTTOM"
+        return reason if side == "SHORT" else ""
 
     directions = {}
     unresolved = False
@@ -2569,10 +2689,8 @@ class BTCAnalysisEngine:
                                 ("N/A_INSUFFICIENT_DIRECTION" if candidate not in ("BULLISH", "BEARISH") else
                                  ("PASS" if spot_scenario_confirmed and futures_scenario_confirmed else "NOT_CONFIRMED")))
         scenario_flow_confirmed = bool(spot_scenario_confirmed and futures_scenario_confirmed)
-        flow_confirmation_label = (
-            "FULL_SPOT_FUTURES_ALIGNMENT" if full_alignment else
-            "PARTIAL_SCENARIO_CONFIRMATION" if scenario_flow_confirmed else
-            "NOT_CONFIRMED"
+        flow_confirmation_label = classify_flow_confirmation_label(
+            full_alignment, spot_scenario_confirmed, futures_scenario_confirmed
         )
 
         score = None
@@ -6119,10 +6237,6 @@ class BTCAnalysisEngine:
             long_failed_break = float(last["low"]) < float(previous["low"]) and float(last["close"]) > float(previous["low"])
             short_failed_break = float(last["high"]) > float(previous["high"]) and float(last["close"]) < float(previous["high"])
 
-            spot_bear = sum(flow_snapshot["spot"].get(k) == "BEARISH" for k in flow_ids["spot"])
-            spot_bull = sum(flow_snapshot["spot"].get(k) == "BULLISH" for k in flow_ids["spot"])
-            futures_bear = sum(flow_snapshot["futures"].get(k) == "BEARISH" for k in flow_ids["futures"])
-            futures_bull = sum(flow_snapshot["futures"].get(k) == "BULLISH" for k in flow_ids["futures"])
             oi_contracting = oi_snapshot.get("15m") == "CONTRACTING"
             oi_expanding = oi_snapshot.get("15m") == "EXPANDING"
 
@@ -6130,24 +6244,37 @@ class BTCAnalysisEngine:
                 pressure_count = down_count
                 rejection = bool(long_wick_rejection or long_failed_break)
                 exhaustion = bool(pressure_count >= 2 and (body_shrink or long_wick_rejection))
-                bearish_pressure = spot_bear >= 1 or futures_bear >= 1
-                counter_buying = spot_bull >= 1 or futures_bull >= 1
-                absorption = bool(distance <= 1.0 and bearish_pressure and rejection and
-                                  (oi_contracting or counter_buying))
-                flow_divergence = bool(bearish_pressure and counter_buying)
                 spring_watch = "SPRING_WATCH" if (float(last["low"]) < level - atr*0.02 and float(last["close"]) >= level) else None
                 direction_hint = "LONG"
             else:
                 pressure_count = up_count
                 rejection = bool(short_wick_rejection or short_failed_break)
                 exhaustion = bool(pressure_count >= 2 and (body_shrink or short_wick_rejection))
-                bullish_pressure = spot_bull >= 1 or futures_bull >= 1
-                counter_selling = spot_bear >= 1 or futures_bear >= 1
-                absorption = bool(distance <= 1.0 and bullish_pressure and rejection and
-                                  (oi_contracting or counter_selling))
-                flow_divergence = bool(bullish_pressure and counter_selling)
                 spring_watch = "UTAD_WATCH" if (float(last["high"]) > level + atr*0.02 and float(last["close"]) <= level) else None
                 direction_hint = "SHORT"
+
+            # A nearby zone is not a touch. Only count a 15M touch when the closed
+            # candle actually overlaps the liquidation band (or tightly tests a swing).
+            if is_liquidity:
+                zone_low = float(zone.get("min_price") if zone.get("min_price") is not None else level)
+                zone_high = float(zone.get("max_price") if zone.get("max_price") is not None else level)
+                zone_touch_detected = bool(float(last["high"]) >= zone_low and float(last["low"]) <= zone_high)
+            else:
+                zone_touch_detected = bool(
+                    float(last["high"]) >= float(level) - touch_tolerance
+                    and float(last["low"]) <= float(level) + touch_tolerance
+                )
+
+            flow_context = classify_pre_reversal_flow_context(
+                side, flow_snapshot, price_rejection=rejection, price_exhaustion=exhaustion
+            )
+            flow_divergence = bool(flow_context["reversal_divergence"])
+            absorption_candidate = bool(
+                distance <= 1.0 and flow_context["counterflow_vs_htf"] and rejection
+            )
+            # Do not call a near-zone hypothesis absorption at the pool before an
+            # actual 15M OHLC touch of that pool.
+            absorption = bool(absorption_candidate and zone_touch_detected)
 
             evidence = []
             approach_score = 0
@@ -6180,16 +6307,36 @@ class BTCAnalysisEngine:
                 evidence.append("Thân nến co lại sau chuỗi áp lực cùng hướng")
             if sum(bool(x) for x in (rejection, absorption, exhaustion)) > 1:
                 evidence.append("Các dấu hiệu nến có tương quan; chỉ tính điểm cao nhất trong cùng nhóm")
-            if flow_divergence:
-                flow_context_score += 10; evidence.append("Spot/Futures hoặc flow ngắn hạn phân kỳ")
+            if absorption:
+                evidence.append("Có phản ứng absorption candidate tại pool sau 15M touch; chưa phải xác nhận Daily.")
+            elif absorption_candidate:
+                evidence.append("Near-zone absorption hypothesis; 15M chưa chạm pool, không tính là absorption tại vùng.")
+            if flow_context["state"] == "FLOW_DISAGREEMENT":
+                evidence.append(
+                    f"FLOW DISAGREEMENT: Spot {flow_context['venue_bias']['spot']} vs Futures "
+                    f"{flow_context['venue_bias']['futures']}; không tính là Reversal Divergence."
+                )
+            elif flow_divergence:
+                evidence.append(
+                    "REVERSAL DIVERGENCE: HTF CVD và 15M counterflow đảo chiều trên cùng venue, "
+                    "được hỗ trợ bởi nến rejection/exhaustion."
+                )
+                flow_context_score += flow_context["score_points"]
+            elif flow_context["state"] == "COUNTERFLOW_WAIT_PRICE_RESPONSE":
+                evidence.append("HTF và 15M có counterflow cùng venue, nhưng chưa có nến phản ứng; chưa tính Reversal Divergence.")
+            elif flow_context["state"] == "HTF_PRESSURE_WITHOUT_COUNTERFLOW":
+                evidence.append("HTF CVD còn áp lực cũ; chưa thấy counterflow 15M đủ điều kiện.")
             if oi_contracting:
-                flow_context_score += 5; evidence.append("OI 15M co lại; có thể là đóng vị thế/deleveraging")
+                evidence.append("OI 15M co lại; chỉ là bối cảnh đóng vị thế/deleveraging, không cộng điểm hướng.")
             if oi_expanding:
-                evidence.append("OI 15M mở rộng; chưa xác định bên mở vị thế")
-            # Keep the historical combined score for compatibility, but expose its independent components.
+                evidence.append("OI 15M mở rộng; chưa xác định bên mở vị thế, không cộng điểm hướng.")
+            # OI is descriptive context only; it does not add directional/reversal points.
             score = min(100, approach_score + reversal_evidence_score + flow_context_score)
+            qualifies_for_early_alert = bool(
+                (zone_touch_detected and (rejection or exhaustion)) or flow_divergence
+            )
 
-            if score >= 60 and distance <= 1.0 and (absorption or exhaustion or rejection):
+            if score >= 60 and distance <= 1.0 and qualifies_for_early_alert:
                 state = "PRE_REVERSAL_ALERT"
                 message = f"PRE-REVERSAL ALERT {direction_hint}: vùng {cls._fmt_price(level)} cách giá {distance:.2f}% · total {score}/100; chưa phải Entry."
             elif distance <= 1.00:
@@ -6213,12 +6360,23 @@ class BTCAnalysisEngine:
                 "flow_context_score": min(100, flow_context_score),
                 "score_type": "SEPARATED_APPROACH_CANDLE_EVIDENCE_FLOW_CONTEXT",
                 "classification": state,
-                "absorption": absorption, "exhaustion": exhaustion,
-                "rejection": rejection, "flow_divergence": flow_divergence,
+                "absorption": absorption,
+                "near_zone_absorption_candidate": absorption_candidate and not zone_touch_detected,
+                "absorption_scope": (
+                    "AT_ZONE_15M_TOUCH" if absorption else
+                    "NEAR_ZONE_HYPOTHESIS_ONLY" if absorption_candidate else "NONE"
+                ),
+                "zone_touch_detected": zone_touch_detected,
+                "exhaustion": exhaustion, "rejection": rejection,
+                "flow_divergence": flow_divergence,
+                "flow_disagreement": bool(flow_context["venue_disagreement"]),
+                "flow_context_state": flow_context["state"],
+                "flow_venue_bias": dict(flow_context["venue_bias"]),
+                "flow_counterflow_venues": list(flow_context["counterflow_venues"]),
                 "oi_15m_state": oi_snapshot.get("15m"), "spring_utad_watch": spring_watch,
                 "confluence_ranges": list(ranges), "confluence_count": coverage,
                 "evidence": evidence, "message": message,
-                "score_note": "Total score là tổng hợp approach + candle reversal evidence + flow context; rejection/absorption/exhaustion cùng nhóm nến tương quan nên chỉ lấy điểm cao nhất, không cộng dồn; không phải xác suất đảo chiều.",
+                "score_note": "Total score là approach + candle evidence (rejection/absorption/exhaustion chỉ lấy điểm cao nhất) + cùng-venue HTF/LTF Reversal Divergence. Spot/Futures disagreement và OI không cộng điểm; OI chỉ là context. Score không phải xác suất đảo chiều.",
             }
 
         pre_alerts = {
@@ -12217,11 +12375,29 @@ class App:
                 if radar_state in ("AT_ZONE_REVERSAL_BUILDING", "REVERSAL_BUILDING") else
                 "EARLY REVERSAL WARNING · NOT ENTRY"
             )
+            alert_title = (
+                "TOP PRECURSOR · SHORT WATCH" if side == "SHORT" and radar_state == "PRECURSOR_WATCH" else
+                "BOTTOM PRECURSOR · LONG WATCH" if side == "LONG" and radar_state == "PRECURSOR_WATCH" else
+                "TOP REVERSAL WATCH · SHORT" if side == "SHORT" else
+                "BOTTOM REVERSAL WATCH · LONG"
+            )
+            if radar_state == "PRECURSOR_WATCH":
+                interaction = str(radar_side.get("zone_interaction_state") or "NEAR_ZONE_ONLY").upper()
+                warning_state = (
+                    "TOP PRECURSOR · CHƯA CHẠM ZONE · NOT ENTRY"
+                    if side == "SHORT" and interaction == "NEAR_ZONE_ONLY" else
+                    "BOTTOM PRECURSOR · CHƯA CHẠM ZONE · NOT ENTRY"
+                    if side == "LONG" and interaction == "NEAR_ZONE_ONLY" else
+                    "TOP PRECURSOR · CHỜ REACTION TẠI ZONE · NOT ENTRY"
+                    if side == "SHORT" else "BOTTOM PRECURSOR · CHỜ REACTION TẠI ZONE · NOT ENTRY"
+                )
             return row(
-                "SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
+                alert_title,
                 warning_state, detail,
                 direction=("BEARISH" if side == "SHORT" else "BULLISH"),
-                gate_reason=("1D TOP TURN" if side == "SHORT" else "1D BOTTOM TURN"),
+                gate_reason=("1D TOP PRECURSOR" if side == "SHORT" and radar_state == "PRECURSOR_WATCH" else
+                             "1D BOTTOM PRECURSOR" if side == "LONG" and radar_state == "PRECURSOR_WATCH" else
+                             "1D TOP TURN" if side == "SHORT" else "1D BOTTOM TURN"),
             )
 
         liquidity_turn = daily.get("liquidity_turn_radar") or {}
@@ -12244,7 +12420,7 @@ class App:
             score = int(turn.get("score") or 0)
             is_setup = turn_state.endswith("SETUP_CONFIRMED")
             if side == "SHORT":
-                title = "SẮP ĐỈNH · SHORT TURN"
+                title = "TOP REVERSAL SETUP · SHORT" if is_setup else "TOP EARLY CANDIDATE · SHORT"
                 direction, gate_reason = "BEARISH", "1D TOP"
                 state_label = (
                     "REVERSAL SETUP · 4H/1H + FLOW · PIVOT 1D CHƯA XÁC NHẬN"
@@ -12252,7 +12428,7 @@ class App:
                     "EARLY TOP CANDIDATE · 15M ABSORPTION AT LIQUIDITY · NOT 1D PIVOT"
                 )
             else:
-                title = "SẮP ĐÁY · LONG TURN"
+                title = "BOTTOM REVERSAL SETUP · LONG" if is_setup else "BOTTOM EARLY CANDIDATE · LONG"
                 direction, gate_reason = "BULLISH", "1D BOTTOM"
                 state_label = (
                     "REVERSAL SETUP · 4H/1H + FLOW · PIVOT 1D CHƯA XÁC NHẬN"
