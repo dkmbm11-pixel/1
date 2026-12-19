@@ -287,7 +287,8 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         else "UNRESOLVED"
     )
     structure = daily.get("structure") if isinstance(daily.get("structure"), dict) else {}
-    flow_support = daily.get("swing_flow_support") if isinstance(daily.get("swing_flow_support"), dict) else (
+    preferred_flow_key = "flow_support" if state == "REVERSAL_CONFIRMED" else "swing_flow_support"
+    flow_support = daily.get(preferred_flow_key) if isinstance(daily.get(preferred_flow_key), dict) else (
         daily.get("flow_support") if isinstance(daily.get("flow_support"), dict) else {}
     )
     turn_candidate = turn_map.get("candidate") if isinstance(turn_map.get("candidate"), dict) else {}
@@ -9136,7 +9137,7 @@ class App:
         self.dashboard_daily_cycle_progress_var = tk.StringVar(value="PREPARE → BREAKOUT → RETEST → CONTINUATION → EXHAUSTION → REVERSAL")
         self.dashboard_daily_cycle_context_var = tk.StringVar(value="1D close — · SMA20 — · SMA50 —")
         self.dashboard_daily_cycle_next_var = tk.StringVar(value="Next Daily action —")
-        self.dashboard_swing_progress_var = tk.StringVar(value="CURRENT LEG · Chưa phân tích")
+        self.dashboard_swing_progress_var = tk.StringVar(value="TREND STRENGTH · — | REVERSAL RISK · —")
         self.dashboard_swing_detail_var = tk.StringVar(value="CURRENT LEG · — | MTF · 4H — | 1H — | 15M —")
         self.dashboard_swing_next_var = tk.StringVar(value="NEXT SWING STEP · —")
         self.dashboard_setup_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
@@ -9805,8 +9806,8 @@ class App:
                 self.dashboard_daily_cycle_context_var.set("1D close — · SMA20 — · SMA50 —")
                 self.dashboard_daily_cycle_next_var.set("NEXT DAILY STEP · —")
                 if hasattr(self, "dashboard_swing_progress_var"):
-                    self.dashboard_swing_progress_var.set("CURRENT LEG · Chưa phân tích")
-                    self.dashboard_swing_detail_var.set("MTF · 1D — | 4H — | 1H — | 15M —")
+                    self.dashboard_swing_progress_var.set("TREND STRENGTH · — | REVERSAL RISK · —")
+                    self.dashboard_swing_detail_var.set("CURRENT LEG · — | 4H — | 1H — | 15M —")
                     self.dashboard_swing_next_var.set("NEXT SWING STEP · —")
             if hasattr(self, "dashboard_lane_vars"):
                 for side, variables in self.dashboard_lane_vars.items():
