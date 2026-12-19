@@ -195,6 +195,21 @@ def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, f
     return min(100, sum(components.values())), components
 
 
+def daily_observation_zone_audit_label(side, daily_alerts):
+    """Mark only counter-direction Observation Zones as audit-only under a 1D turn warning."""
+    side = str(side or "").upper()
+    alerts = daily_alerts or {}
+    has_top = "top" in alerts
+    has_bottom = "bottom" in alerts
+    if has_top and has_bottom and side in ("LONG", "SHORT"):
+        return " · AUDIT ONLY · SUPPRESSED BY DAILY TURN CONFLICT"
+    if has_top and side == "LONG":
+        return " · AUDIT ONLY · SUPPRESSED BY 1D TOP"
+    if has_bottom and side == "SHORT":
+        return " · AUDIT ONLY · SUPPRESSED BY 1D BOTTOM"
+    return ""
+
+
 def format_raw_metric_audit_lines(metrics):
     """Return a compact audit row for every active metric, preserving OCR signs."""
     lines = []
@@ -5373,6 +5388,8 @@ class BTCAnalysisEngine:
         if continuation.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in continuation.get("evidence")[:6]))
         daily_swing = radar.get("daily_swing_cycle") or {}
+        # Reuse the exact Daily alert gate used by the Dashboard and Trade Preparation.
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
         lines.append(
             f"DAILY SWING CYCLE: {daily_swing.get('state', 'UNKNOWN')} · {daily_swing.get('direction', 'UNRESOLVED')} · "
             f"Daily bias {daily_swing.get('daily_bias', 'UNKNOWN')} · score {daily_swing.get('score', 0)}/100 · "
@@ -5571,8 +5588,12 @@ class BTCAnalysisEngine:
             candle_evidence = ("UNAVAILABLE" if pre.get("candle_evidence_available") is False else
                                f"absorption {pre.get('absorption', False)} · exhaustion {pre.get('exhaustion', False)}")
             pre_label = cls._pre_alert_display_label(pre)
+            pre_audit_tag = (
+                daily_observation_zone_audit_label(side, daily_alerts)
+                if str(pre.get("state") or "").upper() == "OBSERVATION_ZONE" else ""
+            )
             lines.append(
-                f"{pre_label} {side}: {pre.get('state', 'WAIT')} · level {px(pre.get('level'))} · "
+                f"{pre_label} {side}{pre_audit_tag}: {pre.get('state', 'WAIT')} · level {px(pre.get('level'))} · "
                 f"distance {pre.get('distance_pct') if pre.get('distance_pct') is not None else '—'}% · "
                 f"total {pre.get('score', 0)}/100 · approach {pre.get('approach_score', '—')} · "
                 f"candle evidence {pre.get('reversal_evidence_score', '—')} · flow {pre.get('flow_context_score', '—')} · "
@@ -5585,8 +5606,12 @@ class BTCAnalysisEngine:
             candidate_gate = str(candidate.get("candidate_gate_state") or candidate_state).upper()
             candidate_label = ("OBSERVATION ZONE" if candidate_state == "OBSERVATION_ZONE" and
                                candidate_gate == "WAIT_MICRO_TRIGGER" else "EARLY REVERSAL CANDIDATE")
+            candidate_audit_tag = (
+                daily_observation_zone_audit_label(side, daily_alerts)
+                if candidate_label == "OBSERVATION ZONE" else ""
+            )
             lines.append(
-                f"{candidate_label} {side}: {candidate_state} · gate {candidate_gate} · "
+                f"{candidate_label} {side}{candidate_audit_tag}: {candidate_state} · gate {candidate_gate} · "
                 f"level {px(candidate.get('level'))} · distance {candidate.get('distance_pct') if candidate.get('distance_pct') is not None else '—'}% · "
                 f"score {candidate.get('score', 0)}/100"
             )
