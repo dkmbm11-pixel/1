@@ -10197,7 +10197,7 @@ class App:
             "eligible_closed_bars_remaining", expiry.get("bars_remaining")
         )
         if expiry_state == "LAST_ELIGIBLE_BAR" or expiry.get("expires_on_next_15m_close"):
-            expiry_text = f"LAST 15M BAR · {expiry_age}/{expiry_max} · EXPIRES NEXT CLOSE"
+            expiry_text = f"LAST ELIGIBLE BAR · {expiry_age}/{expiry_max} · EXPIRES NEXT 15M CLOSE"
         elif expiry_state == "EXPIRED":
             expiry_text = "EXPIRED · SETUP INACTIVE"
         elif expiry_state == "INVALIDATED":
