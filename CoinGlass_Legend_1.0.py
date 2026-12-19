@@ -3201,7 +3201,7 @@ class BTCAnalysisEngine:
         oi_contracting=oi15=="CONTRACTING" or oi1h=="CONTRACTING"
 
         # Find the first clean crossing from inside a 20-day range in the recent window.
-        daily_event=None
+        daily_events=[]
         scan_start=max(20,len(daily)-61)
         for i in range(scan_start,len(daily)):
             ph=max(highs[i-20:i]); pl=min(lows[i-20:i])
@@ -3218,17 +3218,35 @@ class BTCAnalysisEngine:
             if (closes[i]>ph+buffer and previous_close<=ph+buffer and
                 closes[i]>opens[i] and event_tr>=tr_base*1.10 and
                 body_ratio>=.38 and close_loc>=.64):
-                daily_event={"direction":"BULLISH","index":i,"level":ph,
+                daily_events.append({"direction":"BULLISH","index":i,"level":ph,
                     "range_high":ph,"range_low":pl,"event_high":highs[i],
                     "event_low":lows[i],"baseline_tr":tr_base,"event_tr":event_tr,
-                    "body_ratio":body_ratio,"close_location":close_loc}
+                    "body_ratio":body_ratio,"close_location":close_loc})
             elif (closes[i]<pl-buffer and previous_close>=pl-buffer and
                   closes[i]<opens[i] and event_tr>=tr_base*1.10 and
                   body_ratio>=.38 and close_loc<=.36):
-                daily_event={"direction":"BEARISH","index":i,"level":pl,
+                daily_events.append({"direction":"BEARISH","index":i,"level":pl,
                     "range_high":ph,"range_low":pl,"event_high":highs[i],
                     "event_low":lows[i],"baseline_tr":tr_base,"event_tr":event_tr,
-                    "body_ratio":body_ratio,"close_location":close_loc}
+                    "body_ratio":body_ratio,"close_location":close_loc})
+        daily_event=daily_events[-1] if daily_events else None
+        prior_same_direction_event=None
+        if daily_event:
+            prior_same_direction_events=[x for x in daily_events[:-1]
+                                          if x["direction"]==daily_event["direction"]]
+            if prior_same_direction_events:
+                prior_same_direction_event=prior_same_direction_events[-1]
+                prior_level=prior_same_direction_event["level"]
+                prior_tol=max(prior_same_direction_event["baseline_tr"]*.65,prior_level*.002)
+                between=daily[prior_same_direction_event["index"]+1:daily_event["index"]]
+                if daily_event["direction"]=="BULLISH":
+                    prior_retest=any(num(x.get("low"),float("inf"))<=prior_level+prior_tol and
+                                     num(x.get("close"),0.0)>=prior_level-prior_tol*.25 for x in between)
+                else:
+                    prior_retest=any(num(x.get("high"),float("-inf"))>=prior_level-prior_tol and
+                                     num(x.get("close"),float("inf"))<=prior_level+prior_tol*.25 for x in between)
+                daily_event["second_leg_after_retest"]=bool(prior_retest)
+
         intraday=breakout_lifecycle if isinstance(breakout_lifecycle,dict) else {}
         intra_state=str(intraday.get("state") or "UNKNOWN")
         intra_dir=str(intraday.get("direction") or "UNRESOLVED")
@@ -3284,8 +3302,15 @@ class BTCAnalysisEngine:
                 state="CONTINUATION"
                 next_action="Sóng Daily đang mở rộng; chờ pullback 4H/1H, không đuổi theo nến tăng tốc."
             elif event_age==0:
-                state="DAILY_BREAKOUT_CONFIRMED" if daily_event["direction"]==daily_bias else "REVERSAL_CONFIRMED"
-                next_action="Daily vừa đóng phá range; xác nhận 4H/1H và chờ retest riêng trước Entry."
+                prior_bias_opposes=(prior_close_bias in ("BULLISH","BEARISH") and
+                                    prior_close_bias!=daily_event["direction"])
+                state=("SECOND_LEG" if daily_event.get("second_leg_after_retest") else
+                       "REVERSAL_CONFIRMED" if prior_bias_opposes else "DAILY_BREAKOUT_CONFIRMED")
+                next_action=("Daily phá range lần hai sau retest; theo dõi continuation leg và chờ pullback 4H/1H."
+                             if state=="SECOND_LEG" else
+                             "Daily phá cấu trúc ngược bias trước đó; xác nhận 4H/1H và chờ retest riêng."
+                             if state=="REVERSAL_CONFIRMED" else
+                             "Daily vừa đóng phá range; xác nhận 4H/1H và chờ retest riêng trước Entry.")
             else:
                 state="TREND_ACTIVE"
                 next_action="Giữ hướng sóng Daily; dùng 4H/1H xác định pullback và 15m tìm trigger."
@@ -3293,6 +3318,8 @@ class BTCAnalysisEngine:
                 f"Daily {direction} range break at {breakout_level:.2f} · age {event_age} daily bars · "
                 f"body {daily_event['body_ratio']:.0%} · close location {daily_event['close_location']:.0%}"
             )
+            if daily_event.get("second_leg_after_retest"):
+                evidence.append("Daily breakout thứ hai xuất hiện sau retest giữ được của leg trước.")
             if retest_detected:
                 evidence.append("Đã có nến Daily retest breakout level và đóng giữ phía ngoài range.")
             if extension:
