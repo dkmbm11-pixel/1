@@ -581,6 +581,78 @@ class DailySwingCycleTests(unittest.TestCase):
         self.assertEqual(result["direction"],"BULLISH")
 
 
+class DailySwingTurnMapTests(unittest.TestCase):
+    @staticmethod
+    def wave_daily(include_final_down=False):
+        closes = [100.0] * 20
+        current = closes[-1]
+        targets = [130.0, 95.0, 125.0, 90.0, 120.0]
+        if include_final_down:
+            targets.append(90.0)
+        for target in targets:
+            start = current
+            for step in range(1, 16):
+                closes.append(start + (target - start) * step / 15.0)
+            current = target
+        rows = []
+        previous = closes[0]
+        for index, close in enumerate(closes):
+            opn = previous if index else close
+            rows.append({
+                "open": opn,
+                "high": max(opn, close) * 1.004,
+                "low": min(opn, close) * 0.996,
+                "close": close,
+                "volume": 100.0,
+                "close_time_ms": index * 86400000,
+            })
+            previous = close
+        return rows
+
+    def test_adaptive_daily_zigzag_tracks_alternating_major_highs_and_lows(self):
+        candles = self.wave_daily()
+        flat = PredictionRadarTests.flat_candles(40, wide=False)
+        result = ENGINE._build_daily_swing_turn_map(candles, flat, flat, {}, candles[-1]["close"])
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(result["method"], "ADAPTIVE_DAILY_ZIGZAG")
+        turns = result["confirmed_turns"]
+        self.assertGreaterEqual(len(turns), 4)
+        kinds = [item["type"] for item in turns]
+        self.assertIn("HIGH", kinds)
+        self.assertIn("LOW", kinds)
+        self.assertTrue(all(a != b for a, b in zip(kinds, kinds[1:])))
+        self.assertTrue(all(item["confirmation_delay_bars"] >= 1 for item in turns))
+        self.assertTrue(all(item["reversal_pct_at_confirmation"] > 0 for item in turns))
+        self.assertTrue(result["confirmed_legs"])
+        self.assertEqual(result["entry_permission"], "NEVER_FROM_DAILY_TURN_MAP")
+
+    def test_daily_turn_map_is_symmetric_and_only_emits_a_long_radar_candidate(self):
+        candles = self.wave_daily(include_final_down=True)
+        flat = PredictionRadarTests.flat_candles(40, wide=False)
+        flow = {
+            "spot": {"spot_cvd_15m": "BULLISH"},
+            "futures": {"futures_cvd_15m": "BULLISH"},
+        }
+        result = ENGINE._build_daily_swing_turn_map(
+            candles, flat, flat, flow, candles[-1]["close"] * 1.025
+        )
+        self.assertEqual(result["current_leg"], "DOWN")
+        self.assertEqual(result["candidate"]["side"], "LONG")
+        self.assertEqual(result["candidate"]["state"], "PRECURSOR_WATCH")
+        self.assertEqual(result["candidate"]["entry_permission"], "NEVER_FROM_DAILY_TURN_MAP")
+        self.assertEqual(result["entry_permission"], "NEVER_FROM_DAILY_TURN_MAP")
+
+    def test_daily_swing_cycle_includes_turning_point_map(self):
+        candles = self.wave_daily()
+        flat = PredictionRadarTests.flat_candles(40, wide=False)
+        result = ENGINE._build_daily_swing_cycle(
+            candles, flat, flat, flat, candles[-1]["close"], {}, {}, {}
+        )
+        self.assertEqual(result["turning_points"]["status"], "READY")
+        self.assertIn("confirmed_turns", result["turning_points"])
+
+
+
 class FullReportCopyTests(unittest.TestCase):
     def test_full_report_starts_with_summary_then_engine_report(self):
         summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY\nBTC $46,900"
@@ -679,6 +751,17 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("ret​​est riêng".replace("\u200b", ""), snapshot["next"])
         self.assertIn("NOT ENTRY", snapshot["alert"])
 
+    def test_expired_candidate_levels_are_marked_historical_and_inactive(self):
+        snapshot = MODULE.App._dashboard_side_lane_snapshot(
+            "LONG", {"lifecycle": "WAIT_SETUP"},
+            {"state": "EXPIRED", "entry_trigger": 46948.0,
+             "invalidation": 46751.6, "take_profit_1": 47269.7,
+             "take_profit_2": 47337.0, "risk_reward_1": 1.64},
+            {"state": "OBSERVATION_ZONE", "level": 46767.6, "score": 37},
+        )
+        self.assertTrue(snapshot["levels"].startswith("HISTORICAL / INACTIVE"))
+        self.assertIn("CANDIDATE EXPIRED", snapshot["state"])
+
     def test_pre_alert_short_is_kept_separate_from_trade_setup(self):
         snapshot = MODULE.App._dashboard_side_lane_snapshot(
             "SHORT", {"lifecycle": "WAIT_SETUP"},
@@ -701,6 +784,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(OHLCProviderDailyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BreakoutLifecycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingCycleTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingTurnMapTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
