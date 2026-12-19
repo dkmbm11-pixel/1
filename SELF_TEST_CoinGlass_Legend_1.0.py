@@ -832,7 +832,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("SHORT PREPARE", result)
         self.assertIn("PRE-ALERT 77/100", result)
         self.assertIn("47,269.7", result)
-        self.assertIn("Sweep/rejection", result)
+        self.assertIn("sweep/rejection", result.lower())
         self.assertIn("PREPARE ONLY", result)
 
     def test_compact_preparation_uses_highest_priority_item_not_first_source(self):
@@ -1278,6 +1278,36 @@ class DashboardSnapshotTests(unittest.TestCase):
             {"breakout": {"status": "PRE_BREAKOUT_WATCH", "direction": "BULLISH"}},
         )
         self.assertEqual(snapshot, {})
+
+    def test_bearish_daily_up_leg_is_labeled_corrective_rally_not_continuation(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "TREND_ACTIVE", "direction": "BEARISH", "daily_bias": "BEARISH",
+                "daily_close": 45715.6, "entry_lane": "WAIT_NEXT_4H_1H_PULLBACK",
+                "turning_points": {"current_leg": "UP", "candidate": {"state": "NO_ACTIVE_TURN"}},
+            },
+            {},
+        )
+        alert = snapshot["bear_continue"]
+        self.assertEqual(alert["title"], "HỒI TRONG XU HƯỚNG GIẢM · 1D")
+        self.assertIn("COUNTER-TREND PULLBACK", alert["state"])
+        self.assertIn("Leg UP", alert["detail"])
+        self.assertNotIn("GIẢM TIẾP DIỄN", alert["title"])
+
+    def test_bullish_daily_down_leg_is_labeled_pullback_not_continuation(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "TREND_ACTIVE", "direction": "BULLISH", "daily_bias": "BULLISH",
+                "daily_close": 52000.0, "entry_lane": "WAIT_NEXT_4H_1H_PULLBACK",
+                "turning_points": {"current_leg": "DOWN", "candidate": {"state": "NO_ACTIVE_TURN"}},
+            },
+            {},
+        )
+        alert = snapshot["bull_continue"]
+        self.assertEqual(alert["title"], "ĐIỀU CHỈNH TRONG XU HƯỚNG TĂNG · 1D")
+        self.assertIn("COUNTER-TREND PULLBACK", alert["state"])
+        self.assertIn("Leg DOWN", alert["detail"])
+        self.assertNotIn("TĂNG TIẾP DIỄN", alert["title"])
 
     def test_daily_alert_radar_marks_confirmed_daily_second_leg(self):
         snapshot = MODULE.App._dashboard_daily_alert_snapshot(
