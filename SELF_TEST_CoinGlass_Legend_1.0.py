@@ -626,6 +626,29 @@ class RadarTriggerGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_swing_progress_snapshot_tracks_leg_retest_exhaustion_and_timeframes(self):
+        snapshot = MODULE.App._dashboard_swing_progress_snapshot({
+            "state": "SECOND_LEG", "daily_bias": "BULLISH",
+            "event_age_1d_bars": 3, "retest_detected": True,
+            "exhaustion_warning": False, "entry_lane": "WAIT_NEXT_4H_1H_PULLBACK",
+            "intraday_breakout": {
+                "state": "SECOND_LEG", "direction": "BULLISH", "timeframe": "4h",
+            },
+            "structure": {
+                "4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL",
+                "15m": "RANGE_OR_MIXED",
+            },
+            "next_action": "Chờ pullback 4H/1H kế tiếp.",
+        })
+        self.assertIn("SECOND LEG", snapshot["phase"])
+        self.assertIn("1D BULLISH", snapshot["detail"])
+        self.assertIn("4H BULLISH_HH_HL", snapshot["detail"])
+        self.assertIn("1H BULLISH_HH_HL", snapshot["detail"])
+        self.assertIn("RETEST OBSERVED", snapshot["detail"])
+        self.assertIn("NO EXHAUSTION WARNING", snapshot["detail"])
+        self.assertIn("3 daily bars since event", snapshot["detail"])
+        self.assertIn("WAIT_NEXT_4H_1H_PULLBACK", snapshot["next"])
+
     def test_daily_cycle_snapshot_exposes_daily_bias_and_multitimeframe_location(self):
         snapshot = MODULE.App._dashboard_cycle_snapshot({
             "state": "REVERSAL_PREPARE", "direction": "BULLISH", "daily_bias": "BEARISH",
