@@ -698,6 +698,33 @@ class RadarTriggerGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_compact_dashboard_wraplength_tracks_card_width(self):
+        class FakeMaster:
+            def __init__(self, width):
+                self.width = width
+            def winfo_width(self):
+                return self.width
+
+        class FakeLabel:
+            def __init__(self, width):
+                self.master = FakeMaster(width)
+                self.options = {}
+            def winfo_exists(self):
+                return True
+            def configure(self, **kwargs):
+                self.options.update(kwargs)
+
+        dashboard = type("DashboardStub", (), {})()
+        entry_label = FakeLabel(300)
+        radar_label = FakeLabel(420)
+        narrow_label = FakeLabel(150)
+        dashboard.dashboard_entry_wrap_labels = [entry_label, narrow_label]
+        dashboard.dashboard_radar_wrap_labels = [radar_label]
+        MODULE.App._update_dashboard_compact_wraplengths(dashboard)
+        self.assertEqual(entry_label.options["wraplength"], 266)
+        self.assertEqual(radar_label.options["wraplength"], 386)
+        self.assertEqual(narrow_label.options["wraplength"], 180)
+
     def test_entry_trade_panel_hides_watch_only_candidates(self):
         snapshot = MODULE.App._dashboard_entry_trade_snapshot({
             "trade_setup": {"status": "WAIT_1H_STRUCTURE", "reason": "1H chưa xác nhận."},
