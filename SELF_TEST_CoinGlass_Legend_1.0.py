@@ -813,6 +813,88 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_active_setup_snapshot_shows_trigger_retest_and_last_eligible_expiry(self):
+        snapshot = MODULE.App._dashboard_active_setup_snapshot({
+            "trade_setup": {"status": "WAIT_FLOW"},
+            "reversal_setups": {
+                "setup_management": {"active_setup_priority": {"side": "SHORT"}},
+                "SHORT": {
+                    "signal": "BEARISH_RESISTANCE_REJECTION",
+                    "lifecycle": "TRIGGERED_WAIT_RETEST",
+                    "entry_readiness": "WAIT_CONDITIONS",
+                    "early_entry_readiness": "EARLY_ENTRY_WAIT_RETEST",
+                    "confirmed_entry_readiness": "WAIT_CONFIRMATION",
+                    "expiry": {
+                        "display_state": "LAST_ELIGIBLE_BAR",
+                        "event_age_15m_bars": 3,
+                        "max_age_15m_bars": 4,
+                        "eligible_closed_bars_remaining": 0,
+                        "expires_on_next_15m_close": True,
+                    },
+                    "confirmed": {
+                        "status": "WAIT_CONFIRMATION",
+                        "entry": 47200.8,
+                        "retest_min": 47172.5,
+                        "retest_max": 47229.1,
+                        "stop_loss": 47581.5,
+                        "take_profit_1": 46688.0,
+                        "risk_reward_1": 1.35,
+                        "trigger_confirmation_state": "CLOSED_15M_CONFIRMED",
+                        "trigger_closed_15m_confirmed": True,
+                        "trigger_retest_confirmed": False,
+                        "trigger": "Trigger đã xác nhận; chờ retest riêng.",
+                    },
+                    "early": {
+                        "status": "EARLY_ENTRY_WAIT_RETEST",
+                        "entry_min": 47483.8,
+                        "entry_max": 47518.0,
+                        "stop_loss": 47581.5,
+                    },
+                },
+            },
+        })
+        self.assertIn("SHORT · BEARISH_RESISTANCE_REJECTION", snapshot["title"])
+        self.assertIn("TRIGGERED_WAIT_RETEST", snapshot["state"])
+        self.assertIn("CONFIRMED TRIGGER", snapshot["levels"])
+        self.assertIn("RETEST", snapshot["levels"])
+        self.assertIn("TP1", snapshot["levels"])
+        self.assertIn("EARLY_ENTRY_WAIT_RETEST", snapshot["levels"])
+        self.assertIn("TP1 —", snapshot["levels"])
+        self.assertIn("LAST ELIGIBLE BAR", snapshot["expiry"])
+        self.assertIn("EXPIRES NEXT 15M CLOSE", snapshot["expiry"])
+        self.assertIn("HẠN CHÓT", snapshot["note"])
+        self.assertTrue(snapshot["expiry_urgent"])
+
+    def test_expired_active_setup_is_marked_historical_and_inactive(self):
+        snapshot = MODULE.App._dashboard_active_setup_snapshot({
+            "reversal_setups": {
+                "setup_management": {"active_setup_priority": {"side": "LONG"}},
+                "LONG": {
+                    "signal": "BULLISH_SPRING_CANDIDATE",
+                    "lifecycle": "EXPIRED",
+                    "expiry": {
+                        "state": "EXPIRED",
+                        "display_state": "EXPIRED",
+                        "event_age_15m_bars": 4,
+                        "max_age_15m_bars": 4,
+                        "reason": "Event age đã đạt giới hạn.",
+                    },
+                    "confirmed": {
+                        "entry": 42000.0,
+                        "stop_loss": 41500.0,
+                        "take_profit_1": 43000.0,
+                        "trigger_confirmation_state": "CLOSED_15M_CONFIRMED",
+                        "trigger_closed_15m_confirmed": True,
+                    },
+                },
+            },
+        })
+        self.assertIn("EXPIRED", snapshot["title"])
+        self.assertIn("HISTORICAL / INACTIVE PLAN", snapshot["levels"])
+        self.assertIn("SETUP INACTIVE", snapshot["expiry"])
+        self.assertIn("Chờ sự kiện cấu trúc mới", snapshot["note"])
+        self.assertTrue(snapshot["expiry_urgent"])
+
     def test_all_active_daily_and_intraday_alerts_create_directional_trade_preparation(self):
         report = {
             "btc_price": 47000.0,
