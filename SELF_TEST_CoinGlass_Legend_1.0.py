@@ -729,6 +729,89 @@ class RadarTriggerGateTests(unittest.TestCase):
 
 
 
+class DailyTrendEntryGateTests(unittest.TestCase):
+    @staticmethod
+    def flat_candles(count=48):
+        return [
+            {"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+             "volume": 100.0, "close_time_ms": index * 60_000}
+            for index in range(count)
+        ]
+
+    def build_trade_setup(self, candidate, daily_bias, data_quality="INCOMPLETE"):
+        candles = self.flat_candles()
+        ohlc = {
+            "status": "READY",
+            "timeframes": {
+                tf: {"candles": list(candles)} for tf in ("15m", "1h", "4h")
+            },
+            "price_sync": {},
+        }
+        return ENGINE._build_trade_setup(
+            candidate=candidate, bias=candidate, price=100.0,
+            ohlc_data=ohlc, liquidation={},
+            spot_confirmed=False, futures_confirmed=False,
+            data_quality=data_quality, daily_bias=daily_bias,
+        )
+
+    def test_bullish_trend_entry_is_blocked_when_daily_bias_is_bearish(self):
+        result = self.build_trade_setup("BULLISH", "BEARISH", data_quality="READY")
+        self.assertEqual(result["status"], "WAIT_DAILY_ALIGNMENT")
+        self.assertEqual(result["daily_alignment_status"], "COUNTER_DAILY_TREND")
+        self.assertIn("không mở Trend Entry ngược sóng 1D", result["reason"])
+
+    def test_bearish_trend_entry_is_blocked_when_daily_bias_is_bullish(self):
+        result = self.build_trade_setup("BEARISH", "BULLISH", data_quality="READY")
+        self.assertEqual(result["status"], "WAIT_DAILY_ALIGNMENT")
+        self.assertEqual(result["daily_alignment_status"], "COUNTER_DAILY_TREND")
+
+    def test_trend_entry_waits_when_daily_bias_is_unavailable_or_mixed(self):
+        for daily_bias in ("UNAVAILABLE", "MIXED"):
+            with self.subTest(daily_bias=daily_bias):
+                result = self.build_trade_setup("BULLISH", daily_bias, data_quality="READY")
+                self.assertEqual(result["status"], "WAIT_DAILY_BIAS")
+                self.assertEqual(result["daily_alignment_status"], "DAILY_BIAS_UNAVAILABLE")
+
+    def test_daily_aligned_trend_passes_daily_gate_then_hits_next_gate(self):
+        long_result = self.build_trade_setup("BULLISH", "BULLISH")
+        short_result = self.build_trade_setup("BEARISH", "BEARISH")
+        for result in (long_result, short_result):
+            self.assertEqual(result["daily_alignment_status"], "ALIGNED")
+            self.assertEqual(result["status"], "WAIT_DATA_QUALITY")
+
+    def test_dashboard_does_not_show_legacy_trend_entry_without_daily_gate(self):
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {
+                "status": "READY_CONDITIONAL_ENTRY", "direction": "BEARISH",
+                "entry": 47100.0, "stop_loss": 47200.0, "take_profit_1": 46900.0,
+            },
+            "reversal_setups": {},
+        })
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+
+    def test_countertrend_reversal_entry_is_explicitly_labelled(self):
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {"status": "WAIT_DAILY_ALIGNMENT"},
+            "reversal_setups": {
+                "LONG": {
+                    "entry_readiness": "ENTRY_READY",
+                    "daily_bias": "BEARISH",
+                    "daily_alignment": "COUNTER_TREND_REVERSAL",
+                    "early": {
+                        "status": "EARLY_ENTRY_READY", "entry": 46000.0,
+                        "stop_loss": 45500.0, "take_profit_1": 47000.0,
+                        "risk_reward_1": 2.0,
+                    },
+                },
+            },
+        })
+        self.assertTrue(snapshot["has_entry"])
+        self.assertIn("LONG · REVERSAL EARLY", snapshot["title"])
+        self.assertIn("COUNTER-TREND REVERSAL · DAILY BIAS BEARISH", snapshot["state"])
+        self.assertIn("COUNTER-TREND REVERSAL · DAILY BIAS BEARISH", snapshot["note"])
+
+
 class DashboardSnapshotTests(unittest.TestCase):
     def test_compact_dashboard_wraplength_tracks_card_width(self):
         class FakeMaster:
@@ -788,6 +871,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         snapshot = MODULE.App._dashboard_entry_trade_snapshot({
             "trade_setup": {
                 "status": "READY_CONDITIONAL_ENTRY", "direction": "BEARISH",
+                "daily_bias": "BEARISH", "daily_alignment_status": "ALIGNED",
                 "entry": 47108.8, "stop_loss": 47204.3,
                 "take_profit_1": 46900.0, "take_profit_2": 46750.0,
                 "risk_reward_1": 1.5, "reason": "Flow + 1H/4H confirmed.",
@@ -1088,6 +1172,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingTurnMapTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyTrendEntryGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
