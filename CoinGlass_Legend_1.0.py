@@ -10222,10 +10222,10 @@ class App:
 
         if not active_item.get("signal"):
             title = "NO ACTIVE STRUCTURAL SETUP"
-            state = "SIGNAL · WAIT_SETUP · ENTRY PERMISSION · BLOCKED"
+            state = "NO ACTIVE SETUP · PRE-ALERT ONLY"
             levels_text = "Chưa có Trigger / Retest / SL / TP hợp lệ."
             expiry_text = "EXPIRY · —"
-            setup_reason = "PRE-ALERT và Observation Zone chỉ là cảnh báo; chưa có setup cấu trúc."
+            setup_reason = "Chưa có setup cấu trúc; chỉ theo dõi pre-alert."
         else:
             levels_text = "   ·   ".join(levels) if levels else "Chưa có Trigger / Retest / SL / TP hợp lệ."
             if terminal_state and levels:
