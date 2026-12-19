@@ -1318,6 +1318,38 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("Leg DOWN", alert["detail"])
         self.assertNotIn("TĂNG TIẾP DIỄN", alert["title"])
 
+    def test_daily_top_marks_long_observation_zone_audit_only(self):
+        tag = MODULE.daily_observation_zone_audit_label(
+            "LONG", {"top": {"title": "1D SẮP ĐỈNH"}},
+        )
+        self.assertEqual(tag, " · AUDIT ONLY · SUPPRESSED BY 1D TOP")
+
+    def test_daily_top_does_not_suppress_short_observation_zone(self):
+        tag = MODULE.daily_observation_zone_audit_label(
+            "SHORT", {"top": {"title": "1D SẮP ĐỈNH"}},
+        )
+        self.assertEqual(tag, "")
+
+    def test_daily_bottom_marks_short_observation_zone_audit_only(self):
+        tag = MODULE.daily_observation_zone_audit_label(
+            "SHORT", {"bottom": {"title": "1D SẮP ĐÁY"}},
+        )
+        self.assertEqual(tag, " · AUDIT ONLY · SUPPRESSED BY 1D BOTTOM")
+
+    def test_daily_bottom_does_not_suppress_long_observation_zone(self):
+        tag = MODULE.daily_observation_zone_audit_label(
+            "LONG", {"bottom": {"title": "1D SẮP ĐÁY"}},
+        )
+        self.assertEqual(tag, "")
+
+    def test_both_daily_turn_warnings_mark_both_observation_zones_audit_only(self):
+        alerts = {
+            "top": {"title": "1D SẮP ĐỈNH"},
+            "bottom": {"title": "1D SẮP ĐÁY"},
+        }
+        self.assertIn("DAILY TURN CONFLICT", MODULE.daily_observation_zone_audit_label("LONG", alerts))
+        self.assertIn("DAILY TURN CONFLICT", MODULE.daily_observation_zone_audit_label("SHORT", alerts))
+
     def test_daily_alert_radar_marks_confirmed_daily_second_leg(self):
         snapshot = MODULE.App._dashboard_daily_alert_snapshot(
             {
