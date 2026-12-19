@@ -639,7 +639,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("1D BEARISH", snapshot["structure"])
         self.assertIn("4H BULLISH_HH_HL", snapshot["structure"])
         self.assertIn("NOW: REVERSAL WATCH", snapshot["progress"])
-        self.assertIn("Daily close", snapshot["explanation"])
+        self.assertIn("ngược xu hướng Daily", snapshot["explanation"])
         self.assertIn("Daily close", snapshot["next"])
 
     def test_long_candidate_triggered_is_not_rendered_as_entry_ready(self):
@@ -652,7 +652,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         )
         self.assertIn("EARLY_CANDIDATE_TRIGGERED", snapshot["title"])
         self.assertIn("CHƯA PHẢI ENTRY READY", snapshot["state"])
-        self.assertIn("46948", snapshot["levels"])
+        self.assertIn("46,948", snapshot["levels"])
         self.assertIn("ret​​est riêng".replace("\u200b", ""), snapshot["next"])
         self.assertIn("NOT ENTRY", snapshot["alert"])
 
@@ -665,7 +665,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         )
         self.assertIn("PRE-ALERT ONLY", snapshot["state"])
         self.assertIn("NOT ENTRY", snapshot["state"])
-        self.assertIn("47135", snapshot["alert"])
+        self.assertIn("47,135", snapshot["alert"])
         self.assertIn("CHoCH 15M", snapshot["next"])
 
 
