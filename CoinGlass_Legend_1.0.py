@@ -258,6 +258,61 @@ def daily_observation_zone_audit_label(side, daily_alerts):
     return f" · AUDIT ONLY · SUPPRESSED BY {reason}" if reason else ""
 
 
+def derive_daily_structure_context(confirmed_turns, daily_close=None, atr=None):
+    """Classify confirmed 1D swing sequence; moving averages are fallback/context only."""
+    def number(value):
+        try:
+            value=float(value)
+            return value if math.isfinite(value) else None
+        except (TypeError,ValueError,OverflowError):
+            return None
+    turns=[]
+    for pivot in confirmed_turns or []:
+        if not isinstance(pivot,dict):
+            continue
+        kind=str(pivot.get("type") or "").upper()
+        price=number(pivot.get("price"))
+        if kind in ("HIGH","LOW") and price is not None and price>0:
+            turns.append({"type":kind,"price":price})
+    highs=[x for x in turns if x["type"]=="HIGH"][-2:]
+    lows=[x for x in turns if x["type"]=="LOW"][-2:]
+    base={
+        "bias":"MIXED","effective_bias":"MIXED","pattern":"INSUFFICIENT_CONFIRMED_SWINGS",
+        "status":"INSUFFICIENT_CONFIRMED_SWINGS","broken":False,"break_direction":None,
+        "invalidation_level":None,"last_two_highs":[round(x["price"],2) for x in highs],
+        "last_two_lows":[round(x["price"],2) for x in lows],
+        "higher_high_pct":None,"higher_low_pct":None,"comparison_tolerance_pct":0.15,
+        "note":"Cần ít nhất 2 swing HIGH và 2 swing LOW đã xác nhận để phân loại HH/HL hoặc LH/LL.",
+    }
+    if len(highs)<2 or len(lows)<2:
+        return base
+    high_change=(highs[-1]["price"]-highs[-2]["price"])/highs[-2]["price"]*100.0
+    low_change=(lows[-1]["price"]-lows[-2]["price"])/lows[-2]["price"]*100.0
+    tolerance=base["comparison_tolerance_pct"]
+    if high_change>tolerance and low_change>tolerance:
+        bias,pattern="BULLISH","BULLISH_HH_HL"
+    elif high_change<-tolerance and low_change<-tolerance:
+        bias,pattern="BEARISH","BEARISH_LH_LL"
+    else:
+        bias,pattern="MIXED","MIXED_SWING_STRUCTURE"
+    result=dict(base)
+    result.update({"bias":bias,"effective_bias":bias,"pattern":pattern,"status":pattern,
+        "higher_high_pct":round(high_change,3),"higher_low_pct":round(low_change,3),
+        "note":"Xu hướng 1D được xác định bằng hai swing HIGH và hai swing LOW đã xác nhận gần nhất; SMA chỉ là bối cảnh."})
+    close,atr_value=number(daily_close),number(atr)
+    protected=lows[-1]["price"] if bias=="BULLISH" else highs[-1]["price"]
+    buffer=max((atr_value or 0.0)*0.12,protected*0.001)
+    if bias=="BULLISH" and close is not None and close<lows[-1]["price"]-buffer:
+        result.update({"status":"BULLISH_STRUCTURE_BROKEN","broken":True,"break_direction":"BEARISH",
+            "invalidation_level":round(lows[-1]["price"],2),"effective_bias":"MIXED",
+            "note":"Daily close đã phá swing LOW tạo higher-low; xu hướng tăng cũ BROKEN, chưa tự động xác nhận xu hướng giảm mới."})
+    elif bias=="BEARISH" and close is not None and close>highs[-1]["price"]+buffer:
+        result.update({"status":"BEARISH_STRUCTURE_BROKEN","broken":True,"break_direction":"BULLISH",
+            "invalidation_level":round(highs[-1]["price"],2),"effective_bias":"MIXED",
+            "note":"Daily close đã phá swing HIGH tạo lower-high; xu hướng giảm cũ BROKEN, chưa tự động xác nhận xu hướng tăng mới."})
+    return result
+
+
 def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     """Separate continuation strength from reversal risk and return one coherent action.
 
@@ -272,21 +327,35 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
     directional = ("BULLISH", "BEARISH")
 
-    # The confirmed 1D swing leg is assessed separately from the broader Daily bias.
-    # Only a Daily-confirmed reversal overrides the active swing-leg direction.
+    # Confirmed 1D HH/HL or LH/LL is the primary trend definition; the active ZigZag leg may be a pullback.
     turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
     swing_direction = str(daily.get("swing_direction") or "").upper()
     if swing_direction not in directional:
         current_leg = str(turn_map.get("current_leg") or "").upper()
         swing_direction = "BULLISH" if current_leg == "UP" else "BEARISH" if current_leg == "DOWN" else "UNRESOLVED"
-    trend_direction = (
-        daily_direction if state == "REVERSAL_CONFIRMED" and daily_direction in directional
-        else swing_direction if swing_direction in directional
-        else daily_bias if daily_bias in directional
-        else daily_direction if daily_direction in directional
-        else "UNRESOLVED"
-    )
     structure = daily.get("structure") if isinstance(daily.get("structure"), dict) else {}
+    daily_structure_bias = str(daily.get("daily_structure_bias") or "").upper()
+    daily_structure_broken = bool(daily.get("daily_structure_broken"))
+    has_structure_context = "daily_structure_bias" in daily
+    if state == "REVERSAL_CONFIRMED" and daily_direction in directional:
+        trend_direction = daily_direction
+    elif daily_structure_broken and daily_structure_bias in directional:
+        trend_direction = daily_structure_bias
+    elif daily_structure_bias in directional:
+        trend_direction = daily_structure_bias
+    elif has_structure_context and daily_bias in directional:
+        trend_direction = daily_bias
+    elif has_structure_context and daily_direction in directional:
+        trend_direction = daily_direction
+    elif has_structure_context:
+        trend_direction = "UNRESOLVED"
+    else:
+        trend_direction = (
+            swing_direction if swing_direction in directional
+            else daily_bias if daily_bias in directional
+            else daily_direction if daily_direction in directional
+            else "UNRESOLVED"
+        )
     preferred_flow_key = "flow_support" if state == "REVERSAL_CONFIRMED" else "swing_flow_support"
     flow_support = daily.get(preferred_flow_key) if isinstance(daily.get(preferred_flow_key), dict) else (
         daily.get("flow_support") if isinstance(daily.get("flow_support"), dict) else {}
@@ -329,20 +398,32 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         }
 
     trend_score = 0
-    if daily_bias == trend_direction:
+    daily_ma_bias = str(daily.get("daily_ma_bias") or "").upper()
+    daily_bias_basis = str(daily.get("daily_bias_basis") or "").upper()
+    if daily_structure_bias in directional and daily_structure_bias == trend_direction and not daily_structure_broken:
         trend_score += 25
-        trend_evidence.append(f"Daily bias {daily_bias} đồng thuận hướng swing hiện tại.")
+        trend_evidence.append(f"Confirmed 1D structure {daily.get('daily_structure_status') or daily_structure_bias} xác định hướng nền {trend_direction}.")
+    elif daily_bias == trend_direction:
+        trend_score += 12 if "FALLBACK" in daily_bias_basis else 20
+        trend_evidence.append(f"Daily bias {daily_bias} đồng thuận hướng hiện tại ({'SMA provisional fallback' if 'FALLBACK' in daily_bias_basis else 'Daily context'}).")
     elif daily_bias == "MIXED":
         trend_score += 10
-        trend_evidence.append("Daily bias MIXED; chưa có đồng thuận xu hướng đầy đủ.")
+        trend_evidence.append("Daily bias MIXED; chưa có cấu trúc 1D đủ rõ để xác định xu hướng mới.")
     elif daily_bias in directional:
         trend_score += 12
-        trend_evidence.append(
-            f"Nhịp swing {trend_direction} đang ngược Daily bias {daily_bias}; đánh giá là leg đối ứng, không nhầm với xu hướng nền."
-        )
+        trend_evidence.append(f"Nhịp swing {trend_direction} đang ngược Daily bias {daily_bias}; đánh giá là leg đối ứng.")
     elif state == "REVERSAL_CONFIRMED":
         trend_score += 10
         trend_evidence.append("Daily vừa xác nhận hướng đảo chiều mới; cần kiểm tra follow-through.")
+    if daily_ma_bias in directional:
+        if daily_ma_bias == trend_direction:
+            trend_score += 5
+            trend_evidence.append(f"SMA20/SMA50 backdrop đồng thuận {trend_direction}; chỉ là xác nhận phụ.")
+        elif daily_structure_bias in directional:
+            trend_score -= 5
+            trend_evidence.append(f"SMA backdrop {daily_ma_bias} còn ngược cấu trúc 1D {daily_structure_bias}; MA có độ trễ, không ghi đè swing structure.")
+    if daily_structure_broken:
+        trend_evidence.append(f"Daily close phá swing invalidation {daily.get('daily_structure_invalidation')}; cấu trúc {daily_structure_bias} đã BROKEN.")
 
     cycle_direction = daily_direction
     continuation_states = {"TREND_ACTIVE", "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION"}
@@ -394,6 +475,10 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         trend_score = 0
         trend_strength = "BROKEN"
         trend_evidence.append("Daily breakout thất bại; giả thuyết breakout cũ bị vô hiệu.")
+    elif daily_structure_broken:
+        trend_score = 0
+        trend_strength = "BROKEN"
+        trend_evidence.append("Daily close đã phá swing HIGH/LOW bảo vệ cấu trúc; không tiếp tục gọi trend cũ là ACTIVE.")
     else:
         trend_score = max(0, min(100, trend_score))
         trend_strength = (
@@ -486,6 +571,13 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             f"Bỏ giả thuyết breakout cũ; đánh giá {reversal_side} nhưng chỉ kích hoạt sau cấu trúc 15M/1H "
             "và Spot/Futures xác nhận."
         )
+    elif daily_structure_broken:
+        decision_code = "DAILY_STRUCTURE_BROKEN"
+        decision_label = f"1D STRUCTURE {trend_direction} BROKEN · WATCH {reversal_side}"
+        next_action = (
+            f"Cấu trúc 1D {trend_direction} đã bị phá; không coi hướng cũ còn ACTIVE và chưa tự động đảo sang {reversal_side}. "
+            "Chờ chuỗi swing mới, 4H/1H và Spot/Futures xác nhận; TOP/BOTTOM Radar vẫn chạy độc lập."
+        )
     elif reversal_risk == "HIGH":
         decision_code = (
             "TREND_STRONG_REVERSAL_RISK_HIGH" if trend_strength == "STRONG" else
@@ -525,6 +617,10 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     return {
         "trend_direction": trend_direction,
         "daily_bias": daily_bias,
+        "daily_structure_bias": daily_structure_bias or "UNAVAILABLE",
+        "daily_structure_status": str(daily.get("daily_structure_status") or "UNAVAILABLE"),
+        "daily_ma_bias": daily_ma_bias or "UNAVAILABLE",
+        "daily_bias_basis": daily_bias_basis or "LEGACY_SNAPSHOT",
         "trend_strength": trend_strength,
         "trend_strength_score": trend_score,
         "reversal_side": reversal_side,
@@ -4168,11 +4264,11 @@ class BTCAnalysisEngine:
         sma20_rising=sma20>prior_sma20
         sma20_falling=sma20<prior_sma20
         if close>sma20 and (sma20>=sma50 or sma20_rising):
-            daily_bias="BULLISH"
+            daily_ma_bias="BULLISH"
         elif close<sma20 and (sma20<=sma50 or sma20_falling):
-            daily_bias="BEARISH"
+            daily_ma_bias="BEARISH"
         else:
-            daily_bias="MIXED"
+            daily_ma_bias="MIXED"
         prev_close=closes[-2]
         prior_close_bias=("BULLISH" if prev_close>prior_sma20 and sma20_rising else
                           "BEARISH" if prev_close<prior_sma20 and sma20_falling else "MIXED")
@@ -4181,6 +4277,29 @@ class BTCAnalysisEngine:
         spot_map=flow_snapshot.get("spot") if isinstance(flow_snapshot.get("spot"),dict) else {}
         futures_map=flow_snapshot.get("futures") if isinstance(flow_snapshot.get("futures"),dict) else {}
         turning_points=cls._build_daily_swing_turn_map(daily,c4h,c1h,flow_snapshot,price_now)
+        daily_structure_context=derive_daily_structure_context(turning_points.get("confirmed_turns"),close,atr14)
+        daily_structure_bias=str(daily_structure_context.get("bias") or "MIXED").upper()
+        daily_structure_broken=bool(daily_structure_context.get("broken"))
+        daily_structure_status=str(daily_structure_context.get("status") or "MIXED_SWING_STRUCTURE")
+        daily_bias_conflict=bool(daily_structure_bias in ("BULLISH","BEARISH")
+                                  and daily_ma_bias in ("BULLISH","BEARISH")
+                                  and daily_structure_bias!=daily_ma_bias)
+        if daily_structure_broken:
+            daily_bias="MIXED"
+            daily_bias_basis="DAILY_STRUCTURE_BROKEN_WAIT_RESEQUENCE"
+            daily_bias_confidence="BROKEN"
+        elif daily_structure_bias in ("BULLISH","BEARISH"):
+            daily_bias=daily_structure_bias
+            daily_bias_basis="CONFIRMED_1D_HH_HL" if daily_structure_bias=="BULLISH" else "CONFIRMED_1D_LH_LL"
+            daily_bias_confidence="MEDIUM_CONFLICT" if daily_bias_conflict else "HIGH"
+        elif daily_structure_status=="INSUFFICIENT_CONFIRMED_SWINGS" and daily_ma_bias in ("BULLISH","BEARISH"):
+            daily_bias=daily_ma_bias
+            daily_bias_basis="SMA20_50_FALLBACK_INSUFFICIENT_1D_SWINGS"
+            daily_bias_confidence="LOW"
+        else:
+            daily_bias="MIXED"
+            daily_bias_basis="MIXED_1D_SWING_STRUCTURE"
+            daily_bias_confidence="MIXED"
         def supported(mapping,direction):
             aligned=sum(v==direction for v in mapping.values())
             opposed=sum(v in ("BULLISH","BEARISH") and v!=direction for v in mapping.values())
@@ -4291,7 +4410,8 @@ class BTCAnalysisEngine:
         retest_detected=False
         next_action="Chờ phá range Daily; không đuổi giá giữa vùng."
         evidence=[
-            f"1D close {close:.2f} · SMA20 {sma20:.2f} · SMA50 {sma50:.2f} · Daily bias {daily_bias}",
+            f"1D structure {daily_structure_status} · structure bias {daily_structure_bias} · effective Daily bias {daily_bias} · basis {daily_bias_basis}",
+            f"SMA backdrop {daily_ma_bias} · close {close:.2f} · SMA20 {sma20:.2f} · SMA50 {sma50:.2f} · structure/MA conflict {daily_bias_conflict}",
             f"1D range 20 phiên {prior20_low:.2f}–{prior20_high:.2f} · vị trí {range_position:.0%}",
             f"Volatility compression 5D/preceding 20D {compression_ratio:.2f}x",
         ]
@@ -4448,7 +4568,9 @@ class BTCAnalysisEngine:
         )
         swing_spot_support, swing_spot_votes, _ = supported(spot_map, swing_direction) if swing_direction in ("BULLISH","BEARISH") else (False,0,0)
         swing_futures_support, swing_futures_votes, _ = supported(futures_map, swing_direction) if swing_direction in ("BULLISH","BEARISH") else (False,0,0)
-        trend_points=20 if daily_bias==direction else 10 if direction in ("BULLISH","BEARISH") and daily_bias=="MIXED" else 0
+        trend_points=(20 if daily_bias==direction and daily_bias_confidence in ("HIGH","MEDIUM_CONFLICT") else
+                       10 if daily_bias==direction and daily_bias_confidence=="LOW" else
+                       10 if direction in ("BULLISH","BEARISH") and daily_bias=="MIXED" else 0)
         compression_points=15 if compression_ratio<=.65 else 10 if compression_ratio<=.82 else 0
         pressure_points=15 if ((direction=="BULLISH" and upper_touches>=2 and range_position>=.65) or
                                (direction=="BEARISH" and lower_touches>=2 and range_position<=.35)) else 0
@@ -4481,6 +4603,12 @@ class BTCAnalysisEngine:
         )
         return {
             "state":state,"stage":state,"direction":direction,"daily_bias":daily_bias,
+            "daily_ma_bias":daily_ma_bias,"daily_structure_bias":daily_structure_bias,
+            "daily_structure_status":daily_structure_status,"daily_structure":daily_structure_context,
+            "daily_structure_broken":daily_structure_broken,
+            "daily_structure_invalidation":daily_structure_context.get("invalidation_level"),
+            "daily_bias_basis":daily_bias_basis,"daily_bias_confidence":daily_bias_confidence,
+            "daily_bias_conflict":daily_bias_conflict,
             "score":score,"daily_close":round(close,2),"sma20":round(sma20,2),
             "sma50":round(sma50,2),"daily_atr":round(atr14,2),
             "compression_ratio":round(compression_ratio,3),
@@ -4568,13 +4696,30 @@ class BTCAnalysisEngine:
                 prior10 = sum(daily_closes[-20:-10]) / 10.0
                 last_close = daily_closes[-1]
                 if last_close > sma20 and recent10 > prior10:
-                    daily_context = "BULLISH"
+                    daily_ma_context = "BULLISH"
                 elif last_close < sma20 and recent10 < prior10:
-                    daily_context = "BEARISH"
+                    daily_ma_context = "BEARISH"
+                else:
+                    daily_ma_context = "MIXED"
+                daily_structure_context = {"status":"INSUFFICIENT_CONFIRMED_SWINGS","bias":"MIXED","broken":False}
+                if len(c1d) >= 40:
+                    daily_turn_map = cls._build_daily_swing_turn_map(c1d)
+                    daily_structure_context = derive_daily_structure_context(
+                        daily_turn_map.get("confirmed_turns"),last_close,cls._atr(c1d)
+                    )
+                structure_status = str(daily_structure_context.get("status") or "MIXED").upper()
+                structure_bias = str(daily_structure_context.get("bias") or "MIXED").upper()
+                if daily_structure_context.get("broken"):
+                    daily_context = "MIXED"
+                elif structure_bias in ("BULLISH","BEARISH"):
+                    daily_context = structure_bias
+                elif structure_status == "INSUFFICIENT_CONFIRMED_SWINGS":
+                    daily_context = daily_ma_context
                 else:
                     daily_context = "MIXED"
                 daily_evidence.append(
-                    f"1D context {daily_context} · close {last_close:.2f} · SMA20 {sma20:.2f}"
+                    f"1D context {daily_context} · structure {structure_status}/{structure_bias} · "
+                    f"SMA backdrop {daily_ma_context} · close {last_close:.2f} · SMA20 {sma20:.2f}"
                 )
         else:
             daily_evidence.append("1D OHLC chưa sẵn sàng; 4H/1H/15m vẫn hoạt động, không khóa radar.")
@@ -6268,6 +6413,24 @@ class BTCAnalysisEngine:
             f"Daily bias {daily_swing.get('daily_bias', 'UNKNOWN')} · score {daily_swing.get('score', 0)}/100 · "
             f"1D close {px(daily_swing.get('daily_close'))} · SMA20 {px(daily_swing.get('sma20'))} · "
             f"SMA50 {px(daily_swing.get('sma50'))} · 20D range {px(daily_swing.get('range_low'))}–{px(daily_swing.get('range_high'))}"
+        )
+        daily_structure = daily_swing.get("daily_structure") or {}
+        lines.append(
+            f"DAILY TREND BASIS: structure {daily_swing.get('daily_structure_status', 'UNAVAILABLE')} · "
+            f"structure bias {daily_swing.get('daily_structure_bias', 'MIXED')} · "
+            f"effective bias {daily_swing.get('daily_bias', 'UNKNOWN')} · "
+            f"basis {daily_swing.get('daily_bias_basis', '—')} · confidence {daily_swing.get('daily_bias_confidence', '—')} · "
+            f"SMA backdrop {daily_swing.get('daily_ma_bias', 'UNAVAILABLE')} · "
+            f"MA conflict {daily_swing.get('daily_bias_conflict', False)} · "
+            f"structure invalidation {px(daily_swing.get('daily_structure_invalidation'))}"
+        )
+        lines.append(
+            "  1D STRUCTURE PIVOTS: highs "
+            + (", ".join(px(x) for x in daily_structure.get("last_two_highs", [])) or "—")
+            + " · lows "
+            + (", ".join(px(x) for x in daily_structure.get("last_two_lows", [])) or "—")
+            + f" · HH change {daily_structure.get('higher_high_pct', '—')}% · "
+            + f"HL change {daily_structure.get('higher_low_pct', '—')}%"
         )
         lines.append(
             f"DAILY SWING EXECUTION: {daily_swing.get('entry_lane', 'UNKNOWN')} · "
@@ -10678,14 +10841,20 @@ class App:
         bias = str(daily.get("daily_bias") or "UNAVAILABLE").upper()
         direction = str(daily.get("direction") or "UNRESOLVED").upper()
         structure = daily.get("structure") or {}
+        daily_structure_status = str(daily.get("daily_structure_status") or "UNAVAILABLE")
+        daily_structure_bias = str(daily.get("daily_structure_bias") or "MIXED")
+        ma_backdrop = str(daily.get("daily_ma_bias") or "UNAVAILABLE")
         structure_text = (
-            f"MTF · 1D {bias} | 4H {structure.get('4h', 'UNKNOWN')} | "
-            f"1H {structure.get('1h', 'UNKNOWN')} | 15M {structure.get('15m', 'UNKNOWN')}"
+            f"MTF · 1D {bias} [{daily_structure_status}/{daily_structure_bias}] | "
+            f"4H {structure.get('4h', 'UNKNOWN')} | 1H {structure.get('1h', 'UNKNOWN')} | "
+            f"15M {structure.get('15m', 'UNKNOWN')}"
         )
         def price_text(key):
             value = daily.get(key)
             return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
         context = (
+            f"BIAS BASIS {daily.get('daily_bias_basis', '—')} · confidence {daily.get('daily_bias_confidence', '—')} · "
+            f"SMA BACKDROP {ma_backdrop} · conflict {daily.get('daily_bias_conflict', False)} · "
             f"1D close {price_text('daily_close')} · SMA20 {price_text('sma20')} · "
             f"SMA50 {price_text('sma50')} · 20D {price_text('range_low')}–{price_text('range_high')} · "
             f"compression {daily.get('compression_ratio', '—')}x"
@@ -10724,9 +10893,18 @@ class App:
         phase = phase_labels.get(state, f"{state} · INSUFFICIENT CYCLE CONTEXT")
         structure = daily.get("structure") or {}
         bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
+        daily_structure_status = str(daily.get("daily_structure_status") or "UNAVAILABLE")
+        daily_structure_bias = str(daily.get("daily_structure_bias") or "MIXED")
+        daily_ma_bias = str(daily.get("daily_ma_bias") or "UNAVAILABLE")
         tf_text = (
-            f"MTF · 1D {bias} | 4H {structure.get('4h', 'UNKNOWN')} | "
-            f"1H {structure.get('1h', 'UNKNOWN')} | 15M {structure.get('15m', 'UNKNOWN')}"
+            f"MTF · 1D {bias} [{daily_structure_status}/{daily_structure_bias}] | "
+            f"4H {structure.get('4h', 'UNKNOWN')} | 1H {structure.get('1h', 'UNKNOWN')} | "
+            f"15M {structure.get('15m', 'UNKNOWN')}"
+        )
+        bias_basis_text = (
+            f"DAILY TREND BASIS · {daily.get('daily_bias_basis', 'LEGACY/UNAVAILABLE')} · "
+            f"SMA BACKDROP {daily_ma_bias} · MA CONFLICT {daily.get('daily_bias_conflict', False)} · "
+            f"1D STRUCTURE BROKEN {daily.get('daily_structure_broken', False)}"
         )
         turn_map = daily.get("turning_points") or {}
         confirmed_turns = turn_map.get("confirmed_turns") or []
@@ -10776,6 +10954,7 @@ class App:
         detail = "\n".join((
             assessment_line,
             tf_text,
+            bias_basis_text,
             intraday_text,
             pivot_text,
             active_text,
