@@ -8414,14 +8414,31 @@ class App:
         # expanded diagnostics on demand, and the complete engine report in its own tab.
         self.analysis_views = ttk.Notebook(analysis_page)
         self.analysis_views.pack(fill="both", expand=True)
-        self.dashboard_page = ttk.Frame(self.analysis_views, padding=10)
+        self.dashboard_page = ttk.Frame(self.analysis_views)
+        self.dashboard_canvas = tk.Canvas(self.dashboard_page, highlightthickness=0, borderwidth=0)
+        self.dashboard_scrollbar = ttk.Scrollbar(
+            self.dashboard_page, orient="vertical", command=self.dashboard_canvas.yview)
+        self.dashboard_canvas.configure(yscrollcommand=self.dashboard_scrollbar.set)
+        self.dashboard_scrollbar.pack(side="right", fill="y")
+        self.dashboard_canvas.pack(side="left", fill="both", expand=True)
+        self.dashboard_content = ttk.Frame(self.dashboard_canvas, padding=10)
+        self.dashboard_content_window = self.dashboard_canvas.create_window(
+            (0, 0), window=self.dashboard_content, anchor="nw")
+        self.dashboard_content.bind(
+            "<Configure>",
+            lambda _event: self.dashboard_canvas.configure(
+                scrollregion=self.dashboard_canvas.bbox("all")))
+        self.dashboard_canvas.bind(
+            "<Configure>",
+            lambda event: self.dashboard_canvas.itemconfigure(
+                self.dashboard_content_window, width=event.width))
         self.market_analysis_page = ttk.Frame(self.analysis_views, padding=6)
         self.full_report_page = ttk.Frame(self.analysis_views, padding=5)
         self.analysis_views.add(self.dashboard_page, text="DASHBOARD")
         self.analysis_views.add(self.market_analysis_page, text="METRICS")
         self.analysis_views.add(self.full_report_page, text="FULL TECHNICAL REPORT")
 
-        dash_header = ttk.Frame(self.dashboard_page)
+        dash_header = ttk.Frame(self.dashboard_content)
         dash_header.pack(fill="x", pady=(0, 8))
         dash_header.columnconfigure(0, weight=1)
         dash_header.columnconfigure(1, weight=2)
@@ -8440,7 +8457,7 @@ class App:
 
         # The Daily cycle is the market-location header: one glance shows stage,
         # 1D bias, lower-timeframe structure and the next expected transition.
-        cycle_card = ttk.LabelFrame(self.dashboard_page, text="01 · MARKET LOCATION / DAILY SWING CYCLE", padding=8)
+        cycle_card = ttk.LabelFrame(self.dashboard_content, text="01 · MARKET LOCATION / DAILY SWING CYCLE", padding=8)
         cycle_card.pack(fill="x", pady=(0, 8))
         self.dashboard_daily_cycle_title_var = tk.StringVar(value="DAILY CYCLE · Chưa phân tích")
         self.dashboard_daily_cycle_explanation_var = tk.StringVar(value="Chạy ANALYZE để xác định vị trí trong chu kỳ Daily.")
@@ -8459,7 +8476,7 @@ class App:
                   foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w", pady=(2, 0))
 
         # Swing progress makes the active leg / retest / continuation state explicit.
-        swing_card = ttk.LabelFrame(self.dashboard_page, text="02 · SWING PROGRESS · 1D → 4H → 1H → 15M", padding=8)
+        swing_card = ttk.LabelFrame(self.dashboard_content, text="02 · SWING PROGRESS · 1D → 4H → 1H → 15M", padding=8)
         swing_card.pack(fill="x", pady=(0, 8))
         self.dashboard_swing_progress_var = tk.StringVar(value="CURRENT LEG · Chưa phân tích")
         self.dashboard_swing_detail_var = tk.StringVar(value="MTF · 1D — | 4H — | 1H — | 15M —")
@@ -8471,7 +8488,7 @@ class App:
         ttk.Label(swing_card, textvariable=self.dashboard_swing_next_var,
                   foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w")
 
-        dashboard_cards = ttk.Frame(self.dashboard_page)
+        dashboard_cards = ttk.Frame(self.dashboard_content)
         dashboard_cards.pack(fill="x", pady=(0, 8))
         dashboard_cards.columnconfigure(0, weight=1, uniform="decision_cards")
         dashboard_cards.columnconfigure(1, weight=1, uniform="decision_cards")
@@ -8507,7 +8524,7 @@ class App:
                   foreground="#666666", wraplength=560, justify="left").pack(anchor="w", pady=2)
 
         # Directional lanes keep pre-alerts, early candidates and structural Entry states separate.
-        lanes_card = ttk.LabelFrame(self.dashboard_page, text="03 · LONG / SHORT READINESS · ALERT ≠ ENTRY", padding=8)
+        lanes_card = ttk.LabelFrame(self.dashboard_content, text="03 · LONG / SHORT READINESS · ALERT ≠ ENTRY", padding=8)
         lanes_card.pack(fill="x", pady=(0, 8))
         lanes_grid = ttk.Frame(lanes_card)
         lanes_grid.pack(fill="x", expand=True)
@@ -8535,13 +8552,13 @@ class App:
             ttk.Label(lane, textvariable=variables["next"], foreground="#315b85",
                       wraplength=560, justify="left").pack(anchor="w", pady=(3, 0))
 
-        liquidity_card = ttk.LabelFrame(self.dashboard_page, text="TOP LIQUIDITY TARGETS", padding=8)
+        liquidity_card = ttk.LabelFrame(self.dashboard_content, text="TOP LIQUIDITY TARGETS", padding=8)
         liquidity_card.pack(fill="x", pady=(0, 8))
         self.dashboard_liquidity_var = tk.StringVar(value="Above —  |  Below —")
         ttk.Label(liquidity_card, textvariable=self.dashboard_liquidity_var,
                   wraplength=1200, justify="left").pack(anchor="w")
 
-        action_card = ttk.LabelFrame(self.dashboard_page, text="04 · NEXT ACTION", padding=8)
+        action_card = ttk.LabelFrame(self.dashboard_content, text="04 · NEXT ACTION", padding=8)
         action_card.pack(fill="x")
         self.dashboard_action_var = tk.StringVar(value="Chưa có dữ liệu. Chạy ANALYZE để nhận hành động kế tiếp.")
         ttk.Label(action_card, textvariable=self.dashboard_action_var,
@@ -9473,10 +9490,13 @@ class App:
         exhaustion_text = "EXHAUSTION WARNING" if daily.get("exhaustion_warning") else "NO EXHAUSTION WARNING"
         age = daily.get("event_age_1d_bars")
         age_text = f"{age} daily bars since event" if age is not None else "no active Daily breakout age"
-        detail = (
-            f"{tf_text} · {intraday_text} · {pivot_text} · {active_text} · "
-            f"{turn_candidate_text} · {retest_text} · {exhaustion_text} · {age_text}"
-        )
+        detail = "\\n".join((
+            tf_text,
+            intraday_text,
+            pivot_text,
+            active_text,
+            f"{turn_candidate_text} · {retest_text} · {exhaustion_text} · {age_text}",
+        ))
         lane = str(daily.get("entry_lane") or "UNKNOWN")
         next_action = str(daily.get("next_action") or "Chờ dữ liệu Daily và cấu trúc đa khung.")
         next_text = f"NEXT SWING STEP · {next_action} · EXECUTION LANE {lane}"
