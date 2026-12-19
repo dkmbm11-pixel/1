@@ -8735,13 +8735,40 @@ class App:
         )
         self.dashboard_entry_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.dashboard_alert_card = ttk.LabelFrame(
-            self.dashboard_columns, text="1D ALERT RADAR", padding=10,
+            self.dashboard_columns, text="INTRADAY + 1D ALERTS", padding=10,
         )
         self.dashboard_alert_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         # Local aliases keep the card-construction block readable after the
         # widgets became persistent attributes for responsive resize handling.
         entry_card = self.dashboard_entry_card
         alert_radar_card = self.dashboard_alert_card
+
+        self.dashboard_intraday_alert_vars = {}
+        self.dashboard_intraday_alert_widgets = {}
+        self.dashboard_intraday_alert_card = ttk.LabelFrame(
+            alert_radar_card, text="INTRADAY PRE-ALERT · TOP SCORES", padding=6,
+        )
+        for side in ("SHORT", "LONG"):
+            row = ttk.Frame(self.dashboard_intraday_alert_card)
+            title_var = tk.StringVar(value=f"{side} · —")
+            detail_var = tk.StringVar(value="Chưa có Pre-Alert intraday.")
+            title_label = ttk.Label(
+                row, textvariable=title_var, font=("Segoe UI", 9, "bold"), justify="left",
+            )
+            title_label.pack(anchor="w")
+            detail_label = ttk.Label(
+                row, textvariable=detail_var, foreground="#555555", justify="left",
+            )
+            detail_label.pack(anchor="w", pady=(1, 2))
+            self.dashboard_intraday_alert_vars[side] = {
+                "title": title_var, "detail": detail_var,
+            }
+            self.dashboard_intraday_alert_widgets[side] = row
+        self.dashboard_intraday_alert_wrap_labels = [
+            label
+            for side in ("SHORT", "LONG")
+            for label in self.dashboard_intraday_alert_widgets[side].winfo_children()
+        ]
 
         self.dashboard_entry_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
         self.dashboard_entry_state_var = tk.StringVar(value="Chưa có Entry Trade đủ điều kiện.")
@@ -8757,6 +8784,7 @@ class App:
         entry_levels_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_levels_var,
                   font=("Segoe UI", 10), justify="left")
         entry_levels_label.pack(anchor="w", pady=3)
+        self.dashboard_entry_levels_label = entry_levels_label
         entry_note_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
                   foreground="#666666", justify="left")
         # Detailed gate explanation is retained in Full Technical Report, not repeated on Dashboard.
@@ -8767,6 +8795,7 @@ class App:
             entry_card, text="ACTIVE SETUP · NOT ENTRY", padding=7,
         )
         self.dashboard_active_setup_card.pack(fill="x", pady=(8, 4))
+        self.dashboard_active_setup_card.pack_forget()
         self.dashboard_setup_title_label = ttk.Label(
             self.dashboard_active_setup_card, textvariable=self.dashboard_setup_title_var,
             font=("Segoe UI", 10, "bold"), justify="left",
@@ -8798,6 +8827,7 @@ class App:
             value="Chưa có cảnh báo đủ điều kiện. Khi radar hoạt động, hệ thống sẽ đưa ra vùng, trigger, invalidation và điều kiện còn thiếu; không phải Entry."
         )
         prepare_separator = ttk.Separator(entry_card, orient="horizontal")
+        self.dashboard_prepare_separator = prepare_separator
         prepare_separator.pack(fill="x", pady=(8, 5))
         prepare_title_label = ttk.Label(
             entry_card, textvariable=self.dashboard_prepare_title_var,
@@ -8860,6 +8890,7 @@ class App:
         )
         self.dashboard_no_active_alert_label.pack(anchor="w")
         self.dashboard_radar_wrap_labels.append(self.dashboard_no_active_alert_label)
+        self.dashboard_radar_wrap_labels.extend(self.dashboard_intraday_alert_wrap_labels)
 
         self.dashboard_entry_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
         self.dashboard_alert_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
@@ -10239,8 +10270,56 @@ class App:
             "expiry": expiry_text,
             "expiry_state": expiry_state,
             "expiry_urgent": expiry_state in {"LAST_ELIGIBLE_BAR", "EXPIRED", "INVALIDATED"},
+            "show": bool(active_item.get("signal")),
             "note": setup_reason,
         }
+
+    @staticmethod
+    def _dashboard_intraday_pre_alert_snapshot(pre_alerts):
+        """Return the highest-scoring live intraday Long/Short pre-alerts, never Entry signals."""
+        pre_alerts = pre_alerts or {}
+        allowed_states = {
+            "PRE_REVERSAL_ALERT", "PRE_ALERT", "PRECURSOR_WATCH",
+            "OBSERVATION_ZONE", "WATCHING",
+        }
+        result = []
+        for side in ("SHORT", "LONG"):
+            item = pre_alerts.get(side) or {}
+            state = str(item.get("state") or "").upper()
+            level = item.get("level")
+            try:
+                score = int(float(item.get("score") or 0))
+            except (TypeError, ValueError, OverflowError):
+                score = 0
+            if state not in allowed_states or level is None or score <= 0:
+                continue
+            distance = item.get("distance_pct")
+            distance_text = f"{float(distance):.2f}%" if distance is not None else "—"
+            evidence = item.get("evidence") or []
+            evidence_text = "; ".join(str(value) for value in evidence[:2] if value)
+            action = (
+                "Cần sweep/rejection + CHoCH giảm 15M, retest riêng và flow xác nhận."
+                if side == "SHORT" else
+                "Cần sweep/reclaim + CHoCH tăng 15M, retest riêng và flow xác nhận."
+            )
+            if evidence_text:
+                detail = f"{evidence_text}. {action} NOT ENTRY."
+            else:
+                detail = f"{action} NOT ENTRY."
+            result.append({
+                "side": side,
+                "score": score,
+                "level": level,
+                "distance": distance_text,
+                "state": state,
+                "title": (
+                    f"{side} · {score}/100 · {BTCAnalysisEngine._fmt_price(level)} "
+                    f"· {distance_text}"
+                ),
+                "detail": App._compact_dashboard_text(detail, 190),
+            })
+        result.sort(key=lambda value: (-value["score"], value["side"]))
+        return result[:2]
 
     @staticmethod
     def _dashboard_daily_alert_snapshot(daily_swing, radar):
@@ -10401,8 +10480,8 @@ class App:
         daily_alerts = App._dashboard_daily_alert_snapshot(daily, radar)
 
         lanes = {
-            "LONG": {"sources": [], "zones": [], "triggers": [], "invalidations": [], "actions": [], "gates": []},
-            "SHORT": {"sources": [], "zones": [], "triggers": [], "invalidations": [], "actions": [], "gates": []},
+            "LONG": {"sources": [], "zones": [], "triggers": [], "invalidations": [], "actions": [], "gates": [], "items": []},
+            "SHORT": {"sources": [], "zones": [], "triggers": [], "invalidations": [], "actions": [], "gates": [], "items": []},
         }
 
         def fmt(value):
@@ -10413,11 +10492,37 @@ class App:
             if value and value not in target:
                 target.append(value)
 
-        def add(side, source, zone=None, trigger=None, invalidation=None, action=None, gates=None):
+        def add(side, source, zone=None, trigger=None, invalidation=None, action=None,
+                gates=None, priority_score=None):
             side = str(side or "").upper()
             if side not in lanes:
                 return
             lane = lanes[side]
+            source_text = str(source or "")
+            source_upper = source_text.upper()
+            # Lower rank = more actionable: structural setup, intraday reversal alert,
+            # Daily turn, nearby liquidity, breakout/trend context, then generic context.
+            if source_upper.startswith("STRUCTURAL"):
+                priority_rank = 0
+            elif source_upper.startswith("INTRADAY PRE REVERSAL ALERT") or source_upper.startswith("INTRADAY PRE ALERT"):
+                priority_rank = 1
+            elif source_upper.startswith("1D SẮP ĐỈNH") or source_upper.startswith("1D SẮP ĐÁY"):
+                priority_rank = 2
+            elif "NEAR UPPER LIQUIDITY" in source_upper or "NEAR LOWER LIQUIDITY" in source_upper:
+                priority_rank = 3
+            elif "BREAKOUT" in source_upper or "TREND SETUP" in source_upper:
+                priority_rank = 4
+            else:
+                priority_rank = 5
+            try:
+                score_value = float(priority_score) if priority_score is not None else 0.0
+            except (TypeError, ValueError, OverflowError):
+                score_value = 0.0
+            lane["items"].append({
+                "source": source_text, "zone": zone, "trigger": trigger,
+                "invalidation": invalidation, "priority_rank": priority_rank,
+                "score": score_value,
+            })
             unique_append(lane["sources"], source)
             unique_append(lane["zones"], zone)
             unique_append(lane["triggers"], trigger)
@@ -10563,7 +10668,8 @@ class App:
                              if micro is not None else action),
                     invalidation=(f"candidate {fmt(invalidation)}" if invalidation is not None else None),
                     action=action,
-                    gates=["PRE-ALERT/OBSERVATION chưa phải reversal xác nhận; cần retest riêng và Entry Permission."])
+                    gates=["PRE-ALERT/OBSERVATION chưa phải reversal xác nhận; cần retest riêng và Entry Permission."],
+                    priority_score=pre.get("score"))
 
             structural = reversal.get(side) or {}
             signal = str(structural.get("signal") or "").upper()
@@ -10694,19 +10800,38 @@ class App:
 
     @staticmethod
     def _dashboard_compact_preparation_text(snapshot):
-        """Render at most one concise preparation line per side; details stay in the report."""
+        """Render the highest-priority preparation per side; never imply Entry permission."""
         snapshot = snapshot or {}
         lines = []
         for side in ("SHORT", "LONG"):
             lane = snapshot.get(side.lower()) or {}
-            if not lane.get("sources"):
+            items = list(lane.get("items") or [])
+            if items:
+                items.sort(key=lambda item: (
+                    int(item.get("priority_rank", 99)),
+                    -float(item.get("score") or 0),
+                ))
+                item = items[0]
+                zone = item.get("zone") or "—"
+                trigger = str(item.get("trigger") or "Chờ phản ứng 15M").strip()
+                invalidation = item.get("invalidation")
+                source = str(item.get("source") or "")
+                score = item.get("score")
+            elif lane.get("sources"):
+                zone = (lane.get("zones") or ["—"])[0]
+                trigger = str((lane.get("triggers") or ["Chờ phản ứng 15M"])[0]).strip()
+                invalidation = (lane.get("invalidations") or [None])[0]
+                source = str((lane.get("sources") or [""])[0])
+                score = None
+            else:
                 continue
-            zone = (lane.get("zones") or ["—"])[0]
-            trigger = str((lane.get("triggers") or ["Chờ phản ứng 15M"])[0]).strip()
-            invalidation = (lane.get("invalidations") or [None])[0]
-            if len(trigger) > 105:
-                trigger = trigger[:102].rstrip() + "…"
-            parts = [f"{side} PREPARE", f"Vùng {zone}", trigger]
+            if len(trigger) > 112:
+                trigger = trigger[:109].rstrip() + "…"
+            is_pre_alert = source.upper().startswith("INTRADAY PRE REVERSAL ALERT") or source.upper().startswith("INTRADAY PRE ALERT")
+            heading = f"{side} PREPARE"
+            if is_pre_alert and score is not None:
+                heading += f" · PRE-ALERT {int(score)}/100"
+            parts = [heading, f"Vùng {zone}", trigger]
             if invalidation:
                 parts.append(str(invalidation))
             lines.append(" · ".join(parts))
@@ -10781,15 +10906,43 @@ class App:
         )
 
         entry_snapshot = self._dashboard_entry_trade_snapshot(report)
-        self.dashboard_entry_title_var.set(entry_snapshot["title"])
-        self.dashboard_entry_state_var.set(entry_snapshot["state"])
-        self.dashboard_entry_levels_var.set(entry_snapshot["levels"])
-        self.dashboard_entry_note_var.set(entry_snapshot["note"])
+        if entry_snapshot.get("has_entry"):
+            self.dashboard_entry_title_var.set(entry_snapshot["title"])
+            self.dashboard_entry_state_var.set(entry_snapshot["state"])
+            self.dashboard_entry_levels_var.set(entry_snapshot["levels"])
+            if not self.dashboard_entry_levels_label.winfo_manager():
+                self.dashboard_entry_levels_label.pack(
+                    anchor="w", pady=3, after=self.dashboard_entry_state_label,
+                )
+        else:
+            self.dashboard_entry_title_var.set("NO ENTRY · WAIT")
+            self.dashboard_entry_state_var.set("Chưa đủ trigger + retest + flow + live price.")
+            self.dashboard_entry_levels_var.set("")
+            self.dashboard_entry_levels_label.pack_forget()
+
         preparation_snapshot = self._dashboard_trade_preparation_snapshot(report)
-        self.dashboard_prepare_title_var.set("PREPARE · ZONE + TRIGGER")
+        self.dashboard_prepare_title_var.set("PREPARE · HIGHEST PRIORITY")
         self.dashboard_prepare_text_var.set(
             self._dashboard_compact_preparation_text(preparation_snapshot)
         )
+        pre_alerts = reversal.get("pre_alerts") or {}
+        intraday_alerts = self._dashboard_intraday_pre_alert_snapshot(pre_alerts)
+        self.dashboard_intraday_alert_card.pack_forget()
+        for side in ("SHORT", "LONG"):
+            row = self.dashboard_intraday_alert_widgets[side]
+            row.pack_forget()
+            variables = self.dashboard_intraday_alert_vars[side]
+            variables["title"].set(f"{side} · —")
+            variables["detail"].set("")
+        if intraday_alerts:
+            self.dashboard_intraday_alert_card.pack(fill="x", pady=(0, 6))
+            for item in intraday_alerts:
+                side = item["side"]
+                variables = self.dashboard_intraday_alert_vars[side]
+                variables["title"].set(item["title"])
+                variables["detail"].set(item["detail"])
+                self.dashboard_intraday_alert_widgets[side].pack(fill="x", anchor="w", pady=(1, 4))
+
         daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
@@ -10836,6 +10989,13 @@ class App:
         self.dashboard_setup_levels_var.set(active_setup_snapshot["levels"])
         self.dashboard_expiry_var.set(active_setup_snapshot["expiry"])
         self.dashboard_setup_note_var.set(active_setup_snapshot["note"])
+        if active_setup_snapshot["show"]:
+            if not self.dashboard_active_setup_card.winfo_manager():
+                self.dashboard_active_setup_card.pack(
+                    fill="x", pady=(8, 4), before=self.dashboard_prepare_separator,
+                )
+        else:
+            self.dashboard_active_setup_card.pack_forget()
         if hasattr(self, "dashboard_expiry_label"):
             self.dashboard_expiry_label.configure(
                 foreground="#b91c1c" if active_setup_snapshot["expiry_urgent"] else "#b45309"
@@ -10865,8 +11025,8 @@ class App:
             f"distance {f'{alert_distance:.2f}%' if alert_distance is not None else '—'} · NOT AN ENTRY"
         )
         evidence = alert.get("evidence") or []
-        self.dashboard_alert_evidence_var.set(" · ".join(str(item) for item in evidence[:2]) or
-                                              "Chưa có bằng chứng cảnh báo đáng kể.")
+        self.dashboard_alert_evidence_var.set(" · ".join(str(item) for item in evidence[:1]) or
+                                              "Chưa có bằng chứng Daily đáng kể.")
 
         candidates = reversal.get("early_reversal_candidates") or {}
         for side in ("LONG", "SHORT"):
@@ -10894,6 +11054,13 @@ class App:
         bias = str(flow.get("bias", "UNKNOWN")).upper()
         if active_setup_snapshot["side"] in ("LONG", "SHORT") and "INACTIVE" not in active_setup_snapshot["state"]:
             next_action = active_setup_snapshot["note"]
+        elif intraday_alerts:
+            top_alert = intraday_alerts[0]
+            next_action = (
+                f"{top_alert['side']} PRE-ALERT {top_alert['score']}/100 tại "
+                f"{BTCAnalysisEngine._fmt_price(top_alert['level'])}. "
+                f"{top_alert['detail']}"
+            )
         elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
             next_action = "WAIT FLOW · Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M; Spot/Futures cần bớt xung đột."
         else:
@@ -10960,12 +11127,14 @@ class App:
             self.dashboard_entry_state_var.get(),
             self.dashboard_entry_levels_var.get(),
             "",
-            "ACTIVE SETUP · " + self.dashboard_setup_title_var.get(),
-            self.dashboard_setup_state_var.get(),
-            self.dashboard_expiry_var.get(),
-            self.dashboard_setup_levels_var.get(),
-            self.dashboard_setup_note_var.get(),
-            "",
+            *([
+                "ACTIVE SETUP · " + self.dashboard_setup_title_var.get(),
+                self.dashboard_setup_state_var.get(),
+                self.dashboard_expiry_var.get(),
+                self.dashboard_setup_levels_var.get(),
+                self.dashboard_setup_note_var.get(),
+                "",
+            ] if active_setup_snapshot["show"] else []),
             "PREPARE",
             self.dashboard_prepare_text_var.get(),
             "",
