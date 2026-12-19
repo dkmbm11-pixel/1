@@ -1007,7 +1007,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertFalse(snapshot["show"])
         self.assertEqual(snapshot["title"], "NO ACTIVE STRUCTURAL SETUP")
 
-    def test_all_active_daily_and_intraday_alerts_create_directional_trade_preparation(self):
+    def test_daily_top_warning_keeps_short_preparation_and_suppresses_long(self):
         report = {
             "btc_price": 47000.0,
             "flow": {"bias": "CONFLICT"},
@@ -1072,9 +1072,8 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("NEAR UPPER LIQUIDITY", snapshot["short"]["sources"])
         self.assertIn("LOWER LIQUIDITY BREAKDOWN ALTERNATIVE", snapshot["short"]["sources"])
         self.assertIn("DAILY BREAKDOWN / 1D", snapshot["short"]["sources"])
-        self.assertIn("4H SECOND LEG", snapshot["long"]["sources"])
-        self.assertIn("NEAR LOWER LIQUIDITY", snapshot["long"]["sources"])
-        self.assertIn("UPPER LIQUIDITY BREAKOUT ALTERNATIVE", snapshot["long"]["sources"])
+        self.assertFalse(snapshot["long"]["sources"])
+        self.assertIn("1D TOP", snapshot["title"])
         self.assertIn("PREPARE", snapshot["short"]["text"])
         self.assertIn("NOT ENTRY", snapshot["short"]["text"])
         self.assertIn("Spot/Futures đang xung đột", snapshot["short"]["text"])
