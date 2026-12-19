@@ -11104,11 +11104,9 @@ class App:
             next_action = active_setup_snapshot["note"]
         elif intraday_alerts:
             top_alert = intraday_alerts[0]
-            next_action = (
-                f"{top_alert['side']} PRE-ALERT {top_alert['score']}/100 tại "
-                f"{BTCAnalysisEngine._fmt_price(top_alert['level'])}. "
-                f"{top_alert['detail']}"
-            )
+            # Side, score and level are already shown in the Intraday Pre-Alert card.
+            # Keep the dashboard's NEXT line action-only to avoid repeating that block.
+            next_action = f"NEXT · {top_alert['detail']}"
         elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
             next_action = "WAIT FLOW · Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M; Spot/Futures cần bớt xung đột."
         else:
