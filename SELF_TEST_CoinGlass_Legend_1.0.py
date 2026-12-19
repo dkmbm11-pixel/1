@@ -698,6 +698,125 @@ class RadarTriggerGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_entry_trade_panel_hides_watch_only_candidates(self):
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {"status": "WAIT_1H_STRUCTURE", "reason": "1H chưa xác nhận."},
+            "reversal_setups": {
+                "LONG": {"signal": None, "entry_readiness": "WAIT"},
+                "SHORT": {
+                    "signal": "BEARISH_UTAD_CANDIDATE",
+                    "entry_readiness": "WATCH_ONLY_NO_VALID_TP",
+                    "watch_only_reason": "Không có TP1/RR hợp lệ.",
+                    "early": {"status": "EARLY_ENTRY_WAIT_RETEST"},
+                    "confirmed": {"status": "WATCH_ONLY_NO_VALID_TP"},
+                },
+            },
+        })
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+        self.assertIn("WAIT", snapshot["state"])
+        self.assertNotIn("47,135", snapshot["levels"])
+
+    def test_entry_trade_panel_shows_only_valid_conditional_trend_entry(self):
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {
+                "status": "READY_CONDITIONAL_ENTRY", "direction": "BEARISH",
+                "entry": 47108.8, "stop_loss": 47204.3,
+                "take_profit_1": 46900.0, "take_profit_2": 46750.0,
+                "risk_reward_1": 1.5, "reason": "Flow + 1H/4H confirmed.",
+            },
+            "reversal_setups": {},
+        })
+        self.assertTrue(snapshot["has_entry"])
+        self.assertIn("SHORT · TREND TRADE", snapshot["title"])
+        self.assertIn("ENTRY PLAN READY", snapshot["state"])
+        self.assertIn("47,108.8", snapshot["levels"])
+        self.assertIn("SL 47,204.3", snapshot["levels"])
+        self.assertIn("TP1 46,900.0", snapshot["levels"])
+        self.assertIn("NOT AN ORDER", snapshot["state"])
+
+    def test_entry_trade_panel_requires_global_permission_for_reversal(self):
+        blocked = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {"status": "WAIT"},
+            "reversal_setups": {
+                "LONG": {
+                    "entry_readiness": "WAIT_CONDITIONS",
+                    "early": {"status": "EARLY_ENTRY_READY", "entry": 46000.0,
+                              "stop_loss": 45500.0, "take_profit_1": 47000.0},
+                },
+            },
+        })
+        self.assertFalse(blocked["has_entry"])
+        ready = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {"status": "WAIT"},
+            "reversal_setups": {
+                "LONG": {
+                    "entry_readiness": "ENTRY_READY",
+                    "early": {"status": "EARLY_ENTRY_READY", "entry": 46000.0,
+                              "stop_loss": 45500.0, "take_profit_1": 47000.0,
+                              "risk_reward_1": 2.0},
+                },
+            },
+        })
+        self.assertTrue(ready["has_entry"])
+        self.assertIn("LONG · REVERSAL EARLY", ready["title"])
+
+    def test_daily_alert_radar_returns_five_separate_non_entry_alerts(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "REVERSAL_PREPARE", "direction": "BULLISH", "daily_bias": "BEARISH",
+                "daily_close": 45715.6, "trigger_long": 47400.0, "trigger_short": 40700.0,
+                "turning_points": {
+                    "current_leg": "UP",
+                    "active_extreme": {"type": "HIGH", "price": 47100.0},
+                    "candidate": {"state": "PRECURSOR_WATCH", "side": "SHORT", "score": 48},
+                },
+            },
+            {
+                "major_reversal": {
+                    "SHORT": {"state": "REVERSAL_BUILDING", "level": 47394.0,
+                              "distance_pct": 0.96, "score": 67},
+                    "LONG": {"state": "NO_NEAR_MAJOR_LEVEL", "score": 0},
+                },
+                "breakout": {"status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH"},
+                "breakout_lifecycle": {"state": "CONFIRMED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
+            },
+        )
+        self.assertEqual(set(snapshot), {"top", "bottom", "breakout", "bull_continue", "bear_continue"})
+        self.assertIn("EARLY REVERSAL WARNING", snapshot["top"]["state"])
+        self.assertIn("NOT ENTRY", snapshot["top"]["state"])
+        self.assertIn("NO QUALIFIED TURN", snapshot["bottom"]["state"])
+        self.assertIn("NO 1D BREAKOUT CONFIRMATION", snapshot["breakout"]["state"])
+        self.assertIn("1H/4H watch", snapshot["breakout"]["detail"])
+        self.assertIn("NO CONFIRMED BULLISH CONTINUATION", snapshot["bull_continue"]["state"])
+        self.assertIn("NO CONFIRMED BEARISH CONTINUATION", snapshot["bear_continue"]["state"])
+
+    def test_daily_alert_radar_marks_confirmed_daily_second_leg(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "SECOND_LEG", "direction": "BULLISH", "daily_bias": "BULLISH",
+                "daily_close": 52000.0, "entry_lane": "WAIT_NEXT_4H_1H_PULLBACK",
+                "turning_points": {"current_leg": "UP", "candidate": {"state": "NO_ACTIVE_TURN"}},
+            },
+            {},
+        )
+        self.assertIn("ACTIVE · BULLISH DAILY CONTINUATION", snapshot["bull_continue"]["state"])
+        self.assertIn("NO CONFIRMED BEARISH CONTINUATION", snapshot["bear_continue"]["state"])
+
+    def test_daily_alert_radar_uses_daily_breakout_not_intraday_breakout_for_1d_alert(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "DAILY_BREAKOUT_CONFIRMED", "direction": "BULLISH",
+                "daily_bias": "BULLISH", "trigger_long": 51000.0,
+                "turning_points": {"current_leg": "UP", "candidate": {"state": "NO_ACTIVE_TURN"}},
+            },
+            {
+                "breakout_lifecycle": {"state": "CONFIRMED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
+            },
+        )
+        self.assertEqual(snapshot["breakout"]["state"], "1D BREAKOUT CONFIRMED")
+        self.assertIn("51,000", snapshot["breakout"]["detail"])
+
     def test_live_price_extension_is_not_mislabeled_as_daily_retracement(self):
         snapshot = MODULE.App._dashboard_swing_progress_snapshot({
             "state": "CONTINUATION", "daily_bias": "BULLISH", "event_age_1d_bars": 0,
