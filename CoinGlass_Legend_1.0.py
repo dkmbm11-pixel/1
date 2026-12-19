@@ -4226,6 +4226,9 @@ class BTCAnalysisEngine:
             context_points = (3 if oi_contracting else 0) + (3 if crowding[side] else 0)
             score = min(100, proximity_points+coverage_points+quality_points+
                         reaction_points+flow_points+structure_points+effort_points+context_points)
+            if near_zone_absorption or near_zone_exhaustion:
+                # Near-zone effort is context only until a 15M candle actually touches the pool.
+                score = min(score, 45)
 
             retest_distance_pct = 1.5
             reaction_away_from_zone = bool(
@@ -5576,7 +5579,7 @@ class BTCAnalysisEngine:
             breakout_status, breakout_direction = "COMPRESSION_DIRECTION_UNRESOLVED", "UNRESOLVED"
         else:
             breakout_status, breakout_direction = "NO_CLEAR_COMPRESSION", flow_dir
-        if breakout_direction in ("BULLISH", "BEARISH"):
+        if breakout_status == "PRE_BREAKOUT_WATCH" and breakout_direction in ("BULLISH", "BEARISH"):
             live_invalidation_touched = (
                 price_now < midpoint-buffer if breakout_direction == "BULLISH"
                 else price_now > midpoint+buffer
