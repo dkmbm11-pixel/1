@@ -524,11 +524,27 @@ class DailySwingCycleTests(unittest.TestCase):
         self.assertEqual(result["direction"],"BULLISH")
         self.assertLess(result["compression_ratio"],0.82)
         self.assertEqual(result["entry_lane"],"WAIT_DAILY_RANGE_BREAK")
+        self.assertEqual(result["breakout_watch"]["status"],"PRE_BREAKOUT_WATCH")
+        self.assertEqual(result["breakout_watch"]["direction"],"BULLISH")
+        self.assertGreater(result["breakout_watch"]["trigger_long"],result["range_high"])
+        self.assertTrue(result["breakout_watch"]["requires_daily_close"])
 
     def test_compressed_daily_range_prepares_bearish_breakdown(self):
         result=self.analyse(self.prepare_daily("BEARISH"),flow=self.flow("BEARISH"))
         self.assertEqual(result["state"],"PREPARE_BREAKDOWN_SHORT")
         self.assertEqual(result["direction"],"BEARISH")
+        self.assertEqual(result["breakout_watch"]["status"],"PRE_BREAKOUT_WATCH")
+        self.assertEqual(result["breakout_watch"]["direction"],"BEARISH")
+        self.assertLess(result["breakout_watch"]["trigger_short"],result["range_low"])
+
+    def test_daily_live_price_reaching_breakout_threshold_waits_for_daily_close(self):
+        daily = self.prepare_daily("BULLISH")
+        base = self.analyse(daily, flow=self.flow("BULLISH"))
+        threshold = base["trigger_long"]
+        result = self.analyse(daily, price=threshold + 0.25, flow=self.flow("BULLISH"))
+        self.assertEqual(result["breakout_watch"]["status"],"TRIGGER_TOUCHED_WAIT_1D_CLOSE")
+        self.assertEqual(result["breakout_watch"]["direction"],"BULLISH")
+        self.assertTrue(result["breakout_watch"]["requires_daily_close"])
 
     def test_daily_close_breaking_twenty_day_range_confirms_swing(self):
         candles=self.flat_daily()
@@ -808,13 +824,13 @@ class DashboardSnapshotTests(unittest.TestCase):
                 "breakout": {"status": "NO_CLEAR_COMPRESSION", "direction": "BEARISH"},
             },
         )
+        self.assertEqual(set(snapshot), {"top"})
         self.assertIn("PRECURSOR WATCH", snapshot["top"]["state"])
         self.assertIn("CHƯA XÁC NHẬN ĐỈNH 1D", snapshot["top"]["state"])
         self.assertIn("47,394", snapshot["top"]["detail"])
         self.assertIn("NOT ENTRY", snapshot["top"]["state"])
-        self.assertIn("NO QUALIFIED TURN", snapshot["bottom"]["state"])
 
-    def test_daily_alert_radar_returns_five_separate_non_entry_alerts(self):
+    def test_daily_alert_radar_returns_only_currently_active_alerts(self):
         snapshot = MODULE.App._dashboard_daily_alert_snapshot(
             {
                 "state": "REVERSAL_PREPARE", "direction": "BULLISH", "daily_bias": "BEARISH",
@@ -831,18 +847,60 @@ class DashboardSnapshotTests(unittest.TestCase):
                               "distance_pct": 0.96, "score": 67},
                     "LONG": {"state": "NO_NEAR_MAJOR_LEVEL", "score": 0},
                 },
+                # Intraday compression / breakout must never become a Daily alert.
                 "breakout": {"status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH"},
                 "breakout_lifecycle": {"state": "CONFIRMED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
             },
         )
-        self.assertEqual(set(snapshot), {"top", "bottom", "breakout", "bull_continue", "bear_continue"})
+        self.assertEqual(set(snapshot), {"top"})
         self.assertIn("EARLY REVERSAL WARNING", snapshot["top"]["state"])
         self.assertIn("NOT ENTRY", snapshot["top"]["state"])
-        self.assertIn("NO QUALIFIED TURN", snapshot["bottom"]["state"])
-        self.assertIn("NO 1D BREAKOUT CONFIRMATION", snapshot["breakout"]["state"])
-        self.assertIn("1H/4H watch", snapshot["breakout"]["detail"])
-        self.assertIn("NO CONFIRMED BULLISH CONTINUATION", snapshot["bull_continue"]["state"])
-        self.assertIn("NO CONFIRMED BEARISH CONTINUATION", snapshot["bear_continue"]["state"])
+
+    def test_daily_prebreakout_alert_shows_exact_daily_close_threshold(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "REVERSAL_PREPARE", "direction": "BULLISH", "daily_bias": "BEARISH",
+                "breakout_watch": {
+                    "status": "PRE_BREAKOUT_WATCH", "direction": "BULLISH",
+                    "trigger_long": 51025.0, "trigger_short": 48975.0,
+                    "compression_ratio": 0.78,
+                },
+            },
+            {
+                "breakout": {"status": "NO_CLEAR_COMPRESSION", "direction": "BEARISH"},
+                "breakout_lifecycle": {"state": "CONFIRMED_BREAKOUT", "direction": "BEARISH", "timeframe": "4h"},
+            },
+        )
+        self.assertEqual(set(snapshot), {"breakout"})
+        self.assertIn("EARLY ALERT", snapshot["breakout"]["state"])
+        self.assertIn("BREAK ABOVE", snapshot["breakout"]["state"])
+        self.assertIn("51,025", snapshot["breakout"]["detail"])
+        self.assertIn("nến 1D phải đóng trên", snapshot["breakout"]["detail"])
+        self.assertTrue(snapshot["breakout"]["active"])
+
+    def test_daily_prebreakout_alert_can_show_both_boundaries_when_direction_unresolved(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {
+                "state": "RANGE_WATCH", "daily_bias": "MIXED",
+                "breakout_watch": {
+                    "status": "PRE_BREAKOUT_WATCH", "direction": "UNRESOLVED",
+                    "trigger_long": 51025.0, "trigger_short": 48975.0,
+                    "compression_ratio": 0.75,
+                },
+            },
+            {},
+        )
+        self.assertEqual(set(snapshot), {"breakout"})
+        self.assertIn("TWO-SIDED", snapshot["breakout"]["state"])
+        self.assertIn("51,025", snapshot["breakout"]["detail"])
+        self.assertIn("48,975", snapshot["breakout"]["detail"])
+
+    def test_intraday_breakout_without_daily_compression_does_not_create_daily_alert(self):
+        snapshot = MODULE.App._dashboard_daily_alert_snapshot(
+            {"state": "REVERSAL_PREPARE", "daily_bias": "BEARISH"},
+            {"breakout": {"status": "PRE_BREAKOUT_WATCH", "direction": "BULLISH"}},
+        )
+        self.assertEqual(snapshot, {})
 
     def test_daily_alert_radar_marks_confirmed_daily_second_leg(self):
         snapshot = MODULE.App._dashboard_daily_alert_snapshot(
@@ -853,8 +911,8 @@ class DashboardSnapshotTests(unittest.TestCase):
             },
             {},
         )
+        self.assertEqual(set(snapshot), {"bull_continue"})
         self.assertIn("ACTIVE · BULLISH DAILY CONTINUATION", snapshot["bull_continue"]["state"])
-        self.assertIn("NO CONFIRMED BEARISH CONTINUATION", snapshot["bear_continue"]["state"])
 
     def test_daily_alert_radar_uses_daily_breakout_not_intraday_breakout_for_1d_alert(self):
         snapshot = MODULE.App._dashboard_daily_alert_snapshot(
