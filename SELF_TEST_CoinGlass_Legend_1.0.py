@@ -813,6 +813,34 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_compact_preparation_limits_dashboard_to_one_line_per_side(self):
+        snapshot = {
+            "short": {
+                "sources": ["1D SẮP ĐỈNH", "NEAR UPPER LIQUIDITY", "OTHER"],
+                "zones": ["47,483–47,549", "48,000", "48,500"],
+                "triggers": ["Sweep/rejection + CHoCH giảm 15M và flow xác nhận", "Extra trigger detail"],
+                "invalidations": ["hypothesis 47,580"],
+            },
+            "long": {
+                "sources": ["NEAR LOWER LIQUIDITY"],
+                "zones": ["46,688", "46,323"],
+                "triggers": ["Sweep/reclaim + CHoCH tăng 15M và Spot flow xác nhận"],
+                "invalidations": ["hypothesis 46,200"],
+            },
+        }
+        result = MODULE.App._dashboard_compact_preparation_text(snapshot)
+        self.assertIn("SHORT PREPARE", result)
+        self.assertIn("LONG PREPARE", result)
+        self.assertIn("47,483–47,549", result)
+        self.assertIn("46,688", result)
+        self.assertIn("PREPARE ONLY", result)
+        self.assertEqual(len(result.splitlines()), 3)
+
+    def test_compact_dashboard_text_truncates_long_details(self):
+        result = MODULE.App._compact_dashboard_text("A" * 250, 80)
+        self.assertEqual(len(result), 80)
+        self.assertTrue(result.endswith("…"))
+
     def test_active_setup_snapshot_shows_trigger_retest_and_last_eligible_expiry(self):
         snapshot = MODULE.App._dashboard_active_setup_snapshot({
             "trade_setup": {"status": "WAIT_FLOW"},
@@ -858,11 +886,11 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("CONFIRMED TRIGGER", snapshot["levels"])
         self.assertIn("RETEST", snapshot["levels"])
         self.assertIn("TP1", snapshot["levels"])
-        self.assertIn("EARLY_ENTRY_WAIT_RETEST", snapshot["levels"])
-        self.assertIn("TP1 —", snapshot["levels"])
+        self.assertNotIn("EARLY_ENTRY_WAIT_RETEST", snapshot["levels"])
+        self.assertNotIn("TP1 —", snapshot["levels"])
         self.assertIn("LAST ELIGIBLE BAR", snapshot["expiry"])
         self.assertIn("EXPIRES NEXT 15M CLOSE", snapshot["expiry"])
-        self.assertIn("HẠN CHÓT", snapshot["note"])
+        self.assertIn("chờ retest riêng", snapshot["note"])
         self.assertTrue(snapshot["expiry_urgent"])
 
     def test_expired_active_setup_is_marked_historical_and_inactive(self):
