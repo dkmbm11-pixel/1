@@ -4130,7 +4130,13 @@ class BTCAnalysisEngine:
                     "event_age_1d_bars": event_age_1d,
                     "effort_at_zone": effort_at_zone,
                     "intraday_zone_touch_count": intraday_zone_touch_count,
-                    "accepted": accepted,
+                    # Keep acceptance/reclaim evidence attached to its own zone.
+                    # A later loop iteration must never overwrite the chosen zone's state.
+                    "accepted": bool(accepted),
+                    "daily_acceptance_confirmed": bool(accepted),
+                    "live_reclaimed_after_acceptance": bool(live_reclaimed_after_acceptance),
+                    "live_price": round(price_now, 2),
+                    "live_reclaim_tolerance": round(live_reclaim_tolerance, 2),
                 })
 
             if not candidates:
@@ -4157,7 +4163,10 @@ class BTCAnalysisEngine:
             rejection = bool(raw_rejection and reaction_age_1d is not None and reaction_age_1d <= 1)
             historical_reaction = bool(raw_sweep or raw_rejection)
             reaction = sweep or rejection
-            accepted = bool(chosen["accepted"])
+            accepted = bool(chosen["daily_acceptance_confirmed"])
+            live_reclaimed_after_acceptance = bool(chosen["live_reclaimed_after_acceptance"])
+            live_price_for_zone = chosen.get("live_price")
+            live_reclaim_tolerance_for_zone = chosen.get("live_reclaim_tolerance")
             both_flow = flow_state["spot"] and flow_state["futures"]
             one_flow = flow_state["spot"] or flow_state["futures"]
             structure_both = structure_4h and structure_1h
@@ -6911,10 +6920,15 @@ class BTCAnalysisEngine:
         nearest = management.get("nearest_pre_alert") or {}
         if nearest.get("side"):
             nearest_label = cls._pre_alert_display_label(nearest)
+            nearest_daily_gate = daily_setup_suppression_reason(nearest.get("side"), daily_alerts)
+            nearest_audit_tag = (
+                f" · AUDIT ONLY · SUPPRESSED BY {nearest_daily_gate}"
+                if nearest_daily_gate else ""
+            )
             lines.append(
                 f"NEAREST {nearest_label}: {nearest.get('side')} · {nearest.get('state')} · "
                 f"level {px(nearest.get('level'))} · distance {nearest.get('distance_pct'):.2f}% · "
-                f"score {nearest.get('score', 0)}/100 · separate from ACTIVE SETUP PRIORITY"
+                f"score {nearest.get('score', 0)}/100{nearest_audit_tag} · separate from ACTIVE SETUP PRIORITY"
             )
         else:
             lines.append("NEAREST OBSERVATION / PRE-REVERSAL ZONE: NONE")
