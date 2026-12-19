@@ -829,8 +829,13 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertEqual([item["side"] for item in alerts], ["SHORT", "LONG"])
         self.assertIn("77/100", alerts[0]["title"])
         self.assertIn("47,269.7", alerts[0]["title"])
+        self.assertIn("0.60%", alerts[0]["title"])
         self.assertIn("CHoCH giảm 15M", alerts[0]["detail"])
+        self.assertIn("retest/flow", alerts[0]["detail"])
         self.assertIn("NOT ENTRY", alerts[0]["detail"])
+        self.assertNotIn("râu từ chối", alerts[0]["detail"])
+        self.assertNotIn("hấp thụ", alerts[0]["detail"])
+        self.assertLessEqual(len(alerts[0]["detail"]), 100)
 
     def test_daily_top_warning_suppresses_long_pre_alert(self):
         alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
