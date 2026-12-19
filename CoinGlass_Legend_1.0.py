@@ -8682,6 +8682,53 @@ class App:
         self.dashboard_liquidity_var = tk.StringVar(value="ABOVE — · BELOW —")
         self.dashboard_action_var = tk.StringVar(value="Chưa có dữ liệu. Chạy ANALYZE để nhận hành động kế tiếp.")
 
+        # Daily location and swing progress are decision-critical: render them
+        # directly on the landing dashboard instead of keeping populated hidden vars.
+        self.dashboard_daily_cycle_card = ttk.LabelFrame(
+            self.dashboard_content, text="DAILY SWING / MARKET LOCATION", padding=8,
+        )
+        self.dashboard_daily_cycle_card.pack(fill="x", pady=(0, 8))
+        daily_cycle_title_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_title_var,
+            font=("Segoe UI", 10, "bold"), justify="left",
+        )
+        daily_cycle_title_label.pack(anchor="w")
+        daily_cycle_explanation_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_explanation_var,
+            justify="left",
+        )
+        daily_cycle_explanation_label.pack(anchor="w", pady=(2, 1))
+        daily_cycle_progress_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_progress_var,
+            font=("Segoe UI", 9, "bold"), justify="left",
+        )
+        daily_cycle_progress_label.pack(anchor="w", pady=(2, 1))
+        daily_cycle_context_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_context_var,
+            foreground="#555555", justify="left",
+        )
+        daily_cycle_context_label.pack(anchor="w", pady=(1, 1))
+        daily_swing_progress_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_progress_var,
+            font=("Segoe UI", 9, "bold"), justify="left",
+        )
+        daily_swing_progress_label.pack(anchor="w", pady=(2, 1))
+        daily_swing_detail_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_detail_var,
+            foreground="#555555", justify="left",
+        )
+        daily_swing_detail_label.pack(anchor="w", pady=(1, 1))
+        daily_swing_next_label = ttk.Label(
+            self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_next_var,
+            justify="left",
+        )
+        daily_swing_next_label.pack(anchor="w", pady=(1, 0))
+        self.dashboard_daily_cycle_wrap_labels = [
+            daily_cycle_title_label, daily_cycle_explanation_label, daily_cycle_progress_label,
+            daily_cycle_context_label, daily_swing_progress_label, daily_swing_detail_label,
+            daily_swing_next_label,
+        ]
+
         self.dashboard_columns = ttk.Frame(self.dashboard_content)
         self.dashboard_columns.pack(fill="both", expand=True, pady=(2, 0))
         self.dashboard_columns.columnconfigure(0, weight=1, uniform="dashboard_decision")
@@ -8717,6 +8764,39 @@ class App:
         entry_note_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
                   foreground="#666666", justify="left")
         entry_note_label.pack(anchor="w", pady=(5, 0))
+
+        # A structural setup can be active while Entry Permission is still blocked.
+        # Keep it visible and explicitly separate from an executable Entry.
+        self.dashboard_active_setup_card = ttk.LabelFrame(
+            entry_card, text="ACTIVE SETUP · NOT ENTRY", padding=7,
+        )
+        self.dashboard_active_setup_card.pack(fill="x", pady=(8, 4))
+        self.dashboard_setup_title_label = ttk.Label(
+            self.dashboard_active_setup_card, textvariable=self.dashboard_setup_title_var,
+            font=("Segoe UI", 10, "bold"), justify="left",
+        )
+        self.dashboard_setup_title_label.pack(anchor="w")
+        self.dashboard_setup_state_label = ttk.Label(
+            self.dashboard_active_setup_card, textvariable=self.dashboard_setup_state_var,
+            font=("Segoe UI", 9, "bold"), justify="left",
+        )
+        self.dashboard_setup_state_label.pack(anchor="w", pady=(3, 1))
+        self.dashboard_expiry_label = ttk.Label(
+            self.dashboard_active_setup_card, textvariable=self.dashboard_expiry_var,
+            font=("Segoe UI", 9, "bold"), foreground="#b45309", justify="left",
+        )
+        self.dashboard_expiry_label.pack(anchor="w", pady=(2, 1))
+        self.dashboard_setup_levels_label = ttk.Label(
+            self.dashboard_active_setup_card, textvariable=self.dashboard_setup_levels_var,
+            justify="left",
+        )
+        self.dashboard_setup_levels_label.pack(anchor="w", pady=(2, 1))
+        self.dashboard_setup_note_label = ttk.Label(
+            self.dashboard_active_setup_card, textvariable=self.dashboard_setup_note_var,
+            foreground="#555555", justify="left",
+        )
+        self.dashboard_setup_note_label.pack(anchor="w", pady=(2, 0))
+
         self.dashboard_prepare_title_var = tk.StringVar(value="TRADE PREPARATION · NO ACTIVE PREPARATION")
         self.dashboard_prepare_text_var = tk.StringVar(
             value="Chưa có cảnh báo đủ điều kiện. Khi radar hoạt động, hệ thống sẽ đưa ra vùng, trigger, invalidation và điều kiện còn thiếu; không phải Entry."
@@ -8735,8 +8815,11 @@ class App:
         prepare_text_label.pack(anchor="w", fill="x", pady=(1, 2))
         self.dashboard_entry_wrap_labels.extend((
             entry_title_label, entry_state_label, entry_levels_label, entry_note_label,
-            prepare_title_label, prepare_text_label,
+            self.dashboard_setup_title_label, self.dashboard_setup_state_label,
+            self.dashboard_expiry_label, self.dashboard_setup_levels_label,
+            self.dashboard_setup_note_label, prepare_title_label, prepare_text_label,
         ))
+        self.dashboard_header_wrap_labels.extend(self.dashboard_daily_cycle_wrap_labels)
 
         self.dashboard_daily_alert_vars = {}
         self.dashboard_daily_alert_widgets = {}
@@ -9988,6 +10071,220 @@ class App:
         }
 
     @staticmethod
+    def _dashboard_active_setup_snapshot(report):
+        """Return the current structural setup and its expiry for visible dashboard display."""
+        report = report or {}
+        reversal = report.get("reversal_setups") or {}
+        management = reversal.get("setup_management") or {}
+        priority = management.get("active_setup_priority") or {}
+        preferred_side = str(priority.get("side") or "").upper()
+        active_item = reversal.get(preferred_side) if preferred_side in ("LONG", "SHORT") else None
+
+        def is_terminal(item):
+            item = item or {}
+            expiry = item.get("expiry") or {}
+            lifecycle = str(item.get("lifecycle") or item.get("signal") or "").upper()
+            expiry_state = str(expiry.get("display_state") or expiry.get("state") or "").upper()
+            return lifecycle in {"EXPIRED", "INVALIDATED"} or expiry_state in {"EXPIRED", "INVALIDATED"}
+
+        if not active_item or not active_item.get("signal") or is_terminal(active_item):
+            setup_candidates = [
+                (side, reversal.get(side) or {})
+                for side in ("LONG", "SHORT") if (reversal.get(side) or {}).get("signal")
+            ]
+            preferred_candidate = next(
+                ((side, item) for side, item in setup_candidates if not is_terminal(item)), None
+            )
+            preferred_side, active_item = (
+                preferred_candidate or (setup_candidates[0] if setup_candidates else ("—", {}))
+            )
+
+        active_item = active_item or {}
+        confirmed = active_item.get("confirmed") or {}
+        early = active_item.get("early") or {}
+        expiry = active_item.get("expiry") or {}
+        signal_status = str(
+            active_item.get("lifecycle") or active_item.get("signal") or "NO_ACTIVE_SETUP"
+        ).upper()
+        expiry_state = str(
+            expiry.get("display_state") or expiry.get("state") or signal_status
+        ).upper()
+        terminal_state = next(
+            (state for state in ("EXPIRED", "INVALIDATED")
+             if state == signal_status or state == expiry_state), None
+        )
+        if terminal_state:
+            signal_status = terminal_state
+
+        entry_permission = (
+            active_item.get("entry_readiness")
+            or (report.get("trade_setup") or {}).get("status")
+            or "WAIT"
+        )
+        early_path_readiness = (
+            active_item.get("early_entry_readiness") or early.get("entry_readiness")
+            or early.get("status") or "—"
+        )
+        confirmed_path_readiness = (
+            active_item.get("confirmed_entry_readiness") or confirmed.get("entry_readiness")
+            or confirmed.get("status") or "—"
+        )
+        if terminal_state:
+            entry_permission = "INACTIVE"
+
+        trigger_state = confirmed.get("trigger_confirmation_state") or "NOT_CONFIRMED"
+        trigger_closed = bool(
+            confirmed.get("trigger_closed_15m_confirmed")
+            or trigger_state == "CLOSED_15M_CONFIRMED"
+        )
+        trigger_retest = bool(confirmed.get("trigger_retest_confirmed"))
+        if not terminal_state:
+            if trigger_closed and not trigger_retest and signal_status != "ENTRY_READY":
+                signal_status = "TRIGGERED_WAIT_RETEST"
+            elif (trigger_closed and trigger_retest
+                  and not confirmed.get("entry_permission_confirmed", True)
+                  and signal_status != "ENTRY_READY"):
+                signal_status = "TRIGGERED_WAIT_PERMISSION"
+
+        trigger_display = (
+            f"{trigger_state} · HISTORICAL" if terminal_state and trigger_closed else trigger_state
+        )
+        fmt = BTCAnalysisEngine._fmt_price
+        levels = []
+        trigger = confirmed.get("entry")
+        retest_min, retest_max = confirmed.get("retest_min"), confirmed.get("retest_max")
+        stop = confirmed.get("stop_loss") or early.get("stop_loss")
+        tp1 = confirmed.get("take_profit_1") or early.get("take_profit_1")
+        tp2 = confirmed.get("take_profit_2") or early.get("take_profit_2")
+        rr = confirmed.get("risk_reward_1")
+        if rr is None:
+            rr = early.get("risk_reward_1")
+        if trigger is not None:
+            levels.append(f"CONFIRMED TRIGGER {fmt(trigger)}")
+        if retest_min is not None or retest_max is not None:
+            low = retest_min if retest_min is not None else retest_max
+            high = retest_max if retest_max is not None else retest_min
+            levels.append(f"RETEST {fmt(low)}–{fmt(high)}")
+        if stop is not None:
+            levels.append(f"SL {fmt(stop)}")
+        if tp1 is not None:
+            levels.append(f"TP1 {fmt(tp1)}")
+        if tp2 is not None:
+            levels.append(f"TP2 {fmt(tp2)}")
+        if rr is not None:
+            levels.append(f"RR {rr}R")
+
+        early_min, early_max = early.get("entry_min"), early.get("entry_max")
+        if early_min is not None or early_max is not None:
+            early_low = early_min if early_min is not None else early_max
+            early_high = early_max if early_max is not None else early_min
+            early_text = (
+                f"EARLY {early.get('status') or early_path_readiness} · "
+                f"Entry {fmt(early_low)}–{fmt(early_high)}"
+            )
+            if early.get("stop_loss") is not None:
+                early_text += f" · SL {fmt(early.get('stop_loss'))}"
+            if early.get("take_profit_1") is not None:
+                early_text += f" · TP1 {fmt(early.get('take_profit_1'))}"
+            else:
+                early_text += " · TP1 —"
+            early_rr = early.get("risk_reward_1")
+            early_text += f" · RR {early_rr if early_rr is not None else '—'}"
+            levels.append(early_text)
+
+        title = (
+            f"{preferred_side} · {active_item.get('signal') or active_item.get('priority_role') or 'NO ACTIVE SETUP'}"
+            if preferred_side in ("LONG", "SHORT") else "NO ACTIVE STRUCTURAL SETUP"
+        )
+        if terminal_state:
+            title += f" · {terminal_state}"
+        state = (
+            f"SIGNAL · {signal_status} · TRIGGER · {trigger_display} · "
+            f"ENTRY PERMISSION · {entry_permission} · "
+            f"EARLY · {early_path_readiness} · CONFIRMED · {confirmed_path_readiness}"
+        )
+
+        expiry_age = expiry.get("event_age_15m_bars")
+        expiry_max = expiry.get(
+            "max_age_15m_bars", BTCAnalysisEngine.MAX_REVERSAL_EVENT_LIFETIME_BARS
+        )
+        expiry_remaining = expiry.get(
+            "eligible_closed_bars_remaining", expiry.get("bars_remaining")
+        )
+        if expiry_state == "LAST_ELIGIBLE_BAR" or expiry.get("expires_on_next_15m_close"):
+            expiry_text = (
+                f"EXPIRY · LAST ELIGIBLE BAR · EXPIRES NEXT 15M CLOSE "
+                f"({expiry_age}/{expiry_max}) · 0 ELIGIBLE CLOSES LEFT"
+            )
+        elif expiry_state == "EXPIRED":
+            expiry_text = f"EXPIRY · EXPIRED ({expiry_age}/{expiry_max}) · SETUP INACTIVE"
+        elif expiry_state == "INVALIDATED":
+            expiry_text = f"EXPIRY · INVALIDATED ({expiry_age}/{expiry_max}) · SETUP INACTIVE"
+        elif expiry_age is not None:
+            expiry_text = (
+                f"EXPIRY · ACTIVE · {expiry_age}/{expiry_max} · "
+                f"{expiry_remaining if expiry_remaining is not None else 0} eligible close(s) remain"
+            )
+        else:
+            expiry_text = "EXPIRY · —"
+
+        if terminal_state == "EXPIRED":
+            setup_reason = (
+                "Setup đã EXPIRED; không chờ retest và không sử dụng Entry plan cũ. "
+                "Chờ sự kiện cấu trúc mới."
+            )
+            if expiry.get("reason"):
+                setup_reason += " " + str(expiry.get("reason"))
+        elif terminal_state == "INVALIDATED":
+            setup_reason = (
+                "Setup đã INVALIDATED; không sử dụng Entry plan cũ. "
+                "Chờ cấu trúc mới."
+            )
+            invalidation_kind = expiry.get("invalidation_type")
+            if invalidation_kind:
+                setup_reason += f" Loại vô hiệu hóa: {invalidation_kind}."
+            invalidation_detail = active_item.get("invalidation_reason") or expiry.get("reason")
+            if invalidation_detail:
+                setup_reason += " " + str(invalidation_detail)
+        else:
+            setup_reason = str(
+                confirmed.get("trigger") or early.get("trigger") or active_item.get("reason)
+                or (report.get("trade_setup") or {}).get("reason") or "Chờ setup mới."
+            )
+            if signal_status == "TRIGGERED_WAIT_RETEST":
+                setup_reason += (
+                    " Chỉ vào sau khi giá retest vùng trên và nến 15M đóng giữ đúng hướng; "
+                    "không đuổi giá."
+                )
+            if expiry_state == "LAST_ELIGIBLE_BAR":
+                setup_reason += (
+                    " HẠN CHÓT: nếu không có retest hợp lệ trước khi nến 15M kế tiếp đóng, "
+                    "setup sẽ EXPIRED; không kéo dài hoặc dùng lại setup cũ."
+                )
+
+        if not active_item.get("signal"):
+            title = "NO ACTIVE STRUCTURAL SETUP"
+            state = "SIGNAL · WAIT_SETUP · ENTRY PERMISSION · BLOCKED"
+            levels_text = "Chưa có Trigger / Retest / SL / TP hợp lệ."
+            expiry_text = "EXPIRY · —"
+            setup_reason = "PRE-ALERT và Observation Zone chỉ là cảnh báo; chưa có setup cấu trúc."
+        else:
+            levels_text = "   ·   ".join(levels) if levels else "Chưa có Trigger / Retest / SL / TP hợp lệ."
+            if terminal_state and levels:
+                levels_text = "HISTORICAL / INACTIVE PLAN · " + levels_text
+
+        return {
+            "side": preferred_side,
+            "title": title,
+            "state": state,
+            "levels": levels_text,
+            "expiry": expiry_text,
+            "expiry_state": expiry_state,
+            "expiry_urgent": expiry_state in {"LAST_ELIGIBLE_BAR", "EXPIRED", "INVALIDATED"},
+            "note": setup_reason,
+        }
+
+    @staticmethod
     def _dashboard_daily_alert_snapshot(daily_swing, radar):
         """Return only currently active 1D warnings; intraday radar never becomes a 1D breakout."""
         daily = daily_swing or {}
@@ -10525,117 +10822,16 @@ class App:
                 empty_label.pack(anchor="w")
 
         management = reversal.get("setup_management") or {}
-        priority = management.get("active_setup_priority") or {}
-        preferred_side = str(priority.get("side") or "").upper()
-        active_item = reversal.get(preferred_side) if preferred_side in ("LONG", "SHORT") else None
-        def _is_terminal_setup(item):
-            item = item or {}
-            item_expiry = item.get("expiry") or {}
-            state = str(item.get("lifecycle") or item.get("signal") or "").upper()
-            expiry_status = str(item_expiry.get("display_state") or item_expiry.get("state") or "").upper()
-            return state in {"EXPIRED", "INVALIDATED"} or expiry_status in {"EXPIRED", "INVALIDATED"}
-        if not active_item or not active_item.get("signal") or _is_terminal_setup(active_item):
-            setup_candidates = [(side, reversal.get(side) or {}) for side in ("LONG", "SHORT")
-                                if (reversal.get(side) or {}).get("signal")]
-            preferred_candidate = next(((side, item) for side, item in setup_candidates
-                                        if not _is_terminal_setup(item)), None)
-            selected_candidate = preferred_candidate or (setup_candidates[0] if setup_candidates else ("—", {}))
-            preferred_side, active_item = selected_candidate
-        active_item = active_item or {}
-        confirmed = active_item.get("confirmed") or {}
-        early = active_item.get("early") or {}
-        expiry = active_item.get("expiry") or {}
-        signal_status = str(active_item.get("lifecycle") or active_item.get("signal") or "NO_ACTIVE_SETUP").upper()
-        expiry_state = str(expiry.get("display_state") or expiry.get("state") or signal_status).upper()
-        terminal_state = next((state for state in ("EXPIRED", "INVALIDATED")
-                               if state == signal_status or state == expiry_state), None)
-        if terminal_state:
-            signal_status = terminal_state
-        entry_permission = (active_item.get("entry_readiness") or
-                            (report.get("trade_setup") or {}).get("status") or "WAIT")
-        early_path_readiness = (active_item.get("early_entry_readiness") or early.get("entry_readiness") or
-                                early.get("status") or "—")
-        confirmed_path_readiness = (active_item.get("confirmed_entry_readiness") or confirmed.get("entry_readiness") or
-                                    confirmed.get("status") or "—")
-        if terminal_state:
-            entry_permission = "INACTIVE"
-
-        trigger_state = confirmed.get("trigger_confirmation_state") or "NOT_CONFIRMED"
-        trigger_closed = bool(confirmed.get("trigger_closed_15m_confirmed") or trigger_state == "CLOSED_15M_CONFIRMED")
-        trigger_retest = bool(confirmed.get("trigger_retest_confirmed"))
-        if not terminal_state:
-            if trigger_closed and not trigger_retest and signal_status not in ("ENTRY_READY",):
-                signal_status = "TRIGGERED_WAIT_RETEST"
-            elif trigger_closed and trigger_retest and not confirmed.get("entry_permission_confirmed", True) and signal_status not in ("ENTRY_READY",):
-                signal_status = "TRIGGERED_WAIT_PERMISSION"
-        trigger_display = (f"{trigger_state} · HISTORICAL" if terminal_state and trigger_closed else trigger_state)
-
-        trigger = confirmed.get("entry")
-        retest_min, retest_max = confirmed.get("retest_min"), confirmed.get("retest_max")
-        stop = confirmed.get("stop_loss") or early.get("stop_loss")
-        tp1 = confirmed.get("take_profit_1") or early.get("take_profit_1")
-        rr = confirmed.get("risk_reward_1") or early.get("risk_reward_1")
-        levels = []
-        if trigger is not None:
-            levels.append(f"Trigger {fmt(trigger)}")
-        if retest_min is not None or retest_max is not None:
-            levels.append(f"Retest {fmt(retest_min)}–{fmt(retest_max)}")
-        if stop is not None:
-            levels.append(f"SL {fmt(stop)}")
-        if tp1 is not None:
-            levels.append(f"TP1 {fmt(tp1)}")
-        if rr is not None:
-            levels.append(f"RR {rr}")
-        title_text = (f"{preferred_side} · {active_item.get('signal') or active_item.get('priority_role') or 'NO ACTIVE SETUP'}"
-                      if preferred_side != "—" else "NO ACTIVE STRUCTURAL SETUP")
-        if terminal_state:
-            title_text += f" · {terminal_state}"
-        self.dashboard_setup_title_var.set(title_text)
-        self.dashboard_setup_state_var.set(
-            f"SIGNAL · {signal_status}  |  TRIGGER · {trigger_display}  |  ENTRY PERMISSION · {entry_permission}  |  "
-            f"EARLY · {early_path_readiness}  |  CONFIRMED · {confirmed_path_readiness}"
-        )
-        if terminal_state and levels:
-            levels_text = "HISTORICAL / INACTIVE PLAN · " + "   ·   ".join(levels)
-        else:
-            levels_text = "   ·   ".join(levels) if levels else "Chưa có Entry / SL / TP hợp lệ."
-        self.dashboard_setup_levels_var.set(levels_text)
-
-        expiry_age = expiry.get("event_age_15m_bars")
-        expiry_max = expiry.get("max_age_15m_bars", BTCAnalysisEngine.MAX_REVERSAL_EVENT_LIFETIME_BARS)
-        expiry_remaining = expiry.get("eligible_closed_bars_remaining", expiry.get("bars_remaining"))
-        if expiry_state == "LAST_ELIGIBLE_BAR" or expiry.get("expires_on_next_15m_close"):
-            expiry_text = f"EXPIRY · LAST ELIGIBLE BAR · EXPIRES NEXT 15M CLOSE ({expiry_age}/{expiry_max})"
-        elif expiry_state == "EXPIRED":
-            expiry_text = f"EXPIRY · EXPIRED ({expiry_age}/{expiry_max}) · SETUP INACTIVE"
-        elif expiry_state == "INVALIDATED":
-            expiry_text = f"EXPIRY · INVALIDATED ({expiry_age}/{expiry_max}) · SETUP INACTIVE"
-        elif expiry_age is not None:
-            expiry_text = f"EXPIRY · ACTIVE · {expiry_age}/{expiry_max} · {expiry_remaining or 0} eligible close(s) remain"
-        else:
-            expiry_text = "EXPIRY · —"
-        self.dashboard_expiry_var.set(expiry_text)
+        active_setup_snapshot = self._dashboard_active_setup_snapshot(report)
+        self.dashboard_setup_title_var.set(active_setup_snapshot["title"])
+        self.dashboard_setup_state_var.set(active_setup_snapshot["state"])
+        self.dashboard_setup_levels_var.set(active_setup_snapshot["levels"])
+        self.dashboard_expiry_var.set(active_setup_snapshot["expiry"])
+        self.dashboard_setup_note_var.set(active_setup_snapshot["note"])
         if hasattr(self, "dashboard_expiry_label"):
             self.dashboard_expiry_label.configure(
-                foreground="#b91c1c" if expiry_state in ("LAST_ELIGIBLE_BAR", "EXPIRED", "INVALIDATED") else "#b45309")
-
-        if terminal_state == "EXPIRED":
-            expiry_detail = expiry.get("reason")
-            setup_reason = "Setup đã EXPIRED; không chờ retest và không sử dụng Entry plan cũ. Chờ sự kiện mới."
-            if expiry_detail:
-                setup_reason += " Chi tiết: " + str(expiry_detail)
-        elif terminal_state == "INVALIDATED":
-            invalidation_detail = active_item.get("invalidation_reason") or expiry.get("reason")
-            invalidation_kind = expiry.get("invalidation_type")
-            setup_reason = "Setup đã INVALIDATED; không sử dụng Entry plan cũ. Chờ cấu trúc mới."
-            if invalidation_kind:
-                setup_reason += f" Loại vô hiệu hóa: {invalidation_kind}."
-            if invalidation_detail:
-                setup_reason += " Chi tiết: " + str(invalidation_detail)
-        else:
-            setup_reason = (confirmed.get("trigger") or early.get("trigger") or active_item.get("reason") or
-                            (report.get("trade_setup") or {}).get("reason") or "Chờ setup mới.")
-        self.dashboard_setup_note_var.set(str(setup_reason))
+                foreground="#b91c1c" if active_setup_snapshot["expiry_urgent"] else "#b45309"
+            )
 
         nearest = management.get("nearest_pre_alert") or {}
         pre_alerts = reversal.get("pre_alerts") or {}
@@ -10778,11 +10974,27 @@ class App:
             self.dashboard_entry_levels_var.get(),
             self.dashboard_entry_note_var.get(),
             "",
-            "02 · TRADE PREPARATION · PREPARE ≠ ENTRY",
+            "02 · ACTIVE SETUP · NOT ENTRY",
+            self.dashboard_setup_title_var.get(),
+            self.dashboard_setup_state_var.get(),
+            self.dashboard_expiry_var.get(),
+            self.dashboard_setup_levels_var.get(),
+            self.dashboard_setup_note_var.get(),
+            "",
+            "03 · DAILY SWING / MARKET LOCATION",
+            self.dashboard_daily_cycle_title_var.get(),
+            self.dashboard_daily_cycle_explanation_var.get(),
+            self.dashboard_daily_cycle_progress_var.get(),
+            self.dashboard_daily_cycle_context_var.get(),
+            self.dashboard_swing_progress_var.get(),
+            self.dashboard_swing_detail_var.get(),
+            self.dashboard_swing_next_var.get(),
+            "",
+            "04 · TRADE PREPARATION · PREPARE ≠ ENTRY",
             self.dashboard_prepare_title_var.get(),
             self.dashboard_prepare_text_var.get(),
             "",
-            "03 · 1D ALERT RADAR",
+            "05 · 1D ALERT RADAR",
             *alert_summary_lines,
             "",
             "NEXT ACTION · " + next_action,
