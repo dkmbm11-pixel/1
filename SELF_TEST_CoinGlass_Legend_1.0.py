@@ -276,14 +276,36 @@ class PredictionRadarTests(unittest.TestCase):
             [],
         )
         candidate = result["major_reversal"]["LONG"]
-        self.assertIn(candidate["state"], ("REVERSAL_BUILDING", "PRECURSOR_WATCH"))
+        self.assertEqual(candidate["state"], "AT_ZONE_REVERSAL_BUILDING")
+        self.assertEqual(result["major_reversal"]["status"], "AT_ZONE_REVERSAL_BUILDING")
         self.assertTrue(candidate["zone_reaction_detected"])
+        self.assertTrue(candidate["zone_touch_detected"])
+        self.assertEqual(candidate["zone_interaction_state"], "AT_ZONE_WITH_REACTION")
         self.assertGreater(candidate["score"], 0)
         self.assertEqual(candidate["entry_permission"], "NEVER_FROM_RADAR")
         self.assertIsNotNone(candidate["trigger"])
         self.assertIsNotNone(candidate["invalidation"])
 
 
+
+    def test_major_reversal_maturity_separates_near_zone_from_at_zone(self):
+        classify = MODULE.classify_major_reversal_maturity
+        self.assertEqual(
+            classify(73, 0.49, False, 10, True, False, False),
+            "NEAR_ZONE_REVERSAL_BUILDING",
+        )
+        self.assertEqual(
+            classify(73, 0.49, False, 10, True, True, True),
+            "AT_ZONE_REVERSAL_BUILDING",
+        )
+        self.assertEqual(
+            classify(73, 0.49, False, 10, True, False, True),
+            "AT_ZONE_NO_REACTION_WATCH",
+        )
+        self.assertEqual(
+            classify(73, 0.49, False, 10, True, True, True, invalidation_live_touched=True),
+            "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE",
+        )
 
     def test_reversal_invalidation_is_outside_heatmap_zone_boundary(self):
         c15 = self.flat_candles(40, wide=False)
@@ -2700,7 +2722,8 @@ class DashboardSnapshotTests(unittest.TestCase):
         snapshot = MODULE.App._dashboard_trade_preparation_snapshot(report)
         self.assertTrue(snapshot["short"]["suppressed"])
         self.assertEqual(snapshot["short"]["suppressed_reason"], "1D BULLISH TREND")
-        self.assertIn("SUPPRESSED BY 1D BULLISH TREND", snapshot["short"]["text"])
+        self.assertIn("COUNTER-TREND WATCH ONLY", snapshot["short"]["text"])
+        self.assertIn("ENTRY GATE LOCKED BY 1D BULLISH TREND", snapshot["short"]["text"])
         self.assertIn("1D BULLISH CONTINUATION", snapshot["long"]["sources"])
         self.assertIn("LONG ONLY", snapshot["title"])
 
