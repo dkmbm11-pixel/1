@@ -336,6 +336,41 @@ class PredictionRadarTests(unittest.TestCase):
 
 
 
+    def test_live_price_invalidation_is_warning_until_closed_1h_confirms(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=True)
+        c4h = self.flat_candles(40, wide=True)
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 99.0, [], [],
+            self.aligned_bullish_flow(),
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"}, [],
+        )
+        breakout = result["breakout"]
+        self.assertEqual(breakout["direction"], "BULLISH")
+        self.assertTrue(breakout["invalidation_live_touched"])
+        self.assertFalse(breakout["invalidation_closed_confirmed"])
+        self.assertEqual(breakout["invalidation_state"], "LIVE_PRICE_CROSSED_WAIT_1H_CLOSE")
+        self.assertEqual(breakout["invalidation_reference"], "1H_CLOSED_RANGE_MIDPOINT")
+
+    def test_closed_1h_invalidation_overrides_live_only_warning(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=True)
+        c1h[-1] = {
+            "open": 99.5, "high": 100.2, "low": 98.8, "close": 99.0,
+            "close_time_ms": 999999,
+        }
+        c4h = self.flat_candles(40, wide=True)
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 99.0, [], [],
+            self.aligned_bullish_flow(),
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"}, [],
+        )
+        breakout = result["breakout"]
+        self.assertTrue(breakout["invalidation_live_touched"])
+        self.assertTrue(breakout["invalidation_closed_confirmed"])
+        self.assertEqual(breakout["invalidation_state"], "INVALIDATED_BY_CLOSED_1H")
+
+
 class OHLCProviderDailyTests(unittest.TestCase):
     def test_daily_klines_parse_as_closed_optional_context(self):
         day_ms = 24 * 60 * 60 * 1000
@@ -1217,6 +1252,52 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertIn("DAILY TREND FLOW:", source)
         self.assertIn("DAILY ACTIVE LEG / PULLBACK FLOW:", source)
         self.assertIn("timing context only, not a Daily trend vote", source)
+
+
+    def test_historical_touch_evidence_does_not_claim_price_is_waiting_for_reaction_now(self):
+        candles = self.daily_rows()
+        candles[-6].update({"open": 109.5, "high": 112.0, "low": 109.0, "close": 110.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.5, [], [self.zone("SHORT", 110.0, 112.0)],
+            {}, {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"}, [],
+            [
+                {"open": 104.0, "high": 104.5, "low": 103.5, "close": 104.0},
+                {"open": 104.0, "high": 104.4, "low": 103.6, "close": 104.0},
+                {"open": 104.0, "high": 104.6, "low": 103.4, "close": 104.0},
+            ],
+        )
+        self.assertEqual(result["TOP"]["state"], "HISTORICAL_LIQUIDITY_TOUCH")
+        evidence = " ".join(result["TOP"]["evidence"])
+        self.assertIn("historical touch", evidence)
+        self.assertIn("6 nến Daily", evidence)
+        self.assertNotIn("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.", evidence)
+
+    def test_daily_downside_acceptance_but_live_reclaim_is_separate_state(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 87.0, "high": 90.0, "low": 84.0, "close": 85.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 94.0, [self.zone("LONG", 90.0, 92.0)], [],
+            {}, {}, {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"}, [],
+            [
+                {"open": 93.5, "high": 94.0, "low": 93.0, "close": 93.7},
+                {"open": 93.7, "high": 94.1, "low": 93.4, "close": 93.8},
+                {"open": 93.8, "high": 94.2, "low": 93.6, "close": 94.0},
+            ],
+        )
+        bottom = result["BOTTOM"]
+        self.assertTrue(bottom["daily_acceptance_confirmed"])
+        self.assertTrue(bottom["live_reclaimed_after_acceptance"])
+        self.assertEqual(bottom["state"], "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE")
+        self.assertEqual(bottom["daily_reaction"], "DAILY_ACCEPTANCE_LIVE_RECLAIM")
+        self.assertTrue(any("chưa có nến 1D đóng xác nhận reclaim" in x for x in bottom["evidence"]))
+        self.assertNotEqual(result["best_side"], "LONG")
+
+    def test_full_report_explains_breakout_invalidation_is_closed_1h_midpoint_with_live_audit(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("invalidation_reference", source)
+        self.assertIn("invalidation_state", source)
+        self.assertIn("invalidation_live_price", source)
+        self.assertIn("invalidation_1h_close", source)
 
 
 class DailySwingTurnMapTests(unittest.TestCase):
