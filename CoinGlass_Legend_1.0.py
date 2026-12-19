@@ -340,6 +340,37 @@ def derive_daily_structure_context(confirmed_turns, daily_close=None, atr=None):
     return result
 
 
+def daily_cycle_context_label(daily_swing, assessment=None):
+    """Describe the cycle classifier without presenting a legacy phase as an active Daily trend."""
+    daily = daily_swing if isinstance(daily_swing, dict) else {}
+    state = str(daily.get("state") or "UNKNOWN").upper()
+    daily_bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
+    daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
+    structure_bias = str(daily.get("daily_structure_bias") or "").upper()
+    structure_broken = bool(daily.get("daily_structure_broken"))
+    if structure_bias == "MIXED" and not structure_broken:
+        result = assessment if isinstance(assessment, dict) else (
+            daily.get("market_assessment")
+            if isinstance(daily.get("market_assessment"), dict)
+            else build_trend_reversal_assessment(daily)
+        )
+        macro = str(result.get("macro_regime_direction") or "UNRESOLVED").upper()
+        turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
+        leg = str(turn_map.get("current_leg") or "").upper()
+        if leg not in ("UP", "DOWN"):
+            swing = str(daily.get("swing_direction") or "").upper()
+            leg = "UP" if swing == "BULLISH" else "DOWN" if swing == "BEARISH" else "UNRESOLVED"
+        leg_direction = "BULLISH" if leg == "UP" else "BEARISH" if leg == "DOWN" else "UNRESOLVED"
+        return (
+            f"DAILY CYCLE CONTEXT ONLY · CLASSIFIER PHASE {state} · MACRO REGIME {macro} · "
+            f"ACTIONABLE 1D STRUCTURE MIXED · CURRENT LEG {leg_direction}"
+        )
+    return (
+        f"DAILY SWING CYCLE: {state} · {daily_direction} · "
+        f"1D STRUCTURE {structure_bias or 'UNAVAILABLE'} · DAILY BIAS {daily_bias}"
+    )
+
+
 def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     """Separate continuation strength from reversal risk and return one coherent action.
 
@@ -479,6 +510,8 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             "reversal_reference_basis": "UNRESOLVED",
             "reversal_risk": "UNAVAILABLE",
             "reversal_risk_score": 0,
+            "reversal_risk_scope": "DAILY_SWING_MAJOR_RADAR_MTF_FLOW",
+            "pre_reversal_alert_scope": "SEPARATE_INTRADAY_15M_EARLY_WARNING_NOT_ADDED",
             "decision_code": "WAIT_DAILY_CONTEXT",
             "decision_label": "CHƯA ĐỦ DỮ LIỆU DAILY / SWING",
             "next_action": "Cần Daily structure hoặc active swing leg đủ rõ; không suy diễn xu hướng từ Heatmap.",
@@ -818,6 +851,8 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         "reversal_side": reversal_side,
         "reversal_risk": reversal_risk,
         "reversal_risk_score": reversal_score,
+        "reversal_risk_scope": "DAILY_SWING_MAJOR_RADAR_MTF_FLOW",
+        "pre_reversal_alert_scope": "SEPARATE_INTRADAY_15M_EARLY_WARNING_NOT_ADDED",
         "decision_code": decision_code,
         "decision_label": decision_label,
         "next_action": next_action,
@@ -6957,6 +6992,8 @@ class BTCAnalysisEngine:
             f"REVERSAL RISK: {assessment.get('reversal_risk', 'UNAVAILABLE')} · "
             f"{assessment.get('reversal_side') or '—'} · "
             f"{assessment.get('reversal_risk_score', 0)}/100",
+            "REVERSAL RISK SCOPE: Daily swing/major-liquidity radar + 4H/1H structure + Daily flow context.",
+            "INTRADAY PRE-REVERSAL SCOPE: 15M early-warning lane is separate and is NOT added to Daily Reversal Risk.",
             f"REVERSAL REFERENCE: {assessment.get('reversal_reference_direction', assessment.get('trend_direction', 'UNRESOLVED'))} · "
             f"BASIS {assessment.get('reversal_reference_basis', 'UNAVAILABLE')}",
             f"UNIFIED DECISION: {assessment.get('decision_label', 'WAIT')} · "
@@ -6968,8 +7005,7 @@ class BTCAnalysisEngine:
         if assessment.get("reversal_evidence"):
             lines.append("  REVERSAL EVIDENCE: " + "; ".join(str(x) for x in assessment.get("reversal_evidence")[:6]))
         lines.append(
-            f"DAILY SWING CYCLE: {daily_swing.get('state', 'UNKNOWN')} · {daily_swing.get('direction', 'UNRESOLVED')} · "
-            f"Daily bias {daily_swing.get('daily_bias', 'UNKNOWN')} · score {daily_swing.get('score', 0)}/100 · "
+            f"{daily_cycle_context_label(daily_swing, assessment)} · score {daily_swing.get('score', 0)}/100 · "
             f"1D close {px(daily_swing.get('daily_close'))} · SMA20 {px(daily_swing.get('sma20'))} · "
             f"SMA50 {px(daily_swing.get('sma50'))} · 20D range {px(daily_swing.get('range_low'))}–{px(daily_swing.get('range_high'))}"
         )
@@ -11430,13 +11466,29 @@ class App:
             state, ("DATA / RANGE", 0, "Chưa đủ dữ liệu để xác định giai đoạn Daily.")
         )
         steps = ["PREPARE", "BREAKOUT", "RETEST", "CONTINUATION", "EXHAUSTION", "REVERSAL"]
-        progress = " → ".join(f"[{item}]" if i == index else item for i, item in enumerate(steps))
         bias = str(daily.get("daily_bias") or "UNAVAILABLE").upper()
         direction = str(daily.get("direction") or "UNRESOLVED").upper()
         structure = daily.get("structure") or {}
         daily_structure_status = str(daily.get("daily_structure_status") or "UNAVAILABLE")
         daily_structure_bias = str(daily.get("daily_structure_bias") or "MIXED")
         ma_backdrop = str(daily.get("daily_ma_bias") or "UNAVAILABLE")
+        daily_structure_broken = bool(daily.get("daily_structure_broken"))
+        mixed_daily_structure = daily_structure_bias == "MIXED" and not daily_structure_broken
+        assessment = daily.get("market_assessment") or build_trend_reversal_assessment(daily)
+        if mixed_daily_structure:
+            phase = "STRUCTURE MIXED · CONTEXT ONLY"
+            index = -1
+            macro = str(assessment.get("macro_regime_direction") or direction).upper()
+            turn_map = daily.get("turning_points") or {}
+            current_leg = str(turn_map.get("current_leg") or "").upper()
+            leg_direction = "BULLISH" if current_leg == "UP" else "BEARISH" if current_leg == "DOWN" else "UNRESOLVED"
+            explanation = (
+                f"Macro regime {macro} chỉ là bối cảnh của cycle classifier; cấu trúc swing 1D đang MIXED. "
+                f"Leg hiện tại {leg_direction} chỉ mô tả nhịp đang chạy, không phải xu hướng Daily đã xác nhận."
+            )
+            progress = "CYCLE CONTEXT ONLY · " + " → ".join(steps)
+        else:
+            progress = " → ".join(f"[{item}]" if i == index else item for i, item in enumerate(steps))
         structure_text = (
             f"MTF · 1D {bias} [{daily_structure_status}/{daily_structure_bias}] | "
             f"4H {structure.get('4h', 'UNKNOWN')} | 1H {structure.get('1h', 'UNKNOWN')} | "
@@ -11453,7 +11505,12 @@ class App:
             f"compression {daily.get('compression_ratio', '—')}x"
         )
         return {
-            "title": f"DAILY CYCLE · {phase} · {direction} · DAILY BIAS {bias} · {daily.get('score', 0)}/100",
+            "title": (
+                f"DAILY CYCLE · STRUCTURE MIXED · MACRO {assessment.get('macro_regime_direction', direction)} · "
+                f"DAILY BIAS {bias} · {daily.get('score', 0)}/100"
+                if mixed_daily_structure
+                else f"DAILY CYCLE · {phase} · {direction} · DAILY BIAS {bias} · {daily.get('score', 0)}/100"
+            ),
             "explanation": explanation,
             "progress": f"CYCLE · {progress} · NOW: {phase}",
             "structure": structure_text,
