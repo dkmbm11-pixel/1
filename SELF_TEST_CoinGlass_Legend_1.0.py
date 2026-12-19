@@ -22,6 +22,74 @@ SPEC.loader.exec_module(MODULE)
 ENGINE = MODULE.BTCAnalysisEngine
 
 
+class DirectionalFlowScoreTests(unittest.TestCase):
+    def test_oi_is_excluded_from_directional_flow_score(self):
+        score, components = MODULE.calculate_directional_flow_score(
+            spot_share=0.809,
+            futures_share=0.733,
+            spot_coverage=1.0,
+            futures_coverage=1.0,
+            trader_supports=False,
+        )
+        self.assertEqual(score, 69)
+        self.assertEqual(components, {
+            "spot_weighted_flow_45": 36,
+            "futures_weighted_flow_45": 33,
+            "top_trader_alignment_10": 0,
+        })
+        self.assertFalse(any("oi" in key.lower() for key in components))
+
+    def test_score_clamps_invalid_or_out_of_range_ratios(self):
+        score, components = MODULE.calculate_directional_flow_score(
+            spot_share=1.5,
+            futures_share=-0.2,
+            spot_coverage=1.0,
+            futures_coverage=float("nan"),
+            trader_supports=True,
+        )
+        self.assertEqual(score, 55)
+        self.assertEqual(components["spot_weighted_flow_45"], 45)
+        self.assertEqual(components["futures_weighted_flow_45"], 0)
+        self.assertEqual(components["top_trader_alignment_10"], 10)
+
+
+class RawMetricAuditTests(unittest.TestCase):
+    def test_metric_audit_preserves_signed_raw_values_and_parsed_direction(self):
+        metrics = [
+            {
+                "id": "spot_cvd_15m",
+                "name": "Spot CVD 15m",
+                "raw": "-73.91K",
+                "display": "-73.91K",
+                "direction": "BEARISH",
+                "status": "PARSED",
+                "freshness": "FRESH",
+                "captured_at": "2026-12-19T11:39:00+07:00",
+            },
+            {
+                "id": "open_interest_delta_15m",
+                "name": "OI Delta 15m",
+                "raw": "13.67",
+                "display": "13.67",
+                "direction": "EXPANDING",
+                "status": "PARSED",
+                "freshness": "FRESH",
+                "captured_at": "2026-12-19T11:39:00+07:00",
+            },
+        ]
+        lines = MODULE.format_raw_metric_audit_lines(metrics)
+        self.assertEqual(len(lines), 2)
+        self.assertIn("raw=-73.91K", lines[0])
+        self.assertIn("direction=BEARISH", lines[0])
+        self.assertIn("raw=13.67", lines[1])
+        self.assertIn("direction=EXPANDING", lines[1])
+
+    def test_empty_metric_audit_is_explicit(self):
+        lines = MODULE.format_raw_metric_audit_lines([])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("Không có metric audit", lines[0])
+
+
 class LifecycleInvalidationTests(unittest.TestCase):
     def evaluate(self, **kwargs):
         base = dict(
@@ -310,7 +378,9 @@ class RadarTriggerGateTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RawMetricAuditTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
