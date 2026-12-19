@@ -5652,7 +5652,7 @@ class BTCAnalysisEngine:
             "range_low": round(range_low, 2), "range_high": round(range_high, 2),
             "range_mid": round(midpoint, 2), "trigger_up": round(range_high+buffer, 2),
             "trigger_down": round(range_low-buffer, 2),
-            "invalidation": round(midpoint, 2) if invalidation_applicable else None,
+            "invalidation": round(midpoint, 2) if invalidation_applicable and not closed_1h_invalidation else None,
             "reference_level": round(midpoint, 2),
             "invalidation_reference": "1H_CLOSED_RANGE_MIDPOINT",
             "invalidation_state": invalidation_state,
