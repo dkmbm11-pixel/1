@@ -2537,7 +2537,11 @@ class BTCAnalysisEngine:
             expiry = item.get("expiry") or {}
             item["opposing_pre_alert_overlap"] = None
             suppression_reason = daily_setup_suppression_reason(side, daily_alerts)
-            if suppression_reason and item.get("signal"):
+            active_lifecycles = (
+                "SETUP_ARMED", "TRIGGERED_WAIT_RETEST", "TRIGGERED_WAIT_PERMISSION",
+                "TRIGGERED_WAIT_LIVE_PRICE", "ENTRY_READY",
+            )
+            if suppression_reason and item.get("signal") and lifecycle in active_lifecycles:
                 item["daily_turn_gate"] = suppression_reason
                 item["daily_turn_gate_state"] = f"AUDIT_ONLY_SUPPRESSED_BY_{suppression_reason.replace(' ', '_')}"
                 item["raw_entry_readiness"] = item.get("entry_readiness")
@@ -5122,6 +5126,11 @@ class BTCAnalysisEngine:
             if result.get("watch_only_directions"):
                 result["reason"] = ("Có setup cấu trúc còn hiệu lực nhưng thiếu TP1/RR đạt chuẩn; giữ WATCH_ONLY để quan sát, "
                                      "không xếp là Entry plan. Tiếp tục quét mục tiêu/điểm đảo chiều mới.")
+            elif result.get("daily_suppressed_directions"):
+                result["reason"] = (
+                    "Có sự kiện đảo chiều ngược hướng Daily nhưng bị hạ xuống AUDIT ONLY; "
+                    "không có Active Setup được phép trong khi Daily turn warning còn hiệu lực."
+                )
             else:
                 result["reason"] = "Không có setup Armed còn hiệu lực; sự kiện cũ đã hết hạn/vô hiệu hoặc chưa có Sweep/CHoCH mới. Tiếp tục quét cơ hội mới."
         return result
@@ -9987,7 +9996,7 @@ class App:
             f"MICRO TRIGGER {price_text(trigger)} · INVALIDATION {price_text(invalidation)} · "
             f"TP1 {price_text(tp1)} · TP2 {price_text(tp2)} · RR {rr if rr is not None else '—'}"
         )
-        if suppression_reason and structural.get("signal"):
+        if suppression_reason:
             lane_state = f"AUDIT ONLY · SUPPRESSED BY {suppression_reason} · RAW {structural_state}"
             next_condition = (
                 "Sự kiện CHoCH/plan gốc chỉ lưu để audit; không được xếp Active Setup, "
