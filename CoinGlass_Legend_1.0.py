@@ -10276,7 +10276,7 @@ class App:
 
     @staticmethod
     def _dashboard_intraday_pre_alert_snapshot(pre_alerts, daily_alerts=None):
-        """Return intraday alerts after applying the dominant 1D top/bottom direction gate."""
+        """Return compact, action-only intraday alerts after the dominant 1D direction gate."""
         pre_alerts = pre_alerts or {}
         daily_alerts = daily_alerts or {}
         has_top_warning = "top" in daily_alerts
@@ -10309,17 +10309,13 @@ class App:
                 continue
             distance = item.get("distance_pct")
             distance_text = f"{float(distance):.2f}%" if distance is not None else "—"
-            evidence = item.get("evidence") or []
-            evidence_text = "; ".join(str(value) for value in evidence[:2] if value)
-            action = (
-                "Cần sweep/rejection + CHoCH giảm 15M, retest riêng và flow xác nhận."
+            # Keep the Dashboard card action-only. Detailed candle/flow evidence
+            # remains in the Full Technical Report and is not repeated here.
+            detail = (
+                "Chờ sweep/rejection + CHoCH giảm 15M + retest/flow. NOT ENTRY."
                 if side == "SHORT" else
-                "Cần sweep/reclaim + CHoCH tăng 15M, retest riêng và flow xác nhận."
+                "Chờ sweep/reclaim + CHoCH tăng 15M + retest/flow. NOT ENTRY."
             )
-            if evidence_text:
-                detail = f"{evidence_text}. {action} NOT ENTRY."
-            else:
-                detail = f"{action} NOT ENTRY."
             result.append({
                 "side": side,
                 "score": score,
