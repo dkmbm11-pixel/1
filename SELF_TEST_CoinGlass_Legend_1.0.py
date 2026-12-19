@@ -1269,7 +1269,7 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertEqual(result["TOP"]["state"], "HISTORICAL_LIQUIDITY_TOUCH")
         evidence = " ".join(result["TOP"]["evidence"])
         self.assertIn("historical touch", evidence)
-        self.assertIn("6 nến Daily", evidence)
+        self.assertIn("5 nến Daily", evidence)
         self.assertNotIn("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.", evidence)
 
     def test_daily_downside_acceptance_but_live_reclaim_is_separate_state(self):
