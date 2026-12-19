@@ -9681,6 +9681,8 @@ class App:
             self.dashboard_daily_cycle_title_var.get(), self.dashboard_daily_cycle_explanation_var.get(),
             self.dashboard_daily_cycle_progress_var.get(), self.dashboard_daily_cycle_context_var.get(),
             self.dashboard_daily_cycle_next_var.get(),
+            self.dashboard_swing_progress_var.get(), self.dashboard_swing_detail_var.get(),
+            self.dashboard_swing_next_var.get(),
             self.dashboard_lane_vars["LONG"]["title"].get(), self.dashboard_lane_vars["LONG"]["state"].get(),
             self.dashboard_lane_vars["LONG"]["levels"].get(), self.dashboard_lane_vars["LONG"]["alert"].get(),
             self.dashboard_lane_vars["LONG"]["next"].get(),
