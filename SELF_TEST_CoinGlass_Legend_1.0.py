@@ -920,7 +920,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("EXPIRED", snapshot["title"])
         self.assertIn("HISTORICAL / INACTIVE PLAN", snapshot["levels"])
         self.assertIn("SETUP INACTIVE", snapshot["expiry"])
-        self.assertIn("Chờ sự kiện cấu trúc mới", snapshot["note"])
+        self.assertIn("chờ tín hiệu mới", snapshot["note"])
         self.assertTrue(snapshot["expiry_urgent"])
 
     def test_all_active_daily_and_intraday_alerts_create_directional_trade_preparation(self):
