@@ -348,7 +348,22 @@ def daily_cycle_context_label(daily_swing, assessment=None):
     daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
     structure_bias = str(daily.get("daily_structure_bias") or "").upper()
     structure_broken = bool(daily.get("daily_structure_broken"))
-    if structure_bias == "MIXED" and not structure_broken:
+    if structure_broken:
+        result = assessment if isinstance(assessment, dict) else (
+            daily.get("market_assessment")
+            if isinstance(daily.get("market_assessment"), dict)
+            else build_trend_reversal_assessment(daily)
+        )
+        macro = str(result.get("macro_regime_direction") or "UNRESOLVED").upper()
+        prior = structure_bias if structure_bias in ("BULLISH", "BEARISH") else daily_direction
+        turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
+        leg = str(turn_map.get("current_leg") or "").upper()
+        leg_direction = "BULLISH" if leg == "UP" else "BEARISH" if leg == "DOWN" else "UNRESOLVED"
+        return (
+            f"DAILY STRUCTURE BROKEN · PRIOR STRUCTURE {prior} INVALIDATED · "
+            f"MACRO CONTEXT {macro} · CURRENT LEG {leg_direction}"
+        )
+    if structure_bias == "MIXED":
         result = assessment if isinstance(assessment, dict) else (
             daily.get("market_assessment")
             if isinstance(daily.get("market_assessment"), dict)
@@ -11487,6 +11502,18 @@ class App:
                 f"CURRENT LEG {leg_direction} chỉ mô tả nhịp đang chạy, không phải xu hướng Daily đã xác nhận."
             )
             progress = "CYCLE CONTEXT ONLY · " + " → ".join(steps)
+        elif daily_structure_broken:
+            phase = "STRUCTURE BROKEN · REASSESS"
+            index = -1
+            prior = daily_structure_bias if daily_structure_bias in ("BULLISH", "BEARISH") else direction
+            turn_map = daily.get("turning_points") or {}
+            current_leg = str(turn_map.get("current_leg") or "").upper()
+            leg_direction = "BULLISH" if current_leg == "UP" else "BEARISH" if current_leg == "DOWN" else "UNRESOLVED"
+            explanation = (
+                f"1D structure {prior} đã BROKEN; cycle classifier cũ không còn là xu hướng Daily hiện hành. "
+                f"CURRENT LEG {leg_direction} chỉ mô tả nhịp gần nhất trong lúc chờ cấu trúc mới."
+            )
+            progress = "STRUCTURE BROKEN · CYCLE STAGE NOT ACTIVE · " + " → ".join(steps)
         else:
             progress = " → ".join(f"[{item}]" if i == index else item for i, item in enumerate(steps))
         structure_text = (
@@ -11509,7 +11536,12 @@ class App:
                 f"DAILY CYCLE · STRUCTURE MIXED · MACRO {assessment.get('macro_regime_direction', direction)} · "
                 f"DAILY BIAS {bias} · {daily.get('score', 0)}/100"
                 if mixed_daily_structure
-                else f"DAILY CYCLE · {phase} · {direction} · DAILY BIAS {bias} · {daily.get('score', 0)}/100"
+                else (
+                    f"DAILY CYCLE · STRUCTURE BROKEN · PRIOR {daily_structure_bias} INVALIDATED · "
+                    f"DAILY BIAS {bias} · {daily.get('score', 0)}/100"
+                    if daily_structure_broken
+                    else f"DAILY CYCLE · {phase} · {direction} · DAILY BIAS {bias} · {daily.get('score', 0)}/100"
+                )
             ),
             "explanation": explanation,
             "progress": f"CYCLE · {progress} · NOW: {phase}",
