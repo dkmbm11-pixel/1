@@ -3366,7 +3366,10 @@ class BTCAnalysisEngine:
         daily_trigger_long=prior20_high+daily_trigger_buffer
         daily_trigger_short=prior20_low-daily_trigger_buffer
         daily_breakout_watch=None
-        if daily_event is None and compression_ratio<=.82:
+        daily_event_age=(last_idx-daily_event["index"]) if daily_event else None
+        recent_daily_breakout=(daily_event_age is not None and daily_event_age<=1)
+        daily_close_inside_range=(prior20_low-daily_trigger_buffer<=close<=prior20_high+daily_trigger_buffer)
+        if (not recent_daily_breakout and daily_close_inside_range and compression_ratio<=.82):
             upper_pressure=(upper_touches>=2 and range_position>=.65)
             lower_pressure=(lower_touches>=2 and range_position<=.35)
             watch_direction=("BULLISH" if upper_pressure and not lower_pressure else
@@ -5357,7 +5360,7 @@ class BTCAnalysisEngine:
                     f"{px(daily_watch.get('trigger_short'))} · "
                     f"compression {daily_watch.get('compression_ratio', '—')}x · hướng chưa rõ."
                 )
-        elif daily_swing.get("state") == "DAILY_BREAKOUT_CONFIRMED":
+        elif daily_swing.get("state") in ("DAILY_BREAKOUT_CONFIRMED", "REVERSAL_CONFIRMED"):
             confirmed_level = daily_swing.get("breakout_level")
             if confirmed_level is None:
                 confirmed_level = (daily_swing.get("trigger_long") if daily_swing.get("direction") == "BULLISH"
@@ -9943,7 +9946,7 @@ class App:
                 "BREAKOUT · DAILY 1D", "EARLY ALERT · BREAK BELOW",
                 f"Giá breakdown giảm: nến 1D phải đóng dưới {fmt_price(trigger)} · chờ xác nhận, chưa phải Entry.",
             )
-        elif daily_state == "DAILY_BREAKOUT_CONFIRMED":
+        elif daily_state in ("DAILY_BREAKOUT_CONFIRMED", "REVERSAL_CONFIRMED"):
             level = daily.get("breakout_level") or (
                 daily.get("trigger_long") if daily_direction == "BULLISH" else daily.get("trigger_short")
             )
