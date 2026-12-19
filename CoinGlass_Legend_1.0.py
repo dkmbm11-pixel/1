@@ -4258,7 +4258,8 @@ class BTCAnalysisEngine:
             if live_reclaimed_after_acceptance:
                 evidence.append(
                     f"Nến 1D đã đóng theo hướng acceptance, nhưng LIVE PRICE {price_now:.2f} "
-                    f"đã reclaim qua vùng {lo:.2f}–{hi:.2f} (ngưỡng live ±{live_reclaim_tolerance:.2f}); "
+                    f"đã reclaim qua vùng {chosen['min_price']:.2f}–{chosen['max_price']:.2f} "
+                    f"(ngưỡng live ±{chosen.get('live_reclaim_tolerance', live_reclaim_tolerance):.2f}); "
                     "chưa có nến 1D đóng xác nhận reclaim, "
                     "không tiếp tục gọi đây là acceptance đang diễn ra."
                 )
