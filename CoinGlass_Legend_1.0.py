@@ -1962,10 +1962,39 @@ class BTCAnalysisEngine:
 
         reversal_setups = cls._detect_reversal_setups(
             price=price, ohlc_data=ohlc_context, liquidation=liq, metrics=metrics)
+        daily_swing_context = (
+            (reversal_setups.get("prediction_radar") or {}).get("daily_swing_cycle") or {}
+        )
+        daily_bias = str(daily_swing_context.get("daily_bias") or "UNAVAILABLE").upper()
+        # Keep reversal plans in their own lane. A counter-Daily plan remains possible
+        # only through the independent Sweep/CHoCH reversal engine and is labelled.
+        for side in ("LONG", "SHORT"):
+            side_direction = "BULLISH" if side == "LONG" else "BEARISH"
+            reversal_item = reversal_setups.get(side) or {}
+            if daily_bias not in ("BULLISH", "BEARISH"):
+                daily_alignment = "DAILY_BIAS_UNAVAILABLE"
+            elif side_direction == daily_bias:
+                daily_alignment = "WITH_DAILY_TREND"
+            else:
+                daily_alignment = "COUNTER_TREND_REVERSAL"
+            reversal_item["daily_bias"] = daily_bias
+            reversal_item["daily_alignment"] = daily_alignment
+            reversal_item["execution_lane"] = (
+                "COUNTER_TREND_REVERSAL_ONLY" if daily_alignment == "COUNTER_TREND_REVERSAL"
+                else "REVERSAL_WITH_DAILY_TREND" if daily_alignment == "WITH_DAILY_TREND"
+                else "REVERSAL_DAILY_CONTEXT_UNAVAILABLE"
+            )
+            for phase in ("early", "confirmed"):
+                plan = reversal_item.get(phase)
+                if isinstance(plan, dict):
+                    plan["daily_bias"] = daily_bias
+                    plan["daily_alignment"] = daily_alignment
+                    plan["execution_lane"] = reversal_item["execution_lane"]
         trade_setup = cls._build_trade_setup(
             candidate=candidate, bias=bias, price=price, ohlc_data=ohlc_context,
             liquidation=liq, spot_confirmed=spot_scenario_confirmed,
-            futures_confirmed=futures_scenario_confirmed, data_quality=data_quality)
+            futures_confirmed=futures_scenario_confirmed, data_quality=data_quality,
+            daily_bias=daily_bias)
         trend_status = trade_setup.get("status")
         if trend_status == "READY_CONDITIONAL_ENTRY":
             trade_setup["lifecycle"] = "SETUP_ARMED"
@@ -5010,10 +5039,14 @@ class BTCAnalysisEngine:
 
     @classmethod
     def _build_trade_setup(cls, candidate, bias, price, ohlc_data, liquidation,
-                           spot_confirmed, futures_confirmed, data_quality):
+                           spot_confirmed, futures_confirmed, data_quality,
+                           daily_bias="UNAVAILABLE"):
+        daily_bias = str(daily_bias or "UNAVAILABLE").upper()
         base = {"status": "WAIT_OHLC", "direction": None, "setup_type": None,
                 "entry": None, "stop_loss": None, "take_profit_1": None, "take_profit_2": None,
                 "risk_reward_1": None, "structure_status": "OHLC_NOT_AVAILABLE",
+                "daily_bias": daily_bias, "daily_alignment_status": "NOT_CHECKED",
+                "execution_lane": "TREND_WITH_DAILY_ONLY",
                 "reason": "Chưa có dữ liệu OHLC 15m/1H/4H đã đóng; không tự tạo Entry/SL.",
                 "source": (ohlc_data or {}).get("source"), "fetched_at_local": (ohlc_data or {}).get("fetched_at_local"),
                 "flow_confirmation": bool(spot_confirmed and futures_confirmed)}
@@ -5048,6 +5081,29 @@ class BTCAnalysisEngine:
             base.update(status="WAIT_FLOW", reason="Directional flow chưa có một hướng trọng số rõ ràng.")
             return base
         base["direction"] = candidate
+
+        # Trend entries are strategic continuation trades: they must agree with
+        # the closed-candle 1D bias. Counter-trend attempts belong to the separate
+        # Sweep/CHoCH reversal lane and must never pass as Trend Trade.
+        if daily_bias not in ("BULLISH", "BEARISH"):
+            base.update(
+                status="WAIT_DAILY_BIAS",
+                daily_alignment_status="DAILY_BIAS_UNAVAILABLE",
+                reason=("Daily bias chưa xác định được từ tối thiểu 80 nến 1D đóng hợp lệ; "
+                        "khóa Trend Entry. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng."),
+            )
+            return base
+        if candidate != daily_bias:
+            base.update(
+                status="WAIT_DAILY_ALIGNMENT",
+                daily_alignment_status="COUNTER_DAILY_TREND",
+                execution_lane="COUNTER_TREND_BLOCKED_FROM_TREND_LANE",
+                reason=(f"Flow đang nghiêng {candidate} nhưng Daily bias là {daily_bias}; "
+                        "không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh "
+                        "Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng."),
+            )
+            return base
+        base["daily_alignment_status"] = "ALIGNED"
         if data_quality == "INCOMPLETE":
             base.update(status="WAIT_DATA_QUALITY", reason="Dữ liệu indicator core chưa đạt chất lượng để tạo setup.")
             return base
@@ -5272,6 +5328,7 @@ class BTCAnalysisEngine:
             f"Status: {setup.get('status', 'WAIT')} · Direction: {setup.get('direction') or '—'} · Setup: {setup.get('setup_type') or '—'}",
             f"Lifecycle: {setup.get('lifecycle', 'WAIT_SETUP')} · Entry trigger: {px(setup.get('entry'))} · Stop Loss: {px(setup.get('stop_loss'))} · TP1: {px(setup.get('take_profit_1'))} · TP2: {px(setup.get('take_profit_2'))} · RR1: {setup.get('risk_reward_1') if setup.get('risk_reward_1') is not None else '—'}",
             f"Structure: {setup.get('structure_status', '—')} · Flow confirmation: {setup.get('flow_confirmation', False)}",
+            f"Daily bias gate: {setup.get('daily_bias', 'UNAVAILABLE')} · alignment {setup.get('daily_alignment_status', 'NOT_CHECKED')} · Trend Entry chỉ cùng hướng Daily.",
             f"Entry status: {setup.get('status', 'WAIT')} · không phải lệnh đã khớp.",
             "Reason: " + str(setup.get("reason", "Chưa đủ dữ liệu.")),
             "OHLC source: " + str((report.get("ohlc_data_status") or {}).get("source") or "Unavailable"),
@@ -9810,13 +9867,15 @@ class App:
         entries = []
         trend = report.get("trade_setup") or {}
         if (str(trend.get("status") or "").upper() == "READY_CONDITIONAL_ENTRY" and
+                trend.get("daily_alignment_status") == "ALIGNED" and
+                str(trend.get("direction") or "").upper() == str(trend.get("daily_bias") or "").upper() and
                 all(trend.get(key) is not None for key in ("entry", "stop_loss", "take_profit_1"))):
             raw_direction = str(trend.get("direction") or "").upper()
             side = "LONG" if raw_direction in ("LONG", "BULLISH") else "SHORT" if raw_direction in ("SHORT", "BEARISH") else "—"
             if side in ("LONG", "SHORT"):
                 entries.append({
-                    "title": f"{side} · TREND TRADE",
-                    "state": "ENTRY PLAN READY · CONDITIONAL · NOT AN ORDER",
+                    "title": f"{side} · TREND TRADE · 1D ALIGNED",
+                    "state": "ENTRY PLAN READY · DAILY ALIGNED · CONDITIONAL · NOT AN ORDER",
                     "entry": trend.get("entry"), "entry_min": trend.get("entry_min"),
                     "entry_max": trend.get("entry_max"), "stop": trend.get("stop_loss"),
                     "tp1": trend.get("take_profit_1"), "tp2": trend.get("take_profit_2"),
@@ -9838,14 +9897,24 @@ class App:
                 entry_value = plan.get("entry")
                 if entry_value is None and plan.get("entry_min") is None:
                     continue
+                daily_bias = str(item.get("daily_bias") or "UNAVAILABLE").upper()
+                daily_alignment = str(item.get("daily_alignment") or "DAILY_BIAS_UNAVAILABLE").upper()
+                if daily_alignment == "COUNTER_TREND_REVERSAL":
+                    daily_tag = f"COUNTER-TREND REVERSAL · DAILY BIAS {daily_bias}"
+                elif daily_alignment == "WITH_DAILY_TREND":
+                    daily_tag = f"REVERSAL WITH DAILY TREND · DAILY BIAS {daily_bias}"
+                else:
+                    daily_tag = "REVERSAL · DAILY BIAS UNAVAILABLE"
                 entries.append({
                     "title": f"{side} · REVERSAL {phase.upper()}",
-                    "state": f"{ready_status} · ENTRY PERMISSION CONFIRMED · NOT AN ORDER",
+                    "state": f"{ready_status} · {daily_tag} · ENTRY PERMISSION CONFIRMED · NOT AN ORDER",
                     "entry": entry_value, "entry_min": plan.get("entry_min"),
                     "entry_max": plan.get("entry_max"), "stop": plan.get("stop_loss"),
                     "tp1": plan.get("take_profit_1"), "tp2": plan.get("take_profit_2"),
                     "rr": plan.get("risk_reward_1"),
-                    "note": plan.get("trigger") or item.get("reason") or "Entry đã vượt qua trigger/retest/permission gates.",
+                    "note": (str(plan.get("trigger") or item.get("reason") or
+                                 "Entry đã vượt qua trigger/retest/permission gates.") +
+                             f" · {daily_tag}"),
                 })
                 break
 
