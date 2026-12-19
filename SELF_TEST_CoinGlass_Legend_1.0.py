@@ -348,7 +348,7 @@ class OHLCProviderDailyTests(unittest.TestCase):
         candles, lag = MODULE.OHLCDataProvider._parse_rows(
             rows, "1d", now_ms=100 * day_ms
         )
-        self.assertEqual(len(candles), 40)
+        self.assertEqual(len(candles), 100)
         self.assertEqual(candles[-1]["close"], 100.5)
         self.assertEqual(lag, 1)
         self.assertIn("1d", MODULE.OHLCDataProvider.CONFIG)
