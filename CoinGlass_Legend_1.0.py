@@ -10136,6 +10136,7 @@ class App:
             "",
             "NEXT ACTION · " + next_action,
         ])
+
     def copy_analysis_summary(self):
         """Copy the compact decision-first dashboard summary."""
         payload = getattr(self, "analysis_summary_text", "")
