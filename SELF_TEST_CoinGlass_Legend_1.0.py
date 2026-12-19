@@ -834,6 +834,37 @@ class TrendReversalAssessmentTests(unittest.TestCase):
         self.assertEqual(result["reversal_side"], "SHORT")
         self.assertEqual(result["reversal_risk"], "HIGH")
 
+    def test_macro_regime_is_separated_from_mixed_daily_structure_and_current_leg(self):
+        daily = self.base()
+        daily.update({
+            "state": "TREND_ACTIVE",
+            "direction": "BEARISH",
+            "daily_bias": "MIXED",
+            "daily_structure_bias": "MIXED",
+            "daily_structure_status": "MIXED_SWING_STRUCTURE",
+            "daily_structure_broken": False,
+            "daily_ma_bias": "BEARISH",
+            "daily_bias_basis": "MIXED_1D_SWING_STRUCTURE",
+            "swing_direction": "BULLISH",
+        })
+        daily["turning_points"] = {
+            "current_leg": "UP",
+            "candidate": {"state": "NO_ACTIVE_TURN"},
+        }
+        result = MODULE.build_trend_reversal_assessment(daily, {})
+        self.assertEqual(result["trend_direction"], "BEARISH")
+        self.assertEqual(result["macro_regime_direction"], "BEARISH")
+        self.assertEqual(result["daily_structure_bias"], "MIXED")
+        self.assertEqual(result["current_leg_direction"], "BULLISH")
+        self.assertEqual(result["trend_direction_basis"], "MACRO_CYCLE_CONTEXT_ONLY")
+        self.assertEqual(
+            result["decision_code"],
+            "MACRO_REGIME_CONTEXT_ONLY_DAILY_STRUCTURE_MIXED",
+        )
+        self.assertIn("DAILY STRUCTURE MIXED", result["decision_label"])
+        self.assertIn("CURRENT LEG BULLISH", result["decision_label"])
+        self.assertIn("Không coi BEARISH là xu hướng Daily mới", result["next_action"])
+
     def test_daily_reversal_requires_4h_1h_and_both_flows_before_confirmed_label(self):
         daily = self.base()
         daily.update({
@@ -1782,7 +1813,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("LONG AUDIT ONLY", snapshot["note"])
         self.assertNotIn("SETUP ARMED", snapshot["state"])
 
-    def test_daily_top_marks_counter_direction_long_side_lane_audit_only(self):
+    def test_daily_top_keeps_counter_direction_long_lane_visible_but_locks_entry(self):
         snapshot = MODULE.App._dashboard_side_lane_snapshot(
             "LONG",
             {"signal": "BULLISH_CHOCH_RETEST", "lifecycle": "SETUP_ARMED"},
@@ -1791,10 +1822,11 @@ class DashboardSnapshotTests(unittest.TestCase):
             {},
             daily_alerts={"top": {"title": "SẮP ĐỈNH · SHORT TURN"}},
         )
-        self.assertIn("AUDIT ONLY", snapshot["title"])
-        self.assertIn("SUPPRESSED BY 1D TOP", snapshot["state"])
+        self.assertIn("COUNTER-TREND WATCH", snapshot["title"])
+        self.assertIn("ENTRY GATE LOCKED BY 1D TOP", snapshot["state"])
         self.assertIn("RAW PLAN", snapshot["levels"])
-        self.assertIn("không được xếp Active Setup", snapshot["next"])
+        self.assertIn("vẫn hiển thị để theo dõi", snapshot["next"])
+        self.assertIn("khóa việc xếp Active Setup và cấp Entry", snapshot["next"])
 
     def test_daily_top_labels_long_pre_reversal_alert_audit_only_in_dashboard_lane(self):
         snapshot = MODULE.App._dashboard_side_lane_snapshot(
@@ -1807,8 +1839,8 @@ class DashboardSnapshotTests(unittest.TestCase):
             },
             daily_alerts={"top": {"title": "SẮP ĐỈNH · SHORT TURN"}},
         )
-        self.assertIn("AUDIT ONLY · SUPPRESSED BY 1D TOP", snapshot["title"])
-        self.assertIn("AUDIT ONLY · SUPPRESSED BY 1D TOP", snapshot["alert"])
+        self.assertIn("COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D TOP", snapshot["title"])
+        self.assertIn("COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D TOP", snapshot["alert"])
         self.assertIn("92/100", snapshot["alert"])
 
     def test_daily_top_blocks_counter_direction_long_from_entry_panel(self):
@@ -2083,6 +2115,10 @@ class DashboardSnapshotTests(unittest.TestCase):
                 },
                 "pre_alerts": {
                     "SHORT": {"state": "PRE_REVERSAL_ALERT", "level": 47269.7, "score": 95},
+                    "LONG": {
+                        "state": "PRE_REVERSAL_ALERT", "level": 46851.7, "score": 80,
+                        "evidence": ["Râu từ chối", "Hấp thụ đối ứng"],
+                    },
                 },
                 "early_reversal_candidates": {
                     "SHORT": {"state": "OBSERVATION_ZONE", "entry_trigger": 47055.2,
@@ -2106,8 +2142,12 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("NEAR UPPER LIQUIDITY", snapshot["short"]["sources"])
         self.assertIn("LOWER LIQUIDITY BREAKDOWN ALTERNATIVE", snapshot["short"]["sources"])
         self.assertIn("DAILY BREAKDOWN / 1D", snapshot["short"]["sources"])
-        self.assertFalse(snapshot["long"]["sources"])
+        self.assertTrue(snapshot["long"]["sources"])
+        self.assertIn("INTRADAY PRE REVERSAL ALERT", snapshot["long"]["sources"])
         self.assertIn("1D TOP", snapshot["title"])
+        self.assertIn("COUNTER-TREND WATCH", snapshot["long"]["text"])
+        self.assertIn("ENTRY GATE LOCKED BY 1D TOP", snapshot["long"]["text"])
+        self.assertIn("NOT ENTRY", snapshot["long"]["text"])
         self.assertIn("PREPARE", snapshot["short"]["text"])
         self.assertIn("NOT ENTRY", snapshot["short"]["text"])
         self.assertIn("Spot/Futures đang xung đột", snapshot["short"]["text"])
@@ -2372,7 +2412,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         tag = MODULE.daily_observation_zone_audit_label(
             "LONG", {"top": {"title": "1D SẮP ĐỈNH"}},
         )
-        self.assertEqual(tag, " · AUDIT ONLY · SUPPRESSED BY 1D TOP")
+        self.assertEqual(tag, " · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D TOP")
 
     def test_daily_top_does_not_suppress_short_observation_zone(self):
         tag = MODULE.daily_observation_zone_audit_label(
@@ -2384,7 +2424,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         tag = MODULE.daily_observation_zone_audit_label(
             "SHORT", {"bottom": {"title": "1D SẮP ĐÁY"}},
         )
-        self.assertEqual(tag, " · AUDIT ONLY · SUPPRESSED BY 1D BOTTOM")
+        self.assertEqual(tag, " · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D BOTTOM")
 
     def test_daily_bottom_does_not_suppress_long_observation_zone(self):
         tag = MODULE.daily_observation_zone_audit_label(
