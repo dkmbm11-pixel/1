@@ -11501,7 +11501,11 @@ class App:
                 f"Macro regime {macro} chỉ là bối cảnh của cycle classifier; cấu trúc swing 1D đang MIXED. "
                 f"CURRENT LEG {leg_direction} chỉ mô tả nhịp đang chạy, không phải xu hướng Daily đã xác nhận."
             )
-            progress = "CYCLE CONTEXT ONLY · " + " → ".join(steps)
+            classifier_phase = labels.get(state, ("DATA / RANGE", 0, ""))[0]
+            progress = (
+                "CYCLE CONTEXT ONLY · " + " → ".join(steps)
+                + f" · NOW: {classifier_phase} (CONTEXT ONLY)"
+            )
         elif daily_structure_broken:
             phase = "STRUCTURE BROKEN · REASSESS"
             index = -1
