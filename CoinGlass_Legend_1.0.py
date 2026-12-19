@@ -3872,6 +3872,13 @@ class BTCAnalysisEngine:
         metric_map = {str(item.get("id")): item for item in (metrics or []) if isinstance(item, dict)}
         atr = cls._atr(daily) or max(price_now * 0.01, 1.0)
         tolerance = max(atr * 0.12, price_now * 0.001)
+        # Daily ATR buffers are intentionally broad for candle acceptance/sweep geometry.
+        # Live reclaim is a separate, tightly capped threshold so a high-volatility 1D ATR
+        # cannot hide a meaningful ticker reclaim across the liquidation zone.
+        live_reclaim_tolerance = max(
+            price_now * 0.001,
+            min(atr * 0.02, price_now * 0.0025),
+        )
 
         # CVD is kept as a separate confirmation bucket. Taker Delta is not counted
         # again as another independent flow vote because both describe executed flow.
@@ -4075,8 +4082,8 @@ class BTCAnalysisEngine:
                 )
                 live_reclaimed_after_acceptance = bool(
                     accepted and (
-                        (side == "LONG" and price_now > hi+tolerance)
-                        or (side == "SHORT" and price_now < lo-tolerance)
+                        (side == "LONG" and price_now > hi+live_reclaim_tolerance)
+                        or (side == "SHORT" and price_now < lo-live_reclaim_tolerance)
                     )
                 )
                 touched = touched_index is not None
@@ -4242,7 +4249,8 @@ class BTCAnalysisEngine:
             if live_reclaimed_after_acceptance:
                 evidence.append(
                     f"Nến 1D đã đóng theo hướng acceptance, nhưng LIVE PRICE {price_now:.2f} "
-                    f"đã reclaim qua vùng {lo:.2f}–{hi:.2f}; chưa có nến 1D đóng xác nhận reclaim, "
+                    f"đã reclaim qua vùng {lo:.2f}–{hi:.2f} (ngưỡng live ±{live_reclaim_tolerance:.2f}); "
+                    "chưa có nến 1D đóng xác nhận reclaim, "
                     "không tiếp tục gọi đây là acceptance đang diễn ra."
                 )
             elif accepted:
@@ -4331,6 +4339,7 @@ class BTCAnalysisEngine:
                 "daily_acceptance_confirmed": bool(accepted),
                 "live_reclaimed_after_acceptance": bool(live_reclaimed_after_acceptance),
                 "live_price": round(price_now, 2),
+                "live_reclaim_tolerance": round(live_reclaim_tolerance, 2),
                 "effort_at_zone": bool(effort_at_zone),
                 "intraday_zone_touch_count": int(chosen.get("intraday_zone_touch_count") or 0),
                 "historical_touch_age_1d_bars": chosen.get("touch_age_1d_bars"),
@@ -5527,6 +5536,14 @@ class BTCAnalysisEngine:
                 f"Live ticker {price_now:.2f} đã vượt midpoint invalidation {midpoint:.2f} "
                 f"ngược hướng {breakout_direction}; chờ nến 1H đóng, chưa xác nhận invalidation."
             )
+        elif breakout_direction == "UNRESOLVED":
+            invalidation_state = "NOT_APPLICABLE_DIRECTION_UNRESOLVED"
+            reasons.append(
+                "Chưa xác định hướng breakout; midpoint chỉ là mốc range, chưa thể gọi là invalidation."
+            )
+        elif breakout_direction not in ("BULLISH", "BEARISH"):
+            invalidation_state = "NOT_APPLICABLE_NO_DIRECTION"
+            reasons.append("Không có hướng breakout hợp lệ; invalidation chưa áp dụng.")
         else:
             invalidation_state = "NOT_CROSSED"
         breakout = {
