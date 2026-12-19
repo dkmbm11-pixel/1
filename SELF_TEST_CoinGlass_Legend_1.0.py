@@ -3096,7 +3096,7 @@ class DashboardSnapshotTests(unittest.TestCase):
             radar["daily_swing_cycle"], radar,
         )
         self.assertIn("top", alerts)
-        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "1D TOP")
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "1D TOP PRECURSOR")
         snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
         self.assertFalse(snapshot["has_entry"])
         self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
