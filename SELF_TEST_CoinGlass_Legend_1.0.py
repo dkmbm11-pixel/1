@@ -119,6 +119,103 @@ class TriggerAndAlertTests(unittest.TestCase):
         self.assertNotIn("đã kích hoạt", explanation.lower())
 
 
+class PredictionRadarTests(unittest.TestCase):
+    @staticmethod
+    def flat_candles(count=40, wide=True):
+        rows = []
+        for i in range(count):
+            if wide and i < count - 12:
+                rows.append({"open": 99.0, "high": 102.0, "low": 98.0,
+                             "close": 100.0, "close_time_ms": i * 1000})
+            else:
+                rows.append({"open": 100.2, "high": 101.2, "low": 99.5,
+                             "close": 100.8, "close_time_ms": i * 1000})
+        return rows
+
+    @staticmethod
+    def aligned_bullish_flow():
+        return {
+            "spot": {
+                "spot_cvd_15m": "BULLISH",
+                "spot_cvd_1h": "BULLISH",
+                "spot_cvd_4h": "BULLISH",
+                "spot_taker_delta_15m": "BULLISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BULLISH",
+                "futures_cvd_1h": "BULLISH",
+                "futures_taker_delta_15m": "BULLISH",
+            },
+        }
+
+    def test_missing_ohlc_blocks_both_prediction_lanes(self):
+        result = ENGINE._build_prediction_radar([], [], [], 100.0, [], [], {}, {}, [])
+        self.assertEqual(result["status"], "BLOCKED_NO_OHLC")
+        self.assertEqual(result["major_reversal"]["status"], "BLOCKED_NO_OHLC")
+        self.assertEqual(result["breakout"]["status"], "BLOCKED_NO_OHLC")
+        self.assertEqual(result["breakout"]["entry_permission"], "NEVER_FROM_RADAR")
+
+    def test_compression_with_aligned_flow_creates_prebreakout_watch_not_entry(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=True)
+        c4h = self.flat_candles(40, wide=True)
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.8, [], [],
+            self.aligned_bullish_flow(),
+            {"15m": "EXPANDING", "1h": "EXPANDING", "4h": "EXPANDING"},
+            [],
+        )
+        breakout = result["breakout"]
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(breakout["status"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(breakout["direction"], "BULLISH")
+        self.assertGreater(breakout["score"], 0)
+        self.assertEqual(breakout["entry_permission"], "NEVER_FROM_RADAR")
+        self.assertNotIn("entry", breakout)
+        self.assertNotIn("stop_loss", breakout)
+
+    def test_conflicting_spot_futures_does_not_force_breakout_direction(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=True)
+        c4h = self.flat_candles(40, wide=True)
+        flow = self.aligned_bullish_flow()
+        flow["futures"] = {key: "BEARISH" for key in flow["futures"]}
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.8, [], [],
+            flow, {"15m": "EXPANDING", "1h": "EXPANDING"}, [],
+        )
+        self.assertEqual(result["breakout"]["direction"], "UNRESOLVED")
+        self.assertEqual(result["breakout"]["status"], "COMPRESSION_DIRECTION_UNRESOLVED")
+
+    def test_major_reversal_radar_marks_location_without_entry_permission(self):
+        c15 = self.flat_candles(40, wide=False)
+        c15[-4] = {"open": 101.4, "high": 101.6, "low": 100.8, "close": 101.0}
+        c15[-3] = {"open": 101.0, "high": 101.2, "low": 100.2, "close": 100.4}
+        c15[-2] = {"open": 100.4, "high": 100.6, "low": 99.6, "close": 99.9}
+        c15[-1] = {"open": 99.6, "high": 100.3, "low": 99.0, "close": 100.1}
+        c1h = self.flat_candles(40, wide=False)
+        c4h = self.flat_candles(40, wide=False)
+        support = {
+            "side": "LONG", "min_price": 99.0, "max_price": 99.7,
+            "ranges": ["24h", "3d", "7d"], "range_count": 3,
+            "verified_range_count": 3, "score": 80,
+        }
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.0, [support], [],
+            self.aligned_bullish_flow(),
+            {"15m": "CONTRACTING", "1h": "CONTRACTING", "4h": "UNKNOWN"},
+            [],
+        )
+        candidate = result["major_reversal"]["LONG"]
+        self.assertIn(candidate["state"], ("REVERSAL_BUILDING", "PRECURSOR_WATCH"))
+        self.assertGreater(candidate["score"], 0)
+        self.assertEqual(candidate["entry_permission"], "NEVER_FROM_RADAR")
+        self.assertIsNotNone(candidate["trigger"])
+        self.assertIsNotNone(candidate["invalidation"])
+
+
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
