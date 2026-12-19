@@ -10901,6 +10901,9 @@ class App:
             self.dashboard_entry_levels_label.pack_forget()
 
         preparation_snapshot = self._dashboard_trade_preparation_snapshot(report)
+        # Daily alert snapshots are rendered below and also included in the copied summary.
+        # Keep this local assignment independent from the removed Intraday Pre-Alert card.
+        daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
         self.dashboard_prepare_title_var.set("PREPARE · HIGHEST PRIORITY")
         self.dashboard_prepare_text_var.set(
             self._dashboard_compact_preparation_text(preparation_snapshot)
