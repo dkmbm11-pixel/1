@@ -50,6 +50,99 @@ class FlowConfirmationLabelTests(unittest.TestCase):
             "NOT_CONFIRMED",
         )
 
+    def test_trade_setup_carries_partial_flow_label_without_claiming_full_alignment(self):
+        result = ENGINE._build_trade_setup(
+            candidate="BEARISH", bias="BEARISH", price=100.0,
+            ohlc_data=None, liquidation={}, spot_confirmed=True,
+            futures_confirmed=True, data_quality="READY", daily_bias="MIXED",
+            flow_confirmation_label="PARTIAL_SCENARIO_CONFIRMATION",
+            full_flow_alignment=False,
+        )
+        self.assertTrue(result["flow_confirmation"])
+        self.assertEqual(result["flow_confirmation_label"], "PARTIAL_SCENARIO_CONFIRMATION")
+        self.assertFalse(result["full_flow_alignment"])
+        self.assertTrue(result["spot_scenario_confirmed"])
+        self.assertTrue(result["futures_scenario_confirmed"])
+
+
+class MajorReversalScoreBreakdownTests(unittest.TestCase):
+    def test_location_score_is_separate_from_actual_zone_rejection_and_flow(self):
+        breakdown = MODULE.major_reversal_score_breakdown({
+            "proximity": 24, "liquidity_confluence": 18,
+            "closed_15m_rejection": 0, "pressure_exhaustion": 0,
+            "spot_futures_context": 10, "oi_context": 0,
+            "crowding_context": 0, "4h_swing_overlap": 0,
+        })
+        self.assertEqual(breakdown["location_points"], 42)
+        self.assertEqual(breakdown["at_zone_rejection_points"], 0)
+        self.assertEqual(breakdown["flow_context_points"], 10)
+        self.assertEqual(breakdown["total_points"], 52)
+        self.assertFalse(breakdown["cap_applied"])
+
+
+class SetupPriorityExpiryTests(unittest.TestCase):
+    def test_last_eligible_pending_retest_is_demoted_and_marked_expiry_imminent(self):
+        result = MODULE.calculate_setup_priority_urgency(
+            {
+                "display_state": "LAST_ELIGIBLE_BAR",
+                "event_age_15m_bars": 3,
+                "eligible_closed_bars_remaining": 0,
+                "expires_on_next_15m_close": True,
+            },
+            "CONFIRMED_RETEST", 2, 65.0,
+        )
+        self.assertEqual(result["urgency_state"], "EXPIRY_IMMINENT")
+        self.assertEqual(result["effective_tier"], 1)
+        self.assertEqual(result["priority_score"], 50.0)
+        self.assertEqual(result["expiry_priority_penalty"], 15)
+        self.assertTrue(result["expires_on_next_15m_close"])
+
+    def test_entry_ready_live_price_check_is_not_demoted_by_candle_expiry(self):
+        result = MODULE.calculate_setup_priority_urgency(
+            {"display_state": "LAST_ELIGIBLE_BAR", "expires_on_next_15m_close": True},
+            "ENTRY_READY_CHECK_SPREAD", 3, 85.0,
+        )
+        self.assertEqual(result["urgency_state"], "NORMAL")
+        self.assertEqual(result["effective_tier"], 3)
+        self.assertEqual(result["priority_score"], 85.0)
+        self.assertEqual(result["expiry_priority_penalty"], 0)
+
+    def test_non_urgent_same_tier_setup_outranks_last_eligible_retest(self):
+        def setup(expiry, age):
+            return {
+                "signal": "STRUCTURAL_RETEST",
+                "lifecycle": "TRIGGERED_WAIT_RETEST",
+                "event_age_15m_bars": age,
+                "expiry": expiry,
+                "early": {},
+                "confirmed": {
+                    "status": "WAIT_CONFIRMATION",
+                    "trigger_closed_15m_confirmed": True,
+                    "trigger_retest_confirmed": False,
+                    "entry": 100.0, "retest_min": 99.9, "retest_max": 100.1,
+                    "take_profit_1": 95.0, "risk_reward_1": 1.5,
+                },
+            }
+        result = {
+            "LONG": setup(
+                {"display_state": "ACTIVE", "event_age_15m_bars": 1, "bars_remaining": 2}, 1
+            ),
+            "SHORT": setup(
+                {"display_state": "LAST_ELIGIBLE_BAR", "event_age_15m_bars": 3,
+                 "bars_remaining": 0, "eligible_closed_bars_remaining": 0,
+                 "expires_on_next_15m_close": True}, 3
+            ),
+            "pre_alerts": {},
+        }
+        result = ENGINE._apply_setup_priority(result, 100.0, {})
+        management = result["setup_management"]
+        self.assertEqual(management["active_setup_priority"]["side"], "LONG")
+        self.assertEqual(result["SHORT"]["priority_urgency"], "EXPIRY_IMMINENT")
+        self.assertEqual(result["SHORT"]["expiry_priority_penalty"], 15)
+        short_rank = next(x for x in management["ranking"] if x["side"] == "SHORT")
+        self.assertEqual(short_rank["urgency_state"], "EXPIRY_IMMINENT")
+        self.assertEqual(short_rank["bars_remaining"], 0)
+
 
 class ReversalFlowClassificationTests(unittest.TestCase):
     def test_latest_report_spot_futures_conflict_is_not_reversal_divergence(self):
@@ -510,7 +603,7 @@ class PredictionRadarTests(unittest.TestCase):
         classify = MODULE.classify_major_reversal_maturity
         self.assertEqual(
             classify(73, 0.49, False, 10, True, False, False),
-            "NEAR_ZONE_REVERSAL_BUILDING",
+            "PRECURSOR_WATCH",
         )
         self.assertEqual(
             classify(73, 0.49, False, 10, True, True, True),
@@ -546,7 +639,7 @@ class PredictionRadarTests(unittest.TestCase):
         )
         self.assertEqual(
             classify(73, 0.4, False, 10, True, False, False),
-            "NEAR_ZONE_REVERSAL_BUILDING",
+            "PRECURSOR_WATCH",
         )
 
     def test_reversal_invalidation_is_outside_heatmap_zone_boundary(self):
@@ -2031,6 +2124,13 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("AUDIT ONLY · SUPPRESSED BY", source)
         self.assertIn("ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY", source)
         self.assertIn("SETUP EXPIRY {side}: {expiry_label}", source)
+
+    def test_report_uses_explicit_flow_label_and_major_score_breakdown(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("setup.get('flow_confirmation_label', 'NOT_CONFIRMED')", source)
+        self.assertIn("SCORE BREAKDOWN (points, not probability)", source)
+        self.assertIn("zone-specific", source)
+        self.assertIn("EXPIRY_IMMINENT", source)
 
     def test_nearest_pre_alert_summary_immediately_marks_daily_suppression(self):
         source = inspect.getsource(ENGINE.format_report)
