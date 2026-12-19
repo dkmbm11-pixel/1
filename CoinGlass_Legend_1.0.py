@@ -414,6 +414,9 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     if daily.get("exhaustion_warning") or state == "EXHAUSTION_WATCH":
         reversal_score += 20
         reversal_evidence.append("Daily expansion/rejection + opposite-flow exhaustion warning.")
+    if state == "REVERSAL_CONFIRMED":
+        reversal_score += 55
+        reversal_evidence.append("Daily đã đóng xác nhận hướng đảo chiều; nếu 4H/1H và Spot/Futures chưa đồng thuận thì vẫn chỉ là rủi ro cao, chưa phải xác nhận đa khung.")
     if state == "REVERSAL_PREPARE":
         reversal_score += 15
         reversal_evidence.append("Có breakout intraday ngược xu hướng Daily; vẫn cần Daily/4H xác nhận.")
