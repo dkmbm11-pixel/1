@@ -1604,7 +1604,7 @@ class DashboardSnapshotTests(unittest.TestCase):
 
     def test_nearest_pre_alert_summary_immediately_marks_daily_suppression(self):
         source = inspect.getsource(ENGINE.format_report)
-        self.assertIn("nearest_daily_gate = daily_setup_suppression_reason(nearest.get('side'), daily_alerts)", source)
+        self.assertIn('nearest_daily_gate = daily_setup_suppression_reason(nearest.get("side"), daily_alerts)', source)
         self.assertIn("nearest_audit_tag = (", source)
         self.assertIn("score {nearest.get('score', 0)}/100{nearest_audit_tag}", source)
 
