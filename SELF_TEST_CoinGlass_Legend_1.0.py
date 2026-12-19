@@ -386,6 +386,8 @@ class PredictionRadarTests(unittest.TestCase):
         )
         self.assertFalse(breakout["invalidation_live_touched"])
         self.assertFalse(breakout["invalidation_closed_confirmed"])
+        self.assertIsNone(breakout["invalidation"])
+        self.assertEqual(breakout["reference_level"], breakout["range_mid"])
         self.assertTrue(any("chưa xác định hướng breakout" in item.lower()
                             for item in breakout["evidence"]))
 
@@ -965,8 +967,33 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertTrue(result["TOP"]["effort_result"]["buy_exhaustion"])
         self.assertTrue(result["TOP"]["effort_result"]["sell_absorption"])
         self.assertEqual(result["TOP"]["daily_reaction"], "NONE")
+        self.assertEqual(result["TOP"]["effort_location"], "ACTUAL_ZONE_TOUCH")
+        self.assertTrue(result["TOP"]["effort_at_zone"])
         self.assertEqual(result["TOP"]["effort_result"]["magnitude_assessment"],
                          "DIRECTION_ONLY_NO_HISTORICAL_TAKER_BASELINE")
+
+    def test_near_zone_absorption_is_not_mislabeled_as_actual_pool_absorption(self):
+        candles = self.daily_rows()
+        near_but_not_touching = [
+            {"open": 109.4, "high": 109.75, "low": 109.0, "close": 109.50},
+            {"open": 109.50, "high": 109.80, "low": 109.1, "close": 109.55},
+            {"open": 109.55, "high": 109.86, "low": 109.2, "close": 109.58},
+        ]
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.5, [], [self.zone("SHORT", 110.0, 112.0)],
+            self.flow("BULLISH"), {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"},
+            self.taker_metrics(spot=500.0, futures=700.0), near_but_not_touching
+        )
+        top = result["TOP"]
+        self.assertEqual(top["effort_location"], "NEAR_ZONE_ONLY")
+        self.assertFalse(top["effort_at_zone"])
+        self.assertTrue(top["near_zone_absorption"])
+        self.assertFalse(top["absorption"])
+        self.assertEqual(top["state"], "NEAR_ZONE_ABSORPTION_WATCH")
+        self.assertLessEqual(top["intraday_zone_tolerance"], 0.11)
+        evidence = " ".join(top["evidence"])
+        self.assertIn("chưa chạm pool", evidence)
+        self.assertIn("NEAR-ZONE WATCH", evidence)
 
     def test_top_requires_rejection_after_buy_effort_not_just_positive_delta(self):
         candles = self.daily_rows()
@@ -1367,6 +1394,8 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertIn("invalidation_state", source)
         self.assertIn("invalidation_live_price", source)
         self.assertIn("invalidation_1h_close", source)
+        self.assertIn("range midpoint/reference", source)
+        self.assertIn("last closed swing extreme/reference", source)
 
     def test_full_report_includes_daily_acceptance_live_reclaim_audit(self):
         source = inspect.getsource(ENGINE.format_report)
@@ -1436,6 +1465,20 @@ class DailySwingTurnMapTests(unittest.TestCase):
         self.assertEqual(result["candidate"]["state"], "PRECURSOR_WATCH")
         self.assertEqual(result["candidate"]["entry_permission"], "NEVER_FROM_DAILY_TURN_MAP")
         self.assertEqual(result["entry_permission"], "NEVER_FROM_DAILY_TURN_MAP")
+
+    def test_no_active_daily_turn_exposes_last_extreme_as_reference_not_invalidation(self):
+        candles = self.wave_daily()
+        flat = PredictionRadarTests.flat_candles(40, wide=False)
+        result = ENGINE._build_daily_swing_turn_map(
+            candles, flat, flat, {}, candles[-1]["close"]
+        )
+        candidate = result["candidate"]
+        self.assertEqual(candidate["state"], "NO_ACTIVE_TURN")
+        self.assertIsNone(candidate["invalidation"])
+        self.assertEqual(
+            candidate["reference_level"],
+            result["active_extreme"]["price"],
+        )
 
     def test_daily_swing_cycle_includes_turning_point_map(self):
         candles = self.wave_daily()
