@@ -442,6 +442,76 @@ class BreakoutLifecycleTests(unittest.TestCase):
         self.assertEqual(result["daily_context"], "UNAVAILABLE")
         self.assertEqual(result["entry_permission"], "NEVER_FROM_BREAKOUT_RADAR")
 
+class DailyStructureBiasTests(unittest.TestCase):
+    @staticmethod
+    def pivots_bullish():
+        return [{"type":"HIGH","price":100.0},{"type":"LOW","price":80.0},
+                {"type":"HIGH","price":110.0},{"type":"LOW","price":90.0}]
+
+    @staticmethod
+    def pivots_bearish():
+        return [{"type":"HIGH","price":120.0},{"type":"LOW","price":100.0},
+                {"type":"HIGH","price":110.0},{"type":"LOW","price":90.0}]
+
+    def test_higher_high_and_higher_low_define_bullish_daily_structure(self):
+        result=MODULE.derive_daily_structure_context(self.pivots_bullish(),105.0,2.0)
+        self.assertEqual(result["bias"],"BULLISH")
+        self.assertEqual(result["effective_bias"],"BULLISH")
+        self.assertEqual(result["status"],"BULLISH_HH_HL")
+        self.assertFalse(result["broken"])
+
+    def test_lower_high_and_lower_low_define_bearish_daily_structure(self):
+        result=MODULE.derive_daily_structure_context(self.pivots_bearish(),95.0,2.0)
+        self.assertEqual(result["bias"],"BEARISH")
+        self.assertEqual(result["status"],"BEARISH_LH_LL")
+        self.assertFalse(result["broken"])
+
+    def test_mixed_swing_sequence_does_not_force_direction(self):
+        pivots=[{"type":"HIGH","price":100.0},{"type":"LOW","price":80.0},
+                {"type":"HIGH","price":110.0},{"type":"LOW","price":75.0}]
+        result=MODULE.derive_daily_structure_context(pivots,90.0,2.0)
+        self.assertEqual(result["bias"],"MIXED")
+        self.assertEqual(result["status"],"MIXED_SWING_STRUCTURE")
+
+    def test_daily_close_below_last_higher_low_marks_bull_trend_broken(self):
+        result=MODULE.derive_daily_structure_context(self.pivots_bullish(),89.0,2.0)
+        self.assertTrue(result["broken"])
+        self.assertEqual(result["effective_bias"],"MIXED")
+        self.assertEqual(result["break_direction"],"BEARISH")
+        self.assertEqual(result["status"],"BULLISH_STRUCTURE_BROKEN")
+
+    def test_structure_direction_overrides_opposing_ma_and_active_counter_leg(self):
+        daily={
+            "state":"TREND_ACTIVE","direction":"BEARISH","daily_bias":"BULLISH",
+            "daily_structure_bias":"BULLISH","daily_structure_status":"BULLISH_HH_HL",
+            "daily_structure_broken":False,"daily_ma_bias":"BEARISH",
+            "daily_bias_basis":"CONFIRMED_1D_HH_HL","swing_direction":"BEARISH",
+            "swing_flow_support":{"spot":True,"futures":True},
+            "structure":{"4h":"BULLISH_HH_HL","1h":"BULLISH_HH_HL","15m":"RANGE_OR_MIXED"},
+            "flow_support":{"spot":True,"futures":True},
+            "turning_points":{"current_leg":"DOWN","candidate":{"state":"NO_ACTIVE_TURN"}},
+        }
+        result=MODULE.build_trend_reversal_assessment(daily,{})
+        self.assertEqual(result["trend_direction"],"BULLISH")
+        self.assertIn("MA có độ trễ"," ".join(result["trend_evidence"]))
+
+    def test_broken_daily_swing_marks_trend_broken_not_reversed(self):
+        daily={
+            "state":"TREND_ACTIVE","direction":"UNRESOLVED","daily_bias":"MIXED",
+            "daily_structure_bias":"BULLISH","daily_structure_status":"BULLISH_STRUCTURE_BROKEN",
+            "daily_structure_broken":True,"daily_structure_invalidation":90.0,
+            "daily_ma_bias":"BULLISH","daily_bias_basis":"DAILY_STRUCTURE_BROKEN_WAIT_RESEQUENCE",
+            "structure":{"4h":"BEARISH_LH_LL","1h":"BEARISH_LH_LL"},
+            "turning_points":{"current_leg":"DOWN","candidate":{"state":"NO_ACTIVE_TURN"}},
+        }
+        result=MODULE.build_trend_reversal_assessment(daily,{})
+        self.assertEqual(result["trend_direction"],"BULLISH")
+        self.assertEqual(result["trend_strength"],"BROKEN")
+        self.assertEqual(result["reversal_side"],"SHORT")
+        self.assertEqual(result["decision_code"],"DAILY_STRUCTURE_BROKEN")
+        self.assertNotEqual(result["reversal_risk"],"CONFIRMED")
+
+
 class DailySwingCycleTests(unittest.TestCase):
     @staticmethod
     def flat_daily(count=100):
@@ -2187,6 +2257,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(OHLCProviderDailyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BreakoutLifecycleTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyStructureBiasTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingCycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TrendReversalAssessmentTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyLiquidityTurnRadarTests))
