@@ -1236,6 +1236,25 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertTrue(any("chưa phải final confirmed 1D pivot" in item for item in assessment["reversal_evidence"]))
 
 
+    def test_near_zone_buffer_does_not_count_as_actual_absorption_touch(self):
+        candles = self.daily_rows()
+        near_only_15m = [
+            {"open": 109.0, "high": 109.45, "low": 108.8, "close": 109.2},
+            {"open": 109.1, "high": 109.42, "low": 108.9, "close": 109.2},
+            {"open": 109.0, "high": 109.45, "low": 108.85, "close": 109.2},
+        ]
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [], [self.zone("SHORT", 109.5, 110.5)],
+            self.flow("BEARISH"), {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"},
+            self.taker_metrics(spot=500.0, futures=700.0), near_only_15m
+        )
+        self.assertTrue(result["TOP"]["near_zone_interaction"])
+        self.assertFalse(result["TOP"]["actual_zone_touch"])
+        self.assertFalse(result["TOP"]["effort_at_zone"])
+        self.assertFalse(result["TOP"]["absorption"])
+        self.assertTrue(any("chưa giao dịch vào liquidation zone" in x
+                            for x in result["TOP"]["evidence"]))
+
     def test_nearest_live_top_pool_beats_distant_historical_sweep_zone(self):
         candles = self.daily_rows()
         # An old sweep happened at the distant pool five Daily candles ago.
