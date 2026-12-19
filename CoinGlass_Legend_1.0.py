@@ -4100,19 +4100,31 @@ class BTCAnalysisEngine:
                 latest_15m = (list(candles_15m or [])[-1] if candles_15m else {})
                 latest_15m_high = num(latest_15m.get("high"))
                 latest_15m_low = num(latest_15m.get("low"))
-                latest_15m_touches_zone = bool(
+                # Distinguish a true trade-through/overlap from a candle merely
+                # approaching the pool inside the small tolerance buffer.
+                latest_15m_actual_zone_touch = bool(
+                    latest_15m_high is not None and latest_15m_low is not None
+                    and latest_15m_high >= lo and latest_15m_low <= hi
+                )
+                latest_15m_near_zone = bool(
                     latest_15m_high is not None and latest_15m_low is not None
                     and latest_15m_high >= lo - intraday_zone_tolerance
                     and latest_15m_low <= hi + intraday_zone_tolerance
                 )
                 intraday_zone_touch_count = 0
+                intraday_near_zone_count = 0
                 for intraday_bar in list(candles_15m or [])[-3:]:
                     bar_high, bar_low = num(intraday_bar.get("high")), num(intraday_bar.get("low"))
-                    if (bar_high is not None and bar_low is not None
-                            and bar_high >= lo - intraday_zone_tolerance
-                            and bar_low <= hi + intraday_zone_tolerance):
+                    if bar_high is None or bar_low is None:
+                        continue
+                    if bar_high >= lo and bar_low <= hi:
                         intraday_zone_touch_count += 1
-                effort_at_zone = bool(latest_15m_touches_zone and intraday_zone_touch_count >= 1)
+                    if (bar_high >= lo - intraday_zone_tolerance
+                            and bar_low <= hi + intraday_zone_tolerance):
+                        intraday_near_zone_count += 1
+                effort_at_zone = bool(
+                    latest_15m_actual_zone_touch and intraday_zone_touch_count >= 1
+                )
                 if distance > 3.0 and not touched:
                     continue
                 fresh_daily_reaction = bool(
@@ -4139,7 +4151,10 @@ class BTCAnalysisEngine:
                     "touched": touched, "touch_age_1d_bars": touch_age_1d,
                     "event_age_1d_bars": event_age_1d,
                     "effort_at_zone": effort_at_zone,
+                    "actual_zone_touch": bool(latest_15m_actual_zone_touch),
+                    "near_zone_interaction": bool(latest_15m_near_zone),
                     "intraday_zone_touch_count": intraday_zone_touch_count,
+                    "intraday_near_zone_count": intraday_near_zone_count,
                     "intraday_zone_tolerance": round(intraday_zone_tolerance, 2),
                     # Keep acceptance/reclaim evidence attached to its own zone.
                     # A later loop iteration must never overwrite the chosen zone's state.
@@ -4182,6 +4197,7 @@ class BTCAnalysisEngine:
             one_flow = flow_state["spot"] or flow_state["futures"]
             structure_both = structure_4h and structure_1h
             effort_at_zone = bool(chosen.get("effort_at_zone"))
+            near_zone_interaction = bool(chosen.get("near_zone_interaction"))
 
             if side == "SHORT":
                 raw_exhaustion = bool(effort.get("buy_exhaustion"))
@@ -4307,6 +4323,13 @@ class BTCAnalysisEngine:
                     )
             if chosen["coverage"] >= 2:
                 evidence.append(f"Liquidation hội tụ {chosen['coverage']} khung.")
+            if near_zone_interaction and not effort_at_zone:
+                evidence.append(
+                    f"15M ở gần vùng trong buffer ±{chosen.get('intraday_zone_tolerance', 0):.2f}, "
+                    "nhưng chưa giao dịch vào liquidation zone; không tính absorption tại vùng."
+                )
+            if effort_at_zone:
+                evidence.append("Nến 15M đã đóng thực sự giao với liquidation zone.")
             if live_reclaimed_after_acceptance:
                 evidence.append(
                     f"Nến 1D đã đóng theo hướng acceptance, nhưng LIVE PRICE {price_now:.2f} "
@@ -5597,6 +5620,7 @@ class BTCAnalysisEngine:
         )
         if invalidation_applicable and closed_1h_invalidation:
             invalidation_state = "INVALIDATED_BY_CLOSED_1H"
+            breakout_status = "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED"
             reasons.append(
                 f"1H candle đã đóng {close1:.2f} vượt midpoint invalidation {midpoint:.2f} "
                 f"ngược hướng {breakout_direction}; compression hypothesis bị vô hiệu."
