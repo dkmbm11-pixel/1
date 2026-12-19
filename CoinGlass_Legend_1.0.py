@@ -3173,11 +3173,16 @@ class BTCAnalysisEngine:
         active=hi if direction>0 else lo if direction<0 else None
         active_i=hi_i if direction>0 else lo_i if direction<0 else None
         if direction>0:
-            retrace=max(0,(active-live)/active*100); side="SHORT"; opposite="BEARISH"; invalidation=active
+            retrace=max(0,(active-live)/active*100); live_extension=max(0,(live-active)/active*100)
+            extension_direction="ABOVE" if live_extension>0 else None
+            side="SHORT"; opposite="BEARISH"; invalidation=active
         elif direction<0:
-            retrace=max(0,(live-active)/active*100); side="LONG"; opposite="BULLISH"; invalidation=active
+            retrace=max(0,(live-active)/active*100); live_extension=max(0,(active-live)/active*100)
+            extension_direction="BELOW" if live_extension>0 else None
+            side="LONG"; opposite="BULLISH"; invalidation=active
         else:
-            retrace=0; side=None; opposite=None; invalidation=None
+            retrace=0; live_extension=0; extension_direction=None
+            side=None; opposite=None; invalidation=None
         flow=flow_snapshot if isinstance(flow_snapshot,dict) else {}
         spot=flow.get("spot") if isinstance(flow.get("spot"),dict) else {}
         futures=flow.get("futures") if isinstance(flow.get("futures"),dict) else {}
@@ -3202,8 +3207,11 @@ class BTCAnalysisEngine:
         return {"status":"READY","method":"ADAPTIVE_DAILY_ZIGZAG",
             "threshold_pct":round(threshold*100,2),"current_leg":leg,
             "active_extreme":{"type":"HIGH" if direction>0 else "LOW","price":round(active,2),
-                "index":active_i,"bars_ago":len(rows)-1-active_i} if active is not None else None,
-            "retracement_pct":round(retrace,2),"last_confirmed_turn":dict(pivots[-1]) if pivots else None,
+                "index":active_i,"bars_ago":len(rows)-1-active_i,
+                "basis":"LAST_CLOSED_1D_CANDLE"} if active is not None else None,
+            "retracement_pct":round(retrace,2),"live_extension_pct":round(live_extension,2),
+            "live_extension_direction":extension_direction,
+            "last_confirmed_turn":dict(pivots[-1]) if pivots else None,
             "confirmed_turns":[dict(x) for x in pivots[-8:]],"confirmed_legs":legs[-7:],
             "candidate":{"state":state,"side":side,"score":score,"retracement_pct":round(retrace,2),
                 "micro_trigger":round(trigger,2) if trigger is not None else None,
@@ -9437,7 +9445,19 @@ class App:
         pivot_text = "1D PIVOTS · " + (" → ".join(pivot_items) if pivot_items else "chưa có pivot xác nhận")
         current_leg = str(turn_map.get("current_leg") or "UNRESOLVED")
         active_extreme = turn_map.get("active_extreme") or {}
-        active_text = (f"ACTIVE {current_leg} LEG · {active_extreme.get('type', '—')} {BTCAnalysisEngine._fmt_price(active_extreme.get('price'))} · retracement {turn_map.get('retracement_pct', 0)}%") if active_extreme else f"ACTIVE DAILY LEG · {current_leg}"
+        extension_pct = float(turn_map.get("live_extension_pct") or 0)
+        extension_direction = str(turn_map.get("live_extension_direction") or "").upper()
+        if active_extreme and extension_pct > 0 and extension_direction in ("ABOVE", "BELOW"):
+            extreme_name = "HIGH" if extension_direction == "ABOVE" else "LOW"
+            active_text = (f"ACTIVE {current_leg} LEG · LAST CLOSED 1D {extreme_name} "
+                           f"{BTCAnalysisEngine._fmt_price(active_extreme.get('price'))} · "
+                           f"LIVE {extension_direction} +{extension_pct:.2f}% · DAILY CLOSE NOT CONFIRMED")
+        elif active_extreme:
+            active_text = (f"ACTIVE {current_leg} LEG · LAST CLOSED 1D {active_extreme.get('type', '—')} "
+                           f"{BTCAnalysisEngine._fmt_price(active_extreme.get('price'))} · "
+                           f"retracement {turn_map.get('retracement_pct', 0)}%")
+        else:
+            active_text = f"ACTIVE DAILY LEG · {current_leg}"
         turn_candidate = turn_map.get("candidate") or {}
         turn_candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
         turn_candidate_text = (f"TURN RADAR · {turn_candidate.get('side') or '—'} {turn_candidate_state} · {turn_candidate.get('score', 0)}/100" if turn_candidate_state not in ("NO_ACTIVE_TURN", "WAIT_DATA") else "TURN RADAR · NO ACTIVE REVERSAL CANDIDATE")
