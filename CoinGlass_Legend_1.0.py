@@ -11484,7 +11484,7 @@ class App:
             leg_direction = "BULLISH" if current_leg == "UP" else "BEARISH" if current_leg == "DOWN" else "UNRESOLVED"
             explanation = (
                 f"Macro regime {macro} chỉ là bối cảnh của cycle classifier; cấu trúc swing 1D đang MIXED. "
-                f"Leg hiện tại {leg_direction} chỉ mô tả nhịp đang chạy, không phải xu hướng Daily đã xác nhận."
+                f"CURRENT LEG {leg_direction} chỉ mô tả nhịp đang chạy, không phải xu hướng Daily đã xác nhận."
             )
             progress = "CYCLE CONTEXT ONLY · " + " → ".join(steps)
         else:
