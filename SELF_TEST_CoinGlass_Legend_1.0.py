@@ -264,9 +264,55 @@ class PredictionRadarTests(unittest.TestCase):
 
 
 
+
+class FullReportCopyTests(unittest.TestCase):
+    def test_full_report_starts_with_summary_then_engine_report(self):
+        summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY\\nBTC $46,900"
+        engine = "COINGLASS LEGEND 1.0 · BTC ANALYSIS ENGINE\\n1) DIRECTIONAL FLOW"
+        result = MODULE.compose_full_report_text(summary, engine)
+        self.assertTrue(result.startswith(summary))
+        self.assertIn("\\n\\n" + engine, result)
+        self.assertLess(result.index("BTC DECISION SUMMARY"), result.index("BTC ANALYSIS ENGINE"))
+
+    def test_empty_summary_keeps_engine_report(self):
+        engine = "COINGLASS LEGEND 1.0 · BTC ANALYSIS ENGINE"
+        self.assertEqual(MODULE.compose_full_report_text("", engine), engine)
+
+    def test_empty_engine_keeps_summary(self):
+        summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY"
+        self.assertEqual(MODULE.compose_full_report_text(summary, ""), summary)
+
+
+class RadarTriggerGateTests(unittest.TestCase):
+    def test_unreached_liquidation_zone_does_not_get_a_stale_trigger(self):
+        c15 = [
+            {"open": 99.9, "high": 100.4, "low": 99.5, "close": 100.1,
+             "close_time_ms": i * 1000}
+            for i in range(40)
+        ]
+        c1h = PredictionRadarTests.flat_candles(40, wide=True)
+        c4h = PredictionRadarTests.flat_candles(40, wide=True)
+        resistance = {
+            "side": "SHORT", "min_price": 101.0, "max_price": 101.8,
+            "ranges": ["24h", "3d", "7d"], "range_count": 3,
+            "verified_range_count": 3, "score": 80,
+        }
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.0, [], [resistance],
+            PredictionRadarTests.aligned_bullish_flow(),
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"}, [],
+        )
+        candidate = result["major_reversal"]["SHORT"]
+        self.assertFalse(candidate["zone_reaction_detected"])
+        self.assertIsNone(candidate["trigger"])
+        self.assertEqual(candidate["trigger_state"], "WAIT_ZONE_REACTION")
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
