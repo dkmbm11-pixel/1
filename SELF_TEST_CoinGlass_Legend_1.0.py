@@ -829,6 +829,103 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("pre_audit_tag", source)
         self.assertIn("candidate_audit_tag", source)
 
+    @staticmethod
+    def _daily_top_radar_fixture():
+        daily = {
+            "state": "TREND_ACTIVE",
+            "direction": "BEARISH",
+            "daily_bias": "BEARISH",
+            "turning_points": {
+                "current_leg": "UP",
+                "candidate": {"state": "NO_ACTIVE_TURN", "side": None},
+            },
+        }
+        radar = {
+            "daily_swing_cycle": daily,
+            "major_reversal": {
+                "SHORT": {
+                    "state": "PRECURSOR_WATCH",
+                    "level": 47483.0,
+                    "distance_pct": 0.77,
+                    "score": 59,
+                },
+            },
+        }
+        return radar
+
+    def test_daily_top_suppresses_counter_direction_long_from_active_setup_priority(self):
+        result = {
+            "LONG": {
+                "signal": "BULLISH_CHOCH_RETEST",
+                "lifecycle": "SETUP_ARMED",
+                "entry_readiness": "WAIT_CONDITIONS",
+                "event_age_15m_bars": 0,
+                "expiry": {"event_age_15m_bars": 0},
+                "early": {
+                    "status": "EARLY_ENTRY_ARMED",
+                    "entry_min": 99.0, "entry_max": 101.0,
+                    "take_profit_1": 110.0, "risk_reward_1": 2.0,
+                },
+                "confirmed": {},
+            },
+            "SHORT": {},
+            "pre_alerts": {},
+        }
+        result = ENGINE._apply_setup_priority(
+            result, 100.0, {"top": {"title": "1D SẮP ĐỈNH"}},
+        )
+        management = result["setup_management"]
+        self.assertEqual(management["status"], "DAILY_DIRECTION_SUPPRESSED")
+        self.assertIsNone(management["active_setup_priority"]["side"])
+        self.assertEqual(management["active_setup_priority"]["role"], "AUDIT_ONLY_SUPPRESSED")
+        self.assertEqual(result["active_directions"], [])
+        self.assertEqual(result["daily_suppressed_directions"], ["LONG"])
+        self.assertEqual(result["LONG"]["daily_turn_gate"], "1D TOP")
+        self.assertEqual(result["LONG"]["lifecycle"], "SETUP_ARMED")
+        self.assertEqual(result["LONG"]["entry_readiness"], "SUPPRESSED_BY_1D_TOP")
+
+    def test_daily_top_hides_counter_direction_long_from_dashboard_active_setup(self):
+        radar = self._daily_top_radar_fixture()
+        report = {
+            "reversal_setups": {
+                "prediction_radar": radar,
+                "setup_management": {"active_setup_priority": {"side": "LONG"}},
+                "LONG": {
+                    "signal": "BULLISH_CHOCH_RETEST",
+                    "lifecycle": "SETUP_ARMED",
+                    "early": {"take_profit_1": 48000.0},
+                },
+            },
+        }
+        snapshot = MODULE.App._dashboard_active_setup_snapshot(report)
+        self.assertFalse(snapshot["show"])
+        self.assertIn("NO ACTIVE STRUCTURAL SETUP", snapshot["title"])
+        self.assertIn("LONG AUDIT ONLY", snapshot["note"])
+        self.assertNotIn("SETUP ARMED", snapshot["state"])
+
+    def test_daily_top_blocks_counter_direction_long_from_entry_panel(self):
+        radar = self._daily_top_radar_fixture()
+        report = {
+            "trade_setup": {"status": "WAIT"},
+            "reversal_setups": {
+                "prediction_radar": radar,
+                "LONG": {
+                    "signal": "BULLISH_CHOCH_RETEST",
+                    "entry_readiness": "ENTRY_READY",
+                    "daily_alignment": "COUNTER_TREND_REVERSAL",
+                    "daily_bias": "BEARISH",
+                    "early": {
+                        "status": "EARLY_ENTRY_READY",
+                        "entry_min": 47100.0, "entry_max": 47120.0,
+                        "stop_loss": 46890.0, "take_profit_1": 47400.0,
+                    },
+                },
+            },
+        }
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+
     def test_breakout_opposite_directions_are_explicitly_flagged(self):
         note = MODULE.breakout_direction_conflict_note(
             {"status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH"},
@@ -882,6 +979,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("PRE-ALERT 77/100", result)
         self.assertIn("47,269.7", result)
         self.assertIn("sweep/rejection", result.lower())
+        self.assertIn("micro trigger $46,889.80", result.lower())
         self.assertIn("invalidation ref", result.lower())
         self.assertIn("47,078", result)
         self.assertNotIn("candidate 47,078", result.lower())
