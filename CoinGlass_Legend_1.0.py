@@ -595,7 +595,7 @@ class BTCAnalysisEngine:
     Scores are rule-confluence rankings, NOT probabilities or trade recommendations.
     It only publishes conditional Entry/SL/TP when closed OHLC, flow confirmation and risk gates pass.
     """
-    RULES_VERSION = "2.18.0"
+    RULES_VERSION = "2.19.0"
     LIVE_QUOTE_MAX_AGE_SECONDS = 90
     CHART_SNAPSHOT_MAX_AGE_SECONDS = 180
     OPPOSING_PRE_ALERT_OVERLAP_PCT = 0.25
@@ -2032,6 +2032,10 @@ class BTCAnalysisEngine:
                 "Absorption/Exhaustion flags are evidence proxies from OHLC wick/body behavior and signed Spot/Futures CVD/Taker + OI contraction; they require subsequent Sweep/Reclaim or CHoCH before an Entry plan is published.",
                 "Spring/UTAD labels are candidate-like sweep/reclaim patterns, not claims of a complete Wyckoff accumulation/distribution structure.",
                 "Reversal scanner remains independent of trend bias: 15m sweep/reclaim or CHoCH can publish an early retest zone; confirmed entry additionally requires aligned 1H structure, 4H non-opposition and fresh Spot+Futures flow support.",
+                "Prediction Radar adds separate Major Reversal and Pre-Breakout watches from closed 15M/1H/4H candles, verified Coin liquidity zones and fresh flow/OI context; it never grants Entry/SL/TP.",
+                "Major Reversal Radar ranks proximity, closed-candle rejection/exhaustion, flow participation, OI and positioning context; scores are not probabilities.",
+                "Breakout Radar evaluates 1H/4H true-range compression, range efficiency, repeated boundary tests, Spot/Futures direction and OI participation; direction stays unresolved when flow conflicts.",
+                "Prediction Radar levels are observation triggers and hypothesis invalidations only; the structural Entry/SL/TP gates remain unchanged.",
                 "Liquidity levels are targets only; a conditional Entry is not an executed order and must be revalidated at trigger time.",
             ]}
         result["report_text"]=cls.format_report(result)
@@ -2715,6 +2719,7 @@ class BTCAnalysisEngine:
                            "khi OHLC thiếu hoặc không hợp lệ."),
             }
         result.update(
+            prediction_radar=cls._build_prediction_radar([], [], [], price, [], [], {}, {}, []),
             data_status=status, pre_alerts=pre_alerts,
             entry_validation_status=entry_status,
             early_reversal_candidates={side: {
@@ -3013,6 +3018,314 @@ class BTCAnalysisEngine:
             else:
                 out[side] = empty(side)
         return out
+
+
+    @classmethod
+    def _build_prediction_radar(cls, candles_15m, candles_1h, candles_4h, price,
+                                long_zones, short_zones, flow_snapshot, oi_snapshot, metrics):
+        """Early reversal and pre-breakout watches; scores are rankings, never probabilities/Entry."""
+        def blocked():
+            blank = {"state": "BLOCKED_NO_OHLC", "score": 0, "level": None,
+                     "distance_pct": None, "trigger": None, "invalidation": None,
+                     "evidence": ["Thiếu OHLC đóng hợp lệ 15M/1H/4H."],
+                     "entry_permission": "NEVER_FROM_RADAR"}
+            return {
+                "status": "BLOCKED_NO_OHLC",
+                "major_reversal": {"status": "BLOCKED_NO_OHLC", "best_side": None,
+                                   "LONG": dict(blank, side="LONG"), "SHORT": dict(blank, side="SHORT")},
+                "breakout": {"status": "BLOCKED_NO_OHLC", "direction": "UNRESOLVED",
+                             "range_low": None, "range_high": None, "range_mid": None,
+                             "trigger_up": None, "trigger_down": None, "invalidation": None,
+                             "score": 0, "evidence": list(blank["evidence"]),
+                             "entry_permission": "NEVER_FROM_RADAR"},
+            }
+
+        c15, c1h, c4h = list(candles_15m or []), list(candles_1h or []), list(candles_4h or [])
+        try:
+            price_now = float(price)
+        except (TypeError, ValueError, OverflowError):
+            return blocked()
+        if price_now <= 0 or min(len(c15), len(c1h), len(c4h)) < 40:
+            return blocked()
+
+        def num(value, default=None):
+            try:
+                value = float(value)
+                return value if math.isfinite(value) else default
+            except (TypeError, ValueError, OverflowError):
+                return default
+
+        def med(values):
+            vals = sorted(x for x in (num(v) for v in values) if x is not None)
+            if not vals:
+                return None
+            i = len(vals) // 2
+            return vals[i] if len(vals) % 2 else (vals[i-1] + vals[i]) / 2.0
+
+        def true_ranges(candles):
+            out = []
+            for i, candle in enumerate(candles):
+                high, low = num(candle.get("high")), num(candle.get("low"))
+                prev = num(candles[i-1].get("close")) if i else None
+                if high is None or low is None or high < low:
+                    continue
+                tr = [high-low]
+                if prev is not None:
+                    tr.extend((abs(high-prev), abs(low-prev)))
+                out.append(max(tr))
+            return out
+
+        flow_snapshot = flow_snapshot if isinstance(flow_snapshot, dict) else {}
+        spot_map = flow_snapshot.get("spot") or {}
+        futures_map = flow_snapshot.get("futures") or {}
+        spot_map = spot_map if isinstance(spot_map, dict) else {}
+        futures_map = futures_map if isinstance(futures_map, dict) else {}
+        sb = sum(v == "BULLISH" for v in spot_map.values())
+        ss = sum(v == "BEARISH" for v in spot_map.values())
+        fb = sum(v == "BULLISH" for v in futures_map.values())
+        fs = sum(v == "BEARISH" for v in futures_map.values())
+        oi_snapshot = oi_snapshot if isinstance(oi_snapshot, dict) else {}
+        oi15, oi1h = str(oi_snapshot.get("15m") or "UNKNOWN"), str(oi_snapshot.get("1h") or "UNKNOWN")
+        metric_map = {str(x.get("id")): x for x in (metrics or []) if isinstance(x, dict)}
+        funding = num((metric_map.get("funding_4h") or {}).get("value"))
+        trader = str((metric_map.get("top_trader_1h") or {}).get("direction") or "").upper()
+        atr15 = cls._atr(c15)
+        atr1h = cls._atr(c1h) or 0.0
+        s4h = cls._market_structure(c4h)
+        swings_hi, swings_lo = s4h.get("swing_highs") or [], s4h.get("swing_lows") or []
+        recent15 = c15[-4:]
+        bodies = [abs(num(x.get("close"), 0.0)-num(x.get("open"), 0.0)) for x in recent15]
+        pressure_down = sum(num(x.get("close"), 0.0) < num(x.get("open"), 0.0) for x in recent15)
+        pressure_up = sum(num(x.get("close"), 0.0) > num(x.get("open"), 0.0) for x in recent15)
+        prior_body = med(bodies[:-1])
+        body_shrink = bool(prior_body and bodies and bodies[-1] <= max(prior_body*0.75, (atr15 or 0)*0.05))
+
+        def reversal_side(side):
+            zones = long_zones if side == "LONG" else short_zones
+            candidates = []
+            for zone in zones or []:
+                if not isinstance(zone, dict):
+                    continue
+                lo, hi = num(zone.get("min_price")), num(zone.get("max_price"))
+                if lo is None or hi is None:
+                    continue
+                lo, hi = sorted((lo, hi))
+                verified = zone.get("verified_range_count")
+                if verified is not None:
+                    try:
+                        if int(verified) <= 0:
+                            continue
+                    except (TypeError, ValueError):
+                        continue
+                if side == "LONG" and lo <= price_now:
+                    edge = min(hi, price_now)
+                    dist = max(0.0, (price_now-edge)/price_now*100.0)
+                elif side == "SHORT" and hi >= price_now:
+                    edge = max(lo, price_now)
+                    dist = max(0.0, (edge-price_now)/price_now*100.0)
+                else:
+                    continue
+                if dist <= 2.50:
+                    candidates.append({"level": edge, "distance": dist, "source": "COIN_LIQUIDATION_ZONE",
+                                       "coverage": int(zone.get("range_count") or len(zone.get("ranges") or []) or 1),
+                                       "zone_score": num(zone.get("score"), 0.0) or 0.0})
+            swings = swings_lo if side == "LONG" else swings_hi
+            for swing in swings:
+                level = num(swing.get("price"))
+                if level is None or (side == "LONG" and level > price_now) or (side == "SHORT" and level < price_now):
+                    continue
+                dist = abs(price_now-level)/price_now*100.0
+                if dist <= 2.50:
+                    candidates.append({"level": level, "distance": dist, "source": "CONFIRMED_4H_SWING",
+                                       "coverage": 1, "zone_score": 0.0})
+            if not candidates:
+                return {"side": side, "state": "NO_NEAR_MAJOR_LEVEL", "score": 0,
+                        "level": None, "distance_pct": None, "trigger": None, "invalidation": None,
+                        "score_components": {}, "evidence": ["Không có cụm Coin/swing 4H trong 2.50%."],
+                        "entry_permission": "NEVER_FROM_RADAR"}
+            loc = min(candidates, key=lambda x: (x["distance"], -x["coverage"], -x["zone_score"]))
+            dist, level = loc["distance"], loc["level"]
+            proximity = 30 if dist <= .50 else 24 if dist <= 1.0 else 16 if dist <= 1.5 else 8
+            confluence = 15 if loc["coverage"] >= 3 else 10 if loc["coverage"] == 2 else 4 if loc["source"] == "COIN_LIQUIDATION_ZONE" else 0
+            if loc["zone_score"] >= 70:
+                confluence = min(18, confluence+3)
+            rejection = False
+            for candle in recent15:
+                opn, high = num(candle.get("open"), 0), num(candle.get("high"), 0)
+                low, close = num(candle.get("low"), 0), num(candle.get("close"), 0)
+                body = max(abs(close-opn), (atr15 or 0)*.02, 1e-9)
+                crange = max(high-low, 1e-9)
+                close_loc = (close-low)/crange
+                lower_wick = max(0.0, min(opn, close)-low)
+                upper_wick = max(0.0, high-max(opn, close))
+                tol = max((atr15 or 0)*.35, price_now*.001)
+                if side == "LONG":
+                    rejected = low <= level+tol and lower_wick >= body*.65 and close_loc >= .58 and close >= level-tol
+                else:
+                    rejected = high >= level-tol and upper_wick >= body*.65 and close_loc <= .42 and close <= level+tol
+                if rejected:
+                    rejection = True
+                    break
+            exhaustion = bool((pressure_down if side == "LONG" else pressure_up) >= 2 and body_shrink)
+            spot_ok = (sb if side == "LONG" else ss) > 0
+            futures_ok = (fb if side == "LONG" else fs) > 0
+            flow_points = 10 if spot_ok and futures_ok else 5 if spot_ok or futures_ok else 0
+            oi_points = 5 if oi15 == "CONTRACTING" or oi1h == "CONTRACTING" else 0
+            crowd_points = 0
+            if side == "SHORT" and trader in ("LONG_BIAS", "LEAN_LONG_BIAS") and funding is not None and funding >= .01:
+                crowd_points = 7
+            elif side == "LONG" and trader in ("SHORT_BIAS", "LEAN_SHORT_BIAS") and funding is not None and funding <= -.01:
+                crowd_points = 7
+            swing_points = 5 if any(abs(num(x.get("price"), level)-level)/price_now*100 <= .35 for x in swings) else 0
+            components = {"proximity": proximity, "liquidity_confluence": confluence,
+                          "closed_15m_rejection": 20 if rejection else 0,
+                          "pressure_exhaustion": 10 if exhaustion else 0,
+                          "spot_futures_context": flow_points, "oi_context": oi_points,
+                          "crowding_context": crowd_points, "4h_swing_overlap": swing_points}
+            score = min(100, sum(components.values()))
+            evidence = [f"{loc['source']} {cls._fmt_price(level)} · cách {dist:.2f}%"]
+            if loc["coverage"] >= 2:
+                evidence.append(f"Coin Heatmap hội tụ {loc['coverage']} khung")
+            if rejection:
+                evidence.append("Nến 15M đã đóng có wick rejection gần vùng")
+            if exhaustion:
+                evidence.append("Thân nến co lại sau chuỗi áp lực cùng hướng")
+            if flow_points:
+                evidence.append(f"Flow hỗ trợ {side}: Spot {spot_ok} · Futures {futures_ok}")
+            if oi_points:
+                evidence.append("OI co lại: bối cảnh đóng vị thế, không xác định bên đóng")
+            if crowd_points:
+                evidence.append("Funding/Top Trader có dấu hiệu crowded ngược hướng dự kiến")
+            if s4h.get("state") == ("BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"):
+                evidence.append("Radar ngược cấu trúc 4H hiện tại; cần thận trọng")
+            buffer = max((atr15 or 0)*.05, price_now*.00015)
+            if side == "LONG":
+                trigger = max(num(x.get("high"), price_now) for x in c15[-2:]) + buffer
+                invalidation = min(num(x.get("low"), price_now) for x in recent15) - (atr15 or 0)*.10
+            else:
+                trigger = min(num(x.get("low"), price_now) for x in c15[-2:]) - buffer
+                invalidation = max(num(x.get("high"), price_now) for x in recent15) + (atr15 or 0)*.10
+            state = ("REVERSAL_BUILDING" if score >= 55 and dist <= 1.50 and
+                     (rejection or exhaustion or flow_points >= 5) else
+                     "PRECURSOR_WATCH" if score >= 35 and dist <= 2.00 else "LOCATION_ONLY")
+            evidence.append("Vùng dự báo, chưa phải đảo chiều xác nhận/Entry")
+            return {"side": side, "state": state, "score": score, "level": round(level, 2),
+                    "level_source": loc["source"], "distance_pct": round(dist, 3),
+                    "trigger": round(trigger, 2), "invalidation": round(invalidation, 2),
+                    "score_components": components, "evidence": evidence,
+                    "rejection_15m": rejection, "exhaustion_15m": exhaustion,
+                    "flow_support": {"spot": spot_ok, "futures": futures_ok},
+                    "structure_4h": s4h.get("state"), "entry_permission": "NEVER_FROM_RADAR",
+                    "invalidation_note": "Mức vô hiệu hóa giả thuyết radar, KHÔNG phải Stop Loss.",
+                    "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất."}
+
+        rev_long, rev_short = reversal_side("LONG"), reversal_side("SHORT")
+        rev_candidates = [x for x in (rev_long, rev_short)
+                          if x["state"] in ("REVERSAL_BUILDING", "PRECURSOR_WATCH")]
+        best_rev = max(rev_candidates, key=lambda x: (x["score"], -x["distance_pct"])) if rev_candidates else None
+        major_status = ("REVERSAL_BUILDING" if best_rev and best_rev["state"] == "REVERSAL_BUILDING"
+                        else "PRECURSOR_WATCH" if best_rev else "NO_MAJOR_REVERSAL_PRECURSOR")
+
+        # Compression is measured from CLOSED 1H/4H candle true ranges and range efficiency.
+        tr1h, tr4h = true_ranges(c1h), true_ranges(c4h)
+        med_r1, med_p1 = med(tr1h[-12:]), med(tr1h[-24:-12])
+        med_r4, med_p4 = med(tr4h[-4:]), med(tr4h[-8:-4])
+        ratio1 = med_r1/med_p1 if med_r1 and med_p1 else None
+        ratio4 = med_r4/med_p4 if med_r4 and med_p4 else None
+        window = c1h[-12:]
+        range_high = max(num(x.get("high"), price_now) for x in window)
+        range_low = min(num(x.get("low"), price_now) for x in window)
+        width = max(range_high-range_low, 1e-9)
+        midpoint = (range_high+range_low)/2.0
+        efficiency = width/max(sum(tr1h[-12:]), 1e-9)
+        close1 = num(c1h[-1].get("close"), price_now)
+        upper_pos, lower_pos = (close1-range_low)/width, (range_high-close1)/width
+        tol = max((cls._atr(c1h) or 0)*.18, price_now*.0007)
+        upper_touches = sum(num(x.get("high"), 0) >= range_high-tol for x in window)
+        lower_touches = sum(num(x.get("low"), 0) <= range_low+tol for x in window)
+        compression_points, reasons = 0, []
+        if ratio1 is not None:
+            if ratio1 <= .65:
+                compression_points += 20; reasons.append(f"1H true-range co hẹp mạnh {ratio1:.2f}x")
+            elif ratio1 <= .80:
+                compression_points += 15; reasons.append(f"1H true-range co hẹp {ratio1:.2f}x")
+            elif ratio1 <= .90:
+                compression_points += 8; reasons.append(f"1H true-range giảm {ratio1:.2f}x")
+        if efficiency <= .30:
+            compression_points += 15; reasons.append(f"Range efficiency thấp {efficiency:.2f}")
+        elif efficiency <= .45:
+            compression_points += 10; reasons.append(f"Range overlap cao {efficiency:.2f}")
+        if ratio4 is not None and ratio4 <= .80:
+            compression_points += 8; reasons.append(f"4H true-range co lại {ratio4:.2f}x")
+        upper_pressure = upper_touches >= 3 and upper_pos >= .65
+        lower_pressure = lower_touches >= 3 and lower_pos >= .65
+        boundary_points = 18 if upper_pressure or lower_pressure else (
+            12 if ((upper_touches >= 2 and upper_pos >= .70) or
+                   (lower_touches >= 2 and lower_pos >= .70)) else 0)
+        if upper_pressure:
+            reasons.append(f"Giá ép biên trên; {upper_touches} lần test")
+        if lower_pressure:
+            reasons.append(f"Giá ép biên dưới; {lower_touches} lần test")
+        flow_dir, flow_points = "UNRESOLVED", 0
+        if sb > ss and fb > fs:
+            flow_dir, flow_points = "BULLISH", (18 if sb >= 2 and fb >= 2 else 12)
+        elif ss > sb and fs > fb:
+            flow_dir, flow_points = "BEARISH", (18 if ss >= 2 and fs >= 2 else 12)
+        elif (sb+fb+ss+fs) > 0:
+            flow_dir = "CONFLICT_OR_WEAK"
+        oi_points = 7 if oi15 == "EXPANDING" and oi1h == "EXPANDING" else (
+            4 if oi15 == "EXPANDING" or oi1h == "EXPANDING" else 0)
+        directional_points = 8 if ((flow_dir == "BULLISH" and upper_pos >= .55) or
+                                   (flow_dir == "BEARISH" and lower_pos >= .55)) else 0
+        breakout_score = min(100, compression_points+boundary_points+flow_points+oi_points+directional_points)
+        compressed = bool((ratio1 is not None and ratio1 <= .90 and efficiency <= .50) or
+                          (ratio1 is not None and ratio1 <= .70) or
+                          (ratio4 is not None and ratio4 <= .80 and efficiency <= .55))
+        prev_window = c1h[-13:-1]
+        prev_high = max(num(x.get("high"), price_now) for x in prev_window) if prev_window else range_high
+        prev_low = min(num(x.get("low"), price_now) for x in prev_window) if prev_window else range_low
+        last_tr = tr1h[-1] if tr1h else 0.0
+        expansion = bool(med_r1 and last_tr >= med_r1*1.20)
+        buffer = max((cls._atr(c1h) or 0)*.10, price_now*.0003)
+        if close1 > prev_high+buffer and expansion:
+            breakout_status, breakout_direction = "BREAKOUT_ALREADY_MOVED", "BULLISH"
+            reasons.append("Nến 1H đóng vượt range với true-range mở rộng; không còn là dự báo trước breakout")
+        elif close1 < prev_low-buffer and expansion:
+            breakout_status, breakout_direction = "BREAKOUT_ALREADY_MOVED", "BEARISH"
+            reasons.append("Nến 1H đóng phá range với true-range mở rộng; không còn là dự báo trước breakout")
+        elif compressed and breakout_score >= 45 and flow_dir in ("BULLISH", "BEARISH"):
+            breakout_status, breakout_direction = "PRE_BREAKOUT_WATCH", flow_dir
+        elif compressed:
+            breakout_status, breakout_direction = "COMPRESSION_DIRECTION_UNRESOLVED", "UNRESOLVED"
+        else:
+            breakout_status, breakout_direction = "NO_CLEAR_COMPRESSION", flow_dir
+        breakout = {
+            "status": breakout_status, "direction": breakout_direction, "score": breakout_score,
+            "range_low": round(range_low, 2), "range_high": round(range_high, 2),
+            "range_mid": round(midpoint, 2), "trigger_up": round(range_high+buffer, 2),
+            "trigger_down": round(range_low-buffer, 2), "invalidation": round(midpoint, 2),
+            "compression_1h_ratio": round(ratio1, 3) if ratio1 is not None else None,
+            "compression_4h_ratio": round(ratio4, 3) if ratio4 is not None else None,
+            "range_efficiency": round(efficiency, 3), "upper_touches": upper_touches,
+            "lower_touches": lower_touches, "flow_direction": flow_dir,
+            "score_components": {"volatility_compression": compression_points,
+                                 "range_boundary_pressure": boundary_points,
+                                 "spot_futures_direction": flow_points,
+                                 "oi_participation_context": oi_points,
+                                 "flow_location_alignment": directional_points},
+            "evidence": reasons or ["Chưa đủ bằng chứng co hẹp biến động/range pressure."],
+            "entry_permission": "NEVER_FROM_RADAR",
+            "invalidation_note": "Range midpoint chỉ vô hiệu giả thuyết nén, KHÔNG phải Stop Loss.",
+            "score_note": "Điểm xếp hạng compression/pressure/flow, không phải xác suất.",
+        }
+        return {
+            "status": "READY",
+            "major_reversal": {"status": major_status, "best_side": best_rev.get("side") if best_rev else None,
+                               "LONG": rev_long, "SHORT": rev_short},
+            "breakout": breakout,
+            "data_basis": "CLOSED_BINANCE_USDM_OHLC_15M_1H_4H",
+            "note": "Prediction Radar độc lập Entry engine; không cấp Entry/SL/TP và không phải xác suất.",
+        }
 
     @classmethod
     def _detect_reversal_setups(cls, price, ohlc_data, liquidation, metrics):
@@ -3706,7 +4019,11 @@ class BTCAnalysisEngine:
                     "reason": "Đã có setup Sweep/CHoCH chính thức cùng hướng; dùng setup cấu trúc để tránh trùng tín hiệu.",
                     "requires_full_choch": False,
                 }
+        prediction_radar = cls._build_prediction_radar(
+            c15, c1h, c4h, close_price, long_zones, short_zones,
+            flow_snapshot, oi_snapshot, metrics)
         result.update(data_status="READY", pre_alerts=pre_alerts,
+                       prediction_radar=prediction_radar,
                       price_sync=price_sync,
                       early_reversal_candidates=early_reversal_candidates,
                       structure={"15m": s15["state"], "1h": s1h["state"], "4h": s4h["state"]},
@@ -3983,6 +4300,32 @@ class BTCAnalysisEngine:
         ]
         lines.extend(setup_lines)
         reversal = report.get("reversal_setups") or {}
+        radar = reversal.get("prediction_radar") or {}
+        major_radar = radar.get("major_reversal") or {}
+        breakout_radar = radar.get("breakout") or {}
+        lines.extend([
+            "", "5B) PREDICTION RADAR · MAJOR REVERSAL / PRE-BREAKOUT",
+            f"RADAR DATA: {radar.get('status', 'UNKNOWN')} · basis {radar.get('data_basis', '—')}",
+            f"MAJOR REVERSAL: {major_radar.get('status', 'UNKNOWN')} · best side {major_radar.get('best_side') or '—'}",
+        ])
+        for radar_side in ("LONG", "SHORT"):
+            candidate = major_radar.get(radar_side) or {}
+            lines.append(
+                f"  {radar_side}: {candidate.get('state', 'UNKNOWN')} · score {candidate.get('score', 0)}/100 · "
+                f"zone {px(candidate.get('level'))} · distance {candidate.get('distance_pct') if candidate.get('distance_pct') is not None else '—'}% · "
+                f"trigger {px(candidate.get('trigger'))} · hypothesis invalidation {px(candidate.get('invalidation'))}"
+            )
+            if candidate.get("evidence"):
+                lines.append("    Evidence: " + "; ".join(str(x) for x in candidate.get("evidence")[:4]))
+        lines.append(
+            f"BREAKOUT RADAR: {breakout_radar.get('status', 'UNKNOWN')} · direction {breakout_radar.get('direction', 'UNRESOLVED')} · "
+            f"score {breakout_radar.get('score', 0)}/100 · range {px(breakout_radar.get('range_low'))}–{px(breakout_radar.get('range_high'))} · "
+            f"up trigger {px(breakout_radar.get('trigger_up'))} · down trigger {px(breakout_radar.get('trigger_down'))} · "
+            f"range invalidation {px(breakout_radar.get('invalidation'))}"
+        )
+        if breakout_radar.get("evidence"):
+            lines.append("  Evidence: " + "; ".join(str(x) for x in breakout_radar.get("evidence")[:5]))
+        lines.append("RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.")
         def reversal_line(side, label):
             """Format a reversal setup as compact, readable rows in copied TXT reports."""
             item = reversal.get(side) or {}
@@ -8173,6 +8516,24 @@ class App:
             next_action = str((report.get("trade_setup") or {}).get("reason") or "Chờ tín hiệu cấu trúc hợp lệ.")
         self.dashboard_action_var.set(next_action)
 
+        radar = reversal.get("prediction_radar") or {}
+        major_radar = radar.get("major_reversal") or {}
+        breakout_radar = radar.get("breakout") or {}
+        best_reversal = major_radar.get(major_radar.get("best_side") or "") or {}
+        radar_summary = (
+            f"MAJOR REVERSAL RADAR · {major_radar.get('status', 'UNKNOWN')} · "
+            f"{best_reversal.get('side') or '—'} "
+            f"{fmt(best_reversal.get('level')) if best_reversal.get('level') is not None else '—'} · "
+            f"{best_reversal.get('score', 0)}/100"
+        )
+        breakout_summary = (
+            f"BREAKOUT RADAR · {breakout_radar.get('status', 'UNKNOWN')} · "
+            f"{breakout_radar.get('direction', 'UNRESOLVED')} · {breakout_radar.get('score', 0)}/100"
+        )
+        previous_alert_evidence = self.dashboard_alert_evidence_var.get()
+        self.dashboard_alert_evidence_var.set(
+            radar_summary + "  |  " + breakout_summary + "  |  " + previous_alert_evidence
+        )
         self.analysis_summary_text = "\n".join([
             "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY",
             self.dashboard_price_var.get(), self.dashboard_market_var.get(), self.dashboard_execution_var.get(), self.dashboard_structure_var.get(),
@@ -8181,6 +8542,8 @@ class App:
             self.dashboard_alert_title_var.get(), self.dashboard_alert_state_var.get(),
             self.dashboard_alert_evidence_var.get(), self.dashboard_liquidity_var.get(),
             "NEXT ACTION · " + next_action,
+            radar_summary,
+            breakout_summary,
         ])
 
     def copy_analysis_summary(self):
