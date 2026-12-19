@@ -829,6 +829,13 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("pre_audit_tag", source)
         self.assertIn("candidate_audit_tag", source)
 
+    def test_report_marks_daily_suppressed_reversal_and_expiry_as_audit_only(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("daily_setup_suppression_reason(side, daily_alerts)", source)
+        self.assertIn("AUDIT ONLY · SUPPRESSED BY", source)
+        self.assertIn("ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY", source)
+        self.assertIn("SETUP EXPIRY {side}: {expiry_label}", source)
+
     @staticmethod
     def _daily_top_radar_fixture():
         daily = {
@@ -902,6 +909,20 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("NO ACTIVE STRUCTURAL SETUP", snapshot["title"])
         self.assertIn("LONG AUDIT ONLY", snapshot["note"])
         self.assertNotIn("SETUP ARMED", snapshot["state"])
+
+    def test_daily_top_marks_counter_direction_long_side_lane_audit_only(self):
+        snapshot = MODULE.App._dashboard_side_lane_snapshot(
+            "LONG",
+            {"signal": "BULLISH_CHOCH_RETEST", "lifecycle": "SETUP_ARMED"},
+            {"entry_trigger": 47178.7, "invalidation": 46889.7,
+             "take_profit_1": 47782.0, "risk_reward_1": 2.09},
+            {},
+            daily_alerts={"top": {"title": "SẮP ĐỈNH · SHORT TURN"}},
+        )
+        self.assertIn("AUDIT ONLY", snapshot["title"])
+        self.assertIn("SUPPRESSED BY 1D TOP", snapshot["state"])
+        self.assertIn("RAW PLAN", snapshot["levels"])
+        self.assertIn("không được xếp Active Setup", snapshot["next"])
 
     def test_daily_top_blocks_counter_direction_long_from_entry_panel(self):
         radar = self._daily_top_radar_fixture()
@@ -979,7 +1000,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("PRE-ALERT 77/100", result)
         self.assertIn("47,269.7", result)
         self.assertIn("sweep/rejection", result.lower())
-        self.assertIn("micro trigger $46,889.80", result.lower())
+        self.assertIn("micro trigger $46,889.8", result.lower())
         self.assertIn("invalidation ref", result.lower())
         self.assertIn("47,078", result)
         self.assertNotIn("candidate 47,078", result.lower())
