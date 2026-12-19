@@ -307,6 +307,30 @@ class PredictionRadarTests(unittest.TestCase):
             "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE",
         )
 
+    def test_major_reversal_zone_touch_has_priority_over_score_threshold(self):
+        classify = MODULE.classify_major_reversal_maturity
+        # A high score is not enough: an actual touch without valid response stays watch-only.
+        self.assertEqual(
+            classify(48, 0.4, False, 0, False, False, True),
+            "AT_ZONE_NO_REACTION_WATCH",
+        )
+        self.assertEqual(
+            classify(73, 0.4, False, 0, True, False, True),
+            "AT_ZONE_NO_REACTION_WATCH",
+        )
+        self.assertEqual(
+            classify(48, 0.4, False, 0, True, True, True),
+            "AT_ZONE_REACTION_WATCH",
+        )
+        self.assertEqual(
+            classify(73, 0.4, False, 10, True, True, True),
+            "AT_ZONE_REVERSAL_BUILDING",
+        )
+        self.assertEqual(
+            classify(73, 0.4, False, 10, True, False, False),
+            "NEAR_ZONE_REVERSAL_BUILDING",
+        )
+
     def test_reversal_invalidation_is_outside_heatmap_zone_boundary(self):
         c15 = self.flat_candles(40, wide=False)
         c1h = self.flat_candles(40, wide=False)
@@ -1496,6 +1520,15 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertIn("live_reclaim_tolerance", source)
         self.assertIn("daily_acceptance_confirmed", source)
 
+    def test_full_report_displays_major_reversal_zone_interaction_audit(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn('candidate.get("zone_interaction_state")', source)
+        self.assertIn('"AT_ZONE_WITH_REACTION"', source)
+        self.assertIn('"AT_ZONE_NO_VALID_REACTION"', source)
+        self.assertIn('"NEAR_ZONE_ONLY"', source)
+        self.assertIn("zone interaction {zone_interaction}", source)
+        self.assertIn("15M touches", source)
+
 
 class DailySwingTurnMapTests(unittest.TestCase):
     @staticmethod
@@ -2351,7 +2384,7 @@ class DashboardSnapshotTests(unittest.TestCase):
             },
         )
         self.assertEqual(set(snapshot), {"top"})
-        self.assertIn("EARLY REVERSAL WARNING", snapshot["top"]["state"])
+        self.assertIn("AT-ZONE REVERSAL BUILDING", snapshot["top"]["state"])
         self.assertIn("NOT ENTRY", snapshot["top"]["state"])
 
     def test_daily_prebreakout_alert_shows_exact_daily_close_threshold(self):
@@ -2725,7 +2758,8 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("COUNTER-TREND WATCH ONLY", snapshot["short"]["text"])
         self.assertIn("ENTRY GATE LOCKED BY 1D BULLISH TREND", snapshot["short"]["text"])
         self.assertIn("1D BULLISH CONTINUATION", snapshot["long"]["sources"])
-        self.assertIn("LONG ONLY", snapshot["title"])
+        self.assertIn("SHORT COUNTER-TREND WATCH VISIBLE", snapshot["title"])
+        self.assertIn("ENTRY GATE LOCKED BY 1D BULLISH TREND", snapshot["title"])
 
     def test_daily_breakout_warning_metadata_is_directional(self):
         bull = MODULE.App._dashboard_daily_alert_snapshot(
