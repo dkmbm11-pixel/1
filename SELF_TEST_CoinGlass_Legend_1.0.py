@@ -339,7 +339,7 @@ class OHLCProviderDailyTests(unittest.TestCase):
     def test_daily_klines_parse_as_closed_optional_context(self):
         day_ms = 24 * 60 * 60 * 1000
         rows = []
-        for i in range(40):
+        for i in range(100):
             opened = i * day_ms
             rows.append([
                 opened, "100.0", "101.0", "99.0", "100.5", "25.0",
@@ -441,6 +441,143 @@ class BreakoutLifecycleTests(unittest.TestCase):
         self.assertEqual(result["daily_context"], "UNAVAILABLE")
         self.assertEqual(result["entry_permission"], "NEVER_FROM_BREAKOUT_RADAR")
 
+class DailySwingCycleTests(unittest.TestCase):
+    @staticmethod
+    def flat_daily(count=100):
+        return [
+            {"open": 100.2, "high": 101.0, "low": 99.0, "close": 100.5,
+             "volume": 100.0, "close_time_ms": i * 86400000}
+            for i in range(count)
+        ]
+
+    @staticmethod
+    def flow(direction="BULLISH"):
+        opposite = "BEARISH" if direction == "BULLISH" else "BULLISH"
+        return {
+            "spot": {
+                "spot_cvd_15m": direction, "spot_cvd_1h": direction,
+                "spot_cvd_4h": direction, "spot_taker_delta_15m": direction,
+            },
+            "futures": {
+                "futures_cvd_15m": direction, "futures_cvd_1h": direction,
+                "futures_taker_delta_15m": direction,
+            },
+        }
+
+    @classmethod
+    def rising_daily(cls):
+        rows=[]
+        for i in range(100):
+            base=80.0+i*0.5
+            rows.append({"open":base-0.1,"high":base+0.5,"low":base-0.5,
+                         "close":base+0.4,"volume":100.0,"close_time_ms":i*86400000})
+        return rows
+
+    @classmethod
+    def falling_daily(cls):
+        rows=[]
+        for i in range(100):
+            base=160.0-i*0.5
+            rows.append({"open":base+0.1,"high":base+0.5,"low":base-0.5,
+                         "close":base-0.4,"volume":100.0,"close_time_ms":i*86400000})
+        return rows
+
+    @classmethod
+    def prepare_daily(cls, direction):
+        rows=cls.flat_daily()
+        for i in range(80,100):
+            if direction=="BULLISH":
+                rows[i]={"open":103.0,"high":104.0,"low":102.0,"close":103.8,
+                         "volume":100.0,"close_time_ms":i*86400000}
+            else:
+                rows[i]={"open":103.0,"high":104.0,"low":102.0,"close":102.2,
+                         "volume":100.0,"close_time_ms":i*86400000}
+        return rows
+
+    def analyse(self, daily, price=None, flow=None, oi=None, intraday=None):
+        flat=PredictionRadarTests.flat_candles(40,wide=False)
+        return ENGINE._build_daily_swing_cycle(
+            daily, flat, flat, flat,
+            price if price is not None else daily[-1]["close"],
+            flow or {}, oi or {}, intraday or {},
+        )
+
+    def test_daily_uptrend_is_tracked_as_active_long_swing(self):
+        result=self.analyse(self.rising_daily())
+        self.assertEqual(result["daily_bias"],"BULLISH")
+        self.assertEqual(result["state"],"TREND_ACTIVE")
+        self.assertEqual(result["direction"],"BULLISH")
+        self.assertEqual(result["entry_lane"],"WAIT_NEXT_4H_1H_PULLBACK")
+
+    def test_daily_downtrend_is_tracked_as_active_short_swing(self):
+        result=self.analyse(self.falling_daily())
+        self.assertEqual(result["daily_bias"],"BEARISH")
+        self.assertEqual(result["state"],"TREND_ACTIVE")
+        self.assertEqual(result["direction"],"BEARISH")
+
+    def test_compressed_daily_range_prepares_bullish_breakout(self):
+        result=self.analyse(self.prepare_daily("BULLISH"),flow=self.flow("BULLISH"))
+        self.assertEqual(result["state"],"PREPARE_BREAKOUT_LONG")
+        self.assertEqual(result["direction"],"BULLISH")
+        self.assertLess(result["compression_ratio"],0.82)
+        self.assertEqual(result["entry_lane"],"WAIT_DAILY_RANGE_BREAK")
+
+    def test_compressed_daily_range_prepares_bearish_breakdown(self):
+        result=self.analyse(self.prepare_daily("BEARISH"),flow=self.flow("BEARISH"))
+        self.assertEqual(result["state"],"PREPARE_BREAKDOWN_SHORT")
+        self.assertEqual(result["direction"],"BEARISH")
+
+    def test_daily_close_breaking_twenty_day_range_confirms_swing(self):
+        candles=self.flat_daily()
+        candles[-1]={"open":100.5,"high":108.0,"low":100.4,"close":107.2,
+                     "volume":250.0,"close_time_ms":99*86400000}
+        result=self.analyse(candles)
+        self.assertEqual(result["state"],"DAILY_BREAKOUT_CONFIRMED")
+        self.assertEqual(result["direction"],"BULLISH")
+        self.assertIsNotNone(result["breakout_level"])
+        self.assertEqual(result["entry_lane"],"WAIT_4H_HOLD_AND_1H_RETEST")
+
+    def test_daily_breakout_after_a_held_retest_is_second_leg(self):
+        candles=self.flat_daily()
+        candles[97]={"open":100.5,"high":108.0,"low":100.2,"close":107.2,
+                     "volume":250.0,"close_time_ms":97*86400000}
+        candles[98]={"open":106.0,"high":106.5,"low":100.7,"close":102.0,
+                     "volume":130.0,"close_time_ms":98*86400000}
+        candles[99]={"open":102.2,"high":110.0,"low":102.0,"close":109.0,
+                     "volume":220.0,"close_time_ms":99*86400000}
+        result=self.analyse(candles)
+        self.assertEqual(result["state"],"SECOND_LEG")
+        self.assertTrue(result["retest_detected"])
+        self.assertTrue(any("breakout thứ hai" in x for x in result["evidence"]))
+
+    def test_failed_daily_breakout_is_invalidated(self):
+        candles=self.flat_daily()
+        candles[98]={"open":100.5,"high":108.0,"low":100.2,"close":107.2,
+                     "volume":250.0,"close_time_ms":98*86400000}
+        candles[99]={"open":107.0,"high":108.0,"low":98.5,"close":99.5,
+                     "volume":180.0,"close_time_ms":99*86400000}
+        result=self.analyse(candles)
+        self.assertEqual(result["state"],"FAILED_BREAKOUT")
+        self.assertEqual(result["direction"],"BULLISH")
+
+    def test_daily_down_break_against_prior_uptrend_is_reversal(self):
+        candles=self.rising_daily()
+        candles[99]={"open":130.0,"high":130.5,"low":109.5,"close":110.0,
+                     "volume":300.0,"close_time_ms":99*86400000}
+        result=self.analyse(candles)
+        self.assertEqual(result["state"],"REVERSAL_CONFIRMED")
+        self.assertEqual(result["direction"],"BEARISH")
+
+    def test_daily_expansion_with_rejection_and_opposite_flow_flags_exhaustion(self):
+        candles=self.rising_daily()
+        candles[99]={"open":129.4,"high":139.0,"low":124.0,"close":129.0,
+                     "volume":300.0,"close_time_ms":99*86400000}
+        result=self.analyse(candles,flow=self.flow("BEARISH"))
+        self.assertEqual(result["state"],"EXHAUSTION_WATCH")
+        self.assertTrue(result["exhaustion_warning"])
+        self.assertEqual(result["direction"],"BULLISH")
+
+
 class FullReportCopyTests(unittest.TestCase):
     def test_full_report_starts_with_summary_then_engine_report(self):
         summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY\nBTC $46,900"
@@ -492,6 +629,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(OHLCProviderDailyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BreakoutLifecycleTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingCycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
