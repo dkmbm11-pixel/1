@@ -3179,7 +3179,9 @@ class BTCAnalysisEngine:
                 continue
             ranges = true_ranges(candles)
             scan_start = max(lookback, len(candles)-max_age-1)
-            for index in range(len(candles)-1, scan_start-1, -1):
+            # Anchor the earliest still-valid breakout in the recent window so later
+            # expansions can be classified as continuation/second-leg rather than a new first break.
+            for index in range(scan_start, len(candles)):
                 candle = candles[index]
                 opn, high, low, close = (
                     num(candle.get("open")), num(candle.get("high")),
