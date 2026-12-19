@@ -209,7 +209,6 @@ class PredictionRadarTests(unittest.TestCase):
         candidate = result["major_reversal"]["LONG"]
         self.assertIn(candidate["state"], ("REVERSAL_BUILDING", "PRECURSOR_WATCH"))
         self.assertTrue(candidate["zone_reaction_detected"])
-        self.assertIsNotNone(candidate["trigger"])
         self.assertGreater(candidate["score"], 0)
         self.assertEqual(candidate["entry_permission"], "NEVER_FROM_RADAR")
         self.assertIsNotNone(candidate["trigger"])
