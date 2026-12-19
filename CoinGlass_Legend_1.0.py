@@ -3285,7 +3285,7 @@ class BTCAnalysisEngine:
                 extension=close<daily_event["event_low"]-atr14*.10
                 latest_pullback=close>closes[-2] and high>=sma20-atr14*.35 and close<=breakout_level+event_tol*.25
                 invalidation=breakout_level+event_tol
-            retest_detected=bool(retests)
+            retest_detected=bool(retests) or bool(daily_event.get("second_leg_after_retest"))
             if failed:
                 state="FAILED_BREAKOUT"
                 next_action="Daily đóng trở lại sâu trong range; bỏ giả thuyết breakout, đánh giá cấu trúc ngược chiều."
