@@ -3244,7 +3244,8 @@ class BTCAnalysisEngine:
                 "stage":state,"score":0,"daily_close":None,"sma20":None,"sma50":None,
                 "daily_atr":None,"compression_ratio":None,
                 "range_high":None,"range_low":None,"trigger_long":None,
-                "trigger_short":None,"breakout_level":None,"invalidation":None,
+                "trigger_short":None,"breakout_watch":None,"reference_price":None,
+                "breakout_level":None,"invalidation":None,
                 "event_age_1d_bars":None,"entry_lane":"BLOCKED_NO_DAILY_CONTEXT",
                 "next_action":"Cần OHLC 1D đã đóng hợp lệ.",
                 "structure":{"4h":"UNKNOWN","1h":"UNKNOWN","15m":"UNKNOWN"},
@@ -3358,6 +3359,43 @@ class BTCAnalysisEngine:
                     "event_low":lows[i],"baseline_tr":tr_base,"event_tr":event_tr,
                     "body_ratio":body_ratio,"close_location":close_loc})
         daily_event=daily_events[-1] if daily_events else None
+
+        # Independent 1D pre-breakout radar. It remains available even when an
+        # intraday counter-trend event changes the main Daily cycle state.
+        daily_trigger_buffer=max(atr14*.08,close*.0005)
+        daily_trigger_long=prior20_high+daily_trigger_buffer
+        daily_trigger_short=prior20_low-daily_trigger_buffer
+        daily_breakout_watch=None
+        if daily_event is None and compression_ratio<=.82:
+            upper_pressure=(upper_touches>=2 and range_position>=.65)
+            lower_pressure=(lower_touches>=2 and range_position<=.35)
+            watch_direction=("BULLISH" if upper_pressure and not lower_pressure else
+                             "BEARISH" if lower_pressure and not upper_pressure else "UNRESOLVED")
+            watch_status="PRE_BREAKOUT_WATCH"
+            if price_now>=daily_trigger_long:
+                watch_direction="BULLISH"
+                watch_status="TRIGGER_TOUCHED_WAIT_1D_CLOSE"
+            elif price_now<=daily_trigger_short:
+                watch_direction="BEARISH"
+                watch_status="TRIGGER_TOUCHED_WAIT_1D_CLOSE"
+            daily_breakout_watch={
+                "status":watch_status,
+                "direction":watch_direction,
+                "trigger_long":round(daily_trigger_long,2),
+                "trigger_short":round(daily_trigger_short,2),
+                "range_high":round(prior20_high,2),
+                "range_low":round(prior20_low,2),
+                "distance_long_pct":round((daily_trigger_long-price_now)/price_now*100.0,3),
+                "distance_short_pct":round((price_now-daily_trigger_short)/price_now*100.0,3),
+                "compression_ratio":round(compression_ratio,3),
+                "upper_touches":upper_touches,
+                "lower_touches":lower_touches,
+                "upper_pressure":upper_pressure,
+                "lower_pressure":lower_pressure,
+                "requires_daily_close":True,
+                "basis":"PRIOR_20D_RANGE_EDGE_PLUS_0.08_ATR_BUFFER",
+                "entry_permission":"NEVER_FROM_DAILY_BREAKOUT_RADAR",
+            }
         prior_same_direction_event=None
         if daily_event:
             prior_same_direction_events=[x for x in daily_events[:-1]
@@ -3572,8 +3610,10 @@ class BTCAnalysisEngine:
             "sma50":round(sma50,2),"daily_atr":round(atr14,2),
             "compression_ratio":round(compression_ratio,3),
             "range_high":round(prior20_high,2),"range_low":round(prior20_low,2),
-            "trigger_long":round(prior20_high+max(atr14*.08,close*.0005),2),
-            "trigger_short":round(prior20_low-max(atr14*.08,close*.0005),2),
+            "trigger_long":round(daily_trigger_long,2),
+            "trigger_short":round(daily_trigger_short,2),
+            "breakout_watch":daily_breakout_watch,
+            "reference_price":round(price_now,2),
             "breakout_level":round(breakout_level,2) if breakout_level is not None else None,
             "invalidation":round(invalidation,2) if invalidation is not None else None,
             "event_age_1d_bars":event_age,"daily_context":"BULLISH" if daily_bias=="BULLISH" else "BEARISH" if daily_bias=="BEARISH" else "MIXED",
@@ -8477,6 +8517,7 @@ class App:
             "<Configure>",
             lambda event: self.dashboard_canvas.itemconfigure(
                 self.dashboard_content_window, width=event.width))
+        self.dashboard_content.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
         self.market_analysis_page = ttk.Frame(self.analysis_views, padding=6)
         self.full_report_page = ttk.Frame(self.analysis_views, padding=5)
         self.analysis_views.add(self.dashboard_page, text="DASHBOARD")
@@ -8497,8 +8538,12 @@ class App:
                   font=("Segoe UI", 10, "bold"), justify="left").grid(row=0, column=1, sticky="w")
         ttk.Label(dash_header, textvariable=self.dashboard_execution_var,
                   foreground="#666666", font=("Segoe UI", 8), justify="left").grid(row=1, column=0, columnspan=2, sticky="w", padx=(2, 0), pady=(2, 0))
-        ttk.Label(self.dashboard_page, textvariable=self.dashboard_structure_var,
-                  foreground="#315b85", font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 4))
+        self.dashboard_structure_label = ttk.Label(
+            self.dashboard_page, textvariable=self.dashboard_structure_var,
+            foreground="#315b85", font=("Segoe UI", 9, "bold"),
+            justify="left", anchor="w",
+        )
+        self.dashboard_structure_label.pack(anchor="w", fill="x", pady=(0, 4))
 
         # Compact decision dashboard: one Entry Trade panel and one 1D alert radar.
         # Keep legacy StringVars populated for report-copy/clear-data compatibility,
@@ -8563,6 +8608,7 @@ class App:
         ))
 
         self.dashboard_daily_alert_vars = {}
+        self.dashboard_daily_alert_widgets = {}
         self.dashboard_radar_wrap_labels = []
         alert_rows = (
             ("top", "SẮP ĐỈNH · SHORT TURN"),
@@ -8572,27 +8618,37 @@ class App:
             ("bear_continue", "GIẢM TIẾP DIỄN · 1D"),
         )
         for key, label in alert_rows:
-            row = ttk.Frame(alert_radar_card)
-            row.pack(fill="x", expand=False, pady=(1, 5))
-            row.columnconfigure(0, weight=1)
+            alert_frame = ttk.Frame(alert_radar_card)
             title_var = tk.StringVar(value=label)
-            state_var = tk.StringVar(value="WAIT · Chưa có cảnh báo")
-            detail_var = tk.StringVar(value="Chờ dữ liệu Daily và xác nhận đa khung.")
+            state_var = tk.StringVar(value="")
+            detail_var = tk.StringVar(value="")
             self.dashboard_daily_alert_vars[key] = {
                 "title": title_var, "state": state_var, "detail": detail_var,
             }
-            title_label = ttk.Label(row, textvariable=title_var, font=("Segoe UI", 9, "bold"),
+            title_label = ttk.Label(alert_frame, textvariable=title_var, font=("Segoe UI", 9, "bold"),
                       justify="left")
-            title_label.grid(row=0, column=0, sticky="w")
-            state_label = ttk.Label(row, textvariable=state_var, font=("Segoe UI", 9, "bold"),
+            title_label.pack(anchor="w")
+            state_label = ttk.Label(alert_frame, textvariable=state_var, font=("Segoe UI", 9, "bold"),
                       justify="left")
-            state_label.grid(row=1, column=0, sticky="w", pady=(1, 0))
-            detail_label = ttk.Label(row, textvariable=detail_var, foreground="#666666",
+            state_label.pack(anchor="w", pady=(1, 0))
+            detail_label = ttk.Label(alert_frame, textvariable=detail_var, foreground="#666666",
                       justify="left")
-            detail_label.grid(row=2, column=0, sticky="w", pady=(1, 0))
+            detail_label.pack(anchor="w", pady=(1, 0))
+            separator = ttk.Separator(alert_frame, orient="horizontal")
+            self.dashboard_daily_alert_widgets[key] = {
+                "frame": alert_frame, "separator": separator,
+            }
             self.dashboard_radar_wrap_labels.extend((title_label, state_label, detail_label))
-            if key != "bear_continue":
-                ttk.Separator(alert_radar_card, orient="horizontal").pack(fill="x", pady=(1, 4))
+            alert_frame.pack_forget()
+
+        self.dashboard_no_active_alert_var = tk.StringVar(
+            value="NO ACTIVE 1D ALERT · Chưa có điều kiện cảnh báo Daily đủ chuẩn."
+        )
+        self.dashboard_no_active_alert_label = ttk.Label(
+            alert_radar_card, textvariable=self.dashboard_no_active_alert_var,
+            foreground="#666666", justify="left",
+        )
+        self.dashboard_no_active_alert_label.pack(anchor="w")
 
         entry_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
         alert_radar_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
@@ -9080,8 +9136,15 @@ class App:
                 self.dashboard_entry_note_var.set("Pre-alert / Candidate / setup thiếu TP-RR không được hiển thị như lệnh.")
             if hasattr(self, "dashboard_daily_alert_vars"):
                 for key, variables in self.dashboard_daily_alert_vars.items():
-                    variables["state"].set("WAIT · Chưa có cảnh báo")
-                    variables["detail"].set("Chạy ANALYZE để cập nhật cảnh báo Daily.")
+                    variables["state"].set("")
+                    variables["detail"].set("")
+            if hasattr(self, "dashboard_daily_alert_widgets"):
+                for widgets in self.dashboard_daily_alert_widgets.values():
+                    frame = widgets.get("frame")
+                    if frame is not None:
+                        frame.pack_forget()
+            if hasattr(self, "dashboard_no_active_alert_label"):
+                self.dashboard_no_active_alert_label.pack(anchor="w")
 
         if hasattr(self, "dashboard_execution_var"):
             self.dashboard_execution_var.set("OHLC SYNC · —  |  EXECUTION REF · —")
@@ -9620,6 +9683,10 @@ class App:
                     if label.winfo_exists():
                         width = max(180, int(label.master.winfo_width()) - 34)
                         label.configure(wraplength=width)
+            structure_label = getattr(self, "dashboard_structure_label", None)
+            dashboard_content = getattr(self, "dashboard_content", None)
+            if structure_label is not None and structure_label.winfo_exists() and dashboard_content is not None:
+                structure_label.configure(wraplength=max(320, int(dashboard_content.winfo_width()) - 28))
         except (tk.TclError, AttributeError, TypeError, ValueError):
             pass
 
@@ -9719,25 +9786,24 @@ class App:
 
     @staticmethod
     def _dashboard_daily_alert_snapshot(daily_swing, radar):
-        """Build the five compact 1D alerts without promoting intraday radar into Daily confirmation."""
+        """Return only currently active 1D warnings; intraday radar never becomes a 1D breakout."""
         daily = daily_swing or {}
         radar = radar or {}
         turn_map = daily.get("turning_points") or {}
         turn_candidate = turn_map.get("candidate") or {}
         current_leg = str(turn_map.get("current_leg") or "UNRESOLVED").upper()
         major = radar.get("major_reversal") or {}
-        breakout = radar.get("breakout") or {}
-        breakout_lifecycle = radar.get("breakout_lifecycle") or {}
         daily_state = str(daily.get("state") or "UNKNOWN").upper()
         daily_bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
         daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
         active_extreme = turn_map.get("active_extreme") or {}
+        alerts = {}
 
         def fmt_price(value):
             return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
 
         def row(title, state, detail):
-            return {"title": title, "state": state, "detail": detail}
+            return {"title": title, "state": state, "detail": detail, "active": True}
 
         def reversal_watch(side, leg):
             radar_side = major.get(side) or {}
@@ -9751,99 +9817,119 @@ class App:
                 "PRECURSOR_WATCH", "EARLY_REVERSAL_CANDIDATE"
             )
             location_matches = current_leg == leg
-            if (eligible_turn and location_matches) or (eligible_radar and location_matches):
-                level = radar_side.get("level")
-                if level is None:
-                    level = active_extreme.get("price")
-                score = max(int(radar_side.get("score") or 0), int(turn_candidate.get("score") or 0)
-                            if candidate_side == side else 0)
-                distance = radar_side.get("distance_pct")
-                detail = f"Vùng {fmt_price(level)}"
-                if distance is not None:
-                    detail += f" · cách {float(distance):.2f}%"
-                detail += f" · score {score}/100 · Daily leg {current_leg}"
-                detail += " · RADAR ONLY, chưa xác nhận đỉnh/đáy."
-                warning_state = (
-                    "PRECURSOR WATCH · CHƯA XÁC NHẬN ĐỈNH 1D · NOT ENTRY"
-                    if radar_state == "PRECURSOR_WATCH" else
-                    "EARLY REVERSAL WARNING · NOT ENTRY"
-                )
-                return row("SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
-                           warning_state, detail)
-            evidence = "Chưa có turn candidate phù hợp."
-            if location_matches:
-                evidence = f"Daily leg {current_leg}; chưa có bằng chứng đảo chiều đối hướng đủ điều kiện."
-            return row("SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
-                       "WAIT · NO QUALIFIED TURN WARNING", evidence)
+            if not location_matches or not (eligible_turn or eligible_radar):
+                return None
+            level = radar_side.get("level")
+            if level is None:
+                level = active_extreme.get("price")
+            if level is None:
+                return None
+            score = max(
+                int(radar_side.get("score") or 0),
+                int(turn_candidate.get("score") or 0) if candidate_side == side else 0,
+            )
+            distance = radar_side.get("distance_pct")
+            detail = f"Vùng {fmt_price(level)}"
+            if distance is not None:
+                detail += f" · cách {float(distance):.2f}%"
+            detail += f" · score {score}/100 · Daily leg {current_leg} · RADAR ONLY"
+            warning_state = (
+                "PRECURSOR WATCH · CHƯA XÁC NHẬN ĐỈNH 1D · NOT ENTRY"
+                if radar_state == "PRECURSOR_WATCH" else
+                "EARLY REVERSAL WARNING · NOT ENTRY"
+            )
+            return row(
+                "SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
+                warning_state, detail,
+            )
 
         top = reversal_watch("SHORT", "UP")
         bottom = reversal_watch("LONG", "DOWN")
+        if top:
+            alerts["top"] = top
+        if bottom:
+            alerts["bottom"] = bottom
 
-        daily_breakout_states = {
-            "PREPARE_BREAKOUT_LONG", "PREPARE_BREAKDOWN_SHORT",
-            "EARLY_BREAKOUT", "DAILY_BREAKOUT_CONFIRMED", "FAILED_BREAKOUT",
-        }
-        if daily_state in daily_breakout_states:
-            if daily_state == "PREPARE_BREAKOUT_LONG":
-                trigger = daily.get("trigger_long")
-            elif daily_state == "PREPARE_BREAKDOWN_SHORT":
-                trigger = daily.get("trigger_short")
-            elif daily_direction == "BULLISH":
-                trigger = daily.get("trigger_long") or daily.get("breakout_level")
-            elif daily_direction == "BEARISH":
-                trigger = daily.get("trigger_short") or daily.get("breakout_level")
-            else:
-                trigger = daily.get("breakout_level")
-            breakout_detail = f"Direction {daily_direction} · trigger {fmt_price(trigger)} · 1D state {daily_state}"
-            breakout_state = ("FAILED BREAKOUT · REASSESS" if daily_state == "FAILED_BREAKOUT" else
-                              "1D BREAKOUT CONFIRMED" if daily_state == "DAILY_BREAKOUT_CONFIRMED" else
-                              "1D EARLY / PREPARE")
-            breakout_row = row("BREAKOUT · DAILY 1D", breakout_state, breakout_detail)
-        elif str(breakout.get("status") or "").upper() in (
-            "PRE_BREAKOUT_WATCH", "COMPRESSION_DIRECTION_UNRESOLVED", "BREAKOUT_ALREADY_MOVED"
-        ):
-            breakout_row = row(
-                "BREAKOUT · DAILY 1D", "NO 1D BREAKOUT CONFIRMATION",
-                f"Radar compression khung ngắn: {breakout.get('status')} · {breakout.get('direction')} · "
-                "chỉ là 1H/4H watch, không nâng thành breakout Daily."
+        # The Daily range watch is built from closed 1D candles and is independent
+        # from the 1H/4H compression radar. Show the exact price threshold in advance.
+        daily_watch = daily.get("breakout_watch") or {}
+        watch_status = str(daily_watch.get("status") or "").upper()
+        watch_direction = str(daily_watch.get("direction") or "UNRESOLVED").upper()
+        if watch_status in ("PRE_BREAKOUT_WATCH", "TRIGGER_TOUCHED_WAIT_1D_CLOSE"):
+            trigger_long = daily_watch.get("trigger_long")
+            trigger_short = daily_watch.get("trigger_short")
+            compression = daily_watch.get("compression_ratio")
+            if watch_direction == "BULLISH" and trigger_long is not None:
+                crossed = watch_status == "TRIGGER_TOUCHED_WAIT_1D_CLOSE"
+                state = "TRIGGER REACHED · WAIT 1D CLOSE" if crossed else "EARLY ALERT · BREAK ABOVE"
+                detail = (
+                    f"Giá breakout tăng: nến 1D phải đóng trên {fmt_price(trigger_long)}"
+                    f" · compression {compression}x · chưa phải Entry."
+                )
+                alerts["breakout"] = row("BREAKOUT · DAILY 1D", state, detail)
+            elif watch_direction == "BEARISH" and trigger_short is not None:
+                crossed = watch_status == "TRIGGER_TOUCHED_WAIT_1D_CLOSE"
+                state = "TRIGGER REACHED · WAIT 1D CLOSE" if crossed else "EARLY ALERT · BREAK BELOW"
+                detail = (
+                    f"Giá breakdown giảm: nến 1D phải đóng dưới {fmt_price(trigger_short)}"
+                    f" · compression {compression}x · chưa phải Entry."
+                )
+                alerts["breakout"] = row("BREAKOUT · DAILY 1D", state, detail)
+            elif trigger_long is not None and trigger_short is not None:
+                detail = (
+                    f"Chờ nến 1D đóng trên {fmt_price(trigger_long)} hoặc dưới "
+                    f"{fmt_price(trigger_short)} · compression {compression}x · hướng chưa rõ."
+                )
+                alerts["breakout"] = row(
+                    "BREAKOUT · DAILY 1D", "EARLY ALERT · TWO-SIDED RANGE WATCH", detail
+                )
+
+        # Backward-compatible prepare/confirmed states; never infer Daily breakout
+        # from the separate intraday (1H/4H) prediction radar.
+        elif daily_state == "PREPARE_BREAKOUT_LONG" and daily.get("trigger_long") is not None:
+            trigger = daily.get("trigger_long")
+            alerts["breakout"] = row(
+                "BREAKOUT · DAILY 1D", "EARLY ALERT · BREAK ABOVE",
+                f"Giá breakout tăng: nến 1D phải đóng trên {fmt_price(trigger)} · chờ xác nhận, chưa phải Entry.",
             )
-        else:
-            breakout_row = row(
-                "BREAKOUT · DAILY 1D", "WAIT · NO DAILY BREAKOUT",
-                f"Daily state {daily_state} · trigger trên {fmt_price(daily.get('trigger_long'))} / "
-                f"dưới {fmt_price(daily.get('trigger_short'))}."
+        elif daily_state == "PREPARE_BREAKDOWN_SHORT" and daily.get("trigger_short") is not None:
+            trigger = daily.get("trigger_short")
+            alerts["breakout"] = row(
+                "BREAKOUT · DAILY 1D", "EARLY ALERT · BREAK BELOW",
+                f"Giá breakdown giảm: nến 1D phải đóng dưới {fmt_price(trigger)} · chờ xác nhận, chưa phải Entry.",
+            )
+        elif daily_state == "DAILY_BREAKOUT_CONFIRMED":
+            level = daily.get("breakout_level") or (
+                daily.get("trigger_long") if daily_direction == "BULLISH" else daily.get("trigger_short")
+            )
+            alerts["breakout"] = row(
+                "BREAKOUT · DAILY 1D", "1D BREAKOUT CONFIRMED · WAIT RETEST",
+                f"{daily_direction} · Daily close đã phá range tại {fmt_price(level)}; chờ 4H hold / 1H retest.",
+            )
+        elif daily_state == "FAILED_BREAKOUT":
+            level = daily.get("breakout_level")
+            alerts["breakout"] = row(
+                "BREAKOUT · DAILY 1D", "FAILED 1D BREAKOUT · REASSESS",
+                f"{daily_direction} · giá đóng trở lại range quanh {fmt_price(level)}; đánh giá hướng ngược lại.",
             )
 
         active_continuation_states = {
             "TREND_ACTIVE", "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION",
         }
-        pullback_states = {"PULLBACK_WATCH"}
         if daily_state in active_continuation_states and daily_bias == "BULLISH" and daily_direction == "BULLISH":
-            bull_row = row("TĂNG TIẾP DIỄN · 1D", "ACTIVE · BULLISH DAILY CONTINUATION",
-                           f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
-                           f"next {daily.get('entry_lane') or 'wait pullback'}")
-        elif daily_state in pullback_states and daily_bias == "BULLISH":
-            bull_row = row("TĂNG TIẾP DIỄN · 1D", "PULLBACK WATCH · NOT YET CONTINUING",
-                           str(daily.get("next_action") or "Chờ 4H reaction và 15M trigger."))
-        else:
-            bull_row = row("TĂNG TIẾP DIỄN · 1D", "NO CONFIRMED BULLISH CONTINUATION",
-                           f"Daily bias {daily_bias} · state {daily_state}; không lấy breakout 4H làm xác nhận tiếp diễn 1D.")
+            alerts["bull_continue"] = row(
+                "TĂNG TIẾP DIỄN · 1D", "ACTIVE · BULLISH DAILY CONTINUATION",
+                f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
+                f"next {daily.get('entry_lane') or 'wait pullback'}",
+            )
+        elif daily_state in active_continuation_states and daily_bias == "BEARISH" and daily_direction == "BEARISH":
+            alerts["bear_continue"] = row(
+                "GIẢM TIẾP DIỄN · 1D", "ACTIVE · BEARISH DAILY CONTINUATION",
+                f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
+                f"next {daily.get('entry_lane') or 'wait pullback'}",
+            )
 
-        if daily_state in active_continuation_states and daily_bias == "BEARISH" and daily_direction == "BEARISH":
-            bear_row = row("GIẢM TIẾP DIỄN · 1D", "ACTIVE · BEARISH DAILY CONTINUATION",
-                           f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
-                           f"next {daily.get('entry_lane') or 'wait pullback'}")
-        elif daily_state in pullback_states and daily_bias == "BEARISH":
-            bear_row = row("GIẢM TIẾP DIỄN · 1D", "PULLBACK WATCH · NOT YET CONTINUING",
-                           str(daily.get("next_action") or "Chờ 4H reaction và 15M trigger."))
-        else:
-            bear_row = row("GIẢM TIẾP DIỄN · 1D", "NO CONFIRMED BEARISH CONTINUATION",
-                           f"Daily bias {daily_bias} · state {daily_state}; cần cấu trúc giảm đồng pha.")
-
-        return {
-            "top": top, "bottom": bottom, "breakout": breakout_row,
-            "bull_continue": bull_row, "bear_continue": bear_row,
-        }
+        return alerts
 
     def _render_decision_dashboard(self, report):
         """Build a compact decision-first snapshot without dropping any source data."""
@@ -9896,11 +9982,38 @@ class App:
         self.dashboard_entry_levels_var.set(entry_snapshot["levels"])
         self.dashboard_entry_note_var.set(entry_snapshot["note"])
         daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
-        for alert_key, alert_snapshot in daily_alerts.items():
+        alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
+        for alert_key in alert_order:
+            widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
+            frame = widgets.get("frame")
+            if frame is not None:
+                frame.pack_forget()
+        for alert_key in alert_order:
+            alert_snapshot = daily_alerts.get(alert_key)
+            if not alert_snapshot:
+                continue
             variables = self.dashboard_daily_alert_vars.get(alert_key) or {}
             for field in ("title", "state", "detail"):
                 if field in variables:
                     variables[field].set(alert_snapshot.get(field, "—"))
+        active_alert_keys = [key for key in alert_order if key in daily_alerts]
+        for index, alert_key in enumerate(active_alert_keys):
+            widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
+            frame = widgets.get("frame")
+            separator = widgets.get("separator")
+            if frame is not None:
+                frame.pack(fill="x", expand=False, pady=(1, 5))
+            if separator is not None:
+                if index < len(active_alert_keys) - 1:
+                    separator.pack(fill="x", pady=(5, 1))
+                else:
+                    separator.pack_forget()
+        empty_label = getattr(self, "dashboard_no_active_alert_label", None)
+        if empty_label is not None:
+            if active_alert_keys:
+                empty_label.pack_forget()
+            else:
+                empty_label.pack(anchor="w")
 
         management = reversal.get("setup_management") or {}
         priority = management.get("active_setup_priority") or {}
@@ -10135,17 +10248,14 @@ class App:
             continuation_summary + "  |  " + daily_swing_summary + "  |  " + previous_alert_evidence
         )
         alert_summary_lines = []
-        for key, title in (
-            ("top", "SẮP ĐỈNH / SHORT TURN"),
-            ("bottom", "SẮP ĐÁY / LONG TURN"),
-            ("breakout", "BREAKOUT / DAILY 1D"),
-            ("bull_continue", "TĂNG TIẾP DIỄN / DAILY 1D"),
-            ("bear_continue", "GIẢM TIẾP DIỄN / DAILY 1D"),
-        ):
-            item = daily_alerts.get(key) or {}
-            alert_summary_lines.append(
-                f"{title} · {item.get('state', 'WAIT')} · {item.get('detail', '—')}"
-            )
+        for key in ("top", "bottom", "breakout", "bull_continue", "bear_continue"):
+            item = daily_alerts.get(key)
+            if item:
+                alert_summary_lines.append(
+                    f"{item.get('title', key)} · {item.get('state', 'ACTIVE')} · {item.get('detail', '—')}"
+                )
+        if not alert_summary_lines:
+            alert_summary_lines.append("NO ACTIVE 1D ALERT · Chưa có điều kiện cảnh báo Daily đủ chuẩn.")
         self.analysis_summary_text = "\n".join([
             "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY",
             self.dashboard_price_var.get(),
