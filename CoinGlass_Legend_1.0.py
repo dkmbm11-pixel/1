@@ -595,7 +595,7 @@ class BTCAnalysisEngine:
     Scores are rule-confluence rankings, NOT probabilities or trade recommendations.
     It only publishes conditional Entry/SL/TP when closed OHLC, flow confirmation and risk gates pass.
     """
-    RULES_VERSION = "2.19.0"
+    RULES_VERSION = "2.19.1"
     LIVE_QUOTE_MAX_AGE_SECONDS = 90
     CHART_SNAPSHOT_MAX_AGE_SECONDS = 180
     OPPOSING_PRE_ALERT_OVERLAP_PCT = 0.25
@@ -3127,6 +3127,7 @@ class BTCAnalysisEngine:
                     continue
                 if dist <= 2.50:
                     candidates.append({"level": edge, "distance": dist, "source": "COIN_LIQUIDATION_ZONE",
+                                       "invalidation_reference": (lo if side == "LONG" else hi),
                                        "coverage": int(zone.get("range_count") or len(zone.get("ranges") or []) or 1),
                                        "zone_score": num(zone.get("score"), 0.0) or 0.0})
             swings = swings_lo if side == "LONG" else swings_hi
@@ -3137,6 +3138,7 @@ class BTCAnalysisEngine:
                 dist = abs(price_now-level)/price_now*100.0
                 if dist <= 2.50:
                     candidates.append({"level": level, "distance": dist, "source": "CONFIRMED_4H_SWING",
+                                       "invalidation_reference": level,
                                        "coverage": 1, "zone_score": 0.0})
             if not candidates:
                 return {"side": side, "state": "NO_NEAR_MAJOR_LEVEL", "score": 0,
@@ -3167,8 +3169,18 @@ class BTCAnalysisEngine:
                     rejection = True
                     break
             exhaustion = bool((pressure_down if side == "LONG" else pressure_up) >= 2 and body_shrink)
-            spot_ok = (sb if side == "LONG" else ss) > 0
-            futures_ok = (fb if side == "LONG" else fs) > 0
+            side_name = "BULLISH" if side == "LONG" else "BEARISH"
+            opposite_name = "BEARISH" if side == "LONG" else "BULLISH"
+            spot_side_count = sum(v == side_name for v in spot_map.values())
+            spot_opp_count = sum(v == opposite_name for v in spot_map.values())
+            futures_side_count = sum(v == side_name for v in futures_map.values())
+            futures_opp_count = sum(v == opposite_name for v in futures_map.values())
+            spot_htf_ok = (spot_map.get("spot_cvd_1h") == side_name or
+                           spot_map.get("spot_cvd_4h") == side_name)
+            futures_htf_ok = futures_map.get("futures_cvd_1h") == side_name
+            # A single counter-directional metric is not enough to say a whole venue supports a side.
+            spot_ok = bool(spot_side_count >= 2 and spot_side_count > spot_opp_count and spot_htf_ok)
+            futures_ok = bool(futures_side_count >= 2 and futures_side_count > futures_opp_count and futures_htf_ok)
             flow_points = 10 if spot_ok and futures_ok else 5 if spot_ok or futures_ok else 0
             oi_points = 5 if oi15 == "CONTRACTING" or oi1h == "CONTRACTING" else 0
             crowd_points = 0
@@ -3199,24 +3211,53 @@ class BTCAnalysisEngine:
             if s4h.get("state") == ("BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"):
                 evidence.append("Radar ngược cấu trúc 4H hiện tại; cần thận trọng")
             buffer = max((atr15 or 0)*.05, price_now*.00015)
+            invalidation_buffer = max((atr15 or 0)*.15, price_now*.0005)
+            invalidation_reference = num(loc.get("invalidation_reference"), level)
             if side == "LONG":
                 trigger = max(num(x.get("high"), price_now) for x in c15[-2:]) + buffer
-                invalidation = min(num(x.get("low"), price_now) for x in recent15) - (atr15 or 0)*.10
+                invalidation = invalidation_reference - invalidation_buffer
+                invalidation_touched_live = price_now <= invalidation
+                invalidation_closed = num(c15[-1].get("close"), price_now) <= invalidation
             else:
                 trigger = min(num(x.get("low"), price_now) for x in c15[-2:]) - buffer
-                invalidation = max(num(x.get("high"), price_now) for x in recent15) + (atr15 or 0)*.10
-            state = ("REVERSAL_BUILDING" if score >= 55 and dist <= 1.50 and
-                     (rejection or exhaustion or flow_points >= 5) else
-                     "PRECURSOR_WATCH" if score >= 35 and dist <= 2.00 else "LOCATION_ONLY")
+                invalidation = invalidation_reference + invalidation_buffer
+                invalidation_touched_live = price_now >= invalidation
+                invalidation_closed = num(c15[-1].get("close"), price_now) >= invalidation
+            trigger_live_crossed = (price_now >= trigger) if side == "LONG" else (price_now <= trigger)
+            trigger_closed_crossed = (num(c15[-1].get("close"), price_now) > trigger) if side == "LONG" else (num(c15[-1].get("close"), price_now) < trigger)
+            if invalidation_closed:
+                state = "INVALIDATED_BY_CLOSED_15M"
+            elif invalidation_touched_live:
+                state = "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE"
+            elif score >= 55 and dist <= 1.50 and ((rejection and flow_points >= 5) or
+                                                    (exhaustion and flow_points == 10)):
+                state = "REVERSAL_BUILDING"
+            elif score >= 35 and dist <= 2.00:
+                state = "PRECURSOR_WATCH"
+            else:
+                state = "LOCATION_ONLY"
+            if state == "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE":
+                evidence.append("Live price đã chạm mức vô hiệu hóa giả thuyết; chờ nến 15M đóng, không giữ trạng thái Building")
+            elif state == "INVALIDATED_BY_CLOSED_15M":
+                evidence.append("Nến 15M đóng qua mức vô hiệu hóa; giả thuyết radar đã mất hiệu lực")
             evidence.append("Vùng dự báo, chưa phải đảo chiều xác nhận/Entry")
             return {"side": side, "state": state, "score": score, "level": round(level, 2),
                     "level_source": loc["source"], "distance_pct": round(dist, 3),
                     "trigger": round(trigger, 2), "invalidation": round(invalidation, 2),
+                    "invalidation_reference": round(invalidation_reference, 2),
+                    "invalidation_live_touched": bool(invalidation_touched_live),
+                    "invalidation_closed_confirmed": bool(invalidation_closed),
+                    "trigger_state": ("CLOSED_15M_TRIGGER_CROSSED" if trigger_closed_crossed else
+                                      "LIVE_TRIGGER_CROSSED_WAIT_15M_CLOSE" if trigger_live_crossed else "NOT_CROSSED"),
                     "score_components": components, "evidence": evidence,
                     "rejection_15m": rejection, "exhaustion_15m": exhaustion,
-                    "flow_support": {"spot": spot_ok, "futures": futures_ok},
+                    "flow_support": {"spot": spot_ok, "futures": futures_ok,
+                                     "spot_directional_votes": spot_side_count,
+                                     "spot_opposing_votes": spot_opp_count,
+                                     "futures_directional_votes": futures_side_count,
+                                     "futures_opposing_votes": futures_opp_count},
                     "structure_4h": s4h.get("state"), "entry_permission": "NEVER_FROM_RADAR",
-                    "invalidation_note": "Mức vô hiệu hóa giả thuyết radar, KHÔNG phải Stop Loss.",
+                    "invalidation_note": "Mức vô hiệu hóa cố định ngoài biên swing/Heatmap; KHÔNG phải Stop Loss.",
                     "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất."}
 
         rev_long, rev_short = reversal_side("LONG"), reversal_side("SHORT")
