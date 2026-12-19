@@ -737,6 +737,13 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             f"Cấu trúc 1D {trend_direction} đã bị phá; không coi hướng cũ còn ACTIVE và chưa tự động đảo sang {reversal_side}. "
             "Chờ chuỗi swing mới, 4H/1H và Spot/Futures xác nhận; TOP/BOTTOM Radar vẫn chạy độc lập."
         )
+    elif trend_direction not in directional:
+        decision_code = "WAIT_DAILY_CONTEXT"
+        decision_label = f"DAILY STRUCTURE UNRESOLVED · WATCH {reversal_side} REVERSAL RISK SEPARATELY"
+        next_action = (
+            "Daily structure chưa xác định được xu hướng nền; không chấm Trend Strength theo Macro Cycle cũ. "
+            f"Giữ cảnh báo {reversal_side} theo active swing leg ở mức radar riêng; chờ Daily structure và flow xác nhận."
+        )
     elif reversal_risk == "HIGH":
         decision_code = (
             "TREND_STRONG_REVERSAL_RISK_HIGH" if trend_strength == "STRONG" else
