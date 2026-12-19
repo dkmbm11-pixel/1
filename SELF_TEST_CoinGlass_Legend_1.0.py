@@ -267,5 +267,6 @@ class PredictionRadarTests(unittest.TestCase):
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
