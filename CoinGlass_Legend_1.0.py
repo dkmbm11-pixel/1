@@ -517,10 +517,13 @@ class OHLCDataProvider:
     """Fetch closed BTCUSDT USD-M futures candles from Binance public market data."""
     SYMBOL = "BTCUSDT"
     BASE_URLS = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
+    REQUIRED_INTERVALS = ("15m", "1h", "4h")
     CONFIG = {
         "15m": {"limit": 150, "minimum": 80, "interval_ms": 15 * 60 * 1000, "max_lag_ms": 25 * 60 * 1000},
         "1h":  {"limit": 120, "minimum": 60, "interval_ms": 60 * 60 * 1000, "max_lag_ms": 90 * 60 * 1000},
         "4h":  {"limit": 90,  "minimum": 40, "interval_ms": 4 * 60 * 60 * 1000, "max_lag_ms": 5 * 60 * 60 * 1000},
+        # Optional daily context; failure does not block the intraday analysis.
+        "1d":  {"limit": 120, "minimum": 40, "interval_ms": 24 * 60 * 60 * 1000, "max_lag_ms": 27 * 60 * 60 * 1000},
     }
 
     @classmethod
@@ -619,15 +622,19 @@ class OHLCDataProvider:
     def fetch_all(cls):
         started = time.perf_counter()
         started_local = datetime.now().astimezone().isoformat(timespec="milliseconds")
-        frames, errors = {}, []
+        frames, errors, optional_errors = {}, [], []
         latest_price = {"status": "UNAVAILABLE", "symbol": cls.SYMBOL}
-        with ThreadPoolExecutor(max_workers=3, thread_name_prefix="OHLCFetch") as pool:
+        with ThreadPoolExecutor(max_workers=len(cls.CONFIG), thread_name_prefix="OHLCFetch") as pool:
             futures = {interval: pool.submit(cls._fetch_interval, interval) for interval in cls.CONFIG}
             for interval, future in futures.items():
                 try:
                     frames[interval] = future.result(timeout=16)
                 except Exception as exc:
-                    errors.append(f"{interval}: {type(exc).__name__}: {exc}")
+                    message = f"{interval}: {type(exc).__name__}: {exc}"
+                    if interval in cls.REQUIRED_INTERVALS:
+                        errors.append(message)
+                    else:
+                        optional_errors.append(message)
         # Fetch ticker AFTER all OHLC requests finish. This makes the execution
         # reference as close as possible to analysis completion, not the start
         # of a potentially slow multi-timeframe data pull.
@@ -636,13 +643,15 @@ class OHLCDataProvider:
         except Exception as exc:
             latest_price = {"status": "UNAVAILABLE", "symbol": cls.SYMBOL,
                             "errors": [f"{type(exc).__name__}: {exc}"]}
-        ready = len(frames) == len(cls.CONFIG)
+        ready = all(interval in frames for interval in cls.REQUIRED_INTERVALS)
         fetched_local = datetime.now().astimezone().isoformat(timespec="milliseconds")
         return {"status": "READY" if ready else "UNAVAILABLE", "symbol": cls.SYMBOL,
                 "source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · no API key",
                 "fetch_started_at_local": started_local,
                 "fetched_at_local": fetched_local,
                 "timeframes": frames, "latest_price": latest_price,
+                "daily_context_status": "READY" if "1d" in frames else "UNAVAILABLE",
+                "optional_timeframe_errors": optional_errors,
                 "price_quote_warning": None if latest_price.get("status") == "READY" else "Không lấy được ticker mới; Entry cần dùng giá snapshot còn fresh hoặc chờ refresh.",
                 "errors": errors,
                 "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1)}
@@ -3084,9 +3093,294 @@ class BTCAnalysisEngine:
         return out
 
 
+
+    @classmethod
+    def _build_breakout_lifecycle(cls, candles_15m, candles_1h, candles_4h, candles_1d,
+                                  price, flow_snapshot=None, oi_snapshot=None):
+        """Detect closed-candle breakouts, retests, continuation legs and failed breaks.
+
+        1D candles provide optional context. Existing 15m/1h/4h detection remains available
+        if Binance daily klines cannot be fetched. This radar never grants Entry permission.
+        """
+        def num(value, default=None):
+            try:
+                value = float(value)
+                return value if math.isfinite(value) else default
+            except (TypeError, ValueError, OverflowError):
+                return default
+
+        def empty(state, reason):
+            return {
+                "state": state, "direction": "UNRESOLVED", "timeframe": None,
+                "event_age_bars": None, "score": 0, "range_high": None,
+                "range_low": None, "breakout_level": None, "trigger": None,
+                "invalidation": None, "daily_context": "UNAVAILABLE",
+                "flow_support": {"spot": False, "futures": False},
+                "entry_permission": "NEVER_FROM_BREAKOUT_RADAR", "evidence": [reason],
+            }
+
+        try:
+            price_now = float(price)
+        except (TypeError, ValueError, OverflowError):
+            price_now = None
+        c15, c1h, c4h, c1d = (
+            list(candles_15m or []), list(candles_1h or []),
+            list(candles_4h or []), list(candles_1d or [])
+        )
+        if price_now is None or not math.isfinite(price_now) or price_now <= 0:
+            return empty("BLOCKED_INVALID_PRICE", "Giá tham chiếu không hợp lệ.")
+        if min(len(c15), len(c1h), len(c4h)) < 40:
+            return empty("BLOCKED_NO_CORE_OHLC", "Thiếu OHLC đóng hợp lệ 15m/1h/4h.")
+
+        def true_ranges(candles):
+            result = []
+            for index, candle in enumerate(candles):
+                high, low = num(candle.get("high")), num(candle.get("low"))
+                previous = num(candles[index-1].get("close")) if index else None
+                if high is None or low is None or high < low:
+                    continue
+                parts = [high-low]
+                if previous is not None:
+                    parts.extend((abs(high-previous), abs(low-previous)))
+                result.append(max(parts))
+            return result
+
+        daily_context = "UNAVAILABLE"
+        daily_evidence = []
+        if len(c1d) >= 30:
+            daily_closes = [num(x.get("close")) for x in c1d]
+            if all(x is not None for x in daily_closes[-25:]):
+                sma20 = sum(daily_closes[-20:]) / 20.0
+                recent10 = sum(daily_closes[-10:]) / 10.0
+                prior10 = sum(daily_closes[-20:-10]) / 10.0
+                last_close = daily_closes[-1]
+                if last_close > sma20 and recent10 > prior10:
+                    daily_context = "BULLISH"
+                elif last_close < sma20 and recent10 < prior10:
+                    daily_context = "BEARISH"
+                else:
+                    daily_context = "MIXED"
+                daily_evidence.append(
+                    f"1D context {daily_context} · close {last_close:.2f} · SMA20 {sma20:.2f}"
+                )
+        else:
+            daily_evidence.append("1D OHLC chưa sẵn sàng; 4H/1H/15m vẫn hoạt động, không khóa radar.")
+
+        # Higher timeframe events take precedence; within each lane use the newest valid event.
+        specs = (
+            ("1d", c1d, 20, 7, 1.12, 4),
+            ("4h", c4h, 20, 8, 1.18, 3),
+            ("1h", c1h, 24, 12, 1.20, 2),
+            ("15m", c15, 32, 16, 1.22, 1),
+        )
+        events = []
+        for timeframe, candles, lookback, max_age, expansion_min, priority in specs:
+            if len(candles) < lookback + 2:
+                continue
+            ranges = true_ranges(candles)
+            scan_start = max(lookback, len(candles)-max_age-1)
+            for index in range(len(candles)-1, scan_start-1, -1):
+                candle = candles[index]
+                opn, high, low, close = (
+                    num(candle.get("open")), num(candle.get("high")),
+                    num(candle.get("low")), num(candle.get("close"))
+                )
+                if None in (opn, high, low, close) or high <= low:
+                    continue
+                prior_window = candles[index-lookback:index]
+                prior_highs = [num(x.get("high")) for x in prior_window]
+                prior_lows = [num(x.get("low")) for x in prior_window]
+                prior_highs = [x for x in prior_highs if x is not None]
+                prior_lows = [x for x in prior_lows if x is not None]
+                prior_ranges = [x for x in ranges[:index][-20:] if x is not None and x > 0]
+                if not prior_highs or not prior_lows or not prior_ranges:
+                    continue
+                prior_high, prior_low = max(prior_highs), min(prior_lows)
+                prior_ranges.sort()
+                baseline_tr = prior_ranges[len(prior_ranges)//2]
+                previous_close = num(candles[index-1].get("close"), close)
+                event_tr = max(high-low, abs(high-previous_close), abs(low-previous_close))
+                buffer = max(baseline_tr*0.05, close*0.0004)
+                candle_range = max(high-low, 1e-9)
+                body_ratio = abs(close-opn)/candle_range
+                close_location = (close-low)/candle_range
+                expansion_ratio = event_tr/max(baseline_tr, 1e-9)
+                if (close > prior_high+buffer and opn < close and
+                        expansion_ratio >= expansion_min and body_ratio >= 0.42 and close_location >= 0.68):
+                    direction, level = "BULLISH", prior_high
+                elif (close < prior_low-buffer and opn > close and
+                        expansion_ratio >= expansion_min and body_ratio >= 0.42 and close_location <= 0.32):
+                    direction, level = "BEARISH", prior_low
+                else:
+                    continue
+                events.append({
+                    "timeframe": timeframe, "candles": candles, "index": index,
+                    "lookback": lookback, "direction": direction, "level": level,
+                    "range_high": prior_high, "range_low": prior_low,
+                    "event_high": high, "event_low": low, "event_close": close,
+                    "baseline_tr": baseline_tr, "expansion_ratio": expansion_ratio,
+                    "body_ratio": body_ratio, "close_location": close_location,
+                    "age": len(candles)-1-index, "priority": priority, "buffer": buffer,
+                    "volume": num(candle.get("volume"), 0.0) or 0.0,
+                    "close_time_ms": candle.get("close_time_ms"),
+                })
+                break
+
+        if not events:
+            return {
+                **empty("NO_RECENT_BREAKOUT", "Chưa có nến đóng phá range kèm expansion đạt ngưỡng."),
+                "daily_context": daily_context,
+                "evidence": daily_evidence + ["Không có breakout event hợp lệ trong cửa sổ quét."],
+            }
+
+        event = max(events, key=lambda x: (x["priority"], -x["age"]))
+        direction, level = event["direction"], float(event["level"])
+        candles = event["candles"]
+        after = candles[event["index"]+1:]
+        latest = candles[-1]
+        latest_close = num(latest.get("close"), event["event_close"])
+        latest_open = num(latest.get("open"), latest_close)
+        latest_high = num(latest.get("high"), latest_close)
+        latest_low = num(latest.get("low"), latest_close)
+        baseline = max(event["baseline_tr"], 1e-9)
+        retest_tolerance = max(baseline*0.45, level*0.0015)
+        continuation_buffer = max(baseline*0.12, level*0.0008)
+
+        if direction == "BULLISH":
+            failed = latest_close < level-retest_tolerance
+            latest_touch = latest_low <= level+retest_tolerance
+            latest_hold = latest_close >= level-retest_tolerance*0.25
+            retests = [
+                i for i, candle in enumerate(after, start=event["index"]+1)
+                if num(candle.get("low"), float("inf")) <= level+retest_tolerance
+                and num(candle.get("high"), float("-inf")) >= level-retest_tolerance
+                and num(candle.get("close"), 0.0) >= level-retest_tolerance*0.25
+            ]
+            extension = latest_close > event["event_high"]+continuation_buffer
+            directional_candle = latest_close > latest_open
+            trigger, invalidation = level+event["buffer"], level-retest_tolerance
+        else:
+            failed = latest_close > level+retest_tolerance
+            latest_touch = latest_high >= level-retest_tolerance
+            latest_hold = latest_close <= level+retest_tolerance*0.25
+            retests = [
+                i for i, candle in enumerate(after, start=event["index"]+1)
+                if num(candle.get("high"), float("-inf")) >= level-retest_tolerance
+                and num(candle.get("low"), float("inf")) <= level+retest_tolerance
+                and num(candle.get("close"), float("inf")) <= level+retest_tolerance*0.25
+            ]
+            extension = latest_close < event["event_low"]-continuation_buffer
+            directional_candle = latest_close < latest_open
+            trigger, invalidation = level-event["buffer"], level+retest_tolerance
+
+        retest_detected = bool(retests)
+        if failed:
+            state = "FAILED_BREAKOUT"
+        elif retest_detected and extension:
+            state = "SECOND_LEG"
+        elif retest_detected and latest_hold and directional_candle:
+            state = "RETEST_HOLD_CONTINUATION"
+        elif latest_touch and latest_hold and after:
+            state = "RETEST_IN_PROGRESS"
+        elif extension and event["age"] >= 1:
+            state = "SECOND_LEG"
+        elif extension:
+            state = "BREAKOUT_CONTINUATION"
+        elif event["age"] == 0 and event["timeframe"] in ("15m", "1h"):
+            state = "EARLY_BREAKOUT"
+        elif event["age"] == 0:
+            state = "CONFIRMED_BREAKOUT"
+        elif latest_hold:
+            state = "BREAKOUT_HOLDING"
+        else:
+            state = "BREAKOUT_CONTINUATION"
+
+        flow_snapshot = flow_snapshot if isinstance(flow_snapshot, dict) else {}
+        spot_map = flow_snapshot.get("spot") if isinstance(flow_snapshot.get("spot"), dict) else {}
+        futures_map = flow_snapshot.get("futures") if isinstance(flow_snapshot.get("futures"), dict) else {}
+        spot_aligned = sum(v == direction for v in spot_map.values())
+        futures_aligned = sum(v == direction for v in futures_map.values())
+        spot_opposed = sum(v in ("BULLISH", "BEARISH") and v != direction for v in spot_map.values())
+        futures_opposed = sum(v in ("BULLISH", "BEARISH") and v != direction for v in futures_map.values())
+        spot_support = spot_aligned >= 2 and spot_aligned > spot_opposed
+        futures_support = futures_aligned >= 2 and futures_aligned > futures_opposed
+        flow_points = 20 if spot_support and futures_support else 10 if spot_support or futures_support else 0
+        oi_snapshot = oi_snapshot if isinstance(oi_snapshot, dict) else {}
+        oi_expanding = (str(oi_snapshot.get("15m") or "") == "EXPANDING" or
+                        str(oi_snapshot.get("1h") or "") == "EXPANDING")
+        oi_points = 5 if oi_expanding else 0  # Participation context only, never directional.
+        daily_aligned = daily_context == direction
+        daily_points = 10 if daily_aligned else 0
+        volume_ratio = None
+        prior_volumes = [
+            num(x.get("volume")) for x in candles[max(0, event["index"]-20):event["index"]]
+        ]
+        prior_volumes = [x for x in prior_volumes if x is not None and x > 0]
+        if event["volume"] > 0 and prior_volumes:
+            prior_volumes.sort()
+            volume_ratio = event["volume"]/prior_volumes[len(prior_volumes)//2]
+        volume_points = 10 if volume_ratio is not None and volume_ratio >= 1.30 else 0
+        continuation_points = 10 if state in (
+            "SECOND_LEG", "RETEST_HOLD_CONTINUATION", "BREAKOUT_CONTINUATION"
+        ) else 0
+        components = {
+            "closed_range_break": 25,
+            "true_range_expansion": min(20, int(max(0.0, event["expansion_ratio"]-1.0)*20)),
+            "candle_body_quality": 10 if event["body_ratio"] >= 0.60 else 6,
+            "spot_futures_alignment": flow_points,
+            "oi_participation_context": oi_points,
+            "daily_trend_alignment": daily_points,
+            "volume_expansion_context": volume_points,
+            "continuation_follow_through": continuation_points,
+        }
+        score = min(100, sum(components.values()))
+        evidence = [
+            f"{event['timeframe']} closed candle broke prior {event['lookback']}-bar range {direction}",
+            f"Expansion {event['expansion_ratio']:.2f}x baseline · body {event['body_ratio']:.0%} · age {event['age']} bars",
+        ]
+        evidence.extend(daily_evidence)
+        if spot_support or futures_support:
+            evidence.append(f"Flow support {direction}: Spot {spot_support} · Futures {futures_support}")
+        else:
+            evidence.append("Spot/Futures chưa đồng thuận đủ; breakout vẫn là tín hiệu cấu trúc, không nâng quyền Entry.")
+        if oi_expanding:
+            evidence.append("OI expanding chỉ là participation context, không tự xác định hướng breakout.")
+        if volume_ratio is not None:
+            evidence.append(f"Volume ratio {volume_ratio:.2f}x median prior bars")
+        if retest_detected:
+            evidence.append("Đã có retest sau breakout và nến đóng giữ phía ngoài range.")
+        if state == "FAILED_BREAKOUT":
+            evidence.append("Giá đóng quay lại phía trong range; breakout hypothesis thất bại.")
+        elif state == "SECOND_LEG":
+            evidence.append("Giá đã vượt extreme của nến breakout sau nhịp giữ/retest; phát hiện leg tiếp diễn.")
+        elif state == "EARLY_BREAKOUT":
+            evidence.append("Nến 15m/1H vừa đóng phá range; cảnh báo sớm, chưa tự cấp Entry.")
+        return {
+            "state": state, "direction": direction, "timeframe": event["timeframe"],
+            "event_age_bars": int(event["age"]), "breakout_time_ms": event.get("close_time_ms"),
+            "score": score, "score_components": components,
+            "daily_context": daily_context, "daily_context_aligned": daily_aligned,
+            "flow_support": {"spot": spot_support, "futures": futures_support,
+                             "spot_aligned_votes": spot_aligned, "futures_aligned_votes": futures_aligned},
+            "oi_expanding_context": oi_expanding,
+            "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
+            "range_high": round(float(event["range_high"]), 2),
+            "range_low": round(float(event["range_low"]), 2),
+            "breakout_level": round(level, 2), "trigger": round(trigger, 2),
+            "invalidation": round(invalidation, 2),
+            "event_extreme": round(float(event["event_high"] if direction == "BULLISH" else event["event_low"]), 2),
+            "distance_pct": round(abs(price_now-level)/price_now*100.0, 3),
+            "retest_detected": retest_detected,
+            "entry_permission": "NEVER_FROM_BREAKOUT_RADAR",
+            "invalidation_note": "Mốc invalidation của breakout hypothesis, không phải Stop Loss.",
+            "score_note": "Điểm xếp hạng breakout/continuation evidence, không phải xác suất.",
+            "evidence": evidence,
+        }
+
     @classmethod
     def _build_prediction_radar(cls, candles_15m, candles_1h, candles_4h, price,
-                                long_zones, short_zones, flow_snapshot, oi_snapshot, metrics):
+                                long_zones, short_zones, flow_snapshot, oi_snapshot, metrics,
+                                candles_1d=None):
         """Early reversal and pre-breakout watches; scores are rankings, never probabilities/Entry."""
         def blocked():
             blank = {"state": "BLOCKED_NO_OHLC", "score": 0, "level": None,
@@ -3102,6 +3396,7 @@ class BTCAnalysisEngine:
                              "trigger_up": None, "trigger_down": None, "invalidation": None,
                              "score": 0, "evidence": list(blank["evidence"]),
                              "entry_permission": "NEVER_FROM_RADAR"},
+                "breakout_lifecycle": cls._build_breakout_lifecycle([], [], [], [], price, {}, {}),
             }
 
         c15, c1h, c4h = list(candles_15m or []), list(candles_1h or []), list(candles_4h or [])
@@ -3443,12 +3738,15 @@ class BTCAnalysisEngine:
             "invalidation_note": "Range midpoint chỉ vô hiệu giả thuyết nén, KHÔNG phải Stop Loss.",
             "score_note": "Điểm xếp hạng compression/pressure/flow, không phải xác suất.",
         }
+        breakout_lifecycle = cls._build_breakout_lifecycle(
+            c15, c1h, c4h, candles_1d or [], price_now, flow_snapshot, oi_snapshot)
         return {
             "status": "READY",
             "major_reversal": {"status": major_status, "best_side": best_rev.get("side") if best_rev else None,
                                "LONG": rev_long, "SHORT": rev_short},
             "breakout": breakout,
-            "data_basis": "CLOSED_BINANCE_USDM_OHLC_15M_1H_4H",
+            "breakout_lifecycle": breakout_lifecycle,
+            "data_basis": "CLOSED_BINANCE_USDM_OHLC_15M_1H_4H_1D_OPTIONAL",
             "note": "Prediction Radar độc lập Entry engine; không cấp Entry/SL/TP và không phải xác suất.",
         }
 
@@ -3491,6 +3789,7 @@ class BTCAnalysisEngine:
                 result, "PRE_ALERT_ONLY_OHLC_INCOMPLETE", "WAIT_OHLC_INCOMPLETE", block_reason,
                 price, liquidation, metrics)
         c15, c1h, c4h = (frames[tf]["candles"] for tf in ("15m", "1h", "4h"))
+        c1d = (frames.get("1d") or {}).get("candles") or []
         if len(c15) < 40 or len(c1h) < 40 or len(c4h) < 40:
             block_reason = "OHLC chưa đủ 40 nến mỗi khung; PRE-ALERT chỉ dùng CoinGlass. Entry bị khóa."
             return cls._set_pre_alert_only_mode(
@@ -4146,7 +4445,7 @@ class BTCAnalysisEngine:
                 }
         prediction_radar = cls._build_prediction_radar(
             c15, c1h, c4h, close_price, long_zones, short_zones,
-            flow_snapshot, oi_snapshot, metrics)
+            flow_snapshot, oi_snapshot, metrics, c1d)
         result.update(data_status="READY", pre_alerts=pre_alerts,
                        prediction_radar=prediction_radar,
                       price_sync=price_sync,
@@ -4461,6 +4760,16 @@ class BTCAnalysisEngine:
         )
         if breakout_radar.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in breakout_radar.get("evidence")[:5]))
+        continuation = radar.get("breakout_lifecycle") or {}
+        lines.append(
+            f"BREAKOUT LIFECYCLE: {continuation.get('state', 'UNKNOWN')} · {continuation.get('direction', 'UNRESOLVED')} · "
+            f"TF {continuation.get('timeframe') or '—'} · age {continuation.get('event_age_bars') if continuation.get('event_age_bars') is not None else '—'} · "
+            f"score {continuation.get('score', 0)}/100 · range {px(continuation.get('range_low'))}–{px(continuation.get('range_high'))} · "
+            f"break level {px(continuation.get('breakout_level'))} · trigger {px(continuation.get('trigger'))} · "
+            f"hypothesis invalidation {px(continuation.get('invalidation'))}"
+        )
+        if continuation.get("evidence"):
+            lines.append("  Evidence: " + "; ".join(str(x) for x in continuation.get("evidence")[:6]))
         lines.append("RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.")
         def reversal_line(side, label):
             """Format a reversal setup as compact, readable rows in copied TXT reports."""
@@ -8668,9 +8977,16 @@ class App:
             f"BREAKOUT RADAR · {breakout_radar.get('status', 'UNKNOWN')} · "
             f"{breakout_radar.get('direction', 'UNRESOLVED')} · {breakout_radar.get('score', 0)}/100"
         )
+        continuation = radar.get("breakout_lifecycle") or {}
+        continuation_summary = (
+            f"BREAKOUT LIFECYCLE · {continuation.get('state', 'UNKNOWN')} · "
+            f"{continuation.get('direction', 'UNRESOLVED')} · TF {continuation.get('timeframe') or '—'} · "
+            f"{continuation.get('score', 0)}/100"
+        )
         previous_alert_evidence = self.dashboard_alert_evidence_var.get()
         self.dashboard_alert_evidence_var.set(
-            radar_summary + "  |  " + breakout_summary + "  |  " + previous_alert_evidence
+            radar_summary + "  |  " + breakout_summary + "  |  " +
+            continuation_summary + "  |  " + previous_alert_evidence
         )
         self.analysis_summary_text = "\n".join([
             "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY",
@@ -8682,6 +8998,7 @@ class App:
             "NEXT ACTION · " + next_action,
             radar_summary,
             breakout_summary,
+            continuation_summary,
         ])
 
     def copy_analysis_summary(self):
