@@ -370,6 +370,9 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         trend_direction = daily_structure_bias
     elif daily_structure_bias in directional:
         trend_direction = daily_structure_bias
+    elif has_structure_context and daily_structure_bias == "MIXED":
+        # A mixed 1D swing sequence cannot inherit direction from an older Daily cycle.
+        trend_direction = "UNRESOLVED"
     elif has_structure_context and daily_bias in directional:
         trend_direction = daily_bias
     elif (has_structure_context and daily_direction in directional and state in {
@@ -414,6 +417,21 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         f"MACRO REGIME {macro_regime_direction} · DAILY STRUCTURE {daily_structure_bias or 'UNAVAILABLE'} "
         f"· CURRENT LEG {current_leg_direction}"
     )
+    has_mixed_daily_structure = (
+        has_structure_context and daily_structure_bias == "MIXED" and not daily_structure_broken
+    )
+    # In mixed Daily structure, reversal risk is measured against the currently active swing leg,
+    # not against the older macro-cycle direction.
+    risk_reference_direction = (
+        trend_direction if trend_direction in directional
+        else current_leg_direction if has_mixed_daily_structure and current_leg_direction in directional
+        else "UNRESOLVED"
+    )
+    risk_reference_basis = (
+        "DAILY_TREND" if trend_direction in directional
+        else "CURRENT_LEG_WHILE_DAILY_MIXED" if risk_reference_direction in directional
+        else "UNRESOLVED"
+    )
 
     flow_support = (
         daily.get("trend_flow_support")
@@ -451,19 +469,21 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         except (TypeError, ValueError, OverflowError):
             return default
 
-    if trend_direction not in directional:
+    if trend_direction not in directional and risk_reference_direction not in directional:
         return {
             "trend_direction": "UNRESOLVED",
             "trend_strength": "UNRESOLVED",
             "trend_strength_score": 0,
             "reversal_side": None,
+            "reversal_reference_direction": "UNRESOLVED",
+            "reversal_reference_basis": "UNRESOLVED",
             "reversal_risk": "UNAVAILABLE",
             "reversal_risk_score": 0,
             "decision_code": "WAIT_DAILY_CONTEXT",
-            "decision_label": "CHƯA ĐỦ DỮ LIỆU DAILY",
-            "next_action": "Cần OHLC Daily hợp lệ và hướng Daily rõ ràng; không suy diễn xu hướng từ Heatmap.",
+            "decision_label": "CHƯA ĐỦ DỮ LIỆU DAILY / SWING",
+            "next_action": "Cần Daily structure hoặc active swing leg đủ rõ; không suy diễn xu hướng từ Heatmap.",
             "trend_evidence": [],
-            "reversal_evidence": ["Chưa có hướng Daily đủ điều kiện để định lượng rủi ro đảo chiều."],
+            "reversal_evidence": ["Chưa có hướng Daily/active leg đủ điều kiện để định lượng rủi ro đảo chiều."],
             "score_note": "Điểm là thước đo bằng chứng, không phải xác suất.",
         }
 
@@ -567,7 +587,13 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             f"Daily Liquidity Turn Radar {trend_radar_state}: reversal setup đã hình thành; "
             "pivot 1D cuối cùng vẫn cần cấu trúc/đóng nến xác nhận."
         )
-    if state == "FAILED_BREAKOUT":
+    if trend_direction not in directional:
+        trend_score = 0
+        trend_strength = "UNRESOLVED"
+        trend_evidence = [
+            "Daily structure MIXED; Macro regime chỉ là bối cảnh, không được dùng để chấm Trend Strength theo hướng cycle cũ."
+        ]
+    elif state == "FAILED_BREAKOUT":
         trend_score = 0
         trend_strength = "BROKEN"
         trend_evidence.append("Daily breakout thất bại; giả thuyết breakout cũ bị vô hiệu.")
@@ -586,8 +612,8 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     # Reversal risk is measured on the side opposite the still-active trend.
     # A Daily-confirmed reversal instead reports the newly confirmed trade direction.
     reversal_side = (
-        side_for(trend_direction) if state == "REVERSAL_CONFIRMED"
-        else ("SHORT" if trend_direction == "BULLISH" else "LONG")
+        side_for(trend_direction) if state == "REVERSAL_CONFIRMED" and trend_direction in directional
+        else ("SHORT" if risk_reference_direction == "BULLISH" else "LONG")
     )
     major = majors.get(reversal_side) if isinstance(majors.get(reversal_side), dict) else {}
     major_state = str(major.get("state") or "UNKNOWN").upper()
@@ -659,7 +685,7 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         reversal_score += 20
         reversal_evidence.append("Cấu trúc swing 1D cũ đã BROKEN; tăng rủi ro đổi xu hướng nhưng chưa tự xác nhận hướng mới.")
 
-    opposite_direction = "BEARISH" if trend_direction == "BULLISH" else "BULLISH"
+    opposite_direction = "BEARISH" if risk_reference_direction == "BULLISH" else "BULLISH"
     for timeframe, points in (("4h", 10), ("1h", 8)):
         if direction_of(structure.get(timeframe)) == opposite_direction:
             reversal_score += points
@@ -748,8 +774,7 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         next_action = "Chưa có cấu trúc tiếp diễn đủ mạnh; chờ Daily và flow đồng thuận."
 
     mixed_daily_context = (
-        not daily_structure_broken
-        and daily_structure_bias == "MIXED"
+        has_mixed_daily_structure
         and macro_regime_direction in directional
         and state in {
             "TREND_ACTIVE", "CONTINUATION", "SECOND_LEG",
@@ -774,6 +799,8 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         "current_leg_direction": current_leg_direction,
         "trend_direction_basis": trend_direction_basis,
         "trend_context_label": trend_context_label,
+        "reversal_reference_direction": risk_reference_direction,
+        "reversal_reference_basis": risk_reference_basis,
         "daily_bias": daily_bias,
         "daily_structure_bias": daily_structure_bias or "UNAVAILABLE",
         "daily_structure_status": str(daily.get("daily_structure_status") or "UNAVAILABLE"),
@@ -5258,11 +5285,20 @@ class BTCAnalysisEngine:
             trigger, invalidation = level-event["buffer"], level+retest_tolerance
 
         retest_detected = bool(retests)
+        live_retest_hold = (
+            price_now >= level + retest_tolerance
+            if direction == "BULLISH"
+            else price_now <= level - retest_tolerance
+        )
         if failed:
             state = "FAILED_BREAKOUT"
         elif retest_detected and extension:
             state = "SECOND_LEG"
         elif retest_detected and latest_hold and directional_candle:
+            state = "RETEST_HOLD_CONTINUATION"
+        elif latest_touch and latest_hold and after and live_retest_hold:
+            # The latest closed candle held the retest and live price has moved beyond
+            # the retest band; do not leave a completed hold labeled as still in progress.
             state = "RETEST_HOLD_CONTINUATION"
         elif latest_touch and latest_hold and after:
             state = "RETEST_IN_PROGRESS"
@@ -5333,6 +5369,8 @@ class BTCAnalysisEngine:
             evidence.append(f"Volume ratio {volume_ratio:.2f}x median prior bars")
         if retest_detected:
             evidence.append("Đã có retest sau breakout và nến đóng giữ phía ngoài range.")
+        if state == "RETEST_HOLD_CONTINUATION" and latest_touch and live_retest_hold:
+            evidence.append("Live price đã rời vùng retest theo hướng breakout sau nến đóng giữ; retest không còn ở trạng thái in-progress.")
         if state == "FAILED_BREAKOUT":
             evidence.append("Giá đóng quay lại phía trong range; breakout hypothesis thất bại.")
         elif state == "SECOND_LEG":
@@ -5354,6 +5392,8 @@ class BTCAnalysisEngine:
             "invalidation": round(invalidation, 2),
             "event_extreme": round(float(event["event_high"] if direction == "BULLISH" else event["event_low"]), 2),
             "distance_pct": round(abs(price_now-level)/price_now*100.0, 3),
+            "retest_tolerance": round(retest_tolerance, 2),
+            "live_retest_hold": bool(live_retest_hold),
             "retest_detected": retest_detected,
             "entry_permission": "NEVER_FROM_BREAKOUT_RADAR",
             "invalidation_note": "Mốc invalidation của breakout hypothesis, không phải Stop Loss.",
@@ -6910,6 +6950,8 @@ class BTCAnalysisEngine:
             f"REVERSAL RISK: {assessment.get('reversal_risk', 'UNAVAILABLE')} · "
             f"{assessment.get('reversal_side') or '—'} · "
             f"{assessment.get('reversal_risk_score', 0)}/100",
+            f"REVERSAL REFERENCE: {assessment.get('reversal_reference_direction', assessment.get('trend_direction', 'UNRESOLVED'))} · "
+            f"BASIS {assessment.get('reversal_reference_basis', 'UNAVAILABLE')}",
             f"UNIFIED DECISION: {assessment.get('decision_label', 'WAIT')} · "
             f"{assessment.get('decision_code', 'WAIT')} · {assessment.get('next_action', '—')}",
             "Trend Strength và Reversal Risk được chấm độc lập; score không phải xác suất. Heatmap proximity đơn lẻ không làm tăng Reversal Risk.",
