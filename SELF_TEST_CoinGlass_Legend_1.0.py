@@ -882,7 +882,7 @@ class DashboardSnapshotTests(unittest.TestCase):
             },
         })
         self.assertIn("SHORT · BEARISH_RESISTANCE_REJECTION", snapshot["title"])
-        self.assertIn("TRIGGERED_WAIT_RETEST", snapshot["state"])
+        self.assertIn("TRIGGER CONFIRMED · WAIT SEPARATE RETEST", snapshot["state"])
         self.assertIn("CONFIRMED TRIGGER", snapshot["levels"])
         self.assertIn("RETEST", snapshot["levels"])
         self.assertIn("TP1", snapshot["levels"])
