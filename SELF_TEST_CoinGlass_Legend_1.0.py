@@ -813,6 +813,107 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_all_active_daily_and_intraday_alerts_create_directional_trade_preparation(self):
+        report = {
+            "btc_price": 47000.0,
+            "flow": {"bias": "CONFLICT"},
+            "trade_setup": {"status": "WAIT_FLOW", "direction": None},
+            "liquidation": {
+                "nearest_short_zones": [
+                    {"min_price": 47495.0, "max_price": 47530.0, "distance_abs_pct": 0.50},
+                ],
+                "nearest_long_zones": [
+                    {"min_price": 46740.0, "max_price": 46740.0, "distance_abs_pct": 0.55},
+                ],
+            },
+            "reversal_setups": {
+                "prediction_radar": {
+                    "daily_swing_cycle": {
+                        "state": "SECOND_LEG", "direction": "BULLISH", "daily_bias": "BULLISH",
+                        "daily_close": 46900.0, "entry_lane": "WAIT_NEXT_4H_1H_PULLBACK",
+                        "invalidation": 46100.0,
+                        "turning_points": {
+                            "current_leg": "UP",
+                            "active_extreme": {"type": "HIGH", "price": 47200.0},
+                            "candidate": {"state": "NO_ACTIVE_TURN"},
+                        },
+                        "breakout_watch": {
+                            "status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH",
+                            "trigger_long": 47500.0, "trigger_short": 46500.0,
+                            "compression_ratio": 0.80,
+                        },
+                    },
+                    "major_reversal": {
+                        "status": "PRECURSOR_WATCH", "best_side": "SHORT",
+                        "SHORT": {"state": "PRECURSOR_WATCH", "level": 47394.0,
+                                  "distance_pct": 0.83, "score": 52, "invalidation": 47600.0},
+                    },
+                    "breakout_lifecycle": {
+                        "state": "SECOND_LEG", "direction": "BULLISH", "timeframe": "4h",
+                        "breakout_level": 46800.0, "trigger": 46850.0, "invalidation": 46400.0,
+                    },
+                },
+                "pre_alerts": {
+                    "SHORT": {"state": "PRE_REVERSAL_ALERT", "level": 47269.7, "score": 95},
+                },
+                "early_reversal_candidates": {
+                    "SHORT": {"state": "OBSERVATION_ZONE", "entry_trigger": 47055.2,
+                              "invalidation": 47408.2},
+                },
+                "SHORT": {
+                    "signal": "BEARISH_UTAD_CANDIDATE", "lifecycle": "SETUP_ARMED",
+                    "level": 47269.7, "entry_readiness": "WATCH_ONLY_NO_VALID_TP",
+                    "early": {"status": "EARLY_ENTRY_ARMED", "entry_min": 47243.5,
+                              "entry_max": 47271.3, "stop_loss": 47408.2},
+                    "confirmed": {"status": "WAIT_CONFIRMATION", "trigger": 47055.2},
+                    "watch_only_reason": "Thiếu TP1/RR hợp lệ.",
+                },
+            },
+        }
+        snapshot = MODULE.App._dashboard_trade_preparation_snapshot(report)
+        self.assertTrue(snapshot["active"])
+        self.assertIn("1D SẮP ĐỈNH / SHORT TURN", snapshot["short"]["sources"])
+        self.assertIn("INTRADAY PRE-REVERSAL ALERT", snapshot["short"]["sources"])
+        self.assertIn("STRUCTURAL BEARISH UTAD CANDIDATE", snapshot["short"]["sources"])
+        self.assertIn("NEAR UPPER LIQUIDITY", snapshot["short"]["sources"])
+        self.assertIn("LOWER LIQUIDITY BREAKDOWN ALTERNATIVE", snapshot["short"]["sources"])
+        self.assertIn("DAILY BREAKDOWN / 1D", snapshot["short"]["sources"])
+        self.assertIn("4H SECOND LEG", snapshot["long"]["sources"])
+        self.assertIn("NEAR LOWER LIQUIDITY", snapshot["long"]["sources"])
+        self.assertIn("UPPER LIQUIDITY BREAKOUT ALTERNATIVE", snapshot["long"]["sources"])
+        self.assertIn("PREPARE", snapshot["short"]["text"])
+        self.assertIn("NOT ENTRY", snapshot["short"]["text"])
+        self.assertIn("Spot/Futures đang xung đột", snapshot["short"]["text"])
+        self.assertIn("hypothesis $47,600.0", snapshot["short"]["text"])
+        self.assertIn("DAILY BREAKDOWN", snapshot["short"]["text"])
+
+    def test_trade_preparation_is_empty_when_no_alerts_or_liquidity_watches_exist(self):
+        snapshot = MODULE.App._dashboard_trade_preparation_snapshot({
+            "flow": {"bias": "NEUTRAL"},
+            "trade_setup": {"status": "WAIT_FLOW"},
+            "reversal_setups": {
+                "prediction_radar": {
+                    "daily_swing_cycle": {
+                        "state": "RANGE_WATCH", "direction": "UNRESOLVED",
+                        "daily_bias": "MIXED",
+                        "turning_points": {"current_leg": "UNRESOLVED"},
+                    },
+                    "major_reversal": {
+                        "LONG": {"state": "NO_NEAR_MAJOR_LEVEL"},
+                        "SHORT": {"state": "NO_NEAR_MAJOR_LEVEL"},
+                    },
+                    "breakout_lifecycle": {"state": "NO_RECENT_BREAKOUT", "direction": "UNRESOLVED"},
+                },
+                "pre_alerts": {
+                    "LONG": {"state": "WAIT"},
+                    "SHORT": {"state": "WAIT"},
+                },
+            },
+        })
+        self.assertFalse(snapshot["active"])
+        self.assertIn("NO ACTIVE PREPARATION", snapshot["title"])
+        self.assertIn("không phải Entry", snapshot["text"])
+
     def test_compact_dashboard_wraplength_tracks_card_width(self):
         class FakeMaster:
             def __init__(self, width):
