@@ -873,7 +873,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         snapshot = MODULE.App._dashboard_trade_preparation_snapshot(report)
         self.assertTrue(snapshot["active"])
         self.assertIn("1D SẮP ĐỈNH / SHORT TURN", snapshot["short"]["sources"])
-        self.assertIn("INTRADAY PRE-REVERSAL ALERT", snapshot["short"]["sources"])
+        self.assertIn("INTRADAY PRE REVERSAL ALERT", snapshot["short"]["sources"])
         self.assertIn("STRUCTURAL BEARISH UTAD CANDIDATE", snapshot["short"]["sources"])
         self.assertIn("NEAR UPPER LIQUIDITY", snapshot["short"]["sources"])
         self.assertIn("LOWER LIQUIDITY BREAKDOWN ALTERNATIVE", snapshot["short"]["sources"])
@@ -912,7 +912,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         })
         self.assertFalse(snapshot["active"])
         self.assertIn("NO ACTIVE PREPARATION", snapshot["title"])
-        self.assertIn("không phải Entry", snapshot["text"])
+        self.assertIn("không dùng cảnh báo đơn lẻ làm Entry", snapshot["text"])
 
     def test_compact_dashboard_wraplength_tracks_card_width(self):
         class FakeMaster:
