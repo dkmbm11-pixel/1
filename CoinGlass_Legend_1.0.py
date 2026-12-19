@@ -4002,7 +4002,9 @@ class BTCAnalysisEngine:
                 evidence.append("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.")
             if effort.get("status") == "READY":
                 evidence.append(
-                    f"15M effort/result: price net {effort.get('price_net_change')} · "
+                    f"15M effort/result: Spot Taker Δ {effort.get('spot_taker_delta')} · "
+                    f"Futures Taker Δ {effort.get('futures_taker_delta')} · "
+                    f"price net {effort.get('price_net_change')} · "
                     f"efficiency {effort.get('directional_efficiency')} · "
                     f"upper wick {effort.get('upper_wick_share')} · lower wick {effort.get('lower_wick_share')}."
                 )
