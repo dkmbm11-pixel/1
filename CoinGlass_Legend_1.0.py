@@ -12401,12 +12401,12 @@ class App:
             if radar_state == "PRECURSOR_WATCH":
                 interaction = str(radar_side.get("zone_interaction_state") or "NEAR_ZONE_ONLY").upper()
                 warning_state = (
-                    "PRECURSOR WATCH · TOP · CHƯA CHẠM ZONE · NOT ENTRY"
+                    "PRECURSOR WATCH · TOP · CHƯA CHẠM ZONE · CHƯA XÁC NHẬN ĐỈNH 1D · NOT ENTRY"
                     if side == "SHORT" and interaction == "NEAR_ZONE_ONLY" else
-                    "PRECURSOR WATCH · BOTTOM · CHƯA CHẠM ZONE · NOT ENTRY"
+                    "PRECURSOR WATCH · BOTTOM · CHƯA CHẠM ZONE · CHƯA XÁC NHẬN ĐÁY 1D · NOT ENTRY"
                     if side == "LONG" and interaction == "NEAR_ZONE_ONLY" else
-                    "PRECURSOR WATCH · TOP · CHỜ REACTION TẠI ZONE · NOT ENTRY"
-                    if side == "SHORT" else "PRECURSOR WATCH · BOTTOM · CHỜ REACTION TẠI ZONE · NOT ENTRY"
+                    "PRECURSOR WATCH · TOP · CHỜ REACTION TẠI ZONE · CHƯA XÁC NHẬN ĐỈNH 1D · NOT ENTRY"
+                    if side == "SHORT" else "PRECURSOR WATCH · BOTTOM · CHỜ REACTION TẠI ZONE · CHƯA XÁC NHẬN ĐÁY 1D · NOT ENTRY"
                 )
             return row(
                 alert_title,
