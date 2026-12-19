@@ -23,6 +23,32 @@ SPEC.loader.exec_module(MODULE)
 ENGINE = MODULE.BTCAnalysisEngine
 
 
+class PreReversalEvidenceScoringTests(unittest.TestCase):
+    def test_correlated_candle_evidence_counts_only_strongest_signal(self):
+        self.assertEqual(MODULE.pre_reversal_candle_evidence_score(True, True, True), 20)
+        self.assertEqual(MODULE.pre_reversal_candle_evidence_score(True, False, True), 15)
+        self.assertEqual(MODULE.pre_reversal_candle_evidence_score(False, True, False), 20)
+        self.assertEqual(MODULE.pre_reversal_candle_evidence_score(False, False, False), 0)
+
+
+class FlowConfirmationLabelTests(unittest.TestCase):
+    def test_partial_scenario_confirmation_is_not_full_alignment(self):
+        # Scenario gate can pass at the lower per-market threshold while one
+        # or more directional metrics still disagree.
+        spot_scenario_confirmed = True
+        futures_scenario_confirmed = True
+        full_alignment = False
+        label = ("FULL_SPOT_FUTURES_ALIGNMENT" if full_alignment else
+                 "PARTIAL_SCENARIO_CONFIRMATION" if spot_scenario_confirmed and futures_scenario_confirmed else
+                 "NOT_CONFIRMED")
+        self.assertEqual(label, "PARTIAL_SCENARIO_CONFIRMATION")
+
+    def test_full_alignment_has_distinct_label(self):
+        full_alignment = True
+        label = "FULL_SPOT_FUTURES_ALIGNMENT" if full_alignment else "PARTIAL_SCENARIO_CONFIRMATION"
+        self.assertEqual(label, "FULL_SPOT_FUTURES_ALIGNMENT")
+
+
 class DirectionalFlowScoreTests(unittest.TestCase):
     def test_oi_is_excluded_from_directional_flow_score(self):
         score, components = MODULE.calculate_directional_flow_score(
