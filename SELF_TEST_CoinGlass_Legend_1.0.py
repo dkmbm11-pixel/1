@@ -2138,6 +2138,12 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_dashboard_radar_summary_separates_context_from_zone_reaction(self):
+        source = inspect.getsource(MODULE.App._render_decision_dashboard)
+        self.assertIn("PRECURSOR CONTEXT", source)
+        self.assertIn("ZONE-REACTION EVIDENCE", source)
+        self.assertIn("RADAR RANK", source)
+
     def test_dashboard_initializes_daily_alerts_before_rendering_them(self):
         source = inspect.getsource(MODULE.App._render_decision_dashboard)
         assignment = "daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)"
