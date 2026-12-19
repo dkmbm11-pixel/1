@@ -9716,7 +9716,9 @@ class App:
             candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
             candidate_side = str(turn_candidate.get("side") or "").upper()
             radar_state = str(radar_side.get("state") or "UNKNOWN").upper()
-            eligible_radar = radar_state in ("REVERSAL_BUILDING", "REVERSAL_CONFIRMED", "REVERSAL_PREPARE")
+            eligible_radar = radar_state in (
+                "PRECURSOR_WATCH", "REVERSAL_BUILDING", "REVERSAL_CONFIRMED", "REVERSAL_PREPARE"
+            )
             eligible_turn = candidate_side == side and candidate_state in (
                 "PRECURSOR_WATCH", "EARLY_REVERSAL_CANDIDATE"
             )
@@ -9733,8 +9735,13 @@ class App:
                     detail += f" · cách {float(distance):.2f}%"
                 detail += f" · score {score}/100 · Daily leg {current_leg}"
                 detail += " · RADAR ONLY, chưa xác nhận đỉnh/đáy."
+                warning_state = (
+                    "PRECURSOR WATCH · CHƯA XÁC NHẬN ĐỈNH 1D · NOT ENTRY"
+                    if radar_state == "PRECURSOR_WATCH" else
+                    "EARLY REVERSAL WARNING · NOT ENTRY"
+                )
                 return row("SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
-                           "EARLY REVERSAL WARNING · NOT ENTRY", detail)
+                           warning_state, detail)
             evidence = "Chưa có turn candidate phù hợp."
             if location_matches:
                 evidence = f"Daily leg {current_leg}; chưa có bằng chứng đảo chiều đối hướng đủ điều kiện."
@@ -10099,31 +10106,36 @@ class App:
             radar_summary + "  |  " + breakout_summary + "  |  " +
             continuation_summary + "  |  " + daily_swing_summary + "  |  " + previous_alert_evidence
         )
+        alert_summary_lines = []
+        for key, title in (
+            ("top", "SẮP ĐỈNH / SHORT TURN"),
+            ("bottom", "SẮP ĐÁY / LONG TURN"),
+            ("breakout", "BREAKOUT / DAILY 1D"),
+            ("bull_continue", "TĂNG TIẾP DIỄN / DAILY 1D"),
+            ("bear_continue", "GIẢM TIẾP DIỄN / DAILY 1D"),
+        ):
+            item = daily_alerts.get(key) or {}
+            alert_summary_lines.append(
+                f"{title} · {item.get('state', 'WAIT')} · {item.get('detail', '—')}"
+            )
         self.analysis_summary_text = "\n".join([
             "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY",
-            self.dashboard_price_var.get(), self.dashboard_market_var.get(), self.dashboard_execution_var.get(), self.dashboard_structure_var.get(),
-            self.dashboard_setup_title_var.get(), self.dashboard_setup_state_var.get(), self.dashboard_expiry_var.get(),
-            self.dashboard_setup_levels_var.get(), self.dashboard_setup_note_var.get(),
-            self.dashboard_alert_title_var.get(), self.dashboard_alert_state_var.get(),
-            self.dashboard_alert_evidence_var.get(), self.dashboard_liquidity_var.get(),
-            self.dashboard_daily_cycle_title_var.get(), self.dashboard_daily_cycle_explanation_var.get(),
-            self.dashboard_daily_cycle_progress_var.get(), self.dashboard_daily_cycle_context_var.get(),
-            self.dashboard_daily_cycle_next_var.get(),
-            self.dashboard_swing_progress_var.get(), self.dashboard_swing_detail_var.get(),
-            self.dashboard_swing_next_var.get(),
-            self.dashboard_lane_vars["LONG"]["title"].get(), self.dashboard_lane_vars["LONG"]["state"].get(),
-            self.dashboard_lane_vars["LONG"]["levels"].get(), self.dashboard_lane_vars["LONG"]["alert"].get(),
-            self.dashboard_lane_vars["LONG"]["next"].get(),
-            self.dashboard_lane_vars["SHORT"]["title"].get(), self.dashboard_lane_vars["SHORT"]["state"].get(),
-            self.dashboard_lane_vars["SHORT"]["levels"].get(), self.dashboard_lane_vars["SHORT"]["alert"].get(),
-            self.dashboard_lane_vars["SHORT"]["next"].get(),
+            self.dashboard_price_var.get(),
+            self.dashboard_market_var.get(),
+            self.dashboard_execution_var.get(),
+            self.dashboard_structure_var.get(),
+            "",
+            "01 · ENTRY TRADE",
+            self.dashboard_entry_title_var.get(),
+            self.dashboard_entry_state_var.get(),
+            self.dashboard_entry_levels_var.get(),
+            self.dashboard_entry_note_var.get(),
+            "",
+            "02 · 1D ALERT RADAR",
+            *alert_summary_lines,
+            "",
             "NEXT ACTION · " + next_action,
-            radar_summary,
-            breakout_summary,
-            continuation_summary,
-            daily_swing_summary,
         ])
-
     def copy_analysis_summary(self):
         """Copy the compact decision-first dashboard summary."""
         payload = getattr(self, "analysis_summary_text", "")
