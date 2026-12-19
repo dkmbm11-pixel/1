@@ -3630,12 +3630,13 @@ class BTCAnalysisEngine:
             distance, level, zone = min(candidates, key=lambda x: x[0])
             coverage = int(zone.get("range_count") or len(zone.get("ranges") or []) or 1)
             zone_score = float(zone.get("score") or 0)
-            spot_bull = sum(v == "BULLISH" for v in spot.values())
-            spot_bear = sum(v == "BEARISH" for v in spot.values())
-            futures_bull = sum(v == "BULLISH" for v in futures.values())
-            futures_bear = sum(v == "BEARISH" for v in futures.values())
-            divergence = ((spot_bear > 0 and futures_bull > 0) or
-                          (spot_bull > 0 and futures_bear > 0))
+            flow_context = classify_pre_reversal_flow_context(
+                side, {"spot": spot, "futures": futures},
+                price_rejection=False, price_exhaustion=False,
+            )
+            # Without closed OHLC there can be flow disagreement/context, but never
+            # price-confirmed reversal divergence or candle/absorption evidence.
+            divergence = False
             evidence = [f"Giá CoinGlass cách cụm thanh khoản {distance:.2f}%"]
             if coverage >= 3:
                 evidence.append("Heatmap hội tụ 3 khung")
@@ -3643,8 +3644,15 @@ class BTCAnalysisEngine:
                 evidence.append("Heatmap hội tụ 2 khung")
             if zone_score >= 70:
                 evidence.append(f"Zone score {zone_score:.0f}/100")
-            if divergence:
-                evidence.append("Spot/Futures phân kỳ theo metric CoinGlass")
+            if flow_context["state"] == "FLOW_DISAGREEMENT":
+                evidence.append(
+                    f"FLOW DISAGREEMENT: Spot {flow_context['venue_bias']['spot']} vs Futures "
+                    f"{flow_context['venue_bias']['futures']}; không phải Reversal Divergence."
+                )
+            else:
+                evidence.append(
+                    f"Flow context {flow_context['state']}; chưa có nến đóng nên không xác nhận phân kỳ đảo chiều."
+                )
             if oi_15m == "CONTRACTING":
                 evidence.append("OI Delta 15m co lại; chưa xác định bên đóng vị thế")
             elif oi_15m == "EXPANDING":
@@ -3659,11 +3667,12 @@ class BTCAnalysisEngine:
                 approach_score += 10
             if zone_score >= 70:
                 approach_score += 5
-            flow_context_score = (15 if divergence else 0) + (5 if oi_15m == "CONTRACTING" else 0)
-            # Without closed OHLC, candle reversal evidence is unavailable by definition.
+            # Flow disagreement and OI are descriptive only in this fallback path.
+            # No OHLC means no reversal-flow points and no directional OI points.
+            flow_context_score = 0
             reversal_evidence_score = 0
-            score = min(75, approach_score + flow_context_score)
-            if distance <= 1.00 and (distance <= .50 or (score >= 40 and divergence)):
+            score = min(55, approach_score)
+            if distance <= 1.00:
                 state = "OBSERVATION_ZONE"
             else:
                 state = "WATCHING"
@@ -3681,10 +3690,14 @@ class BTCAnalysisEngine:
                 "candle_evidence_available": False, "spring_utad_watch": None,
                 "confluence_ranges": list(zone.get("ranges") or []),
                 "confluence_count": coverage, "evidence": evidence,
-                "flow_divergence": divergence, "oi_15m_state": oi_15m,
+                "flow_divergence": False,
+                "flow_disagreement": bool(flow_context["venue_disagreement"]),
+                "flow_context_state": flow_context["state"],
+                "flow_venue_bias": dict(flow_context["venue_bias"]),
+                "oi_15m_state": oi_15m,
                 "message": (f"{display_label} {side}: vùng thanh khoản CoinGlass "
                             f"{cls._fmt_price(level)} cách giá {distance:.2f}% · "
-                            f"approach {approach_score}/55 · flow {flow_context_score}/20; "
+                            f"approach {approach_score}/55 · flow {flow_context_score}/10; "
                             "chưa có bằng chứng nến đảo chiều, chưa phải Entry."),
                 "score_note": "Approach/flow score là điểm hội tụ vị trí và bối cảnh dòng tiền; không phải xác suất đảo chiều.",
             }
@@ -6343,7 +6356,7 @@ class BTCAnalysisEngine:
                 state = "OBSERVATION_ZONE"
                 message = (f"OBSERVATION ZONE {direction_hint}: {cls._fmt_price(level)} cách giá {distance:.2f}% · "
                            f"approach {approach_score}/55 · candle reversal evidence {reversal_evidence_score}/50 · "
-                           f"flow context {flow_context_score}/15; chưa xác nhận đảo chiều, chưa phải Entry.")
+                           f"flow context {flow_context_score}/10; chưa xác nhận đảo chiều, chưa phải Entry.")
             else:
                 state = "WATCHING"
                 message = f"WATCH ZONE {direction_hint}: {cls._fmt_price(level)} đang cách giá {distance:.2f}%; chờ phản ứng xác nhận."
@@ -7480,6 +7493,9 @@ class BTCAnalysisEngine:
                 f"distance {pre.get('distance_pct') if pre.get('distance_pct') is not None else '—'}% · "
                 f"total {pre.get('score', 0)}/100 · approach {pre.get('approach_score', '—')} · "
                 f"candle evidence {pre.get('reversal_evidence_score', '—')} · flow {pre.get('flow_context_score', '—')} · "
+                f"flow state {pre.get('flow_context_state', 'UNAVAILABLE')} · "
+                f"zone touch {pre.get('zone_touch_detected', False)} · "
+                f"absorption scope {pre.get('absorption_scope', 'UNAVAILABLE')} · "
                 f"candle evidence available {candle_evidence} · pattern {pre.get('spring_utad_watch') or '—'}")
             lines.append("  Evidence: " + evidence)
         early_candidates = reversal.get("early_reversal_candidates") or {}
