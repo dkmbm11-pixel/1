@@ -836,6 +836,21 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY", source)
         self.assertIn("SETUP EXPIRY {side}: {expiry_label}", source)
 
+    def test_full_report_marks_every_counter_daily_prealert_and_candidate_audit_only(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn(
+            "pre_audit_tag = daily_observation_zone_audit_label(side, daily_alerts)",
+            source,
+        )
+        self.assertIn(
+            "candidate_audit_tag = daily_observation_zone_audit_label(side, daily_alerts)",
+            source,
+        )
+        self.assertIn(
+            "cls._pre_alert_display_label(pre_for_side) + candidate_audit_tag",
+            source,
+        )
+
     @staticmethod
     def _daily_top_radar_fixture():
         daily = {
@@ -924,6 +939,21 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("RAW PLAN", snapshot["levels"])
         self.assertIn("không được xếp Active Setup", snapshot["next"])
 
+    def test_daily_top_labels_long_pre_reversal_alert_audit_only_in_dashboard_lane(self):
+        snapshot = MODULE.App._dashboard_side_lane_snapshot(
+            "LONG",
+            {"lifecycle": "WAIT_SETUP"},
+            {"state": "WAIT"},
+            {
+                "state": "PRE_REVERSAL_ALERT", "level": 46851.7,
+                "score": 92, "evidence": ["Râu từ chối", "Hấp thụ đối ứng"],
+            },
+            daily_alerts={"top": {"title": "SẮP ĐỈNH · SHORT TURN"}},
+        )
+        self.assertIn("AUDIT ONLY · SUPPRESSED BY 1D TOP", snapshot["title"])
+        self.assertIn("AUDIT ONLY · SUPPRESSED BY 1D TOP", snapshot["alert"])
+        self.assertIn("92/100", snapshot["alert"])
+
     def test_daily_top_blocks_counter_direction_long_from_entry_panel(self):
         radar = self._daily_top_radar_fixture()
         report = {
@@ -946,6 +976,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
         self.assertFalse(snapshot["has_entry"])
         self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+        self.assertIn("LONG · AUDIT ONLY · SUPPRESSED BY 1D TOP", snapshot["note"])
 
     def test_breakout_opposite_directions_are_explicitly_flagged(self):
         note = MODULE.breakout_direction_conflict_note(
