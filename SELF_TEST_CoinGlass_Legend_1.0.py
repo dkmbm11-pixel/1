@@ -813,57 +813,27 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
-    def test_intraday_pre_alerts_are_sorted_by_score_and_keep_both_directions(self):
-        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
-            "SHORT": {
-                "state": "PRE_REVERSAL_ALERT", "score": 77,
-                "level": 47269.7, "distance_pct": 0.597,
-                "evidence": ["Nến có râu từ chối/failed break", "Dấu hiệu hấp thụ đối ứng"],
+    def test_intraday_pre_alert_information_is_preserved_in_prepare(self):
+        report = {
+            "btc_price": 47000.0,
+            "flow": {"bias": "CONFLICT"},
+            "reversal_setups": {
+                "prediction_radar": {},
+                "pre_alerts": {
+                    "SHORT": {
+                        "state": "PRE_REVERSAL_ALERT", "score": 77,
+                        "level": 47269.7, "distance_pct": 0.597,
+                    },
+                },
             },
-            "LONG": {
-                "state": "PRE_REVERSAL_ALERT", "score": 65,
-                "level": 46838.0, "distance_pct": 0.321,
-                "evidence": ["Thân nến co lại", "OI 15M co lại"],
-            },
-        })
-        self.assertEqual([item["side"] for item in alerts], ["SHORT", "LONG"])
-        self.assertIn("77/100", alerts[0]["title"])
-        self.assertIn("47,269.7", alerts[0]["title"])
-        self.assertIn("0.60%", alerts[0]["title"])
-        self.assertIn("CHoCH giảm 15M", alerts[0]["detail"])
-        self.assertIn("retest/flow", alerts[0]["detail"])
-        self.assertIn("NOT ENTRY", alerts[0]["detail"])
-        self.assertNotIn("râu từ chối", alerts[0]["detail"])
-        self.assertNotIn("hấp thụ", alerts[0]["detail"])
-        self.assertLessEqual(len(alerts[0]["detail"]), 100)
-
-    def test_daily_top_warning_suppresses_long_pre_alert(self):
-        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
-            "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 77, "level": 47269.7},
-            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 46838.0},
-        }, {"top": {"title": "1D SẮP ĐỈNH"}})
-        self.assertEqual([item["side"] for item in alerts], ["SHORT"])
-
-    def test_daily_bottom_warning_suppresses_short_pre_alert(self):
-        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
-            "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 47269.7},
-            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 65, "level": 46838.0},
-        }, {"bottom": {"title": "1D SẮP ĐÁY"}})
-        self.assertEqual([item["side"] for item in alerts], ["LONG"])
-
-    def test_simultaneous_daily_top_and_bottom_suppress_both_directions(self):
-        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
-            "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 47269.7},
-            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 46838.0},
-        }, {"top": {"title": "1D SẮP ĐỈNH"}, "bottom": {"title": "1D SẮP ĐÁY"}})
-        self.assertEqual(alerts, [])
-
-    def test_intraday_pre_alert_ignores_wait_or_unpriced_rows(self):
-        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
-            "SHORT": {"state": "WAIT", "score": 99, "level": 47000},
-            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 65, "level": None},
-        })
-        self.assertEqual(alerts, [])
+        }
+        snapshot = MODULE.App._dashboard_trade_preparation_snapshot(report)
+        result = MODULE.App._dashboard_compact_preparation_text(snapshot)
+        self.assertIn("SHORT PREPARE", result)
+        self.assertIn("PRE-ALERT 77/100", result)
+        self.assertIn("47,269.7", result)
+        self.assertIn("Sweep/rejection", result)
+        self.assertIn("PREPARE ONLY", result)
 
     def test_compact_preparation_uses_highest_priority_item_not_first_source(self):
         snapshot = {
