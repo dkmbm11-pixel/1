@@ -738,6 +738,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("RETEST OBSERVED", snapshot["detail"])
         self.assertIn("NO EXHAUSTION WARNING", snapshot["detail"])
         self.assertIn("3 daily bars since event", snapshot["detail"])
+        self.assertGreaterEqual(len(snapshot["detail"].splitlines()), 5)
         self.assertIn("WAIT_NEXT_4H_1H_PULLBACK", snapshot["next"])
 
     def test_swing_progress_snapshot_renders_confirmed_daily_pivots_and_turn_radar(self):
