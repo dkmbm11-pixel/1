@@ -9668,9 +9668,9 @@ class App:
             return {
                 "has_entry": True,
                 "title": "  |  ".join(item["title"] for item in blocks),
-                "state": "\\n".join(item["state"] for item in blocks),
-                "levels": "\\n".join(item["levels"] for item in blocks),
-                "note": "\\n".join(item["note"] for item in blocks),
+                "state": " · ".join(item["state"] for item in blocks),
+                "levels": " · ".join(item["levels"] for item in blocks),
+                "note": " · ".join(item["note"] for item in blocks),
             }
 
         reasons = []
