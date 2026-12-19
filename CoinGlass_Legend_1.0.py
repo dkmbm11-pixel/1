@@ -10653,7 +10653,6 @@ class App:
                 )
 
         return alerts
-        return alerts
 
     @staticmethod
     def _dashboard_trade_preparation_snapshot(report):
