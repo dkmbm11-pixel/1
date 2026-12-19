@@ -8717,8 +8717,25 @@ class App:
         entry_note_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
                   foreground="#666666", justify="left")
         entry_note_label.pack(anchor="w", pady=(5, 0))
+        self.dashboard_prepare_title_var = tk.StringVar(value="TRADE PREPARATION · NO ACTIVE PREPARATION")
+        self.dashboard_prepare_text_var = tk.StringVar(
+            value="Chưa có cảnh báo đủ điều kiện. Khi radar hoạt động, hệ thống sẽ đưa ra vùng, trigger, invalidation và điều kiện còn thiếu; không phải Entry."
+        )
+        prepare_separator = ttk.Separator(entry_card, orient="horizontal")
+        prepare_separator.pack(fill="x", pady=(8, 5))
+        prepare_title_label = ttk.Label(
+            entry_card, textvariable=self.dashboard_prepare_title_var,
+            font=("Segoe UI", 10, "bold"), justify="left",
+        )
+        prepare_title_label.pack(anchor="w", pady=(1, 2))
+        prepare_text_label = ttk.Label(
+            entry_card, textvariable=self.dashboard_prepare_text_var,
+            foreground="#315b85", justify="left",
+        )
+        prepare_text_label.pack(anchor="w", fill="x", pady=(1, 2))
         self.dashboard_entry_wrap_labels.extend((
             entry_title_label, entry_state_label, entry_levels_label, entry_note_label,
+            prepare_title_label, prepare_text_label,
         ))
 
         self.dashboard_daily_alert_vars = {}
@@ -9253,6 +9270,9 @@ class App:
                 self.dashboard_entry_state_var.set("Chưa có Entry Trade đủ điều kiện.")
                 self.dashboard_entry_levels_var.set("ENTRY — · SL — · TP1 — · TP2 — · RR —")
                 self.dashboard_entry_note_var.set("Pre-alert / Candidate / setup thiếu TP-RR không được hiển thị như lệnh.")
+                if hasattr(self, "dashboard_prepare_title_var"):
+                    self.dashboard_prepare_title_var.set("TRADE PREPARATION · NO ACTIVE PREPARATION")
+                    self.dashboard_prepare_text_var.set("Chưa có cảnh báo đủ điều kiện. Chạy ANALYZE để cập nhật kế hoạch chuẩn bị.")
             if hasattr(self, "dashboard_daily_alert_vars"):
                 for key, variables in self.dashboard_daily_alert_vars.items():
                     variables["state"].set("")
@@ -10114,6 +10134,309 @@ class App:
 
         return alerts
 
+    @staticmethod
+    def _dashboard_trade_preparation_snapshot(report):
+        """Aggregate every active alert into directional PREPARE guidance, never Entry permission."""
+        report = report or {}
+        reversal = report.get("reversal_setups") or {}
+        radar = reversal.get("prediction_radar") or {}
+        daily = radar.get("daily_swing_cycle") or {}
+        flow = report.get("flow") or {}
+        liquidation = report.get("liquidation") or {}
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily, radar)
+
+        lanes = {
+            "LONG": {"sources": [], "zones": [], "triggers": [], "invalidations": [], "actions": [], "gates": []},
+            "SHORT": {"sources": [], "zones": [], "triggers": [], "invalidations": [], "actions": [], "gates": []},
+        }
+
+        def fmt(value):
+            return BTCAnalysisEngine._fmt_price(value) if value is not None else None
+
+        def unique_append(target, value):
+            value = str(value or "").strip()
+            if value and value not in target:
+                target.append(value)
+
+        def add(side, source, zone=None, trigger=None, invalidation=None, action=None, gates=None):
+            side = str(side or "").upper()
+            if side not in lanes:
+                return
+            lane = lanes[side]
+            unique_append(lane["sources"], source)
+            unique_append(lane["zones"], zone)
+            unique_append(lane["triggers"], trigger)
+            unique_append(lane["invalidations"], invalidation)
+            unique_append(lane["actions"], action)
+            for gate in (gates or []):
+                unique_append(lane["gates"], gate)
+
+        def zone_text(item):
+            if not isinstance(item, dict):
+                return fmt(item)
+            low = item.get("min_price", item.get("price", item.get("level")))
+            high = item.get("max_price", low)
+            if low is None:
+                return None
+            if high is None or high == low:
+                return fmt(low)
+            return f"{fmt(low)}–{fmt(high)}"
+
+        # 1D major-turn warnings: prep the reversal direction, but require a fresh
+        # sweep/rejection or reclaim + closed 15M structure before any Entry process.
+        major = radar.get("major_reversal") or {}
+        turn_map = daily.get("turning_points") or {}
+        active_extreme = turn_map.get("active_extreme") or {}
+        for alert_key, side, label, action in (
+            ("top", "SHORT", "1D SẮP ĐỈNH / SHORT TURN",
+             "Chờ quét vùng đỉnh/short-liquidity rồi bị từ chối; cần nến 15M đóng tạo CHoCH giảm và flow hỗ trợ."),
+            ("bottom", "LONG", "1D SẮP ĐÁY / LONG TURN",
+             "Chờ quét vùng đáy/long-liquidity rồi reclaim; cần nến 15M đóng tạo CHoCH tăng và flow hỗ trợ."),
+        ):
+            if alert_key not in daily_alerts:
+                continue
+            item = major.get(side) or {}
+            level = item.get("level")
+            if level is None:
+                level = active_extreme.get("price")
+            turn_candidate = turn_map.get("candidate") or {}
+            invalidation = item.get("invalidation")
+            if invalidation is None and str(turn_candidate.get("side") or "").upper() == side:
+                invalidation = turn_candidate.get("invalidation")
+            add(side, label, zone=fmt(level), trigger=action,
+                invalidation=(f"hypothesis {fmt(invalidation)}" if invalidation is not None else None),
+                action=action,
+                gates=["Không vào chỉ vì gần vùng; cần nến 15M đóng xác nhận, retest riêng và Spot/Futures flow hỗ trợ."])
+
+        # Daily breakout/breakdown alerts. A two-sided range watch prepares both
+        # paths explicitly; an intraday breakout is never promoted to a Daily alert.
+        breakout_alert = daily_alerts.get("breakout")
+        if breakout_alert:
+            watch = daily.get("breakout_watch") or {}
+            watch_status = str(watch.get("status") or "").upper()
+            direction = str(watch.get("direction") or daily.get("direction") or "UNRESOLVED").upper()
+            if watch_status == "FAILED_BREAKOUT":
+                direction = "BEARISH" if direction == "BULLISH" else "BULLISH" if direction == "BEARISH" else "UNRESOLVED"
+            trigger_long = watch.get("trigger_long", daily.get("trigger_long"))
+            trigger_short = watch.get("trigger_short", daily.get("trigger_short"))
+            invalidation = watch.get("invalidation", daily.get("invalidation"))
+            if direction in ("BULLISH", "LONG"):
+                add("LONG", "DAILY BREAKOUT / 1D", zone=fmt(trigger_long),
+                    trigger=(f"Nến 1D đóng trên {fmt(trigger_long)}; sau đó cần 4H hold + 1H retest và 15M trigger."
+                             if trigger_long is not None else
+                             "Chờ nến 1D đóng xác nhận breakout, sau đó 4H hold + 1H retest."),
+                    invalidation=(f"hypothesis {fmt(invalidation)}" if invalidation is not None else None),
+                    action="Chuẩn bị Long theo breakout Daily; không mua đuổi khi chỉ chạm trigger.")
+            elif direction in ("BEARISH", "SHORT"):
+                add("SHORT", "DAILY BREAKDOWN / 1D", zone=fmt(trigger_short),
+                    trigger=(f"Nến 1D đóng dưới {fmt(trigger_short)}; sau đó cần 4H acceptance + 1H retest thất bại và 15M trigger."
+                             if trigger_short is not None else
+                             "Chờ nến 1D đóng xác nhận breakdown, sau đó 4H acceptance + 1H retest."),
+                    invalidation=(f"hypothesis {fmt(invalidation)}" if invalidation is not None else None),
+                    action="Chuẩn bị Short theo breakdown Daily; không Short đuổi khi chỉ chạm trigger.")
+            else:
+                if trigger_long is not None:
+                    add("LONG", "TWO-SIDED DAILY RANGE WATCH", zone=fmt(trigger_long),
+                        trigger=f"Nến 1D đóng trên {fmt(trigger_long)}, sau đó 4H hold + 1H retest.",
+                        action="Chỉ chuẩn bị Long nếu breakout phía trên được Daily xác nhận.")
+                if trigger_short is not None:
+                    add("SHORT", "TWO-SIDED DAILY RANGE WATCH", zone=fmt(trigger_short),
+                        trigger=f"Nến 1D đóng dưới {fmt(trigger_short)}, sau đó 4H acceptance + 1H retest.",
+                        action="Chỉ chuẩn bị Short nếu breakdown phía dưới được Daily xác nhận.")
+
+        # Daily continuation and second/third-leg warnings map to pullback preparation,
+        # not late entries at the current extreme.
+        for alert_key, side, label in (
+            ("bull_continue", "LONG", "1D BULLISH CONTINUATION"),
+            ("bear_continue", "SHORT", "1D BEARISH CONTINUATION"),
+        ):
+            if alert_key in daily_alerts:
+                close = daily.get("daily_close")
+                add(side, label, zone=(f"Daily close context {fmt(close)}" if close is not None else None),
+                    trigger=("Chờ pullback về cấu trúc 4H/1H, nến 1H giữ hướng và 15M tạo trigger tiếp diễn."
+                             if side == "LONG" else
+                             "Chờ hồi lên cấu trúc 4H/1H, nến 1H bị từ chối và 15M tạo trigger tiếp diễn."),
+                    invalidation=(f"Daily hypothesis {fmt(daily.get('invalidation'))}"
+                                  if daily.get("invalidation") is not None else None),
+                    action="Ưu tiên chờ pullback/retest cho leg tiếp theo; không đuổi theo nến Daily đã mở rộng.")
+
+        # Intraday breakout lifecycle: include early break, retest, continuation and
+        # second-leg alerts as preparations while preserving the Daily context label.
+        lifecycle = radar.get("breakout_lifecycle") or {}
+        lifecycle_state = str(lifecycle.get("state") or "").upper()
+        lifecycle_direction = str(lifecycle.get("direction") or "").upper()
+        if lifecycle_direction in ("BULLISH", "BEARISH") and lifecycle_state in {
+            "EARLY_BREAKOUT", "CONFIRMED_BREAKOUT", "BREAKOUT_HOLDING",
+            "RETEST_IN_PROGRESS", "RETEST_HOLD_CONTINUATION",
+            "BREAKOUT_CONTINUATION", "SECOND_LEG",
+        }:
+            side = "LONG" if lifecycle_direction == "BULLISH" else "SHORT"
+            tf = str(lifecycle.get("timeframe") or "intraday").upper()
+            level = lifecycle.get("breakout_level")
+            trigger = lifecycle.get("trigger")
+            invalidation = lifecycle.get("invalidation")
+            add(side, f"{tf} {lifecycle_state.replace('_', ' ')}",
+                zone=(fmt(level) if level is not None else None),
+                trigger=(f"Giữ/retest {fmt(level)} rồi có nến 15M xác nhận tiếp diễn."
+                         if level is not None else
+                         "Chờ retest vùng breakout và nến 15M đóng xác nhận tiếp diễn."),
+                invalidation=(f"hypothesis {fmt(invalidation)}" if invalidation is not None else None),
+                action=(f"Breakout {tf} là tín hiệu intraday; kiểm tra Daily alignment trước khi nâng cấp."))
+
+        # Independent reversal pre-alerts and structural setups. Preserve exact
+        # micro-trigger / invalidation values where the engine actually produced them.
+        pre_alerts = reversal.get("pre_alerts") or {}
+        early_candidates = reversal.get("early_reversal_candidates") or {}
+        for side in ("LONG", "SHORT"):
+            pre = pre_alerts.get(side) or {}
+            pre_state = str(pre.get("state") or "").upper()
+            if pre_state in ("PRE_REVERSAL_ALERT", "PRE_ALERT", "OBSERVATION_ZONE", "WATCHING"):
+                candidate = early_candidates.get(side) or {}
+                level = pre.get("level")
+                micro = candidate.get("entry_trigger")
+                invalidation = candidate.get("invalidation", pre.get("invalidation"))
+                action = (
+                    "Tại vùng cần sweep/reclaim + CHoCH tăng 15M; sau đó retest và flow xác nhận."
+                    if side == "LONG" else
+                    "Tại vùng cần sweep/rejection + CHoCH giảm 15M; sau đó retest và flow xác nhận."
+                )
+                if micro is not None:
+                    action += f" Micro trigger theo engine: {fmt(micro)} (candidate, chưa phải Entry)."
+                add(side, f"INTRADAY {pre_state.replace('_', ' ')}",
+                    zone=fmt(level),
+                    trigger=(f"Micro trigger {fmt(micro)}; phải là nến 15M đã đóng."
+                             if micro is not None else action),
+                    invalidation=(f"candidate {fmt(invalidation)}" if invalidation is not None else None),
+                    action=action,
+                    gates=["PRE-ALERT/OBSERVATION chưa phải reversal xác nhận; cần retest riêng và Entry Permission."])
+
+            structural = reversal.get(side) or {}
+            signal = str(structural.get("signal") or "").upper()
+            lifecycle_state = str(structural.get("lifecycle") or signal or "").upper()
+            expiry = structural.get("expiry") or {}
+            expiry_state = str(expiry.get("state") or expiry.get("display_state") or "").upper()
+            if signal and lifecycle_state not in ("EXPIRED", "INVALIDATED") and expiry_state not in ("EXPIRED", "INVALIDATED"):
+                early = structural.get("early") or {}
+                confirmed = structural.get("confirmed") or {}
+                entry_low, entry_high = early.get("entry_min"), early.get("entry_max")
+                entry_zone = None
+                if entry_low is not None or entry_high is not None:
+                    entry_zone = f"{fmt(entry_low if entry_low is not None else entry_high)}–{fmt(entry_high if entry_high is not None else entry_low)}"
+                trigger = confirmed.get("trigger") or confirmed.get("entry")
+                if trigger is None:
+                    trigger = early.get("entry")
+                stop = confirmed.get("stop_loss") or early.get("stop_loss")
+                add(side, f"STRUCTURAL {signal.replace('_', ' ')}",
+                    zone=(entry_zone or fmt(structural.get("level"))),
+                    trigger=(str(trigger) if isinstance(trigger, str) else
+                             (f"Trigger {fmt(trigger)}; cần nến 15M đóng, retest riêng và permission."
+                              if trigger is not None else
+                              "Setup đã Armed; chờ trigger/retest đúng lifecycle, không đuổi giá.")),
+                    invalidation=(f"setup SL/invalidation {fmt(stop)}" if stop is not None else None),
+                    action=str(confirmed.get("trigger") or structural.get("reason") or
+                               "Theo dõi lifecycle của setup; chỉ nâng cấp sau trigger, retest và permission."),
+                    gates=[str(structural.get("watch_only_reason") or
+                               "Kiểm tra TP1/RR, flow và Entry Permission trước khi giao dịch.")])
+
+        # A nearby liquidation pool is a two-way preparation zone, not a directional
+        # signal or a guaranteed magnet. Only include pools close enough to be relevant.
+        def add_liquidity_pool(items, pool_side):
+            for item in (items or [])[:3]:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    distance = float(item.get("distance_abs_pct", item.get("distance_pct")))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if not math.isfinite(distance) or distance > 1.25:
+                    continue
+                ztext = zone_text(item)
+                if not ztext:
+                    continue
+                if pool_side == "ABOVE":
+                    add("SHORT", "NEAR UPPER LIQUIDITY",
+                        zone=ztext,
+                        trigger="Chờ quét lên pool rồi bị từ chối + CHoCH giảm 15M; Spot/Futures cần hỗ trợ.",
+                        action="Short chỉ là nhánh phản ứng sau sweep/rejection; không Short chỉ vì pool nằm phía trên.")
+                    add("LONG", "UPPER LIQUIDITY BREAKOUT ALTERNATIVE",
+                        zone=ztext,
+                        trigger="Nếu đóng trên pool và retest giữ được, chờ 15M trigger Long + flow xác nhận.",
+                        action="Nếu pool bị accept phía trên, ưu tiên đánh giá Long continuation thay vì cố Short.")
+                else:
+                    add("LONG", "NEAR LOWER LIQUIDITY",
+                        zone=ztext,
+                        trigger="Chờ quét xuống pool rồi reclaim + CHoCH tăng 15M; Spot/Futures cần hỗ trợ.",
+                        action="Long chỉ là nhánh phản ứng sau sweep/reclaim; không Long chỉ vì pool nằm phía dưới.")
+                    add("SHORT", "LOWER LIQUIDITY BREAKDOWN ALTERNATIVE",
+                        zone=ztext,
+                        trigger="Nếu đóng dưới pool và retest thất bại, chờ 15M trigger Short + flow xác nhận.",
+                        action="Nếu pool bị accept phía dưới, ưu tiên đánh giá Short continuation thay vì cố Long.")
+
+        add_liquidity_pool(liquidation.get("nearest_short_zones"), "ABOVE")
+        add_liquidity_pool(liquidation.get("nearest_long_zones"), "BELOW")
+
+        # A directional trend candidate can also be shown as preparation when its
+        # existing gates are not complete; it never bypasses the Daily alignment gate.
+        trend = report.get("trade_setup") or {}
+        trend_direction = str(trend.get("direction") or "").upper()
+        trend_side = ("LONG" if trend_direction in ("LONG", "BULLISH") else
+                      "SHORT" if trend_direction in ("SHORT", "BEARISH") else None)
+        trend_status = str(trend.get("status") or "").upper()
+        if trend_side and trend_status not in ("READY_CONDITIONAL_ENTRY", "INVALIDATED", "EXPIRED", "WAIT_OHLC"):
+            add(trend_side, f"TREND SETUP {trend_status}",
+                zone=(fmt(trend.get("entry_min")) if trend.get("entry_min") is not None else
+                      fmt(trend.get("entry")) if trend.get("entry") is not None else None),
+                trigger=str(trend.get("reason") or "Chờ các gate cấu trúc/flow/retetst hiện tại."),
+                invalidation=(f"setup SL {fmt(trend.get('stop_loss'))}"
+                              if trend.get("stop_loss") is not None else None),
+                action="Trend Entry chỉ được nâng cấp khi cùng Daily bias và đủ trigger/retest/flow/RR.")
+
+        flow_bias = str(flow.get("bias") or flow.get("stage") or "").upper()
+        if "CONFLICT" in flow_bias or "XUNG ĐỘT" in flow_bias:
+            for side in ("LONG", "SHORT"):
+                if lanes[side]["sources"]:
+                    unique_append(lanes[side]["gates"],
+                                  "Spot/Futures đang xung đột: giữ trạng thái PREPARE, không nâng cấp Entry.")
+        daily_bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
+        for side in ("LONG", "SHORT"):
+            if lanes[side]["sources"] and daily_bias in ("BULLISH", "BEARISH"):
+                aligned = (side == "LONG" and daily_bias == "BULLISH") or (side == "SHORT" and daily_bias == "BEARISH")
+                if not aligned:
+                    unique_append(lanes[side]["gates"],
+                                  f"Ngược Daily bias {daily_bias}: chỉ xét counter-trend reversal sau Sweep/Reclaim hoặc CHoCH + MTF xác nhận.")
+
+        rendered = []
+        for side in ("SHORT", "LONG"):
+            lane = lanes[side]
+            if not lane["sources"]:
+                lane["text"] = f"{side} · NO ACTIVE PREPARATION"
+                continue
+            sources = " | ".join(lane["sources"])
+            zones = " | ".join(lane["zones"]) if lane["zones"] else "chưa có vùng giá định lượng"
+            triggers = " | ".join(lane["triggers"]) if lane["triggers"] else "chờ trigger cấu trúc hợp lệ"
+            invalidations = " | ".join(lane["invalidations"]) if lane["invalidations"] else "chưa có mốc invalidation định lượng"
+            actions = " | ".join(lane["actions"])
+            gates = " | ".join(lane["gates"])
+            lane["text"] = (
+                f"{side} · PREPARE · {sources}\n"
+                f"Vùng/context: {zones}\n"
+                f"Trigger cần chờ: {triggers}\n"
+                f"Invalidation tham chiếu: {invalidations}\n"
+                f"Next / gates: {actions}" + (f" | {gates}" if gates else "") +
+                "\nNOT ENTRY · Không tự tạo Entry/SL/TP từ cảnh báo."
+            )
+            rendered.append(lane["text"])
+
+        active = bool(rendered)
+        return {
+            "active": active,
+            "title": "TRADE PREPARATION · PREPARE ≠ ENTRY" if active else "TRADE PREPARATION · NO ACTIVE PREPARATION",
+            "long": lanes["LONG"],
+            "short": lanes["SHORT"],
+            "text": ("\n\n".join(rendered) if rendered else
+                     "Chưa có cảnh báo đủ điều kiện để tạo kế hoạch chuẩn bị Long/Short. Khi có radar, hệ thống sẽ hiển thị vùng, trigger, invalidation và điều kiện còn thiếu; không dùng cảnh báo đơn lẻ làm Entry."),
+        }
+
     def _render_decision_dashboard(self, report):
         """Build a compact decision-first snapshot without dropping any source data."""
         report = report or {}
@@ -10164,6 +10487,9 @@ class App:
         self.dashboard_entry_state_var.set(entry_snapshot["state"])
         self.dashboard_entry_levels_var.set(entry_snapshot["levels"])
         self.dashboard_entry_note_var.set(entry_snapshot["note"])
+        preparation_snapshot = self._dashboard_trade_preparation_snapshot(report)
+        self.dashboard_prepare_title_var.set(preparation_snapshot["title"])
+        self.dashboard_prepare_text_var.set(preparation_snapshot["text"])
         daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
@@ -10452,7 +10778,11 @@ class App:
             self.dashboard_entry_levels_var.get(),
             self.dashboard_entry_note_var.get(),
             "",
-            "02 · 1D ALERT RADAR",
+            "02 · TRADE PREPARATION · PREPARE ≠ ENTRY",
+            self.dashboard_prepare_title_var.get(),
+            self.dashboard_prepare_text_var.get(),
+            "",
+            "03 · 1D ALERT RADAR",
             *alert_summary_lines,
             "",
             "NEXT ACTION · " + next_action,
