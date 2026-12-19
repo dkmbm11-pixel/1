@@ -5494,6 +5494,7 @@ class BTCAnalysisEngine:
                 f"REVERSAL {label} · {item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} · {cls._fmt_price(item.get('level'))} ({item.get('level_source')})",
                 f"  EXPIRY: {expiry.get('state', item.get('lifecycle', 'UNKNOWN'))} · tuổi {age}/{max_age} nến 15M · còn {remaining} nến",
                 f"  PLAN QUALITY: {item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Có ít nhất một kế hoạch với TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
+                f"  DAILY ALIGNMENT: {item.get('daily_alignment', 'DAILY_BIAS_UNAVAILABLE')} · Daily bias {item.get('daily_bias', 'UNAVAILABLE')} · lane {item.get('execution_lane', 'REVERSAL_DAILY_CONTEXT_UNAVAILABLE')}",
                 f"  ENTRY READINESS: {item.get('entry_readiness', 'UNASSESSED')}",
                 f"  EARLY: {early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
                 f"    TP1 {cls._fmt_price(early.get('take_profit_1'))} · TP2 {cls._fmt_price(early.get('take_profit_2'))} · RR {early.get('risk_reward_1') if early.get('risk_reward_1') is not None else '—'}",
