@@ -2119,14 +2119,18 @@ class BTCAnalysisEngine:
     @staticmethod
     def _evaluate_setup_lifecycle(direction, level, stop_loss, live_price,
                                   candles_after_event, event_age_15m_bars,
-                                  atr, max_age_bars=4):
-        """Resolve one event's validity from closed structure plus the hard stop.
+                                  atr, max_age_bars=4, *,
+                                  live_quote_valid=False,
+                                  execution_price_source=None):
+        """Resolve event validity using closed-candle evidence and a verified live ticker.
 
-        A structural invalidation is sticky: once a CLOSED 15M candle closes through
-        the event level by 0.20 ATR, that old event cannot become armed again merely
-        because price later reclaims the level. The event expires after the configured
-        event-age window. Age 0 is the event candle; ages 0..3 remain eligible,
-        and age 4 expires after four subsequent 15m closes.
+        The three invalidation causes stay separate:
+        - CANDLE_SL_BREACH: a CLOSED 15M candle's high/low touched the hard stop.
+        - STRUCTURE_INVALIDATED: a CLOSED 15M close broke the event level by 0.20 ATR.
+        - LIVE_SL_BREACH: a fresh Binance USD-M Futures last-price ticker is at/beyond SL.
+
+        A chart snapshot fallback is never treated as a live SL breach. Closed-candle
+        invalidations are sticky and take precedence over the current live quote.
         """
         direction = str(direction).upper()
         level = float(level)
@@ -2135,45 +2139,95 @@ class BTCAnalysisEngine:
         atr = max(float(atr), 0.0)
         age = max(0, int(event_age_15m_bars))
         invalidation_buffer = atr * 0.20
-        invalidating_candle = None
+        closed_stop_breach_candle = None
+        structure_break_candle = None
+
+        for candle in (candles_after_event or []):
+            candle_close = float(candle.get("close", 0))
+            if direction == "LONG":
+                stop_touched = float(candle.get("low", float("inf"))) <= stop_loss
+                structure_broken = candle_close < level - invalidation_buffer
+            else:
+                stop_touched = float(candle.get("high", float("-inf"))) >= stop_loss
+                structure_broken = candle_close > level + invalidation_buffer
+
+            # A hard-stop touch in a completed candle is the most actionable cause.
+            if stop_touched:
+                closed_stop_breach_candle = candle
+                break
+            if structure_broken:
+                structure_break_candle = candle
+                break
+
+        verified_live_ticker = bool(
+            live_quote_valid and
+            str(execution_price_source or "").upper() == "BINANCE_USDM_FUTURES_LAST_PRICE"
+        )
         if direction == "LONG":
-            for candle in candles_after_event:
-                if float(candle.get("close", 0)) < level - invalidation_buffer:
-                    invalidating_candle = candle
-                    break
-            stop_breached = live_price <= stop_loss
-            stop_reason = "Giá hiện tại đã chạm/vượt SL của setup Long."
+            live_stop_breached = verified_live_ticker and live_price <= stop_loss
+            live_reason = "Ticker Binance USD-M Futures còn fresh đã chạm/vượt SL Long."
+            candle_reason = "Nến 15M đã đóng có Low chạm/vượt SL Long."
             structure_reason = "Nến 15M đã đóng dưới vùng sự kiện Long quá 0.20 ATR."
         else:
-            for candle in candles_after_event:
-                if float(candle.get("close", 0)) > level + invalidation_buffer:
-                    invalidating_candle = candle
-                    break
-            stop_breached = live_price >= stop_loss
-            stop_reason = "Giá hiện tại đã chạm/vượt SL của setup Short."
+            live_stop_breached = verified_live_ticker and live_price >= stop_loss
+            live_reason = "Ticker Binance USD-M Futures còn fresh đã chạm/vượt SL Short."
+            candle_reason = "Nến 15M đã đóng có High chạm/vượt SL Short."
             structure_reason = "Nến 15M đã đóng trên vùng sự kiện Short quá 0.20 ATR."
 
-        if invalidating_candle is not None or stop_breached:
-            reason = structure_reason if invalidating_candle is not None else stop_reason
-            invalidation_type = "STRUCTURE_BREAK" if invalidating_candle is not None else "STOP_BREACH"
+        invalidation_type = None
+        invalidation_source = None
+        invalidation_reason = None
+        invalidation_candle = None
+        invalidation_price = None
+
+        if closed_stop_breach_candle is not None:
+            invalidation_type = "CANDLE_SL_BREACH"
+            invalidation_source = "CLOSED_15M_HIGH_LOW"
+            invalidation_reason = candle_reason
+            invalidation_candle = closed_stop_breach_candle
+            invalidation_price = (float(invalidation_candle.get("low")) if direction == "LONG"
+                                  else float(invalidation_candle.get("high")))
+        elif structure_break_candle is not None:
+            invalidation_type = "STRUCTURE_INVALIDATED"
+            invalidation_source = "CLOSED_15M_CLOSE"
+            invalidation_reason = structure_reason
+            invalidation_candle = structure_break_candle
+            invalidation_price = float(invalidation_candle.get("close"))
+        elif live_stop_breached:
+            invalidation_type = "LIVE_SL_BREACH"
+            invalidation_source = str(execution_price_source)
+            invalidation_reason = live_reason
+            invalidation_price = live_price
+
+        if invalidation_type is not None:
             return {
-                "state": "INVALIDATED", "reason": reason,
+                "state": "INVALIDATED",
+                "reason": invalidation_reason,
                 "invalidation_type": invalidation_type,
-                "invalidation_close": (round(float(invalidating_candle.get("close")), 2)
-                                       if invalidating_candle is not None else None),
+                "invalidation_source": invalidation_source,
+                "legacy_invalidation_type": ("STRUCTURE_BREAK" if invalidation_type == "STRUCTURE_INVALIDATED" else
+                                             "STOP_BREACH" if invalidation_type == "LIVE_SL_BREACH" else None),
+                "invalidation_close": (round(float(invalidation_candle.get("close")), 2)
+                                       if invalidation_candle is not None else None),
+                "invalidation_price_observed": round(float(invalidation_price), 2)
+                                              if invalidation_price is not None else None,
+                "invalidation_candle_close_time_ms": (invalidation_candle.get("close_time_ms")
+                                                      if invalidation_candle is not None else None),
+                "live_ticker_validated": verified_live_ticker,
                 "event_age_15m_bars": age, "max_age_15m_bars": int(max_age_bars),
                 "event_age_definition": "number_of_closed_15m_bars_after_event_candle; event_candle_age_is_zero",
                 "closed_bars_including_event": age + 1,
                 "bars_remaining": 0, "eligible_closed_bars_remaining": 0,
             }
 
-        # The event candle is the first bar (age 0). Ages 0..3 are the four
-        # eligible closed candles; age 4 means the event has left the 4-bar window.
         if age >= int(max_age_bars):
             return {
                 "state": "EXPIRED",
                 "reason": f"Event age đã đạt {int(max_age_bars)} nến 15M đóng sau nến sự kiện; setup hết hạn, cần chờ sự kiện mới.",
-                "invalidation_type": None, "invalidation_close": None,
+                "invalidation_type": None, "invalidation_source": None,
+                "legacy_invalidation_type": None, "invalidation_close": None,
+                "invalidation_price_observed": None, "invalidation_candle_close_time_ms": None,
+                "live_ticker_validated": verified_live_ticker,
                 "event_age_15m_bars": age, "max_age_15m_bars": int(max_age_bars),
                 "event_age_definition": "number_of_closed_15m_bars_after_event_candle; event_candle_age_is_zero",
                 "closed_bars_including_event": age + 1,
@@ -2186,7 +2240,10 @@ class BTCAnalysisEngine:
             "display_state": "LAST_ELIGIBLE_BAR" if last_eligible_bar else "ACTIVE",
             "reason": ("Đây là nến 15M hợp lệ cuối cùng; nếu chưa có retest/trigger trước khi nến 15M kế tiếp đóng, setup sẽ EXPIRED."
                        if last_eligible_bar else "Sự kiện còn hiệu lực; tiếp tục chờ điều kiện Entry."),
-            "invalidation_type": None, "invalidation_close": None,
+            "invalidation_type": None, "invalidation_source": None,
+            "legacy_invalidation_type": None, "invalidation_close": None,
+            "invalidation_price_observed": None, "invalidation_candle_close_time_ms": None,
+            "live_ticker_validated": verified_live_ticker,
             "event_age_15m_bars": age, "max_age_15m_bars": int(max_age_bars),
             "event_age_definition": "number_of_closed_15m_bars_after_event_candle; event_candle_age_is_zero",
             "closed_bars_including_event": age + 1,
@@ -2244,34 +2301,33 @@ class BTCAnalysisEngine:
 
     @staticmethod
     def _pre_alert_candidate_explanation(pre_alert, candidate):
-        """Explain the different gates used by location alerts and micro candidates."""
+        """Explain the distinction between observation, micro-break and reversal alert."""
         pre_alert = pre_alert if isinstance(pre_alert, dict) else {}
         candidate = candidate if isinstance(candidate, dict) else {}
         pre_state = str(pre_alert.get("state") or "WAIT").upper()
         candidate_state = str(candidate.get("state") or "WAIT").upper()
+        candidate_gate = str(candidate.get("candidate_gate_state") or candidate_state).upper()
         score = int(pre_alert.get("score") or 0)
         trigger = candidate.get("entry_trigger")
+        trigger_text = (f"{chr(36)}{float(trigger):,.2f}" if trigger is not None else "micro trigger")
+
+        if candidate_state == "OBSERVATION_ZONE" and candidate_gate == "WAIT_MICRO_TRIGGER":
+            return (f"OBSERVATION ZONE · candidate chưa được nâng cấp; đang chờ nến 15M đóng vượt {trigger_text}. "
+                    "Live touch hoặc râu nến đơn lẻ không đủ để chuyển thành Early Candidate.")
         if pre_state == "OBSERVATION_ZONE":
             return (f"OBSERVATION ZONE · {pre_alert.get('score', 0)}/100 chỉ phản ánh vị trí/thanh khoản và bối cảnh flow; "
-                    "không xác nhận đảo chiều. Early Candidate vẫn cần nến 15M đóng vượt micro trigger, retest và TP/RR hợp lệ.")
+                    "không xác nhận đảo chiều hoặc quyền Entry.")
         if pre_state == "WATCHING":
             return "WATCH ZONE chỉ là mức theo dõi vị trí; không có tín hiệu đảo chiều hoặc quyền Entry."
-        if pre_state == "PRE_REVERSAL_ALERT" and candidate_state == "WAIT_MICRO_TRIGGER":
-            trigger_text = (f"${float(trigger):,.2f}" if trigger is not None else "micro trigger")
-            return (f"PRE-ALERT {score}/100 là cảnh báo vị trí + bằng chứng sớm (proximity, rejection/absorption/exhaustion, flow divergence); "
-                    f"Early Candidate vẫn WAIT_MICRO_TRIGGER vì chưa có nến 15M đóng vượt micro trigger {trigger_text}. "
-                    "Hai module có ngưỡng khác nhau; PRE-ALERT không phải Entry và không tự kích hoạt lệnh.")
-        if pre_state == "PRE_REVERSAL_ALERT" and candidate_state not in ("EARLY_CANDIDATE_TRIGGERED",):
-            return (f"PRE-ALERT {score}/100 chỉ xếp hạng cảnh báo vị trí/bằng chứng; Early Candidate đang {candidate_state} "
-                    "vì còn thiếu điều kiện phản ứng nến 15M, micro trigger hoặc TP/RR hợp lệ. Không xem PRE-ALERT là Entry.")
+        if pre_state == "PRE_REVERSAL_ALERT" and candidate_gate == "WAIT_MICRO_TRIGGER":
+            return (f"PRE-ALERT {score}/100 là cảnh báo vị trí + bằng chứng sớm; "
+                    f"candidate vẫn là OBSERVATION ZONE cho đến khi nến 15M đóng vượt {trigger_text}. "
+                    "PRE-ALERT không phải Entry và không tự kích hoạt lệnh.")
         if pre_state == "PRE_REVERSAL_ALERT" and candidate_state == "EARLY_CANDIDATE_TRIGGERED":
             return (f"PRE-ALERT {score}/100 là cảnh báo; Early Candidate đã có nến 15M đóng vượt micro trigger. "
-                    "Đây vẫn là candidate sớm, chưa thay thế xác nhận cấu trúc xu hướng lớn.")
-        if candidate_state == "WAIT_MICRO_TRIGGER":
-            trigger_text = (f"${float(trigger):,.2f}" if trigger is not None else "micro trigger")
-            return (f"Early Candidate chờ nến 15M đóng vượt micro trigger {trigger_text}; live touch đơn thuần không đủ.")
-        return ("PRE-ALERT đánh giá vị trí và bằng chứng cảnh báo; Early Candidate là bộ lọc độc lập cần phản ứng nến 15M đã đóng, "
-                "micro-range break và kế hoạch TP/RR. Hai trạng thái không đồng nghĩa.")
+                    "Đây vẫn là candidate sớm, chưa thay thế xác nhận cấu trúc xu hướng lớn hoặc retest.")
+        return ("PRE-ALERT đánh giá vị trí và bằng chứng cảnh báo; Early Candidate chỉ xuất hiện sau phản ứng 15M đã đóng "
+                "và micro-range break. Retest/Entry vẫn là bước xác nhận riêng.")
 
     @staticmethod
     def _nearest_pre_alert(pre_alerts):
@@ -2345,30 +2401,30 @@ class BTCAnalysisEngine:
             early_valid = valid_plan(early)
             confirmed_valid = valid_plan(confirmed)
 
-            # Plan quality and entry readiness are intentionally separate fields.
+            # Keep the two execution paths visible; the combined field must not
+            # inherit WAIT_RETEST from Early while Confirmed is still WAIT_TRIGGER.
             item["plan_quality"] = "PLAN_VALID" if (early_valid or confirmed_valid) else "NO_VALID_TP_RR"
             item["execution_eligibility"] = ("PLAN_VALID" if item["plan_quality"] == "PLAN_VALID"
                                              else "WATCH_ONLY_NO_VALID_TP")  # backward-compatible alias
-            if early_valid and early_status == "EARLY_ENTRY_READY":
+
+            early_readiness = early.get("entry_readiness") or early_status or "NOT_AVAILABLE"
+            confirmed_readiness = confirmed.get("entry_readiness") or confirmed_status or "NOT_AVAILABLE"
+            item["early_entry_readiness"] = early_readiness if early_status else "NOT_APPLICABLE"
+            item["confirmed_entry_readiness"] = confirmed_readiness if confirmed_status else "NOT_APPLICABLE"
+
+            any_path_ready = bool(
+                (early_valid and (early_status == "EARLY_ENTRY_READY" or early_readiness == "ENTRY_READY")) or
+                (confirmed_valid and (confirmed_status == "CONFIRMED_ENTRY_READY" or confirmed_readiness == "ENTRY_READY"))
+            )
+            if any_path_ready:
                 item["entry_readiness"] = "ENTRY_READY"
-            elif confirmed_valid and confirmed_status == "CONFIRMED_ENTRY_READY":
-                item["entry_readiness"] = "ENTRY_READY"
-            elif early_valid and early_status in ("EARLY_ENTRY_ARMED", "EARLY_ENTRY_WAIT_RETEST"):
-                item["entry_readiness"] = "WAIT_RETEST"
-            elif early_valid and early_status == "EARLY_ENTRY_WAIT_LIVE_PRICE":
-                item["entry_readiness"] = "WAIT_LIVE_PRICE_REVALIDATION"
-            elif confirmed_valid and confirmed_status == "CONFIRMED_ENTRY_WAIT_RETEST":
-                item["entry_readiness"] = "WAIT_RETEST"
-            elif confirmed_valid and confirmed_status == "CONFIRMED_ENTRY_WAIT_TRIGGER":
-                item["entry_readiness"] = "WAIT_TRIGGER"
-            elif confirmed_valid and confirmed_status == "CONFIRMED_ENTRY_WAIT_LIVE_PRICE":
-                item["entry_readiness"] = "WAIT_LIVE_PRICE_REVALIDATION"
-            elif confirmed_valid and confirmed_status == "WAIT_CONFIRMATION":
-                item["entry_readiness"] = "WAIT_CONFIRMATION"
-            elif early_status in ("EARLY_ENTRY_INVALIDATED", "EARLY_ENTRY_EXPIRED"):
-                item["entry_readiness"] = early_status.replace("EARLY_ENTRY_", "")
+            elif early_valid or confirmed_valid:
+                item["entry_readiness"] = "WAIT_CONDITIONS"
             else:
                 item["entry_readiness"] = "WATCH_ONLY_NO_VALID_TP"
+            item["entry_path_summary"] = (
+                f"EARLY {item['early_entry_readiness']} · CONFIRMED {item['confirmed_entry_readiness']}"
+            )
 
             item["watch_only_reason"] = (None if item["plan_quality"] == "PLAN_VALID" else
                 "Không có TP1/RR hợp lệ (RR tối thiểu 1.20R); chỉ theo dõi, không coi là kế hoạch Entry có thể thực hiện.")
@@ -2902,14 +2958,20 @@ class BTCAnalysisEngine:
                             triggered = True
                 if invalidated:
                     state = "INVALIDATED"
+                    candidate_gate_state = "INVALIDATED"
                 elif age > int(max_age_bars):
                     state = "EXPIRED"
+                    candidate_gate_state = "EXPIRED"
                 elif not actionable:
                     state = "WATCH_ONLY_NO_VALID_TP"
+                    candidate_gate_state = "WATCH_ONLY_NO_VALID_TP"
                 elif triggered:
                     state = "EARLY_CANDIDATE_TRIGGERED"
+                    candidate_gate_state = "TRIGGER_CONFIRMED"
                 else:
-                    state = "WAIT_MICRO_TRIGGER"
+                    # Before a CLOSED 15M micro-range break, this is observation only.
+                    state = "OBSERVATION_ZONE"
+                    candidate_gate_state = "WAIT_MICRO_TRIGGER"
                 current_distance = abs(price_now - float(location["level"])) / max(price_now, 1.0) * 100.0
                 if invalidated:
                     reason = invalid_reason
@@ -2918,7 +2980,7 @@ class BTCAnalysisEngine:
                 elif triggered:
                     reason = "Nến 15M đã đóng vượt micro trigger; candidate sớm được kích hoạt trước full swing CHoCH, vẫn cần quản trị rủi ro và xác nhận tiếp diễn."
                 elif actionable:
-                    reason = "Chờ nến 15M đóng vượt đỉnh/đáy nến phản ứng; không cần đợi full swing CHoCH."
+                    reason = "OBSERVATION ZONE: đã có phản ứng nến 15M và kế hoạch tham chiếu, nhưng chưa nâng thành Early Candidate cho đến khi nến 15M đóng vượt micro trigger."
                 else:
                     reason = "Có phản ứng sớm nhưng không có TP1/RR >= 1.20R; chỉ WATCH_ONLY."
                 selected = {
@@ -2931,7 +2993,12 @@ class BTCAnalysisEngine:
                     "take_profit_1": round(tp1, 2) if tp1 is not None else None,
                     "take_profit_2": round(tp2, 2) if tp2 is not None else None,
                     "risk_reward_1": rr, "target_source": target_source,
-                    "execution_eligibility": "CONDITIONAL_EARLY_CANDIDATE" if actionable and not invalidated and age <= int(max_age_bars) else "WATCH_ONLY",
+                    "candidate_gate_state": candidate_gate_state,
+                    "micro_trigger_confirmed": bool(triggered),
+                    "candidate_qualified": bool(actionable and not invalidated and age <= int(max_age_bars)),
+                    "execution_eligibility": ("CONDITIONAL_EARLY_CANDIDATE" if triggered and actionable and not invalidated and age <= int(max_age_bars)
+                                              else "OBSERVATION_ONLY" if actionable and not invalidated and age <= int(max_age_bars)
+                                              else "WATCH_ONLY"),
                     "event_age_15m_bars": age, "max_age_15m_bars": int(max_age_bars),
                     "trigger_type": "MICRO_RANGE_BREAK_BEFORE_FULL_CHOCH",
                     "triggered": bool(triggered), "requires_full_choch": False,
@@ -3387,7 +3454,9 @@ class BTCAnalysisEngine:
             event_age = len(c15) - 1 - event_index
             lifecycle_eval = cls._evaluate_setup_lifecycle(
                 direction, level, stop, close_price, after_event, event_age, atr,
-                cls.MAX_REVERSAL_EVENT_LIFETIME_BARS)
+                cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
+                live_quote_valid=bool(price_sync.get("live_quote_valid", False)),
+                execution_price_source=price_sync.get("execution_price_source"))
             invalidated = lifecycle_eval["state"] == "INVALIDATED"
             expired = lifecycle_eval["state"] == "EXPIRED"
             if invalidated:
@@ -4015,8 +4084,12 @@ class BTCAnalysisEngine:
         early_candidates = reversal.get("early_reversal_candidates") or {}
         for side in ("LONG", "SHORT"):
             candidate = early_candidates.get(side) or {}
+            candidate_state = str(candidate.get("state", "WAIT")).upper()
+            candidate_gate = str(candidate.get("candidate_gate_state") or candidate_state).upper()
+            candidate_label = ("OBSERVATION ZONE" if candidate_state == "OBSERVATION_ZONE" and
+                               candidate_gate == "WAIT_MICRO_TRIGGER" else "EARLY REVERSAL CANDIDATE")
             lines.append(
-                f"EARLY REVERSAL CANDIDATE {side}: {candidate.get('state', 'WAIT')} · "
+                f"{candidate_label} {side}: {candidate_state} · gate {candidate_gate} · "
                 f"level {px(candidate.get('level'))} · distance {candidate.get('distance_pct') if candidate.get('distance_pct') is not None else '—'}% · "
                 f"score {candidate.get('score', 0)}/100"
             )
@@ -7957,8 +8030,12 @@ class App:
                                if state == signal_status or state == expiry_state), None)
         if terminal_state:
             signal_status = terminal_state
-        entry_permission = (active_item.get("entry_readiness") or confirmed.get("entry_readiness") or
-                            confirmed.get("status") or (report.get("trade_setup") or {}).get("status") or "WAIT")
+        entry_permission = (active_item.get("entry_readiness") or
+                            (report.get("trade_setup") or {}).get("status") or "WAIT")
+        early_path_readiness = (active_item.get("early_entry_readiness") or early.get("entry_readiness") or
+                                early.get("status") or "—")
+        confirmed_path_readiness = (active_item.get("confirmed_entry_readiness") or confirmed.get("entry_readiness") or
+                                    confirmed.get("status") or "—")
         if terminal_state:
             entry_permission = "INACTIVE"
 
@@ -7994,7 +8071,8 @@ class App:
             title_text += f" · {terminal_state}"
         self.dashboard_setup_title_var.set(title_text)
         self.dashboard_setup_state_var.set(
-            f"SIGNAL · {signal_status}  |  TRIGGER · {trigger_display}  |  ENTRY PERMISSION · {entry_permission}"
+            f"SIGNAL · {signal_status}  |  TRIGGER · {trigger_display}  |  ENTRY PERMISSION · {entry_permission}  |  "
+            f"EARLY · {early_path_readiness}  |  CONFIRMED · {confirmed_path_readiness}"
         )
         if terminal_state and levels:
             levels_text = "HISTORICAL / INACTIVE PLAN · " + "   ·   ".join(levels)
@@ -8027,7 +8105,10 @@ class App:
                 setup_reason += " Chi tiết: " + str(expiry_detail)
         elif terminal_state == "INVALIDATED":
             invalidation_detail = active_item.get("invalidation_reason") or expiry.get("reason")
+            invalidation_kind = expiry.get("invalidation_type")
             setup_reason = "Setup đã INVALIDATED; không sử dụng Entry plan cũ. Chờ cấu trúc mới."
+            if invalidation_kind:
+                setup_reason += f" Loại vô hiệu hóa: {invalidation_kind}."
             if invalidation_detail:
                 setup_reason += " Chi tiết: " + str(invalidation_detail)
         else:
