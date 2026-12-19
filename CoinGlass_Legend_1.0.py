@@ -258,6 +258,29 @@ def daily_observation_zone_audit_label(side, daily_alerts):
     return f" · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {reason}" if reason else ""
 
 
+def classify_major_reversal_maturity(score, distance_pct, rejection, flow_points,
+                                     exhaustion, reaction_at_zone, zone_touched,
+                                     invalidation_closed=False, invalidation_live_touched=False):
+    """Separate proximity warnings from reversal evidence observed at the actual zone."""
+    if invalidation_closed:
+        return "INVALIDATED_BY_CLOSED_15M"
+    if invalidation_live_touched:
+        return "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE"
+    qualifies_for_building = (
+        score >= 55 and distance_pct <= 1.50
+        and ((rejection and flow_points >= 5) or (exhaustion and flow_points == 10))
+    )
+    if qualifies_for_building:
+        if reaction_at_zone:
+            return "AT_ZONE_REVERSAL_BUILDING"
+        if zone_touched:
+            return "AT_ZONE_NO_REACTION_WATCH"
+        return "NEAR_ZONE_REVERSAL_BUILDING"
+    if score >= 35 and distance_pct <= 2.00:
+        return "PRECURSOR_WATCH"
+    return "LOCATION_ONLY"
+
+
 def derive_daily_structure_context(confirmed_turns, daily_close=None, atr=None):
     """Classify confirmed 1D swing sequence; moving averages are fallback/context only."""
     def number(value):
@@ -564,9 +587,22 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     )
     major = majors.get(reversal_side) if isinstance(majors.get(reversal_side), dict) else {}
     major_state = str(major.get("state") or "UNKNOWN").upper()
-    if major_state == "REVERSAL_BUILDING":
+    if major_state in ("AT_ZONE_REVERSAL_BUILDING", "REVERSAL_BUILDING"):
         reversal_score = 30
-        reversal_evidence.append(f"{reversal_side} major-reversal radar BUILDING tại vùng có phản ứng.")
+        reversal_evidence.append(
+            f"{reversal_side} major-reversal radar AT-ZONE BUILDING: nến 15M đã tương tác với vùng và có phản ứng."
+        )
+    elif major_state == "NEAR_ZONE_REVERSAL_BUILDING":
+        reversal_score = 10
+        reversal_evidence.append(
+            f"{reversal_side} major-reversal radar NEAR-ZONE BUILDING: chưa có nến 15M chạm vùng; "
+            "chỉ là cảnh báo sớm, chưa phải phản ứng đảo chiều tại vùng."
+        )
+    elif major_state == "AT_ZONE_NO_REACTION_WATCH":
+        reversal_score = 5
+        reversal_evidence.append(
+            f"{reversal_side} đã chạm vùng nhưng chưa có rejection/exhaustion hợp lệ; chưa gọi là reversal building."
+        )
     elif major_state == "PRECURSOR_WATCH":
         reversal_score = 15
         reversal_evidence.append(f"{reversal_side} major-reversal radar mới ở mức precursor.")
@@ -5541,17 +5577,12 @@ class BTCAnalysisEngine:
                              "CLOSED_15M_TRIGGER_CROSSED" if trigger_closed_crossed else
                              "LIVE_TRIGGER_CROSSED_WAIT_15M_CLOSE" if trigger_live_crossed else
                              "NOT_CROSSED")
-            if invalidation_closed:
-                state = "INVALIDATED_BY_CLOSED_15M"
-            elif invalidation_touched_live:
-                state = "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE"
-            elif score >= 55 and dist <= 1.50 and ((rejection and flow_points >= 5) or
-                                                    (exhaustion and flow_points == 10)):
-                state = "REVERSAL_BUILDING"
-            elif score >= 35 and dist <= 2.00:
-                state = "PRECURSOR_WATCH"
-            else:
-                state = "LOCATION_ONLY"
+            state = classify_major_reversal_maturity(
+                score, dist, rejection, flow_points, exhaustion,
+                reaction_candle is not None, zone_touch_candle is not None,
+                invalidation_closed=invalidation_closed,
+                invalidation_live_touched=invalidation_touched_live,
+            )
             if state == "LIVE_INVALIDATION_TOUCHED_WAIT_15M_CLOSE":
                 evidence.append("Live price đã chạm mức vô hiệu hóa giả thuyết; chờ nến 15M đóng, không giữ trạng thái Building")
             elif state == "INVALIDATED_BY_CLOSED_15M":
@@ -5568,6 +5599,12 @@ class BTCAnalysisEngine:
                     "invalidation_closed_confirmed": bool(invalidation_closed),
                     "trigger_state": trigger_state,
                     "zone_reaction_detected": bool(reaction_candle is not None),
+                    "zone_touch_detected": bool(zone_touch_candle is not None),
+                    "zone_interaction_state": (
+                        "AT_ZONE_WITH_REACTION" if reaction_candle is not None else
+                        "AT_ZONE_NO_VALID_REACTION" if zone_touch_candle is not None else
+                        "NEAR_ZONE_ONLY"
+                    ),
                     "score_components": components, "evidence": evidence,
                     "rejection_15m": rejection, "exhaustion_15m": exhaustion,
                     "flow_support": {"spot": spot_ok, "futures": futures_ok,
@@ -5581,10 +5618,12 @@ class BTCAnalysisEngine:
 
         rev_long, rev_short = reversal_side("LONG"), reversal_side("SHORT")
         rev_candidates = [x for x in (rev_long, rev_short)
-                          if x["state"] in ("REVERSAL_BUILDING", "PRECURSOR_WATCH")]
+                          if x["state"] in (
+                              "AT_ZONE_REVERSAL_BUILDING", "NEAR_ZONE_REVERSAL_BUILDING",
+                              "AT_ZONE_NO_REACTION_WATCH", "REVERSAL_BUILDING", "PRECURSOR_WATCH",
+                          )]
         best_rev = max(rev_candidates, key=lambda x: (x["score"], -x["distance_pct"])) if rev_candidates else None
-        major_status = ("REVERSAL_BUILDING" if best_rev and best_rev["state"] == "REVERSAL_BUILDING"
-                        else "PRECURSOR_WATCH" if best_rev else "NO_MAJOR_REVERSAL_PRECURSOR")
+        major_status = best_rev["state"] if best_rev else "NO_MAJOR_REVERSAL_PRECURSOR"
 
         # Compression is measured from CLOSED 1H/4H candle true ranges and range efficiency.
         tr1h, tr4h = true_ranges(c1h), true_ranges(c4h)
@@ -11957,7 +11996,9 @@ class App:
             candidate_side = str(turn_candidate.get("side") or "").upper()
             radar_state = str(radar_side.get("state") or "UNKNOWN").upper()
             eligible_radar = radar_state in (
-                "PRECURSOR_WATCH", "REVERSAL_BUILDING", "REVERSAL_CONFIRMED", "REVERSAL_PREPARE"
+                "PRECURSOR_WATCH", "REVERSAL_BUILDING", "AT_ZONE_REVERSAL_BUILDING",
+                "NEAR_ZONE_REVERSAL_BUILDING", "AT_ZONE_NO_REACTION_WATCH",
+                "REVERSAL_CONFIRMED", "REVERSAL_PREPARE"
             )
             eligible_turn = candidate_side == side and candidate_state in (
                 "PRECURSOR_WATCH", "EARLY_REVERSAL_CANDIDATE"
@@ -11982,6 +12023,12 @@ class App:
             warning_state = (
                 "PRECURSOR WATCH · CHƯA XÁC NHẬN ĐỈNH 1D · NOT ENTRY"
                 if radar_state == "PRECURSOR_WATCH" else
+                "NEAR-ZONE REVERSAL BUILDING · CHƯA CHẠM POOL · NOT ENTRY"
+                if radar_state == "NEAR_ZONE_REVERSAL_BUILDING" else
+                "AT-ZONE TOUCH · CHƯA CÓ REJECTION/EXHAUSTION · NOT ENTRY"
+                if radar_state == "AT_ZONE_NO_REACTION_WATCH" else
+                "AT-ZONE REVERSAL BUILDING · CHỜ XÁC NHẬN CẤU TRÚC · NOT ENTRY"
+                if radar_state in ("AT_ZONE_REVERSAL_BUILDING", "REVERSAL_BUILDING") else
                 "EARLY REVERSAL WARNING · NOT ENTRY"
             )
             return row(
