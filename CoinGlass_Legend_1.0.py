@@ -5288,6 +5288,51 @@ class BTCAnalysisEngine:
         )
         if daily_swing.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in daily_swing.get("evidence")[:6]))
+        turn_map = daily_swing.get("turning_points") or {}
+        turn_active = turn_map.get("active_extreme") or {}
+        turn_candidate = turn_map.get("candidate") or {}
+        extension_pct = turn_map.get("live_extension_pct")
+        extension_direction = turn_map.get("live_extension_direction")
+        turn_line = (
+            f"DAILY SWING TURN MAP: {turn_map.get('status', 'UNAVAILABLE')} · "
+            f"{turn_map.get('method', '—')} · threshold {turn_map.get('threshold_pct', '—')}% · "
+            f"current leg {turn_map.get('current_leg', 'UNRESOLVED')} · "
+            f"last closed 1D {turn_active.get('type', '—')} {px(turn_active.get('price'))} · "
+            f"retracement {turn_map.get('retracement_pct', '—')}%"
+        )
+        if extension_pct is not None and float(extension_pct) > 0 and extension_direction in ("ABOVE", "BELOW"):
+            turn_line += (
+                f" · LIVE {extension_direction} +{float(extension_pct):.2f}% "
+                "(unconfirmed by Daily close)"
+            )
+        lines.append(turn_line)
+        confirmed_turns = turn_map.get("confirmed_turns") or []
+        if confirmed_turns:
+            pivot_text = []
+            for pivot in confirmed_turns:
+                pivot_text.append(
+                    f"{pivot.get('type', '—')} {px(pivot.get('price'))} · "
+                    f"{pivot.get('bars_ago', '—')} bars ago · "
+                    f"confirmed after {pivot.get('confirmation_delay_bars', '—')}D · "
+                    f"reversal {pivot.get('reversal_pct_at_confirmation', '—')}%"
+                )
+            lines.append("  CONFIRMED 1D PIVOTS (oldest → newest): " + " | ".join(pivot_text))
+        confirmed_legs = turn_map.get("confirmed_legs") or []
+        if confirmed_legs:
+            leg_text = [
+                f"{leg.get('direction', '—')} {px(leg.get('from_price'))}→{px(leg.get('to_price'))} "
+                f"({leg.get('move_pct', '—')}%, {leg.get('duration_bars', '—')}D)"
+                for leg in confirmed_legs
+            ]
+            lines.append("  CONFIRMED 1D SWING LEGS: " + " | ".join(leg_text))
+        lines.append(
+            f"  TURN RADAR: {turn_candidate.get('side') or '—'} · "
+            f"{turn_candidate.get('state', 'NO_ACTIVE_TURN')} · "
+            f"score {turn_candidate.get('score', 0)}/100 · "
+            f"trigger {px(turn_candidate.get('micro_trigger'))} · "
+            f"invalidation {px(turn_candidate.get('invalidation'))} · "
+            "RADAR ONLY / NEVER ENTRY"
+        )
         lines.append("RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.")
         def reversal_line(side, label):
             """Format a reversal setup as compact, readable rows in copied TXT reports."""
