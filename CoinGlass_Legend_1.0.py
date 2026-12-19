@@ -8637,6 +8637,10 @@ class App:
             self.dashboard_columns, text="1D ALERT RADAR", padding=10,
         )
         self.dashboard_alert_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        # Local aliases keep the card-construction block readable after the
+        # widgets became persistent attributes for responsive resize handling.
+        entry_card = self.dashboard_entry_card
+        alert_radar_card = self.dashboard_alert_card
 
         self.dashboard_entry_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
         self.dashboard_entry_state_var = tk.StringVar(value="Chưa có Entry Trade đủ điều kiện.")
