@@ -6,6 +6,16 @@ This protocol governs manual / online BTC analysis and mirrors the four-layer de
 
 Identify and navigate the full major BTC 1D swing cycle in both directions: preparation, early breakout/breakdown, confirmation, retest, continuation legs, pullbacks, exhaustion, failed breaks and reversals. The goal is to capture the swing early without promoting weak alerts into executable entries.
 
+## Daily swing turning-point map
+
+Use the same major-turn framework as the desktop engine:
+- Build an adaptive ZigZag from closed 1D OHLC, using the median True Range percentage of the latest 30 daily candles multiplied by 1.65, bounded between 4.5% and 8.5%.
+- Mark a Daily HIGH only after a later closed Daily candle reverses down through the threshold; mark a Daily LOW only after a later closed Daily candle reverses up through the threshold. Record pivot price, pivot bar, confirmation bar, confirmation delay and swing-leg percentage / duration.
+- Keep the active, unconfirmed extreme separate from confirmed historical pivots. Never present a still-forming extreme as a confirmed top or bottom.
+- An early opposite-side turn radar may be raised when price has retraced at least 18% of the adaptive threshold (with a 1.0% minimum) from the active extreme and there is opposing 4H / 1H structure or opposing Spot + Futures flow. Show its side, score, 1H structure trigger and extreme-based invalidation as radar context only.
+- The turn map never grants Entry permission. Executable Entry still uses the independent structural trigger, retest, fresh execution quote and directional-flow gates below.
+- Evaluate the historical sequence for alternating major highs/lows and continuation legs. Distinguish confirmation delay from the actual pivot date; do not claim the exact top/bottom was tradable at the pivot itself.
+
 ## Four-layer analysis format
 
 ### 01 — Market Location: Where are we?
