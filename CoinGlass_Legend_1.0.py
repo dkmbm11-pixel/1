@@ -359,10 +359,21 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             else daily_direction if daily_direction in directional
             else "UNRESOLVED"
         )
-    preferred_flow_key = "flow_support" if state == "REVERSAL_CONFIRMED" else "swing_flow_support"
-    flow_support = daily.get(preferred_flow_key) if isinstance(daily.get(preferred_flow_key), dict) else (
-        daily.get("flow_support") if isinstance(daily.get("flow_support"), dict) else {}
+    flow_support = (
+        daily.get("trend_flow_support")
+        if isinstance(daily.get("trend_flow_support"), dict)
+        else daily.get("flow_support")
+        if isinstance(daily.get("flow_support"), dict)
+        else {}
     )
+    pullback_flow_support = (
+        daily.get("pullback_flow_support")
+        if isinstance(daily.get("pullback_flow_support"), dict)
+        else daily.get("swing_flow_support")
+        if isinstance(daily.get("swing_flow_support"), dict)
+        else {}
+    )
+    liquidity_turn_radar = daily.get("liquidity_turn_radar") if isinstance(daily.get("liquidity_turn_radar"), dict) else {}
     turn_candidate = turn_map.get("candidate") if isinstance(turn_map.get("candidate"), dict) else {}
     trend_evidence = []
     reversal_evidence = []
@@ -463,10 +474,19 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     futures_ok = flow_support.get("futures") is True
     if spot_ok and futures_ok:
         trend_score += 15
-        trend_evidence.append("Spot và Futures cùng hỗ trợ hướng swing hiện tại.")
+        trend_evidence.append("Spot và Futures cùng hỗ trợ hướng xu hướng Daily nền.")
     elif spot_ok or futures_ok:
         trend_score += 7
-        trend_evidence.append("Chỉ một trong Spot/Futures hỗ trợ; flow chưa đồng thuận đầy đủ.")
+        trend_evidence.append("Chỉ một trong Spot/Futures hỗ trợ xu hướng Daily nền; flow chưa đồng thuận đầy đủ.")
+    pullback_spot_ok = pullback_flow_support.get("spot") is True
+    pullback_futures_ok = pullback_flow_support.get("futures") is True
+    pullback_direction = str(pullback_flow_support.get("direction") or swing_direction).upper()
+    if pullback_spot_ok or pullback_futures_ok:
+        trend_evidence.append(
+            f"Flow của nhịp hiện tại/pullback {pullback_direction}: "
+            f"Spot {pullback_spot_ok} · Futures {pullback_futures_ok}; "
+            "chỉ là timing context, không được cộng vào sức mạnh xu hướng 1D nền."
+        )
 
     if daily.get("retest_detected"):
         trend_score += 8
@@ -474,6 +494,23 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     if daily.get("exhaustion_warning") or state == "EXHAUSTION_WATCH":
         trend_score -= 18
         trend_evidence.append("Exhaustion làm giảm sức mạnh tiếp diễn; không dùng để kết luận đảo chiều ngay.")
+
+    radar_top = liquidity_turn_radar.get("TOP") if isinstance(liquidity_turn_radar.get("TOP"), dict) else {}
+    radar_bottom = liquidity_turn_radar.get("BOTTOM") if isinstance(liquidity_turn_radar.get("BOTTOM"), dict) else {}
+    trend_opposite_radar = radar_top if trend_direction == "BULLISH" else radar_bottom if trend_direction == "BEARISH" else {}
+    trend_radar_state = str(trend_opposite_radar.get("state") or "").upper()
+    if trend_radar_state in ("EARLY_TOP_CANDIDATE", "EARLY_BOTTOM_CANDIDATE"):
+        trend_score -= 12
+        trend_evidence.append(
+            f"Daily Liquidity Turn Radar {trend_radar_state}: lực tiếp diễn {trend_direction} suy yếu tại vùng thanh khoản; "
+            "early warning, chưa phải pivot 1D."
+        )
+    elif trend_radar_state in ("TOP_REVERSAL_SETUP_CONFIRMED", "BOTTOM_REVERSAL_SETUP_CONFIRMED"):
+        trend_score -= 20
+        trend_evidence.append(
+            f"Daily Liquidity Turn Radar {trend_radar_state}: reversal setup đã hình thành; "
+            "pivot 1D cuối cùng vẫn cần cấu trúc/đóng nến xác nhận."
+        )
     if state == "FAILED_BREAKOUT":
         trend_score = 0
         trend_strength = "BROKEN"
@@ -507,6 +544,22 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     else:
         reversal_score = 0
 
+    liquidity_side_key = "TOP" if reversal_side == "SHORT" else "BOTTOM"
+    liquidity_side = liquidity_turn_radar.get(liquidity_side_key) if isinstance(liquidity_turn_radar.get(liquidity_side_key), dict) else {}
+    liquidity_state = str(liquidity_side.get("state") or "").upper()
+    if liquidity_state in ("EARLY_TOP_CANDIDATE", "EARLY_BOTTOM_CANDIDATE"):
+        reversal_score += 22
+        reversal_evidence.append(
+            f"Daily Liquidity Turn Radar {liquidity_state} tại vùng {liquidity_side.get('level')}; "
+            "15M effort/result tương tác trực tiếp với vùng. Early warning, chưa phải pivot 1D."
+        )
+    elif liquidity_state in ("TOP_REVERSAL_SETUP_CONFIRMED", "BOTTOM_REVERSAL_SETUP_CONFIRMED"):
+        reversal_score += 32
+        reversal_evidence.append(
+            f"Daily Liquidity Turn Radar {liquidity_state}: Daily reaction + 15M absorption + 4H/1H + Spot/Futures; "
+            "đây là reversal setup confirmed, chưa phải final confirmed 1D pivot."
+        )
+
     candidate_side = str(turn_candidate.get("side") or "").upper()
     candidate_state = str(turn_candidate.get("state") or "NO_ACTIVE_TURN").upper()
     if candidate_side == reversal_side and candidate_state == "EARLY_REVERSAL_CANDIDATE":
@@ -528,6 +581,9 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     if state == "FAILED_BREAKOUT":
         reversal_score += 15
         reversal_evidence.append("Breakout Daily thất bại; cần đánh giá hướng đối diện.")
+    if daily_structure_broken:
+        reversal_score += 20
+        reversal_evidence.append("Cấu trúc swing 1D cũ đã BROKEN; tăng rủi ro đổi xu hướng nhưng chưa tự xác nhận hướng mới.")
 
     opposite_direction = "BEARISH" if trend_direction == "BULLISH" else "BULLISH"
     for timeframe, points in (("4h", 10), ("1h", 8)):
@@ -3822,22 +3878,27 @@ class BTCAnalysisEngine:
         def flow_status(direction):
             spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h")
             futures_keys = ("futures_cvd_15m", "futures_cvd_1h")
+            opposing = "BEARISH" if direction == "BULLISH" else "BULLISH"
             spot_count = sum(spot.get(key) == direction for key in spot_keys)
             futures_count = sum(futures.get(key) == direction for key in futures_keys)
+            spot_opposed = sum(spot.get(key) == opposing for key in spot_keys)
+            futures_opposed = sum(futures.get(key) == opposing for key in futures_keys)
             spot_htf = spot.get("spot_cvd_1h") == direction or spot.get("spot_cvd_4h") == direction
             futures_htf = futures.get("futures_cvd_1h") == direction
-            spot_ok = spot_count >= 2 and spot_htf
-            futures_ok = futures_count >= 2 and futures_htf
-            opposing = "BEARISH" if direction == "BULLISH" else "BULLISH"
+            spot_ok = spot_count >= 2 and spot_htf and spot_count > spot_opposed
+            futures_ok = futures_count >= 2 and futures_htf and futures_count > futures_opposed
+            spot_requests = any(v == direction for v in spot.values())
+            futures_requests = any(v == direction for v in futures.values())
+            spot_opposes = any(v == opposing for v in spot.values())
+            futures_opposes = any(v == opposing for v in futures.values())
+            venue_conflict = (spot_requests and futures_opposes) or (futures_requests and spot_opposes)
             return {
                 "spot": bool(spot_ok), "futures": bool(futures_ok),
                 "spot_votes": int(spot_count), "futures_votes": int(futures_count),
+                "spot_opposing_votes": int(spot_opposed), "futures_opposing_votes": int(futures_opposed),
                 "spot_higher_tf": bool(spot_htf), "futures_higher_tf": bool(futures_htf),
                 "partial": bool(spot_count or futures_count),
-                "conflict": bool(
-                    any(v == direction for v in spot.values()) and
-                    any(v == opposing for v in futures.values())
-                ),
+                "conflict": bool(venue_conflict),
             }
 
         def build_effort_result():
@@ -3899,14 +3960,24 @@ class BTCAnalysisEngine:
 
             buy_sources = [key for key, value in taker.items() if value > 0]
             sell_sources = [key for key, value in taker.items() if value < 0]
-            # Low directional efficiency means aggressive flow is failing to produce
-            # proportionate price displacement over the same short execution window.
+            # Direction-only Taker snapshots have no historical magnitude baseline.
+            # Require Spot and Futures to agree; one venue or mixed signs are insufficient.
+            buy_aggression_confirmed = (
+                "spot_taker_delta_15m" in buy_sources
+                and "futures_taker_delta_15m" in buy_sources
+                and not sell_sources
+            )
+            sell_aggression_confirmed = (
+                "spot_taker_delta_15m" in sell_sources
+                and "futures_taker_delta_15m" in sell_sources
+                and not buy_sources
+            )
             buy_inefficient = efficiency <= 0.20
             sell_inefficient = efficiency >= -0.20
             top_rejection = upper_share >= 0.18 and last_close_location <= 0.60
             bottom_reclaim = lower_share >= 0.18 and last_close_location >= 0.40
-            buy_exhaustion = bool(buy_sources and buy_inefficient)
-            sell_exhaustion = bool(sell_sources and sell_inefficient)
+            buy_exhaustion = bool(buy_aggression_confirmed and buy_inefficient)
+            sell_exhaustion = bool(sell_aggression_confirmed and sell_inefficient)
             sell_absorption = bool(buy_exhaustion and top_rejection)
             buy_absorption = bool(sell_exhaustion and bottom_reclaim)
             return {
@@ -3914,6 +3985,8 @@ class BTCAnalysisEngine:
                 "spot_taker_delta": taker.get("spot_taker_delta_15m"),
                 "futures_taker_delta": taker.get("futures_taker_delta_15m"),
                 "buy_aggression_sources": buy_sources, "sell_aggression_sources": sell_sources,
+                "buy_aggression_confirmed": bool(buy_aggression_confirmed),
+                "sell_aggression_confirmed": bool(sell_aggression_confirmed),
                 "price_net_change": round(net_move, 4),
                 "directional_efficiency": round(efficiency, 4),
                 "upper_wick_share": round(upper_share, 4),
@@ -4001,6 +4074,22 @@ class BTCAnalysisEngine:
                     else latest_close < lo-tolerance
                 )
                 touched = touched_index is not None
+                touch_age_1d = (len(recent) - 1 - touched_index) if touched else None
+                event_age_1d = (len(daily) - 1 - event["index"]) if event else None
+                latest_15m = (list(candles_15m or [])[-1] if candles_15m else {})
+                latest_15m_high = num(latest_15m.get("high"))
+                latest_15m_low = num(latest_15m.get("low"))
+                latest_15m_touches_zone = bool(
+                    latest_15m_high is not None and latest_15m_low is not None
+                    and latest_15m_high >= lo - tolerance and latest_15m_low <= hi + tolerance
+                )
+                intraday_zone_touch_count = 0
+                for intraday_bar in list(candles_15m or [])[-3:]:
+                    bar_high, bar_low = num(intraday_bar.get("high")), num(intraday_bar.get("low"))
+                    if (bar_high is not None and bar_low is not None
+                            and bar_high >= lo - tolerance and bar_low <= hi + tolerance):
+                        intraday_zone_touch_count += 1
+                effort_at_zone = bool(latest_15m_touches_zone and intraday_zone_touch_count >= 1)
                 if distance > 3.0 and not touched:
                     continue
                 rank = (
@@ -4014,7 +4103,11 @@ class BTCAnalysisEngine:
                     "rank": rank, "level": (lo+hi)/2.0, "min_price": lo, "max_price": hi,
                     "distance": distance, "coverage": coverage, "zone_score": zone_score,
                     "ranges": list(zone.get("ranges") or []), "event": event,
-                    "touched": touched, "accepted": accepted,
+                    "touched": touched, "touch_age_1d_bars": touch_age_1d,
+                    "event_age_1d_bars": event_age_1d,
+                    "effort_at_zone": effort_at_zone,
+                    "intraday_zone_touch_count": intraday_zone_touch_count,
+                    "accepted": accepted,
                 })
 
             if not candidates:
@@ -4034,23 +4127,35 @@ class BTCAnalysisEngine:
             structure_4h = str(structure.get("4h") or "").upper().startswith(reversal_structure)
             structure_1h = str(structure.get("1h") or "").upper().startswith(reversal_structure)
             event = chosen["event"]
-            sweep = bool(event and event.get("sweep_reclaim"))
-            rejection = bool(event and event.get("rejection"))
+            reaction_age_1d = chosen.get("event_age_1d_bars")
+            raw_sweep = bool(event and event.get("sweep_reclaim"))
+            raw_rejection = bool(event and event.get("rejection"))
+            sweep = bool(raw_sweep and reaction_age_1d is not None and reaction_age_1d <= 1)
+            rejection = bool(raw_rejection and reaction_age_1d is not None and reaction_age_1d <= 1)
+            historical_reaction = bool(raw_sweep or raw_rejection)
             reaction = sweep or rejection
             accepted = bool(chosen["accepted"])
             both_flow = flow_state["spot"] and flow_state["futures"]
             one_flow = flow_state["spot"] or flow_state["futures"]
             structure_both = structure_4h and structure_1h
+            effort_at_zone = bool(chosen.get("effort_at_zone"))
 
             if side == "SHORT":
-                exhaustion = bool(effort.get("buy_exhaustion"))
-                absorption = bool(effort.get("sell_absorption"))
+                exhaustion = bool(effort.get("buy_exhaustion") and effort_at_zone)
+                absorption = bool(effort.get("sell_absorption") and effort_at_zone)
             else:
-                exhaustion = bool(effort.get("sell_exhaustion"))
-                absorption = bool(effort.get("buy_absorption"))
-            at_alert_location = chosen["distance"] <= 1.0 or chosen["touched"]
-            early_absorption = bool(at_alert_location and absorption and not accepted)
-            confirmed = bool(reaction and absorption and structure_both and both_flow and not accepted)
+                exhaustion = bool(effort.get("sell_exhaustion") and effort_at_zone)
+                absorption = bool(effort.get("buy_absorption") and effort_at_zone)
+            # A fresh 15M interaction is mandatory; stale 1D touches are context only.
+            at_alert_location = (
+                effort_at_zone or chosen["distance"] <= 1.0 or chosen.get("touch_age_1d_bars") == 0
+            )
+            fresh_reaction = bool(reaction and reaction_age_1d is not None and reaction_age_1d <= 1)
+            early_absorption = bool(effort_at_zone and at_alert_location and absorption and not accepted)
+            confirmed = bool(
+                fresh_reaction and absorption and structure_both and both_flow
+                and not flow_state.get("conflict") and not accepted
+            )
 
             proximity_points = (15 if chosen["distance"] <= 0.50 else
                                 12 if chosen["distance"] <= 1.00 else
@@ -4068,15 +4173,17 @@ class BTCAnalysisEngine:
             if accepted:
                 state = "UPSIDE_ACCEPTANCE_CONTINUATION" if side == "SHORT" else "DOWNSIDE_ACCEPTANCE_CONTINUATION"
             elif confirmed:
-                state = "TOP_CONFIRMED" if side == "SHORT" else "BOTTOM_CONFIRMED"
+                state = "TOP_REVERSAL_SETUP_CONFIRMED" if side == "SHORT" else "BOTTOM_REVERSAL_SETUP_CONFIRMED"
             elif early_absorption:
                 state = "EARLY_TOP_CANDIDATE" if side == "SHORT" else "EARLY_BOTTOM_CANDIDATE"
             elif sweep:
                 state = "SWEEP_RECLAIM_WAIT_EFFORT_RESULT" if not absorption else "SWEEP_RECLAIM_WAIT_FLOW"
             elif rejection:
                 state = "REJECTION_WAIT_EFFORT_RESULT" if not absorption else "REJECTION_WAIT_FLOW"
-            elif chosen["touched"]:
+            elif chosen["touched"] and chosen.get("touch_age_1d_bars") is not None and chosen.get("touch_age_1d_bars") <= 1:
                 state = "LIQUIDITY_TEST"
+            elif chosen["touched"]:
+                state = "HISTORICAL_LIQUIDITY_TOUCH"
             elif chosen["distance"] <= 2.0 and one_flow:
                 state = "LOCATION_FLOW_WATCH"
             elif chosen["distance"] <= 1.0 and exhaustion:
@@ -4093,10 +4200,15 @@ class BTCAnalysisEngine:
                 evidence.append(f"Liquidation hội tụ {chosen['coverage']} khung.")
             if accepted:
                 evidence.append("Nến 1D đóng vượt hoàn toàn vùng theo hướng tiếp diễn; vô hiệu hóa cảnh báo đảo chiều tại vùng này.")
-            elif sweep:
-                evidence.append("Nến 1D quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại vùng.")
-            elif rejection:
-                evidence.append("Nến 1D có wick rejection tại vùng thanh khoản.")
+            elif fresh_reaction and sweep:
+                evidence.append("Nến 1D gần nhất quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại vùng.")
+            elif fresh_reaction and rejection:
+                evidence.append("Nến 1D gần nhất có wick rejection tại vùng thanh khoản.")
+            elif historical_reaction:
+                evidence.append(
+                    f"Daily sweep/rejection cũ ({reaction_age_1d} nến trước); chỉ là lịch sử, "
+                    "không xác nhận phản ứng 15M hiện tại."
+                )
             elif chosen["touched"]:
                 evidence.append("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.")
             if effort.get("status") == "READY":
@@ -4115,13 +4227,17 @@ class BTCAnalysisEngine:
                     evidence.append("Có dấu hiệu exhaustion theo Taker effort/result nhưng chưa có wick/reclaim đủ xác nhận absorption.")
             else:
                 evidence.append("Chưa có đủ dữ liệu Taker Delta fresh + 3 nến 15M đóng; không suy diễn exhaustion/absorption.")
-            if flow_state["spot"] or flow_state["futures"]:
+            if flow_state["conflict"]:
+                evidence.append(
+                    f"Spot/Futures CVD CONFLICT: Spot {flow_state['spot']} ({flow_state['spot_votes']} votes) · "
+                    f"Futures {flow_state['futures']} ({flow_state['futures_votes']} votes); "
+                    "không công nhận xác nhận đa venue."
+                )
+            elif flow_state["spot"] or flow_state["futures"]:
                 evidence.append(
                     f"Flow CVD {direction}: Spot {flow_state['spot']} ({flow_state['spot_votes']} votes) · "
                     f"Futures {flow_state['futures']} ({flow_state['futures_votes']} votes)."
                 )
-            elif flow_state["conflict"]:
-                evidence.append("Spot/Futures CVD phân kỳ; chưa có đồng thuận dòng tiền đảo chiều.")
             if structure_4h or structure_1h:
                 evidence.append(f"Cấu trúc theo hướng đảo chiều: 4H {structure_4h} · 1H {structure_1h}.")
             if oi_contracting:
@@ -4130,8 +4246,8 @@ class BTCAnalysisEngine:
                 evidence.append("Funding + Top Trader cho thấy vị thế crowded ngược hướng đảo chiều dự kiến.")
             if state in ("EARLY_TOP_CANDIDATE", "EARLY_BOTTOM_CANDIDATE"):
                 evidence.append("CẢNH BÁO SỚM: absorption xuất hiện tại/ gần vùng thanh khoản; chưa phải Entry và chưa cần chờ đủ CHoCH 4H.")
-            elif state in ("TOP_CONFIRMED", "BOTTOM_CONFIRMED"):
-                evidence.append("Đảo chiều có phản ứng vùng + absorption 15M + đồng thuận CVD Spot/Futures + cấu trúc 4H/1H.")
+            elif state in ("TOP_REVERSAL_SETUP_CONFIRMED", "BOTTOM_REVERSAL_SETUP_CONFIRMED"):
+                evidence.append("REVERSAL SETUP CONFIRMED: phản ứng vùng + absorption 15M + CVD Spot/Futures + cấu trúc 4H/1H; chưa phải CONFIRMED_DAILY_PIVOT.")
             return {
                 "state": state, "side": side,
                 "level": round(chosen["level"], 2),
@@ -4144,6 +4260,11 @@ class BTCAnalysisEngine:
                                    else "ACCEPTANCE" if accepted else "TEST" if chosen["touched"] else "NONE"),
                 "daily_event_index": event.get("index") if event else None,
                 "daily_event_close_time_ms": event.get("close_time_ms") if event else None,
+                "reaction_age_1d_bars": reaction_age_1d,
+                "daily_reaction_fresh": bool(fresh_reaction),
+                "effort_at_zone": bool(effort_at_zone),
+                "intraday_zone_touch_count": int(chosen.get("intraday_zone_touch_count") or 0),
+                "historical_touch_age_1d_bars": chosen.get("touch_age_1d_bars"),
                 "flow_support": flow_state,
                 "structure_support": {"4h": bool(structure_4h), "1h": bool(structure_1h)},
                 "effort_result": dict(effort),
@@ -4158,7 +4279,7 @@ class BTCAnalysisEngine:
         top = build_side("SHORT", short_zones)
         bottom = build_side("LONG", long_zones)
         maturity = {
-            "TOP_CONFIRMED": 6, "BOTTOM_CONFIRMED": 6,
+            "TOP_REVERSAL_SETUP_CONFIRMED": 6, "BOTTOM_REVERSAL_SETUP_CONFIRMED": 6,
             "EARLY_TOP_CANDIDATE": 5, "EARLY_BOTTOM_CANDIDATE": 5,
             "SWEEP_RECLAIM_WAIT_EFFORT_RESULT": 3, "REJECTION_WAIT_EFFORT_RESULT": 3,
             "SWEEP_RECLAIM_WAIT_FLOW": 3, "REJECTION_WAIT_FLOW": 3,
@@ -4571,6 +4692,19 @@ class BTCAnalysisEngine:
         )
         swing_spot_support, swing_spot_votes, _ = supported(spot_map, swing_direction) if swing_direction in ("BULLISH","BEARISH") else (False,0,0)
         swing_futures_support, swing_futures_votes, _ = supported(futures_map, swing_direction) if swing_direction in ("BULLISH","BEARISH") else (False,0,0)
+        trend_flow_direction = (
+            direction if state == "REVERSAL_CONFIRMED" and direction in ("BULLISH", "BEARISH")
+            else daily_bias if daily_bias in ("BULLISH", "BEARISH") and not daily_structure_broken
+            else "UNRESOLVED"
+        )
+        trend_spot_support, trend_spot_votes, _ = (
+            supported(spot_map, trend_flow_direction)
+            if trend_flow_direction in ("BULLISH", "BEARISH") else (False, 0, 0)
+        )
+        trend_futures_support, trend_futures_votes, _ = (
+            supported(futures_map, trend_flow_direction)
+            if trend_flow_direction in ("BULLISH", "BEARISH") else (False, 0, 0)
+        )
         trend_points=(20 if daily_bias==direction and daily_bias_confidence in ("HIGH","MEDIUM_CONFLICT") else
                        10 if daily_bias==direction and daily_bias_confidence=="LOW" else
                        10 if direction in ("BULLISH","BEARISH") and daily_bias=="MIXED" else 0)
@@ -4628,6 +4762,14 @@ class BTCAnalysisEngine:
             "swing_direction":swing_direction,
             "swing_flow_support":{"spot":swing_spot_support,"futures":swing_futures_support,
                                   "spot_aligned_votes":swing_spot_votes,"futures_aligned_votes":swing_futures_votes},
+            "pullback_flow_support":{"direction":swing_direction,"spot":swing_spot_support,
+                                     "futures":swing_futures_support,
+                                     "spot_aligned_votes":swing_spot_votes,
+                                     "futures_aligned_votes":swing_futures_votes},
+            "trend_flow_support":{"direction":trend_flow_direction,"spot":trend_spot_support,
+                                  "futures":trend_futures_support,
+                                  "spot_aligned_votes":trend_spot_votes,
+                                  "futures_aligned_votes":trend_futures_votes},
             "oi_participation":{"expanding":oi_expanding,"contracting":oi_contracting},
             "intraday_breakout":{"state":intra_state,"direction":intra_dir,"timeframe":intra_tf},
             "structure":structures,"entry_lane":entry_lane,"next_action":next_action,
@@ -11506,8 +11648,54 @@ class App:
                 gate_reason=("1D TOP TURN" if side == "SHORT" else "1D BOTTOM TURN"),
             )
 
-        top = reversal_watch("SHORT", "UP")
-        bottom = reversal_watch("LONG", "DOWN")
+        liquidity_turn = daily.get("liquidity_turn_radar") or {}
+
+        def liquidity_reversal_watch(side):
+            key = "TOP" if side == "SHORT" else "BOTTOM"
+            turn = liquidity_turn.get(key) if isinstance(liquidity_turn.get(key), dict) else {}
+            turn_state = str(turn.get("state") or "").upper()
+            eligible = (
+                ("EARLY_TOP_CANDIDATE", "TOP_REVERSAL_SETUP_CONFIRMED")
+                if side == "SHORT" else
+                ("EARLY_BOTTOM_CANDIDATE", "BOTTOM_REVERSAL_SETUP_CONFIRMED")
+            )
+            if turn_state not in eligible or not turn.get("effort_at_zone"):
+                return None
+            level = turn.get("level")
+            if level is None:
+                return None
+            distance = turn.get("distance_pct")
+            score = int(turn.get("score") or 0)
+            is_setup = turn_state.endswith("SETUP_CONFIRMED")
+            if side == "SHORT":
+                title = "SẮP ĐỈNH · SHORT TURN"
+                direction, gate_reason = "BEARISH", "1D TOP"
+                state_label = (
+                    "REVERSAL SETUP · 4H/1H + FLOW · PIVOT 1D CHƯA XÁC NHẬN"
+                    if is_setup else
+                    "EARLY TOP CANDIDATE · 15M ABSORPTION AT LIQUIDITY · NOT 1D PIVOT"
+                )
+            else:
+                title = "SẮP ĐÁY · LONG TURN"
+                direction, gate_reason = "BULLISH", "1D BOTTOM"
+                state_label = (
+                    "REVERSAL SETUP · 4H/1H + FLOW · PIVOT 1D CHƯA XÁC NHẬN"
+                    if is_setup else
+                    "EARLY BOTTOM CANDIDATE · 15M ABSORPTION AT LIQUIDITY · NOT 1D PIVOT"
+                )
+            detail = f"Vùng {fmt_price(level)} · score {score}/100 · effort 15M tại vùng"
+            if distance is not None:
+                detail += f" · cách giá {float(distance):.2f}%"
+            detail += (
+                f" · reaction age {turn.get('reaction_age_1d_bars')}D"
+                f" · CVD conflict {bool((turn.get('flow_support') or {}).get('conflict'))}"
+                " · cảnh báo đảo chiều, không tự cấp Entry."
+            )
+            return row(title, state_label, detail, direction=direction, gate_reason=gate_reason)
+
+        # Prioritize the actual 15M-at-zone liquidity turn over a generic precursor.
+        top = liquidity_reversal_watch("SHORT") or reversal_watch("SHORT", "UP")
+        bottom = liquidity_reversal_watch("LONG") or reversal_watch("LONG", "DOWN")
         if top:
             alerts["top"] = top
         if bottom:
