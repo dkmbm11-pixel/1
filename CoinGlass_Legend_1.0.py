@@ -270,11 +270,15 @@ def classify_major_reversal_maturity(score, distance_pct, rejection, flow_points
         score >= 55 and distance_pct <= 1.50
         and ((rejection and flow_points >= 5) or (exhaustion and flow_points == 10))
     )
-    if qualifies_for_building:
-        if reaction_at_zone:
+    # The fact that price touched the zone takes priority over proximity scores.
+    # A touch without a qualifying response must never be mislabeled as "building".
+    if zone_touched:
+        if reaction_at_zone and qualifies_for_building:
             return "AT_ZONE_REVERSAL_BUILDING"
-        if zone_touched:
-            return "AT_ZONE_NO_REACTION_WATCH"
+        if reaction_at_zone:
+            return "AT_ZONE_REACTION_WATCH"
+        return "AT_ZONE_NO_REACTION_WATCH"
+    if qualifies_for_building:
         return "NEAR_ZONE_REVERSAL_BUILDING"
     if score >= 35 and distance_pct <= 2.00:
         return "PRECURSOR_WATCH"
@@ -602,6 +606,11 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         reversal_score = 5
         reversal_evidence.append(
             f"{reversal_side} đã chạm vùng nhưng chưa có rejection/exhaustion hợp lệ; chưa gọi là reversal building."
+        )
+    elif major_state == "AT_ZONE_REACTION_WATCH":
+        reversal_score = 10
+        reversal_evidence.append(
+            f"{reversal_side} có phản ứng 15M tại vùng nhưng chưa đủ tổng hợp bằng chứng để gọi reversal building."
         )
     elif major_state == "PRECURSOR_WATCH":
         reversal_score = 15
@@ -5620,7 +5629,8 @@ class BTCAnalysisEngine:
         rev_candidates = [x for x in (rev_long, rev_short)
                           if x["state"] in (
                               "AT_ZONE_REVERSAL_BUILDING", "NEAR_ZONE_REVERSAL_BUILDING",
-                              "AT_ZONE_NO_REACTION_WATCH", "REVERSAL_BUILDING", "PRECURSOR_WATCH",
+                              "AT_ZONE_NO_REACTION_WATCH", "AT_ZONE_REACTION_WATCH",
+                              "REVERSAL_BUILDING", "PRECURSOR_WATCH",
                           )]
         best_rev = max(rev_candidates, key=lambda x: (x["score"], -x["distance_pct"])) if rev_candidates else None
         major_status = best_rev["state"] if best_rev else "NO_MAJOR_REVERSAL_PRECURSOR"
@@ -6829,10 +6839,18 @@ class BTCAnalysisEngine:
         ])
         for radar_side in ("LONG", "SHORT"):
             candidate = major_radar.get(radar_side) or {}
+            zone_interaction = candidate.get("zone_interaction_state")
+            if not zone_interaction:
+                zone_interaction = (
+                    "AT_ZONE_WITH_REACTION" if candidate.get("zone_reaction_detected") else
+                    "AT_ZONE_NO_VALID_REACTION" if candidate.get("zone_touch_detected") else
+                    "NEAR_ZONE_ONLY"
+                )
             lines.append(
                 f"  {radar_side}: {candidate.get('state', 'UNKNOWN')} · score {candidate.get('score', 0)}/100 · "
                 f"zone {px(candidate.get('level'))} · distance {candidate.get('distance_pct') if candidate.get('distance_pct') is not None else '—'}% · "
                 f"trigger {px(candidate.get('trigger'))} · trigger state {candidate.get('trigger_state', '—')} · "
+                f"zone interaction {zone_interaction} · 15M touches {candidate.get('zone_touch_detected', False)} · "
                 f"zone reaction {'YES' if candidate.get('zone_reaction_detected') else 'NO'} · "
                 f"hypothesis invalidation {px(candidate.get('invalidation'))}"
             )
@@ -11998,7 +12016,7 @@ class App:
             eligible_radar = radar_state in (
                 "PRECURSOR_WATCH", "REVERSAL_BUILDING", "AT_ZONE_REVERSAL_BUILDING",
                 "NEAR_ZONE_REVERSAL_BUILDING", "AT_ZONE_NO_REACTION_WATCH",
-                "REVERSAL_CONFIRMED", "REVERSAL_PREPARE"
+                "AT_ZONE_REACTION_WATCH", "REVERSAL_CONFIRMED", "REVERSAL_PREPARE"
             )
             eligible_turn = candidate_side == side and candidate_state in (
                 "PRECURSOR_WATCH", "EARLY_REVERSAL_CANDIDATE"
@@ -12027,6 +12045,8 @@ class App:
                 if radar_state == "NEAR_ZONE_REVERSAL_BUILDING" else
                 "AT-ZONE TOUCH · CHƯA CÓ REJECTION/EXHAUSTION · NOT ENTRY"
                 if radar_state == "AT_ZONE_NO_REACTION_WATCH" else
+                "AT-ZONE REACTION WATCH · CHƯA ĐỦ BẰNG CHỨNG BUILDING · NOT ENTRY"
+                if radar_state == "AT_ZONE_REACTION_WATCH" else
                 "AT-ZONE REVERSAL BUILDING · CHỜ XÁC NHẬN CẤU TRÚC · NOT ENTRY"
                 if radar_state in ("AT_ZONE_REVERSAL_BUILDING", "REVERSAL_BUILDING") else
                 "EARLY REVERSAL WARNING · NOT ENTRY"
