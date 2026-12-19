@@ -5734,10 +5734,8 @@ class BTCAnalysisEngine:
             candle_evidence = ("UNAVAILABLE" if pre.get("candle_evidence_available") is False else
                                f"absorption {pre.get('absorption', False)} · exhaustion {pre.get('exhaustion', False)}")
             pre_label = cls._pre_alert_display_label(pre)
-            pre_audit_tag = (
-                daily_observation_zone_audit_label(side, daily_alerts)
-                if str(pre.get("state") or "").upper() == "OBSERVATION_ZONE" else ""
-            )
+            # Every counter-Daily Pre-alert is audit-only, not just Observation Zones.
+            pre_audit_tag = daily_observation_zone_audit_label(side, daily_alerts)
             lines.append(
                 f"{pre_label} {side}{pre_audit_tag}: {pre.get('state', 'WAIT')} · level {px(pre.get('level'))} · "
                 f"distance {pre.get('distance_pct') if pre.get('distance_pct') is not None else '—'}% · "
@@ -5752,10 +5750,8 @@ class BTCAnalysisEngine:
             candidate_gate = str(candidate.get("candidate_gate_state") or candidate_state).upper()
             candidate_label = ("OBSERVATION ZONE" if candidate_state == "OBSERVATION_ZONE" and
                                candidate_gate == "WAIT_MICRO_TRIGGER" else "EARLY REVERSAL CANDIDATE")
-            candidate_audit_tag = (
-                daily_observation_zone_audit_label(side, daily_alerts)
-                if candidate_label == "OBSERVATION ZONE" else ""
-            )
+            # Keep raw candidate state/levels, but make any blocked direction explicit.
+            candidate_audit_tag = daily_observation_zone_audit_label(side, daily_alerts)
             lines.append(
                 f"{candidate_label} {side}{candidate_audit_tag}: {candidate_state} · gate {candidate_gate} · "
                 f"level {px(candidate.get('level'))} · distance {candidate.get('distance_pct') if candidate.get('distance_pct') is not None else '—'}% · "
@@ -5769,7 +5765,8 @@ class BTCAnalysisEngine:
             )
             lines.append("  Điều kiện: " + str(candidate.get("reason") or "—"))
             pre_for_side = (reversal.get("pre_alerts") or {}).get(side) or {}
-            lines.append("  " + cls._pre_alert_display_label(pre_for_side) + " / CANDIDATE: " +
+            lines.append("  " + cls._pre_alert_display_label(pre_for_side) + candidate_audit_tag +
+                         " / CANDIDATE: " +
                          cls._pre_alert_candidate_explanation(pre_for_side, candidate))
         lines.extend([reversal_line("LONG", "LONG"), reversal_line("SHORT", "SHORT"),
                       "OBSERVATION ZONE = vị trí/thanh khoản gần giá, không phải tín hiệu đảo chiều. PRE-REVERSAL ALERT cần bằng chứng nến + bối cảnh flow, vẫn KHÔNG phải Entry. Approach score, reversal-evidence score và flow-context score được tách riêng; không phải xác suất.",
@@ -9849,7 +9846,8 @@ class App:
             candle_evidence = ("N/A (thiếu/không hợp lệ OHLC)" if pre.get("candle_evidence_available") is False else
                                f"absorption {pre.get('absorption', False)} · exhaustion {pre.get('exhaustion', False)}")
             display_label = BTCAnalysisEngine._pre_alert_display_label(pre)
-            return (f"{display_label} {side}: {pre.get('state', 'WAIT')} · vùng {level} · cách {distance} · "
+            audit_tag = daily_observation_zone_audit_label(side, daily_alerts)
+            return (f"{display_label} {side}{audit_tag}: {pre.get('state', 'WAIT')} · vùng {level} · cách {distance} · "
                     f"total {pre.get('score', 0)}/100 · approach {pre.get('approach_score', '—')} · "
                     f"candle evidence {pre.get('reversal_evidence_score', '—')} · flow {pre.get('flow_context_score', '—')} · "
                     f"{candle_evidence} · {evidence}")
@@ -10041,6 +10039,8 @@ class App:
             f"PRE-ALERT {alert_state} · {BTCAnalysisEngine._fmt_price(alert_level)} · {score}/100 · NOT ENTRY"
             if alert_level is not None else f"PRE-ALERT {alert_state}"
         )
+        if suppression_reason and alert_state not in ("", "NO_PRE_ALERT", "WAIT"):
+            alert_text += f" · AUDIT ONLY · SUPPRESSED BY {suppression_reason}"
         def price_text(value):
             return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
         trigger = candidate.get("entry_trigger")
@@ -10274,12 +10274,29 @@ class App:
             if item.get("signal") or item.get("entry_readiness"):
                 reason = item.get("watch_only_reason") or item.get("reason") or item.get("entry_readiness")
                 reasons.append(f"{side} · {item.get('signal') or item.get('entry_readiness')} · {reason}")
-        note = " | ".join(str(value) for value in reasons[:2] if value)
+        daily_gate_notes = []
+        for side in ("LONG", "SHORT"):
+            gate_reason = daily_setup_suppression_reason(side, daily_alerts)
+            if gate_reason:
+                daily_gate_notes.append(f"{side} · AUDIT ONLY · SUPPRESSED BY {gate_reason}")
+        trend_direction = str(trend.get("direction") or "").upper()
+        trend_side = ("LONG" if trend_direction in ("LONG", "BULLISH") else
+                      "SHORT" if trend_direction in ("SHORT", "BEARISH") else None)
+        if (trend_side and str(trend.get("status") or "").upper() == "READY_CONDITIONAL_ENTRY"
+                and daily_setup_suppression_reason(trend_side, daily_alerts)):
+            gate_note = (f"{trend_side} TREND TRADE · AUDIT ONLY · SUPPRESSED BY "
+                         f"{daily_setup_suppression_reason(trend_side, daily_alerts)}")
+            if gate_note not in daily_gate_notes:
+                daily_gate_notes.append(gate_note)
+        note_parts = daily_gate_notes + [str(value) for value in reasons[:2] if value]
+        note = " | ".join(note_parts) or (
+            "Chưa có Entry vượt qua đủ trigger, retest, flow và live-price gates."
+        )
         return {
             "has_entry": False, "title": "NO ACTIVE ENTRY",
             "state": "WAIT · Không có setup vượt qua toàn bộ Entry / SL / TP / permission gates.",
             "levels": "ENTRY — · SL — · TP1 — · TP2 — · RR —",
-            "note": "Chưa có Entry vượt qua đủ trigger, retest, flow và live-price gates.",
+            "note": note,
         }
 
     @staticmethod
