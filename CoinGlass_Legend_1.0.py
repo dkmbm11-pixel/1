@@ -3665,9 +3665,13 @@ class BTCAnalysisEngine:
     @classmethod
     def _build_daily_liquidity_turn_radar(cls, candles_1d, price, long_zones=None, short_zones=None,
                                           flow_snapshot=None, oi_snapshot=None,
-                                          structures=None, metrics=None):
-        """Rank 1D top/bottom candidates from verified liquidation zones, closed 1D reactions,
-        Spot/Futures flow and 4H/1H structure. Location alone never confirms a reversal or Entry."""
+                                          structures=None, metrics=None, candles_15m=None):
+        """Detect early 1D liquidity turns using 15m Taker effort vs closed-candle price result.
+
+        Taker Delta is a fresh signed snapshot, not a historical series. Therefore this
+        method evaluates its direction against the last three closed 15m candles and
+        explicitly does not claim a normalized/absolute aggression-strength reading.
+        """
         def num(value, default=None):
             try:
                 value = float(str(value).replace(",", "").replace("%", "").strip())
@@ -3680,14 +3684,16 @@ class BTCAnalysisEngine:
                 "state": status, "side": None, "level": None, "min_price": None,
                 "max_price": None, "distance_pct": None, "zone_ranges": [],
                 "daily_reaction": "UNAVAILABLE", "flow_support": {"spot": False, "futures": False},
-                "structure_support": {"4h": False, "1h": False}, "score": 0,
-                "evidence": [reason], "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
+                "structure_support": {"4h": False, "1h": False}, "effort_result": {"status": "WAIT_DATA"},
+                "score": 0, "evidence": [reason],
+                "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
             }
             return {
                 "status": status, "TOP": dict(side_blank, side="SHORT"),
                 "BOTTOM": dict(side_blank, side="LONG"), "best_side": None,
+                "effort_result": {"status": "WAIT_DATA"},
                 "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
-                "note": "Liquidation zone là vùng quan sát; cần phản ứng giá, metric và cấu trúc để xác nhận.",
+                "note": "Liquidation zone là vùng quan sát; cần phản ứng giá, Taker effort/result và cấu trúc.",
             }
 
         daily = list(candles_1d or [])
@@ -3712,9 +3718,11 @@ class BTCAnalysisEngine:
         atr = cls._atr(daily) or max(price_now * 0.01, 1.0)
         tolerance = max(atr * 0.12, price_now * 0.001)
 
+        # CVD is kept as a separate confirmation bucket. Taker Delta is not counted
+        # again as another independent flow vote because both describe executed flow.
         def flow_status(direction):
-            spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")
-            futures_keys = ("futures_cvd_15m", "futures_cvd_1h", "futures_taker_delta_15m")
+            spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h")
+            futures_keys = ("futures_cvd_15m", "futures_cvd_1h")
             spot_count = sum(spot.get(key) == direction for key in spot_keys)
             futures_count = sum(futures.get(key) == direction for key in futures_keys)
             spot_htf = spot.get("spot_cvd_1h") == direction or spot.get("spot_cvd_4h") == direction
@@ -3733,6 +3741,96 @@ class BTCAnalysisEngine:
                 ),
             }
 
+        def build_effort_result():
+            taker = {}
+            for key in ("spot_taker_delta_15m", "futures_taker_delta_15m"):
+                item = metric_map.get(key) or {}
+                value = num(item.get("value"))
+                valid = (
+                    item.get("freshness") == "FRESH"
+                    and item.get("status") in getattr(cls, "DIRECTIONAL_STATUSES", {"PARSED", "PARSED_COLOR"})
+                    and value is not None
+                )
+                if valid:
+                    taker[key] = value
+
+            bars = list(candles_15m or [])[-3:]
+            if len(bars) < 3:
+                return {
+                    "status": "WAIT_15M_OHLC", "timeframe": "15M", "bars": len(bars),
+                    "buy_aggression_sources": [], "sell_aggression_sources": [],
+                    "buy_exhaustion": False, "sell_exhaustion": False,
+                    "sell_absorption": False, "buy_absorption": False,
+                    "magnitude_assessment": "DIRECTION_ONLY_NO_HISTORICAL_TAKER_BASELINE",
+                    "reason": "Cần 3 nến 15M đã đóng và Taker Delta fresh để đo effort/result.",
+                }
+            parsed = []
+            for candle in bars:
+                values = {key: num(candle.get(key)) for key in ("open", "high", "low", "close")}
+                if any(value is None for value in values.values()):
+                    return {
+                        "status": "BLOCKED_INVALID_15M_OHLC", "timeframe": "15M", "bars": len(bars),
+                        "buy_aggression_sources": [], "sell_aggression_sources": [],
+                        "buy_exhaustion": False, "sell_exhaustion": False,
+                        "sell_absorption": False, "buy_absorption": False,
+                        "magnitude_assessment": "DIRECTION_ONLY_NO_HISTORICAL_TAKER_BASELINE",
+                        "reason": "OHLC 15M không hợp lệ; không suy diễn absorption/exhaustion.",
+                    }
+                if values["high"] < max(values["open"], values["close"], values["low"]) or values["low"] > min(values["open"], values["close"]):
+                    return {
+                        "status": "BLOCKED_INVALID_15M_OHLC", "timeframe": "15M", "bars": len(bars),
+                        "buy_aggression_sources": [], "sell_aggression_sources": [],
+                        "buy_exhaustion": False, "sell_exhaustion": False,
+                        "sell_absorption": False, "buy_absorption": False,
+                        "magnitude_assessment": "DIRECTION_ONLY_NO_HISTORICAL_TAKER_BASELINE",
+                        "reason": "Hình học OHLC 15M không hợp lệ.",
+                    }
+                parsed.append(values)
+
+            total_range = sum(max(row["high"] - row["low"], 1e-9) for row in parsed)
+            net_move = parsed[-1]["close"] - parsed[0]["open"]
+            efficiency = net_move / max(total_range, 1e-9)
+            upper_wick = sum(max(0.0, row["high"] - max(row["open"], row["close"])) for row in parsed)
+            lower_wick = sum(max(0.0, min(row["open"], row["close"]) - row["low"]) for row in parsed)
+            upper_share = upper_wick / max(total_range, 1e-9)
+            lower_share = lower_wick / max(total_range, 1e-9)
+            last = parsed[-1]
+            last_range = max(last["high"] - last["low"], 1e-9)
+            last_close_location = (last["close"] - last["low"]) / last_range
+
+            buy_sources = [key for key, value in taker.items() if value > 0]
+            sell_sources = [key for key, value in taker.items() if value < 0]
+            # Low directional efficiency means aggressive flow is failing to produce
+            # proportionate price displacement over the same short execution window.
+            buy_inefficient = efficiency <= 0.20
+            sell_inefficient = efficiency >= -0.20
+            top_rejection = upper_share >= 0.18 and last_close_location <= 0.60
+            bottom_reclaim = lower_share >= 0.18 and last_close_location >= 0.40
+            buy_exhaustion = bool(buy_sources and buy_inefficient)
+            sell_exhaustion = bool(sell_sources and sell_inefficient)
+            sell_absorption = bool(buy_exhaustion and top_rejection)
+            buy_absorption = bool(sell_exhaustion and bottom_reclaim)
+            return {
+                "status": "READY", "timeframe": "15M", "bars": len(parsed),
+                "spot_taker_delta": taker.get("spot_taker_delta_15m"),
+                "futures_taker_delta": taker.get("futures_taker_delta_15m"),
+                "buy_aggression_sources": buy_sources, "sell_aggression_sources": sell_sources,
+                "price_net_change": round(net_move, 4),
+                "directional_efficiency": round(efficiency, 4),
+                "upper_wick_share": round(upper_share, 4),
+                "lower_wick_share": round(lower_share, 4),
+                "last_close_location": round(last_close_location, 4),
+                "buy_exhaustion": buy_exhaustion,
+                "sell_exhaustion": sell_exhaustion,
+                "sell_absorption": sell_absorption,
+                "buy_absorption": buy_absorption,
+                "top_rejection": bool(top_rejection),
+                "bottom_reclaim": bool(bottom_reclaim),
+                "magnitude_assessment": "DIRECTION_ONLY_NO_HISTORICAL_TAKER_BASELINE",
+                "reason": "3 nến 15M đóng: Taker Delta fresh được đối chiếu với hiệu quả giá và wick/reclaim; không chuẩn hóa cường độ tuyệt đối.",
+            }
+
+        effort = build_effort_result()
         funding = num((metric_map.get("funding_4h") or {}).get("value"))
         trader = str((metric_map.get("top_trader_1h") or {}).get("direction") or "").upper()
         crowding = {
@@ -3827,6 +3925,7 @@ class BTCAnalysisEngine:
                     "distance_pct": None, "zone_ranges": [], "daily_reaction": "NONE",
                     "flow_support": {"spot": False, "futures": False},
                     "structure_support": {"4h": False, "1h": False},
+                    "effort_result": dict(effort),
                     "score": 0, "evidence": ["Không có vùng thanh khoản đã xác minh trong 3.0% hoặc được test trong 6 nến 1D gần nhất."],
                     "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
                 }
@@ -3844,6 +3943,16 @@ class BTCAnalysisEngine:
             one_flow = flow_state["spot"] or flow_state["futures"]
             structure_both = structure_4h and structure_1h
 
+            if side == "SHORT":
+                exhaustion = bool(effort.get("buy_exhaustion"))
+                absorption = bool(effort.get("sell_absorption"))
+            else:
+                exhaustion = bool(effort.get("sell_exhaustion"))
+                absorption = bool(effort.get("buy_absorption"))
+            at_alert_location = chosen["distance"] <= 1.0 or chosen["touched"]
+            early_absorption = bool(at_alert_location and absorption and not accepted)
+            confirmed = bool(reaction and absorption and structure_both and both_flow and not accepted)
+
             proximity_points = (15 if chosen["distance"] <= 0.50 else
                                 12 if chosen["distance"] <= 1.00 else
                                 8 if chosen["distance"] <= 1.75 else 4)
@@ -3852,24 +3961,27 @@ class BTCAnalysisEngine:
             reaction_points = 25 if sweep else 16 if rejection else 5 if chosen["touched"] else 0
             flow_points = 18 if both_flow else 10 if one_flow else 0
             structure_points = 12 if structure_both else 6 if structure_4h or structure_1h else 0
+            effort_points = 20 if absorption else 10 if exhaustion else 0
             context_points = (3 if oi_contracting else 0) + (3 if crowding[side] else 0)
             score = min(100, proximity_points+coverage_points+quality_points+
-                        reaction_points+flow_points+structure_points+context_points)
+                        reaction_points+flow_points+structure_points+effort_points+context_points)
 
             if accepted:
                 state = "UPSIDE_ACCEPTANCE_CONTINUATION" if side == "SHORT" else "DOWNSIDE_ACCEPTANCE_CONTINUATION"
-            elif reaction and structure_both and both_flow:
+            elif confirmed:
                 state = "TOP_CONFIRMED" if side == "SHORT" else "BOTTOM_CONFIRMED"
-            elif reaction and (one_flow or both_flow):
+            elif early_absorption:
                 state = "EARLY_TOP_CANDIDATE" if side == "SHORT" else "EARLY_BOTTOM_CANDIDATE"
             elif sweep:
-                state = "SWEEP_RECLAIM_WAIT_FLOW"
+                state = "SWEEP_RECLAIM_WAIT_EFFORT_RESULT" if not absorption else "SWEEP_RECLAIM_WAIT_FLOW"
             elif rejection:
-                state = "REJECTION_WAIT_FLOW"
+                state = "REJECTION_WAIT_EFFORT_RESULT" if not absorption else "REJECTION_WAIT_FLOW"
             elif chosen["touched"]:
                 state = "LIQUIDITY_TEST"
-            elif chosen["distance"] <= 2.0 and both_flow:
+            elif chosen["distance"] <= 2.0 and one_flow:
                 state = "LOCATION_FLOW_WATCH"
+            elif chosen["distance"] <= 1.0 and exhaustion:
+                state = "EXHAUSTION_WATCH"
             else:
                 state = "LOCATION_ONLY"
 
@@ -3881,20 +3993,34 @@ class BTCAnalysisEngine:
             if chosen["coverage"] >= 2:
                 evidence.append(f"Liquidation hội tụ {chosen['coverage']} khung.")
             if accepted:
-                evidence.append("Nến 1D đóng vượt hoàn toàn vùng theo hướng tiếp diễn; không coi đó là đỉnh/đáy đảo chiều.")
+                evidence.append("Nến 1D đóng vượt hoàn toàn vùng theo hướng tiếp diễn; vô hiệu hóa cảnh báo đảo chiều tại vùng này.")
             elif sweep:
-                evidence.append("Nến 1D quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại phía trong/ngoài vùng.")
+                evidence.append("Nến 1D quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại vùng.")
             elif rejection:
                 evidence.append("Nến 1D có wick rejection tại vùng thanh khoản.")
             elif chosen["touched"]:
-                evidence.append("Giá đã test vùng thanh khoản nhưng chưa có rejection/sweep-reclaim đạt điều kiện.")
+                evidence.append("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.")
+            if effort.get("status") == "READY":
+                evidence.append(
+                    f"15M effort/result: price net {effort.get('price_net_change')} · "
+                    f"efficiency {effort.get('directional_efficiency')} · "
+                    f"upper wick {effort.get('upper_wick_share')} · lower wick {effort.get('lower_wick_share')}."
+                )
+                if side == "SHORT" and absorption:
+                    evidence.append("TOP: Taker mua dương nhưng giá không tiến lên tương xứng; upper-wick/rejection xác nhận dấu hiệu bên bán hấp thụ lực mua.")
+                elif side == "LONG" and absorption:
+                    evidence.append("BOTTOM: Taker bán âm nhưng giá không giảm tương xứng; lower-wick/reclaim xác nhận dấu hiệu bên mua hấp thụ lực bán.")
+                elif exhaustion:
+                    evidence.append("Có dấu hiệu exhaustion theo Taker effort/result nhưng chưa có wick/reclaim đủ xác nhận absorption.")
+            else:
+                evidence.append("Chưa có đủ dữ liệu Taker Delta fresh + 3 nến 15M đóng; không suy diễn exhaustion/absorption.")
             if flow_state["spot"] or flow_state["futures"]:
                 evidence.append(
-                    f"Flow {direction}: Spot {flow_state['spot']} ({flow_state['spot_votes']} votes) · "
+                    f"Flow CVD {direction}: Spot {flow_state['spot']} ({flow_state['spot_votes']} votes) · "
                     f"Futures {flow_state['futures']} ({flow_state['futures_votes']} votes)."
                 )
             elif flow_state["conflict"]:
-                evidence.append("Spot/Futures phân kỳ; chưa có đồng thuận dòng tiền đảo chiều.")
+                evidence.append("Spot/Futures CVD phân kỳ; chưa có đồng thuận dòng tiền đảo chiều.")
             if structure_4h or structure_1h:
                 evidence.append(f"Cấu trúc theo hướng đảo chiều: 4H {structure_4h} · 1H {structure_1h}.")
             if oi_contracting:
@@ -3902,7 +4028,9 @@ class BTCAnalysisEngine:
             if crowding[side]:
                 evidence.append("Funding + Top Trader cho thấy vị thế crowded ngược hướng đảo chiều dự kiến.")
             if state in ("EARLY_TOP_CANDIDATE", "EARLY_BOTTOM_CANDIDATE"):
-                evidence.append("Ứng viên sớm: chưa đủ đồng thuận 4H + 1H + Spot + Futures để xác nhận.")
+                evidence.append("CẢNH BÁO SỚM: absorption xuất hiện tại/ gần vùng thanh khoản; chưa phải Entry và chưa cần chờ đủ CHoCH 4H.")
+            elif state in ("TOP_CONFIRMED", "BOTTOM_CONFIRMED"):
+                evidence.append("Đảo chiều có phản ứng vùng + absorption 15M + đồng thuận CVD Spot/Futures + cấu trúc 4H/1H.")
             return {
                 "state": state, "side": side,
                 "level": round(chosen["level"], 2),
@@ -3917,6 +4045,8 @@ class BTCAnalysisEngine:
                 "daily_event_close_time_ms": event.get("close_time_ms") if event else None,
                 "flow_support": flow_state,
                 "structure_support": {"4h": bool(structure_4h), "1h": bool(structure_1h)},
+                "effort_result": dict(effort),
+                "exhaustion": bool(exhaustion), "absorption": bool(absorption),
                 "oi_contracting_context": bool(oi_contracting),
                 "crowding_context": bool(crowding[side]),
                 "score": int(score), "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất.",
@@ -3927,10 +4057,12 @@ class BTCAnalysisEngine:
         top = build_side("SHORT", short_zones)
         bottom = build_side("LONG", long_zones)
         maturity = {
-            "TOP_CONFIRMED": 5, "BOTTOM_CONFIRMED": 5,
-            "EARLY_TOP_CANDIDATE": 4, "EARLY_BOTTOM_CANDIDATE": 4,
+            "TOP_CONFIRMED": 6, "BOTTOM_CONFIRMED": 6,
+            "EARLY_TOP_CANDIDATE": 5, "EARLY_BOTTOM_CANDIDATE": 5,
+            "SWEEP_RECLAIM_WAIT_EFFORT_RESULT": 3, "REJECTION_WAIT_EFFORT_RESULT": 3,
             "SWEEP_RECLAIM_WAIT_FLOW": 3, "REJECTION_WAIT_FLOW": 3,
-            "LIQUIDITY_TEST": 2, "LOCATION_FLOW_WATCH": 1, "LOCATION_ONLY": 0,
+            "EXHAUSTION_WATCH": 2, "LIQUIDITY_TEST": 2,
+            "LOCATION_FLOW_WATCH": 1, "LOCATION_ONLY": 0,
         }
         active = [("SHORT", top), ("LONG", bottom)]
         active = [item for item in active if item[1].get("state") not in (
@@ -3942,8 +4074,9 @@ class BTCAnalysisEngine:
         ))[0] if active else None
         return {
             "status": "READY", "TOP": top, "BOTTOM": bottom, "best_side": best,
+            "effort_result": effort,
             "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
-            "note": "Liquidation 24H/3D/7D xác định vùng quan sát; nến 1D + Spot/Futures + 4H/1H xác định phản ứng. Không có Entry tự động.",
+            "note": "Liquidation 24H/3D/7D xác định vị trí; 3 nến 15M đóng + Taker Delta fresh đánh giá exhaustion/absorption; CVD + 4H/1H xác nhận. Taker magnitude chưa được chuẩn hóa vì chưa lưu lịch sử Taker.",
         }
 
     @classmethod
@@ -4342,7 +4475,7 @@ class BTCAnalysisEngine:
 
         liquidity_turn_radar = cls._build_daily_liquidity_turn_radar(
             daily, price_now, long_zones, short_zones, flow_snapshot, oi_snapshot,
-            structures, metrics
+            structures, metrics, c15
         )
         return {
             "state":state,"stage":state,"direction":direction,"daily_bias":daily_bias,
