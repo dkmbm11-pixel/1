@@ -3119,6 +3119,12 @@ class DashboardSnapshotTests(unittest.TestCase):
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PreReversalEvidenceScoringTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FlowConfirmationLabelTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ReversalFlowClassificationTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyPrecursorLabelTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PreReversalIntegrationTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(NoOhlcPreAlertScoringTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RawMetricAuditTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
