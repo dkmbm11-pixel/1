@@ -10378,18 +10378,35 @@ class App:
         active_continuation_states = {
             "TREND_ACTIVE", "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION",
         }
+        current_leg = str(turn_map.get("current_leg") or "UNRESOLVED").upper()
         if daily_state in active_continuation_states and daily_bias == "BULLISH" and daily_direction == "BULLISH":
-            alerts["bull_continue"] = row(
-                "TĂNG TIẾP DIỄN · 1D", "ACTIVE · BULLISH DAILY CONTINUATION",
-                f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
-                f"next {daily.get('entry_lane') or 'wait pullback'}",
-            )
+            if current_leg == "DOWN":
+                alerts["bull_continue"] = row(
+                    "ĐIỀU CHỈNH TRONG XU HƯỚNG TĂNG · 1D",
+                    "COUNTER-TREND PULLBACK · DAILY BULLISH",
+                    f"Leg DOWN · Daily bias BULLISH · chờ kết thúc nhịp điều chỉnh và xác nhận tiếp diễn tăng; "
+                    f"Daily close {fmt_price(daily.get('daily_close'))}.",
+                )
+            else:
+                alerts["bull_continue"] = row(
+                    "TĂNG TIẾP DIỄN · 1D", "ACTIVE · BULLISH DAILY CONTINUATION",
+                    f"Leg {current_leg} · Daily close {fmt_price(daily.get('daily_close'))} · "
+                    f"next {daily.get('entry_lane') or 'wait pullback'}",
+                )
         elif daily_state in active_continuation_states and daily_bias == "BEARISH" and daily_direction == "BEARISH":
-            alerts["bear_continue"] = row(
-                "GIẢM TIẾP DIỄN · 1D", "ACTIVE · BEARISH DAILY CONTINUATION",
-                f"Leg {turn_map.get('current_leg', '—')} · Daily close {fmt_price(daily.get('daily_close'))} · "
-                f"next {daily.get('entry_lane') or 'wait pullback'}",
-            )
+            if current_leg == "UP":
+                alerts["bear_continue"] = row(
+                    "HỒI TRONG XU HƯỚNG GIẢM · 1D",
+                    "COUNTER-TREND PULLBACK · DAILY BEARISH",
+                    f"Leg UP · Daily bias BEARISH · chờ kết thúc nhịp hồi và xác nhận tiếp diễn giảm; "
+                    f"Daily close {fmt_price(daily.get('daily_close'))}.",
+                )
+            else:
+                alerts["bear_continue"] = row(
+                    "GIẢM TIẾP DIỄN · 1D", "ACTIVE · BEARISH DAILY CONTINUATION",
+                    f"Leg {current_leg} · Daily close {fmt_price(daily.get('daily_close'))} · "
+                    f"next {daily.get('entry_lane') or 'wait pullback'}",
+                )
 
         return alerts
 
