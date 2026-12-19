@@ -6361,11 +6361,24 @@ class BTCAnalysisEngine:
         # the closed-candle 1D bias. Counter-trend attempts belong to the separate
         # Sweep/CHoCH reversal lane and must never pass as Trend Trade.
         if daily_bias not in ("BULLISH", "BEARISH"):
+            if daily_bias == "MIXED":
+                alignment_status = "DAILY_STRUCTURE_MIXED"
+                reason = (
+                    "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng "
+                    "BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. "
+                    "Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng."
+                )
+            else:
+                alignment_status = "DAILY_BIAS_UNAVAILABLE"
+                reason = (
+                    "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; "
+                    "khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều "
+                    "qua nhánh Sweep/CHoCH riêng."
+                )
             base.update(
                 status="WAIT_DAILY_BIAS",
-                daily_alignment_status="DAILY_BIAS_UNAVAILABLE",
-                reason=("Daily bias chưa xác định được từ tối thiểu 80 nến 1D đóng hợp lệ; "
-                        "khóa Trend Entry. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng."),
+                daily_alignment_status=alignment_status,
+                reason=reason,
             )
             return base
         if candidate != daily_bias:
@@ -6742,6 +6755,16 @@ class BTCAnalysisEngine:
                 f"distance {turn_item.get('distance_pct') if turn_item.get('distance_pct') is not None else '—'}% · "
                 f"reaction {turn_item.get('daily_reaction', '—')} · score {turn_item.get('score', 0)}/100"
             )
+            if ("daily_acceptance_confirmed" in turn_item
+                    or "live_reclaimed_after_acceptance" in turn_item):
+                lines.append(
+                    f"    LIVE RECLAIM AUDIT: daily acceptance {turn_item.get('daily_acceptance_confirmed', '—')} · "
+                    f"live reclaimed {turn_item.get('live_reclaimed_after_acceptance', '—')} · "
+                    f"1D close {px(daily_swing.get('daily_close'))} · "
+                    f"live {px(turn_item.get('live_price'))} · "
+                    f"zone {px(turn_item.get('min_price'))}–{px(turn_item.get('max_price'))} · "
+                    f"threshold ±{turn_item.get('live_reclaim_tolerance') if turn_item.get('live_reclaim_tolerance') is not None else '—'}"
+                )
             if turn_item.get("evidence"):
                 lines.append("    Evidence: " + "; ".join(str(x) for x in turn_item.get("evidence")[:5]))
         lines.append(str(turn_radar.get("note") or "Daily liquidity radar chưa có dữ liệu."))
