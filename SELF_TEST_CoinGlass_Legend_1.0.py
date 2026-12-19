@@ -1662,6 +1662,138 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("CHoCH 15M", snapshot["next"])
 
 
+    def test_daily_bullish_continuation_suppresses_short_only(self):
+        alerts = {
+            "bull_continue": {
+                "active": True, "direction": "BULLISH",
+                "gate_reason": "1D BULLISH TREND",
+            },
+        }
+        self.assertEqual(MODULE.daily_setup_suppression_reason("SHORT", alerts), "1D BULLISH TREND")
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "")
+
+    def test_daily_bearish_continuation_suppresses_long_only(self):
+        alerts = {
+            "bear_continue": {
+                "active": True, "direction": "BEARISH",
+                "gate_reason": "1D BEARISH TREND",
+            },
+        }
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "1D BEARISH TREND")
+        self.assertEqual(MODULE.daily_setup_suppression_reason("SHORT", alerts), "")
+
+    def test_daily_bullish_breakout_suppresses_short_only(self):
+        alerts = {
+            "breakout": {
+                "active": True, "direction": "BULLISH",
+                "gate_reason": "1D BULLISH BREAKOUT",
+            },
+        }
+        self.assertEqual(MODULE.daily_setup_suppression_reason("SHORT", alerts), "1D BULLISH BREAKOUT")
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "")
+
+    def test_daily_bearish_breakdown_suppresses_long_only(self):
+        alerts = {
+            "breakout": {
+                "active": True, "direction": "BEARISH",
+                "gate_reason": "1D BEARISH BREAKDOWN",
+            },
+        }
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "1D BEARISH BREAKDOWN")
+        self.assertEqual(MODULE.daily_setup_suppression_reason("SHORT", alerts), "")
+
+    def test_two_sided_daily_breakout_suppresses_both_directions(self):
+        alerts = {
+            "breakout": {
+                "active": True, "direction": "UNRESOLVED",
+                "direction_unresolved": True,
+                "gate_reason": "DAILY BREAKOUT DIRECTION UNRESOLVED",
+            },
+        }
+        for side in ("LONG", "SHORT"):
+            self.assertEqual(
+                MODULE.daily_setup_suppression_reason(side, alerts),
+                "DAILY BREAKOUT DIRECTION UNRESOLVED",
+            )
+
+    def test_conflicting_daily_bullish_and_bearish_alerts_suppress_both(self):
+        alerts = {
+            "bull_continue": {"active": True, "direction": "BULLISH"},
+            "bear_continue": {"active": True, "direction": "BEARISH"},
+        }
+        for side in ("LONG", "SHORT"):
+            self.assertEqual(MODULE.daily_setup_suppression_reason(side, alerts), "DAILY DIRECTION CONFLICT")
+
+    def test_daily_top_turn_has_priority_over_bullish_continuation_context(self):
+        alerts = {
+            "top": {"active": True, "direction": "BEARISH"},
+            "bull_continue": {"active": True, "direction": "BULLISH"},
+        }
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "1D TOP")
+        self.assertEqual(MODULE.daily_setup_suppression_reason("SHORT", alerts), "")
+
+    def test_daily_bearish_continuation_is_visible_but_gates_long_entry_panel(self):
+        radar = {
+            "daily_swing_cycle": {
+                "state": "TREND_ACTIVE", "direction": "BEARISH",
+                "daily_bias": "BEARISH", "daily_close": 45000.0,
+                "turning_points": {"current_leg": "DOWN", "candidate": {"state": "NO_ACTIVE_TURN"}},
+            },
+        }
+        report = {
+            "trade_setup": {"status": "WAIT"},
+            "reversal_setups": {
+                "prediction_radar": radar,
+                "LONG": {
+                    "entry_readiness": "ENTRY_READY",
+                    "early": {
+                        "status": "EARLY_ENTRY_READY", "entry": 44000.0,
+                        "stop_loss": 44500.0, "take_profit_1": 43000.0,
+                    },
+                },
+            },
+        }
+        alerts = MODULE.App._dashboard_daily_alert_snapshot(
+            radar["daily_swing_cycle"], radar,
+        )
+        self.assertIn("bear_continue", alerts)
+        self.assertEqual(alerts["bear_continue"]["direction"], "BEARISH")
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+
+    def test_daily_bullish_continuation_gates_short_trade_preparation_lane(self):
+        daily = {
+            "state": "TREND_ACTIVE", "direction": "BULLISH",
+            "daily_bias": "BULLISH", "daily_close": 52000.0,
+            "turning_points": {"current_leg": "UP", "candidate": {"state": "NO_ACTIVE_TURN"}},
+        }
+        report = {"reversal_setups": {"prediction_radar": {"daily_swing_cycle": daily}}}
+        snapshot = MODULE.App._dashboard_trade_preparation_snapshot(report)
+        self.assertTrue(snapshot["short"]["suppressed"])
+        self.assertEqual(snapshot["short"]["suppressed_reason"], "1D BULLISH TREND")
+        self.assertIn("SUPPRESSED BY 1D BULLISH TREND", snapshot["short"]["text"])
+        self.assertIn("1D BULLISH CONTINUATION", snapshot["long"]["sources"])
+        self.assertIn("LONG ONLY", snapshot["title"])
+
+    def test_daily_breakout_warning_metadata_is_directional(self):
+        bull = MODULE.App._dashboard_daily_alert_snapshot(
+            {"state": "PREPARE_BREAKOUT_LONG", "direction": "BULLISH", "trigger_long": 51000.0},
+            {},
+        )
+        bear = MODULE.App._dashboard_daily_alert_snapshot(
+            {"state": "PREPARE_BREAKDOWN_SHORT", "direction": "BEARISH", "trigger_short": 45000.0},
+            {},
+        )
+        self.assertEqual(bull["breakout"]["direction"], "BULLISH")
+        self.assertEqual(bear["breakout"]["direction"], "BEARISH")
+        self.assertEqual(
+            MODULE.daily_setup_suppression_reason("SHORT", bull), "1D BULLISH BREAKOUT",
+        )
+        self.assertEqual(
+            MODULE.daily_setup_suppression_reason("LONG", bear), "1D BEARISH BREAKDOWN",
+        )
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RawMetricAuditTests))
