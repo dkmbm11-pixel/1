@@ -1357,6 +1357,9 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
                 self.assertTrue(bottom["live_reclaimed_after_acceptance"])
                 self.assertEqual(bottom["state"], "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE")
                 self.assertEqual(bottom["live_price"], 10080.0)
+                reclaim_evidence = " ".join(bottom["evidence"])
+                self.assertIn("reclaim qua vùng 10000.00–10020.00", reclaim_evidence)
+                self.assertNotIn("reclaim qua vùng 9800.00–9820.00", reclaim_evidence)
 
     def test_full_report_explains_breakout_invalidation_is_closed_1h_midpoint_with_live_audit(self):
         source = inspect.getsource(ENGINE.format_report)
