@@ -8329,6 +8329,19 @@ class App:
         ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_next_var,
                   foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w", pady=(2, 0))
 
+        # Swing progress makes the active leg / retest / continuation state explicit.
+        swing_card = ttk.LabelFrame(self.dashboard_page, text="02 · SWING PROGRESS · 1D → 4H → 1H → 15M", padding=8)
+        swing_card.pack(fill="x", pady=(0, 8))
+        self.dashboard_swing_progress_var = tk.StringVar(value="CURRENT LEG · Chưa phân tích")
+        self.dashboard_swing_detail_var = tk.StringVar(value="MTF · 1D — | 4H — | 1H — | 15M —")
+        self.dashboard_swing_next_var = tk.StringVar(value="NEXT SWING STEP · Chạy ANALYZE để xác định pullback / retest / continuation.")
+        ttk.Label(swing_card, textvariable=self.dashboard_swing_progress_var,
+                  font=("Segoe UI", 10, "bold"), wraplength=1200, justify="left").pack(anchor="w")
+        ttk.Label(swing_card, textvariable=self.dashboard_swing_detail_var,
+                  foreground="#666666", wraplength=1200, justify="left").pack(anchor="w", pady=(3, 2))
+        ttk.Label(swing_card, textvariable=self.dashboard_swing_next_var,
+                  foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w")
+
         dashboard_cards = ttk.Frame(self.dashboard_page)
         dashboard_cards.pack(fill="x", pady=(0, 8))
         dashboard_cards.columnconfigure(0, weight=1, uniform="decision_cards")
@@ -8399,7 +8412,7 @@ class App:
         ttk.Label(liquidity_card, textvariable=self.dashboard_liquidity_var,
                   wraplength=1200, justify="left").pack(anchor="w")
 
-        action_card = ttk.LabelFrame(self.dashboard_page, text="NEXT ACTION", padding=8)
+        action_card = ttk.LabelFrame(self.dashboard_page, text="04 · NEXT ACTION", padding=8)
         action_card.pack(fill="x")
         self.dashboard_action_var = tk.StringVar(value="Chưa có dữ liệu. Chạy ANALYZE để nhận hành động kế tiếp.")
         ttk.Label(action_card, textvariable=self.dashboard_action_var,
@@ -8860,6 +8873,10 @@ class App:
                 self.dashboard_daily_cycle_progress_var.set("PREPARE → BREAKOUT → RETEST → CONTINUATION → EXHAUSTION → REVERSAL")
                 self.dashboard_daily_cycle_context_var.set("1D close — · SMA20 — · SMA50 —")
                 self.dashboard_daily_cycle_next_var.set("NEXT DAILY STEP · —")
+                if hasattr(self, "dashboard_swing_progress_var"):
+                    self.dashboard_swing_progress_var.set("CURRENT LEG · Chưa phân tích")
+                    self.dashboard_swing_detail_var.set("MTF · 1D — | 4H — | 1H — | 15M —")
+                    self.dashboard_swing_next_var.set("NEXT SWING STEP · —")
             if hasattr(self, "dashboard_lane_vars"):
                 for side, variables in self.dashboard_lane_vars.items():
                     variables["title"].set(f"{side} · Chưa phân tích")
@@ -9265,6 +9282,55 @@ class App:
         }
 
     @staticmethod
+    def _dashboard_swing_progress_snapshot(daily_swing):
+        """Summarize the current Daily swing leg and its lower-timeframe progression."""
+        daily = daily_swing or {}
+        state = str(daily.get("state") or "WAIT_DAILY_OHLC").upper()
+        phase_labels = {
+            "PREPARE_BREAKOUT_LONG": "PREPARE LONG · DAILY RANGE COMPRESSION",
+            "PREPARE_BREAKDOWN_SHORT": "PREPARE SHORT · DAILY RANGE COMPRESSION",
+            "RANGE_WATCH": "RANGE · WAIT FOR DAILY RANGE RESOLUTION",
+            "EARLY_BREAKOUT": "EARLY BREAKOUT · DAILY CLOSE NOT CONFIRMED",
+            "DAILY_BREAKOUT_CONFIRMED": "FIRST BREAKOUT · WAIT FOR RETEST",
+            "COUNTER_TREND_BREAKOUT_WATCH": "COUNTER-TREND BREAKOUT · REVERSAL WATCH",
+            "REVERSAL_PREPARE": "COUNTER-TREND REVERSAL · PREPARE",
+            "REVERSAL_CONFIRMED": "DAILY REVERSAL · CONFIRMED",
+            "TREND_ACTIVE": "ACTIVE DAILY TREND LEG",
+            "PULLBACK_WATCH": "PULLBACK · WAIT FOR 4H REACTION",
+            "RETEST_HOLD_CONTINUATION": "RETEST HOLD · CONTINUATION SETUP",
+            "CONTINUATION": "ACTIVE CONTINUATION LEG",
+            "SECOND_LEG": "SECOND LEG · POST-RETEST EXPANSION",
+            "EXHAUSTION_WATCH": "EXHAUSTION · DO NOT CHASE",
+            "FAILED_BREAKOUT": "FAILED BREAKOUT · REASSESS OPPOSITE SIDE",
+        }
+        phase = phase_labels.get(state, f"{state} · INSUFFICIENT CYCLE CONTEXT")
+        structure = daily.get("structure") or {}
+        bias = str(daily.get("daily_bias") or "UNKNOWN").upper()
+        tf_text = (
+            f"MTF · 1D {bias} | 4H {structure.get('4h', 'UNKNOWN')} | "
+            f"1H {structure.get('1h', 'UNKNOWN')} | 15M {structure.get('15m', 'UNKNOWN')}"
+        )
+        intraday = daily.get("intraday_breakout") or {}
+        intraday_state = str(intraday.get("state") or "UNKNOWN").upper()
+        intraday_direction = str(intraday.get("direction") or "UNRESOLVED").upper()
+        intraday_tf = str(intraday.get("timeframe") or "UNKNOWN").upper()
+        if intraday_state in ("UNKNOWN", "NO_RECENT_BREAKOUT", "UNRESOLVED"):
+            intraday_text = "INTRADAY BREAKOUT · NONE / NOT CONFIRMED"
+        else:
+            intraday_text = f"INTRADAY BREAKOUT · {intraday_tf} {intraday_direction} · {intraday_state}"
+        retest_text = "RETEST OBSERVED" if daily.get("retest_detected") else "RETEST NOT YET DETECTED"
+        exhaustion_text = "EXHAUSTION WARNING" if daily.get("exhaustion_warning") else "NO EXHAUSTION WARNING"
+        age = daily.get("event_age_1d_bars")
+        age_text = f"{age} daily bars since event" if age is not None else "no active Daily breakout age"
+        detail = (
+            f"{tf_text} · {intraday_text} · {retest_text} · {exhaustion_text} · {age_text}"
+        )
+        lane = str(daily.get("entry_lane") or "UNKNOWN")
+        next_action = str(daily.get("next_action") or "Chờ dữ liệu Daily và cấu trúc đa khung.")
+        next_text = f"NEXT SWING STEP · {next_action} · EXECUTION LANE {lane}"
+        return {"phase": phase, "detail": detail, "next": next_text}
+
+    @staticmethod
     def _dashboard_side_lane_snapshot(side, structural=None, candidate=None, pre_alert=None):
         """Render one directional lane without conflating alerts, candidates and entries."""
         side = str(side or "").upper()
@@ -9368,6 +9434,10 @@ class App:
         self.dashboard_daily_cycle_context_var.set(cycle_snapshot["context"])
         self.dashboard_daily_cycle_next_var.set("NEXT DAILY STEP · " + cycle_snapshot["next"])
         self.dashboard_structure_var.set(cycle_snapshot["structure"])
+        swing_snapshot = self._dashboard_swing_progress_snapshot(daily_swing)
+        self.dashboard_swing_progress_var.set(swing_snapshot["phase"])
+        self.dashboard_swing_detail_var.set(swing_snapshot["detail"])
+        self.dashboard_swing_next_var.set(swing_snapshot["next"])
 
         management = reversal.get("setup_management") or {}
         priority = management.get("active_setup_priority") or {}
