@@ -159,6 +159,17 @@ def backup_retired_indicator_mappings(saved_rows, backup_path=None):
 def safe_filename(value: str) -> str:
     return "".join(c if c.isalnum() or c in "-_" else "_" for c in value).strip("_") or "indicator"
 
+def compose_full_report_text(summary_text, engine_report_text) -> str:
+    """Join the BTC Decision Summary and full Analysis Engine report in copy order."""
+    sections = []
+    for part in (summary_text, engine_report_text):
+        if part is None:
+            continue
+        section = str(part).strip()
+        if section:
+            sections.append(section)
+    return "\n\n".join(sections)
+
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 
@@ -3152,6 +3163,8 @@ class BTCAnalysisEngine:
             if loc["zone_score"] >= 70:
                 confluence = min(18, confluence+3)
             rejection = False
+            rejection_candle = None
+            zone_touch_candle = None
             for candle in recent15:
                 opn, high = num(candle.get("open"), 0), num(candle.get("high"), 0)
                 low, close = num(candle.get("low"), 0), num(candle.get("close"), 0)
@@ -3162,13 +3175,21 @@ class BTCAnalysisEngine:
                 upper_wick = max(0.0, high-max(opn, close))
                 tol = max((atr15 or 0)*.35, price_now*.001)
                 if side == "LONG":
-                    rejected = low <= level+tol and lower_wick >= body*.65 and close_loc >= .58 and close >= level-tol
+                    zone_touched = low <= level+tol and high >= level-tol
+                    rejected = zone_touched and lower_wick >= body*.65 and close_loc >= .58 and close >= level-tol
                 else:
-                    rejected = high >= level-tol and upper_wick >= body*.65 and close_loc <= .42 and close <= level+tol
+                    zone_touched = high >= level-tol and low <= level+tol
+                    rejected = zone_touched and upper_wick >= body*.65 and close_loc <= .42 and close <= level+tol
+                if zone_touched:
+                    zone_touch_candle = candle
                 if rejected:
                     rejection = True
-                    break
+                    rejection_candle = candle
             exhaustion = bool((pressure_down if side == "LONG" else pressure_up) >= 2 and body_shrink)
+            # A radar trigger is meaningful only after a closed candle has interacted
+            # with the candidate liquidity/swing level and shown rejection/exhaustion.
+            # Do not derive a stale "trigger" from unrelated candles before price reaches the zone.
+            reaction_candle = rejection_candle or (zone_touch_candle if exhaustion else None)
             side_name = "BULLISH" if side == "LONG" else "BEARISH"
             opposite_name = "BEARISH" if side == "LONG" else "BULLISH"
             spot_side_count = sum(v == side_name for v in spot_map.values())
@@ -3214,17 +3235,24 @@ class BTCAnalysisEngine:
             invalidation_buffer = max((atr15 or 0)*.15, price_now*.0005)
             invalidation_reference = num(loc.get("invalidation_reference"), level)
             if side == "LONG":
-                trigger = max(num(x.get("high"), price_now) for x in c15[-2:]) + buffer
+                trigger = (num(reaction_candle.get("high"), price_now) + buffer) if reaction_candle else None
                 invalidation = invalidation_reference - invalidation_buffer
                 invalidation_touched_live = price_now <= invalidation
                 invalidation_closed = num(c15[-1].get("close"), price_now) <= invalidation
             else:
-                trigger = min(num(x.get("low"), price_now) for x in c15[-2:]) - buffer
+                trigger = (num(reaction_candle.get("low"), price_now) - buffer) if reaction_candle else None
                 invalidation = invalidation_reference + invalidation_buffer
                 invalidation_touched_live = price_now >= invalidation
                 invalidation_closed = num(c15[-1].get("close"), price_now) >= invalidation
-            trigger_live_crossed = (price_now >= trigger) if side == "LONG" else (price_now <= trigger)
-            trigger_closed_crossed = (num(c15[-1].get("close"), price_now) > trigger) if side == "LONG" else (num(c15[-1].get("close"), price_now) < trigger)
+            trigger_live_crossed = bool(trigger is not None and
+                ((price_now >= trigger) if side == "LONG" else (price_now <= trigger)))
+            trigger_closed_crossed = bool(trigger is not None and
+                ((num(c15[-1].get("close"), price_now) > trigger) if side == "LONG"
+                 else (num(c15[-1].get("close"), price_now) < trigger)))
+            trigger_state = ("WAIT_ZONE_REACTION" if trigger is None else
+                             "CLOSED_15M_TRIGGER_CROSSED" if trigger_closed_crossed else
+                             "LIVE_TRIGGER_CROSSED_WAIT_15M_CLOSE" if trigger_live_crossed else
+                             "NOT_CROSSED")
             if invalidation_closed:
                 state = "INVALIDATED_BY_CLOSED_15M"
             elif invalidation_touched_live:
@@ -3240,15 +3268,17 @@ class BTCAnalysisEngine:
                 evidence.append("Live price đã chạm mức vô hiệu hóa giả thuyết; chờ nến 15M đóng, không giữ trạng thái Building")
             elif state == "INVALIDATED_BY_CLOSED_15M":
                 evidence.append("Nến 15M đóng qua mức vô hiệu hóa; giả thuyết radar đã mất hiệu lực")
+            if reaction_candle is None:
+                evidence.append("Chưa có nến 15M đóng phản ứng tại vùng; trigger chưa được tạo.")
             evidence.append("Vùng dự báo, chưa phải đảo chiều xác nhận/Entry")
             return {"side": side, "state": state, "score": score, "level": round(level, 2),
                     "level_source": loc["source"], "distance_pct": round(dist, 3),
-                    "trigger": round(trigger, 2), "invalidation": round(invalidation, 2),
+                    "trigger": round(trigger, 2) if trigger is not None else None,
                     "invalidation_reference": round(invalidation_reference, 2),
                     "invalidation_live_touched": bool(invalidation_touched_live),
                     "invalidation_closed_confirmed": bool(invalidation_closed),
-                    "trigger_state": ("CLOSED_15M_TRIGGER_CROSSED" if trigger_closed_crossed else
-                                      "LIVE_TRIGGER_CROSSED_WAIT_15M_CLOSE" if trigger_live_crossed else "NOT_CROSSED"),
+                    "trigger_state": trigger_state,
+                    "zone_reaction_detected": bool(reaction_candle is not None),
                     "score_components": components, "evidence": evidence,
                     "rejection_15m": rejection, "exhaustion_15m": exhaustion,
                     "flow_support": {"spot": spot_ok, "futures": futures_ok,
@@ -4354,7 +4384,9 @@ class BTCAnalysisEngine:
             lines.append(
                 f"  {radar_side}: {candidate.get('state', 'UNKNOWN')} · score {candidate.get('score', 0)}/100 · "
                 f"zone {px(candidate.get('level'))} · distance {candidate.get('distance_pct') if candidate.get('distance_pct') is not None else '—'}% · "
-                f"trigger {px(candidate.get('trigger'))} · hypothesis invalidation {px(candidate.get('invalidation'))}"
+                f"trigger {px(candidate.get('trigger'))} · trigger state {candidate.get('trigger_state', '—')} · "
+                f"zone reaction {'YES' if candidate.get('zone_reaction_detected') else 'NO'} · "
+                f"hypothesis invalidation {px(candidate.get('invalidation'))}"
             )
             if candidate.get("evidence"):
                 lines.append("    Evidence: " + "; ".join(str(x) for x in candidate.get("evidence")[:4]))
@@ -7935,10 +7967,12 @@ class App:
         return self._copy_text_to_clipboard("\n".join(lines) if rows else "", "Metric + Value")
 
     def copy_analysis_report(self):
-        """Copy the complete latest report saved by the Engine."""
+        """Copy BTC Decision Summary followed by the complete Analysis Engine report."""
         report = getattr(self, "analysis_last_report", None) or {}
-        payload = report.get("report_text", "") if isinstance(report, dict) else ""
-        return self._copy_text_to_clipboard(payload, "Report")
+        engine_text = report.get("report_text", "") if isinstance(report, dict) else ""
+        summary_text = getattr(self, "analysis_summary_text", "")
+        payload = compose_full_report_text(summary_text, engine_text)
+        return self._copy_text_to_clipboard(payload, "Full Report")
 
     def _load_latest_liquidation_results(self):
         """Restore the newest saved three-range bundle so analysis survives app restarts."""
