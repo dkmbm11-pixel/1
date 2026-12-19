@@ -9490,7 +9490,7 @@ class App:
         exhaustion_text = "EXHAUSTION WARNING" if daily.get("exhaustion_warning") else "NO EXHAUSTION WARNING"
         age = daily.get("event_age_1d_bars")
         age_text = f"{age} daily bars since event" if age is not None else "no active Daily breakout age"
-        detail = "\\n".join((
+        detail = "\n".join((
             tf_text,
             intraday_text,
             pivot_text,
