@@ -721,6 +721,32 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("3 daily bars since event", snapshot["detail"])
         self.assertIn("WAIT_NEXT_4H_1H_PULLBACK", snapshot["next"])
 
+    def test_swing_progress_snapshot_renders_confirmed_daily_pivots_and_turn_radar(self):
+        snapshot = MODULE.App._dashboard_swing_progress_snapshot({
+            "state": "REVERSAL_PREPARE", "daily_bias": "BEARISH",
+            "event_age_1d_bars": 8, "retest_detected": True,
+            "exhaustion_warning": False, "entry_lane": "WAIT_15M_TRIGGER_AND_1H_HOLD",
+            "structure": {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL", "15m": "RANGE_OR_MIXED"},
+            "turning_points": {
+                "current_leg": "DOWN", "retracement_pct": 2.1,
+                "active_extreme": {"type": "LOW", "price": 42000.0},
+                "confirmed_turns": [
+                    {"type": "HIGH", "price": 60000.0},
+                    {"type": "LOW", "price": 41000.0},
+                    {"type": "HIGH", "price": 54000.0},
+                    {"type": "LOW", "price": 42000.0},
+                ],
+                "candidate": {"state": "PRECURSOR_WATCH", "side": "LONG", "score": 48},
+            },
+            "intraday_breakout": {"state": "CONFIRMED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
+            "next_action": "Chờ 1H xác nhận và 15M trigger.",
+        })
+        self.assertIn("1D PIVOTS", snapshot["detail"])
+        self.assertIn("HIGH 60,000", snapshot["detail"])
+        self.assertIn("LOW 42,000", snapshot["detail"])
+        self.assertIn("ACTIVE DOWN LEG", snapshot["detail"])
+        self.assertIn("TURN RADAR · LONG PRECURSOR_WATCH", snapshot["detail"])
+
     def test_daily_cycle_snapshot_exposes_daily_bias_and_multitimeframe_location(self):
         snapshot = MODULE.App._dashboard_cycle_snapshot({
             "state": "REVERSAL_PREPARE", "direction": "BULLISH", "daily_bias": "BEARISH",
