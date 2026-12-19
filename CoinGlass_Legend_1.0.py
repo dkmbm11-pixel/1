@@ -5518,6 +5518,16 @@ class BTCAnalysisEngine:
         daily_swing = radar.get("daily_swing_cycle") or {}
         # Reuse the exact Daily alert gate used by the Dashboard and Trade Preparation.
         daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
+        trend_setup = report.get("trade_setup") or {}
+        trend_direction = str(trend_setup.get("direction") or "").upper()
+        trend_side = ("LONG" if trend_direction in ("LONG", "BULLISH") else
+                      "SHORT" if trend_direction in ("SHORT", "BEARISH") else None)
+        trend_daily_gate = daily_setup_suppression_reason(trend_side, daily_alerts) if trend_side else ""
+        if trend_daily_gate:
+            lines.append(
+                f"TREND TRADE DAILY DIRECTION GATE: AUDIT ONLY · SUPPRESSED BY {trend_daily_gate} · "
+                f"RAW STATUS {trend_setup.get('status', 'WAIT')} · không được coi là Entry hợp lệ."
+            )
         lines.append(
             f"DAILY SWING CYCLE: {daily_swing.get('state', 'UNKNOWN')} · {daily_swing.get('direction', 'UNRESOLVED')} · "
             f"Daily bias {daily_swing.get('daily_bias', 'UNKNOWN')} · score {daily_swing.get('score', 0)}/100 · "
