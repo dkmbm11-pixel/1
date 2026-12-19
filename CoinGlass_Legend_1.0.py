@@ -8697,17 +8697,14 @@ class App:
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_explanation_var,
             justify="left",
         )
-        daily_cycle_explanation_label.pack(anchor="w", pady=(2, 1))
         daily_cycle_progress_label = ttk.Label(
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_progress_var,
             font=("Segoe UI", 9, "bold"), justify="left",
         )
-        daily_cycle_progress_label.pack(anchor="w", pady=(2, 1))
         daily_cycle_context_label = ttk.Label(
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_daily_cycle_context_var,
             foreground="#555555", justify="left",
         )
-        daily_cycle_context_label.pack(anchor="w", pady=(1, 1))
         daily_swing_progress_label = ttk.Label(
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_progress_var,
             font=("Segoe UI", 9, "bold"), justify="left",
@@ -8717,7 +8714,6 @@ class App:
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_detail_var,
             foreground="#555555", justify="left",
         )
-        daily_swing_detail_label.pack(anchor="w", pady=(1, 1))
         daily_swing_next_label = ttk.Label(
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_next_var,
             justify="left",
@@ -10067,7 +10063,7 @@ class App:
             "has_entry": False, "title": "NO ACTIVE ENTRY",
             "state": "WAIT · Không có setup vượt qua toàn bộ Entry / SL / TP / permission gates.",
             "levels": "ENTRY — · SL — · TP1 — · TP2 — · RR —",
-            "note": note or "Pre-alert, reversal candidate và breakout radar chỉ là cảnh báo; không phải lệnh giao dịch.",
+            "note": "Chưa có Entry vượt qua đủ trigger, retest, flow và live-price gates.",
         }
 
     @staticmethod
@@ -10174,35 +10170,26 @@ class App:
         if rr is not None:
             levels.append(f"RR {rr}R")
 
-        early_min, early_max = early.get("entry_min"), early.get("entry_max")
-        if early_min is not None or early_max is not None:
-            early_low = early_min if early_min is not None else early_max
-            early_high = early_max if early_max is not None else early_min
-            early_text = (
-                f"EARLY {early.get('status') or early_path_readiness} · "
-                f"Entry {fmt(early_low)}–{fmt(early_high)}"
-            )
-            if early.get("stop_loss") is not None:
-                early_text += f" · SL {fmt(early.get('stop_loss'))}"
-            if early.get("take_profit_1") is not None:
-                early_text += f" · TP1 {fmt(early.get('take_profit_1'))}"
-            else:
-                early_text += " · TP1 —"
-            early_rr = early.get("risk_reward_1")
-            early_text += f" · RR {early_rr if early_rr is not None else '—'}"
-            levels.append(early_text)
-
         title = (
             f"{preferred_side} · {active_item.get('signal') or active_item.get('priority_role') or 'NO ACTIVE SETUP'}"
             if preferred_side in ("LONG", "SHORT") else "NO ACTIVE STRUCTURAL SETUP"
         )
         if terminal_state:
             title += f" · {terminal_state}"
-        state = (
-            f"SIGNAL · {signal_status} · TRIGGER · {trigger_display} · "
-            f"ENTRY PERMISSION · {entry_permission} · "
-            f"EARLY · {early_path_readiness} · CONFIRMED · {confirmed_path_readiness}"
-        )
+        if terminal_state == "EXPIRED":
+            state = "EXPIRED · SETUP INACTIVE"
+        elif terminal_state == "INVALIDATED":
+            state = "INVALIDATED · SETUP INACTIVE"
+        elif signal_status == "ENTRY_READY":
+            state = "ENTRY READY · REVALIDATE LIVE PRICE"
+        elif signal_status == "TRIGGERED_WAIT_RETEST":
+            state = "TRIGGER CONFIRMED · WAIT SEPARATE RETEST"
+        elif signal_status == "TRIGGERED_WAIT_PERMISSION":
+            state = "RETEST DONE · WAIT ENTRY PERMISSION"
+        elif active_item.get("signal"):
+            state = "SETUP ARMED · WAIT 15M TRIGGER"
+        else:
+            state = "NO STRUCTURAL SETUP · PRE-ALERT ONLY"
 
         expiry_age = expiry.get("event_age_15m_bars")
         expiry_max = expiry.get(
@@ -10229,38 +10216,17 @@ class App:
             expiry_text = "EXPIRY · —"
 
         if terminal_state == "EXPIRED":
-            setup_reason = (
-                "Setup đã EXPIRED; không chờ retest và không sử dụng Entry plan cũ. "
-                "Chờ sự kiện cấu trúc mới."
-            )
-            if expiry.get("reason"):
-                setup_reason += " " + str(expiry.get("reason"))
+            setup_reason = "Setup hết hạn. Bỏ kế hoạch cũ; chờ tín hiệu mới."
         elif terminal_state == "INVALIDATED":
-            setup_reason = (
-                "Setup đã INVALIDATED; không sử dụng Entry plan cũ. "
-                "Chờ cấu trúc mới."
-            )
-            invalidation_kind = expiry.get("invalidation_type")
-            if invalidation_kind:
-                setup_reason += f" Loại vô hiệu hóa: {invalidation_kind}."
-            invalidation_detail = active_item.get("invalidation_reason") or expiry.get("reason")
-            if invalidation_detail:
-                setup_reason += " " + str(invalidation_detail)
+            setup_reason = "Setup bị vô hiệu. Không dùng lại Entry cũ."
+        elif signal_status == "TRIGGERED_WAIT_RETEST":
+            setup_reason = "Bước tiếp theo: chờ retest riêng và nến 15M giữ đúng hướng. Không đuổi giá."
+        elif signal_status == "TRIGGERED_WAIT_PERMISSION":
+            setup_reason = "Retest đã có; chờ flow và Entry Permission xác nhận."
+        elif active_item.get("signal"):
+            setup_reason = "Chờ trigger 15M và xác nhận flow; chưa phải Entry."
         else:
-            setup_reason = str(
-                confirmed.get("trigger") or early.get("trigger") or active_item.get("reason")
-                or (report.get("trade_setup") or {}).get("reason") or "Chờ setup mới."
-            )
-            if signal_status == "TRIGGERED_WAIT_RETEST":
-                setup_reason += (
-                    " Chỉ vào sau khi giá retest vùng trên và nến 15M đóng giữ đúng hướng; "
-                    "không đuổi giá."
-                )
-            if expiry_state == "LAST_ELIGIBLE_BAR":
-                setup_reason += (
-                    " HẠN CHÓT: nếu không có retest hợp lệ trước khi nến 15M kế tiếp đóng, "
-                    "setup sẽ EXPIRED; không kéo dài hoặc dùng lại setup cũ."
-                )
+            setup_reason = "Chưa có setup cấu trúc. Pre-alert chỉ để quan sát."
 
         if not active_item.get("signal"):
             title = "NO ACTIVE STRUCTURAL SETUP"
@@ -10734,6 +10700,36 @@ class App:
                      "Chưa có cảnh báo đủ điều kiện để tạo kế hoạch chuẩn bị Long/Short. Khi có radar, hệ thống sẽ hiển thị vùng, trigger, invalidation và điều kiện còn thiếu; không dùng cảnh báo đơn lẻ làm Entry."),
         }
 
+    @staticmethod
+    def _dashboard_compact_preparation_text(snapshot):
+        """Render at most one concise preparation line per side; details stay in the report."""
+        snapshot = snapshot or {}
+        lines = []
+        for side in ("SHORT", "LONG"):
+            lane = snapshot.get(side.lower()) or {}
+            if not lane.get("sources"):
+                continue
+            zone = (lane.get("zones") or ["—"])[0]
+            trigger = str((lane.get("triggers") or ["Chờ phản ứng 15M"])[0]).strip()
+            invalidation = (lane.get("invalidations") or [None])[0]
+            if len(trigger) > 105:
+                trigger = trigger[:102].rstrip() + "…"
+            parts = [f"{side} PREPARE", f"Vùng {zone}", trigger]
+            if invalidation:
+                parts.append(str(invalidation))
+            lines.append(" · ".join(parts))
+        if not lines:
+            return "Chưa có vùng chuẩn bị Long/Short đủ điều kiện."
+        return "\n".join(lines) + "\nPREPARE ONLY · Chưa phải Entry."
+
+    @staticmethod
+    def _compact_dashboard_text(value, limit=150):
+        """Keep decision text readable in compact dashboard and copied summary."""
+        value = " ".join(str(value or "").split())
+        if len(value) <= limit:
+            return value
+        return value[:max(0, limit - 1)].rstrip() + "…"
+
     def _render_decision_dashboard(self, report):
         """Build a compact decision-first snapshot without dropping any source data."""
         report = report or {}
@@ -10768,16 +10764,27 @@ class App:
         radar = reversal.get("prediction_radar") or {}
         daily_swing = radar.get("daily_swing_cycle") or {}
         cycle_snapshot = self._dashboard_cycle_snapshot(daily_swing)
-        self.dashboard_daily_cycle_title_var.set(cycle_snapshot["title"])
-        self.dashboard_daily_cycle_explanation_var.set(cycle_snapshot["explanation"])
-        self.dashboard_daily_cycle_progress_var.set(cycle_snapshot["progress"])
-        self.dashboard_daily_cycle_context_var.set(cycle_snapshot["context"])
-        self.dashboard_daily_cycle_next_var.set("NEXT DAILY STEP · " + cycle_snapshot["next"])
+        self.dashboard_daily_cycle_title_var.set(
+            f"DAILY · {daily_swing.get('daily_bias', 'UNKNOWN')} · "
+            f"{daily_swing.get('state', 'UNKNOWN')}"
+        )
+        self.dashboard_daily_cycle_explanation_var.set("")
+        self.dashboard_daily_cycle_progress_var.set("")
+        self.dashboard_daily_cycle_context_var.set("")
+        self.dashboard_daily_cycle_next_var.set("")
         self.dashboard_structure_var.set(cycle_snapshot["structure"])
         swing_snapshot = self._dashboard_swing_progress_snapshot(daily_swing)
-        self.dashboard_swing_progress_var.set(swing_snapshot["phase"])
-        self.dashboard_swing_detail_var.set(swing_snapshot["detail"])
-        self.dashboard_swing_next_var.set(swing_snapshot["next"])
+        turn_map = daily_swing.get("turning_points") or {}
+        current_leg = str(turn_map.get("current_leg") or "UNRESOLVED").upper()
+        structure = daily_swing.get("structure") or {}
+        self.dashboard_swing_progress_var.set(
+            f"CURRENT LEG · {current_leg}  |  4H {structure.get('4h', '—')} · "
+            f"1H {structure.get('1h', '—')} · 15M {structure.get('15m', '—')}"
+        )
+        self.dashboard_swing_detail_var.set("")
+        self.dashboard_swing_next_var.set(
+            "NEXT · " + self._compact_dashboard_text(swing_snapshot["next"], 135)
+        )
 
         entry_snapshot = self._dashboard_entry_trade_snapshot(report)
         self.dashboard_entry_title_var.set(entry_snapshot["title"])
@@ -10785,8 +10792,10 @@ class App:
         self.dashboard_entry_levels_var.set(entry_snapshot["levels"])
         self.dashboard_entry_note_var.set(entry_snapshot["note"])
         preparation_snapshot = self._dashboard_trade_preparation_snapshot(report)
-        self.dashboard_prepare_title_var.set(preparation_snapshot["title"])
-        self.dashboard_prepare_text_var.set(preparation_snapshot["text"])
+        self.dashboard_prepare_title_var.set("PREPARE · ZONE + TRIGGER")
+        self.dashboard_prepare_text_var.set(
+            self._dashboard_compact_preparation_text(preparation_snapshot)
+        )
         daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
@@ -10799,10 +10808,15 @@ class App:
             if not alert_snapshot:
                 continue
             variables = self.dashboard_daily_alert_vars.get(alert_key) or {}
-            for field in ("title", "state", "detail"):
-                if field in variables:
-                    variables[field].set(alert_snapshot.get(field, "—"))
-        active_alert_keys = [key for key in alert_order if key in daily_alerts]
+            if "title" in variables:
+                variables["title"].set(alert_snapshot.get("title", "—"))
+            if "state" in variables:
+                raw_state = str(alert_snapshot.get("state", "ACTIVE"))
+                compact_state = raw_state.replace(" · NOT ENTRY", "").replace(" · CHƯA XÁC NHẬN ĐỈNH 1D", "")
+                variables["state"].set(self._compact_dashboard_text(compact_state, 78))
+            if "detail" in variables:
+                variables["detail"].set(self._compact_dashboard_text(alert_snapshot.get("detail", "—"), 105))
+        active_alert_keys = [key for key in alert_order if key in daily_alerts][:2]
         for index, alert_key in enumerate(active_alert_keys):
             widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
             frame = widgets.get("frame")
@@ -10884,44 +10898,17 @@ class App:
         )
 
         bias = str(flow.get("bias", "UNKNOWN")).upper()
-        early_candidates = reversal.get("early_reversal_candidates") or {}
-        long_candidate = early_candidates.get("LONG") or {}
-        short_candidate = early_candidates.get("SHORT") or {}
-        triggered_candidates = [
-            (side, item) for side, item in (("LONG", long_candidate), ("SHORT", short_candidate))
-            if str(item.get("state") or "").upper() == "EARLY_CANDIDATE_TRIGGERED"
-        ]
-        action_parts = []
-        if terminal_state == "EXPIRED":
-            next_action = f"Setup {preferred_side} đã EXPIRED. Không chờ retest và không dùng Entry plan cũ; chờ sự kiện mới."
-        elif terminal_state == "INVALIDATED":
-            next_action = f"Setup {preferred_side} đã INVALIDATED. Không dùng Entry plan cũ; chờ cấu trúc mới."
-        elif trigger_state == "CLOSED_15M_CONFIRMED" and not trigger_retest:
-            next_action = "Trigger cấu trúc đã được nến 15M đóng xác nhận; chờ retest riêng, rejection/hold và kiểm tra Entry Permission trước khi vào."
-        elif active_item.get("signal"):
-            next_action = str(confirmed.get("trigger") or active_item.get("reason") or "Theo dõi điều kiện xác nhận setup.")
-        elif triggered_candidates:
-            side, item = triggered_candidates[0]
-            next_action = (
-                f"{side} EARLY CANDIDATE đã vượt micro trigger {BTCAnalysisEngine._fmt_price(item.get('entry_trigger'))}; "
-                f"đây CHƯA phải Entry. Chờ retest 15M riêng và xác nhận Entry Permission; "
-                f"invalidation {BTCAnalysisEngine._fmt_price(item.get('invalidation'))}."
-            )
-            if "CONFLICT" in bias or "XUNG ĐỘT" in bias:
-                next_action += " Spot/Futures vẫn xung đột nên không đuổi giá; cần flow giảm xung đột trước khi nâng cấp setup."
+        if active_setup_snapshot["side"] in ("LONG", "SHORT") and "INACTIVE" not in active_setup_snapshot["state"]:
+            next_action = active_setup_snapshot["note"]
         elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
-            next_action = "WAIT FLOW · Spot/Futures đang trái hướng, chưa có Entry. Theo dõi phản ứng tại cụm thanh khoản gần nhất; cần nến 15M đóng xác nhận sweep/reclaim hoặc break/retest, sau đó kiểm tra flow và cấu trúc 1H."
+            next_action = "WAIT FLOW · Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M; Spot/Futures cần bớt xung đột."
         else:
-            next_action = str(daily_swing.get("next_action") or
-                              (report.get("trade_setup") or {}).get("reason") or
-                              "Chờ tín hiệu cấu trúc hợp lệ trên 15M/1H.")
-        short_alert = pre_alerts.get("SHORT") or {}
-        if short_alert.get("level") is not None and str(short_alert.get("state") or "").upper() in ("PRE_REVERSAL_ALERT", "PRE_ALERT"):
-            next_action += (
-                f" SHORT pre-alert {BTCAnalysisEngine._fmt_price(short_alert.get('level'))} "
-                f"({short_alert.get('score', 0)}/100) chỉ là cảnh báo; cần sweep/rejection và CHoCH giảm 15M."
+            next_action = str(
+                daily_swing.get("next_action")
+                or (report.get("trade_setup") or {}).get("reason")
+                or "Chờ tín hiệu cấu trúc 15M/1H."
             )
-        self.dashboard_action_var.set(next_action)
+        self.dashboard_action_var.set(self._compact_dashboard_text(next_action, 175))
 
         major_radar = radar.get("major_reversal") or {}
         breakout_radar = radar.get("breakout") or {}
@@ -10961,43 +10948,34 @@ class App:
                 )
         if not alert_summary_lines:
             alert_summary_lines.append("NO ACTIVE 1D ALERT · Chưa có điều kiện cảnh báo Daily đủ chuẩn.")
-        self.analysis_summary_text = "\n".join([
-            "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY",
+        self.analysis_summary_text = "\\n".join([
+            "COINGLASS LEGEND 1.0 · BTC DECISION",
             self.dashboard_price_var.get(),
             self.dashboard_market_var.get(),
             self.dashboard_execution_var.get(),
             self.dashboard_structure_var.get(),
             "",
-            "01 · ENTRY TRADE",
-            self.dashboard_entry_title_var.get(),
+            "MARKET · " + self.dashboard_daily_cycle_title_var.get(),
+            self.dashboard_swing_progress_var.get(),
+            self.dashboard_swing_next_var.get(),
+            "",
+            "ENTRY · " + self.dashboard_entry_title_var.get(),
             self.dashboard_entry_state_var.get(),
             self.dashboard_entry_levels_var.get(),
-            self.dashboard_entry_note_var.get(),
             "",
-            "02 · ACTIVE SETUP · NOT ENTRY",
-            self.dashboard_setup_title_var.get(),
+            "ACTIVE SETUP · " + self.dashboard_setup_title_var.get(),
             self.dashboard_setup_state_var.get(),
             self.dashboard_expiry_var.get(),
             self.dashboard_setup_levels_var.get(),
             self.dashboard_setup_note_var.get(),
             "",
-            "03 · DAILY SWING / MARKET LOCATION",
-            self.dashboard_daily_cycle_title_var.get(),
-            self.dashboard_daily_cycle_explanation_var.get(),
-            self.dashboard_daily_cycle_progress_var.get(),
-            self.dashboard_daily_cycle_context_var.get(),
-            self.dashboard_swing_progress_var.get(),
-            self.dashboard_swing_detail_var.get(),
-            self.dashboard_swing_next_var.get(),
-            "",
-            "04 · TRADE PREPARATION · PREPARE ≠ ENTRY",
-            self.dashboard_prepare_title_var.get(),
+            "PREPARE",
             self.dashboard_prepare_text_var.get(),
             "",
-            "05 · 1D ALERT RADAR",
+            "1D ALERT",
             *alert_summary_lines,
             "",
-            "NEXT ACTION · " + next_action,
+            "NEXT · " + self.dashboard_action_var.get(),
         ])
 
     def copy_analysis_summary(self):
