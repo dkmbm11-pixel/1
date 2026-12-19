@@ -13416,11 +13416,14 @@ class App:
         major_radar = radar.get("major_reversal") or {}
         breakout_radar = radar.get("breakout") or {}
         best_reversal = major_radar.get(major_radar.get("best_side") or "") or {}
+        best_reversal_breakdown = best_reversal.get("score_breakdown") or {}
         radar_summary = (
             f"MAJOR REVERSAL RADAR · {major_radar.get('status', 'UNKNOWN')} · "
             f"{best_reversal.get('side') or '—'} "
             f"{fmt(best_reversal.get('level')) if best_reversal.get('level') is not None else '—'} · "
-            f"{best_reversal.get('score', 0)}/100"
+            f"PRECURSOR CONTEXT {best_reversal_breakdown.get('precursor_context_points', 0)} · "
+            f"ZONE-REACTION EVIDENCE {best_reversal_breakdown.get('actual_reversal_evidence_points', 0)} · "
+            f"RADAR RANK {best_reversal.get('score', 0)}/100"
         )
         breakout_summary = (
             f"BREAKOUT RADAR · {breakout_radar.get('status', 'UNKNOWN')} · "
