@@ -614,6 +614,95 @@ class DailySwingCycleTests(unittest.TestCase):
         self.assertEqual(result["direction"],"BULLISH")
 
 
+class TrendReversalAssessmentTests(unittest.TestCase):
+    @staticmethod
+    def base():
+        return {
+            "state": "CONTINUATION",
+            "direction": "BULLISH",
+            "daily_bias": "BULLISH",
+            "daily_close": 110.0,
+            "retest_detected": True,
+            "exhaustion_warning": False,
+            "structure": {
+                "4h": "BULLISH_HH_HL",
+                "1h": "BULLISH_HH_HL",
+                "15m": "BULLISH_HH_HL",
+            },
+            "flow_support": {"spot": True, "futures": True},
+            "turning_points": {
+                "candidate": {
+                    "state": "NO_ACTIVE_TURN", "side": None,
+                    "spot_opposing_votes": 0, "futures_opposing_votes": 0,
+                }
+            },
+        }
+
+    def test_strong_trend_and_low_reversal_risk_means_continue_trend(self):
+        result = MODULE.build_trend_reversal_assessment(self.base(), {})
+        self.assertEqual(result["trend_strength"], "STRONG")
+        self.assertEqual(result["trend_direction"], "BULLISH")
+        self.assertEqual(result["reversal_risk"], "LOW")
+        self.assertEqual(result["reversal_side"], "SHORT")
+        self.assertEqual(result["decision_code"], "CONTINUE_TREND")
+
+    def test_strong_trend_can_coexist_with_high_reversal_risk_without_short_entry(self):
+        daily = self.base()
+        daily["structure"]["4h"] = "BEARISH_LH_LL"
+        daily["turning_points"]["candidate"] = {
+            "state": "EARLY_REVERSAL_CANDIDATE",
+            "side": "SHORT",
+            "spot_opposing_votes": 2,
+            "futures_opposing_votes": 1,
+        }
+        major = {
+            "SHORT": {"state": "REVERSAL_BUILDING", "score": 75},
+            "LONG": {"state": "LOCATION_ONLY", "score": 20},
+        }
+        result = MODULE.build_trend_reversal_assessment(daily, major)
+        self.assertEqual(result["trend_strength"], "STRONG")
+        self.assertEqual(result["reversal_risk"], "HIGH")
+        self.assertEqual(result["reversal_side"], "SHORT")
+        self.assertEqual(result["decision_code"], "TREND_STRONG_REVERSAL_RISK_HIGH")
+        self.assertIn("chưa Short/Long ngược xu hướng", result["next_action"])
+
+    def test_daily_reversal_requires_4h_1h_and_both_flows_before_confirmed_label(self):
+        daily = self.base()
+        daily.update({
+            "state": "REVERSAL_CONFIRMED",
+            "direction": "BEARISH",
+            "daily_bias": "BULLISH",
+        })
+        daily["structure"] = {
+            "4h": "BEARISH_LH_LL",
+            "1h": "BEARISH_LH_LL",
+            "15m": "BEARISH_LH_LL",
+        }
+        result = MODULE.build_trend_reversal_assessment(daily, {})
+        self.assertEqual(result["trend_direction"], "BEARISH")
+        self.assertEqual(result["reversal_risk"], "CONFIRMED")
+        self.assertEqual(result["reversal_risk_score"], 100)
+        self.assertEqual(result["decision_code"], "CONFIRMED_REVERSAL")
+
+    def test_daily_reversal_without_mtf_and_dual_flow_confirmation_stays_high_risk(self):
+        daily = self.base()
+        daily.update({"state": "REVERSAL_CONFIRMED", "direction": "BEARISH"})
+        daily["structure"]["4h"] = "BULLISH_HH_HL"
+        daily["flow_support"]["futures"] = False
+        result = MODULE.build_trend_reversal_assessment(daily, {})
+        self.assertEqual(result["reversal_risk"], "HIGH")
+        self.assertNotEqual(result["reversal_risk"], "CONFIRMED")
+        self.assertNotEqual(result["decision_code"], "CONFIRMED_REVERSAL")
+
+    def test_failed_breakout_marks_old_trend_broken_not_automatically_reversed(self):
+        daily = self.base()
+        daily["state"] = "FAILED_BREAKOUT"
+        result = MODULE.build_trend_reversal_assessment(daily, {})
+        self.assertEqual(result["trend_strength"], "BROKEN")
+        self.assertEqual(result["decision_code"], "REASSESS_OPPOSITE_DIRECTION")
+
+
+
 class DailySwingTurnMapTests(unittest.TestCase):
     @staticmethod
     def wave_daily(include_final_down=False):
@@ -1879,6 +1968,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(OHLCProviderDailyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BreakoutLifecycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingCycleTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TrendReversalAssessmentTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingTurnMapTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
