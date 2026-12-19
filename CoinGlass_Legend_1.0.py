@@ -3811,7 +3811,8 @@ class BTCAnalysisEngine:
             "confirmed_turns":[dict(x) for x in pivots[-8:]],"confirmed_legs":legs[-7:],
             "candidate":{"state":state,"side":side,"score":score,"retracement_pct":round(retrace,2),
                 "micro_trigger":round(trigger,2) if trigger is not None else None,
-                "invalidation":round(invalidation,2) if invalidation is not None else None,
+                "invalidation":round(invalidation,2) if invalidation is not None and state != "NO_ACTIVE_TURN" else None,
+                "reference_level":round(invalidation,2) if invalidation is not None else None,
                 "structure_4h":s4,"structure_1h":s1,"spot_opposing_votes":sv,
                 "futures_opposing_votes":fv,"entry_permission":"NEVER_FROM_DAILY_TURN_MAP"},
             "entry_permission":"NEVER_FROM_DAILY_TURN_MAP",
@@ -4089,18 +4090,27 @@ class BTCAnalysisEngine:
                 touched = touched_index is not None
                 touch_age_1d = (len(recent) - 1 - touched_index) if touched else None
                 event_age_1d = (len(daily) - 1 - event["index"]) if event else None
+                # Daily ATR tolerance is intentionally NOT reused for 15M zone-touch checks.
+                # Use a tight intraday buffer: 0.03%-0.10% of price, or 25% of zone width,
+                # whichever is larger before the 0.10% cap.
+                intraday_zone_tolerance = min(
+                    price_now * 0.001,
+                    max(price_now * 0.0003, max(0.0, hi - lo) * 0.25),
+                )
                 latest_15m = (list(candles_15m or [])[-1] if candles_15m else {})
                 latest_15m_high = num(latest_15m.get("high"))
                 latest_15m_low = num(latest_15m.get("low"))
                 latest_15m_touches_zone = bool(
                     latest_15m_high is not None and latest_15m_low is not None
-                    and latest_15m_high >= lo - tolerance and latest_15m_low <= hi + tolerance
+                    and latest_15m_high >= lo - intraday_zone_tolerance
+                    and latest_15m_low <= hi + intraday_zone_tolerance
                 )
                 intraday_zone_touch_count = 0
                 for intraday_bar in list(candles_15m or [])[-3:]:
                     bar_high, bar_low = num(intraday_bar.get("high")), num(intraday_bar.get("low"))
                     if (bar_high is not None and bar_low is not None
-                            and bar_high >= lo - tolerance and bar_low <= hi + tolerance):
+                            and bar_high >= lo - intraday_zone_tolerance
+                            and bar_low <= hi + intraday_zone_tolerance):
                         intraday_zone_touch_count += 1
                 effort_at_zone = bool(latest_15m_touches_zone and intraday_zone_touch_count >= 1)
                 if distance > 3.0 and not touched:
@@ -4130,6 +4140,7 @@ class BTCAnalysisEngine:
                     "event_age_1d_bars": event_age_1d,
                     "effort_at_zone": effort_at_zone,
                     "intraday_zone_touch_count": intraday_zone_touch_count,
+                    "intraday_zone_tolerance": round(intraday_zone_tolerance, 2),
                     # Keep acceptance/reclaim evidence attached to its own zone.
                     # A later loop iteration must never overwrite the chosen zone's state.
                     "accepted": bool(accepted),
@@ -4173,11 +4184,25 @@ class BTCAnalysisEngine:
             effort_at_zone = bool(chosen.get("effort_at_zone"))
 
             if side == "SHORT":
-                exhaustion = bool(effort.get("buy_exhaustion") and effort_at_zone)
-                absorption = bool(effort.get("sell_absorption") and effort_at_zone)
+                raw_exhaustion = bool(effort.get("buy_exhaustion"))
+                raw_absorption = bool(effort.get("sell_absorption"))
             else:
-                exhaustion = bool(effort.get("sell_exhaustion") and effort_at_zone)
-                absorption = bool(effort.get("buy_absorption") and effort_at_zone)
+                raw_exhaustion = bool(effort.get("sell_exhaustion"))
+                raw_absorption = bool(effort.get("buy_absorption"))
+            # Only an actual 15M OHLC touch can convert effort into at-zone evidence.
+            exhaustion = bool(raw_exhaustion and effort_at_zone)
+            absorption = bool(raw_absorption and effort_at_zone)
+            near_zone_absorption = bool(
+                not effort_at_zone and chosen["distance"] <= 1.0 and raw_absorption
+            )
+            near_zone_exhaustion = bool(
+                not effort_at_zone and chosen["distance"] <= 1.0 and raw_exhaustion
+            )
+            effort_location = (
+                "ACTUAL_ZONE_TOUCH" if effort_at_zone else
+                "NEAR_ZONE_ONLY" if chosen["distance"] <= 1.0 else
+                "NO_ZONE_INTERACTION"
+            )
             # A fresh 15M interaction is mandatory; stale 1D touches are context only.
             at_alert_location = (
                 effort_at_zone or chosen["distance"] <= 1.0 or chosen.get("touch_age_1d_bars") == 0
@@ -4223,6 +4248,10 @@ class BTCAnalysisEngine:
                 state = "TOP_REVERSAL_SETUP_CONFIRMED" if side == "SHORT" else "BOTTOM_REVERSAL_SETUP_CONFIRMED"
             elif early_absorption:
                 state = "EARLY_TOP_CANDIDATE" if side == "SHORT" else "EARLY_BOTTOM_CANDIDATE"
+            elif near_zone_absorption:
+                state = "NEAR_ZONE_ABSORPTION_WATCH"
+            elif near_zone_exhaustion:
+                state = "NEAR_ZONE_EXHAUSTION_WATCH"
             elif reaction_away_from_zone:
                 if sweep:
                     state = "SWEEP_RECLAIM_WAIT_RETEST"
@@ -4253,6 +4282,26 @@ class BTCAnalysisEngine:
                 f"{','.join(str(x).upper() for x in chosen['ranges']) or 'range không ghi nhãn'} · "
                 f"cách giá {chosen['distance']:.2f}%",
             ]
+            if effort_location == "ACTUAL_ZONE_TOUCH":
+                evidence.append(
+                    f"15M ACTUAL ZONE TOUCH · {intraday_zone_touch_count} nến chạm vùng "
+                    f"(ngưỡng kỹ thuật ±{chosen.get('intraday_zone_tolerance', 0):.2f})."
+                )
+            elif effort_location == "NEAR_ZONE_ONLY":
+                if near_zone_absorption:
+                    evidence.append(
+                        f"Có dấu hiệu absorption 15M khi còn cách vùng {chosen['distance']:.2f}%, "
+                        "nhưng OHLC 15M chưa chạm pool; chỉ là NEAR-ZONE WATCH, không tính absorption tại vùng."
+                    )
+                elif near_zone_exhaustion:
+                    evidence.append(
+                        f"Có dấu hiệu exhaustion 15M khi còn cách vùng {chosen['distance']:.2f}%, "
+                        "nhưng OHLC 15M chưa chạm pool; chưa phải phản ứng tại vùng."
+                    )
+                else:
+                    evidence.append(
+                        f"Giá ở gần pool ({chosen['distance']:.2f}%) nhưng chưa có nến 15M chạm vùng."
+                    )
             if chosen["coverage"] >= 2:
                 evidence.append(f"Liquidation hội tụ {chosen['coverage']} khung.")
             if live_reclaimed_after_acceptance:
@@ -4351,7 +4400,11 @@ class BTCAnalysisEngine:
                 "live_price": round(live_price_for_zone, 2) if live_price_for_zone is not None else None,
                 "live_reclaim_tolerance": round(live_reclaim_tolerance_for_zone, 2) if live_reclaim_tolerance_for_zone is not None else None,
                 "effort_at_zone": bool(effort_at_zone),
+                "effort_location": effort_location,
                 "intraday_zone_touch_count": int(chosen.get("intraday_zone_touch_count") or 0),
+                "intraday_zone_tolerance": chosen.get("intraday_zone_tolerance"),
+                "near_zone_absorption": bool(near_zone_absorption),
+                "near_zone_exhaustion": bool(near_zone_exhaustion),
                 "historical_touch_age_1d_bars": chosen.get("touch_age_1d_bars"),
                 "flow_support": flow_state,
                 "structure_support": {"4h": bool(structure_4h), "1h": bool(structure_1h)},
@@ -4369,6 +4422,7 @@ class BTCAnalysisEngine:
         maturity = {
             "TOP_REVERSAL_SETUP_CONFIRMED": 6, "BOTTOM_REVERSAL_SETUP_CONFIRMED": 6,
             "EARLY_TOP_CANDIDATE": 5, "EARLY_BOTTOM_CANDIDATE": 5,
+            "NEAR_ZONE_ABSORPTION_WATCH": 1, "NEAR_ZONE_EXHAUSTION_WATCH": 1,
             "SWEEP_RECLAIM_WAIT_EFFORT_RESULT": 3, "REJECTION_WAIT_EFFORT_RESULT": 3,
             "SWEEP_RECLAIM_WAIT_FLOW": 3, "REJECTION_WAIT_FLOW": 3,
             "SWEEP_RECLAIM_WAIT_RETEST": 2, "REJECTION_WAIT_RETEST": 2,
@@ -5534,13 +5588,17 @@ class BTCAnalysisEngine:
         else:
             live_invalidation_touched = False
             closed_1h_invalidation = False
-        if closed_1h_invalidation:
+        invalidation_applicable = bool(
+            breakout_status == "PRE_BREAKOUT_WATCH"
+            and breakout_direction in ("BULLISH", "BEARISH")
+        )
+        if invalidation_applicable and closed_1h_invalidation:
             invalidation_state = "INVALIDATED_BY_CLOSED_1H"
             reasons.append(
                 f"1H candle đã đóng {close1:.2f} vượt midpoint invalidation {midpoint:.2f} "
                 f"ngược hướng {breakout_direction}; compression hypothesis bị vô hiệu."
             )
-        elif live_invalidation_touched:
+        elif invalidation_applicable and live_invalidation_touched:
             invalidation_state = "LIVE_PRICE_CROSSED_WAIT_1H_CLOSE"
             reasons.append(
                 f"Live ticker {price_now:.2f} đã vượt midpoint invalidation {midpoint:.2f} "
@@ -5553,14 +5611,19 @@ class BTCAnalysisEngine:
             )
         elif breakout_direction not in ("BULLISH", "BEARISH"):
             invalidation_state = "NOT_APPLICABLE_NO_DIRECTION"
-            reasons.append("Không có hướng breakout hợp lệ; invalidation chưa áp dụng.")
+            reasons.append("Không có hướng breakout hợp lệ; midpoint chỉ là reference, invalidation chưa áp dụng.")
+        elif not invalidation_applicable:
+            invalidation_state = "NOT_APPLICABLE_NO_ACTIVE_HYPOTHESIS"
+            reasons.append("Không có PRE_BREAKOUT_WATCH đang hoạt động; midpoint chỉ là mốc tham chiếu, không phải invalidation.")
         else:
             invalidation_state = "NOT_CROSSED"
         breakout = {
             "status": breakout_status, "direction": breakout_direction, "score": breakout_score,
             "range_low": round(range_low, 2), "range_high": round(range_high, 2),
             "range_mid": round(midpoint, 2), "trigger_up": round(range_high+buffer, 2),
-            "trigger_down": round(range_low-buffer, 2), "invalidation": round(midpoint, 2),
+            "trigger_down": round(range_low-buffer, 2),
+            "invalidation": round(midpoint, 2) if invalidation_applicable else None,
+            "reference_level": round(midpoint, 2),
             "invalidation_reference": "1H_CLOSED_RANGE_MIDPOINT",
             "invalidation_state": invalidation_state,
             "invalidation_live_touched": bool(live_invalidation_touched),
@@ -6652,11 +6715,16 @@ class BTCAnalysisEngine:
             )
             if candidate.get("evidence"):
                 lines.append("    Evidence: " + "; ".join(str(x) for x in candidate.get("evidence")[:4]))
+        breakout_reference_label = (
+            f"hypothesis invalidation {px(breakout_radar.get('invalidation'))}"
+            if breakout_radar.get("invalidation") is not None else
+            f"range midpoint/reference {px(breakout_radar.get('reference_level', breakout_radar.get('range_mid')))}"
+        )
         lines.append(
             f"BREAKOUT RADAR: {breakout_radar.get('status', 'UNKNOWN')} · direction {breakout_radar.get('direction', 'UNRESOLVED')} · "
             f"score {breakout_radar.get('score', 0)}/100 · range {px(breakout_radar.get('range_low'))}–{px(breakout_radar.get('range_high'))} · "
             f"up trigger {px(breakout_radar.get('trigger_up'))} · down trigger {px(breakout_radar.get('trigger_down'))} · "
-            f"range invalidation {px(breakout_radar.get('invalidation'))} · "
+            f"{breakout_reference_label} · "
             f"reference {breakout_radar.get('invalidation_reference', '—')} · "
             f"live check {breakout_radar.get('invalidation_state', 'UNAVAILABLE')} · "
             f"live {px(breakout_radar.get('invalidation_live_price'))} · "
@@ -6765,6 +6833,12 @@ class BTCAnalysisEngine:
                 f"distance {turn_item.get('distance_pct') if turn_item.get('distance_pct') is not None else '—'}% · "
                 f"reaction {turn_item.get('daily_reaction', '—')} · score {turn_item.get('score', 0)}/100"
             )
+            if turn_item.get("effort_location"):
+                lines.append(
+                    f"    15M ZONE INTERACTION: {turn_item.get('effort_location')} · "
+                    f"touch count {turn_item.get('intraday_zone_touch_count', 0)} · "
+                    f"tolerance ±{turn_item.get('intraday_zone_tolerance') if turn_item.get('intraday_zone_tolerance') is not None else '—'}"
+                )
             if ("daily_acceptance_confirmed" in turn_item
                     or "live_reclaimed_after_acceptance" in turn_item):
                 lines.append(
@@ -6867,7 +6941,7 @@ class BTCAnalysisEngine:
             f"{turn_candidate.get('state', 'NO_ACTIVE_TURN')} · "
             f"score {turn_candidate.get('score', 0)}/100 · "
             f"trigger {px(turn_candidate.get('micro_trigger'))} · "
-            f"invalidation {px(turn_candidate.get('invalidation'))} · "
+            f"{('invalidation ' + px(turn_candidate.get('invalidation'))) if turn_candidate.get('invalidation') is not None else ('last closed swing extreme/reference ' + px(turn_candidate.get('reference_level')))} · "
             "RADAR ONLY / NEVER ENTRY"
         )
         lines.append("RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.")
