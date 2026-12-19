@@ -5326,6 +5326,51 @@ class BTCAnalysisEngine:
             f"15M {((daily_swing.get('structure') or {}).get('15m', 'UNKNOWN'))} · "
             f"next action: {daily_swing.get('next_action', '—')}"
         )
+        daily_watch = daily_swing.get("breakout_watch") or {}
+        daily_watch_status = str(daily_watch.get("status") or "").upper()
+        daily_watch_direction = str(daily_watch.get("direction") or "UNRESOLVED").upper()
+        if daily_watch_status in ("PRE_BREAKOUT_WATCH", "TRIGGER_TOUCHED_WAIT_1D_CLOSE"):
+            if daily_watch_direction == "BULLISH":
+                threshold = daily_watch.get("trigger_long")
+                watch_state = ("TRIGGER REACHED · WAIT 1D CLOSE"
+                               if daily_watch_status == "TRIGGER_TOUCHED_WAIT_1D_CLOSE"
+                               else "EARLY ALERT · BREAK ABOVE")
+                lines.append(
+                    f"DAILY PRE-BREAKOUT ALERT: {watch_state} · "
+                    f"nến 1D phải đóng trên {px(threshold)} · "
+                    f"compression {daily_watch.get('compression_ratio', '—')}x · chưa phải Entry."
+                )
+            elif daily_watch_direction == "BEARISH":
+                threshold = daily_watch.get("trigger_short")
+                watch_state = ("TRIGGER REACHED · WAIT 1D CLOSE"
+                               if daily_watch_status == "TRIGGER_TOUCHED_WAIT_1D_CLOSE"
+                               else "EARLY ALERT · BREAK BELOW")
+                lines.append(
+                    f"DAILY PRE-BREAKOUT ALERT: {watch_state} · "
+                    f"nến 1D phải đóng dưới {px(threshold)} · "
+                    f"compression {daily_watch.get('compression_ratio', '—')}x · chưa phải Entry."
+                )
+            else:
+                lines.append(
+                    f"DAILY PRE-BREAKOUT ALERT: TWO-SIDED RANGE WATCH · "
+                    f"1D close trên {px(daily_watch.get('trigger_long'))} hoặc dưới "
+                    f"{px(daily_watch.get('trigger_short'))} · "
+                    f"compression {daily_watch.get('compression_ratio', '—')}x · hướng chưa rõ."
+                )
+        elif daily_swing.get("state") == "DAILY_BREAKOUT_CONFIRMED":
+            confirmed_level = daily_swing.get("breakout_level")
+            if confirmed_level is None:
+                confirmed_level = (daily_swing.get("trigger_long") if daily_swing.get("direction") == "BULLISH"
+                                   else daily_swing.get("trigger_short"))
+            lines.append(
+                f"DAILY BREAKOUT ALERT: CONFIRMED · {daily_swing.get('direction', 'UNRESOLVED')} · "
+                f"break level {px(confirmed_level)} · chờ 4H hold / 1H retest; không phải Entry."
+            )
+        elif daily_swing.get("state") == "FAILED_BREAKOUT":
+            lines.append(
+                f"DAILY BREAKOUT ALERT: FAILED · {daily_swing.get('direction', 'UNRESOLVED')} · "
+                f"invalidation {px(daily_swing.get('invalidation'))} · đánh giá lại hướng đối diện."
+            )
         if daily_swing.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in daily_swing.get("evidence")[:6]))
         turn_map = daily_swing.get("turning_points") or {}
