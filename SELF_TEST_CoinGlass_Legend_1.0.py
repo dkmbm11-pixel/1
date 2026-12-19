@@ -490,6 +490,8 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(OHLCProviderDailyTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BreakoutLifecycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
