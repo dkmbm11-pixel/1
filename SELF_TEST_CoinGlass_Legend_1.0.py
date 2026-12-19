@@ -832,6 +832,27 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("CHoCH giảm 15M", alerts[0]["detail"])
         self.assertIn("NOT ENTRY", alerts[0]["detail"])
 
+    def test_daily_top_warning_suppresses_long_pre_alert(self):
+        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
+            "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 77, "level": 47269.7},
+            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 46838.0},
+        }, {"top": {"title": "1D SẮP ĐỈNH"}})
+        self.assertEqual([item["side"] for item in alerts], ["SHORT"])
+
+    def test_daily_bottom_warning_suppresses_short_pre_alert(self):
+        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
+            "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 47269.7},
+            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 65, "level": 46838.0},
+        }, {"bottom": {"title": "1D SẮP ĐÁY"}})
+        self.assertEqual([item["side"] for item in alerts], ["LONG"])
+
+    def test_simultaneous_daily_top_and_bottom_suppress_both_directions(self):
+        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
+            "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 47269.7},
+            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 95, "level": 46838.0},
+        }, {"top": {"title": "1D SẮP ĐỈNH"}, "bottom": {"title": "1D SẮP ĐÁY"}})
+        self.assertEqual(alerts, [])
+
     def test_intraday_pre_alert_ignores_wait_or_unpriced_rows(self):
         alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
             "SHORT": {"state": "WAIT", "score": 99, "level": 47000},
