@@ -380,7 +380,7 @@ class RadarTriggerGateTests(unittest.TestCase):
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RawMetricAuditTests))
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TriggerAndAlertTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PredictionRadarTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
