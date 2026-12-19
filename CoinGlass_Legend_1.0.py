@@ -8545,16 +8545,25 @@ class App:
         self.dashboard_entry_state_var = tk.StringVar(value="Chưa có Entry Trade đủ điều kiện.")
         self.dashboard_entry_levels_var = tk.StringVar(value="Entry — · SL — · TP1 — · TP2 — · RR —")
         self.dashboard_entry_note_var = tk.StringVar(value="Pre-alert / Candidate / setup thiếu TP-RR không được hiển thị như lệnh.")
-        ttk.Label(entry_card, textvariable=self.dashboard_entry_title_var,
-                  font=("Segoe UI", 15, "bold"), wraplength=560, justify="left").pack(anchor="w")
-        ttk.Label(entry_card, textvariable=self.dashboard_entry_state_var,
-                  font=("Segoe UI", 10, "bold"), wraplength=560, justify="left").pack(anchor="w", pady=(7, 4))
-        ttk.Label(entry_card, textvariable=self.dashboard_entry_levels_var,
-                  font=("Segoe UI", 10), wraplength=560, justify="left").pack(anchor="w", pady=3)
-        ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
-                  foreground="#666666", wraplength=560, justify="left").pack(anchor="w", pady=(5, 0))
+        self.dashboard_entry_wrap_labels = []
+        entry_title_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_title_var,
+                  font=("Segoe UI", 15, "bold"), justify="left")
+        entry_title_label.pack(anchor="w")
+        entry_state_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_state_var,
+                  font=("Segoe UI", 10, "bold"), justify="left")
+        entry_state_label.pack(anchor="w", pady=(7, 4))
+        entry_levels_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_levels_var,
+                  font=("Segoe UI", 10), justify="left")
+        entry_levels_label.pack(anchor="w", pady=3)
+        entry_note_label = ttk.Label(entry_card, textvariable=self.dashboard_entry_note_var,
+                  foreground="#666666", justify="left")
+        entry_note_label.pack(anchor="w", pady=(5, 0))
+        self.dashboard_entry_wrap_labels.extend((
+            entry_title_label, entry_state_label, entry_levels_label, entry_note_label,
+        ))
 
         self.dashboard_daily_alert_vars = {}
+        self.dashboard_radar_wrap_labels = []
         alert_rows = (
             ("top", "SẮP ĐỈNH · SHORT TURN"),
             ("bottom", "SẮP ĐÁY · LONG TURN"),
@@ -8572,14 +8581,22 @@ class App:
             self.dashboard_daily_alert_vars[key] = {
                 "title": title_var, "state": state_var, "detail": detail_var,
             }
-            ttk.Label(row, textvariable=title_var, font=("Segoe UI", 9, "bold"),
-                      wraplength=560, justify="left").grid(row=0, column=0, sticky="w")
-            ttk.Label(row, textvariable=state_var, font=("Segoe UI", 9, "bold"),
-                      wraplength=560, justify="left").grid(row=1, column=0, sticky="w", pady=(1, 0))
-            ttk.Label(row, textvariable=detail_var, foreground="#666666",
-                      wraplength=560, justify="left").grid(row=2, column=0, sticky="w", pady=(1, 0))
+            title_label = ttk.Label(row, textvariable=title_var, font=("Segoe UI", 9, "bold"),
+                      justify="left")
+            title_label.grid(row=0, column=0, sticky="w")
+            state_label = ttk.Label(row, textvariable=state_var, font=("Segoe UI", 9, "bold"),
+                      justify="left")
+            state_label.grid(row=1, column=0, sticky="w", pady=(1, 0))
+            detail_label = ttk.Label(row, textvariable=detail_var, foreground="#666666",
+                      justify="left")
+            detail_label.grid(row=2, column=0, sticky="w", pady=(1, 0))
+            self.dashboard_radar_wrap_labels.extend((title_label, state_label, detail_label))
             if key != "bear_continue":
                 ttk.Separator(alert_radar_card, orient="horizontal").pack(fill="x", pady=(1, 4))
+
+        entry_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
+        alert_radar_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
+        self.root.after_idle(self._update_dashboard_compact_wraplengths)
 
         # Detailed views remain intact; they are no longer forced onto the landing screen.
         market_tools = ttk.Frame(self.market_analysis_page)
@@ -9594,6 +9611,17 @@ class App:
             "alert": alert_text,
             "next": next_condition,
         }
+
+    def _update_dashboard_compact_wraplengths(self, _event=None):
+        """Wrap Entry and Daily alert text to each card's live width, not a fixed wide-screen value."""
+        try:
+            for attribute in ("dashboard_entry_wrap_labels", "dashboard_radar_wrap_labels"):
+                for label in getattr(self, attribute, []):
+                    if label.winfo_exists():
+                        width = max(180, int(label.master.winfo_width()) - 34)
+                        label.configure(wraplength=width)
+        except (tk.TclError, AttributeError, TypeError, ValueError):
+            pass
 
     @staticmethod
     def _dashboard_entry_trade_snapshot(report):
