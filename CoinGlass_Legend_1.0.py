@@ -1882,7 +1882,12 @@ class BTCAnalysisEngine:
             spot_weighted_bias_share_pct = None
             futures_weighted_bias_share_pct = None
         if score is not None:
-            score_label = "HIGH CONFLUENCE" if score>=75 else ("MODERATE CONFLUENCE" if score>=55 else "LOW CONFLUENCE")
+            if full_alignment:
+                score_label = "HIGH CONFLUENCE" if score >= 75 else ("MODERATE CONFLUENCE" if score >= 55 else "LOW CONFLUENCE")
+            else:
+                score_label = ("HIGH FLOW SCORE · WEAK ALIGNMENT" if score >= 75 else
+                               "MODERATE FLOW SCORE · WEAK ALIGNMENT" if score >= 55 else
+                               "LOW FLOW SCORE · WEAK ALIGNMENT")
             score_display = f"{score:.0f}/100"
         else:
             score_label = "NOT SCORED · SPOT/FUTURES CONFLICT" if bias == "CONFLICT" else "NOT SCORED · INSUFFICIENT DIRECTION"
@@ -3322,6 +3327,7 @@ class BTCAnalysisEngine:
             return {"side": side, "state": state, "score": score, "level": round(level, 2),
                     "level_source": loc["source"], "distance_pct": round(dist, 3),
                     "trigger": round(trigger, 2) if trigger is not None else None,
+                    "invalidation": round(invalidation, 2),
                     "invalidation_reference": round(invalidation_reference, 2),
                     "invalidation_live_touched": bool(invalidation_touched_live),
                     "invalidation_closed_confirmed": bool(invalidation_closed),
@@ -4371,9 +4377,13 @@ class BTCAnalysisEngine:
             "",
             "3) KEY LIQUIDATION LEVELS BY RANGE · MODEL 2 / COIN",
         ]
-        lines.extend(["", "1B) RAW METRICS AUDIT · ACTIVE METRICS"])
-        lines.extend(format_raw_metric_audit_lines(report.get("metrics") or []))
-        lines.append("Raw = text captured from the indicator ROI; parsed = interpreted numeric value; dấu âm/dương được giữ nguyên. Status/Freshness phải đạt điều kiện mới được dùng trong scoring.")
+        raw_audit_lines = [
+            "", "1B) RAW METRICS AUDIT · ACTIVE METRICS",
+            *format_raw_metric_audit_lines(report.get("metrics") or []),
+            "Raw = text captured from the indicator ROI; parsed = interpreted numeric value; dấu âm/dương được giữ nguyên. Status/Freshness phải đạt điều kiện mới được dùng trong scoring.",
+        ]
+        audit_insert_at = lines.index("2) DERIVATIVES / POSITIONING / RISK")
+        lines[audit_insert_at:audit_insert_at] = raw_audit_lines
         for code in ("24h","3d","7d"):
             r=liq["per_range"][code]
             lines.append(f"{r['label']} [{r['freshness']} · {r['validation_status']} · refresh {r['refresh_confirmed']} · coordinate audit {r['coordinate_status']} {r['coordinate_matched_rows']}/{r['coordinate_dom_rows']}]")
