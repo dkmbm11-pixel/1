@@ -730,6 +730,108 @@ class TrendReversalAssessmentTests(unittest.TestCase):
 
 
 
+class DailyLiquidityTurnRadarTests(unittest.TestCase):
+    @staticmethod
+    def daily_rows():
+        rows = []
+        for index in range(24):
+            rows.append({
+                "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+                "volume": 100.0, "close_time_ms": index * 86400000,
+            })
+        return rows
+
+    @staticmethod
+    def zone(side, low, high, verified=3):
+        return {
+            "side": side, "min_price": low, "max_price": high,
+            "ranges": ["24h", "3d", "7d"], "range_count": 3,
+            "verified_range_count": verified, "score": 85.0,
+        }
+
+    @staticmethod
+    def flow(direction, include_futures=True):
+        spot = {
+            "spot_cvd_15m": direction,
+            "spot_cvd_1h": direction,
+            "spot_cvd_4h": direction,
+            "spot_taker_delta_15m": direction,
+        }
+        futures = ({
+            "futures_cvd_15m": direction,
+            "futures_cvd_1h": direction,
+            "futures_taker_delta_15m": direction,
+        } if include_futures else {})
+        return {"spot": spot, "futures": futures}
+
+    def test_liquidation_proximity_alone_is_location_only_not_a_top(self):
+        candles = self.daily_rows()
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [], [self.zone("SHORT", 110.0, 112.0)],
+            {}, {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"}, []
+        )
+        self.assertEqual(result["TOP"]["state"], "LOCATION_ONLY")
+        self.assertNotEqual(result["TOP"]["state"], "EARLY_TOP_CANDIDATE")
+        self.assertEqual(result["TOP"]["daily_reaction"], "NONE")
+
+    def test_daily_sweep_reclaim_plus_partial_reversal_flow_creates_early_top(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 108.0, "high": 113.0, "low": 107.0, "close": 109.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [], [self.zone("SHORT", 110.0, 112.0)],
+            self.flow("BEARISH", include_futures=False), {},
+            {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"}, []
+        )
+        self.assertEqual(result["TOP"]["state"], "EARLY_TOP_CANDIDATE")
+        self.assertEqual(result["TOP"]["daily_reaction"], "SWEEP_RECLAIM")
+        self.assertEqual(result["TOP"]["entry_permission"], "NEVER_FROM_DAILY_LIQUIDITY_RADAR")
+
+    def test_sweep_reclaim_with_4h_1h_and_both_flows_confirms_top(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 108.0, "high": 113.0, "low": 107.0, "close": 109.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [], [self.zone("SHORT", 110.0, 112.0)],
+            self.flow("BEARISH"), {},
+            {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"}, []
+        )
+        self.assertEqual(result["TOP"]["state"], "TOP_CONFIRMED")
+        self.assertEqual(result["best_side"], "SHORT")
+        self.assertTrue(result["TOP"]["flow_support"]["spot"])
+        self.assertTrue(result["TOP"]["flow_support"]["futures"])
+
+    def test_acceptance_above_short_pool_is_not_a_top_signal(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 112.5, "high": 114.0, "low": 112.0, "close": 113.5})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 113.5, [], [self.zone("SHORT", 110.0, 112.0)],
+            self.flow("BEARISH"), {},
+            {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"}, []
+        )
+        self.assertEqual(result["TOP"]["state"], "UPSIDE_ACCEPTANCE_CONTINUATION")
+        self.assertNotEqual(result["TOP"]["state"], "TOP_CONFIRMED")
+
+    def test_mirrored_sweep_reclaim_with_confluence_confirms_bottom(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 92.0, "high": 95.0, "low": 88.0, "close": 94.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 94.0, [self.zone("LONG", 90.0, 92.0)], [],
+            self.flow("BULLISH"), {},
+            {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"}, []
+        )
+        self.assertEqual(result["BOTTOM"]["state"], "BOTTOM_CONFIRMED")
+        self.assertEqual(result["best_side"], "LONG")
+
+    def test_unverified_liquidation_zone_cannot_create_daily_radar(self):
+        candles = self.daily_rows()
+        candles[-1].update({"open": 108.0, "high": 113.0, "low": 107.0, "close": 109.0})
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [], [self.zone("SHORT", 110.0, 112.0, verified=0)],
+            self.flow("BEARISH"), {},
+            {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"}, []
+        )
+        self.assertEqual(result["TOP"]["state"], "NO_VERIFIED_LIQUIDITY_ZONE")
+
+
 class DailySwingTurnMapTests(unittest.TestCase):
     @staticmethod
     def wave_daily(include_final_down=False):
