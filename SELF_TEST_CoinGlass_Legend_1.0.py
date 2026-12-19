@@ -813,6 +813,55 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_intraday_pre_alerts_are_sorted_by_score_and_keep_both_directions(self):
+        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
+            "SHORT": {
+                "state": "PRE_REVERSAL_ALERT", "score": 77,
+                "level": 47269.7, "distance_pct": 0.597,
+                "evidence": ["Nến có râu từ chối/failed break", "Dấu hiệu hấp thụ đối ứng"],
+            },
+            "LONG": {
+                "state": "PRE_REVERSAL_ALERT", "score": 65,
+                "level": 46838.0, "distance_pct": 0.321,
+                "evidence": ["Thân nến co lại", "OI 15M co lại"],
+            },
+        })
+        self.assertEqual([item["side"] for item in alerts], ["SHORT", "LONG"])
+        self.assertIn("77/100", alerts[0]["title"])
+        self.assertIn("47,269.7", alerts[0]["title"])
+        self.assertIn("CHoCH giảm 15M", alerts[0]["detail"])
+        self.assertIn("NOT ENTRY", alerts[0]["detail"])
+
+    def test_intraday_pre_alert_ignores_wait_or_unpriced_rows(self):
+        alerts = MODULE.App._dashboard_intraday_pre_alert_snapshot({
+            "SHORT": {"state": "WAIT", "score": 99, "level": 47000},
+            "LONG": {"state": "PRE_REVERSAL_ALERT", "score": 65, "level": None},
+        })
+        self.assertEqual(alerts, [])
+
+    def test_compact_preparation_uses_highest_priority_item_not_first_source(self):
+        snapshot = {
+            "short": {
+                "sources": ["1D SẮP ĐỈNH / SHORT TURN", "INTRADAY PRE REVERSAL ALERT"],
+                "zones": ["47,483–47,549", "47,269.7"],
+                "triggers": ["Daily warning trigger", "Sweep/rejection + CHoCH giảm 15M"],
+                "invalidations": ["hypothesis 47,576.4", "candidate 47,576.4"],
+                "items": [
+                    {"source": "1D SẮP ĐỈNH / SHORT TURN", "zone": "47,483–47,549",
+                     "trigger": "Daily warning trigger", "invalidation": "hypothesis 47,576.4",
+                     "priority_rank": 2, "score": 49},
+                    {"source": "INTRADAY PRE REVERSAL ALERT", "zone": "47,269.7",
+                     "trigger": "Sweep/rejection + CHoCH giảm 15M", "invalidation": "candidate 47,576.4",
+                     "priority_rank": 1, "score": 77},
+                ],
+            },
+            "long": {"sources": [], "items": []},
+        }
+        result = MODULE.App._dashboard_compact_preparation_text(snapshot)
+        self.assertIn("PRE-ALERT 77/100", result)
+        self.assertIn("47,269.7", result)
+        self.assertNotIn("47,483–47,549", result)
+
     def test_compact_preparation_limits_dashboard_to_one_line_per_side(self):
         snapshot = {
             "short": {
@@ -892,6 +941,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("EXPIRES NEXT 15M CLOSE", snapshot["expiry"])
         self.assertIn("chờ retest riêng", snapshot["note"])
         self.assertTrue(snapshot["expiry_urgent"])
+        self.assertTrue(snapshot["show"])
 
     def test_expired_active_setup_is_marked_historical_and_inactive(self):
         snapshot = MODULE.App._dashboard_active_setup_snapshot({
@@ -922,6 +972,19 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("SETUP INACTIVE", snapshot["expiry"])
         self.assertIn("chờ tín hiệu mới", snapshot["note"])
         self.assertTrue(snapshot["expiry_urgent"])
+        self.assertTrue(snapshot["show"])
+
+    def test_no_active_setup_snapshot_is_hidden_from_dashboard(self):
+        snapshot = MODULE.App._dashboard_active_setup_snapshot({
+            "reversal_setups": {
+                "setup_management": {"active_setup_priority": {"side": "—"}},
+                "pre_alerts": {
+                    "SHORT": {"state": "PRE_REVERSAL_ALERT", "score": 77, "level": 47269.7},
+                },
+            },
+        })
+        self.assertFalse(snapshot["show"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE STRUCTURAL SETUP")
 
     def test_all_active_daily_and_intraday_alerts_create_directional_trade_preparation(self):
         report = {
