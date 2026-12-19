@@ -925,7 +925,8 @@ class DashboardSnapshotTests(unittest.TestCase):
                 "breakout_lifecycle": {"state": "CONFIRMED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
             },
         )
-        self.assertEqual(snapshot["breakout"]["state"], "1D BREAKOUT CONFIRMED")
+        self.assertIn("1D BREAKOUT CONFIRMED", snapshot["breakout"]["state"])
+        self.assertIn("WAIT RETEST", snapshot["breakout"]["state"])
         self.assertIn("51,000", snapshot["breakout"]["detail"])
 
     def test_live_price_extension_is_not_mislabeled_as_daily_retracement(self):
