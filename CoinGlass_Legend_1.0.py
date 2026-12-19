@@ -31,7 +31,7 @@ from tkinter import ttk, messagebox, filedialog
 APP_VERSION = "1.0"
 APP_NAME = "CoinGlass Legend 1.0"
 CHART_URL = "https://www.coinglass.com/legend/qnXuVckQ"
-LIQUIDATION_URL = "https://www.coinglass.com/LiquidationHeatMap/BTC?mode=coin"
+LIQUIDATION_URL = "https://www.coinglass.com/LiquidationHeatMap/BTC?mode=coin&model=2"
 CHART_WINDOW_MARKER = "CG_LEGEND_CHART_MONITOR_2215"
 LIQUIDATION_WINDOW_MARKER = "CG_BTC_KEY_LIQUIDATION_LEVELS_2217"
 ROOT_DIR = Path(__file__).resolve().parent
