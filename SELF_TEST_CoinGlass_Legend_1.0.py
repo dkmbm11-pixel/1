@@ -1332,6 +1332,32 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertEqual(bottom["state"], "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE")
         self.assertTrue(any("ngưỡng live" in item for item in bottom["evidence"]))
 
+    def test_live_reclaim_state_is_taken_from_selected_zone_not_last_iterated_zone(self):
+        candles = self.daily_rows()
+        for candle in candles:
+            candle.update({"open": 10000.0, "high": 10350.0, "low": 9650.0, "close": 10000.0})
+        candles[-1].update({"open": 10000.0, "high": 10350.0, "low": 9650.0, "close": 9900.0})
+        near_zone = self.zone("LONG", 10000.0, 10020.0)
+        farther_zone = self.zone("LONG", 9800.0, 9820.0)
+        intraday = [
+            {"open": 10040.0, "high": 10060.0, "low": 10020.0, "close": 10050.0},
+            {"open": 10050.0, "high": 10070.0, "low": 10030.0, "close": 10060.0},
+            {"open": 10060.0, "high": 10080.0, "low": 10040.0, "close": 10070.0},
+        ]
+        for zones in ([near_zone, farther_zone], [farther_zone, near_zone]):
+            with self.subTest(zone_order=[z["min_price"] for z in zones]):
+                result = ENGINE._build_daily_liquidity_turn_radar(
+                    candles, 10080.0, zones, [],
+                    {}, {}, {"4h": "BEARISH_LH_LL", "1h": "BEARISH_LH_LL"}, [],
+                    intraday,
+                )
+                bottom = result["BOTTOM"]
+                self.assertEqual(bottom["min_price"], 10000.0)
+                self.assertTrue(bottom["daily_acceptance_confirmed"])
+                self.assertTrue(bottom["live_reclaimed_after_acceptance"])
+                self.assertEqual(bottom["state"], "DOWNSIDE_ACCEPTANCE_THEN_LIVE_RECLAIM_WAIT_1D_CLOSE")
+                self.assertEqual(bottom["live_price"], 10080.0)
+
     def test_full_report_explains_breakout_invalidation_is_closed_1h_midpoint_with_live_audit(self):
         source = inspect.getsource(ENGINE.format_report)
         self.assertIn("invalidation_reference", source)
@@ -1575,6 +1601,12 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("AUDIT ONLY · SUPPRESSED BY", source)
         self.assertIn("ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY", source)
         self.assertIn("SETUP EXPIRY {side}: {expiry_label}", source)
+
+    def test_nearest_pre_alert_summary_immediately_marks_daily_suppression(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("nearest_daily_gate = daily_setup_suppression_reason(nearest.get('side'), daily_alerts)", source)
+        self.assertIn("nearest_audit_tag = (", source)
+        self.assertIn("score {nearest.get('score', 0)}/100{nearest_audit_tag}", source)
 
     def test_full_report_marks_every_counter_daily_prealert_and_candidate_audit_only(self):
         source = inspect.getsource(ENGINE.format_report)
