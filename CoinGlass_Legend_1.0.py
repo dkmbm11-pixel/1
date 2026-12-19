@@ -4092,12 +4092,22 @@ class BTCAnalysisEngine:
                 effort_at_zone = bool(latest_15m_touches_zone and intraday_zone_touch_count >= 1)
                 if distance > 3.0 and not touched:
                     continue
+                fresh_daily_reaction = bool(
+                    event is not None and event_age_1d is not None and event_age_1d <= 1
+                )
+                nearby_fresh_reaction = bool(fresh_daily_reaction and distance <= 1.5)
+                nearby_current_touch = bool(touch_age_1d == 0 and distance <= 1.5)
+                # Selection priority is execution relevance first: actual 15M interaction,
+                # fresh nearby Daily reaction, proximity, then liquidation coverage/quality.
+                # An old touch at a distant zone cannot outrank the nearest live pool.
                 rank = (
-                    1 if event and event.get("sweep_reclaim") else 0,
-                    1 if event and event.get("rejection") else 0,
-                    1 if touched else 0,
-                    touched_index if touched_index is not None else -1,
-                    coverage, zone_score, -distance,
+                    1 if effort_at_zone else 0,
+                    1 if nearby_fresh_reaction else 0,
+                    1 if distance <= 1.0 else 0,
+                    1 if nearby_current_touch else 0,
+                    -distance,
+                    coverage,
+                    zone_score,
                 )
                 candidates.append({
                     "rank": rank, "level": (lo+hi)/2.0, "min_price": lo, "max_price": hi,
@@ -4170,12 +4180,31 @@ class BTCAnalysisEngine:
             score = min(100, proximity_points+coverage_points+quality_points+
                         reaction_points+flow_points+structure_points+effort_points+context_points)
 
+            retest_distance_pct = 1.5
+            reaction_away_from_zone = bool(
+                (sweep or rejection) and not effort_at_zone
+                and chosen["distance"] > retest_distance_pct
+            )
+            historical_reaction_away = bool(
+                historical_reaction and reaction_age_1d is not None
+                and reaction_age_1d > 1 and chosen["distance"] > retest_distance_pct
+            )
             if accepted:
                 state = "UPSIDE_ACCEPTANCE_CONTINUATION" if side == "SHORT" else "DOWNSIDE_ACCEPTANCE_CONTINUATION"
             elif confirmed:
                 state = "TOP_REVERSAL_SETUP_CONFIRMED" if side == "SHORT" else "BOTTOM_REVERSAL_SETUP_CONFIRMED"
             elif early_absorption:
                 state = "EARLY_TOP_CANDIDATE" if side == "SHORT" else "EARLY_BOTTOM_CANDIDATE"
+            elif reaction_away_from_zone:
+                if sweep:
+                    state = "SWEEP_RECLAIM_WAIT_RETEST"
+                else:
+                    state = "REJECTION_WAIT_RETEST"
+            elif historical_reaction_away:
+                if raw_sweep:
+                    state = "HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST"
+                else:
+                    state = "HISTORICAL_REJECTION_WAIT_RETEST"
             elif sweep:
                 state = "SWEEP_RECLAIM_WAIT_EFFORT_RESULT" if not absorption else "SWEEP_RECLAIM_WAIT_FLOW"
             elif rejection:
@@ -4207,7 +4236,12 @@ class BTCAnalysisEngine:
             elif historical_reaction:
                 evidence.append(
                     f"Daily sweep/rejection cũ ({reaction_age_1d} nến trước); chỉ là lịch sử, "
-                    "không xác nhận phản ứng 15M hiện tại."
+                    "chờ giá quay lại vùng và có 15M reaction mới."
+                )
+            if reaction_away_from_zone:
+                evidence.append(
+                    f"Giá hiện cách vùng {chosen['distance']:.2f}% (> {retest_distance_pct:.2f}%); "
+                    "chuyển sang WAIT_RETEST, không chờ Taker xác nhận tại nơi giá không còn giao dịch."
                 )
             elif chosen["touched"]:
                 evidence.append("Giá đã test vùng thanh khoản; đang chờ xác nhận phản ứng.")
@@ -4256,8 +4290,14 @@ class BTCAnalysisEngine:
                 "distance_pct": round(chosen["distance"], 3),
                 "zone_ranges": chosen["ranges"], "zone_coverage": chosen["coverage"],
                 "zone_score": round(chosen["zone_score"], 1),
-                "daily_reaction": ("SWEEP_RECLAIM" if sweep else "WICK_REJECTION" if rejection
-                                   else "ACCEPTANCE" if accepted else "TEST" if chosen["touched"] else "NONE"),
+                "daily_reaction": (
+                    "SWEEP_RECLAIM" if sweep else
+                    "WICK_REJECTION" if rejection else
+                    "HISTORICAL_SWEEP_RECLAIM" if raw_sweep else
+                    "HISTORICAL_WICK_REJECTION" if raw_rejection else
+                    "ACCEPTANCE" if accepted else
+                    "TEST" if chosen["touched"] else "NONE"
+                ),
                 "daily_event_index": event.get("index") if event else None,
                 "daily_event_close_time_ms": event.get("close_time_ms") if event else None,
                 "reaction_age_1d_bars": reaction_age_1d,
@@ -4283,13 +4323,18 @@ class BTCAnalysisEngine:
             "EARLY_TOP_CANDIDATE": 5, "EARLY_BOTTOM_CANDIDATE": 5,
             "SWEEP_RECLAIM_WAIT_EFFORT_RESULT": 3, "REJECTION_WAIT_EFFORT_RESULT": 3,
             "SWEEP_RECLAIM_WAIT_FLOW": 3, "REJECTION_WAIT_FLOW": 3,
+            "SWEEP_RECLAIM_WAIT_RETEST": 2, "REJECTION_WAIT_RETEST": 2,
+            "HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST": 0,
+            "HISTORICAL_REJECTION_WAIT_RETEST": 0,
+            "HISTORICAL_LIQUIDITY_TOUCH": 0,
             "EXHAUSTION_WATCH": 2, "LIQUIDITY_TEST": 2,
             "LOCATION_FLOW_WATCH": 1, "LOCATION_ONLY": 0,
         }
         active = [("SHORT", top), ("LONG", bottom)]
         active = [item for item in active if item[1].get("state") not in (
             "NO_VERIFIED_LIQUIDITY_ZONE", "UPSIDE_ACCEPTANCE_CONTINUATION",
-            "DOWNSIDE_ACCEPTANCE_CONTINUATION",
+            "DOWNSIDE_ACCEPTANCE_CONTINUATION", "HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST",
+            "HISTORICAL_REJECTION_WAIT_RETEST", "HISTORICAL_LIQUIDITY_TOUCH",
         )]
         best = max(active, key=lambda item: (
             maturity.get(item[1].get("state"), 0), item[1].get("score", 0)
@@ -4298,7 +4343,7 @@ class BTCAnalysisEngine:
             "status": "READY", "TOP": top, "BOTTOM": bottom, "best_side": best,
             "effort_result": effort,
             "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
-            "note": "Liquidation 24H/3D/7D xác định vị trí; 3 nến 15M đóng + Taker Delta fresh đánh giá exhaustion/absorption; CVD + 4H/1H xác nhận. Taker magnitude chưa được chuẩn hóa vì chưa lưu lịch sử Taker.",
+            "note": "Liquidation 24H/3D/7D xác định vị trí; radar ưu tiên pool gần giá/đang được 15M tương tác hơn reaction lịch sử ở xa. Sweep/rejection đã rời xa vùng chuyển WAIT_RETEST; chỉ đánh giá absorption khi giá quay lại vùng và 15M đóng phản ứng. Taker magnitude chưa được chuẩn hóa vì chưa lưu lịch sử Taker.",
         }
 
     @classmethod
@@ -6583,6 +6628,19 @@ class BTCAnalysisEngine:
             f"1H {((daily_swing.get('structure') or {}).get('1h', 'UNKNOWN'))} · "
             f"15M {((daily_swing.get('structure') or {}).get('15m', 'UNKNOWN'))} · "
             f"next action: {daily_swing.get('next_action', '—')}"
+        )
+        trend_flow = daily_swing.get("trend_flow_support") or {}
+        pullback_flow = daily_swing.get("pullback_flow_support") or daily_swing.get("swing_flow_support") or {}
+        lines.append(
+            f"DAILY TREND FLOW: {trend_flow.get('direction', 'UNRESOLVED')} · "
+            f"Spot {bool(trend_flow.get('spot'))} ({trend_flow.get('spot_aligned_votes', 0)} votes) · "
+            f"Futures {bool(trend_flow.get('futures'))} ({trend_flow.get('futures_aligned_votes', 0)} votes)"
+        )
+        lines.append(
+            f"DAILY ACTIVE LEG / PULLBACK FLOW: {pullback_flow.get('direction', 'UNRESOLVED')} · "
+            f"Spot {bool(pullback_flow.get('spot'))} ({pullback_flow.get('spot_aligned_votes', 0)} votes) · "
+            f"Futures {bool(pullback_flow.get('futures'))} ({pullback_flow.get('futures_aligned_votes', 0)} votes) · "
+            "timing context only, not a Daily trend vote"
         )
         turn_radar = daily_swing.get("liquidity_turn_radar") or {}
         lines.append(
