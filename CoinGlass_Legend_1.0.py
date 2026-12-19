@@ -10275,15 +10275,29 @@ class App:
         }
 
     @staticmethod
-    def _dashboard_intraday_pre_alert_snapshot(pre_alerts):
-        """Return the highest-scoring live intraday Long/Short pre-alerts, never Entry signals."""
+    def _dashboard_intraday_pre_alert_snapshot(pre_alerts, daily_alerts=None):
+        """Return intraday alerts after applying the dominant 1D top/bottom direction gate."""
         pre_alerts = pre_alerts or {}
+        daily_alerts = daily_alerts or {}
+        has_top_warning = "top" in daily_alerts
+        has_bottom_warning = "bottom" in daily_alerts
+        # A Daily top warning suppresses every Long counter-signal; a Daily bottom
+        # warning suppresses every Short counter-signal. If both fire, show neither.
+        suppressed_sides = set()
+        if has_top_warning:
+            suppressed_sides.add("LONG")
+        if has_bottom_warning:
+            suppressed_sides.add("SHORT")
+        if has_top_warning and has_bottom_warning:
+            suppressed_sides.update(("LONG", "SHORT"))
         allowed_states = {
             "PRE_REVERSAL_ALERT", "PRE_ALERT", "PRECURSOR_WATCH",
             "OBSERVATION_ZONE", "WATCHING",
         }
         result = []
         for side in ("SHORT", "LONG"):
+            if side in suppressed_sides:
+                continue
             item = pre_alerts.get(side) or {}
             state = str(item.get("state") or "").upper()
             level = item.get("level")
@@ -10752,6 +10766,29 @@ class App:
                               if trend.get("stop_loss") is not None else None),
                 action="Trend Entry chỉ được nâng cấp khi cùng Daily bias và đủ trigger/retest/flow/RR.")
 
+        has_daily_top_warning = "top" in daily_alerts
+        has_daily_bottom_warning = "bottom" in daily_alerts
+        if has_daily_top_warning and has_daily_bottom_warning:
+            for side in ("LONG", "SHORT"):
+                lanes[side]["sources"].clear()
+                lanes[side]["zones"].clear()
+                lanes[side]["triggers"].clear()
+                lanes[side]["invalidations"].clear()
+                lanes[side]["actions"].clear()
+                lanes[side]["gates"].clear()
+                lanes[side]["items"].clear()
+                lanes[side]["suppressed"] = True
+        elif has_daily_top_warning:
+            side = "LONG"
+            for key in ("sources", "zones", "triggers", "invalidations", "actions", "gates", "items"):
+                lanes[side][key].clear()
+            lanes[side]["suppressed"] = True
+        elif has_daily_bottom_warning:
+            side = "SHORT"
+            for key in ("sources", "zones", "triggers", "invalidations", "actions", "gates", "items"):
+                lanes[side][key].clear()
+            lanes[side]["suppressed"] = True
+
         flow_bias = str(flow.get("bias") or flow.get("stage") or "").upper()
         if "CONFLICT" in flow_bias or "XUNG ĐỘT" in flow_bias:
             for side in ("LONG", "SHORT"):
@@ -10770,7 +10807,13 @@ class App:
         for side in ("SHORT", "LONG"):
             lane = lanes[side]
             if not lane["sources"]:
-                lane["text"] = f"{side} · NO ACTIVE PREPARATION"
+                lane["text"] = (
+                    f"{side} · SUPPRESSED BY DAILY TURN CONFLICT"
+                    if lane.get("suppressed") and has_daily_top_warning and has_daily_bottom_warning
+                    else f"{side} · SUPPRESSED BY 1D {'TOP' if side == 'LONG' else 'BOTTOM'} WARNING"
+                    if lane.get("suppressed")
+                    else f"{side} · NO ACTIVE PREPARATION"
+                )
                 continue
             sources = " | ".join(lane["sources"])
             zones = " | ".join(lane["zones"]) if lane["zones"] else "chưa có vùng giá định lượng"
@@ -10791,7 +10834,16 @@ class App:
         active = bool(rendered)
         return {
             "active": active,
-            "title": "TRADE PREPARATION · PREPARE ≠ ENTRY" if active else "TRADE PREPARATION · NO ACTIVE PREPARATION",
+            "title": (
+                "TRADE PREPARATION · DAILY TURN CONFLICT · NO DIRECTION"
+                if has_daily_top_warning and has_daily_bottom_warning
+                else "TRADE PREPARATION · 1D TOP · SHORT ONLY"
+                if has_daily_top_warning
+                else "TRADE PREPARATION · 1D BOTTOM · LONG ONLY"
+                if has_daily_bottom_warning
+                else "TRADE PREPARATION · PREPARE ≠ ENTRY"
+                if active else "TRADE PREPARATION · NO ACTIVE PREPARATION"
+            ),
             "long": lanes["LONG"],
             "short": lanes["SHORT"],
             "text": ("\n\n".join(rendered) if rendered else
@@ -10926,7 +10978,8 @@ class App:
             self._dashboard_compact_preparation_text(preparation_snapshot)
         )
         pre_alerts = reversal.get("pre_alerts") or {}
-        intraday_alerts = self._dashboard_intraday_pre_alert_snapshot(pre_alerts)
+        daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
+        intraday_alerts = self._dashboard_intraday_pre_alert_snapshot(pre_alerts, daily_alerts)
         self.dashboard_intraday_alert_card.pack_forget()
         for side in ("SHORT", "LONG"):
             row = self.dashboard_intraday_alert_widgets[side]
@@ -10943,7 +10996,6 @@ class App:
                 variables["detail"].set(item["detail"])
                 self.dashboard_intraday_alert_widgets[side].pack(fill="x", anchor="w", pady=(1, 4))
 
-        daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
             widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
