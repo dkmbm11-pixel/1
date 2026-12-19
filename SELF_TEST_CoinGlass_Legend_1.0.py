@@ -490,16 +490,39 @@ class BreakoutLifecycleTests(unittest.TestCase):
         }
         return candles
 
-    def analyse(self, c15=None, c1h=None, c4h=None, c1d=None, flow=None, oi=None):
+    def analyse(self, c15=None, c1h=None, c4h=None, c1d=None, flow=None, oi=None, live_price=106.5):
         return ENGINE._build_breakout_lifecycle(
             c15 if c15 is not None else self.flat(),
             c1h if c1h is not None else self.flat(),
             c4h if c4h is not None else self.flat(),
             c1d if c1d is not None else [],
-            106.5,
+            live_price,
             flow or {},
             oi or {},
         )
+
+    @classmethod
+    def four_hour_breakout_with_latest_retest(cls):
+        candles = cls.flat(40)
+        candles[38] = {
+            "open": 100.8, "high": 108.0, "low": 100.0, "close": 107.2,
+            "volume": 250.0, "close_time_ms": 38 * 1000,
+        }
+        # The latest closed candle touches the breakout band and closes back above it,
+        # but its body is bearish; live price then moves beyond the retest band.
+        candles[39] = {
+            "open": 107.2, "high": 108.0, "low": 100.8, "close": 106.8,
+            "volume": 140.0, "close_time_ms": 39 * 1000,
+        }
+        return candles
+
+    def test_latest_retest_is_not_left_in_progress_after_live_price_holds_above_band(self):
+        result = self.analyse(c4h=self.four_hour_breakout_with_latest_retest(), live_price=108.5)
+        self.assertEqual(result["timeframe"], "4h")
+        self.assertEqual(result["state"], "RETEST_HOLD_CONTINUATION")
+        self.assertTrue(result["retest_detected"])
+        self.assertTrue(result["live_retest_hold"])
+        self.assertTrue(any("retest không còn ở trạng thái in-progress" in item for item in result["evidence"]))
 
     def test_daily_breakout_retest_then_hold_is_continuation(self):
         result = self.analyse(c1d=self.daily_breakout())
@@ -898,11 +921,16 @@ class TrendReversalAssessmentTests(unittest.TestCase):
             "candidate": {"state": "NO_ACTIVE_TURN"},
         }
         result = MODULE.build_trend_reversal_assessment(daily, {})
-        self.assertEqual(result["trend_direction"], "BEARISH")
+        self.assertEqual(result["trend_direction"], "UNRESOLVED")
+        self.assertEqual(result["trend_strength"], "UNRESOLVED")
+        self.assertEqual(result["trend_strength_score"], 0)
         self.assertEqual(result["macro_regime_direction"], "BEARISH")
         self.assertEqual(result["daily_structure_bias"], "MIXED")
         self.assertEqual(result["current_leg_direction"], "BULLISH")
         self.assertEqual(result["trend_direction_basis"], "MACRO_CYCLE_CONTEXT_ONLY")
+        self.assertEqual(result["reversal_side"], "SHORT")
+        self.assertEqual(result["reversal_reference_direction"], "BULLISH")
+        self.assertEqual(result["reversal_reference_basis"], "CURRENT_LEG_WHILE_DAILY_MIXED")
         self.assertEqual(
             result["decision_code"],
             "MACRO_REGIME_CONTEXT_ONLY_DAILY_STRUCTURE_MIXED",
