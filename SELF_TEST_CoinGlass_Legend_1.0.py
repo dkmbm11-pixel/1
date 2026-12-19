@@ -822,6 +822,40 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn(first_use, source)
         self.assertLess(source.index(assignment), source.index(first_use))
 
+    def test_report_formats_counter_direction_observation_zones_as_audit_only(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)", source)
+        self.assertIn("daily_observation_zone_audit_label(side, daily_alerts)", source)
+        self.assertIn("pre_audit_tag", source)
+        self.assertIn("candidate_audit_tag", source)
+
+    def test_breakout_opposite_directions_are_explicitly_flagged(self):
+        note = MODULE.breakout_direction_conflict_note(
+            {"status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH"},
+            {"state": "RETEST_HOLD_CONTINUATION", "direction": "BULLISH", "timeframe": "4h"},
+        )
+        self.assertIn("DIRECTION CONFLICT", note)
+        self.assertIn("RADAR BEARISH", note)
+        self.assertIn("4H LIFECYCLE BULLISH", note)
+        self.assertIn("không cấp Entry", note)
+
+    def test_breakout_direction_conflict_is_not_reported_when_not_opposed_or_inactive(self):
+        aligned = MODULE.breakout_direction_conflict_note(
+            {"status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH"},
+            {"state": "RETEST_HOLD_CONTINUATION", "direction": "BEARISH", "timeframe": "4h"},
+        )
+        inactive = MODULE.breakout_direction_conflict_note(
+            {"status": "PRE_BREAKOUT_WATCH", "direction": "BEARISH"},
+            {"state": "FAILED_BREAKOUT", "direction": "BULLISH", "timeframe": "4h"},
+        )
+        unresolved = MODULE.breakout_direction_conflict_note(
+            {"status": "NO_CLEAR_COMPRESSION", "direction": "BEARISH"},
+            {"state": "RETEST_HOLD_CONTINUATION", "direction": "BULLISH", "timeframe": "4h"},
+        )
+        self.assertEqual(aligned, "")
+        self.assertEqual(inactive, "")
+        self.assertEqual(unresolved, "")
+
     def test_intraday_pre_alert_information_is_preserved_in_prepare(self):
         report = {
             "btc_price": 47000.0,
@@ -834,6 +868,12 @@ class DashboardSnapshotTests(unittest.TestCase):
                         "level": 47269.7, "distance_pct": 0.597,
                     },
                 },
+                "early_reversal_candidates": {
+                    "SHORT": {
+                        "entry_trigger": 46889.8,
+                        "invalidation": 47078.0,
+                    },
+                },
             },
         }
         snapshot = MODULE.App._dashboard_trade_preparation_snapshot(report)
@@ -842,6 +882,9 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("PRE-ALERT 77/100", result)
         self.assertIn("47,269.7", result)
         self.assertIn("sweep/rejection", result.lower())
+        self.assertIn("invalidation ref", result.lower())
+        self.assertIn("47,078", result)
+        self.assertNotIn("candidate 47,078", result.lower())
         self.assertIn("PREPARE ONLY", result)
 
     def test_compact_preparation_uses_highest_priority_item_not_first_source(self):
