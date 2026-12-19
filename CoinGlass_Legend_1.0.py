@@ -172,6 +172,15 @@ def compose_full_report_text(summary_text, engine_report_text) -> str:
 
 
 
+def pre_reversal_candle_evidence_score(rejection, absorption, exhaustion):
+    """Cap overlapping 15M candle observations to one evidence family.
+
+    Rejection, absorption and exhaustion can describe the same candle/auction event;
+    only the strongest qualifying observation is counted, not their sum.
+    """
+    return max(20 if absorption else 0, 15 if rejection else 0, 15 if exhaustion else 0)
+
+
 def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, futures_coverage, trader_supports):
     """Score directional evidence from executed Spot/Futures flow and positioning only.
 
@@ -2560,6 +2569,11 @@ class BTCAnalysisEngine:
                                 ("N/A_INSUFFICIENT_DIRECTION" if candidate not in ("BULLISH", "BEARISH") else
                                  ("PASS" if spot_scenario_confirmed and futures_scenario_confirmed else "NOT_CONFIRMED")))
         scenario_flow_confirmed = bool(spot_scenario_confirmed and futures_scenario_confirmed)
+        flow_confirmation_label = (
+            "FULL_SPOT_FUTURES_ALIGNMENT" if full_alignment else
+            "PARTIAL_SCENARIO_CONFIRMATION" if scenario_flow_confirmed else
+            "NOT_CONFIRMED"
+        )
 
         score = None
         score_components = {}
@@ -2716,7 +2730,7 @@ class BTCAnalysisEngine:
             second = liq["nearest_short_zones"][1] if len(liq["nearest_short_zones"]) > 1 else None
             primary = (f"Bias nghiêng tăng theo trọng số (Spot {spot_match_count}/4; Futures {futures_match_count}/3). "
                        f"Thanh khoản phía trên là mục tiêu tham chiếu: {cls._zone_text(upside)}; kế tiếp {cls._zone_text(second)}. "
-                       + ("Flow confirmation đã đạt điều kiện sơ bộ." if scenario_flow_confirmed else "Flow confirmation CHƯA ĐẠT: Spot cần ít nhất 2/4 và CVD 1H hoặc 4H cùng hướng; Futures cần ít nhất 2/3 và CVD 1H cùng hướng. Không coi là xác nhận quét lên."))
+                       + ("Spot + Futures FULL ALIGNMENT." if full_alignment else "Spot và Futures đạt PARTIAL SCENARIO CONFIRMATION, chưa phải full alignment." if scenario_flow_confirmed else "Flow confirmation NOT CONFIRMED: Spot cần ít nhất 2/4 và CVD 1H hoặc 4H cùng hướng; Futures cần ít nhất 2/3 và CVD 1H cùng hướng. Không coi là xác nhận quét lên."))
             alt = (f"Kịch bản giảm chỉ được xem xét khi Spot và Futures cùng xác nhận giảm; vùng Long liquidation gần nhất: {cls._zone_text(liq['nearest_long_zones'][0] if liq['nearest_long_zones'] else None)}.")
         elif bias in ("BEARISH", "PRELIMINARY_BEARISH"):
             downside = liq["nearest_long_zones"][0] if liq["nearest_long_zones"] else None
@@ -2778,7 +2792,7 @@ class BTCAnalysisEngine:
                     "spot_scenario_match_count":spot_match_count,"futures_scenario_match_count":futures_match_count,
                     "spot_scenario_confirmed":spot_scenario_confirmed,
                     "futures_scenario_confirmed":futures_scenario_confirmed,
-                    "scenario_flow_confirmed":scenario_flow_confirmed,
+                    "scenario_flow_confirmed":scenario_flow_confirmed,\n                    "flow_confirmation_label":flow_confirmation_label,
                     "signal_score":score,"signal_score_display":score_display,
                     "signal_score_label":score_label,"score_components":score_components,
                     "score_note":"Directional score 0–100; not a probability. Spot flow 45 + Futures flow 45 + Top Trader positioning 10. OI expansion/contraction remains participation/risk context and contributes zero directional points. Passive Order Book is excluded.",
@@ -6152,12 +6166,19 @@ class BTCAnalysisEngine:
                 approach_score += 10; evidence.append("Heatmap hội tụ 2 khung")
             if zone_score >= 70:
                 approach_score += 5; evidence.append(f"Zone confluence score {zone_score:.0f}/100")
+            # These are overlapping descriptions of one 15M candle/auction event.
+            # Count only the strongest observation in this evidence family.
+            reversal_evidence_score = pre_reversal_candle_evidence_score(
+                rejection, absorption, exhaustion
+            )
             if rejection:
-                reversal_evidence_score += 15; evidence.append("Nến có râu từ chối/failed break")
+                evidence.append("Nến có râu từ chối/failed break")
             if absorption:
-                reversal_evidence_score += 20; evidence.append("Có dấu hiệu hấp thụ đối ứng (cần nến xác nhận thêm)")
+                evidence.append("Có dấu hiệu hấp thụ đối ứng (cần nến xác nhận thêm)")
             if exhaustion:
-                reversal_evidence_score += 15; evidence.append("Thân nến co lại sau chuỗi áp lực cùng hướng")
+                evidence.append("Thân nến co lại sau chuỗi áp lực cùng hướng")
+            if sum(bool(x) for x in (rejection, absorption, exhaustion)) > 1:
+                evidence.append("Các dấu hiệu nến có tương quan; chỉ tính điểm cao nhất trong cùng nhóm")
             if flow_divergence:
                 flow_context_score += 10; evidence.append("Spot/Futures hoặc flow ngắn hạn phân kỳ")
             if oi_contracting:
@@ -6196,7 +6217,7 @@ class BTCAnalysisEngine:
                 "oi_15m_state": oi_snapshot.get("15m"), "spring_utad_watch": spring_watch,
                 "confluence_ranges": list(ranges), "confluence_count": coverage,
                 "evidence": evidence, "message": message,
-                "score_note": "Total score là tổng hợp approach + candle reversal evidence + flow context; các thành phần được tách riêng, không phải xác suất đảo chiều.",
+                "score_note": "Total score là tổng hợp approach + candle reversal evidence + flow context; rejection/absorption/exhaustion cùng nhóm nến tương quan nên chỉ lấy điểm cao nhất, không cộng dồn; không phải xác suất đảo chiều.",
             }
 
         pre_alerts = {
@@ -6855,7 +6876,7 @@ class BTCAnalysisEngine:
              if flow.get("scenario_gate_status") == "N/A_FLOW_CONFLICT" else
              f"Scenario gate: Spot {flow.get('spot_scenario_match_count') if flow.get('spot_scenario_match_count') is not None else 'N/A'}/4 · "
              f"Futures {flow.get('futures_scenario_match_count') if flow.get('futures_scenario_match_count') is not None else 'N/A'}/3 · "
-             f"Spot confirmed {flow.get('spot_scenario_confirmed', False)} · Futures confirmed {flow.get('futures_scenario_confirmed', False)}"),
+             f"Status {flow.get('flow_confirmation_label', 'NOT_CONFIRMED')} · Spot scenario {flow.get('spot_scenario_confirmed', False)} · Futures scenario {flow.get('futures_scenario_confirmed', False)} · Full alignment {flow.get('full_flow_alignment', False)}"),
             "",
             "2) DERIVATIVES / POSITIONING / RISK",
             f"OI Delta 15M: {pos.get('open_interest_delta_15m') or '—'} [{pos.get('open_interest_delta_15m_state') or 'UNKNOWN'} · {pos.get('oi_delta_cycles', {}).get('15m', {}).get('state', 'UNKNOWN')}] · "
