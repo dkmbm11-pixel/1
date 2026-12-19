@@ -196,17 +196,59 @@ def calculate_directional_flow_score(spot_share, futures_share, spot_coverage, f
 
 
 def daily_setup_suppression_reason(side, daily_alerts):
-    """Return the active Daily turn gate for a counter-direction trade setup."""
+    """Return one shared Daily Direction Gate reason for a counter-direction setup."""
     side = str(side or "").upper()
-    alerts = daily_alerts or {}
-    has_top = "top" in alerts
-    has_bottom = "bottom" in alerts
-    if has_top and has_bottom and side in ("LONG", "SHORT"):
+    if side not in ("LONG", "SHORT"):
+        return ""
+    alerts = daily_alerts if isinstance(daily_alerts, dict) else {}
+    active = {
+        key: value for key, value in alerts.items()
+        if isinstance(value, dict) and value.get("active", True) is not False
+    }
+
+    # Major 1D turning warnings have priority over continuation context.
+    has_top = "top" in active
+    has_bottom = "bottom" in active
+    if has_top and has_bottom:
         return "DAILY TURN CONFLICT"
-    if has_top and side == "LONG":
-        return "1D TOP"
-    if has_bottom and side == "SHORT":
-        return "1D BOTTOM"
+    if has_top:
+        return "1D TOP" if side == "LONG" else ""
+    if has_bottom:
+        return "1D BOTTOM" if side == "SHORT" else ""
+
+    directions = {}
+    unresolved = False
+    for key, alert in active.items():
+        direction = str(alert.get("direction") or "").upper()
+        state = str(alert.get("state") or "").upper()
+        gate_reason = str(alert.get("gate_reason") or "").strip()
+        if (alert.get("direction_unresolved") or direction == "UNRESOLVED"
+                or "TWO-SIDED" in state or "FAILED 1D BREAKOUT" in state):
+            unresolved = True
+            continue
+        if direction not in ("BULLISH", "BEARISH"):
+            # Backward compatibility for stored/constructed snapshots without metadata.
+            if key == "bull_continue":
+                direction = "BULLISH"
+            elif key == "bear_continue":
+                direction = "BEARISH"
+            elif key == "breakout":
+                marker = f"{state} {str(alert.get('detail') or '').upper()}"
+                if "BREAK ABOVE" in marker or "BULLISH" in marker:
+                    direction = "BULLISH"
+                elif "BREAK BELOW" in marker or "BEARISH" in marker:
+                    direction = "BEARISH"
+        if direction in ("BULLISH", "BEARISH"):
+            directions.setdefault(direction, []).append(gate_reason)
+
+    if unresolved:
+        return "DAILY BREAKOUT DIRECTION UNRESOLVED"
+    if len(directions) > 1:
+        return "DAILY DIRECTION CONFLICT"
+    if side == "LONG" and "BEARISH" in directions:
+        return next((reason for reason in directions["BEARISH"] if reason), "1D BEARISH DAILY ALERT")
+    if side == "SHORT" and "BULLISH" in directions:
+        return next((reason for reason in directions["BULLISH"] if reason), "1D BULLISH DAILY ALERT")
     return ""
 
 
@@ -10439,8 +10481,13 @@ class App:
         def fmt_price(value):
             return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
 
-        def row(title, state, detail):
-            return {"title": title, "state": state, "detail": detail, "active": True}
+        def row(title, state, detail, direction=None, direction_unresolved=False, gate_reason=None):
+            return {
+                "title": title, "state": state, "detail": detail, "active": True,
+                "direction": (str(direction).upper() if direction else None),
+                "direction_unresolved": bool(direction_unresolved),
+                "gate_reason": gate_reason,
+            }
 
         def reversal_watch(side, leg):
             radar_side = major.get(side) or {}
@@ -10478,6 +10525,8 @@ class App:
             return row(
                 "SẮP ĐỈNH · SHORT TURN" if side == "SHORT" else "SẮP ĐÁY · LONG TURN",
                 warning_state, detail,
+                direction=("BEARISH" if side == "SHORT" else "BULLISH"),
+                gate_reason=("1D TOP TURN" if side == "SHORT" else "1D BOTTOM TURN"),
             )
 
         top = reversal_watch("SHORT", "UP")
@@ -10503,7 +10552,10 @@ class App:
                     f"Giá breakout tăng: nến 1D phải đóng trên {fmt_price(trigger_long)}"
                     f" · compression {compression}x · chưa phải Entry."
                 )
-                alerts["breakout"] = row("BREAKOUT · DAILY 1D", state, detail)
+                alerts["breakout"] = row(
+                    "BREAKOUT · DAILY 1D", state, detail,
+                    direction="BULLISH", gate_reason="1D BULLISH BREAKOUT",
+                )
             elif watch_direction == "BEARISH" and trigger_short is not None:
                 crossed = watch_status == "TRIGGER_TOUCHED_WAIT_1D_CLOSE"
                 state = "TRIGGER REACHED · WAIT 1D CLOSE" if crossed else "EARLY ALERT · BREAK BELOW"
@@ -10511,14 +10563,19 @@ class App:
                     f"Giá breakdown giảm: nến 1D phải đóng dưới {fmt_price(trigger_short)}"
                     f" · compression {compression}x · chưa phải Entry."
                 )
-                alerts["breakout"] = row("BREAKOUT · DAILY 1D", state, detail)
+                alerts["breakout"] = row(
+                    "BREAKOUT · DAILY 1D", state, detail,
+                    direction="BEARISH", gate_reason="1D BEARISH BREAKDOWN",
+                )
             elif trigger_long is not None and trigger_short is not None:
                 detail = (
                     f"Chờ nến 1D đóng trên {fmt_price(trigger_long)} hoặc dưới "
                     f"{fmt_price(trigger_short)} · compression {compression}x · hướng chưa rõ."
                 )
                 alerts["breakout"] = row(
-                    "BREAKOUT · DAILY 1D", "EARLY ALERT · TWO-SIDED RANGE WATCH", detail
+                    "BREAKOUT · DAILY 1D", "EARLY ALERT · TWO-SIDED RANGE WATCH", detail,
+                    direction="UNRESOLVED", direction_unresolved=True,
+                    gate_reason="DAILY BREAKOUT DIRECTION UNRESOLVED",
                 )
 
         # Backward-compatible prepare/confirmed states; never infer Daily breakout
@@ -10528,12 +10585,14 @@ class App:
             alerts["breakout"] = row(
                 "BREAKOUT · DAILY 1D", "EARLY ALERT · BREAK ABOVE",
                 f"Giá breakout tăng: nến 1D phải đóng trên {fmt_price(trigger)} · chờ xác nhận, chưa phải Entry.",
+                direction="BULLISH", gate_reason="1D BULLISH BREAKOUT",
             )
         elif daily_state == "PREPARE_BREAKDOWN_SHORT" and daily.get("trigger_short") is not None:
             trigger = daily.get("trigger_short")
             alerts["breakout"] = row(
                 "BREAKOUT · DAILY 1D", "EARLY ALERT · BREAK BELOW",
                 f"Giá breakdown giảm: nến 1D phải đóng dưới {fmt_price(trigger)} · chờ xác nhận, chưa phải Entry.",
+                direction="BEARISH", gate_reason="1D BEARISH BREAKDOWN",
             )
         elif daily_state in ("DAILY_BREAKOUT_CONFIRMED", "REVERSAL_CONFIRMED"):
             level = daily.get("breakout_level") or (
@@ -10542,12 +10601,18 @@ class App:
             alerts["breakout"] = row(
                 "BREAKOUT · DAILY 1D", "1D BREAKOUT CONFIRMED · WAIT RETEST",
                 f"{daily_direction} · Daily close đã phá range tại {fmt_price(level)}; chờ 4H hold / 1H retest.",
+                direction=(daily_direction if daily_direction in ("BULLISH", "BEARISH") else "UNRESOLVED"),
+                direction_unresolved=daily_direction not in ("BULLISH", "BEARISH"),
+                gate_reason=(f"1D {daily_direction} BREAKOUT" if daily_direction in ("BULLISH", "BEARISH")
+                             else "DAILY BREAKOUT DIRECTION UNRESOLVED"),
             )
         elif daily_state == "FAILED_BREAKOUT":
             level = daily.get("breakout_level")
             alerts["breakout"] = row(
                 "BREAKOUT · DAILY 1D", "FAILED 1D BREAKOUT · REASSESS",
                 f"{daily_direction} · giá đóng trở lại range quanh {fmt_price(level)}; đánh giá hướng ngược lại.",
+                direction="UNRESOLVED", direction_unresolved=True,
+                gate_reason="DAILY BREAKOUT DIRECTION UNRESOLVED",
             )
 
         active_continuation_states = {
@@ -10561,12 +10626,14 @@ class App:
                     "COUNTER-TREND PULLBACK · DAILY BULLISH",
                     f"Leg DOWN · Daily bias BULLISH · chờ kết thúc nhịp điều chỉnh và xác nhận tiếp diễn tăng; "
                     f"Daily close {fmt_price(daily.get('daily_close'))}.",
+                    direction="BULLISH", gate_reason="1D BULLISH TREND",
                 )
             else:
                 alerts["bull_continue"] = row(
                     "TĂNG TIẾP DIỄN · 1D", "ACTIVE · BULLISH DAILY CONTINUATION",
                     f"Leg {current_leg} · Daily close {fmt_price(daily.get('daily_close'))} · "
                     f"next {daily.get('entry_lane') or 'wait pullback'}",
+                    direction="BULLISH", gate_reason="1D BULLISH TREND",
                 )
         elif daily_state in active_continuation_states and daily_bias == "BEARISH" and daily_direction == "BEARISH":
             if current_leg == "UP":
@@ -10575,14 +10642,17 @@ class App:
                     "COUNTER-TREND PULLBACK · DAILY BEARISH",
                     f"Leg UP · Daily bias BEARISH · chờ kết thúc nhịp hồi và xác nhận tiếp diễn giảm; "
                     f"Daily close {fmt_price(daily.get('daily_close'))}.",
+                    direction="BEARISH", gate_reason="1D BEARISH TREND",
                 )
             else:
                 alerts["bear_continue"] = row(
                     "GIẢM TIẾP DIỄN · 1D", "ACTIVE · BEARISH DAILY CONTINUATION",
                     f"Leg {current_leg} · Daily close {fmt_price(daily.get('daily_close'))} · "
                     f"next {daily.get('entry_lane') or 'wait pullback'}",
+                    direction="BEARISH", gate_reason="1D BEARISH TREND",
                 )
 
+        return alerts
         return alerts
 
     @staticmethod
@@ -10871,28 +10941,17 @@ class App:
                               if trend.get("stop_loss") is not None else None),
                 action="Trend Entry chỉ được nâng cấp khi cùng Daily bias và đủ trigger/retest/flow/RR.")
 
-        has_daily_top_warning = "top" in daily_alerts
-        has_daily_bottom_warning = "bottom" in daily_alerts
-        if has_daily_top_warning and has_daily_bottom_warning:
-            for side in ("LONG", "SHORT"):
-                lanes[side]["sources"].clear()
-                lanes[side]["zones"].clear()
-                lanes[side]["triggers"].clear()
-                lanes[side]["invalidations"].clear()
-                lanes[side]["actions"].clear()
-                lanes[side]["gates"].clear()
-                lanes[side]["items"].clear()
-                lanes[side]["suppressed"] = True
-        elif has_daily_top_warning:
-            side = "LONG"
+        suppression_reasons = {
+            side: daily_setup_suppression_reason(side, daily_alerts)
+            for side in ("LONG", "SHORT")
+        }
+        for side, reason in suppression_reasons.items():
+            if not reason:
+                continue
             for key in ("sources", "zones", "triggers", "invalidations", "actions", "gates", "items"):
                 lanes[side][key].clear()
             lanes[side]["suppressed"] = True
-        elif has_daily_bottom_warning:
-            side = "SHORT"
-            for key in ("sources", "zones", "triggers", "invalidations", "actions", "gates", "items"):
-                lanes[side][key].clear()
-            lanes[side]["suppressed"] = True
+            lanes[side]["suppressed_reason"] = reason
 
         flow_bias = str(flow.get("bias") or flow.get("stage") or "").upper()
         if "CONFLICT" in flow_bias or "XUNG ĐỘT" in flow_bias:
@@ -10913,9 +10972,7 @@ class App:
             lane = lanes[side]
             if not lane["sources"]:
                 lane["text"] = (
-                    f"{side} · SUPPRESSED BY DAILY TURN CONFLICT"
-                    if lane.get("suppressed") and has_daily_top_warning and has_daily_bottom_warning
-                    else f"{side} · SUPPRESSED BY 1D {'TOP' if side == 'LONG' else 'BOTTOM'} WARNING"
+                    f"{side} · SUPPRESSED BY {lane.get('suppressed_reason') or 'DAILY DIRECTION GATE'}"
                     if lane.get("suppressed")
                     else f"{side} · NO ACTIVE PREPARATION"
                 )
@@ -10940,12 +10997,12 @@ class App:
         return {
             "active": active,
             "title": (
-                "TRADE PREPARATION · DAILY TURN CONFLICT · NO DIRECTION"
-                if has_daily_top_warning and has_daily_bottom_warning
-                else "TRADE PREPARATION · 1D TOP · SHORT ONLY"
-                if has_daily_top_warning
-                else "TRADE PREPARATION · 1D BOTTOM · LONG ONLY"
-                if has_daily_bottom_warning
+                "TRADE PREPARATION · DAILY GATE · NO DIRECTION"
+                if suppression_reasons["LONG"] and suppression_reasons["SHORT"]
+                else "TRADE PREPARATION · DAILY GATE · SHORT ONLY"
+                if suppression_reasons["LONG"]
+                else "TRADE PREPARATION · DAILY GATE · LONG ONLY"
+                if suppression_reasons["SHORT"]
                 else "TRADE PREPARATION · PREPARE ≠ ENTRY"
                 if active else "TRADE PREPARATION · NO ACTIVE PREPARATION"
             ),
