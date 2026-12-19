@@ -624,6 +624,51 @@ class RadarTriggerGateTests(unittest.TestCase):
         self.assertEqual(candidate["trigger_state"], "WAIT_ZONE_REACTION")
 
 
+
+class DashboardSnapshotTests(unittest.TestCase):
+    def test_daily_cycle_snapshot_exposes_daily_bias_and_multitimeframe_location(self):
+        snapshot = MODULE.App._dashboard_cycle_snapshot({
+            "state": "REVERSAL_PREPARE", "direction": "BULLISH", "daily_bias": "BEARISH",
+            "score": 30, "daily_close": 45715.6, "sma20": 49229.2, "sma50": 60870.6,
+            "range_low": 40797.1, "range_high": 61479.0, "compression_ratio": 0.94,
+            "structure": {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL", "15m": "RANGE_OR_MIXED"},
+            "next_action": "Chờ 4H structure và Daily close xác nhận.",
+        })
+        self.assertIn("REVERSAL WATCH", snapshot["title"])
+        self.assertIn("DAILY BIAS BEARISH", snapshot["title"])
+        self.assertIn("1D BEARISH", snapshot["structure"])
+        self.assertIn("4H BULLISH_HH_HL", snapshot["structure"])
+        self.assertIn("NOW: REVERSAL WATCH", snapshot["progress"])
+        self.assertIn("Daily close", snapshot["explanation"])
+        self.assertIn("Daily close", snapshot["next"])
+
+    def test_long_candidate_triggered_is_not_rendered_as_entry_ready(self):
+        snapshot = MODULE.App._dashboard_side_lane_snapshot(
+            "LONG", {"lifecycle": "WAIT_SETUP"},
+            {"state": "EARLY_CANDIDATE_TRIGGERED", "entry_trigger": 46948.0,
+             "invalidation": 46751.6, "take_profit_1": 47269.7,
+             "take_profit_2": 47337.0, "risk_reward_1": 1.64},
+            {"state": "OBSERVATION_ZONE", "level": 46767.6, "score": 52},
+        )
+        self.assertIn("EARLY_CANDIDATE_TRIGGERED", snapshot["title"])
+        self.assertIn("CHƯA PHẢI ENTRY READY", snapshot["state"])
+        self.assertIn("46948", snapshot["levels"])
+        self.assertIn("ret​​est riêng".replace("\u200b", ""), snapshot["next"])
+        self.assertIn("NOT ENTRY", snapshot["alert"])
+
+    def test_pre_alert_short_is_kept_separate_from_trade_setup(self):
+        snapshot = MODULE.App._dashboard_side_lane_snapshot(
+            "SHORT", {"lifecycle": "WAIT_SETUP"},
+            {"state": "WAIT"},
+            {"state": "PRE_REVERSAL_ALERT", "level": 47135.2, "score": 80,
+             "evidence": ["Râu từ chối", "Có dấu hiệu hấp thụ"]},
+        )
+        self.assertIn("PRE-ALERT ONLY", snapshot["state"])
+        self.assertIn("NOT ENTRY", snapshot["state"])
+        self.assertIn("47135", snapshot["alert"])
+        self.assertIn("CHoCH 15M", snapshot["next"])
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RawMetricAuditTests))
@@ -635,5 +680,6 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailySwingCycleTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
