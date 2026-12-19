@@ -8,6 +8,7 @@ No browser, OCR, network, or exchange connection is required.
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import unittest
 from pathlib import Path
 
@@ -813,6 +814,14 @@ class DailyTrendEntryGateTests(unittest.TestCase):
 
 
 class DashboardSnapshotTests(unittest.TestCase):
+    def test_dashboard_initializes_daily_alerts_before_rendering_them(self):
+        source = inspect.getsource(MODULE.App._render_decision_dashboard)
+        assignment = "daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)"
+        first_use = "alert_snapshot = daily_alerts.get(alert_key)"
+        self.assertIn(assignment, source)
+        self.assertIn(first_use, source)
+        self.assertLess(source.index(assignment), source.index(first_use))
+
     def test_intraday_pre_alert_information_is_preserved_in_prepare(self):
         report = {
             "btc_price": 47000.0,
