@@ -272,8 +272,8 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     daily_direction = str(daily.get("direction") or "UNRESOLVED").upper()
     directional = ("BULLISH", "BEARISH")
 
-    # Daily bias represents the trend being tested. Only a Daily-confirmed reversal
-    # changes the assessed trend direction to the new side.
+    # The confirmed 1D swing leg is assessed separately from the broader Daily bias.
+    # Only a Daily-confirmed reversal overrides the active swing-leg direction.
     turn_map = daily.get("turning_points") if isinstance(daily.get("turning_points"), dict) else {}
     swing_direction = str(daily.get("swing_direction") or "").upper()
     if swing_direction not in directional:
@@ -379,7 +379,7 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     futures_ok = flow_support.get("futures") is True
     if spot_ok and futures_ok:
         trend_score += 15
-        trend_evidence.append("Spot và Futures cùng hỗ trợ hướng Daily.")
+        trend_evidence.append("Spot và Futures cùng hỗ trợ hướng swing hiện tại.")
     elif spot_ok or futures_ok:
         trend_score += 7
         trend_evidence.append("Chỉ một trong Spot/Futures hỗ trợ; flow chưa đồng thuận đầy đủ.")
@@ -445,16 +445,16 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
     for timeframe, points in (("4h", 10), ("1h", 8)):
         if direction_of(structure.get(timeframe)) == opposite_direction:
             reversal_score += points
-            reversal_evidence.append(f"{timeframe.upper()} structure đã chuyển ngược xu hướng Daily.")
+            reversal_evidence.append(f"{timeframe.upper()} structure đã chuyển ngược hướng swing hiện tại.")
 
     spot_opposed = safe_int(turn_candidate.get("spot_opposing_votes")) > 0
     futures_opposed = safe_int(turn_candidate.get("futures_opposing_votes")) > 0
     if spot_opposed and futures_opposed:
         reversal_score += 10
-        reversal_evidence.append("Turn map ghi nhận Spot và Futures đều có vote ngược Daily.")
+        reversal_evidence.append("Turn map ghi nhận Spot và Futures đều có vote ngược swing hiện tại.")
     elif spot_opposed or futures_opposed:
         reversal_score += 5
-        reversal_evidence.append("Một nhóm flow đã có vote ngược Daily; chưa đủ đồng thuận.")
+        reversal_evidence.append("Một nhóm flow đã có vote ngược swing hiện tại; chưa đủ đồng thuận.")
 
     reversal_score = min(100, max(0, reversal_score))
     reversal_confirmed = (
@@ -9192,15 +9192,15 @@ class App:
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_detail_var,
             foreground="#555555", justify="left",
         )
-        daily_swing_next_label = ttk.Label(
+        self.dashboard_swing_next_label = ttk.Label(
             self.dashboard_daily_cycle_card, textvariable=self.dashboard_swing_next_var,
             justify="left",
         )
-        daily_swing_next_label.pack(anchor="w", pady=(1, 0))
+        self.dashboard_swing_next_label.pack(anchor="w", pady=(1, 0))
         self.dashboard_daily_cycle_wrap_labels = [
             daily_cycle_title_label, daily_cycle_explanation_label, daily_cycle_progress_label,
             daily_cycle_context_label, daily_swing_progress_label, self.dashboard_swing_detail_label,
-            daily_swing_next_label,
+            self.dashboard_swing_next_label,
         ]
 
         self.dashboard_columns = ttk.Frame(self.dashboard_content)
@@ -11477,7 +11477,7 @@ class App:
             f"1H {structure.get('1h', '—')} · 15M {structure.get('15m', '—')}"
         )
         if hasattr(self, "dashboard_swing_detail_label") and not self.dashboard_swing_detail_label.winfo_manager():
-            self.dashboard_swing_detail_label.pack(anchor="w", pady=(0, 1))
+            self.dashboard_swing_detail_label.pack(anchor="w", pady=(0, 1), before=self.dashboard_swing_next_label)
         self.dashboard_swing_next_var.set(
             "NEXT · " + self._compact_dashboard_text(swing_snapshot["next"], 155)
         )
