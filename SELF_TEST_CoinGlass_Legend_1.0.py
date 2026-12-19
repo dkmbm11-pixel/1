@@ -1254,8 +1254,26 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertFalse(result["TOP"]["actual_zone_touch"])
         self.assertFalse(result["TOP"]["effort_at_zone"])
         self.assertFalse(result["TOP"]["absorption"])
+        self.assertNotEqual(result["TOP"]["state"], "EARLY_TOP_CANDIDATE")
+        self.assertNotEqual(result["TOP"]["state"], "TOP_REVERSAL_SETUP_CONFIRMED")
         self.assertTrue(any("chưa giao dịch vào liquidation zone" in x
                             for x in result["TOP"]["evidence"]))
+
+    def test_actual_15m_zone_overlap_is_required_for_at_zone_effort(self):
+        candles = self.daily_rows()
+        actual_touch_15m = [
+            {"open": 109.0, "high": 109.7, "low": 108.8, "close": 109.4},
+            {"open": 109.2, "high": 109.6, "low": 109.0, "close": 109.3},
+            {"open": 109.1, "high": 109.8, "low": 109.0, "close": 109.5},
+        ]
+        result = ENGINE._build_daily_liquidity_turn_radar(
+            candles, 109.0, [], [self.zone("SHORT", 109.5, 110.5)],
+            self.flow("BEARISH"), {}, {"4h": "BULLISH_HH_HL", "1h": "BULLISH_HH_HL"},
+            self.taker_metrics(spot=500.0, futures=700.0), actual_touch_15m
+        )
+        self.assertTrue(result["TOP"]["actual_zone_touch"])
+        self.assertTrue(result["TOP"]["effort_at_zone"])
+        self.assertTrue(result["TOP"]["absorption"])
 
     def test_nearest_live_top_pool_beats_distant_historical_sweep_zone(self):
         candles = self.daily_rows()
