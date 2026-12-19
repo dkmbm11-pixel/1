@@ -215,6 +215,54 @@ class PredictionRadarTests(unittest.TestCase):
 
 
 
+    def test_reversal_invalidation_is_outside_heatmap_zone_boundary(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=False)
+        c4h = self.flat_candles(40, wide=False)
+        resistance = {
+            "side": "SHORT", "min_price": 101.0, "max_price": 101.8,
+            "ranges": ["24h", "3d", "7d"], "range_count": 3,
+            "verified_range_count": 3, "score": 80,
+        }
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.0, [], [resistance],
+            self.aligned_bullish_flow(),
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"}, [],
+        )
+        candidate = result["major_reversal"]["SHORT"]
+        self.assertAlmostEqual(candidate["invalidation_reference"], 101.8)
+        self.assertGreater(candidate["invalidation"], 101.8)
+        self.assertEqual(candidate["entry_permission"], "NEVER_FROM_RADAR")
+
+    def test_futures_opposing_majority_does_not_count_as_short_support(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=False)
+        c4h = self.flat_candles(40, wide=False)
+        resistance = {
+            "side": "SHORT", "min_price": 101.0, "max_price": 101.5,
+            "ranges": ["24h", "3d", "7d"], "range_count": 3,
+            "verified_range_count": 3, "score": 80,
+        }
+        flow = {
+            "spot": {
+                "spot_cvd_15m": "BEARISH", "spot_cvd_1h": "BEARISH",
+                "spot_cvd_4h": "BEARISH", "spot_taker_delta_15m": "BULLISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BULLISH", "futures_cvd_1h": "BULLISH",
+                "futures_taker_delta_15m": "BEARISH",
+            },
+        }
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.0, [], [resistance], flow,
+            {"15m": "EXPANDING", "1h": "EXPANDING"}, [],
+        )
+        short = result["major_reversal"]["SHORT"]
+        self.assertTrue(short["flow_support"]["spot"])
+        self.assertFalse(short["flow_support"]["futures"])
+        self.assertEqual(short["score_components"]["spot_futures_context"], 5)
+
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LifecycleInvalidationTests)
