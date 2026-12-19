@@ -3663,9 +3663,294 @@ class BTCAnalysisEngine:
             "note":"Pivot xác nhận sau khi đảo chiều đạt ngưỡng volatility; candidate chỉ là radar, không phải Entry."}
 
     @classmethod
+    def _build_daily_liquidity_turn_radar(cls, candles_1d, price, long_zones=None, short_zones=None,
+                                          flow_snapshot=None, oi_snapshot=None,
+                                          structures=None, metrics=None):
+        """Rank 1D top/bottom candidates from verified liquidation zones, closed 1D reactions,
+        Spot/Futures flow and 4H/1H structure. Location alone never confirms a reversal or Entry."""
+        def num(value, default=None):
+            try:
+                value = float(str(value).replace(",", "").replace("%", "").strip())
+                return value if math.isfinite(value) else default
+            except (TypeError, ValueError, OverflowError):
+                return default
+
+        def blank(status, reason):
+            side_blank = {
+                "state": status, "side": None, "level": None, "min_price": None,
+                "max_price": None, "distance_pct": None, "zone_ranges": [],
+                "daily_reaction": "UNAVAILABLE", "flow_support": {"spot": False, "futures": False},
+                "structure_support": {"4h": False, "1h": False}, "score": 0,
+                "evidence": [reason], "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
+            }
+            return {
+                "status": status, "TOP": dict(side_blank, side="SHORT"),
+                "BOTTOM": dict(side_blank, side="LONG"), "best_side": None,
+                "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
+                "note": "Liquidation zone là vùng quan sát; cần phản ứng giá, metric và cấu trúc để xác nhận.",
+            }
+
+        daily = list(candles_1d or [])
+        try:
+            price_now = float(price)
+        except (TypeError, ValueError, OverflowError):
+            price_now = None
+        if price_now is None or not math.isfinite(price_now) or price_now <= 0:
+            return blank("BLOCKED_INVALID_PRICE", "Giá tham chiếu không hợp lệ.")
+        if len(daily) < 20:
+            return blank("WAIT_DAILY_OHLC", f"Chỉ có {len(daily)} nến 1D; cần tối thiểu 20 nến đóng.")
+        for candle in daily[-6:]:
+            if any(num(candle.get(key)) is None for key in ("open", "high", "low", "close")):
+                return blank("BLOCKED_INVALID_DAILY_OHLC", "OHLC 1D thiếu hoặc không hợp lệ trong 6 nến gần nhất.")
+
+        flow = flow_snapshot if isinstance(flow_snapshot, dict) else {}
+        spot = flow.get("spot") if isinstance(flow.get("spot"), dict) else {}
+        futures = flow.get("futures") if isinstance(flow.get("futures"), dict) else {}
+        oi = oi_snapshot if isinstance(oi_snapshot, dict) else {}
+        structure = structures if isinstance(structures, dict) else {}
+        metric_map = {str(item.get("id")): item for item in (metrics or []) if isinstance(item, dict)}
+        atr = cls._atr(daily) or max(price_now * 0.01, 1.0)
+        tolerance = max(atr * 0.12, price_now * 0.001)
+
+        def flow_status(direction):
+            spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")
+            futures_keys = ("futures_cvd_15m", "futures_cvd_1h", "futures_taker_delta_15m")
+            spot_count = sum(spot.get(key) == direction for key in spot_keys)
+            futures_count = sum(futures.get(key) == direction for key in futures_keys)
+            spot_htf = spot.get("spot_cvd_1h") == direction or spot.get("spot_cvd_4h") == direction
+            futures_htf = futures.get("futures_cvd_1h") == direction
+            spot_ok = spot_count >= 2 and spot_htf
+            futures_ok = futures_count >= 2 and futures_htf
+            opposing = "BEARISH" if direction == "BULLISH" else "BULLISH"
+            return {
+                "spot": bool(spot_ok), "futures": bool(futures_ok),
+                "spot_votes": int(spot_count), "futures_votes": int(futures_count),
+                "spot_higher_tf": bool(spot_htf), "futures_higher_tf": bool(futures_htf),
+                "partial": bool(spot_count or futures_count),
+                "conflict": bool(
+                    any(v == direction for v in spot.values()) and
+                    any(v == opposing for v in futures.values())
+                ),
+            }
+
+        funding = num((metric_map.get("funding_4h") or {}).get("value"))
+        trader = str((metric_map.get("top_trader_1h") or {}).get("direction") or "").upper()
+        crowding = {
+            "SHORT": trader in ("LONG_BIAS", "LEAN_LONG_BIAS") and funding is not None and funding >= 0.01,
+            "LONG": trader in ("SHORT_BIAS", "LEAN_SHORT_BIAS") and funding is not None and funding <= -0.01,
+        }
+        oi_contracting = any(str(oi.get(tf) or "").upper() == "CONTRACTING" for tf in ("15m", "1h", "4h"))
+
+        def build_side(side, zones):
+            direction = "BULLISH" if side == "LONG" else "BEARISH"
+            reversal_structure = "BULLISH_HH_HL" if side == "LONG" else "BEARISH_LH_LL"
+            candidates = []
+            recent = daily[-6:]
+            for zone in zones or []:
+                if not isinstance(zone, dict):
+                    continue
+                verified = zone.get("verified_range_count")
+                try:
+                    if verified is None or int(verified) <= 0:
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                lo, hi = num(zone.get("min_price")), num(zone.get("max_price"))
+                if lo is None or hi is None or lo <= 0 or hi < lo:
+                    continue
+                coverage = int(zone.get("range_count") or len(zone.get("ranges") or []) or 1)
+                zone_score = num(zone.get("score"), 0.0) or 0.0
+                if side == "LONG":
+                    distance = (max(0.0, price_now-hi) / price_now * 100.0
+                                if price_now > hi else
+                                max(0.0, lo-price_now) / price_now * 100.0 if price_now < lo else 0.0)
+                else:
+                    distance = (max(0.0, lo-price_now) / price_now * 100.0
+                                if price_now < lo else
+                                max(0.0, price_now-hi) / price_now * 100.0 if price_now > hi else 0.0)
+
+                event = None
+                touched_index = None
+                for offset, candle in enumerate(recent):
+                    opn, high = num(candle.get("open")), num(candle.get("high"))
+                    low, close = num(candle.get("low")), num(candle.get("close"))
+                    if None in (opn, high, low, close):
+                        continue
+                    if high < lo-tolerance or low > hi+tolerance:
+                        continue
+                    touched_index = offset
+                    candle_range = max(high-low, 1e-9)
+                    body = max(abs(close-opn), atr*0.02, 1e-9)
+                    close_loc = (close-low)/candle_range
+                    upper_wick = max(0.0, high-max(opn, close))
+                    lower_wick = max(0.0, min(opn, close)-low)
+                    if side == "SHORT":
+                        sweep = high > hi+tolerance and close < lo
+                        rejection = upper_wick >= body*0.65 and close_loc <= 0.45 and close <= hi+tolerance
+                    else:
+                        sweep = low < lo-tolerance and close > hi
+                        rejection = lower_wick >= body*0.65 and close_loc >= 0.55 and close >= lo-tolerance
+                    if sweep or rejection:
+                        event = {
+                            "index": len(daily)-len(recent)+offset,
+                            "close_time_ms": candle.get("close_time_ms"),
+                            "sweep_reclaim": bool(sweep), "rejection": bool(rejection),
+                            "high": high, "low": low, "close": close,
+                        }
+
+                latest_close = num(daily[-1].get("close"))
+                accepted = bool(
+                    latest_close > hi+tolerance if side == "SHORT"
+                    else latest_close < lo-tolerance
+                )
+                touched = touched_index is not None
+                if distance > 3.0 and not touched:
+                    continue
+                rank = (
+                    1 if event and event.get("sweep_reclaim") else 0,
+                    1 if event and event.get("rejection") else 0,
+                    1 if touched else 0,
+                    touched_index if touched_index is not None else -1,
+                    coverage, zone_score, -distance,
+                )
+                candidates.append({
+                    "rank": rank, "level": (lo+hi)/2.0, "min_price": lo, "max_price": hi,
+                    "distance": distance, "coverage": coverage, "zone_score": zone_score,
+                    "ranges": list(zone.get("ranges") or []), "event": event,
+                    "touched": touched, "accepted": accepted,
+                })
+
+            if not candidates:
+                return {
+                    "state": "NO_VERIFIED_LIQUIDITY_ZONE", "side": side,
+                    "level": None, "min_price": None, "max_price": None,
+                    "distance_pct": None, "zone_ranges": [], "daily_reaction": "NONE",
+                    "flow_support": {"spot": False, "futures": False},
+                    "structure_support": {"4h": False, "1h": False},
+                    "score": 0, "evidence": ["Không có vùng thanh khoản đã xác minh trong 3.0% hoặc được test trong 6 nến 1D gần nhất."],
+                    "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
+                }
+
+            chosen = max(candidates, key=lambda item: item["rank"])
+            flow_state = flow_status(direction)
+            structure_4h = str(structure.get("4h") or "").upper().startswith(reversal_structure)
+            structure_1h = str(structure.get("1h") or "").upper().startswith(reversal_structure)
+            event = chosen["event"]
+            sweep = bool(event and event.get("sweep_reclaim"))
+            rejection = bool(event and event.get("rejection"))
+            reaction = sweep or rejection
+            accepted = bool(chosen["accepted"])
+            both_flow = flow_state["spot"] and flow_state["futures"]
+            one_flow = flow_state["spot"] or flow_state["futures"]
+            structure_both = structure_4h and structure_1h
+
+            proximity_points = (15 if chosen["distance"] <= 0.50 else
+                                12 if chosen["distance"] <= 1.00 else
+                                8 if chosen["distance"] <= 1.75 else 4)
+            coverage_points = 12 if chosen["coverage"] >= 3 else 8 if chosen["coverage"] == 2 else 3
+            quality_points = 8 if chosen["zone_score"] >= 70 else 4 if chosen["zone_score"] >= 50 else 0
+            reaction_points = 25 if sweep else 16 if rejection else 5 if chosen["touched"] else 0
+            flow_points = 18 if both_flow else 10 if one_flow else 0
+            structure_points = 12 if structure_both else 6 if structure_4h or structure_1h else 0
+            context_points = (3 if oi_contracting else 0) + (3 if crowding[side] else 0)
+            score = min(100, proximity_points+coverage_points+quality_points+
+                        reaction_points+flow_points+structure_points+context_points)
+
+            if accepted:
+                state = "UPSIDE_ACCEPTANCE_CONTINUATION" if side == "SHORT" else "DOWNSIDE_ACCEPTANCE_CONTINUATION"
+            elif reaction and structure_both and both_flow:
+                state = "TOP_CONFIRMED" if side == "SHORT" else "BOTTOM_CONFIRMED"
+            elif reaction and (one_flow or both_flow):
+                state = "EARLY_TOP_CANDIDATE" if side == "SHORT" else "EARLY_BOTTOM_CANDIDATE"
+            elif sweep:
+                state = "SWEEP_RECLAIM_WAIT_FLOW"
+            elif rejection:
+                state = "REJECTION_WAIT_FLOW"
+            elif chosen["touched"]:
+                state = "LIQUIDITY_TEST"
+            elif chosen["distance"] <= 2.0 and both_flow:
+                state = "LOCATION_FLOW_WATCH"
+            else:
+                state = "LOCATION_ONLY"
+
+            evidence = [
+                f"Vùng CoinGlass {chosen['min_price']:.2f}–{chosen['max_price']:.2f} · "
+                f"{','.join(str(x).upper() for x in chosen['ranges']) or 'range không ghi nhãn'} · "
+                f"cách giá {chosen['distance']:.2f}%",
+            ]
+            if chosen["coverage"] >= 2:
+                evidence.append(f"Liquidation hội tụ {chosen['coverage']} khung.")
+            if accepted:
+                evidence.append("Nến 1D đóng vượt hoàn toàn vùng theo hướng tiếp diễn; không coi đó là đỉnh/đáy đảo chiều.")
+            elif sweep:
+                evidence.append("Nến 1D quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại phía trong/ngoài vùng.")
+            elif rejection:
+                evidence.append("Nến 1D có wick rejection tại vùng thanh khoản.")
+            elif chosen["touched"]:
+                evidence.append("Giá đã test vùng thanh khoản nhưng chưa có rejection/sweep-reclaim đạt điều kiện.")
+            if flow_state["spot"] or flow_state["futures"]:
+                evidence.append(
+                    f"Flow {direction}: Spot {flow_state['spot']} ({flow_state['spot_votes']} votes) · "
+                    f"Futures {flow_state['futures']} ({flow_state['futures_votes']} votes)."
+                )
+            elif flow_state["conflict"]:
+                evidence.append("Spot/Futures phân kỳ; chưa có đồng thuận dòng tiền đảo chiều.")
+            if structure_4h or structure_1h:
+                evidence.append(f"Cấu trúc theo hướng đảo chiều: 4H {structure_4h} · 1H {structure_1h}.")
+            if oi_contracting:
+                evidence.append("OI Delta có khung CONTRACTING; chỉ là bối cảnh đóng vị thế, không xác định bên đóng.")
+            if crowding[side]:
+                evidence.append("Funding + Top Trader cho thấy vị thế crowded ngược hướng đảo chiều dự kiến.")
+            if state in ("EARLY_TOP_CANDIDATE", "EARLY_BOTTOM_CANDIDATE"):
+                evidence.append("Ứng viên sớm: chưa đủ đồng thuận 4H + 1H + Spot + Futures để xác nhận.")
+            return {
+                "state": state, "side": side,
+                "level": round(chosen["level"], 2),
+                "min_price": round(chosen["min_price"], 2),
+                "max_price": round(chosen["max_price"], 2),
+                "distance_pct": round(chosen["distance"], 3),
+                "zone_ranges": chosen["ranges"], "zone_coverage": chosen["coverage"],
+                "zone_score": round(chosen["zone_score"], 1),
+                "daily_reaction": ("SWEEP_RECLAIM" if sweep else "WICK_REJECTION" if rejection
+                                   else "ACCEPTANCE" if accepted else "TEST" if chosen["touched"] else "NONE"),
+                "daily_event_index": event.get("index") if event else None,
+                "daily_event_close_time_ms": event.get("close_time_ms") if event else None,
+                "flow_support": flow_state,
+                "structure_support": {"4h": bool(structure_4h), "1h": bool(structure_1h)},
+                "oi_contracting_context": bool(oi_contracting),
+                "crowding_context": bool(crowding[side]),
+                "score": int(score), "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất.",
+                "evidence": evidence,
+                "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
+            }
+
+        top = build_side("SHORT", short_zones)
+        bottom = build_side("LONG", long_zones)
+        maturity = {
+            "TOP_CONFIRMED": 5, "BOTTOM_CONFIRMED": 5,
+            "EARLY_TOP_CANDIDATE": 4, "EARLY_BOTTOM_CANDIDATE": 4,
+            "SWEEP_RECLAIM_WAIT_FLOW": 3, "REJECTION_WAIT_FLOW": 3,
+            "LIQUIDITY_TEST": 2, "LOCATION_FLOW_WATCH": 1, "LOCATION_ONLY": 0,
+        }
+        active = [("SHORT", top), ("LONG", bottom)]
+        active = [item for item in active if item[1].get("state") not in (
+            "NO_VERIFIED_LIQUIDITY_ZONE", "UPSIDE_ACCEPTANCE_CONTINUATION",
+            "DOWNSIDE_ACCEPTANCE_CONTINUATION",
+        )]
+        best = max(active, key=lambda item: (
+            maturity.get(item[1].get("state"), 0), item[1].get("score", 0)
+        ))[0] if active else None
+        return {
+            "status": "READY", "TOP": top, "BOTTOM": bottom, "best_side": best,
+            "entry_permission": "NEVER_FROM_DAILY_LIQUIDITY_RADAR",
+            "note": "Liquidation 24H/3D/7D xác định vùng quan sát; nến 1D + Spot/Futures + 4H/1H xác định phản ứng. Không có Entry tự động.",
+        }
+
+    @classmethod
     def _build_daily_swing_cycle(cls, candles_1d, candles_4h, candles_1h, candles_15m,
                                  price, flow_snapshot=None, oi_snapshot=None,
-                                 breakout_lifecycle=None):
+                                 breakout_lifecycle=None, long_zones=None, short_zones=None,
+                                 metrics=None):
         """Track the full directional 1D swing cycle using closed candles only.
 
         States cover preparation, early/confirmed breakout, trend continuation,
@@ -3693,6 +3978,7 @@ class BTCAnalysisEngine:
                 "flow_support":{"spot":False,"futures":False},
                 "evidence":[reason] if reason else [],
                 "turning_points":{"status":"WAIT_DAILY_OHLC","confirmed_turns":[],"candidate":{"state":"WAIT_DATA"}},
+                "liquidity_turn_radar":{"status":"WAIT_DAILY_OHLC","best_side":None},
                 "entry_permission":"NEVER_FROM_DAILY_SWING_RADAR",
             }
 
@@ -4054,6 +4340,10 @@ class BTCAnalysisEngine:
         else:
             entry_lane="WAIT_DAILY_RANGE_RESOLUTION"
 
+        liquidity_turn_radar = cls._build_daily_liquidity_turn_radar(
+            daily, price_now, long_zones, short_zones, flow_snapshot, oi_snapshot,
+            structures, metrics
+        )
         return {
             "state":state,"stage":state,"direction":direction,"daily_bias":daily_bias,
             "score":score,"daily_close":round(close,2),"sma20":round(sma20,2),
@@ -4075,7 +4365,7 @@ class BTCAnalysisEngine:
             "oi_participation":{"expanding":oi_expanding,"contracting":oi_contracting},
             "intraday_breakout":{"state":intra_state,"direction":intra_dir,"timeframe":intra_tf},
             "structure":structures,"entry_lane":entry_lane,"next_action":next_action,
-            "turning_points":turning_points,
+            "turning_points":turning_points,"liquidity_turn_radar":liquidity_turn_radar,
             "retest_detected":retest_detected,"exhaustion_warning":bool(exhaustion),
             "entry_permission":"NEVER_FROM_DAILY_SWING_RADAR",
             "score_note":"Daily swing score xếp hạng bối cảnh và bằng chứng; không phải xác suất.",
@@ -4733,7 +5023,7 @@ class BTCAnalysisEngine:
             c15, c1h, c4h, candles_1d or [], price_now, flow_snapshot, oi_snapshot)
         daily_swing_cycle = cls._build_daily_swing_cycle(
             candles_1d or [], c4h, c1h, c15, price_now,
-            flow_snapshot, oi_snapshot, breakout_lifecycle)
+            flow_snapshot, oi_snapshot, breakout_lifecycle, long_zones, short_zones, metrics)
         daily_swing_cycle["market_assessment"] = build_trend_reversal_assessment(
             daily_swing_cycle, {"LONG": rev_long, "SHORT": rev_short}
         )
@@ -5851,6 +6141,23 @@ class BTCAnalysisEngine:
             f"15M {((daily_swing.get('structure') or {}).get('15m', 'UNKNOWN'))} · "
             f"next action: {daily_swing.get('next_action', '—')}"
         )
+        turn_radar = daily_swing.get("liquidity_turn_radar") or {}
+        lines.append(
+            f"DAILY LIQUIDITY TURN RADAR: {turn_radar.get('status', 'UNKNOWN')} · "
+            f"best side {turn_radar.get('best_side') or '—'} · "
+            "TOP = vùng Short Liquidation / BOTTOM = vùng Long Liquidation."
+        )
+        for radar_key, radar_label in (("TOP", "TOP / SHORT"), ("BOTTOM", "BOTTOM / LONG")):
+            turn_item = turn_radar.get(radar_key) or {}
+            lines.append(
+                f"  {radar_label}: {turn_item.get('state', 'UNKNOWN')} · "
+                f"zone {px(turn_item.get('min_price'))}–{px(turn_item.get('max_price'))} · "
+                f"distance {turn_item.get('distance_pct') if turn_item.get('distance_pct') is not None else '—'}% · "
+                f"reaction {turn_item.get('daily_reaction', '—')} · score {turn_item.get('score', 0)}/100"
+            )
+            if turn_item.get("evidence"):
+                lines.append("    Evidence: " + "; ".join(str(x) for x in turn_item.get("evidence")[:5]))
+        lines.append(str(turn_radar.get("note") or "Daily liquidity radar chưa có dữ liệu."))
         daily_watch = daily_swing.get("breakout_watch") or {}
         daily_watch_status = str(daily_watch.get("status") or "").upper()
         daily_watch_direction = str(daily_watch.get("direction") or "UNRESOLVED").upper()
@@ -11478,8 +11785,14 @@ class App:
         )
         if hasattr(self, "dashboard_swing_detail_label") and not self.dashboard_swing_detail_label.winfo_manager():
             self.dashboard_swing_detail_label.pack(anchor="w", pady=(0, 1), before=self.dashboard_swing_next_label)
+        turn_radar = daily_swing.get("liquidity_turn_radar") or {}
+        top_turn_state = str((turn_radar.get("TOP") or {}).get("state") or "WAIT")
+        bottom_turn_state = str((turn_radar.get("BOTTOM") or {}).get("state") or "WAIT")
         self.dashboard_swing_next_var.set(
-            "NEXT · " + self._compact_dashboard_text(swing_snapshot["next"], 155)
+            self._compact_dashboard_text(
+                f"TURN RADAR · TOP {top_turn_state} | BOTTOM {bottom_turn_state} · NEXT {swing_snapshot['next']}",
+                155
+            )
         )
 
         entry_snapshot = self._dashboard_entry_trade_snapshot(report)
