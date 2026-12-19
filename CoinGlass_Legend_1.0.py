@@ -9056,6 +9056,16 @@ class App:
             self.dashboard_alert_evidence_var.set("Cảnh báo chỉ cho biết vùng và bằng chứng sớm.")
             self.dashboard_liquidity_var.set("Above —  |  Below —")
             self.dashboard_action_var.set("Chưa có dữ liệu. Chạy ANALYZE để nhận hành động kế tiếp.")
+            if hasattr(self, "dashboard_entry_title_var"):
+                self.dashboard_entry_title_var.set("NO ACTIVE ENTRY")
+                self.dashboard_entry_state_var.set("Chưa có Entry Trade đủ điều kiện.")
+                self.dashboard_entry_levels_var.set("ENTRY — · SL — · TP1 — · TP2 — · RR —")
+                self.dashboard_entry_note_var.set("Pre-alert / Candidate / setup thiếu TP-RR không được hiển thị như lệnh.")
+            if hasattr(self, "dashboard_daily_alert_vars"):
+                for key, variables in self.dashboard_daily_alert_vars.items():
+                    variables["state"].set("WAIT · Chưa có cảnh báo")
+                    variables["detail"].set("Chạy ANALYZE để cập nhật cảnh báo Daily.")
+
         if hasattr(self, "dashboard_execution_var"):
             self.dashboard_execution_var.set("OHLC SYNC · —  |  EXECUTION REF · —")
         if hasattr(self, "dashboard_expiry_var"):
@@ -9711,7 +9721,7 @@ class App:
                 "PRECURSOR_WATCH", "EARLY_REVERSAL_CANDIDATE"
             )
             location_matches = current_leg == leg
-            if eligible_turn or (eligible_radar and location_matches):
+            if (eligible_turn and location_matches) or (eligible_radar and location_matches):
                 level = radar_side.get("level")
                 if level is None:
                     level = active_extreme.get("price")
