@@ -1794,6 +1794,51 @@ class DashboardSnapshotTests(unittest.TestCase):
             MODULE.daily_setup_suppression_reason("LONG", bear), "1D BEARISH BREAKDOWN",
         )
 
+    def test_daily_top_turn_blocks_aligned_trend_entry_until_turn_gate_releases(self):
+        radar = {
+            "daily_swing_cycle": {
+                "state": "TREND_ACTIVE", "direction": "BULLISH",
+                "daily_bias": "BULLISH", "daily_close": 52000.0,
+                "turning_points": {
+                    "current_leg": "UP",
+                    "active_extreme": {"type": "HIGH", "price": 52500.0},
+                    "candidate": {"state": "NO_ACTIVE_TURN"},
+                },
+            },
+            "major_reversal": {
+                "SHORT": {
+                    "state": "PRECURSOR_WATCH", "level": 52500.0,
+                    "distance_pct": 0.9, "score": 60,
+                },
+            },
+        }
+        report = {
+            "trade_setup": {
+                "status": "READY_CONDITIONAL_ENTRY", "direction": "BULLISH",
+                "daily_bias": "BULLISH", "daily_alignment_status": "ALIGNED",
+                "entry": 52000.0, "stop_loss": 51500.0, "take_profit_1": 53000.0,
+            },
+            "reversal_setups": {"prediction_radar": radar},
+        }
+        alerts = MODULE.App._dashboard_daily_alert_snapshot(
+            radar["daily_swing_cycle"], radar,
+        )
+        self.assertIn("top", alerts)
+        self.assertEqual(MODULE.daily_setup_suppression_reason("LONG", alerts), "1D TOP")
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+
+    def test_engine_history_applies_daily_gate_to_primary_trend_setup(self):
+        source = inspect.getsource(MODULE.App._record_engine_trade_signal)
+        self.assertIn("primary_side", source)
+        self.assertIn("daily_setup_suppression_reason(primary_side, daily_alerts)", source)
+
+    def test_full_report_labels_daily_suppressed_trend_entry_audit_only(self):
+        source = inspect.getsource(ENGINE.format_report)
+        self.assertIn("TREND TRADE DAILY DIRECTION GATE: AUDIT ONLY", source)
+        self.assertIn("daily_setup_suppression_reason(trend_side, daily_alerts)", source)
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RawMetricAuditTests))
