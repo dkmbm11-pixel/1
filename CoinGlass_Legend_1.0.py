@@ -345,7 +345,10 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         trend_direction = daily_structure_bias
     elif has_structure_context and daily_bias in directional:
         trend_direction = daily_bias
-    elif has_structure_context and daily_direction in directional:
+    elif (has_structure_context and daily_direction in directional and state in {
+        "DAILY_BREAKOUT_CONFIRMED", "REVERSAL_CONFIRMED", "TREND_ACTIVE",
+        "CONTINUATION", "SECOND_LEG", "RETEST_HOLD_CONTINUATION", "PULLBACK_WATCH",
+    }):
         trend_direction = daily_direction
     elif has_structure_context:
         trend_direction = "UNRESOLVED"
