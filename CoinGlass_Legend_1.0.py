@@ -8735,40 +8735,13 @@ class App:
         )
         self.dashboard_entry_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.dashboard_alert_card = ttk.LabelFrame(
-            self.dashboard_columns, text="INTRADAY + 1D ALERTS", padding=10,
+            self.dashboard_columns, text="1D ALERTS", padding=10,
         )
         self.dashboard_alert_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         # Local aliases keep the card-construction block readable after the
         # widgets became persistent attributes for responsive resize handling.
         entry_card = self.dashboard_entry_card
         alert_radar_card = self.dashboard_alert_card
-
-        self.dashboard_intraday_alert_vars = {}
-        self.dashboard_intraday_alert_widgets = {}
-        self.dashboard_intraday_alert_card = ttk.LabelFrame(
-            alert_radar_card, text="INTRADAY PRE-ALERT · TOP SCORES", padding=6,
-        )
-        for side in ("SHORT", "LONG"):
-            row = ttk.Frame(self.dashboard_intraday_alert_card)
-            title_var = tk.StringVar(value=f"{side} · —")
-            detail_var = tk.StringVar(value="Chưa có Pre-Alert intraday.")
-            title_label = ttk.Label(
-                row, textvariable=title_var, font=("Segoe UI", 9, "bold"), justify="left",
-            )
-            title_label.pack(anchor="w")
-            detail_label = ttk.Label(
-                row, textvariable=detail_var, foreground="#555555", justify="left",
-            )
-            detail_label.pack(anchor="w", pady=(1, 2))
-            self.dashboard_intraday_alert_vars[side] = {
-                "title": title_var, "detail": detail_var,
-            }
-            self.dashboard_intraday_alert_widgets[side] = row
-        self.dashboard_intraday_alert_wrap_labels = [
-            label
-            for side in ("SHORT", "LONG")
-            for label in self.dashboard_intraday_alert_widgets[side].winfo_children()
-        ]
 
         self.dashboard_entry_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
         self.dashboard_entry_state_var = tk.StringVar(value="Chưa có Entry Trade đủ điều kiện.")
@@ -8890,7 +8863,6 @@ class App:
         )
         self.dashboard_no_active_alert_label.pack(anchor="w")
         self.dashboard_radar_wrap_labels.append(self.dashboard_no_active_alert_label)
-        self.dashboard_radar_wrap_labels.extend(self.dashboard_intraday_alert_wrap_labels)
 
         self.dashboard_entry_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
         self.dashboard_alert_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
@@ -10275,63 +10247,6 @@ class App:
         }
 
     @staticmethod
-    def _dashboard_intraday_pre_alert_snapshot(pre_alerts, daily_alerts=None):
-        """Return compact, action-only intraday alerts after the dominant 1D direction gate."""
-        pre_alerts = pre_alerts or {}
-        daily_alerts = daily_alerts or {}
-        has_top_warning = "top" in daily_alerts
-        has_bottom_warning = "bottom" in daily_alerts
-        # A Daily top warning suppresses every Long counter-signal; a Daily bottom
-        # warning suppresses every Short counter-signal. If both fire, show neither.
-        suppressed_sides = set()
-        if has_top_warning:
-            suppressed_sides.add("LONG")
-        if has_bottom_warning:
-            suppressed_sides.add("SHORT")
-        if has_top_warning and has_bottom_warning:
-            suppressed_sides.update(("LONG", "SHORT"))
-        allowed_states = {
-            "PRE_REVERSAL_ALERT", "PRE_ALERT", "PRECURSOR_WATCH",
-            "OBSERVATION_ZONE", "WATCHING",
-        }
-        result = []
-        for side in ("SHORT", "LONG"):
-            if side in suppressed_sides:
-                continue
-            item = pre_alerts.get(side) or {}
-            state = str(item.get("state") or "").upper()
-            level = item.get("level")
-            try:
-                score = int(float(item.get("score") or 0))
-            except (TypeError, ValueError, OverflowError):
-                score = 0
-            if state not in allowed_states or level is None or score <= 0:
-                continue
-            distance = item.get("distance_pct")
-            distance_text = f"{float(distance):.2f}%" if distance is not None else "—"
-            # Keep the Dashboard card action-only. Detailed candle/flow evidence
-            # remains in the Full Technical Report and is not repeated here.
-            detail = (
-                "Chờ sweep/rejection + CHoCH giảm 15M + retest/flow. NOT ENTRY."
-                if side == "SHORT" else
-                "Chờ sweep/reclaim + CHoCH tăng 15M + retest/flow. NOT ENTRY."
-            )
-            result.append({
-                "side": side,
-                "score": score,
-                "level": level,
-                "distance": distance_text,
-                "state": state,
-                "title": (
-                    f"{side} · {score}/100 · {BTCAnalysisEngine._fmt_price(level)} "
-                    f"· {distance_text}"
-                ),
-                "detail": App._compact_dashboard_text(detail, 190),
-            })
-        result.sort(key=lambda value: (-value["score"], value["side"]))
-        return result[:2]
-
-    @staticmethod
     def _dashboard_daily_alert_snapshot(daily_swing, radar):
         """Return only currently active 1D warnings; intraday radar never becomes a 1D breakout."""
         daily = daily_swing or {}
@@ -10973,25 +10888,6 @@ class App:
         self.dashboard_prepare_text_var.set(
             self._dashboard_compact_preparation_text(preparation_snapshot)
         )
-        pre_alerts = reversal.get("pre_alerts") or {}
-        daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
-        intraday_alerts = self._dashboard_intraday_pre_alert_snapshot(pre_alerts, daily_alerts)
-        self.dashboard_intraday_alert_card.pack_forget()
-        for side in ("SHORT", "LONG"):
-            row = self.dashboard_intraday_alert_widgets[side]
-            row.pack_forget()
-            variables = self.dashboard_intraday_alert_vars[side]
-            variables["title"].set(f"{side} · —")
-            variables["detail"].set("")
-        if intraday_alerts:
-            self.dashboard_intraday_alert_card.pack(fill="x", pady=(0, 6))
-            for item in intraday_alerts:
-                side = item["side"]
-                variables = self.dashboard_intraday_alert_vars[side]
-                variables["title"].set(item["title"])
-                variables["detail"].set(item["detail"])
-                self.dashboard_intraday_alert_widgets[side].pack(fill="x", anchor="w", pady=(1, 4))
-
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
             widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
@@ -11102,11 +10998,6 @@ class App:
         bias = str(flow.get("bias", "UNKNOWN")).upper()
         if active_setup_snapshot["side"] in ("LONG", "SHORT") and "INACTIVE" not in active_setup_snapshot["state"]:
             next_action = active_setup_snapshot["note"]
-        elif intraday_alerts:
-            top_alert = intraday_alerts[0]
-            # Side, score and level are already shown in the Intraday Pre-Alert card.
-            # Keep the dashboard's NEXT line action-only to avoid repeating that block.
-            next_action = f"NEXT · {top_alert['detail']}"
         elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
             next_action = "WAIT FLOW · Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M; Spot/Futures cần bớt xung đột."
         else:
