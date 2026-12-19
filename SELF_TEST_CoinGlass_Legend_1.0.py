@@ -334,6 +334,113 @@ class PredictionRadarTests(unittest.TestCase):
 
 
 
+
+class OHLCProviderDailyTests(unittest.TestCase):
+    def test_daily_klines_parse_as_closed_optional_context(self):
+        day_ms = 24 * 60 * 60 * 1000
+        rows = []
+        for i in range(40):
+            opened = i * day_ms
+            rows.append([
+                opened, "100.0", "101.0", "99.0", "100.5", "25.0",
+                opened + day_ms - 1,
+            ])
+        candles, lag = MODULE.OHLCDataProvider._parse_rows(
+            rows, "1d", now_ms=40 * day_ms
+        )
+        self.assertEqual(len(candles), 40)
+        self.assertEqual(candles[-1]["close"], 100.5)
+        self.assertEqual(lag, 1)
+        self.assertIn("1d", MODULE.OHLCDataProvider.CONFIG)
+        self.assertIn("1d", MODULE.OHLCDataProvider.CONFIG)
+
+
+class BreakoutLifecycleTests(unittest.TestCase):
+    @staticmethod
+    def flat(count=40):
+        return [
+            {"open": 100.2, "high": 101.2, "low": 99.5, "close": 100.8,
+             "volume": 100.0, "close_time_ms": i * 1000}
+            for i in range(count)
+        ]
+
+    @classmethod
+    def daily_breakout(cls):
+        candles = cls.flat(40)
+        candles[36] = {
+            "open": 100.8, "high": 108.0, "low": 100.0, "close": 107.2,
+            "volume": 250.0, "close_time_ms": 36 * 1000,
+        }
+        candles[37] = {
+            "open": 106.5, "high": 107.5, "low": 100.8, "close": 102.5,
+            "volume": 130.0, "close_time_ms": 37 * 1000,
+        }
+        candles[38] = {
+            "open": 102.5, "high": 105.0, "low": 102.0, "close": 104.0,
+            "volume": 110.0, "close_time_ms": 38 * 1000,
+        }
+        candles[39] = {
+            "open": 104.0, "high": 107.0, "low": 103.5, "close": 106.5,
+            "volume": 140.0, "close_time_ms": 39 * 1000,
+        }
+        return candles
+
+    def analyse(self, c15=None, c1h=None, c4h=None, c1d=None, flow=None, oi=None):
+        return ENGINE._build_breakout_lifecycle(
+            c15 if c15 is not None else self.flat(),
+            c1h if c1h is not None else self.flat(),
+            c4h if c4h is not None else self.flat(),
+            c1d if c1d is not None else [],
+            106.5,
+            flow or {},
+            oi or {},
+        )
+
+    def test_daily_breakout_retest_then_hold_is_continuation(self):
+        result = self.analyse(c1d=self.daily_breakout())
+        self.assertEqual(result["timeframe"], "1d")
+        self.assertEqual(result["direction"], "BULLISH")
+        self.assertEqual(result["state"], "RETEST_HOLD_CONTINUATION")
+        self.assertTrue(result["retest_detected"])
+        self.assertEqual(result["entry_permission"], "NEVER_FROM_BREAKOUT_RADAR")
+
+    def test_daily_breakout_follow_through_detects_second_leg(self):
+        candles = self.daily_breakout()
+        candles[39] = {
+            "open": 108.0, "high": 111.0, "low": 107.5, "close": 110.0,
+            "volume": 220.0, "close_time_ms": 39 * 1000,
+        }
+        result = self.analyse(c1d=candles)
+        self.assertEqual(result["state"], "SECOND_LEG")
+        self.assertEqual(result["direction"], "BULLISH")
+        self.assertTrue(result["retest_detected"])
+
+    def test_close_back_inside_range_marks_failed_breakout(self):
+        candles = self.flat(40)
+        candles[38] = {
+            "open": 100.8, "high": 108.0, "low": 100.0, "close": 107.2,
+            "volume": 250.0, "close_time_ms": 38 * 1000,
+        }
+        candles[39] = {
+            "open": 100.0, "high": 100.5, "low": 98.0, "close": 99.0,
+            "volume": 180.0, "close_time_ms": 39 * 1000,
+        }
+        result = self.analyse(c1d=candles)
+        self.assertEqual(result["state"], "FAILED_BREAKOUT")
+        self.assertEqual(result["direction"], "BULLISH")
+
+    def test_closed_15m_break_is_early_breakout_without_daily_data(self):
+        c15 = self.flat(40)
+        c15[-1] = {
+            "open": 100.8, "high": 108.0, "low": 100.0, "close": 107.2,
+            "volume": 220.0, "close_time_ms": 39 * 1000,
+        }
+        result = self.analyse(c15=c15, c1d=[])
+        self.assertEqual(result["state"], "EARLY_BREAKOUT")
+        self.assertEqual(result["timeframe"], "15m")
+        self.assertEqual(result["daily_context"], "UNAVAILABLE")
+        self.assertEqual(result["entry_permission"], "NEVER_FROM_BREAKOUT_RADAR")
+
 class FullReportCopyTests(unittest.TestCase):
     def test_full_report_starts_with_summary_then_engine_report(self):
         summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY\nBTC $46,900"
