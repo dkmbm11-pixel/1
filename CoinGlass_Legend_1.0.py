@@ -5655,8 +5655,13 @@ class BTCAnalysisEngine:
             side_setup = reversal.get(side) or {}
             if side_setup.get("signal"):
                 expiry = side_setup.get("expiry") or {}
+                daily_gate = side_setup.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+                expiry_label = (
+                    f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW {expiry.get('display_state', expiry.get('state', side_setup.get('lifecycle', 'UNKNOWN')))}"
+                    if daily_gate else expiry.get('display_state', expiry.get('state', side_setup.get('lifecycle', 'UNKNOWN')))
+                )
                 lines.append(
-                    f"SETUP EXPIRY {side}: {expiry.get('display_state', expiry.get('state', side_setup.get('lifecycle', 'UNKNOWN')))} · "
+                    f"SETUP EXPIRY {side}: {expiry_label} · "
                     f"event age {expiry.get('event_age_15m_bars', side_setup.get('event_age_15m_bars', 0))}/"
                     f"{expiry.get('max_age_15m_bars', cls.MAX_REVERSAL_EVENT_LIFETIME_BARS)} subsequent 15M closes after event · "
                     f"{expiry.get('bars_remaining', 0)} eligible closed bar(s) remain · event candle = age 0 · "
@@ -9508,13 +9513,18 @@ class App:
     def _record_engine_trade_signal(self, report):
         """Persist READY trend setups and reversal plans; never label them as actual fills."""
         flow = (report or {}).get("flow") or {}
+        reversals = (report or {}).get("reversal_setups") or {}
+        radar = reversals.get("prediction_radar") or {}
+        daily_swing = radar.get("daily_swing_cycle") or {}
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
         candidates = []
         primary = (report or {}).get("trade_setup") or {}
         if primary.get("status") == "READY_CONDITIONAL_ENTRY":
             candidates.append((primary, "TREND"))
-        reversals = (report or {}).get("reversal_setups") or {}
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
+            if daily_setup_suppression_reason(side, daily_alerts):
+                continue
             for phase in ("early", "confirmed"):
                 plan = item.get(phase) or {}
                 if plan.get("status") == "EARLY_ENTRY_READY":
@@ -9682,6 +9692,9 @@ class App:
                 color = "#b45309" if watch.get("state") == "NEAR_LIQUIDITY" else "#8a5a16"
                 self.near_liquidity_watch_label.configure(foreground=color)
         reversal = report.get("reversal_setups") or {}
+        reversal_radar = reversal.get("prediction_radar") or {}
+        daily_swing = reversal_radar.get("daily_swing_cycle") or {}
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, reversal_radar)
         def reversal_text(side, label):
             """Render each setup over short rows so Entry/SL/TP remain easy to scan."""
             item = reversal.get(side) or {}
@@ -9696,11 +9709,13 @@ class App:
             remaining = expiry.get('bars_remaining', 0)
             early_rr = early.get('risk_reward_1')
             confirmed_rr = confirmed.get('risk_reward_1')
+            daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+            audit_prefix = f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW " if daily_gate else ""
             return "\n".join([
-                f"REVERSAL {label} · {item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} @ {fmt_setup(item.get('level'))} ({item.get('level_source')})",
-                f"  Ưu tiên: #{item.get('priority_rank') or '—'} {item.get('priority_role', 'INACTIVE')} · Hạn: {expiry.get('display_state', expiry.get('state', item.get('lifecycle', 'UNKNOWN')))} · event age {age}/{max_age} nến đóng sau event · eligible closes còn {remaining} (event candle = age 0)",
-                f"  PLAN QUALITY: {item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Kế hoạch TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
-                f"  ENTRY READINESS: {item.get('entry_readiness', 'UNASSESSED')}",
+                f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} @ {fmt_setup(item.get('level'))} ({item.get('level_source')})",
+                f"  Ưu tiên: {('AUDIT ONLY · NOT ACTIVE' if daily_gate else '#' + str(item.get('priority_rank') or '—') + ' ' + str(item.get('priority_role', 'INACTIVE')))} · Hạn: {expiry.get('display_state', expiry.get('state', item.get('lifecycle', 'UNKNOWN')))} · event age {age}/{max_age} nến đóng sau event · eligible closes còn {remaining} (event candle = age 0)",
+                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Kế hoạch TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
+                f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
                 f"  EARLY: {early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {fmt_setup(early.get('entry_min'))}–{fmt_setup(early.get('entry_max'))} · SL {fmt_setup(early.get('stop_loss'))}",
                 f"    TP1 {fmt_setup(early.get('take_profit_1'))} · TP2 {fmt_setup(early.get('take_profit_2'))} · RR {early_rr if early_rr is not None else '—'}",
                 f"    Điều kiện: {early.get('trigger') or 'Chưa có điều kiện retest.'}",
@@ -9718,11 +9733,20 @@ class App:
             f"{item.get('rank')}.{item.get('side')} {item.get('role')} ({item.get('distance_to_next_action_pct') if item.get('distance_to_next_action_pct') is not None else '—'}%)"
             for item in (management.get("ranking") or [])
         ) or "Không có setup Armed"
-        expiry_summary = " · ".join(
-            f"{side} {((reversal.get(side) or {}).get('expiry') or {}).get('display_state', ((reversal.get(side) or {}).get('expiry') or {}).get('state', 'WAIT'))} "
-            f"({((reversal.get(side) or {}).get('expiry') or {}).get('bars_remaining', 0)} bars left)"
-            for side in ("LONG", "SHORT") if (reversal.get(side) or {}).get("signal")
-        ) or "No event to expire"
+        expiry_rows = []
+        for side in ("LONG", "SHORT"):
+            item = reversal.get(side) or {}
+            if not item.get("signal"):
+                continue
+            expiry = item.get("expiry") or {}
+            daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+            expiry_state = expiry.get("display_state", expiry.get("state", "WAIT"))
+            bars_left = expiry.get("bars_remaining", 0)
+            expiry_rows.append(
+                f"{side} AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW EXPIRY {expiry_state} ({bars_left} bars left)"
+                if daily_gate else f"{side} {expiry_state} ({bars_left} bars left)"
+            )
+        expiry_summary = " · ".join(expiry_rows) or "No event to expire"
         nearest = management.get("nearest_pre_alert") or {}
         nearest_label = BTCAnalysisEngine._pre_alert_display_label(nearest)
         nearest_text = (f"NEAREST {nearest_label}: {nearest.get('side')} {nearest.get('state')} · "
@@ -9936,12 +9960,13 @@ class App:
         return {"phase": phase, "detail": detail, "next": next_text}
 
     @staticmethod
-    def _dashboard_side_lane_snapshot(side, structural=None, candidate=None, pre_alert=None):
-        """Render one directional lane without conflating alerts, candidates and entries."""
+    def _dashboard_side_lane_snapshot(side, structural=None, candidate=None, pre_alert=None, daily_alerts=None):
+        """Render a directional lane while keeping counter-Daily setups audit-only."""
         side = str(side or "").upper()
         structural = structural or {}
         candidate = candidate or {}
         pre_alert = pre_alert or {}
+        suppression_reason = daily_setup_suppression_reason(side, daily_alerts)
         candidate_state = str(candidate.get("state") or "WAIT").upper()
         structural_state = str(structural.get("signal") or structural.get("lifecycle") or "NO_ACTIVE_SETUP").upper()
         alert_state = str(pre_alert.get("state") or pre_alert.get("status") or "NO_PRE_ALERT").upper()
@@ -9962,6 +9987,19 @@ class App:
             f"MICRO TRIGGER {price_text(trigger)} · INVALIDATION {price_text(invalidation)} · "
             f"TP1 {price_text(tp1)} · TP2 {price_text(tp2)} · RR {rr if rr is not None else '—'}"
         )
+        if suppression_reason and structural.get("signal"):
+            lane_state = f"AUDIT ONLY · SUPPRESSED BY {suppression_reason} · RAW {structural_state}"
+            next_condition = (
+                "Sự kiện CHoCH/plan gốc chỉ lưu để audit; không được xếp Active Setup, "
+                "không hiện quyền Entry trong lane này. Chờ Daily gate được gỡ hoặc sự kiện mới."
+            )
+            return {
+                "title": f"{side} · AUDIT ONLY · SUPPRESSED BY {suppression_reason}",
+                "state": lane_state,
+                "levels": "AUDIT ONLY / NOT ACTIVE · RAW PLAN " + levels,
+                "alert": alert_text,
+                "next": next_condition,
+            }
         if candidate_state in ("INVALIDATED", "EXPIRED"):
             levels = "HISTORICAL / INACTIVE · " + levels
         if candidate_state == "EARLY_CANDIDATE_TRIGGERED":
@@ -11125,7 +11163,8 @@ class App:
         candidates = reversal.get("early_reversal_candidates") or {}
         for side in ("LONG", "SHORT"):
             lane_snapshot = self._dashboard_side_lane_snapshot(
-                side, reversal.get(side) or {}, candidates.get(side) or {}, pre_alerts.get(side) or {}
+                side, reversal.get(side) or {}, candidates.get(side) or {}, pre_alerts.get(side) or {},
+                daily_alerts=daily_alerts,
             )
             for key, value in lane_snapshot.items():
                 self.dashboard_lane_vars[side][key].set(value)
