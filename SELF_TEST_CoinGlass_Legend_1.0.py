@@ -1264,7 +1264,7 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         actual_touch_15m = [
             {"open": 109.0, "high": 109.7, "low": 108.8, "close": 109.4},
             {"open": 109.2, "high": 109.6, "low": 109.0, "close": 109.3},
-            {"open": 109.1, "high": 109.8, "low": 109.0, "close": 109.5},
+            {"open": 109.1, "high": 109.8, "low": 109.0, "close": 109.4},
         ]
         result = ENGINE._build_daily_liquidity_turn_radar(
             candles, 109.0, [], [self.zone("SHORT", 109.5, 110.5)],
