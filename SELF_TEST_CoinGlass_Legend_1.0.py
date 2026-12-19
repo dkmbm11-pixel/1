@@ -208,6 +208,8 @@ class PredictionRadarTests(unittest.TestCase):
         )
         candidate = result["major_reversal"]["LONG"]
         self.assertIn(candidate["state"], ("REVERSAL_BUILDING", "PRECURSOR_WATCH"))
+        self.assertTrue(candidate["zone_reaction_detected"])
+        self.assertIsNotNone(candidate["trigger"])
         self.assertGreater(candidate["score"], 0)
         self.assertEqual(candidate["entry_permission"], "NEVER_FROM_RADAR")
         self.assertIsNotNone(candidate["trigger"])
@@ -267,11 +269,11 @@ class PredictionRadarTests(unittest.TestCase):
 
 class FullReportCopyTests(unittest.TestCase):
     def test_full_report_starts_with_summary_then_engine_report(self):
-        summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY\\nBTC $46,900"
-        engine = "COINGLASS LEGEND 1.0 · BTC ANALYSIS ENGINE\\n1) DIRECTIONAL FLOW"
+        summary = "COINGLASS LEGEND 1.0 · BTC DECISION SUMMARY\nBTC $46,900"
+        engine = "COINGLASS LEGEND 1.0 · BTC ANALYSIS ENGINE\n1) DIRECTIONAL FLOW"
         result = MODULE.compose_full_report_text(summary, engine)
         self.assertTrue(result.startswith(summary))
-        self.assertIn("\\n\\n" + engine, result)
+        self.assertIn("\n\n" + engine, result)
         self.assertLess(result.index("BTC DECISION SUMMARY"), result.index("BTC ANALYSIS ENGINE"))
 
     def test_empty_summary_keeps_engine_report(self):
