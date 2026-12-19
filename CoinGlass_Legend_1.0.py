@@ -8561,10 +8561,7 @@ class App:
             "<Configure>",
             lambda _event: self.dashboard_canvas.configure(
                 scrollregion=self.dashboard_canvas.bbox("all")))
-        self.dashboard_canvas.bind(
-            "<Configure>",
-            lambda event: self.dashboard_canvas.itemconfigure(
-                self.dashboard_content_window, width=event.width))
+        self.dashboard_canvas.bind("<Configure>", self._on_dashboard_canvas_resize)
         self.dashboard_content.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
         self.market_analysis_page = ttk.Frame(self.analysis_views, padding=6)
         self.full_report_page = ttk.Frame(self.analysis_views, padding=5)
@@ -8575,23 +8572,26 @@ class App:
         dash_header = ttk.Frame(self.dashboard_content)
         dash_header.pack(fill="x", pady=(0, 8))
         dash_header.columnconfigure(0, weight=1)
-        dash_header.columnconfigure(1, weight=2)
         self.dashboard_price_var = tk.StringVar(value="BTC —")
         self.dashboard_market_var = tk.StringVar(value="MARKET STATE · Chưa phân tích")
         self.dashboard_structure_var = tk.StringVar(value="STRUCTURE · 15M — | 1H — | 4H —")
         self.dashboard_execution_var = tk.StringVar(value="OHLC SYNC · —  |  EXECUTION REF · —")
-        ttk.Label(dash_header, textvariable=self.dashboard_price_var,
-                  font=("Segoe UI", 20, "bold")).grid(row=0, column=0, sticky="w", padx=(2, 10))
-        ttk.Label(dash_header, textvariable=self.dashboard_market_var,
-                  font=("Segoe UI", 10, "bold"), justify="left").grid(row=0, column=1, sticky="w")
-        ttk.Label(dash_header, textvariable=self.dashboard_execution_var,
-                  foreground="#666666", font=("Segoe UI", 8), justify="left").grid(row=1, column=0, columnspan=2, sticky="w", padx=(2, 0), pady=(2, 0))
-        self.dashboard_structure_label = ttk.Label(
-            self.dashboard_page, textvariable=self.dashboard_structure_var,
-            foreground="#315b85", font=("Segoe UI", 9, "bold"),
-            justify="left", anchor="w",
+        price_label = ttk.Label(
+            dash_header, textvariable=self.dashboard_price_var,
+            font=("Segoe UI", 18, "bold"), justify="left",
         )
-        self.dashboard_structure_label.pack(anchor="w", fill="x", pady=(0, 4))
+        price_label.grid(row=0, column=0, sticky="w", padx=(2, 0))
+        market_label = ttk.Label(
+            dash_header, textvariable=self.dashboard_market_var,
+            font=("Segoe UI", 9, "bold"), justify="left", anchor="w",
+        )
+        market_label.grid(row=1, column=0, sticky="ew", padx=(2, 0), pady=(2, 0))
+        execution_label = ttk.Label(
+            dash_header, textvariable=self.dashboard_execution_var,
+            foreground="#666666", font=("Segoe UI", 8), justify="left", anchor="w",
+        )
+        execution_label.grid(row=2, column=0, sticky="ew", padx=(2, 0), pady=(2, 0))
+        self.dashboard_header_wrap_labels = [market_label, execution_label]
 
         # Compact decision dashboard: one Entry Trade panel and one 1D alert radar.
         # Keep legacy StringVars populated for report-copy/clear-data compatibility,
@@ -8624,15 +8624,19 @@ class App:
         self.dashboard_liquidity_var = tk.StringVar(value="ABOVE — · BELOW —")
         self.dashboard_action_var = tk.StringVar(value="Chưa có dữ liệu. Chạy ANALYZE để nhận hành động kế tiếp.")
 
-        dashboard_columns = ttk.Frame(self.dashboard_content)
-        dashboard_columns.pack(fill="both", expand=True, pady=(2, 0))
-        dashboard_columns.columnconfigure(0, weight=1, uniform="dashboard_decision")
-        dashboard_columns.columnconfigure(1, weight=1, uniform="dashboard_decision")
+        self.dashboard_columns = ttk.Frame(self.dashboard_content)
+        self.dashboard_columns.pack(fill="both", expand=True, pady=(2, 0))
+        self.dashboard_columns.columnconfigure(0, weight=1, uniform="dashboard_decision")
+        self.dashboard_columns.columnconfigure(1, weight=1, uniform="dashboard_decision")
 
-        entry_card = ttk.LabelFrame(dashboard_columns, text="ENTRY TRADE · CHỈ HIỂN THỊ KHI ĐỦ ĐIỀU KIỆN", padding=10)
-        entry_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        alert_radar_card = ttk.LabelFrame(dashboard_columns, text="1D ALERT RADAR · CẢNH BÁO, KHÔNG PHẢI ENTRY", padding=10)
-        alert_radar_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        self.dashboard_entry_card = ttk.LabelFrame(
+            self.dashboard_columns, text="ENTRY TRADE", padding=10,
+        )
+        self.dashboard_entry_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        self.dashboard_alert_card = ttk.LabelFrame(
+            self.dashboard_columns, text="1D ALERT RADAR", padding=10,
+        )
+        self.dashboard_alert_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
         self.dashboard_entry_title_var = tk.StringVar(value="NO ACTIVE ENTRY")
         self.dashboard_entry_state_var = tk.StringVar(value="Chưa có Entry Trade đủ điều kiện.")
@@ -8693,13 +8697,18 @@ class App:
             value="NO ACTIVE 1D ALERT · Chưa có điều kiện cảnh báo Daily đủ chuẩn."
         )
         self.dashboard_no_active_alert_label = ttk.Label(
-            alert_radar_card, textvariable=self.dashboard_no_active_alert_var,
+            self.dashboard_alert_card, textvariable=self.dashboard_no_active_alert_var,
             foreground="#666666", justify="left",
         )
         self.dashboard_no_active_alert_label.pack(anchor="w")
+        self.dashboard_radar_wrap_labels.append(self.dashboard_no_active_alert_label)
 
-        entry_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
-        alert_radar_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
+        self.dashboard_entry_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
+        self.dashboard_alert_card.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
+        for widgets in self.dashboard_daily_alert_widgets.values():
+            widgets["frame"].bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
+        self.dashboard_columns.bind("<Configure>", self._update_dashboard_compact_layout, add="+")
+        self.root.after_idle(self._update_dashboard_compact_layout)
         self.root.after_idle(self._update_dashboard_compact_wraplengths)
 
         # Detailed views remain intact; they are no longer forced onto the landing screen.
@@ -9723,18 +9732,70 @@ class App:
             "next": next_condition,
         }
 
+    @staticmethod
+    def _dashboard_column_count(width):
+        """Use stacked cards when two side-by-side panels would become too narrow."""
+        try:
+            width = int(width)
+        except (TypeError, ValueError, OverflowError):
+            width = 0
+        return 1 if width < 920 else 2
+
+    def _on_dashboard_canvas_resize(self, event):
+        """Keep the embedded dashboard content equal to the visible canvas width."""
+        try:
+            self.dashboard_canvas.itemconfigure(
+                self.dashboard_content_window, width=max(1, int(event.width)),
+            )
+            self.root.after_idle(self._update_dashboard_compact_layout)
+            self.root.after_idle(self._update_dashboard_compact_wraplengths)
+        except (tk.TclError, AttributeError, TypeError, ValueError):
+            pass
+
+    def _update_dashboard_compact_layout(self, _event=None):
+        """Switch between two columns and stacked cards based on the actual viewport width."""
+        try:
+            columns = getattr(self, "dashboard_columns", None)
+            entry_card = getattr(self, "dashboard_entry_card", None)
+            alert_card = getattr(self, "dashboard_alert_card", None)
+            if columns is None or entry_card is None or alert_card is None:
+                return
+            width = int(columns.winfo_width())
+            if width <= 1:
+                canvas = getattr(self, "dashboard_canvas", None)
+                width = max(1, int(canvas.winfo_width()) - 24) if canvas is not None else width
+            column_count = self._dashboard_column_count(width)
+            if getattr(self, "_dashboard_layout_columns", None) == column_count:
+                return
+            self._dashboard_layout_columns = column_count
+            if column_count == 1:
+                columns.columnconfigure(0, weight=1, uniform="")
+                columns.columnconfigure(1, weight=0, uniform="")
+                entry_card.grid_configure(row=0, column=0, sticky="ew", padx=0, pady=(0, 8))
+                alert_card.grid_configure(row=1, column=0, sticky="ew", padx=0, pady=0)
+            else:
+                columns.columnconfigure(0, weight=1, uniform="dashboard_decision")
+                columns.columnconfigure(1, weight=1, uniform="dashboard_decision")
+                entry_card.grid_configure(row=0, column=0, sticky="nsew", padx=(0, 6), pady=0)
+                alert_card.grid_configure(row=0, column=1, sticky="nsew", padx=(6, 0), pady=0)
+            self.root.after_idle(self._update_dashboard_compact_wraplengths)
+        except (tk.TclError, AttributeError, TypeError, ValueError):
+            pass
+
     def _update_dashboard_compact_wraplengths(self, _event=None):
-        """Wrap Entry and Daily alert text to each card's live width, not a fixed wide-screen value."""
+        """Wrap all dashboard text to the current card/header width, including narrow windows."""
         try:
             for attribute in ("dashboard_entry_wrap_labels", "dashboard_radar_wrap_labels"):
                 for label in getattr(self, attribute, []):
                     if label.winfo_exists():
-                        width = max(180, int(label.master.winfo_width()) - 34)
+                        width = max(72, int(label.master.winfo_width()) - 34)
                         label.configure(wraplength=width)
-            structure_label = getattr(self, "dashboard_structure_label", None)
             dashboard_content = getattr(self, "dashboard_content", None)
-            if structure_label is not None and structure_label.winfo_exists() and dashboard_content is not None:
-                structure_label.configure(wraplength=max(320, int(dashboard_content.winfo_width()) - 28))
+            if dashboard_content is not None:
+                header_width = max(72, int(dashboard_content.winfo_width()) - 28)
+                for label in getattr(self, "dashboard_header_wrap_labels", []):
+                    if label.winfo_exists():
+                        label.configure(wraplength=header_width)
         except (tk.TclError, AttributeError, TypeError, ValueError):
             pass
 
