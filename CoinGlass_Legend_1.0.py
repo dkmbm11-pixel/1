@@ -8307,7 +8307,27 @@ class App:
         ttk.Label(dash_header, textvariable=self.dashboard_execution_var,
                   foreground="#666666", font=("Segoe UI", 8), justify="left").grid(row=1, column=0, columnspan=2, sticky="w", padx=(2, 0), pady=(2, 0))
         ttk.Label(self.dashboard_page, textvariable=self.dashboard_structure_var,
-                  foreground="#315b85", font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 8))
+                  foreground="#315b85", font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 4))
+
+        # The Daily cycle is the market-location header: one glance shows stage,
+        # 1D bias, lower-timeframe structure and the next expected transition.
+        cycle_card = ttk.LabelFrame(self.dashboard_page, text="01 · MARKET LOCATION / DAILY SWING CYCLE", padding=8)
+        cycle_card.pack(fill="x", pady=(0, 8))
+        self.dashboard_daily_cycle_title_var = tk.StringVar(value="DAILY CYCLE · Chưa phân tích")
+        self.dashboard_daily_cycle_explanation_var = tk.StringVar(value="Chạy ANALYZE để xác định vị trí trong chu kỳ Daily.")
+        self.dashboard_daily_cycle_progress_var = tk.StringVar(value="PREPARE → BREAKOUT → RETEST → CONTINUATION → EXHAUSTION → REVERSAL")
+        self.dashboard_daily_cycle_context_var = tk.StringVar(value="1D close — · SMA20 — · SMA50 —")
+        self.dashboard_daily_cycle_next_var = tk.StringVar(value="Next Daily action —")
+        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_title_var,
+                  font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_explanation_var,
+                  wraplength=1200, justify="left").pack(anchor="w", pady=(3, 2))
+        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_progress_var,
+                  font=("Segoe UI", 9, "bold"), wraplength=1200, justify="left").pack(anchor="w", pady=2)
+        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_context_var,
+                  foreground="#666666", wraplength=1200, justify="left").pack(anchor="w", pady=2)
+        ttk.Label(cycle_card, textvariable=self.dashboard_daily_cycle_next_var,
+                  foreground="#315b85", wraplength=1200, justify="left").pack(anchor="w", pady=(2, 0))
 
         dashboard_cards = ttk.Frame(self.dashboard_page)
         dashboard_cards.pack(fill="x", pady=(0, 8))
@@ -8343,6 +8363,35 @@ class App:
                   font=("Segoe UI", 9, "bold"), wraplength=560, justify="left").pack(anchor="w", pady=(5, 3))
         ttk.Label(alert_card, textvariable=self.dashboard_alert_evidence_var,
                   foreground="#666666", wraplength=560, justify="left").pack(anchor="w", pady=2)
+
+        # Directional lanes keep pre-alerts, early candidates and structural Entry states separate.
+        lanes_card = ttk.LabelFrame(self.dashboard_page, text="03 · LONG / SHORT READINESS · ALERT ≠ ENTRY", padding=8)
+        lanes_card.pack(fill="x", pady=(0, 8))
+        lanes_grid = ttk.Frame(lanes_card)
+        lanes_grid.pack(fill="x", expand=True)
+        lanes_grid.columnconfigure(0, weight=1, uniform="direction_lanes")
+        lanes_grid.columnconfigure(1, weight=1, uniform="direction_lanes")
+        self.dashboard_lane_vars = {}
+        for col, side in enumerate(("LONG", "SHORT")):
+            lane = ttk.LabelFrame(lanes_grid, text=f"{side} LANE", padding=7)
+            lane.grid(row=0, column=col, sticky="nsew", padx=(0, 4) if col == 0 else (4, 0))
+            variables = {
+                "title": tk.StringVar(value=f"{side} · Chưa phân tích"),
+                "state": tk.StringVar(value="CHƯA CÓ SETUP ĐỦ ĐIỀU KIỆN"),
+                "levels": tk.StringVar(value="MICRO TRIGGER — · INVALIDATION — · TP1 — · TP2 — · RR —"),
+                "alert": tk.StringVar(value="PRE-ALERT —"),
+                "next": tk.StringVar(value="Chờ dữ liệu phân tích."),
+            }
+            self.dashboard_lane_vars[side] = variables
+            ttk.Label(lane, textvariable=variables["title"], font=("Segoe UI", 9, "bold"),
+                      wraplength=560, justify="left").pack(anchor="w")
+            ttk.Label(lane, textvariable=variables["state"], font=("Segoe UI", 9, "bold"),
+                      wraplength=560, justify="left").pack(anchor="w", pady=(4, 2))
+            ttk.Label(lane, textvariable=variables["levels"], wraplength=560, justify="left").pack(anchor="w", pady=2)
+            ttk.Label(lane, textvariable=variables["alert"], foreground="#666666",
+                      wraplength=560, justify="left").pack(anchor="w", pady=2)
+            ttk.Label(lane, textvariable=variables["next"], foreground="#315b85",
+                      wraplength=560, justify="left").pack(anchor="w", pady=(3, 0))
 
         liquidity_card = ttk.LabelFrame(self.dashboard_page, text="TOP LIQUIDITY TARGETS", padding=8)
         liquidity_card.pack(fill="x", pady=(0, 8))
@@ -8804,7 +8853,20 @@ class App:
         if hasattr(self, "dashboard_price_var"):
             self.dashboard_price_var.set("BTC —")
             self.dashboard_market_var.set("MARKET STATE · Chưa phân tích")
-            self.dashboard_structure_var.set("STRUCTURE · 15M — | 1H — | 4H —")
+            self.dashboard_structure_var.set("STRUCTURE · 1D — | 4H — | 1H — | 15M —")
+            if hasattr(self, "dashboard_daily_cycle_title_var"):
+                self.dashboard_daily_cycle_title_var.set("DAILY CYCLE · Chưa phân tích")
+                self.dashboard_daily_cycle_explanation_var.set("Chạy ANALYZE để xác định vị trí trong chu kỳ Daily.")
+                self.dashboard_daily_cycle_progress_var.set("PREPARE → BREAKOUT → RETEST → CONTINUATION → EXHAUSTION → REVERSAL")
+                self.dashboard_daily_cycle_context_var.set("1D close — · SMA20 — · SMA50 —")
+                self.dashboard_daily_cycle_next_var.set("NEXT DAILY STEP · —")
+            if hasattr(self, "dashboard_lane_vars"):
+                for side, variables in self.dashboard_lane_vars.items():
+                    variables["title"].set(f"{side} · Chưa phân tích")
+                    variables["state"].set("CHƯA CÓ SETUP ĐỦ ĐIỀU KIỆN")
+                    variables["levels"].set("MICRO TRIGGER — · INVALIDATION — · TP1 — · TP2 — · RR —")
+                    variables["alert"].set("PRE-ALERT —")
+                    variables["next"].set("Chờ dữ liệu phân tích.")
             self.dashboard_setup_title_var.set("Chưa có setup")
             self.dashboard_setup_state_var.set("SIGNAL · WAIT  |  ENTRY PERMISSION · BLOCKED")
             self.dashboard_setup_levels_var.set("Trigger — · Retest — · SL — · TP1 —")
@@ -9151,6 +9213,121 @@ class App:
         widget.yview_moveto(0)
         widget.xview_moveto(0)
 
+    @staticmethod
+    def _dashboard_cycle_snapshot(daily_swing):
+        """Translate the 1D swing engine state into a readable market-location map."""
+        daily = daily_swing or {}
+        state = str(daily.get("state") or "WAIT_DAILY_OHLC").upper()
+        labels = {
+            "PREPARE_BREAKOUT_LONG": ("PREPARE", 0, "Chuẩn bị breakout tăng trong biên Daily."),
+            "PREPARE_BREAKDOWN_SHORT": ("PREPARE", 0, "Chuẩn bị breakdown giảm trong biên Daily."),
+            "RANGE_WATCH": ("RANGE", 0, "Daily còn trong vùng cân bằng; chờ phá biên."),
+            "EARLY_BREAKOUT": ("BREAKOUT EARLY", 1, "Có dấu hiệu phá biên sớm; cần xác nhận đa khung."),
+            "DAILY_BREAKOUT_CONFIRMED": ("BREAKOUT CONFIRMED", 1, "Daily đã đóng xác nhận phá biên; chờ 4H giữ và 1H retest."),
+            "REVERSAL_PREPARE": ("REVERSAL WATCH", 1, "Đang có chuyển động ngược xu hướng Daily; chưa xác nhận đảo chiều Daily."),
+            "COUNTER_TREND_BREAKOUT_WATCH": ("REVERSAL WATCH", 1, "Breakout ngược xu hướng Daily; chờ xác nhận cấu trúc."),
+            "PULLBACK_WATCH": ("PULLBACK", 2, "Đang theo dõi nhịp hồi về vùng breakout."),
+            "RETEST_HOLD_CONTINUATION": ("RETEST HOLD", 2, "Retest đang giữ; theo dõi nhịp tiếp diễn."),
+            "TREND_ACTIVE": ("TREND ACTIVE", 3, "Xu hướng Daily đang hoạt động; chờ nhịp hồi để tham gia."),
+            "CONTINUATION": ("CONTINUATION", 3, "Sóng tiếp diễn đang hoạt động."),
+            "SECOND_LEG": ("SECOND LEG", 3, "Nhịp tiếp diễn thứ hai sau retest."),
+            "EXHAUSTION_WATCH": ("EXHAUSTION", 4, "Có dấu hiệu suy yếu; theo dõi đảo chiều ngược xu hướng."),
+            "REVERSAL_CONFIRMED": ("REVERSAL CONFIRMED", 5, "Đảo chiều Daily đã được xác nhận theo logic cấu trúc."),
+            "FAILED_BREAKOUT": ("FAILED BREAKOUT", 5, "Breakout thất bại; đánh giá lại hướng đối diện."),
+        }
+        phase, index, explanation = labels.get(
+            state, ("DATA / RANGE", 0, "Chưa đủ dữ liệu để xác định giai đoạn Daily.")
+        )
+        steps = ["PREPARE", "BREAKOUT", "RETEST", "CONTINUATION", "EXHAUSTION", "REVERSAL"]
+        progress = " → ".join(f"[{item}]" if i == index else item for i, item in enumerate(steps))
+        bias = str(daily.get("daily_bias") or "UNAVAILABLE").upper()
+        direction = str(daily.get("direction") or "UNRESOLVED").upper()
+        structure = daily.get("structure") or {}
+        structure_text = (
+            f"MTF · 1D {bias} | 4H {structure.get('4h', 'UNKNOWN')} | "
+            f"1H {structure.get('1h', 'UNKNOWN')} | 15M {structure.get('15m', 'UNKNOWN')}"
+        )
+        def price_text(key):
+            value = daily.get(key)
+            return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
+        context = (
+            f"1D close {price_text('daily_close')} · SMA20 {price_text('sma20')} · "
+            f"SMA50 {price_text('sma50')} · 20D {price_text('range_low')}–{price_text('range_high')} · "
+            f"compression {daily.get('compression_ratio', '—')}x"
+        )
+        return {
+            "title": f"DAILY CYCLE · {phase} · {direction} · DAILY BIAS {bias} · {daily.get('score', 0)}/100",
+            "explanation": explanation,
+            "progress": f"CYCLE · {progress} · NOW: {phase}",
+            "structure": structure_text,
+            "context": context,
+            "next": str(daily.get("next_action") or "Chờ tín hiệu Daily / intraday hợp lệ."),
+        }
+
+    @staticmethod
+    def _dashboard_side_lane_snapshot(side, structural=None, candidate=None, pre_alert=None):
+        """Render one directional lane without conflating alerts, candidates and entries."""
+        side = str(side or "").upper()
+        structural = structural or {}
+        candidate = candidate or {}
+        pre_alert = pre_alert or {}
+        candidate_state = str(candidate.get("state") or "WAIT").upper()
+        structural_state = str(structural.get("signal") or structural.get("lifecycle") or "NO_ACTIVE_SETUP").upper()
+        alert_state = str(pre_alert.get("state") or pre_alert.get("status") or "NO_PRE_ALERT").upper()
+        score = pre_alert.get("score", 0)
+        alert_level = pre_alert.get("level")
+        alert_text = (
+            f"PRE-ALERT {alert_state} · {BTCAnalysisEngine._fmt_price(alert_level)} · {score}/100 · NOT ENTRY"
+            if alert_level is not None else f"PRE-ALERT {alert_state}"
+        )
+        def price_text(value):
+            return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
+        trigger = candidate.get("entry_trigger")
+        invalidation = candidate.get("invalidation")
+        tp1 = candidate.get("take_profit_1")
+        tp2 = candidate.get("take_profit_2")
+        rr = candidate.get("risk_reward_1")
+        levels = (
+            f"MICRO TRIGGER {price_text(trigger)} · INVALIDATION {price_text(invalidation)} · "
+            f"TP1 {price_text(tp1)} · TP2 {price_text(tp2)} · RR {rr if rr is not None else '—'}"
+        )
+        if candidate_state == "EARLY_CANDIDATE_TRIGGERED":
+            lane_state = "MICRO TRIGGER ĐÃ ĐƯỢC NẾN 15M ĐÓNG XÁC NHẬN · CHƯA PHẢI ENTRY READY"
+            next_condition = "Bước kế tiếp: chờ retest riêng, giữ đúng hướng và kiểm tra Entry Permission; không đuổi giá."
+        elif candidate_state == "OBSERVATION_ZONE":
+            lane_state = "ĐÃ CÓ PHẢN ỨNG · CHƯA VƯỢT MICRO TRIGGER"
+            next_condition = "Chờ nến 15M đóng vượt micro trigger; vùng quan sát chưa phải tín hiệu vào lệnh."
+        elif candidate_state in ("INVALIDATED", "EXPIRED"):
+            lane_state = f"CANDIDATE {candidate_state}"
+            next_condition = "Không dùng candidate cũ; chờ sự kiện và phản ứng thanh khoản mới."
+        elif structural.get("signal"):
+            lane_state = f"STRUCTURE {structural_state} · ENTRY {structural.get('entry_readiness') or 'WAIT'}"
+            confirmed = structural.get("confirmed") or {}
+            next_condition = str(confirmed.get("trigger") or structural.get("reason") or "Tiếp tục kiểm tra retest và Entry Permission.")
+        elif candidate_state not in ("WAIT", "WAIT_OHLC_WARMUP", "WATCH_ONLY_NO_VALID_TP", "BLOCKED_NO_COMMON_OHLC"):
+            lane_state = f"EARLY CANDIDATE · {candidate_state}"
+            next_condition = str(candidate.get("reason") or "Chờ điều kiện kích hoạt tiếp theo.")
+        elif alert_level is not None:
+            lane_state = f"PRE-ALERT ONLY · {alert_state} · NOT ENTRY"
+            evidence = pre_alert.get("evidence") or []
+            next_condition = (
+                "Điều kiện tiếp theo: phản ứng tại vùng + sweep/reclaim hoặc failed break + CHoCH 15M + flow hỗ trợ."
+                + (f" Evidence: {'; '.join(str(x) for x in evidence[:2])}" if evidence else "")
+            )
+        else:
+            lane_state = "CHƯA CÓ SETUP ĐỦ ĐIỀU KIỆN"
+            next_condition = "Theo dõi sweep/reclaim, absorption hoặc breakout/retest mới trên 15M/1H."
+        headline = (
+            f"{side} · STRUCTURE {structural_state} · EARLY CANDIDATE {candidate_state}"
+        )
+        return {
+            "title": headline,
+            "state": lane_state,
+            "levels": levels,
+            "alert": alert_text,
+            "next": next_condition,
+        }
+
     def _render_decision_dashboard(self, report):
         """Build a compact decision-first snapshot without dropping any source data."""
         report = report or {}
@@ -9182,6 +9359,16 @@ class App:
         self.dashboard_execution_var.set(f"OHLC SYNC · {ohlc_sync_status}  |  EXECUTION REF · {ref_text}")
 
         reversal = report.get("reversal_setups") or {}
+        radar = reversal.get("prediction_radar") or {}
+        daily_swing = radar.get("daily_swing_cycle") or {}
+        cycle_snapshot = self._dashboard_cycle_snapshot(daily_swing)
+        self.dashboard_daily_cycle_title_var.set(cycle_snapshot["title"])
+        self.dashboard_daily_cycle_explanation_var.set(cycle_snapshot["explanation"])
+        self.dashboard_daily_cycle_progress_var.set(cycle_snapshot["progress"])
+        self.dashboard_daily_cycle_context_var.set(cycle_snapshot["context"])
+        self.dashboard_daily_cycle_next_var.set("NEXT DAILY STEP · " + cycle_snapshot["next"])
+        self.dashboard_structure_var.set(cycle_snapshot["structure"])
+
         management = reversal.get("setup_management") or {}
         priority = management.get("active_setup_priority") or {}
         preferred_side = str(priority.get("side") or "").upper()
@@ -9322,6 +9509,14 @@ class App:
         self.dashboard_alert_evidence_var.set(" · ".join(str(item) for item in evidence[:2]) or
                                               "Chưa có bằng chứng cảnh báo đáng kể.")
 
+        candidates = reversal.get("early_reversal_candidates") or {}
+        for side in ("LONG", "SHORT"):
+            lane_snapshot = self._dashboard_side_lane_snapshot(
+                side, reversal.get(side) or {}, candidates.get(side) or {}, pre_alerts.get(side) or {}
+            )
+            for key, value in lane_snapshot.items():
+                self.dashboard_lane_vars[side][key].set(value)
+
         def zone_label(zone):
             if not zone:
                 return "—"
@@ -9338,21 +9533,45 @@ class App:
         )
 
         bias = str(flow.get("bias", "UNKNOWN")).upper()
+        early_candidates = reversal.get("early_reversal_candidates") or {}
+        long_candidate = early_candidates.get("LONG") or {}
+        short_candidate = early_candidates.get("SHORT") or {}
+        triggered_candidates = [
+            (side, item) for side, item in (("LONG", long_candidate), ("SHORT", short_candidate))
+            if str(item.get("state") or "").upper() == "EARLY_CANDIDATE_TRIGGERED"
+        ]
+        action_parts = []
         if terminal_state == "EXPIRED":
             next_action = f"Setup {preferred_side} đã EXPIRED. Không chờ retest và không dùng Entry plan cũ; chờ sự kiện mới."
         elif terminal_state == "INVALIDATED":
             next_action = f"Setup {preferred_side} đã INVALIDATED. Không dùng Entry plan cũ; chờ cấu trúc mới."
-        elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
-            next_action = "Chờ Spot/Futures giảm xung đột. Không mở lệnh chỉ vì trigger đã bị vượt."
-        elif trigger_state == "CLOSED_15M_CONFIRMED":
-            next_action = "Trigger đã được nến đóng xác nhận. Chờ retest riêng và kiểm tra Entry Permission trước khi vào."
+        elif trigger_state == "CLOSED_15M_CONFIRMED" and not trigger_retest:
+            next_action = "Trigger cấu trúc đã được nến 15M đóng xác nhận; chờ retest riêng, rejection/hold và kiểm tra Entry Permission trước khi vào."
         elif active_item.get("signal"):
             next_action = str(confirmed.get("trigger") or active_item.get("reason") or "Theo dõi điều kiện xác nhận setup.")
+        elif triggered_candidates:
+            side, item = triggered_candidates[0]
+            next_action = (
+                f"{side} EARLY CANDIDATE đã vượt micro trigger {BTCAnalysisEngine._fmt_price(item.get('entry_trigger'))}; "
+                f"đây CHƯA phải Entry. Chờ retest 15M riêng và xác nhận Entry Permission; "
+                f"invalidation {BTCAnalysisEngine._fmt_price(item.get('invalidation'))}."
+            )
+            if "CONFLICT" in bias or "XUNG ĐỘT" in bias:
+                next_action += " Spot/Futures vẫn xung đột nên không đuổi giá; cần flow giảm xung đột trước khi nâng cấp setup."
+        elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
+            next_action = "WAIT FLOW · Spot/Futures đang trái hướng, chưa có Entry. Theo dõi phản ứng tại cụm thanh khoản gần nhất; cần nến 15M đóng xác nhận sweep/reclaim hoặc break/retest, sau đó kiểm tra flow và cấu trúc 1H."
         else:
-            next_action = str((report.get("trade_setup") or {}).get("reason") or "Chờ tín hiệu cấu trúc hợp lệ.")
+            next_action = str(daily_swing.get("next_action") or
+                              (report.get("trade_setup") or {}).get("reason") or
+                              "Chờ tín hiệu cấu trúc hợp lệ trên 15M/1H.")
+        short_alert = pre_alerts.get("SHORT") or {}
+        if short_alert.get("level") is not None and str(short_alert.get("state") or "").upper() in ("PRE_REVERSAL_ALERT", "PRE_ALERT"):
+            next_action += (
+                f" SHORT pre-alert {BTCAnalysisEngine._fmt_price(short_alert.get('level'))} "
+                f"({short_alert.get('score', 0)}/100) chỉ là cảnh báo; cần sweep/rejection và CHoCH giảm 15M."
+            )
         self.dashboard_action_var.set(next_action)
 
-        radar = reversal.get("prediction_radar") or {}
         major_radar = radar.get("major_reversal") or {}
         breakout_radar = radar.get("breakout") or {}
         best_reversal = major_radar.get(major_radar.get("best_side") or "") or {}
@@ -9372,7 +9591,6 @@ class App:
             f"{continuation.get('direction', 'UNRESOLVED')} · TF {continuation.get('timeframe') or '—'} · "
             f"{continuation.get('score', 0)}/100"
         )
-        daily_swing = radar.get("daily_swing_cycle") or {}
         daily_swing_summary = (
             f"DAILY SWING · {daily_swing.get('state', 'UNKNOWN')} · "
             f"{daily_swing.get('direction', 'UNRESOLVED')} · bias {daily_swing.get('daily_bias', 'UNKNOWN')} · "
@@ -9390,6 +9608,15 @@ class App:
             self.dashboard_setup_levels_var.get(), self.dashboard_setup_note_var.get(),
             self.dashboard_alert_title_var.get(), self.dashboard_alert_state_var.get(),
             self.dashboard_alert_evidence_var.get(), self.dashboard_liquidity_var.get(),
+            self.dashboard_daily_cycle_title_var.get(), self.dashboard_daily_cycle_explanation_var.get(),
+            self.dashboard_daily_cycle_progress_var.get(), self.dashboard_daily_cycle_context_var.get(),
+            self.dashboard_daily_cycle_next_var.get(),
+            self.dashboard_lane_vars["LONG"]["title"].get(), self.dashboard_lane_vars["LONG"]["state"].get(),
+            self.dashboard_lane_vars["LONG"]["levels"].get(), self.dashboard_lane_vars["LONG"]["alert"].get(),
+            self.dashboard_lane_vars["LONG"]["next"].get(),
+            self.dashboard_lane_vars["SHORT"]["title"].get(), self.dashboard_lane_vars["SHORT"]["state"].get(),
+            self.dashboard_lane_vars["SHORT"]["levels"].get(), self.dashboard_lane_vars["SHORT"]["alert"].get(),
+            self.dashboard_lane_vars["SHORT"]["next"].get(),
             "NEXT ACTION · " + next_action,
             radar_summary,
             breakout_summary,
