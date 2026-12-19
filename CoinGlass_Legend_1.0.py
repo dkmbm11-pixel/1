@@ -9570,7 +9570,11 @@ class App:
         daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
         candidates = []
         primary = (report or {}).get("trade_setup") or {}
-        if primary.get("status") == "READY_CONDITIONAL_ENTRY":
+        primary_direction = str(primary.get("direction") or "").upper()
+        primary_side = ("LONG" if primary_direction in ("LONG", "BULLISH") else
+                        "SHORT" if primary_direction in ("SHORT", "BEARISH") else None)
+        if (primary.get("status") == "READY_CONDITIONAL_ENTRY" and primary_side and
+                not daily_setup_suppression_reason(primary_side, daily_alerts)):
             candidates.append((primary, "TREND"))
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
@@ -10162,6 +10166,10 @@ class App:
         """Return only executable, fully validated Entry plans; alerts/watch-only plans are excluded."""
         report = report or {}
         entries = []
+        reversals = report.get("reversal_setups") or {}
+        reversal_radar = reversals.get("prediction_radar") or {}
+        daily_swing = reversal_radar.get("daily_swing_cycle") or {}
+        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, reversal_radar)
         trend = report.get("trade_setup") or {}
         if (str(trend.get("status") or "").upper() == "READY_CONDITIONAL_ENTRY" and
                 trend.get("daily_alignment_status") == "ALIGNED" and
@@ -10169,7 +10177,7 @@ class App:
                 all(trend.get(key) is not None for key in ("entry", "stop_loss", "take_profit_1"))):
             raw_direction = str(trend.get("direction") or "").upper()
             side = "LONG" if raw_direction in ("LONG", "BULLISH") else "SHORT" if raw_direction in ("SHORT", "BEARISH") else "—"
-            if side in ("LONG", "SHORT"):
+            if side in ("LONG", "SHORT") and not daily_setup_suppression_reason(side, daily_alerts):
                 entries.append({
                     "title": f"{side} · TREND TRADE · 1D ALIGNED",
                     "state": "ENTRY PLAN READY · DAILY ALIGNED · CONDITIONAL · NOT AN ORDER",
@@ -10179,10 +10187,6 @@ class App:
                     "rr": trend.get("risk_reward_1"), "note": trend.get("reason") or "Flow, cấu trúc và RR đã qua cổng setup.",
                 })
 
-        reversals = report.get("reversal_setups") or {}
-        reversal_radar = reversals.get("prediction_radar") or {}
-        daily_swing = reversal_radar.get("daily_swing_cycle") or {}
-        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, reversal_radar)
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
             if daily_setup_suppression_reason(side, daily_alerts):
