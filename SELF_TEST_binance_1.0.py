@@ -2183,5 +2183,91 @@ class SwingPositionPersistenceTests(unittest.TestCase):
 
 
 
+
+class EntryDecisionOrchestratorTests(unittest.TestCase):
+    @staticmethod
+    def _plan(side="LONG", *, entry=100, stop=95, target=112, rr=2.4, score=50):
+        direction = "BULLISH" if side == "LONG" else "BEARISH"
+        return {
+            "status": "EARLY_ENTRY_READY",
+            "side": side,
+            "direction": direction,
+            "plan_quality": "PLAN_VALID",
+            "entry": entry,
+            "entry_min": entry,
+            "entry_max": entry,
+            "stop_loss": stop if side == "LONG" else target,
+            "take_profit_1": target if side == "LONG" else stop,
+            "risk_reward_1": rr,
+            "score": score,
+            "daily_entry_permission": True,
+        }
+
+    def test_resolver_selects_only_one_same_direction_entry(self):
+        early = self._plan("LONG", entry=100, stop=95, target=112, rr=2.4, score=80)
+        confirmed = dict(early, status="CONFIRMED_ENTRY_READY", entry=103, entry_min=103,
+                         entry_max=103, take_profit_1=112, risk_reward_1=1.8, score=40)
+        decision = APP.resolve_trade_entry_candidates(
+            {},
+            {"LONG": {
+                "daily_entry_permission": True,
+                "early": early,
+                "confirmed": confirmed,
+            }},
+        )
+        self.assertEqual(decision["state"], "ENTRY_READY")
+        self.assertEqual(decision["candidate_count"], 2)
+        self.assertEqual(decision["selected"]["source_code"], "REVERSAL_EARLY")
+        self.assertEqual(len(decision["candidates"]), 2)
+
+    def test_resolver_blocks_opposing_long_and_short_ready_plans(self):
+        long_plan = self._plan("LONG", entry=100, stop=95, target=112, rr=2.4)
+        short_plan = self._plan("SHORT", entry=100, stop=105, target=88, rr=2.4)
+        decision = APP.resolve_trade_entry_candidates(
+            {},
+            {
+                "LONG": {"daily_entry_permission": True, "early": long_plan},
+                "SHORT": {"daily_entry_permission": True, "early": short_plan},
+            },
+        )
+        self.assertEqual(decision["state"], "OPPOSING_ENTRY_CONFLICT")
+        self.assertIsNone(decision["selected"])
+        self.assertIsNone(decision["side"])
+
+    def test_resolver_rejects_entry_below_minimum_executable_rr(self):
+        plan = self._plan("LONG", entry=100, stop=95, target=105, rr=1.0)
+        decision = APP.resolve_trade_entry_candidates(
+            {},
+            {"LONG": {"daily_entry_permission": True, "early": plan}},
+        )
+        self.assertEqual(decision["state"], "WAIT_NO_VALID_ENTRY")
+        self.assertIn("RR_BELOW_MINIMUM", [x["reason"] for x in decision["rejected"]])
+
+    def test_resolver_respects_phase_level_entry_permission(self):
+        plan = self._plan("LONG")
+        plan["daily_entry_permission"] = False
+        decision = APP.resolve_trade_entry_candidates(
+            {},
+            {"LONG": {"daily_entry_permission": True, "early": plan}},
+        )
+        self.assertEqual(decision["state"], "WAIT_NO_VALID_ENTRY")
+        self.assertIn("ENTRY_PERMISSION_BLOCKED", [x["reason"] for x in decision["rejected"]])
+
+    def test_dashboard_blocks_conflicting_ready_directions(self):
+        long_plan = self._plan("LONG")
+        short_plan = self._plan("SHORT")
+        report = {
+            "reversal_setups": {
+                "LONG": {"daily_entry_permission": True, "early": long_plan},
+                "SHORT": {"daily_entry_permission": True, "early": short_plan},
+            },
+        }
+        snapshot = APP.App._dashboard_entry_trade_snapshot(report)
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "ENTRY CONFLICT · WAIT")
+        self.assertIn("BOTH BLOCKED", snapshot["state"])
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
