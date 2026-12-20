@@ -13301,6 +13301,31 @@ class HistoricalReplayEngine:
         return abs(new_level - old_level) / max(abs(old_level), abs(new_level)) > tolerance
 
     @staticmethod
+    def _reversal_setup_retirement_event(side, setup_id, was_closed, identity_changed,
+                                         prior_lanes, previous_signal, previous_level, row):
+        """Emit SUPERSEDED only for a still-live setup; a terminal setup is already logged."""
+        if was_closed or not identity_changed:
+            return None
+        prior = prior_lanes or {}
+        return {
+            "event_type": "REVERSAL_SETUP",
+            "time_utc": row["time_utc"], "price": row["price"],
+            "direction": side, "setup_id": setup_id,
+            "state": "SUPERSEDED",
+            "early_state": prior.get("early_state", "—"),
+            "confirmed_state": prior.get("confirmed_state", "—"),
+            "early_terminal": bool(prior.get("early_terminal")),
+            "confirmed_terminal": bool(prior.get("confirmed_terminal")),
+            "terminal_outcome": "SUPERSEDED",
+            "signal": previous_signal,
+            "level": previous_level,
+            "details": (
+                "Previous setup superseded after signal/level identity changed. "
+                f"early {prior.get('early_state', '—')} · confirmed {prior.get('confirmed_state', '—')}"
+            ),
+        }
+
+    @staticmethod
     def _summarize_reversal_setup_events(events):
         """Count setup episodes once and summarize Early/Confirmed outcomes independently."""
         last_by_id = {}
@@ -13592,25 +13617,13 @@ class HistoricalReplayEngine:
                         ):
                             prior = active_setup_lanes.get(side) or {}
                             was_closed = bool(active_setup_terminal.get(side, False))
-                            old_state = "SUPERSEDED" if identity_changed and not was_closed else "SETUP_CLOSED"
-                            old_outcome = "SUPERSEDED" if old_state == "SUPERSEDED" else "BOTH_LANES_TERMINAL"
-                            events.append({
-                                "event_type": "REVERSAL_SETUP",
-                                "time_utc": row["time_utc"], "price": row["price"],
-                                "direction": side, "setup_id": setup_id,
-                                "state": old_state,
-                                "early_state": prior.get("early_state", "—"),
-                                "confirmed_state": prior.get("confirmed_state", "—"),
-                                "early_terminal": bool(prior.get("early_terminal")),
-                                "confirmed_terminal": bool(prior.get("confirmed_terminal")),
-                                "terminal_outcome": old_outcome,
-                                "signal": active_setup_signals.get(side),
-                                "level": active_setup_levels.get(side),
-                                "details": (
-                                    f"Previous setup {old_state.lower()} after signal/level identity changed. "
-                                    f"early {prior.get('early_state', '—')} · confirmed {prior.get('confirmed_state', '—')}"
-                                ),
-                            })
+                            retirement_event = cls._reversal_setup_retirement_event(
+                                side, setup_id, was_closed, identity_changed,
+                                prior, active_setup_signals.get(side),
+                                active_setup_levels.get(side), row,
+                            )
+                            if retirement_event:
+                                events.append(retirement_event)
                             active_setup_ids.pop(side, None)
                             active_setup_signals.pop(side, None)
                             active_setup_levels.pop(side, None)
