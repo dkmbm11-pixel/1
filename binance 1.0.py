@@ -25,6 +25,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
 from pathlib import Path
+from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine, ReplayCancelled
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 
@@ -40,6 +41,7 @@ LIQUIDATION_PROFILE_DIR = ROOT_DIR / "binance_heatmap_profile"
 CAPTURE_DIR = ROOT_DIR / "binance_captures"
 LIQUIDATION_CAPTURE_DIR = ROOT_DIR / "binance_heatmap_captures"
 ANALYSIS_REPORT_DIR = ROOT_DIR / "binance_analysis_reports"
+REPLAY_REPORT_DIR = ROOT_DIR / "binance_replay_reports"
 TRADE_LOG_DIR = ROOT_DIR / "binance_trade_entry_logs"
 ENGINE_HISTORY_FILE = TRADE_LOG_DIR / "engine_entry_history.csv"
 LEGACY_FILLED_ENTRIES_FILE = TRADE_LOG_DIR / "trade_entries.csv"
@@ -12741,6 +12743,10 @@ class App:
         self._auto_enabled = False
         self._auto_after_id = None
         self._analysis_run_active = False
+        self._replay_cancel_event = None
+        self._replay_thread = None
+        self._replay_active = False
+        self._replay_result = None
         self._capture_both_active = False
         self._capture_both_indicators_done = False
         self._capture_both_liquidation_done = False
