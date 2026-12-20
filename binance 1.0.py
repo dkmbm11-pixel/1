@@ -9965,6 +9965,32 @@ class LiquidationWorker(threading.Thread):
         if len({item.get("label") for item in semantic}) >= 2:
             return True
 
+        # Some CoinGlass builds expose menu rows as plain divs without menu/listbox roles
+        # or dropdown class names. A real Range popup still presents multiple same-column
+        # rows with matching dimensions; detect that layout from DOM geometry before OCR.
+        geometric = [
+            item for item in menu
+            if item.get("label")
+            and 65 <= float(item.get("w") or 0) <= 460
+            and 20 <= float(item.get("h") or 0) <= 68
+            and -10 <= float(item.get("y") or -9999) <= 700
+        ]
+        for anchor in geometric:
+            ax = float(anchor.get("x") or 0) + float(anchor.get("w") or 0) / 2
+            ay = float(anchor.get("y") or 0) + float(anchor.get("h") or 0) / 2
+            aw = float(anchor.get("w") or 0)
+            clustered = []
+            for item in geometric:
+                if item.get("label") == anchor.get("label"):
+                    continue
+                ix = float(item.get("x") or 0) + float(item.get("w") or 0) / 2
+                iy = float(item.get("y") or 0) + float(item.get("h") or 0) / 2
+                iw = float(item.get("w") or 0)
+                if abs(ix - ax) <= max(55.0, min(aw, iw) * 0.65) and 14.0 <= abs(iy - ay) <= 110.0:
+                    clustered.append(item)
+            if clustered:
+                return True
+
         # CoinGlass sometimes paints the dropdown into a canvas or unlabelled popup.
         # In that case, OCR confirms that multiple choices are actually visible together.
         try:
