@@ -265,6 +265,20 @@ class HistoricalReplayTests(unittest.TestCase):
             "BEARISH_UTAD_CANDIDATE", 46519.9,
         ))
 
+    def test_terminal_reversal_setup_does_not_emit_second_terminal_same_identity(self):
+        self.assertTrue(APP.HistoricalReplayEngine._reversal_setup_terminal_event_already_recorded(
+            "LONG-0001", True, False, "INVALIDATED",
+        ))
+        self.assertFalse(APP.HistoricalReplayEngine._reversal_setup_terminal_event_already_recorded(
+            "LONG-0002", False, False, "INVALIDATED",
+        ))
+        self.assertFalse(APP.HistoricalReplayEngine._reversal_setup_terminal_event_already_recorded(
+            "LONG-0003", True, True, "INVALIDATED",
+        ))
+        self.assertFalse(APP.HistoricalReplayEngine._reversal_setup_terminal_event_already_recorded(
+            "LONG-0004", True, False, None,
+        ))
+
     def test_terminal_reversal_setup_is_not_logged_again_when_identity_changes(self):
         row = {"time_utc": "2026-12-20T13:44:59+00:00", "price": 47161.2}
         event = APP.HistoricalReplayEngine._reversal_setup_retirement_event(
