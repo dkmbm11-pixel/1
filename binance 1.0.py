@@ -10216,10 +10216,7 @@ class LiquidationWorker(threading.Thread):
         """
         if target_label not in {"24 hour", "3 day", "1 week"}:
             raise ValueError(f"Range không hỗ trợ: {target_label}")
-        try:
-            await page.bring_to_front()
-        except Exception:
-            pass
+        # Range selection is retained only as a legacy helper. Do not steal foreground focus.
         await page.wait_for_timeout(250)
         current = await self._async_read_display_range(page)
         menu = await self._async_range_menu_snapshot(page)
@@ -10372,7 +10369,7 @@ class LiquidationWorker(threading.Thread):
                 page = first_page if index == 0 else await new_background_page_async(context)
                 self.range_pages[range_code] = page
                 pages.append((range_label, range_code, page))
-            # Open all persistent Range tabs, then select and verify each exact CoinGlass Range label.
+            # Open the three persistent manual Range tabs without activating background tabs.
             nav_results = await asyncio.gather(
                 *(page.goto(LIQUIDATION_URL, wait_until="domcontentloaded", timeout=90000) for _label, _code, page in pages),
                 return_exceptions=True,
@@ -10387,7 +10384,7 @@ class LiquidationWorker(threading.Thread):
             ready_results = []
             for range_label, range_code, page in pages:
                 try:
-                    await page.bring_to_front()
+                    # Keep the foreground tab stable. Page readiness checks do not require activation.
                     ready = await self._async_wait_heatmap_ready(page, range_label, range_code)
                     ready_results.append(ready)
                     self.events.put(("liquidation_range_page_ready", ready))
@@ -10412,7 +10409,7 @@ class LiquidationWorker(threading.Thread):
                         f"Heatmap {range_code.upper()} chưa tải xong: {detail}"
                     ) from exc
 
-            # Keep the three visible tabs assigned to the user's manual 24H/3D/7D selection.
+            # Keep each tab assigned to its manual 24H/3D/7D slot without changing foreground focus.
             self.range_selection_status = {
                 code: {
                     "verified": None,
@@ -10425,8 +10422,7 @@ class LiquidationWorker(threading.Thread):
                 for (label, code, _page), ready in zip(pages, ready_results)
             }
             self.page = self.range_pages.get("24h")
-            if self.page is not None:
-                await self.page.bring_to_front()
+            # Do not activate any Heatmap tab here; keep whichever tab Chromium already shows.
             self.events.put(("liquidation_browser_ready", {
                 "url": self.page.url if self.page else LIQUIDATION_URL,
                 "title": await self.page.title() if self.page else "",
