@@ -1876,6 +1876,17 @@ def find_colored_value_badges(image):
     return found
 
 
+def chromium_window_launch_args():
+    """Launch CoinGlass Chromium windows maximized so toolbar controls such as Range remain visible."""
+    return [
+        "--start-maximized",
+        "--window-position=0,0",
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding",
+        "--disable-backgrounding-occluded-windows",
+    ]
+
+
 async def new_background_page_async(context):
     """Create a background tab when supported by Playwright >= 1.66; remain compatible with older builds."""
     try:
@@ -9331,7 +9342,7 @@ class BrowserWorker(threading.Thread):
                 user_data_dir=str(PROFILE_DIR),
                 headless=False,
                 no_viewport=True,
-                args=["--start-minimized", "--window-position=0,0", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"],
+                args=chromium_window_launch_args(),
             )
             self.context = context
             if self.stop_event.is_set():
@@ -10418,8 +10429,7 @@ class LiquidationWorker(threading.Thread):
                 user_data_dir=str(LIQUIDATION_PROFILE_DIR),
                 headless=False,
                 no_viewport=True,
-                args=["--start-minimized", "--window-position=0,0", "--disable-background-timer-throttling",
-                      "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"],
+                args=chromium_window_launch_args(),
             )
             self.context = context
             if self.stop_event.is_set():
