@@ -1,6 +1,6 @@
 # Lightshot GitHub (Windows)
 
-Tiện ích chụp màn hình kiểu Lightshot, viết bằng Python/Tkinter. Chạy độc lập, không can thiệp vào CoinGlass Legend.
+Tiện ích chụp màn hình kiểu Lightshot. Ứng dụng chạy độc lập, không can thiệp vào CoinGlass Legend.
 
 ## Chức năng
 
@@ -11,12 +11,22 @@ Tiện ích chụp màn hình kiểu Lightshot, viết bằng Python/Tkinter. Ch
 - Ảnh tải lên được lưu theo thư mục `screenshots/lightshot/YYYY/MM/`, tên file có timestamp để không ghi đè ảnh cũ.
 - GitHub token được lưu trong **Windows Credential Manager** thông qua `keyring`; không ghi token vào source code hay file cấu hình.
 
-## Cài đặt và chạy
+## Chạy bản portable (không cần cài Python)
+
+Bản portable là lựa chọn khuyến nghị nếu chỉ muốn sử dụng ứng dụng:
+
+1. Mở repository trên GitHub → tab **Actions** → workflow **Build Lightshot GitHub Portable (Windows)**.
+2. Chọn lần chạy thành công gần nhất và tải artifact `LightshotGitHub-Portable-Windows`.
+3. Giải nén toàn bộ ZIP vào một thư mục.
+4. Nhấp đúp **RUN_PORTABLE.bat**. Không cần cài Python, pip hoặc các thư viện.
+
+Gói portable có cấu trúc gồm `RUN_PORTABLE.bat` và thư mục `LightshotGitHub` chứa EXE cùng các file runtime. Không di chuyển riêng EXE ra khỏi thư mục này.
+
+## Chạy từ mã nguồn (dành cho phát triển)
 
 1. Cài Python 3.10 trở lên trên Windows, bật Python Launcher (`py`).
-2. Nhấp đúp `INSTALL_AND_RUN.bat`. Script ưu tiên Python 3.13 nếu đã cài, tự tạo môi trường ảo `.venv`, cài thư viện và chạy ứng dụng.
-3. Giữ cửa sổ CMD mở trong lúc dùng ứng dụng. Khi ứng dụng đóng, CMD sẽ dừng lại để hiển thị kết quả. Nếu ứng dụng không xuất hiện, chụp ảnh cửa sổ CMD và gửi để kiểm tra.
-4. Nhấn **Cài đặt GitHub** trong ứng dụng.
+2. Nhấp đúp `INSTALL_AND_RUN.bat`. Script sẽ tự tạo môi trường ảo `.venv`, cài thư viện và chạy ứng dụng.
+3. Nếu có lỗi, giữ cửa sổ CMD và gửi ảnh thông báo để kiểm tra.
 
 ## Cấu hình GitHub lần đầu
 
@@ -51,5 +61,5 @@ Repository mặc định `dkmbm11-pixel/1` hiện là **public**. Vì vậy, ả
 - **403**: token chưa có quyền `Contents: Read and write`, hoặc GitHub giới hạn request.
 - **404**: sai repository/branch hoặc token không được cấp quyền truy cập.
 - **Không nhận PrtSc**: thử `Ctrl + Shift + S` hoặc nút **Chụp vùng màn hình**. Trên Windows, có thể cần tắt tuỳ chọn dùng phím Print Screen để mở Snipping Tool.
-- **Cửa sổ CMD đóng ngay**: bản launcher hiện tại giữ CMD mở sau khi chương trình kết thúc. Hãy cập nhật file `INSTALL_AND_RUN.bat` mới nhất từ GitHub.
-- **Copy ảnh không hoạt động**: chạy lại `INSTALL_AND_RUN.bat` để cài `pywin32`.
+- **Bản portable không mở**: giải nén toàn bộ ZIP, không chỉ lấy riêng file EXE; thử chạy `LightshotGitHub\\LightshotGitHub.exe` trực tiếp để xem thông báo Windows.
+- **Copy ảnh không hoạt động**: xác nhận bản portable tải đầy đủ và Windows không chặn file; ứng dụng sử dụng Windows clipboard.
