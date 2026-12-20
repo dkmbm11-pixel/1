@@ -13965,12 +13965,12 @@ class HistoricalReplayEngine:
     def _reversal_setup_identity_changed(previous_signal, previous_level,
                                          current_signal, current_level,
                                          tolerance_pct=0.0015):
-        """Start a new setup when signal changes or its reference level materially moves."""
-        old_signal = str(previous_signal or "__NO_SIGNAL__").strip().upper()
-        new_signal = str(current_signal or "__NO_SIGNAL__").strip().upper()
-        if old_signal != new_signal:
-            return True
+        """Keep Spring/UTAD → rejection → CHoCH transitions in one price-zone event.
 
+        Signal labels describe event maturity, not identity. A new setup is created
+        only when its anchored reference level moves materially; the Replay caller
+        keeps that original anchor for the entire active episode.
+        """
         def numeric(value):
             try:
                 parsed = float(value)
@@ -14435,7 +14435,8 @@ class HistoricalReplayEngine:
                                 "confirmed_terminal": confirmed_terminal,
                             }
                             active_setup_terminal[side] = bool(terminal_outcome)
-                            active_setup_levels[side] = level
+                            # Keep the first reference level as the episode anchor.
+                            # Small incremental drift must not reset identity every bar.
                     elif setup_id and not active_setup_terminal.get(side, False):
                         events.append({
                             "event_type": "REVERSAL_SETUP",
