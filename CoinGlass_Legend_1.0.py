@@ -7912,11 +7912,11 @@ class BTCAnalysisEngine:
                 f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Có ít nhất một kế hoạch với TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
                 f"  DAILY ALIGNMENT: {item.get('daily_alignment', 'DAILY_BIAS_UNAVAILABLE')} · Daily bias {item.get('daily_bias', 'UNAVAILABLE')} · lane {item.get('execution_lane', 'REVERSAL_DAILY_CONTEXT_UNAVAILABLE')}",
                 f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
-                f"  EARLY: {('AUDIT ONLY RAW · ' if daily_gate else '')}{early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
+                f"  EARLY: {('AUDIT ONLY RAW · BLOCKED BY ' + str(early.get('daily_gate_reason')) + ' · ' if early.get('daily_entry_permission') is False else ('AUDIT ONLY RAW · ' if daily_gate else ''))}{early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
                 f"    TP1 {cls._fmt_price(early.get('take_profit_1'))} · TP2 {cls._fmt_price(early.get('take_profit_2'))} · RR {early.get('risk_reward_1') if early.get('risk_reward_1') is not None else '—'}",
                 f"    Điều kiện: {early.get('trigger') or 'Chưa có điều kiện kích hoạt.'}",
                 f"    TARGET AUDIT: {(early.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · source {(early.get('target_before_entry_audit') or {}).get('source') or '—'} · observed {cls._fmt_price((early.get('target_before_entry_audit') or {}).get('observed_price'))}",
-                f"  CONFIRMED: {('AUDIT ONLY RAW · ' if daily_gate else '')}{confirmed.get('status', '—')} · plan {confirmed.get('plan_quality', confirmed.get('execution_status', '—'))} · readiness {confirmed.get('entry_readiness', '—')} · Trigger {cls._fmt_price(confirmed.get('entry'))} · Retest {cls._fmt_price(confirmed.get('retest_min'))}–{cls._fmt_price(confirmed.get('retest_max'))}",
+                f"  CONFIRMED: {('AUDIT ONLY RAW · BLOCKED BY ' + str(confirmed.get('daily_gate_reason')) + ' · ' if confirmed.get('daily_entry_permission') is False else ('AUDIT ONLY RAW · ' if daily_gate else ''))}{confirmed.get('status', '—')} · plan {confirmed.get('plan_quality', confirmed.get('execution_status', '—'))} · readiness {confirmed.get('entry_readiness', '—')} · Trigger {cls._fmt_price(confirmed.get('entry'))} · Retest {cls._fmt_price(confirmed.get('retest_min'))}–{cls._fmt_price(confirmed.get('retest_max'))}",
                 f"    SL {cls._fmt_price(confirmed.get('stop_loss'))} · TP1 {cls._fmt_price(confirmed.get('take_profit_1'))} · TP2 {cls._fmt_price(confirmed.get('take_profit_2'))} · RR {confirmed.get('risk_reward_1') if confirmed.get('risk_reward_1') is not None else '—'}",
                 f"    Điều kiện: {confirmed.get('trigger') or 'Chưa có điều kiện xác nhận.'}",
                 f"    TARGET AUDIT: {(confirmed.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · source {(confirmed.get('target_before_entry_audit') or {}).get('source') or '—'} · observed {cls._fmt_price((confirmed.get('target_before_entry_audit') or {}).get('observed_price'))}",
@@ -12829,19 +12829,30 @@ class App:
             active_item.get("early_entry_readiness") or early.get("entry_readiness")
             or early.get("status") or "—"
         )
+        if early.get("daily_entry_permission") is False:
+            early_path_readiness = "DAILY GATE BLOCKED · " + str(early.get("daily_gate_reason") or "EARLY_PATH_NOT_PERMITTED")
         confirmed_path_readiness = (
             active_item.get("confirmed_entry_readiness") or confirmed.get("entry_readiness")
             or confirmed.get("status") or "—"
         )
+        if confirmed.get("daily_entry_permission") is False:
+            confirmed_path_readiness = "DAILY GATE BLOCKED · " + str(confirmed.get("daily_gate_reason") or "CONFIRMED_PATH_NOT_PERMITTED")
         if terminal_state:
             entry_permission = "INACTIVE"
 
-        trigger_state = confirmed.get("trigger_confirmation_state") or "NOT_CONFIRMED"
-        trigger_closed = bool(
-            confirmed.get("trigger_closed_15m_confirmed")
-            or trigger_state == "CLOSED_15M_CONFIRMED"
+        confirmed_daily_allowed = confirmed.get("daily_entry_permission") is not False
+        trigger_state = (
+            (confirmed.get("trigger_confirmation_state") or "NOT_CONFIRMED")
+            if confirmed_daily_allowed else
+            "DAILY_GATE_BLOCKED · " + str(confirmed.get("daily_gate_reason") or "CONFIRMED_PATH_NOT_PERMITTED")
         )
-        trigger_retest = bool(confirmed.get("trigger_retest_confirmed"))
+        trigger_closed = bool(
+            confirmed_daily_allowed and (
+                confirmed.get("trigger_closed_15m_confirmed")
+                or trigger_state == "CLOSED_15M_CONFIRMED"
+            )
+        )
+        trigger_retest = bool(confirmed_daily_allowed and confirmed.get("trigger_retest_confirmed"))
         if not terminal_state:
             if trigger_closed and not trigger_retest and signal_status != "ENTRY_READY":
                 signal_status = "TRIGGERED_WAIT_RETEST"
@@ -12855,12 +12866,13 @@ class App:
         )
         fmt = BTCAnalysisEngine._fmt_price
         levels = []
-        trigger = confirmed.get("entry")
-        retest_min, retest_max = confirmed.get("retest_min"), confirmed.get("retest_max")
-        stop = confirmed.get("stop_loss") or early.get("stop_loss")
-        tp1 = confirmed.get("take_profit_1") or early.get("take_profit_1")
-        tp2 = confirmed.get("take_profit_2") or early.get("take_profit_2")
-        rr = confirmed.get("risk_reward_1")
+        trigger = confirmed.get("entry") if confirmed_daily_allowed else None
+        retest_min = confirmed.get("retest_min") if confirmed_daily_allowed else None
+        retest_max = confirmed.get("retest_max") if confirmed_daily_allowed else None
+        stop = (confirmed.get("stop_loss") if confirmed_daily_allowed else None) or early.get("stop_loss")
+        tp1 = (confirmed.get("take_profit_1") if confirmed_daily_allowed else None) or early.get("take_profit_1")
+        tp2 = (confirmed.get("take_profit_2") if confirmed_daily_allowed else None) or early.get("take_profit_2")
+        rr = confirmed.get("risk_reward_1") if confirmed_daily_allowed else None
         if rr is None:
             rr = early.get("risk_reward_1")
         if trigger is not None:
@@ -12894,7 +12906,8 @@ class App:
         elif terminal_state == "INVALIDATED":
             state = "INVALIDATED · SETUP INACTIVE"
         elif signal_status == "ENTRY_READY":
-            state = "ENTRY READY · REVALIDATE LIVE PRICE"
+            ready_path = str(active_item.get("priority_path") or "ENTRY").upper()
+            state = f"{ready_path} ENTRY READY · REVALIDATE LIVE PRICE"
         elif signal_status == "TRIGGERED_WAIT_RETEST":
             state = "TRIGGER CONFIRMED · WAIT SEPARATE RETEST"
         elif signal_status == "TRIGGERED_WAIT_PERMISSION":
@@ -12931,11 +12944,18 @@ class App:
         elif terminal_state == "INVALIDATED":
             setup_reason = "Setup bị vô hiệu. Không dùng lại Entry cũ."
         elif signal_status == "TRIGGERED_WAIT_RETEST":
-            setup_reason = "Bước tiếp theo: chờ retest riêng và nến 15M giữ đúng hướng. Không đuổi giá."
+            setup_reason = (
+                "Bước tiếp theo: chờ retest riêng và nến 15M giữ đúng hướng. Không đuổi giá. "
+                f"EARLY {early_path_readiness} · CONFIRMED {confirmed_path_readiness}."
+            )
         elif signal_status == "TRIGGERED_WAIT_PERMISSION":
             setup_reason = "Retest đã có; chờ flow và Entry Permission xác nhận."
         elif active_item.get("signal"):
-            setup_reason = "Chờ trigger 15M và xác nhận flow; chưa phải Entry."
+            setup_reason = (
+                "Chờ điều kiện Entry còn được Daily cho phép; "
+                f"EARLY {early_path_readiness} · CONFIRMED {confirmed_path_readiness}. "
+                "Nhánh bị Daily gate khóa chỉ được giữ để audit."
+            )
         else:
             setup_reason = "Chưa có setup cấu trúc. Pre-alert chỉ để quan sát."
 
