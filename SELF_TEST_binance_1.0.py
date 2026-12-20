@@ -2098,5 +2098,90 @@ class BreakoutEntryEngineTests(unittest.TestCase):
         self.assertIn("ENTRY 103", snapshot["levels"])
 
 
+
+class SwingPositionPersistenceTests(unittest.TestCase):
+    def test_active_position_requires_correct_side_and_hard_stop(self):
+        long_position = APP.validate_active_swing_position({
+            "side": "LONG", "entry_price": 100, "hard_stop": 90,
+        })
+        self.assertEqual(long_position["side"], "LONG")
+        self.assertEqual(long_position["status"], "OPEN")
+        with self.assertRaisesRegex(ValueError, "LONG"):
+            APP.validate_active_swing_position({
+                "side": "LONG", "entry_price": 100, "hard_stop": 105,
+            })
+        with self.assertRaisesRegex(ValueError, "SHORT"):
+            APP.validate_active_swing_position({
+                "side": "SHORT", "entry_price": 100, "hard_stop": 95,
+            })
+
+    def test_position_save_load_and_manual_close_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            position_path = Path(temp) / "active.json"
+            history_path = Path(temp) / "history.jsonl"
+            saved = APP.save_active_swing_position({
+                "side": "SHORT", "entry_price": 100, "hard_stop": 110,
+            }, path=position_path)
+            self.assertEqual(saved["status"], "OPEN")
+            loaded = APP.load_active_swing_position(position_path)
+            self.assertEqual(loaded["side"], "SHORT")
+            closed = APP.close_active_swing_position(
+                "USER_CONFIRMED_ACTUAL_CLOSE",
+                path=position_path, history_path=history_path,
+            )
+            self.assertEqual(closed["status"], "CLOSED")
+            self.assertEqual(closed["close_reason"], "USER_CONFIRMED_ACTUAL_CLOSE")
+            self.assertFalse(position_path.exists())
+            history = history_path.read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(len(history), 1)
+            self.assertIn('"status": "CLOSED"', history[0])
+
+    def test_position_manager_tightens_stop_and_keeps_position_open(self):
+        result = APP.advance_active_swing_position(
+            {
+                "side": "LONG", "entry_price": 100, "hard_stop": 90,
+                "trailing_stop": 95, "status": "OPEN",
+            },
+            current_price=130, atr_1h=10,
+            structure_1h="BULLISH_HH_HL", structure_4h="BULLISH_HH_HL",
+            last_confirmed_swing_low=120,
+            opposing_reversal_candidate=True,
+        )
+        self.assertEqual(result["state"], "HOLD_REVERSAL_WARNING")
+        self.assertEqual(result["position"]["status"], "OPEN")
+        self.assertAlmostEqual(result["position"]["trailing_stop"], 118.0)
+        self.assertFalse(result["position"]["exit_review_required"])
+
+    def test_confirmed_reversal_requests_review_but_never_auto_closes_position(self):
+        result = APP.advance_active_swing_position(
+            {
+                "side": "LONG", "entry_price": 100, "hard_stop": 90,
+                "trailing_stop": 95, "status": "OPEN",
+            },
+            current_price=110, atr_1h=5,
+            structure_1h="BEARISH_LH_LL", structure_4h="BULLISH_HH_HL",
+            opposing_reversal_candidate=True,
+            opposing_reversal_confirmed=True,
+            opposing_flow_supportive=True,
+        )
+        self.assertEqual(result["state"], "EXIT_REVERSAL_CONFIRMED")
+        self.assertTrue(result["position"]["exit_review_required"])
+        self.assertEqual(result["position"]["status"], "OPEN")
+
+    def test_stop_breach_requires_manual_close_confirmation(self):
+        result = APP.advance_active_swing_position(
+            {
+                "side": "SHORT", "entry_price": 100, "hard_stop": 110,
+                "trailing_stop": 108, "status": "OPEN",
+            },
+            current_price=109, atr_1h=5,
+            structure_1h="BEARISH_LH_LL", structure_4h="BEARISH_LH_LL",
+        )
+        self.assertEqual(result["state"], "STOP_EXIT")
+        self.assertTrue(result["position"]["exit_review_required"])
+        self.assertEqual(result["position"]["status"], "OPEN")
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
