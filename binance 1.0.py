@@ -1131,10 +1131,10 @@ def daily_setup_suppression_reason(side, daily_alerts):
 
 
 def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=None, plan=None):
-    """Apply Daily context as a risk modifier; only hard conflicts or weak evidence block a reversal.
+    """Daily context modifies priority; reversal permission belongs to the event's own evidence.
 
-    Without a plan payload this retains the legacy context-only query behavior.
-    Actual Early/Confirmed plans are evaluated against their own closed-candle evidence.
+    Context-only callers retain the legacy conservative check. A real plan is evaluated
+    by phase-specific closed-candle, structure, flow, event-age and RR requirements.
     """
     side = str(side or "").upper()
     if side not in ("LONG", "SHORT"):
@@ -1145,17 +1145,8 @@ def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=
 
     bias = str(daily_bias or "UNAVAILABLE").upper()
     alerts = daily_alerts if isinstance(daily_alerts, dict) else {}
-    existing_conflict = daily_setup_suppression_reason(side, alerts)
-    if existing_conflict:
-        return existing_conflict
-
     side_direction = "BULLISH" if side == "LONG" else "BEARISH"
-    if side_direction == bias:
-        return ""
 
-    # A reversal can be taken against (or without) the Daily bias only when its
-    # own event evidence is strong. Daily remains a context/risk input, not a
-    # universal veto over a high-quality liquidity turn.
     if isinstance(plan, dict):
         plan_state = str(plan.get("structural_status") or plan.get("status") or "").upper()
         terminal_states = {
@@ -1168,31 +1159,33 @@ def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=
             return "REVERSAL_PLAN_TERMINAL"
         try:
             rr = float(plan.get("risk_reward_1"))
-        except (TypeError, ValueError, OverflowError):
-            rr = 0.0
-        try:
             age = int(plan.get("event_age_15m_bars", 0) or 0)
             max_age = int(plan.get("max_age_15m_bars", 8) or 8)
         except (TypeError, ValueError, OverflowError):
-            age, max_age = 999, 0
-        plan_quality = str(plan.get("plan_quality") or "").upper()
+            rr, age, max_age = 0.0, 999, 0
         valid_economics = bool(
-            plan_quality == "PLAN_VALID"
+            str(plan.get("plan_quality") or "").upper() == "PLAN_VALID"
             and math.isfinite(rr) and rr >= 1.20
             and plan.get("take_profit_1") is not None
             and age >= 0 and age < max_age
         )
         event_closed = bool(plan.get("event_candle_closed"))
         zone_reaction = bool(plan.get("zone_reaction_confirmed"))
+        event_type = str(plan.get("reversal_event_type") or "").upper()
         sweep = bool(plan.get("liquidity_sweep_confirmed"))
         choch = bool(plan.get("choch_confirmed"))
+        rejection = "REJECTION" in event_type or "SUPPORT" in event_type or "RESISTANCE" in event_type
         flow_supportive = bool(plan.get("flow_supportive"))
+
         if phase_key == "early":
+            # An actual closed reaction at the event zone is mandatory. A Spring/UTAD,
+            # CHoCH, structural rejection or supportive executed flow can qualify it.
             early_quality = bool(
                 valid_economics and event_closed and zone_reaction
-                and (sweep or choch or flow_supportive)
+                and (sweep or choch or rejection or flow_supportive)
             )
             return "" if early_quality else "EARLY_REVERSAL_EVIDENCE_INSUFFICIENT"
+
         if phase_key in ("confirmed", "continuation"):
             structure_1h = str(plan.get("structure_1h_state") or "").upper()
             structure_4h = str(plan.get("structure_4h_state") or "").upper()
@@ -1209,17 +1202,21 @@ def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=
             )
             return "" if confirmed_quality else "CONFIRMED_REVERSAL_STRUCTURE_FLOW_PERMISSION_NOT_MET"
 
-    # Legacy context-only callers do not have candle-level evidence and remain
-    # conservative. This prevents a generic Daily alert from becoming an Entry.
+        return "DAILY_PLAN_PHASE_REQUIRED"
+
+    # No plan-level evidence supplied: retain the conservative legacy result.
+    conflict = daily_setup_suppression_reason(side, alerts)
+    if conflict:
+        return conflict
+    if side_direction == bias:
+        return ""
     if bias not in ("BULLISH", "BEARISH"):
         return "DAILY_BIAS_MIXED" if bias == "MIXED" else "DAILY_BIAS_UNAVAILABLE"
-
     key = "bottom" if side == "LONG" else "top"
     alert = alerts.get(key) if isinstance(alerts.get(key), dict) else {}
     expected_gate = "1D BOTTOM" if side == "LONG" else "1D TOP"
     if alert.get("active", True) is False or str(alert.get("gate_reason") or "").upper() != expected_gate:
         return "DAILY_COUNTER_TREND_NO_TURN_PERMISSION"
-
     state = str(alert.get("state") or "").upper()
     early_candidate = ("EARLY BOTTOM CANDIDATE" in state if side == "LONG"
                        else "EARLY TOP CANDIDATE" in state)
@@ -1228,8 +1225,6 @@ def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=
         return "DAILY_TURN_NOT_CONFIRMED_FOR_CONFIRMED_ENTRY"
     if phase_key == "early" and not (early_candidate or confirmed_turn):
         return "DAILY_TURN_NOT_CONFIRMED_FOR_EARLY_ENTRY"
-    if not (early_candidate or confirmed_turn):
-        return "DAILY_COUNTER_TREND_NO_TURN_PERMISSION"
     return ""
 
 
@@ -5025,42 +5020,12 @@ class BTCAnalysisEngine:
             lifecycle = item.get("lifecycle", "WAIT_SETUP")
             expiry = item.get("expiry") or {}
             item["opposing_pre_alert_overlap"] = None
-            # Only explicit Daily turn/direction conflicts are hard vetoes. A MIXED
-            # or unavailable Daily bias is a context penalty, not a blanket reversal veto.
+            # Daily turn alerts remain visible as context. Each Early/Confirmed/
+            # Continuation plan receives its own evidence-based permission below.
+            # A Daily warning alone cannot erase a valid intraday liquidity reversal.
             suppression_reason = daily_setup_suppression_reason(side, daily_alerts)
-            active_lifecycles = (
-                "SETUP_ARMED", "TRIGGERED_WAIT_RETEST", "TRIGGERED_WAIT_PERMISSION",
-                "TRIGGERED_WAIT_LIVE_PRICE", "ENTRY_READY",
-            )
-            if suppression_reason and item.get("signal") and lifecycle in active_lifecycles:
-                item["daily_entry_permission"] = False
-                item["daily_gate_reason"] = suppression_reason
-                item["daily_turn_gate"] = suppression_reason
-                item["daily_turn_gate_state"] = f"AUDIT_ONLY_SUPPRESSED_BY_{suppression_reason.replace(' ', '_')}"
-                for phase_name in ("early", "confirmed", "continuation"):
-                    plan = item.get(phase_name)
-                    if isinstance(plan, dict):
-                        plan["daily_entry_permission"] = False
-                        plan["daily_gate_reason"] = suppression_reason
-                        if phase_name == "continuation" and plan.get("status") == "CONTINUATION_ENTRY_READY":
-                            plan["status"] = "BLOCKED_DAILY_PERMISSION"
-                            plan["entry_readiness"] = "BLOCKED_DAILY_PERMISSION"
-                            plan["execution_reason"] = "Daily gate chặn Continuation Entry: " + suppression_reason
-                item["raw_entry_readiness"] = item.get("entry_readiness")
-                item["raw_execution_eligibility"] = item.get("execution_eligibility")
-                item["raw_plan_quality"] = item.get("plan_quality")
-                item["priority_rank"] = None
-                item["priority_role"] = "AUDIT_ONLY_SUPPRESSED"
-                item["distance_to_next_action_pct"] = None
-                item["execution_eligibility"] = "AUDIT_ONLY"
-                item["entry_readiness"] = f"SUPPRESSED_BY_{suppression_reason.replace(' ', '_')}"
-                item["opposing_pre_alert_overlap"] = None
-                daily_suppressed.append({
-                    "side": side, "reason": suppression_reason,
-                    "signal": item.get("signal"), "lifecycle": lifecycle,
-                    "event_age_15m_bars": expiry.get("event_age_15m_bars", item.get("event_age_15m_bars")),
-                })
-                continue
+            item["daily_context_warning_reason"] = suppression_reason or None
+            item["daily_context_role"] = "RISK_AND_PRIORITY_MODIFIER_NOT_UNIVERSAL_VETO"
             item.pop("daily_turn_gate", None)
             item.pop("daily_turn_gate_state", None)
             item["daily_entry_permission"] = True
@@ -5243,7 +5208,11 @@ class BTCAnalysisEngine:
             tier, distance_pct, path, action = scored_routes[0]
             proximity_score = (max(0.0, 20.0 - min(20.0, distance_pct * 20.0))
                                 if distance_pct is not None else 0.0)
-            base_priority_score = round(tier * 25.0 + proximity_score, 1)
+            selected_plan = early if path == "EARLY" else confirmed if path == "CONFIRMED" else continuation
+            daily_penalty = int(selected_plan.get("daily_priority_penalty") or 0)
+            base_priority_score = max(0.0, round(tier * 25.0 + proximity_score - daily_penalty, 1))
+            item["daily_priority_penalty"] = daily_penalty
+            item["daily_alignment_status"] = selected_plan.get("daily_alignment_status")
             urgency = calculate_setup_priority_urgency(
                 expiry, action, tier, base_priority_score
             )
@@ -9413,12 +9382,20 @@ class BTCAnalysisEngine:
             lines.append("  Evidence: " + "; ".join(str(x) for x in breakout_radar.get("evidence")[:5]))
         continuation = radar.get("breakout_lifecycle") or {}
         lines.append(
-            f"BREAKOUT LIFECYCLE: {continuation.get('state', 'UNKNOWN')} · {continuation.get('direction', 'UNRESOLVED')} · "
+            f"BREAKOUT LIFECYCLE (selected): {continuation.get('state', 'UNKNOWN')} · {continuation.get('direction', 'UNRESOLVED')} · "
             f"TF {continuation.get('timeframe') or '—'} · age {continuation.get('event_age_bars') if continuation.get('event_age_bars') is not None else '—'} · "
             f"score {continuation.get('score', 0)}/100 · range {px(continuation.get('range_low'))}–{px(continuation.get('range_high'))} · "
             f"break level {px(continuation.get('breakout_level'))} · trigger {px(continuation.get('trigger'))} · "
             f"hypothesis invalidation {px(continuation.get('invalidation'))}"
         )
+        for timeframe, tf_lifecycle in (radar.get("breakout_lifecycle_by_timeframe") or {}).items():
+            lines.append(
+                f"  INDEPENDENT {timeframe.upper()} · {tf_lifecycle.get('state', 'UNKNOWN')} · "
+                f"{tf_lifecycle.get('direction', 'UNRESOLVED')} · age {tf_lifecycle.get('event_age_bars', '—')} · "
+                f"source close {tf_lifecycle.get('breakout_time_ms', '—')} · "
+                f"level {px(tf_lifecycle.get('breakout_level'))} · trigger {px(tf_lifecycle.get('trigger'))} · "
+                f"invalidation {px(tf_lifecycle.get('invalidation'))}"
+            )
         if continuation.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in continuation.get("evidence")[:6]))
         breakout_conflict = breakout_direction_conflict_note(breakout_radar, continuation)
@@ -9638,7 +9615,10 @@ class BTCAnalysisEngine:
             confirmed = item.get("confirmed") or {}
             continuation = item.get("continuation") or {}
             expiry = item.get("expiry") or {}
-            daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+            daily_gate = (
+                item.get("daily_gate_reason")
+                if item.get("daily_entry_permission") is False else None
+            )
             audit_prefix = (f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW "
                             if daily_gate else "")
             age = expiry.get('event_age_15m_bars', item.get('event_age_15m_bars', 0))
@@ -9734,7 +9714,10 @@ class BTCAnalysisEngine:
             side_setup = reversal.get(side) or {}
             if side_setup.get("signal"):
                 expiry = side_setup.get("expiry") or {}
-                daily_gate = side_setup.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+                daily_gate = (
+                    side_setup.get("daily_gate_reason")
+                    if side_setup.get("daily_entry_permission") is False else None
+                )
                 expiry_label = (
                     f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW {expiry.get('display_state', expiry.get('state', side_setup.get('lifecycle', 'UNKNOWN')))}"
                     if daily_gate else expiry.get('display_state', expiry.get('state', side_setup.get('lifecycle', 'UNKNOWN')))
@@ -16400,11 +16383,15 @@ class App:
             candidates.append((primary, "TREND"))
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
-            if daily_setup_suppression_reason(side, daily_alerts):
+            if item.get("daily_entry_permission") is False:
                 continue
-            for phase in ("early", "confirmed"):
+            for phase, ready_status in (
+                ("early", "EARLY_ENTRY_READY"),
+                ("confirmed", "CONFIRMED_ENTRY_READY"),
+                ("continuation", "CONTINUATION_ENTRY_READY"),
+            ):
                 plan = item.get(phase) or {}
-                if plan.get("status") == "EARLY_ENTRY_READY":
+                if plan.get("status") == ready_status and plan.get("daily_entry_permission") is not False:
                     candidates.append((plan, phase.upper()))
         if not candidates:
             return False
@@ -16971,8 +16958,8 @@ class App:
             f"PRE-ALERT {alert_state} · {BTCAnalysisEngine._fmt_price(alert_level)} · {score}/100 · NOT ENTRY"
             if alert_level is not None else f"PRE-ALERT {alert_state}"
         )
-        if suppression_reason and alert_state not in ("", "NO_PRE_ALERT", "WAIT"):
-            alert_text += f" · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {suppression_reason}"
+        if suppression_reason:
+            alert_text += f" · DAILY CONTEXT WARNING · {suppression_reason} · ưu tiên/risk modifier, không tự khóa Reversal Entry"
         def price_text(value):
             return BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
         trigger = candidate.get("entry_trigger")
@@ -16984,20 +16971,6 @@ class App:
             f"MICRO TRIGGER {price_text(trigger)} · INVALIDATION {price_text(invalidation)} · "
             f"TP1 {price_text(tp1)} · TP2 {price_text(tp2)} · RR {rr if rr is not None else '—'}"
         )
-        if suppression_reason:
-            lane_state = f"COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {suppression_reason} · RAW {structural_state}"
-            next_condition = (
-                "Cảnh báo và plan gốc vẫn hiển thị để theo dõi diễn biến đối diện; "
-                "Daily Gate khóa việc xếp Active Setup và cấp Entry. "
-                "Chỉ đánh giá lại khi Daily context được cập nhật hoặc xuất hiện sự kiện cấu trúc mới."
-            )
-            return {
-                "title": f"{side} · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {suppression_reason}",
-                "state": lane_state,
-                "levels": "PLAN CONTEXT ONLY / NOT ENTRY · RAW PLAN " + levels,
-                "alert": alert_text,
-                "next": next_condition,
-            }
         if candidate_state in ("INVALIDATED", "EXPIRED"):
             levels = "HISTORICAL / INACTIVE · " + levels
         if candidate_state == "EARLY_CANDIDATE_TRIGGERED":
@@ -17026,6 +16999,11 @@ class App:
         else:
             lane_state = "CHƯA CÓ SETUP ĐỦ ĐIỀU KIỆN"
             next_condition = "Theo dõi sweep/reclaim, absorption hoặc breakout/retest mới trên 15M/1H."
+        if suppression_reason:
+            next_condition += (
+                f" · Daily context warning: {suppression_reason}; chỉ giảm ưu tiên/risk, "
+                "Entry vẫn phải qua gate bằng chứng riêng của Early/Confirmed."
+            )
         headline = (
             f"{side} · STRUCTURE {structural_state} · EARLY CANDIDATE {candidate_state}"
         )
@@ -17132,7 +17110,7 @@ class App:
 
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
-            if daily_setup_suppression_reason(side, daily_alerts) or item.get("daily_entry_permission") is False:
+            if item.get("daily_entry_permission") is False:
                 continue
             if str(item.get("entry_readiness") or "").upper() != "ENTRY_READY":
                 continue
@@ -17252,21 +17230,15 @@ class App:
         daily_swing = radar.get("daily_swing_cycle") or {}
         daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
         suppressed = {
-            side: (
-                (reversal.get(side) or {}).get("daily_gate_reason")
-                or daily_setup_suppression_reason(side, daily_alerts)
-            )
+            side: (reversal.get(side) or {}).get("daily_gate_reason")
             for side in ("LONG", "SHORT")
-            if (reversal.get(side) or {}).get("signal") and (
-                (reversal.get(side) or {}).get("daily_entry_permission") is False
-                or daily_setup_suppression_reason(side, daily_alerts)
-            )
+            if (reversal.get(side) or {}).get("signal")
+            and (reversal.get(side) or {}).get("daily_entry_permission") is False
         }
         priority = management.get("active_setup_priority") or {}
         preferred_side = str(priority.get("side") or "").upper()
         preferred_item = reversal.get(preferred_side) or {}
-        if (daily_setup_suppression_reason(preferred_side, daily_alerts)
-                or preferred_item.get("daily_entry_permission") is False):
+        if preferred_item.get("daily_entry_permission") is False:
             preferred_side = ""
         active_item = reversal.get(preferred_side) if preferred_side in ("LONG", "SHORT") else None
 
@@ -17283,7 +17255,6 @@ class App:
                 for side in ("LONG", "SHORT")
                 if (reversal.get(side) or {}).get("signal")
                 and (reversal.get(side) or {}).get("daily_entry_permission") is not False
-                and not daily_setup_suppression_reason(side, daily_alerts)
             ]
             preferred_candidate = next(
                 ((side, item) for side, item in setup_candidates if not is_terminal(item)), None
@@ -18028,21 +17999,16 @@ class App:
                               if trend.get("stop_loss") is not None else None),
                 action="Trend Entry chỉ được nâng cấp khi cùng Daily bias và đủ trigger/retest/flow/RR.")
 
-        suppression_reasons = {
+        daily_context_warnings = {
             side: daily_setup_suppression_reason(side, daily_alerts)
             for side in ("LONG", "SHORT")
         }
-        for side, reason in suppression_reasons.items():
-            if not reason:
-                continue
-            # Preserve observation/pre-alert material on the counter-Daily side.
-            # The gate is enforced by Entry/setup selection, not by deleting warnings.
-            lanes[side]["suppressed"] = True
-            lanes[side]["suppressed_reason"] = reason
-            unique_append(
-                lanes[side]["gates"],
-                f"COUNTER-TREND WATCH: dữ liệu cảnh báo vẫn hiển thị; Daily Gate khóa Active Setup/Entry bởi {reason}.",
-            )
+        for side, reason in daily_context_warnings.items():
+            if reason:
+                unique_append(
+                    lanes[side]["gates"],
+                    f"DAILY CONTEXT WARNING: {reason} · giảm ưu tiên/risk; Reversal Entry vẫn cần Early/Confirmed evidence gates riêng.",
+                )
 
         flow_bias = str(flow.get("bias") or flow.get("stage") or "").upper()
         if "CONFLICT" in flow_bias or "XUNG ĐỘT" in flow_bias:
@@ -18063,8 +18029,8 @@ class App:
             lane = lanes[side]
             if not lane["sources"]:
                 lane["text"] = (
-                    f"{side} · COUNTER-TREND WATCH ONLY · ENTRY GATE LOCKED BY {lane.get('suppressed_reason')}"
-                    if lane.get("suppressed")
+                    f"{side} · DAILY CONTEXT WARNING · {daily_context_warnings.get(side)} · NO ACTIVE PREPARATION"
+                    if daily_context_warnings.get(side)
                     else f"{side} · NO ACTIVE PREPARATION"
                 )
                 continue
@@ -18075,8 +18041,8 @@ class App:
             actions = " | ".join(lane["actions"])
             gates = " | ".join(lane["gates"])
             lane_prefix = (
-                f"{side} · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {lane.get('suppressed_reason')} · PREPARE"
-                if lane.get("suppressed") else f"{side} · PREPARE"
+                f"{side} · DAILY CONTEXT WARNING · {daily_context_warnings.get(side)} · PREPARE"
+                if daily_context_warnings.get(side) else f"{side} · PREPARE"
             )
             lane["text"] = (
                 f"{lane_prefix} · {sources}\n"
@@ -18092,12 +18058,8 @@ class App:
         return {
             "active": active,
             "title": (
-                f"TRADE PREPARATION · BOTH-SIDED COUNTER-TREND WATCH · ENTRY GATES LOCKED ({suppression_reasons['LONG']} / {suppression_reasons['SHORT']})"
-                if suppression_reasons["LONG"] and suppression_reasons["SHORT"]
-                else f"TRADE PREPARATION · LONG COUNTER-TREND WATCH VISIBLE · ENTRY GATE LOCKED BY {suppression_reasons['LONG']}"
-                if suppression_reasons["LONG"]
-                else f"TRADE PREPARATION · SHORT COUNTER-TREND WATCH VISIBLE · ENTRY GATE LOCKED BY {suppression_reasons['SHORT']}"
-                if suppression_reasons["SHORT"]
+                "TRADE PREPARATION · DAILY CONTEXT WARNINGS · PREPARE ≠ ENTRY"
+                if active and any(daily_context_warnings.values())
                 else "TRADE PREPARATION · PREPARE ≠ ENTRY"
                 if active else "TRADE PREPARATION · NO ACTIVE PREPARATION"
             ),
