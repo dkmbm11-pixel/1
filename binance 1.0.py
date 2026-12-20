@@ -7430,8 +7430,11 @@ class BTCAnalysisEngine:
             "event_age_bars": int(event["age"]), "breakout_time_ms": event.get("close_time_ms"),
             "score": score, "score_components": components,
             "daily_context": daily_context, "daily_context_aligned": daily_aligned,
-            "flow_support": {"spot": spot_support, "futures": futures_support,
-                             "spot_aligned_votes": spot_aligned, "futures_aligned_votes": futures_aligned},
+            "flow_support": {
+                "spot": spot_support, "futures": futures_support,
+                "spot_aligned_votes": spot_aligned, "futures_aligned_votes": futures_aligned,
+                "spot_opposed_votes": spot_opposed, "futures_opposed_votes": futures_opposed,
+            },
             "oi_expanding_context": oi_expanding,
             "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
             "range_high": round(float(event["range_high"]), 2),
@@ -9280,6 +9283,13 @@ class BTCAnalysisEngine:
                                        "close_time_ms": last.get("close_time_ms")})
         daily_bias_for_gate = str(daily_swing_for_gate.get("daily_bias") or "UNAVAILABLE").upper()
         result["daily_bias_for_gate"] = daily_bias_for_gate
+        # Breakout execution is independent from the Reversal scanner and Trend Trade lane.
+        # Radar detects the event; this layer only promotes a plan after fresh quote,
+        # liquidity-target, MTF/flow and RR validation.
+        result["breakout_entry_plans"] = cls._build_breakout_entry_plans(
+            prediction_radar.get("breakout_lifecycle_by_timeframe") or {},
+            ohlc_data, liquidation, daily_bias=daily_bias_for_gate,
+        )
         result = cls._apply_setup_priority(
             result, close_price, daily_alerts_for_gate, daily_bias=daily_bias_for_gate
         )
