@@ -1806,5 +1806,146 @@ class CoinGlassDOMValidationTests(unittest.TestCase):
         self.assertIn("Above / Short", result["section"])
 
 
+
+class SwingDecisionCoreTests(unittest.TestCase):
+    def test_high_quality_early_reversal_is_not_vetoed_by_mixed_daily_context(self):
+        plan = {
+            "status": "EARLY_ENTRY_READY",
+            "plan_quality": "PLAN_VALID",
+            "risk_reward_1": 1.6,
+            "take_profit_1": 110.0,
+            "event_age_15m_bars": 1,
+            "max_age_15m_bars": 8,
+            "event_candle_closed": True,
+            "zone_reaction_confirmed": True,
+            "liquidity_sweep_confirmed": True,
+            "choch_confirmed": False,
+            "flow_supportive": False,
+        }
+        self.assertEqual(
+            APP.daily_reversal_entry_gate_reason("LONG", "MIXED", phase="early", plan=plan),
+            "",
+        )
+
+    def test_weak_early_watch_does_not_gain_countertrend_entry_permission(self):
+        plan = {
+            "status": "EARLY_ENTRY_ARMED",
+            "plan_quality": "PLAN_VALID",
+            "risk_reward_1": 1.5,
+            "take_profit_1": 110.0,
+            "event_age_15m_bars": 1,
+            "max_age_15m_bars": 8,
+            "event_candle_closed": True,
+            "zone_reaction_confirmed": False,
+            "liquidity_sweep_confirmed": False,
+            "choch_confirmed": False,
+            "flow_supportive": False,
+        }
+        self.assertEqual(
+            APP.daily_reversal_entry_gate_reason("LONG", "MIXED", phase="early", plan=plan),
+            "EARLY_REVERSAL_EVIDENCE_INSUFFICIENT",
+        )
+
+    def test_confirmed_countertrend_reversal_requires_mtf_and_flow_permission(self):
+        plan = {
+            "status": "CONFIRMED_ENTRY_WAIT_RETEST",
+            "plan_quality": "PLAN_VALID",
+            "risk_reward_1": 1.8,
+            "take_profit_1": 90.0,
+            "event_age_15m_bars": 2,
+            "max_age_15m_bars": 8,
+            "entry_permission_confirmed": True,
+            "flow_supportive": True,
+            "structure_1h_state": "BULLISH_HH_HL",
+            "structure_4h_state": "MIXED",
+        }
+        self.assertEqual(
+            APP.daily_reversal_entry_gate_reason("LONG", "BEARISH", phase="confirmed", plan=plan),
+            "",
+        )
+        plan["flow_supportive"] = False
+        self.assertEqual(
+            APP.daily_reversal_entry_gate_reason("LONG", "BEARISH", phase="confirmed", plan=plan),
+            "CONFIRMED_REVERSAL_STRUCTURE_FLOW_PERMISSION_NOT_MET",
+        )
+
+    def test_explicit_daily_turn_conflict_remains_a_hard_veto(self):
+        plan = {
+            "status": "EARLY_ENTRY_READY",
+            "plan_quality": "PLAN_VALID",
+            "risk_reward_1": 2.0,
+            "take_profit_1": 110.0,
+            "event_age_15m_bars": 0,
+            "max_age_15m_bars": 8,
+            "event_candle_closed": True,
+            "zone_reaction_confirmed": True,
+            "liquidity_sweep_confirmed": True,
+            "flow_supportive": True,
+        }
+        alerts = {"top": {"active": True, "gate_reason": "1D TOP", "state": "DAILY TOP WARNING"}}
+        self.assertEqual(
+            APP.daily_reversal_entry_gate_reason("LONG", "MIXED", alerts, "early", plan),
+            "1D TOP",
+        )
+
+    def test_swing_manager_holds_warning_and_only_tightens_long_stop(self):
+        result = APP.evaluate_swing_position_management(
+            "LONG", entry_price=100, current_price=130, hard_stop=90, atr_1h=10,
+            structure_1h="BULLISH_HH_HL", structure_4h="BULLISH_HH_HL",
+            last_confirmed_swing_low=120, trailing_stop=95,
+            opposing_reversal_candidate=True,
+        )
+        self.assertEqual(result["state"], "HOLD_REVERSAL_WARNING")
+        self.assertTrue(result["stop_tightened"])
+        self.assertAlmostEqual(result["protective_stop"], 118.0)
+        self.assertGreaterEqual(result["protective_stop"], 95.0)
+
+    def test_swing_manager_exits_only_after_opposing_1h_structure_and_flow_confirm(self):
+        waiting = APP.evaluate_swing_position_management(
+            "LONG", entry_price=100, current_price=110, hard_stop=90, atr_1h=5,
+            structure_1h="BEARISH_LH_LL", structure_4h="BULLISH_HH_HL",
+            opposing_reversal_confirmed=True, opposing_flow_supportive=False,
+        )
+        self.assertEqual(waiting["state"], "HOLD_REVERSAL_WARNING")
+        exited = APP.evaluate_swing_position_management(
+            "LONG", entry_price=100, current_price=110, hard_stop=90, atr_1h=5,
+            structure_1h="BEARISH_LH_LL", structure_4h="BULLISH_HH_HL",
+            opposing_reversal_confirmed=True, opposing_flow_supportive=True,
+        )
+        self.assertEqual(exited["state"], "EXIT_REVERSAL_CONFIRMED")
+
+    def test_breakout_lifecycle_can_be_scoped_per_timeframe(self):
+        def candles(count, breakout=False):
+            rows = []
+            for index in range(count):
+                row = {
+                    "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+                    "volume": 100.0, "close_time_ms": (index + 1) * 900000,
+                }
+                rows.append(row)
+            if breakout:
+                rows[-1] = {
+                    "open": 100.0, "high": 105.0, "low": 99.5, "close": 104.5,
+                    "volume": 180.0, "close_time_ms": count * 900000,
+                }
+            return rows
+
+        c15 = candles(60, breakout=True)
+        c1h = candles(60, breakout=True)
+        c4h = candles(60, breakout=False)
+        c1d = candles(40, breakout=False)
+        args = (c15, c1h, c4h, c1d, 104.5, {}, {})
+        result_15m = APP.BTCAnalysisEngine._build_breakout_lifecycle(
+            *args, timeframe_filter="15m"
+        )
+        result_1h = APP.BTCAnalysisEngine._build_breakout_lifecycle(
+            *args, timeframe_filter="1h"
+        )
+        self.assertEqual(result_15m["timeframe"], "15m")
+        self.assertEqual(result_1h["timeframe"], "1h")
+        self.assertEqual(result_15m["state"], "EARLY_BREAKOUT")
+        self.assertEqual(result_1h["state"], "EARLY_BREAKOUT")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
