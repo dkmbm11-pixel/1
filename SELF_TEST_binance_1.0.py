@@ -2196,8 +2196,8 @@ class EntryDecisionOrchestratorTests(unittest.TestCase):
             "entry": entry,
             "entry_min": entry,
             "entry_max": entry,
-            "stop_loss": stop if side == "LONG" else target,
-            "take_profit_1": target if side == "LONG" else stop,
+            "stop_loss": stop,
+            "take_profit_1": target,
             "risk_reward_1": rr,
             "score": score,
             "daily_entry_permission": True,
@@ -2255,7 +2255,7 @@ class EntryDecisionOrchestratorTests(unittest.TestCase):
 
     def test_dashboard_blocks_conflicting_ready_directions(self):
         long_plan = self._plan("LONG")
-        short_plan = self._plan("SHORT")
+        short_plan = self._plan("SHORT", entry=100, stop=105, target=88, rr=2.4)
         report = {
             "reversal_setups": {
                 "LONG": {"daily_entry_permission": True, "early": long_plan},
