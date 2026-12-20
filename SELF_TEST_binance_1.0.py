@@ -2109,6 +2109,12 @@ class SwingDecisionCoreTests(unittest.TestCase):
             opposing_reversal_confirmed=True, opposing_flow_supportive=True,
         )
         self.assertEqual(exited["state"], "EXIT_REVERSAL_CONFIRMED")
+        choch_exit = APP.evaluate_swing_position_management(
+            "LONG", entry_price=100, current_price=110, hard_stop=90, atr_1h=5,
+            structure_1h="BEARISH_CHOCH", structure_4h="BULLISH_HH_HL",
+            opposing_reversal_confirmed=True, opposing_flow_supportive=True,
+        )
+        self.assertEqual(choch_exit["state"], "EXIT_REVERSAL_CONFIRMED")
 
     def test_breakout_lifecycle_can_be_scoped_per_timeframe(self):
         def candles(count, breakout=False):
