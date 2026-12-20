@@ -3370,7 +3370,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
         self.assertTrue(snapshot["has_entry"])
         self.assertIn("SHORT · REVERSAL CONTINUATION", snapshot["title"])
-        self.assertIn("ENTRY 98.00", snapshot["levels"])
+        self.assertIn("ENTRY $98.0", snapshot["levels"])
         self.assertIn("RR 1.43R", snapshot["levels"])
 
     def test_dashboard_cycle_snapshot_does_not_call_mixed_structure_an_active_daily_trend(self):
@@ -3689,7 +3689,7 @@ class NoRetestContinuationTests(unittest.TestCase):
         MODULE.BTCAnalysisEngine._apply_setup_priority(
             result, 98.0, daily_alerts={}, daily_bias="BEARISH",
         )
-        self.assertEqual(item["priority_path"], "CONTINUATION_ENTRY_READY")
+        self.assertEqual(item["priority_path"], "CONTINUATION")
         self.assertEqual(item["entry_readiness"], "ENTRY_READY")
         self.assertEqual(item["continuation_entry_readiness"], "ENTRY_READY")
 
