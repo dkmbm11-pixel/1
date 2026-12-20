@@ -646,6 +646,7 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         "lookback_hours": lookback,
         "timeframe": "15m",
         "breakout_level": round(breakout_level, 2),
+        "setup_event_time_ms": int(setup_event_time_ms) if setup_event_time_ms is not None else None,
         "top_touches": top_touches, "bottom_touches": bottom_touches,
         "flow": flow_result,
         "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
@@ -710,6 +711,39 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
     return result
 
 
+def _trend_pullback_anchor(candles15, side, lookback=8):
+    """Return the closed 15M extreme that anchors one trend pullback episode.
+
+    The anchor is selected only from candles already available to this snapshot.
+    Keeping it stable across response candles prevents each 15M bar in the same
+    pullback from becoming a different Trend setup.
+    """
+    candles = list(candles15 or [])
+    if not candles:
+        return None, None, None
+    try:
+        window_size = max(1, int(lookback))
+    except (TypeError, ValueError, OverflowError):
+        window_size = 8
+    window_start = max(0, len(candles) - window_size)
+    window = candles[window_start:]
+    if side == "LONG":
+        offset = min(range(len(window)), key=lambda index: _num(window[index].get("low"), math.inf))
+        anchor_type = "PULLBACK_LOW"
+        anchor_price = _num(window[offset].get("low"))
+    else:
+        offset = max(range(len(window)), key=lambda index: _num(window[index].get("high"), -math.inf))
+        anchor_type = "PULLBACK_HIGH"
+        anchor_price = _num(window[offset].get("high"))
+    anchor = window[offset]
+    anchor_time_ms = _num(anchor.get("close_time_ms"))
+    return (
+        int(anchor_time_ms) if anchor_time_ms is not None else None,
+        anchor_price,
+        anchor_type,
+    )
+
+
 def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_valid, daily_bias):
     result = {"state": "WAIT_ALIGNMENT", "direction": None, "daily_bias": daily_bias, "plan": None}
     direction = "BULLISH" if daily_bias == "BULLISH" else "BEARISH" if daily_bias == "BEARISH" else None
@@ -743,6 +777,9 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
     if not pullback:
         result["state"] = "WAIT_15M_PULLBACK"
         return result
+    setup_event_time_ms, setup_anchor_price, setup_anchor_type = _trend_pullback_anchor(
+        candles15, side, lookback=8,
+    )
     plan = _make_plan(
         side, "TREND", "READY_CONDITIONAL_ENTRY", price, stop, structures,
         liquidation, atr15, 72 + flow_result["points"] // 2, "1d", None,
@@ -759,12 +796,13 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
         plan["executable"] = bool(live_quote_valid)
         plan["structural_ready"] = True
         plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
-        setup_event_time_ms = _num(latest.get("close_time_ms"))
         if setup_event_time_ms is not None:
-            plan["setup_event_time_ms"] = int(setup_event_time_ms)
+            plan["setup_event_time_ms"] = setup_event_time_ms
+        plan["setup_anchor_timeframe"] = "15m"
+        plan["setup_anchor_type"] = setup_anchor_type
+        plan["setup_anchor_price"] = round(setup_anchor_price, 8) if setup_anchor_price is not None else None
         plan["daily_alignment_status"] = "ALIGNED"
     return result
-
 
 class DecisionEngineV2:
     """Single walk-forward decision engine shared by live analysis and Replay."""
