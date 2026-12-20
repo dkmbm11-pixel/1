@@ -7,6 +7,8 @@ import time
 import unittest
 from pathlib import Path
 
+from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine
+
 SOURCE = Path(__file__).with_name("binance 1.0.py")
 SPEC = importlib.util.spec_from_file_location("binance_1_0_app", SOURCE)
 if SPEC is None or SPEC.loader is None:
@@ -14,6 +16,153 @@ if SPEC is None or SPEC.loader is None:
 APP = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = APP
 SPEC.loader.exec_module(APP)
+
+
+
+
+class HistoricalReplayTests(unittest.TestCase):
+    @staticmethod
+    def _kline(open_ms, interval_ms, delta_quote=10.0):
+        close_ms = open_ms + interval_ms - 1
+        total_quote = 100.0
+        taker_buy_quote = (total_quote + delta_quote) / 2.0
+        return [
+            open_ms, "100", "102", "99", "101", "1",
+            close_ms, str(total_quote), 10, "0.5", str(taker_buy_quote), "0",
+        ]
+
+    def test_historical_parser_uses_only_fully_closed_bars(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
+        rows = [
+            self._kline(0, interval_ms, 10),
+            self._kline(interval_ms, interval_ms, -10),
+        ]
+        parsed = HistoricalReplayProvider.parse_kline_rows(
+            rows, "5m", now_ms=interval_ms + 1000
+        )
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["open_time_ms"], 0)
+        self.assertEqual(parsed[0]["close_time_ms"], interval_ms - 1)
+
+    def test_historical_parser_rejects_bad_close_timestamp(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["15m"]
+        row = self._kline(0, interval_ms)
+        row[6] -= 1
+        with self.assertRaisesRegex(ValueError, "timestamp nến không khớp"):
+            HistoricalReplayProvider.parse_kline_rows([row], "15m", now_ms=interval_ms + 1)
+
+    def test_replay_flow_proxy_preserves_signed_quote_delta(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
+        bars = [
+            {
+                "quote_volume": 100.0,
+                "taker_buy_quote_volume": 60.0,
+            },
+            {
+                "quote_volume": 100.0,
+                "taker_buy_quote_volume": 60.0,
+            },
+            {
+                "quote_volume": 100.0,
+                "taker_buy_quote_volume": 60.0,
+            },
+            {
+                "quote_volume": 100.0,
+                "taker_buy_quote_volume": 40.0,
+            },
+        ]
+        result = HistoricalReplayEngine._delta_window(bars, 3, 3)
+        self.assertEqual(result["direction"], "BULLISH")
+        self.assertAlmostEqual(result["value"], 60.0)
+        # Index 3 is deliberately excluded: end_index=3 means only the first 3 closed bars.
+        self.assertEqual(
+            HistoricalReplayEngine._delta_window(bars, 3, 3)["direction"],
+            "BULLISH",
+        )
+
+    def test_replay_range_is_limited_to_180_days(self):
+        start_ms = 1_700_000_000_000
+        too_long = start_ms + 181 * 24 * 60 * 60 * 1000
+        with self.assertRaisesRegex(ValueError, "tối đa 180 ngày"):
+            HistoricalReplayProvider.validate_range(
+                start_ms, too_long, now_ms=too_long + 1000
+            )
+
+    def test_walk_forward_never_passes_future_candles_to_engine(self):
+        interval_15m = 15 * 60 * 1000
+        interval_1h = 60 * 60 * 1000
+        interval_4h = 4 * 60 * 60 * 1000
+        base = 1_700_000_000_000
+        current15 = base + 40 * interval_15m
+        current_close = current15 + interval_15m - 1
+
+        def candle(open_ms, interval_ms):
+            return {
+                "open_time_ms": open_ms,
+                "close_time_ms": open_ms + interval_ms - 1,
+                "open": 100.0,
+                "high": 102.0,
+                "low": 99.0,
+                "close": 101.0,
+                "volume": 10.0,
+            }
+
+        c15 = [candle(base + i * interval_15m, interval_15m) for i in range(42)]
+        c1h = [candle(base + i * interval_1h, interval_1h) for i in range(42)]
+        c4h = [candle(base + i * interval_4h, interval_4h) for i in range(42)]
+        # Keep one future candle in each source array. It must not reach the engine.
+        start_ms = current_close
+        end_ms = current_close
+        seen = []
+
+        class StubEngine:
+            @staticmethod
+            def _market_structure(candles):
+                return {"state": "TEST"}
+
+            @staticmethod
+            def _build_prediction_radar(c15_arg, c1h_arg, c4h_arg, price, *args, **kwargs):
+                stamp = c15_arg[-1]["close_time_ms"]
+                seen.append((
+                    max(x["close_time_ms"] for x in c15_arg),
+                    max(x["close_time_ms"] for x in c1h_arg),
+                    max(x["close_time_ms"] for x in c4h_arg),
+                    stamp,
+                ))
+                return {
+                    "breakout": {}, "breakout_lifecycle": {},
+                    "major_reversal": {}, "daily_swing_cycle": {},
+                }
+
+            @staticmethod
+            def _detect_reversal_setups(price, ohlc_data, liquidation, metrics):
+                stamp = ohlc_data["timeframes"]["15m"]["candles"][-1]["close_time_ms"]
+                self_seen = [
+                    max(ohlc_data["timeframes"][tf]["candles"][-1]["close_time_ms"] for tf in ("15m", "1h", "4h"))
+                ]
+                seen.append((self_seen[0],) * 3 + (stamp,))
+                return {}
+
+        dataset = {
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "frames": {
+                "15m": c15,
+                "1h": c1h,
+                "4h": c4h,
+                "1d": [],
+            },
+            "flow_5m": {"spot": [], "futures": []},
+            "warnings": [],
+            "flow_source": "TEST",
+        }
+        result = HistoricalReplayEngine.run(dataset, StubEngine)
+        self.assertEqual(result["summary"]["replay_bars_15m"], 1)
+        self.assertTrue(seen)
+        for latest15, latest1h, latest4h, replay_stamp in seen:
+            self.assertLessEqual(latest15, replay_stamp)
+            self.assertLessEqual(latest1h, replay_stamp)
+            self.assertLessEqual(latest4h, replay_stamp)
 
 
 class BinanceMetricProviderTests(unittest.TestCase):
