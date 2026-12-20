@@ -2209,6 +2209,90 @@ class BinanceMetricDataProvider:
         values = values or {}
         return [cls._make_row(spec, values.get(spec["id"])) for spec in DEFAULT_INDICATORS]
 
+    TAKER_15M_PERIOD_MS = 15 * 60 * 1000
+    TAKER_15M_MAX_AGE_MS = 30 * 60 * 1000
+
+    @classmethod
+    def taker_delta_from_ratio_rows(cls, rows, now_ms=None, max_age_ms=None):
+        """Parse Binance taker ratio rows, whose timestamp is the 15m period START.
+
+        Freshness is measured from the end of that 15m bucket (or now for a live
+        in-progress bucket), not from the bucket start. This avoids falsely aging
+        a completed 15m observation by an additional full 15 minutes.
+        """
+        now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        max_age_ms = int(max_age_ms if max_age_ms is not None else cls.TAKER_15M_MAX_AGE_MS)
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("Endpoint không trả buyVol/sellVol.")
+        valid = []
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            if item.get("symbol") not in (None, "", cls.SYMBOL):
+                continue
+            try:
+                period_start_ms = int(item["timestamp"])
+                buy, sell = float(item["buyVol"]), float(item["sellVol"])
+            except (TypeError, ValueError, KeyError, OverflowError):
+                continue
+            if (period_start_ms <= 0 or period_start_ms > now_ms + 30_000
+                    or not all(math.isfinite(v) and v >= 0 for v in (buy, sell))
+                    or buy + sell <= 0):
+                continue
+            period_end_ms = period_start_ms + cls.TAKER_15M_PERIOD_MS
+            effective_stamp_ms = min(period_end_ms, now_ms)
+            age_ms = max(0, now_ms - effective_stamp_ms)
+            valid.append((period_start_ms, period_end_ms, effective_stamp_ms, age_ms, buy, sell))
+        if not valid:
+            raise ValueError("Không có bản ghi Taker Ratio hợp lệ.")
+        period_start_ms, period_end_ms, effective_stamp_ms, age_ms, buy, sell = max(
+            valid, key=lambda row: row[0]
+        )
+        if age_ms > max_age_ms:
+            raise ValueError(
+                f"Taker Ratio stale: bucket end age {age_ms / 60000:.1f} phút "
+                f"> {max_age_ms / 60000:.0f} phút."
+            )
+        return {
+            "value": buy - sell,
+            "timestamp_ms": effective_stamp_ms,
+            "period_start_ms": period_start_ms,
+            "period_end_ms": period_end_ms,
+            "age_from_period_end_ms": age_ms,
+            "source": "BINANCE FUT",
+            "basis": (
+                "buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC; "
+                "response timestamp is 15m period START, freshness evaluated from period END"
+            ),
+        }
+
+    @classmethod
+    def taker_delta_with_fallback(cls, ratio_rows, futures_1m, now_ms=None):
+        """Use fresh 15m Taker Ratio; otherwise fall back to 15 closed Binance 1m klines."""
+        now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        ratio_error = None
+        try:
+            return cls.taker_delta_from_ratio_rows(ratio_rows, now_ms=now_ms)
+        except Exception as exc:
+            ratio_error = f"{type(exc).__name__}: {exc}"
+        try:
+            fallback = cls.flow_delta_from_klines(
+                futures_1m, 15, now_ms, volume_unit="base"
+            )
+            fallback["source"] = "BINANCE_USDM_FUTURES_1M_KLINE_FALLBACK"
+            fallback["fallback_reason"] = ratio_error
+            fallback["basis"] += (
+                " · fallback for Taker Delta because 15m ratio was missing/invalid/stale: "
+                + ratio_error
+            )
+            return fallback
+        except Exception as fallback_exc:
+            raise RuntimeError(
+                "Taker Ratio unavailable/stale (" + str(ratio_error)
+                + "); 1m Kline fallback failed: "
+                + type(fallback_exc).__name__ + ": " + str(fallback_exc)
+            ) from fallback_exc
+
     @classmethod
     def fetch_all(cls, api_key=None):
         started = time.perf_counter()
@@ -2274,29 +2358,13 @@ class BinanceMetricDataProvider:
                     values[metric_id] = {"error": str(exc), "source": market}
 
         try:
-            taker_rows = results.get("taker_15m")
-            if not isinstance(taker_rows, list) or not taker_rows:
-                raise ValueError("Endpoint không trả buyVol/sellVol.")
-            latest = max(taker_rows, key=lambda item: int(item.get("timestamp", 0)))
-            buy, sell = float(latest["buyVol"]), float(latest["sellVol"])
-            stamp = int(latest["timestamp"])
-            if not all(math.isfinite(v) and v >= 0 for v in (buy, sell)):
-                raise ValueError("Taker Buy/Sell không hợp lệ.")
-            values["futures_taker_delta_15m"] = {
-                "value": buy - sell, "timestamp_ms": stamp, "source": "BINANCE FUT",
-                "basis": "buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC",
-            }
+            values["futures_taker_delta_15m"] = cls.taker_delta_with_fallback(
+                results.get("taker_15m"), results.get("futures_1m"), now_ms=now_ms
+            )
         except Exception as exc:
-            try:
-                fallback = cls.flow_delta_from_klines(results.get("futures_1m"), 15, now_ms, volume_unit="base")
-                fallback["source"] = "BINANCE_USDM_FUTURES"
-                fallback["basis"] += " · fallback for Taker Delta"
-                values["futures_taker_delta_15m"] = fallback
-            except Exception as fallback_exc:
-                values["futures_taker_delta_15m"] = {
-                    "error": str(exc) + "; fallback: " + str(fallback_exc),
-                    "source": "BINANCE FUT",
-                }
+            values["futures_taker_delta_15m"] = {
+                "error": str(exc), "source": "BINANCE FUT",
+            }
 
         for period, metric_id in (
             ("15m", "open_interest_delta_15m"),
