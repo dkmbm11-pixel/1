@@ -23,6 +23,15 @@ Bản portable là lựa chọn khuyến nghị nếu chỉ muốn sử dụng �
 
 Gói portable có cấu trúc gồm `RUN_PORTABLE.bat` và thư mục `LightshotGitHub` chứa EXE cùng các file runtime. Không di chuyển riêng EXE ra khỏi thư mục này.
 
+## Cài đặt chạy nền
+
+Trong cửa sổ **Cài đặt GitHub**, có hai tuỳ chọn:
+
+- **Chạy ẩn dưới System Tray**: khi bật, ứng dụng khởi động ẩn và có biểu tượng ở khay hệ thống. Đóng cửa sổ chính bằng nút X sẽ ẩn ứng dụng xuống khay thay vì thoát. Nhấn phải biểu tượng để mở Lightshot, chụp vùng bằng Ctrl + Q hoặc thoát.
+- **Khởi động cùng Windows**: thêm ứng dụng vào mục chạy tự động của tài khoản Windows hiện tại. Không cần quyền Administrator. Bỏ chọn và nhấn Lưu để gỡ khỏi danh sách khởi động.
+
+Hai tuỳ chọn này độc lập: có thể khởi động cùng Windows nhưng vẫn hiện cửa sổ, hoặc chạy nền dưới khay hệ thống mà không tự khởi động cùng Windows. Nếu dùng bản portable, không di chuyển thư mục ứng dụng sau khi bật khởi động cùng Windows; nếu di chuyển, hãy tắt rồi bật lại tuỳ chọn để cập nhật đường dẫn.
+
 ## Chạy từ mã nguồn (dành cho phát triển)
 
 1. Cài Python 3.10 trở lên trên Windows, bật Python Launcher (`py`).
