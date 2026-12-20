@@ -2635,7 +2635,7 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertTrue(snapshot["show"])
 
     def test_historical_summary_does_not_get_active_setup_prefix(self):
-        source = inspect.getsource(MODULE.App)
+        source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('startswith("LAST SETUP · HISTORICAL")', source)
 
 
