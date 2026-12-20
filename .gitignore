@@ -2,3 +2,7 @@
 /github_token.dpapi
 /github_token.dpapi.tmp
 .github_token_test_*.dpapi
+
+# Binance API Key (DPAPI-encrypted for the current Windows user)
+/binance_api_key.dpapi
+/binance_api_key.dpapi.tmp
