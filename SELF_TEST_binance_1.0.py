@@ -2299,5 +2299,69 @@ class EntryDecisionOrchestratorTests(unittest.TestCase):
 
 
 
+
+class ReplaySignalGapAndCoverageTests(unittest.TestCase):
+    def test_reversal_signal_gap_is_retained_until_fourth_missing_bar(self):
+        prior_lanes = {
+            "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+            "confirmed_state": "CONFIRMED_ENTRY_WAIT_LIVE_PRICE",
+            "early_terminal": False,
+            "confirmed_terminal": False,
+        }
+        prior_plans = {
+            "early": {"stop_loss": 95.0, "take_profit_1": 110.0},
+            "confirmed": {"stop_loss": 94.0, "take_profit_1": 112.0},
+        }
+        candle = {"high": 104.0, "low": 98.0}
+        for missing in range(3):
+            result = APP.HistoricalReplayEngine._advance_reversal_setup_signal_gap(
+                "LONG", missing, prior_lanes, prior_plans, candle
+            )
+            self.assertEqual(result["state"], "SETUP_ACTIVE")
+            self.assertIsNone(result["terminal_outcome"])
+            prior_lanes = result["lanes"]
+        final = APP.HistoricalReplayEngine._advance_reversal_setup_signal_gap(
+            "LONG", 3, prior_lanes, prior_plans, candle
+        )
+        self.assertEqual(final["state"], "SETUP_CLOSED")
+        self.assertEqual(final["terminal_outcome"], "SIGNAL_LOST_TIMEOUT")
+        self.assertTrue(final["lanes"]["early_terminal"])
+        self.assertTrue(final["lanes"]["confirmed_terminal"])
+
+    def test_reversal_signal_gap_uses_ohlc_for_stop_and_target(self):
+        stop = APP.HistoricalReplayEngine._reversal_gap_lane_outcome(
+            "LONG", {"stop_loss": 95.0, "take_profit_1": 110.0},
+            {"high": 102.0, "low": 94.0},
+        )
+        target = APP.HistoricalReplayEngine._reversal_gap_lane_outcome(
+            "SHORT", {"stop_loss": 105.0, "take_profit_1": 90.0},
+            {"high": 104.0, "low": 89.0},
+        )
+        ambiguous = APP.HistoricalReplayEngine._reversal_gap_lane_outcome(
+            "LONG", {"stop_loss": 95.0, "take_profit_1": 110.0},
+            {"high": 111.0, "low": 94.0},
+        )
+        self.assertEqual(stop["state"], "INVALIDATED")
+        self.assertEqual(target["state"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertEqual(ambiguous["state"], "AMBIGUOUS_OHLC_STOP_AND_TARGET")
+        self.assertFalse(ambiguous["terminal"])
+
+    def test_replay_counts_trend_breakout_and_reversal_structural_candidates(self):
+        count = APP.HistoricalReplayEngine._replay_structural_candidate_count(
+            {"status": "WAIT_LIQUIDITY_TARGET"},
+            {
+                "LONG": {
+                    "early": {"structural_status": "EARLY_ENTRY_READY"},
+                    "confirmed": {"structural_status": "WAIT_RETEST"},
+                },
+            },
+            {
+                "early": {"replay_structural_ready": True},
+                "confirmed": {"replay_structural_ready": False},
+                "no_retest": {"replay_structural_ready": True},
+            },
+        )
+        self.assertEqual(count, 4)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
