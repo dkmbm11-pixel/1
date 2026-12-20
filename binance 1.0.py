@@ -1609,8 +1609,13 @@ def format_raw_metric_audit_lines(metrics):
         freshness = clean(metric.get("freshness"))
         captured = clean(metric.get("captured_at"))
         period_audit = ""
-        if metric_id == "futures_taker_delta_15m" and metric.get("period_status"):
+        if metric.get("interval_start_at") and metric.get("interval_end_at"):
             period_audit = (
+                f" · window={clean(metric.get('interval_start_at'))}→"
+                f"{clean(metric.get('interval_end_at'))}"
+            )
+        if metric_id == "futures_taker_delta_15m" and metric.get("period_status"):
+            period_audit += (
                 f" · bucket={clean(metric.get('period_status'))}"
                 f" · interval={clean(metric.get('period_start_at'))}→{clean(metric.get('period_end_at'))}"
             )
@@ -2100,8 +2105,9 @@ class BinanceMetricDataProvider:
         return cls._get_json(bases, path, {"symbol": cls.SYMBOL, "interval": "1m", "limit": 260})
 
     @staticmethod
-    def flow_delta_from_klines(raw_rows, window_bars, now_ms=None, volume_unit="base"):
-        """Compute signed base-asset or quote-asset delta from fully closed 1m klines."""
+    def flow_delta_from_klines(raw_rows, window_bars, now_ms=None, volume_unit="base",
+                               interval_start_ms=None, interval_end_ms=None):
+        """Compute signed delta from closed 1m klines, optionally for an exact fixed interval."""
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
         if volume_unit not in ("base", "quote"):
             raise ValueError("volume_unit phải là 'base' hoặc 'quote'.")
@@ -2123,20 +2129,55 @@ class BinanceMetricDataProvider:
             if total_volume < 0 or taker_buy_volume < 0 or taker_buy_volume > total_volume * 1.000001:
                 continue
             seen.add(open_ms)
-            closed.append((close_ms, total_volume, taker_buy_volume))
+            closed.append((open_ms, close_ms, total_volume, taker_buy_volume))
         closed.sort(key=lambda item: item[0])
         count = int(window_bars)
-        if count <= 0 or len(closed) < count:
-            raise ValueError("Kline 1m thiếu nến đóng: có " + str(len(closed)) + ", cần " + str(count) + ".")
-        sample = closed[-count:]
-        delta = sum(2.0 * buy_volume - total_volume for _stamp, total_volume, buy_volume in sample)
+        if count <= 0:
+            raise ValueError("window_bars phải lớn hơn 0.")
+
+        fixed_window = interval_start_ms is not None or interval_end_ms is not None
+        if fixed_window:
+            if interval_start_ms is None or interval_end_ms is None:
+                raise ValueError("Cần truyền đủ interval_start_ms và interval_end_ms.")
+            interval_start_ms, interval_end_ms = int(interval_start_ms), int(interval_end_ms)
+            if interval_start_ms <= 0 or interval_end_ms <= interval_start_ms:
+                raise ValueError("Khoảng thời gian Kline không hợp lệ.")
+            if interval_end_ms > now_ms:
+                raise ValueError("Khoảng 15m chưa đóng; không dùng nến chưa hoàn tất để đồng bộ Flow.")
+            sample = [row for row in closed if interval_start_ms <= row[0] < interval_end_ms]
+            sample.sort(key=lambda item: item[0])
+            if len(sample) != count:
+                raise ValueError(
+                    f"Kline 1m không đủ cho interval {interval_start_ms}->{interval_end_ms}: "
+                    f"có {len(sample)}, cần {count}."
+                )
+            expected_open = interval_start_ms
+            for open_ms, close_ms, _total, _buy in sample:
+                if open_ms != expected_open or close_ms + 1 != open_ms + 60_000:
+                    raise ValueError("Kline 1m bị thiếu/lệch timestamp trong interval Flow.")
+                expected_open += 60_000
+            if expected_open != interval_end_ms or sample[-1][1] + 1 != interval_end_ms:
+                raise ValueError("Kline 1m không phủ kín toàn bộ interval Flow.")
+        else:
+            if len(closed) < count:
+                raise ValueError("Kline 1m thiếu nến đóng: có " + str(len(closed)) + ", cần " + str(count) + ".")
+            sample = closed[-count:]
+            interval_start_ms = int(sample[0][0])
+            interval_end_ms = int(sample[-1][1]) + 1
+
+        delta = sum(2.0 * buy_volume - total_volume for _open, _close, total_volume, buy_volume in sample)
         if not math.isfinite(delta):
             raise ValueError("Flow delta không hữu hạn.")
         return {
             "value": float(delta),
-            "timestamp_ms": int(sample[-1][0]),
+            "timestamp_ms": int(sample[-1][1]),
             "bars": len(sample),
-            "basis": "SUM(2*takerBuy" + unit_name + " - " + unit_name + "), closed 1m klines",
+            "interval_start_ms": int(interval_start_ms),
+            "interval_end_ms": int(interval_end_ms),
+            "basis": (
+                "SUM(2*takerBuy" + unit_name + " - " + unit_name + "), closed 1m klines"
+                + (" · exact fixed 15m interval" if fixed_window else " · rolling closed 1m window")
+            ),
         }
 
     @staticmethod
@@ -2216,6 +2257,16 @@ class BinanceMetricDataProvider:
             "period_end_at": result.get("period_end_at"),
             "period_progress_pct": result.get("period_progress_pct"),
             "age_from_period_end_ms": result.get("age_from_period_end_ms"),
+            "interval_start_ms": result.get("interval_start_ms"),
+            "interval_end_ms": result.get("interval_end_ms"),
+            "interval_start_at": (
+                cls._timestamp_iso(result.get("interval_start_ms"))
+                if result.get("interval_start_ms") is not None else None
+            ),
+            "interval_end_at": (
+                cls._timestamp_iso(result.get("interval_end_ms"))
+                if result.get("interval_end_ms") is not None else None
+            ),
         })
         return row
 
@@ -2228,12 +2279,11 @@ class BinanceMetricDataProvider:
     TAKER_15M_MAX_AGE_MS = 30 * 60 * 1000
 
     @classmethod
-    def taker_delta_from_ratio_rows(cls, rows, now_ms=None, max_age_ms=None):
-        """Parse Binance taker ratio rows, whose timestamp is the 15m period START.
+    def taker_delta_from_ratio_rows(cls, rows, now_ms=None, max_age_ms=None, require_closed=False):
+        """Parse Binance 15m taker delta; optionally ignore the current incomplete bucket.
 
-        Freshness is measured from the end of that 15m bucket (or now for a live
-        in-progress bucket), not from the bucket start. This avoids falsely aging
-        a completed 15m observation by an additional full 15 minutes.
+        The endpoint timestamp is the bucket START. For aligned 15m Flow comparisons,
+        callers should require a completed bucket and use [start, end) on all 1m klines.
         """
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
         max_age_ms = int(max_age_ms if max_age_ms is not None else cls.TAKER_15M_MAX_AGE_MS)
@@ -2255,11 +2305,16 @@ class BinanceMetricDataProvider:
                     or buy + sell <= 0):
                 continue
             period_end_ms = period_start_ms + cls.TAKER_15M_PERIOD_MS
+            if require_closed and period_end_ms > now_ms:
+                continue
             effective_stamp_ms = min(period_end_ms, now_ms)
             age_ms = max(0, now_ms - effective_stamp_ms)
             valid.append((period_start_ms, period_end_ms, effective_stamp_ms, age_ms, buy, sell))
         if not valid:
-            raise ValueError("Không có bản ghi Taker Ratio hợp lệ.")
+            raise ValueError(
+                "Không có bucket Taker Ratio 15m đã đóng hợp lệ."
+                if require_closed else "Không có bản ghi Taker Ratio hợp lệ."
+            )
         period_start_ms, period_end_ms, effective_stamp_ms, age_ms, buy, sell = max(
             valid, key=lambda row: row[0]
         )
@@ -2278,6 +2333,8 @@ class BinanceMetricDataProvider:
             "timestamp_ms": effective_stamp_ms,
             "period_start_ms": period_start_ms,
             "period_end_ms": period_end_ms,
+            "interval_start_ms": period_start_ms,
+            "interval_end_ms": period_end_ms,
             "period_start_at": cls._timestamp_iso(period_start_ms),
             "period_end_at": cls._timestamp_iso(period_end_ms),
             "period_status": period_status,
@@ -2286,17 +2343,19 @@ class BinanceMetricDataProvider:
             "source": "BINANCE FUT",
             "basis": (
                 "buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC; "
-                "response timestamp is 15m period START, freshness evaluated from period END"
+                "timestamp interpreted as 15m bucket START"
             ),
         }
 
     @classmethod
     def taker_delta_with_fallback(cls, ratio_rows, futures_1m, now_ms=None):
-        """Use fresh 15m Taker Ratio; otherwise fall back to 15 closed Binance 1m klines."""
+        """Use a completed fixed 15m ratio bucket; otherwise use the latest 15 closed 1m candles."""
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
         ratio_error = None
         try:
-            return cls.taker_delta_from_ratio_rows(ratio_rows, now_ms=now_ms)
+            return cls.taker_delta_from_ratio_rows(
+                ratio_rows, now_ms=now_ms, require_closed=True
+            )
         except Exception as exc:
             ratio_error = f"{type(exc).__name__}: {exc}"
         try:
@@ -2305,8 +2364,15 @@ class BinanceMetricDataProvider:
             )
             fallback["source"] = "BINANCE_USDM_FUTURES_1M_KLINE_FALLBACK"
             fallback["fallback_reason"] = ratio_error
+            fallback["period_start_ms"] = fallback["interval_start_ms"]
+            fallback["period_end_ms"] = fallback["interval_end_ms"]
+            fallback["period_start_at"] = cls._timestamp_iso(fallback["interval_start_ms"])
+            fallback["period_end_at"] = cls._timestamp_iso(fallback["interval_end_ms"])
+            fallback["period_status"] = "CLOSED"
+            fallback["period_progress_pct"] = 100.0
+            fallback["age_from_period_end_ms"] = max(0, now_ms - fallback["interval_end_ms"])
             fallback["basis"] += (
-                " · fallback for Taker Delta because 15m ratio was missing/invalid/stale: "
+                " · fallback for Taker Delta because no fresh completed 15m ratio bucket: "
                 + ratio_error
             )
             return fallback
@@ -2366,6 +2432,31 @@ class BinanceMetricDataProvider:
                 item.setdefault("source", source)
                 values[metric_id] = item
 
+        # Resolve Futures Taker's completed 15m bucket first. Every 15m flow metric
+        # is then measured over this same exact [start, end) interval.
+        try:
+            futures_taker = cls.taker_delta_with_fallback(
+                results.get("taker_15m"), results.get("futures_1m"), now_ms=now_ms
+            )
+            values["futures_taker_delta_15m"] = futures_taker
+        except Exception as exc:
+            futures_taker = None
+            values["futures_taker_delta_15m"] = {
+                "error": str(exc), "source": "BINANCE FUT",
+            }
+        common_start_ms = (
+            futures_taker.get("interval_start_ms")
+            if isinstance(futures_taker, dict) else None
+        )
+        common_end_ms = (
+            futures_taker.get("interval_end_ms")
+            if isinstance(futures_taker, dict) else None
+        )
+        common_window = (
+            {"interval_start_ms": common_start_ms, "interval_end_ms": common_end_ms}
+            if common_start_ms is not None and common_end_ms is not None else {}
+        )
+
         for market, raw_rows, mapping in (
             ("BINANCE SPOT", results.get("spot_1m"), (
                 ("spot_cvd_15m", 15, "base"), ("spot_cvd_1h", 60, "base"),
@@ -2377,18 +2468,16 @@ class BinanceMetricDataProvider:
         ):
             for metric_id, bars, unit in mapping:
                 try:
-                    set_value(metric_id, cls.flow_delta_from_klines(raw_rows, bars, now_ms, volume_unit=unit), market)
+                    window_args = common_window if bars == 15 and common_window else {}
+                    flow_result = cls.flow_delta_from_klines(
+                        raw_rows, bars, now_ms, volume_unit=unit, **window_args
+                    )
+                    if bars == 15 and common_window:
+                        flow_result["basis"] += " · synchronized to Futures Taker 15m bucket"
+                    set_value(metric_id, flow_result, market)
                 except Exception as exc:
                     values[metric_id] = {"error": str(exc), "source": market}
 
-        try:
-            values["futures_taker_delta_15m"] = cls.taker_delta_with_fallback(
-                results.get("taker_15m"), results.get("futures_1m"), now_ms=now_ms
-            )
-        except Exception as exc:
-            values["futures_taker_delta_15m"] = {
-                "error": str(exc), "source": "BINANCE FUT",
-            }
 
         for period, metric_id in (
             ("15m", "open_interest_delta_15m"),
