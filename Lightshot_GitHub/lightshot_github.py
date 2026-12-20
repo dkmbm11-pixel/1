@@ -34,6 +34,23 @@ NUMBER_FILE = DATA_DIR / "next_image_number.txt"
 NUMBER_LOCK = threading.Lock()
 
 
+def normalize_upload_dir(value):
+    """Prevent legacy year/month paths from being reused for GitHub uploads."""
+    folder = str(value if value is not None else DEFAULT_DIR).replace("\\", "/").strip("/")
+    parts = [part for part in folder.split("/") if part]
+    for index, part in enumerate(parts[:-2]):
+        year = parts[index + 1]
+        month = parts[index + 2]
+        if (part.lower() == "screenshots"
+                and len(year) == 4 and year.isdigit()
+                and month.isdigit() and 1 <= int(month) <= 12):
+            return DEFAULT_DIR
+    lowered = folder.lower()
+    if "screenshots" in lowered and any(
+            token in lowered for token in ("%y", "%m", "{year}", "{month}", "yyyy")):
+        return DEFAULT_DIR
+    return folder
+
 def peek_image_number():
     """Read the next screenshot number without consuming it."""
     output_dir = Path.home() / "Pictures" / APP
@@ -85,6 +102,14 @@ def read_config():
                     cfg[key] = bool(data[key])
     except (OSError, ValueError):
         pass
+
+    previous_upload_dir = cfg.get("upload_dir", DEFAULT_DIR)
+    cfg["upload_dir"] = normalize_upload_dir(previous_upload_dir)
+    if cfg["upload_dir"] != previous_upload_dir:
+        try:
+            write_config(cfg)
+        except OSError:
+            pass
     return cfg
 
 
@@ -142,7 +167,7 @@ def upload_image(image, cfg, image_number):
     if repo.count("/") != 1 or not all(repo.split("/")):
         raise RuntimeError("Repository phải có dạng owner/name.")
     owner, name = repo.split("/", 1)
-    folder = cfg.get("upload_dir", DEFAULT_DIR).replace("\\", "/").strip("/")
+    folder = normalize_upload_dir(cfg.get("upload_dir", DEFAULT_DIR))
     if ".." in folder.split("/"):
         raise RuntimeError("Thư mục upload không hợp lệ.")
     filename = f"{image_number}.png"
@@ -268,7 +293,7 @@ class Settings(tk.Toplevel):
 
     def save(self):
         repo = self.repo.get().strip()
-        folder = self.folder.get().replace("\\", "/").strip("/")
+        folder = normalize_upload_dir(self.folder.get())
         if repo.count("/") != 1 or not all(repo.split("/")):
             messagebox.showerror("Cấu hình", "Repository phải có dạng owner/name.", parent=self)
             return
