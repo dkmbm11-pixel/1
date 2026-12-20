@@ -1,5 +1,7 @@
 """Focused regression tests for the standalone Binance 1.0 application."""
+import asyncio
 import importlib.util
+import tempfile
 import sys
 import time
 import unittest
@@ -108,6 +110,24 @@ class CoinGlassDOMValidationTests(unittest.TestCase):
         self.assertEqual(result["valid_row_count"], 1)
         self.assertGreaterEqual(len(result["issues"]), 2)
         self.assertEqual(rows[1]["coordinate_status"], "DOM_CHECK")
+
+    def test_dom_only_capture_skips_page_screenshot(self):
+        class FakePage:
+            pass
+
+        worker = object.__new__(APP.LiquidationWorker)
+
+        async def extract_dom(_page):
+            return "Above / Short\n45,500 1.25M +2.1%\nBelow / Long\n42,800 850K -3.9%"
+
+        worker._async_extract_key_section = extract_dom
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = asyncio.run(worker._capture_range_viewport_async(
+                {"page": FakePage(), "range_code": "24h"},
+                Path(temp_dir), None, None, None,
+            ))
+        self.assertIsNone(result["roi_capture"])
+        self.assertIn("Above / Short", result["section"])
 
 
 if __name__ == "__main__":
