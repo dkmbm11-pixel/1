@@ -160,6 +160,51 @@ def backup_retired_indicator_mappings(saved_rows, backup_path=None):
 def safe_filename(value: str) -> str:
     return "".join(c if c.isalnum() or c in "-_" else "_" for c in value).strip("_") or "indicator"
 
+
+def reversal_plan_quality_note(item):
+    """Return a lifecycle-aware explanation; never imply a valid plan by default."""
+    item = item if isinstance(item, dict) else {}
+    explicit = str(item.get("watch_only_reason") or "").strip()
+    if explicit:
+        return explicit
+    quality = str(item.get("plan_quality") or item.get("execution_eligibility") or "UNASSESSED").upper()
+    lifecycle = str(item.get("lifecycle") or "WAIT_SETUP").upper()
+    if quality == "TARGET_REACHED_BEFORE_ENTRY" or lifecycle == "TARGET_REACHED_BEFORE_ENTRY":
+        return "TP1 đã bị chạm trước Entry hợp lệ; kế hoạch cũ đã hết hiệu lực, không dùng lại Entry/SL/TP."
+    if quality == "INACTIVE" or lifecycle not in {
+        "SETUP_ARMED", "TRIGGERED_WAIT_RETEST", "TRIGGERED_WAIT_PERMISSION",
+        "TRIGGERED_WAIT_LIVE_PRICE", "ENTRY_READY",
+    }:
+        return "Chưa có setup được Armed; event window chỉ để theo dõi, không phải kế hoạch Entry."
+    if quality == "PLAN_VALID":
+        return "Có ít nhất một nhánh có TP1/RR hợp lệ; Entry vẫn chờ quyền giao dịch và trigger/retest."
+    if quality in ("NO_VALID_TP_RR", "WATCH_ONLY_NO_VALID_TP"):
+        return "Không có TP1 phía trước đạt RR tối thiểu 1.20R; chỉ theo dõi, không phải Entry plan."
+    return "Chất lượng kế hoạch chưa được xác nhận; không coi là Entry."
+
+
+def heatmap_range_validation_message(failures):
+    """Build the fail-closed popup shown when any manually selected Heatmap Range is wrong."""
+    expected_by_code = {"24H": "24 hour", "3D": "3 day", "7D": "1 week"}
+    lines = [
+        "ANALYZE đã dừng vì Range trên tab CoinGlass Heatmap không đúng hoặc không đọc được.",
+        "Tool không refresh các tab, không sử dụng dữ liệu Heatmap sai và không tạo báo cáo mới.",
+        "",
+        "Range bắt buộc: tab 24H = 24 hour · tab 3D = 3 day · tab 7D = 1 week.",
+    ]
+    for failure in failures or []:
+        code = str(failure.get("range_code") or "UNKNOWN").upper()
+        expected = failure.get("expected_range_label") or expected_by_code.get(code, "không xác định")
+        detected = failure.get("detected_range_label") or "không đọc được"
+        lines.append(f"• {code}: đang là {detected} · yêu cầu {expected}")
+    lines += [
+        "",
+        "Hãy chọn lại đúng Range thủ công trên từng tab rồi bấm ANALYZE lại.",
+        "Cửa sổ Chromium vẫn mở để bạn sửa lựa chọn.",
+    ]
+    return "\n".join(lines)
+
+
 def compose_full_report_text(summary_text, engine_report_text) -> str:
     """Join the BTC Decision Summary and full Analysis Engine report in copy order."""
     sections = []
@@ -8735,7 +8780,7 @@ class BTCAnalysisEngine:
         snapshot_quote_delta = sync.get("snapshot_to_execution_quote_pct")
         snapshot_quote_delta_text = f"{snapshot_quote_delta:+.3f}%" if snapshot_quote_delta is not None else "—"
         lines=[
-            "COINGLASS LEGEND "+APP_VERSION+" · BTC ANALYSIS ENGINE",
+            "BINANCE "+APP_VERSION+" · BTC ANALYSIS ENGINE",
             "Thời điểm phân tích: "+report["created_at_local"],
             f"DATA QUALITY: {quality['status']} · {quality.get('completeness_state', 'DATA_INCOMPLETE')} / {quality.get('validation_state', 'DATA_WARNING')} · fresh metrics {quality.get('fresh_metrics', quality.get('fresh_directional_indicators', quality['fresh_parsed_indicators']))}/{quality.get('expected_metrics', quality.get('expected_indicators', EXPECTED_INDICATOR_COUNT))} · Key Levels verified {quality['verified_liquidation_ranges']}/3 · usable rows {liq['total_usable_levels']}",
             f"BTC Price (chart snapshot): {cls._fmt_price(report.get('btc_price'))}",
@@ -9142,8 +9187,8 @@ class BTCAnalysisEngine:
             remaining = expiry.get('bars_remaining', 0)
             return "\n".join([
                 f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} · {cls._fmt_price(item.get('level'))} ({item.get('level_source')})",
-                f"  EXPIRY: {expiry.get('state', item.get('lifecycle', 'UNKNOWN'))} · tuổi {age}/{max_age} nến 15M · còn {remaining} nến",
-                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Có ít nhất một kế hoạch với TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
+                f"  EVENT WINDOW: {expiry.get('state', item.get('lifecycle', 'UNKNOWN'))} · sự kiện còn trong cửa sổ theo dõi, không đồng nghĩa setup đã Armed · tuổi {age}/{max_age} nến 15M · còn {remaining} nến",
+                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {reversal_plan_quality_note(item)}",
                 f"  DAILY ALIGNMENT: {item.get('daily_alignment', 'DAILY_BIAS_UNAVAILABLE')} · Daily bias {item.get('daily_bias', 'UNAVAILABLE')} · lane {item.get('execution_lane', 'REVERSAL_DAILY_CONTEXT_UNAVAILABLE')}",
                 f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
                 f"  EARLY: {('AUDIT ONLY RAW · BLOCKED BY ' + str(early.get('daily_gate_reason')) + ' · ' if early.get('daily_entry_permission') is False else ('AUDIT ONLY RAW · ' if daily_gate else ''))}{early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
@@ -9236,7 +9281,7 @@ class BTCAnalysisEngine:
                     if daily_gate else expiry.get('display_state', expiry.get('state', side_setup.get('lifecycle', 'UNKNOWN')))
                 )
                 lines.append(
-                    f"SETUP EXPIRY {side}: {expiry_label} · "
+                    f"REVERSAL EVENT WINDOW {side}: {expiry_label} · event vẫn đang được theo dõi, không đồng nghĩa setup đã Armed · "
                     f"event age {expiry.get('event_age_15m_bars', side_setup.get('event_age_15m_bars', 0))}/"
                     f"{expiry.get('max_age_15m_bars', cls.MAX_REVERSAL_EVENT_LIFETIME_BARS)} subsequent 15M closes after event · "
                     f"{expiry.get('bars_remaining', 0)} eligible closed bar(s) remain · event candle = age 0 · "
@@ -10962,6 +11007,10 @@ class LiquidationWorker(threading.Thread):
                     failures.append({
                         "range_label": label, "range_code": code,
                         "error": status.get("error") or f"{type(exc).__name__}: {exc}",
+                        "failure_type": "RANGE_VALIDATION",
+                        "expected_range_label": status.get("target"),
+                        "detected_range_label": status.get("detected_label"),
+                        "range_label_check": status.get("range_label_check"),
                     })
             if not failures:
                 failures.append({"range_code": "ALL", "error": f"{type(exc).__name__}: {exc}"})
@@ -11077,6 +11126,9 @@ class LiquidationWorker(threading.Thread):
 
     async def _capture_all_ranges_parallel(self, data):
         successes, failures, session = await self._capture_ranges_concurrently(["24h", "3d", "7d"], data)
+        validation_failures = [dict(item) for item in failures if item.get("failure_type") == "RANGE_VALIDATION"]
+        if validation_failures:
+            self.events.put(("liquidation_range_validation_failed", {"failures": validation_failures}))
         for result in successes:
             self.events.put(("liquidation_range_done", result))
         for failure in failures:
@@ -14132,8 +14184,8 @@ class App:
             audit_prefix = f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW " if daily_gate else ""
             return "\n".join([
                 f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} @ {fmt_setup(item.get('level'))} ({item.get('level_source')})",
-                f"  Ưu tiên: {('AUDIT ONLY · NOT ACTIVE' if daily_gate else '#' + str(item.get('priority_rank') or '—') + ' ' + str(item.get('priority_role', 'INACTIVE')))} · Hạn: {expiry.get('display_state', expiry.get('state', item.get('lifecycle', 'UNKNOWN')))} · event age {age}/{max_age} nến đóng sau event · eligible closes còn {remaining} (event candle = age 0)",
-                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {item.get('watch_only_reason') or 'Kế hoạch TP/RR hợp lệ; Entry vẫn chờ trigger/retest.'}",
+                f"  Ưu tiên: {('AUDIT ONLY · NOT ACTIVE' if daily_gate else '#' + str(item.get('priority_rank') or '—') + ' ' + str(item.get('priority_role', 'INACTIVE')))} · Event window: {expiry.get('display_state', expiry.get('state', item.get('lifecycle', 'UNKNOWN')))} · chưa đồng nghĩa SETUP_ARMED · event age {age}/{max_age} nến đóng sau event · eligible closes còn {remaining} (event candle = age 0)",
+                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {reversal_plan_quality_note(item)}",
                 f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
                 f"  EARLY: {early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {fmt_setup(early.get('entry_min'))}–{fmt_setup(early.get('entry_max'))} · SL {fmt_setup(early.get('stop_loss'))}",
                 f"    TP1 {fmt_setup(early.get('take_profit_1'))} · TP2 {fmt_setup(early.get('take_profit_2'))} · RR {early_rr if early_rr is not None else '—'}",
@@ -14164,10 +14216,10 @@ class App:
             expiry_state = expiry.get("display_state", expiry.get("state", "WAIT"))
             bars_left = expiry.get("bars_remaining", 0)
             expiry_rows.append(
-                f"{side} AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW EXPIRY {expiry_state} ({bars_left} bars left)"
-                if daily_gate else f"{side} {expiry_state} ({bars_left} bars left)"
+                f"{side} AUDIT ONLY · SUPPRESSED BY {daily_gate} · EVENT WINDOW {expiry_state} ({bars_left} bars left)"
+                if daily_gate else f"{side} EVENT WINDOW {expiry_state} ({bars_left} bars left)"
             )
-        expiry_summary = " · ".join(expiry_rows) or "No event to expire"
+        expiry_summary = " · ".join(expiry_rows) or "No reversal event in its monitoring window"
         nearest = management.get("nearest_pre_alert") or {}
         nearest_label = BTCAnalysisEngine._pre_alert_display_label(nearest)
         nearest_text = (f"NEAREST {nearest_label}: {nearest.get('side')} {nearest.get('state')} · "
@@ -14193,7 +14245,7 @@ class App:
             f"next {priority.get('next_action', 'WAIT_NEW_EVENT')} · cách {priority_distance} · "
             f"rank {priority.get('score', 0)} · expiry penalty -{priority.get('expiry_priority_penalty', 0)}\n"
             f"CONFLICTING SETUPS: {'YES' if management.get('conflicting_setups') else 'NO'} · {ranking_text}\n"
-            f"{nearest_text}\n{overlap_text}\n{watch_only_text}\nSETUP EXPIRY: {expiry_summary}"
+            f"{nearest_text}\n{overlap_text}\n{watch_only_text}\nREVERSAL EVENT WINDOW (không đồng nghĩa setup Armed): {expiry_summary}"
             + (("\nPRE-ALERT ≠ ENTRY: " + " | ".join(candidate_summary)) if candidate_summary else "")
         )
         if hasattr(self, "setup_management_var"):
@@ -15745,7 +15797,7 @@ class App:
                 )
         else:
             self.dashboard_entry_title_var.set("NO ENTRY · WAIT")
-            self.dashboard_entry_state_var.set("Chưa đủ trigger + retest + flow + live price.")
+            self.dashboard_entry_state_var.set("Chưa qua đủ trigger, retest, flow và Daily gate; live price được kiểm tra riêng.")
             self.dashboard_entry_levels_var.set("")
             self.dashboard_entry_levels_label.pack_forget()
 
@@ -15934,7 +15986,7 @@ class App:
         if not alert_summary_lines:
             alert_summary_lines.append("Không có cảnh báo Daily nổi bật.")
         self.analysis_summary_text = "\n".join([
-            "COINGLASS LEGEND 1.0 · BTC DECISION",
+            "BINANCE "+APP_VERSION+" · BTC DECISION",
             self.dashboard_price_var.get(),
             self.dashboard_market_var.get(),
             self.dashboard_execution_var.get(),
@@ -16265,6 +16317,7 @@ class App:
 
         self.session_dir = CAPTURE_DIR / ("session_" + now_stamp())
         self.session_dir.mkdir(parents=True, exist_ok=True)
+        self._capture_both_aborted = False
         self._analysis_run_active = True
         self._capture_both_active = True
         self._capture_both_indicators_done = False
@@ -16337,8 +16390,33 @@ class App:
         if status_text:
             self.analysis_status_var.set(status_text)
 
+    def _abort_analysis_for_heatmap_range(self, payload):
+        """Fail the whole analysis cycle closed and show a blocking Range warning."""
+        failures = payload.get("failures") or []
+        message = heatmap_range_validation_message(failures)
+        was_active = bool(
+            getattr(self, "_capture_both_active", False) or
+            getattr(self, "_analysis_run_active", False)
+        )
+        self._capture_both_aborted = True
+        self._capture_both_active = False
+        self._capture_both_errors = ["CoinGlass Heatmap Range validation failed"]
+        if getattr(self, "_auto_enabled", False):
+            self.stop_auto_analysis()
+        if was_active:
+            self._set_analysis_button_idle("ĐÃ DỪNG · Heatmap Range sai/không đọc được · chỉnh Range rồi ANALYZE lại.")
+        if hasattr(self, "analysis_status_var"):
+            self.analysis_status_var.set("ĐÃ DỪNG · Heatmap Range không hợp lệ · không tạo báo cáo.")
+        self.status.set("ANALYZE DỪNG · CoinGlass Heatmap Range sai/không đọc được · không dùng dữ liệu sai.")
+        try:
+            self.main_notebook.select(self.analysis_page)
+        except Exception:
+            pass
+        messagebox.showwarning("ANALYZE · HEATMAP RANGE", message)
+
     def _maybe_finish_capture_both(self):
-        if not getattr(self, "_capture_both_active", False):
+        if (not getattr(self, "_capture_both_active", False) or
+                getattr(self, "_capture_both_aborted", False)):
             return
         if self._capture_both_indicators_done and self._capture_both_liquidation_done and getattr(self, "_capture_both_ohlc_done", True):
             self._capture_both_active = False
@@ -16361,6 +16439,8 @@ class App:
             self.root.after(250, self._finish_full_analysis_run)
 
     def _finish_full_analysis_run(self):
+        if getattr(self, "_capture_both_aborted", False):
+            return
         ok = self.analyze_btc_now(silent=True)
         count = self._capture_both_liquidation_success_count
         count_text = f"Key Levels {count}/3" if count is not None else "Key Levels —/3"
@@ -16485,6 +16565,7 @@ class App:
 
     def test_selected_liquidation_range(self):
         """Refresh and validate the selected Key Levels range from DOM text only."""
+        self._capture_both_aborted = False
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             messagebox.showwarning("KEY LEVELS TEST", "Hãy mở cửa sổ Liquidation và đợi bảng Key Liquidation Levels tải xong.")
             return
@@ -16597,6 +16678,7 @@ class App:
 
     def capture_liquidation_all(self):
         """Refresh 24H/3D/7D and read Key Liquidation Levels directly from DOM."""
+        self._capture_both_aborted = False
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             self.open_liquidation_browser()
             self.status.set("Đã mở CoinGlass Heatmap. Đăng nhập và mở Key Liquidation Levels; tool đọc DOM, không cần MAP/chụp ảnh.")
@@ -16616,6 +16698,7 @@ class App:
             filedialog.askdirectory(initialdir=str(LIQUIDATION_CAPTURE_DIR), title="Chọn thư mục Key Liquidation Levels")
 
     def capture_liquidation_one(self, range_label: str):
+        self._capture_both_aborted = False
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             messagebox.showwarning("LIQUIDATION", "Hãy mở cửa sổ Liquidation trước.")
             return
@@ -17480,6 +17563,8 @@ class App:
                             self._capture_both_errors.append("Liquidation Chromium đã đóng giữa lượt chạy")
                             self._capture_both_liquidation_done = True
                         self._maybe_finish_capture_both()
+                elif kind == "liquidation_range_validation_failed":
+                    self._abort_analysis_for_heatmap_range(payload)
                 elif kind == "liquidation_range_done":
                     self._handle_liquidation_range_done(payload)
                 elif kind == "liquidation_test_done":
@@ -17498,12 +17583,16 @@ class App:
                     )
                     self.status.set(f"TEST Key Levels lỗi: {payload.get('error', '')}")
                 elif kind == "liquidation_range_error":
+                    if getattr(self, "_capture_both_aborted", False):
+                        continue
                     self.status.set(f"Key Levels {payload.get('range_label')} lỗi: {payload.get('error')}")
                     if getattr(self, "_capture_both_active", False):
                         self._capture_both_warnings.append(f"{payload.get('range_label')}: {payload.get('error')}")
                     if self.liquidation_result_status is not None:
                         self.liquidation_result_status.set(self.status.get())
                 elif kind == "liquidation_all_done":
+                    if getattr(self, "_capture_both_aborted", False):
+                        continue
                     if getattr(self, "_capture_both_active", False):
                         self._capture_both_liquidation_done = True
                         self._capture_both_liquidation_success_count = int(payload.get("success_count") or 0)
@@ -17515,6 +17604,8 @@ class App:
                     if self.liquidation_result_status is not None:
                         self.liquidation_result_status.set(self.status.get())
                 elif kind == "binance_metrics_done":
+                    if getattr(self, "_capture_both_aborted", False):
+                        continue
                     self._binance_metrics_payload = payload
                     self.indicators = payload.get("rows") or BinanceMetricDataProvider.build_rows({})
                     self._refresh_table()
@@ -17526,6 +17617,8 @@ class App:
                     )
                     self._maybe_finish_capture_both()
                 elif kind == "ohlc_fetch_done":
+                    if getattr(self, "_capture_both_aborted", False):
+                        continue
                     self._capture_both_ohlc_data = payload
                     self._capture_both_ohlc_done = True
                     if payload.get("status") == "READY":
