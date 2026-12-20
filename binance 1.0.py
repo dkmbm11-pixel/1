@@ -1130,15 +1130,20 @@ def daily_setup_suppression_reason(side, daily_alerts):
     return ""
 
 
-def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=None):
-    """Fail closed when Daily is mixed; counter-trend entries require Daily turn evidence."""
+def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=None, plan=None):
+    """Apply Daily context as a risk modifier; only hard conflicts or weak evidence block a reversal.
+
+    Without a plan payload this retains the legacy context-only query behavior.
+    Actual Early/Confirmed plans are evaluated against their own closed-candle evidence.
+    """
     side = str(side or "").upper()
     if side not in ("LONG", "SHORT"):
         return "DAILY_GATE_INVALID_SIDE"
-    bias = str(daily_bias or "UNAVAILABLE").upper()
-    if bias not in ("BULLISH", "BEARISH"):
-        return "DAILY_BIAS_MIXED" if bias == "MIXED" else "DAILY_BIAS_UNAVAILABLE"
+    phase_key = str(phase or "").lower()
+    if phase_key not in ("", "early", "confirmed", "continuation"):
+        return "DAILY_GATE_INVALID_PHASE"
 
+    bias = str(daily_bias or "UNAVAILABLE").upper()
     alerts = daily_alerts if isinstance(daily_alerts, dict) else {}
     existing_conflict = daily_setup_suppression_reason(side, alerts)
     if existing_conflict:
@@ -1148,8 +1153,67 @@ def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=
     if side_direction == bias:
         return ""
 
-    # Counter-trend entry requires a Daily top/bottom candidate that actually touched its zone.
-    # Generic precursor / near-zone-only watches remain alerts, not entry permission.
+    # A reversal can be taken against (or without) the Daily bias only when its
+    # own event evidence is strong. Daily remains a context/risk input, not a
+    # universal veto over a high-quality liquidity turn.
+    if isinstance(plan, dict):
+        plan_state = str(plan.get("structural_status") or plan.get("status") or "").upper()
+        terminal_states = {
+            "INVALIDATED", "EARLY_ENTRY_INVALIDATED", "CONFIRMED_ENTRY_INVALIDATED",
+            "EXPIRED", "EARLY_ENTRY_EXPIRED", "CONFIRMED_ENTRY_EXPIRED",
+            "TARGET_REACHED_BEFORE_ENTRY", "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+            "CONFIRMED_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+        }
+        if plan_state in terminal_states:
+            return "REVERSAL_PLAN_TERMINAL"
+        try:
+            rr = float(plan.get("risk_reward_1"))
+        except (TypeError, ValueError, OverflowError):
+            rr = 0.0
+        try:
+            age = int(plan.get("event_age_15m_bars", 0) or 0)
+            max_age = int(plan.get("max_age_15m_bars", 8) or 8)
+        except (TypeError, ValueError, OverflowError):
+            age, max_age = 999, 0
+        plan_quality = str(plan.get("plan_quality") or "").upper()
+        valid_economics = bool(
+            plan_quality == "PLAN_VALID"
+            and math.isfinite(rr) and rr >= 1.20
+            and plan.get("take_profit_1") is not None
+            and age >= 0 and age < max_age
+        )
+        event_closed = bool(plan.get("event_candle_closed"))
+        zone_reaction = bool(plan.get("zone_reaction_confirmed"))
+        sweep = bool(plan.get("liquidity_sweep_confirmed"))
+        choch = bool(plan.get("choch_confirmed"))
+        flow_supportive = bool(plan.get("flow_supportive"))
+        if phase_key == "early":
+            early_quality = bool(
+                valid_economics and event_closed and zone_reaction
+                and (sweep or choch or flow_supportive)
+            )
+            return "" if early_quality else "EARLY_REVERSAL_EVIDENCE_INSUFFICIENT"
+        if phase_key in ("confirmed", "continuation"):
+            structure_1h = str(plan.get("structure_1h_state") or "").upper()
+            structure_4h = str(plan.get("structure_4h_state") or "").upper()
+            expected_1h = "BULLISH_HH_HL" if side == "LONG" else "BEARISH_LH_LL"
+            opposite_4h = "BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"
+            permission = bool(
+                plan.get("entry_permission_confirmed")
+                or plan.get("structure_flow_permission")
+            )
+            confirmed_quality = bool(
+                valid_economics and permission and flow_supportive
+                and structure_1h == expected_1h
+                and structure_4h != opposite_4h
+            )
+            return "" if confirmed_quality else "CONFIRMED_REVERSAL_STRUCTURE_FLOW_PERMISSION_NOT_MET"
+
+    # Legacy context-only callers do not have candle-level evidence and remain
+    # conservative. This prevents a generic Daily alert from becoming an Entry.
+    if bias not in ("BULLISH", "BEARISH"):
+        return "DAILY_BIAS_MIXED" if bias == "MIXED" else "DAILY_BIAS_UNAVAILABLE"
+
     key = "bottom" if side == "LONG" else "top"
     alert = alerts.get(key) if isinstance(alerts.get(key), dict) else {}
     expected_gate = "1D BOTTOM" if side == "LONG" else "1D TOP"
@@ -1160,16 +1224,109 @@ def daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts=None, phase=
     early_candidate = ("EARLY BOTTOM CANDIDATE" in state if side == "LONG"
                        else "EARLY TOP CANDIDATE" in state)
     confirmed_turn = "REVERSAL SETUP" in state
-    phase_key = str(phase or "").lower()
     if phase_key == "confirmed" and not confirmed_turn:
         return "DAILY_TURN_NOT_CONFIRMED_FOR_CONFIRMED_ENTRY"
     if phase_key == "early" and not (early_candidate or confirmed_turn):
         return "DAILY_TURN_NOT_CONFIRMED_FOR_EARLY_ENTRY"
-    if phase_key not in ("", "early", "confirmed") and phase is not None:
-        return "DAILY_GATE_INVALID_PHASE"
     if not (early_candidate or confirmed_turn):
         return "DAILY_COUNTER_TREND_NO_TURN_PERMISSION"
     return ""
+
+
+def evaluate_swing_position_management(
+    side, entry_price, current_price, hard_stop, atr_1h,
+    structure_1h, structure_4h, last_confirmed_swing_low=None,
+    last_confirmed_swing_high=None, trailing_stop=None,
+    opposing_reversal_candidate=False, opposing_reversal_confirmed=False,
+    opposing_flow_supportive=False, trailing_atr_buffer=0.20,
+):
+    """Manage an open swing position: emergency stop, tighten-only trail, reversal exit.
+
+    A 15M pullback or Daily bias change alone never exits a swing. Confirmed opposing
+    1H structure plus opposing flow is required for a reversal exit; the protective
+    stop always remains active.
+    """
+    side = str(side or "").upper()
+    if side not in ("LONG", "SHORT"):
+        return {"state": "WAIT_POSITION_DATA", "reason": "Invalid position side."}
+
+    def number(value):
+        try:
+            parsed = float(value)
+            return parsed if math.isfinite(parsed) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    entry = number(entry_price)
+    price = number(current_price)
+    stop = number(hard_stop)
+    atr = number(atr_1h)
+    prior_trail = number(trailing_stop)
+    if entry is None or price is None or stop is None or entry <= 0 or price <= 0:
+        return {"state": "WAIT_POSITION_DATA", "reason": "Entry/current price/hard stop is missing or invalid."}
+    protective = stop
+    if prior_trail is not None:
+        protective = max(stop, prior_trail) if side == "LONG" else min(stop, prior_trail)
+
+    stop_hit = price <= protective if side == "LONG" else price >= protective
+    if stop_hit:
+        return {
+            "state": "STOP_EXIT", "side": side, "protective_stop": round(protective, 2),
+            "trailing_stop": round(protective, 2),
+            "reason": "Protective stop đã bị chạm; không giữ lệnh vượt qua mức rủi ro đã định.",
+        }
+
+    proposed = protective
+    trail_reason = "Chưa có swing 1H xác nhận đủ điều kiện để siết trailing stop."
+    if atr is not None and atr > 0:
+        if side == "LONG":
+            swing = number(last_confirmed_swing_low)
+            if swing is not None and swing > entry:
+                candidate = swing - atr * float(trailing_atr_buffer)
+                if protective < candidate < price:
+                    proposed = candidate
+                    trail_reason = "Siết trailing stop dưới confirmed 1H swing low; không nới stop."
+        else:
+            swing = number(last_confirmed_swing_high)
+            if swing is not None and swing < entry:
+                candidate = swing + atr * float(trailing_atr_buffer)
+                if price < candidate < protective:
+                    proposed = candidate
+                    trail_reason = "Siết trailing stop trên confirmed 1H swing high; không nới stop."
+
+    opposite_1h = "BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"
+    opposite_4h = opposite_1h
+    opposing_structure = (
+        str(structure_1h or "").upper() == opposite_1h
+        or str(structure_4h or "").upper() == opposite_4h
+    )
+    confirmed_exit = bool(
+        opposing_reversal_confirmed and opposing_flow_supportive
+        and str(structure_1h or "").upper() == opposite_1h
+    )
+    if confirmed_exit:
+        state = "EXIT_REVERSAL_CONFIRMED"
+        reason = "Đảo chiều đối diện đã được xác nhận bởi cấu trúc 1H và Flow; đóng vị thế swing."
+    elif opposing_reversal_candidate or opposing_structure:
+        state = "HOLD_REVERSAL_WARNING"
+        reason = "Có cảnh báo cấu trúc/đảo chiều đối diện nhưng chưa đủ xác nhận 1H + Flow; tiếp tục giữ, bảo vệ bằng trailing stop."
+    else:
+        state = "HOLD_TREND"
+        reason = "Cấu trúc chưa xác nhận đảo chiều đối diện; tiếp tục giữ vị thế theo xu hướng."
+
+    if side == "LONG":
+        proposed = max(protective, proposed)
+    else:
+        proposed = min(protective, proposed)
+    return {
+        "state": state, "side": side,
+        "protective_stop": round(proposed, 2),
+        "trailing_stop": round(proposed, 2),
+        "previous_protective_stop": round(protective, 2),
+        "stop_tightened": bool(proposed != protective),
+        "trail_reason": trail_reason,
+        "reason": reason,
+    }
 
 
 def daily_observation_zone_audit_label(side, daily_alerts):
@@ -4868,10 +5025,9 @@ class BTCAnalysisEngine:
             lifecycle = item.get("lifecycle", "WAIT_SETUP")
             expiry = item.get("expiry") or {}
             item["opposing_pre_alert_overlap"] = None
-            suppression_reason = (
-                daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts)
-                if daily_bias is not None else daily_setup_suppression_reason(side, daily_alerts)
-            )
+            # Only explicit Daily turn/direction conflicts are hard vetoes. A MIXED
+            # or unavailable Daily bias is a context penalty, not a blanket reversal veto.
+            suppression_reason = daily_setup_suppression_reason(side, daily_alerts)
             active_lifecycles = (
                 "SETUP_ARMED", "TRIGGERED_WAIT_RETEST", "TRIGGERED_WAIT_PERMISSION",
                 "TRIGGERED_WAIT_LIVE_PRICE", "ENTRY_READY",
@@ -4928,17 +5084,14 @@ class BTCAnalysisEngine:
             continuation = item.get("continuation") or {}
             early_status = early.get("status")
             confirmed_status = confirmed.get("status")
-            early_gate_reason = (
-                daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts, "early")
-                if daily_bias is not None else daily_setup_suppression_reason(side, daily_alerts)
+            early_gate_reason = daily_reversal_entry_gate_reason(
+                side, daily_bias, daily_alerts, "early", plan=early
             )
-            confirmed_gate_reason = (
-                daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts, "confirmed")
-                if daily_bias is not None else daily_setup_suppression_reason(side, daily_alerts)
+            confirmed_gate_reason = daily_reversal_entry_gate_reason(
+                side, daily_bias, daily_alerts, "confirmed", plan=confirmed
             )
-            continuation_gate_reason = (
-                daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts, "confirmed")
-                if daily_bias is not None else daily_setup_suppression_reason(side, daily_alerts)
+            continuation_gate_reason = daily_reversal_entry_gate_reason(
+                side, daily_bias, daily_alerts, "continuation", plan=continuation
             )
             for plan, gate_reason in (
                 (early, early_gate_reason),
@@ -4948,6 +5101,19 @@ class BTCAnalysisEngine:
                 if isinstance(plan, dict):
                     plan["daily_entry_permission"] = not bool(gate_reason)
                     plan["daily_gate_reason"] = gate_reason or None
+                    side_direction = "BULLISH" if side == "LONG" else "BEARISH"
+                    bias_key = str(daily_bias or "UNAVAILABLE").upper()
+                    plan["daily_alignment_status"] = (
+                        "ALIGNED" if bias_key == side_direction else
+                        "MIXED_CONTEXT_ONLY" if bias_key == "MIXED" else
+                        "UNAVAILABLE_CONTEXT_ONLY" if bias_key not in ("BULLISH", "BEARISH") else
+                        "COUNTER_DAILY_EVIDENCE_ALLOWED"
+                    )
+                    plan["daily_context_role"] = "RISK_AND_PRIORITY_MODIFIER_NOT_UNIVERSAL_VETO"
+                    plan["daily_priority_penalty"] = (
+                        0 if bias_key == side_direction else
+                        5 if bias_key in ("BULLISH", "BEARISH") else 3
+                    )
             if continuation.get("status") == "CONTINUATION_ENTRY_READY" and continuation_gate_reason:
                 continuation["status"] = "BLOCKED_DAILY_PERMISSION"
                 continuation["entry_readiness"] = "BLOCKED_DAILY_PERMISSION"
@@ -6988,7 +7154,8 @@ class BTCAnalysisEngine:
 
     @classmethod
     def _build_breakout_lifecycle(cls, candles_15m, candles_1h, candles_4h, candles_1d,
-                                  price, flow_snapshot=None, oi_snapshot=None):
+                                  price, flow_snapshot=None, oi_snapshot=None,
+                                  timeframe_filter=None):
         """Detect closed-candle breakouts, retests, continuation legs and failed breaks.
 
         1D candles provide optional context. Existing 15m/1h/4h detection remains available
@@ -7084,6 +7251,11 @@ class BTCAnalysisEngine:
             ("1h", c1h, 24, 12, 1.20, 2),
             ("15m", c15, 32, 16, 1.22, 1),
         )
+        if timeframe_filter is not None:
+            timeframe_filter = str(timeframe_filter).strip().lower()
+            if timeframe_filter not in ("15m", "1h", "4h", "1d"):
+                return empty("BLOCKED_INVALID_TIMEFRAME", "Timeframe filter không hợp lệ.")
+            specs = tuple(spec for spec in specs if spec[0] == timeframe_filter)
         events = []
         for timeframe, candles, lookback, max_age, expansion_min, priority in specs:
             if len(candles) < lookback + 2:
@@ -7892,6 +8064,15 @@ class BTCAnalysisEngine:
         }
         breakout_lifecycle = cls._build_breakout_lifecycle(
             c15, c1h, c4h, candles_1d or [], price_now, flow_snapshot, oi_snapshot)
+        # Preserve one active lifecycle per timeframe. The legacy selected lifecycle
+        # remains the Daily/context input; it no longer hides simultaneous 15m/1h/4h events.
+        breakout_lifecycle_by_timeframe = {
+            timeframe: cls._build_breakout_lifecycle(
+                c15, c1h, c4h, candles_1d or [], price_now,
+                flow_snapshot, oi_snapshot, timeframe_filter=timeframe,
+            )
+            for timeframe in ("15m", "1h", "4h", "1d")
+        }
         daily_swing_cycle = cls._build_daily_swing_cycle(
             candles_1d or [], c4h, c1h, c15, price_now,
             flow_snapshot, oi_snapshot, breakout_lifecycle, long_zones, short_zones, metrics)
@@ -7904,6 +8085,7 @@ class BTCAnalysisEngine:
                                "LONG": rev_long, "SHORT": rev_short},
             "breakout": breakout,
             "breakout_lifecycle": breakout_lifecycle,
+            "breakout_lifecycle_by_timeframe": breakout_lifecycle_by_timeframe,
             "daily_swing_cycle": daily_swing_cycle,
             "data_basis": "CLOSED_BINANCE_USDM_OHLC_15M_1H_4H_1D_OPTIONAL",
             "note": "Prediction Radar độc lập Entry engine; không cấp Entry/SL/TP và không phải xác suất.",
@@ -8550,6 +8732,32 @@ class BTCAnalysisEngine:
             confirmed_entry_ready = (confirmed_status == "CONFIRMED_ENTRY_READY" and confirmed_plan_valid)
 
             # Plan quality is independent from whether price has reached the entry trigger.
+            early.update({
+                "reversal_event_type": signal_type,
+                "event_candle_closed": True,
+                "zone_reaction_confirmed": True,
+                "liquidity_sweep_confirmed": any(token in str(signal_type).upper() for token in ("SPRING", "UTAD", "SWEEP")),
+                "choch_confirmed": "CHOCH" in str(signal_type).upper(),
+                "flow_supportive": bool(flow.get("supportive")),
+                "flow_evidence": dict(flow),
+                "structure_1h_state": s1h.get("state"),
+                "structure_4h_state": s4h.get("state"),
+                "event_age_15m_bars": event_age,
+                "max_age_15m_bars": cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
+            })
+            confirmed_plan.update({
+                "reversal_event_type": signal_type,
+                "event_candle_closed": True,
+                "zone_reaction_confirmed": True,
+                "liquidity_sweep_confirmed": any(token in str(signal_type).upper() for token in ("SPRING", "UTAD", "SWEEP")),
+                "choch_confirmed": "CHOCH" in str(signal_type).upper(),
+                "flow_supportive": bool(flow.get("supportive")),
+                "flow_evidence": dict(flow),
+                "structure_1h_state": s1h.get("state"),
+                "structure_4h_state": s4h.get("state"),
+                "event_age_15m_bars": event_age,
+                "max_age_15m_bars": cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
+            })
             early["plan_quality"] = "PLAN_VALID" if early_plan_valid else "NO_VALID_TP_RR"
             early["execution_status"] = "PLAN_VALID" if early_plan_valid else "WATCH_ONLY_NO_VALID_TP"
             early["entry_readiness"] = ("ENTRY_READY" if early_status == "EARLY_ENTRY_READY" and early_plan_valid else
@@ -8617,6 +8825,18 @@ class BTCAnalysisEngine:
                 "max_age_15m_bars": cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
                 "target_before_entry_audit": continuation_target_audit,
                 "trigger_confirmation_candle_close": trigger_audit["confirmation_candle_close"],
+                "trigger_closed_15m_confirmed": bool(trigger_passed),
+                "entry_permission_confirmed": bool(confirmed),
+                "structure_flow_permission": bool(confirmed),
+                "flow_supportive": bool(flow.get("supportive")),
+                "flow_evidence": dict(flow),
+                "structure_1h_state": s1h.get("state"),
+                "structure_4h_state": s4h.get("state"),
+                "reversal_event_type": signal_type,
+                "event_candle_closed": True,
+                "zone_reaction_confirmed": True,
+                "liquidity_sweep_confirmed": any(token in str(signal_type).upper() for token in ("SPRING", "UTAD", "SWEEP")),
+                "choch_confirmed": "CHOCH" in str(signal_type).upper(),
             })
 
             early_execution_valid = early_plan_valid
@@ -14011,6 +14231,13 @@ class HistoricalReplayEngine:
                 "pre_breakout_watch_id": "—",
                 "pre_breakout_degraded_bars": 0,
             }
+            timeframe_lifecycles = radar.get("breakout_lifecycle_by_timeframe") or {}
+            for timeframe in ("15m", "1h", "4h", "1d"):
+                tf_lifecycle = timeframe_lifecycles.get(timeframe) or {}
+                row[f"breakout_{timeframe}_state"] = tf_lifecycle.get("state", "UNKNOWN")
+                row[f"breakout_{timeframe}_direction"] = tf_lifecycle.get("direction", "UNRESOLVED")
+                row[f"breakout_{timeframe}_time_ms"] = tf_lifecycle.get("breakout_time_ms")
+                row[f"breakout_{timeframe}_level"] = tf_lifecycle.get("breakout_level")
 
             # Use the same bounded hysteresis state machine in Replay: temporary loss
             # of directional pressure can weaken, but not instantly erase, a same-range watch.
@@ -14069,9 +14296,39 @@ class HistoricalReplayEngine:
                         "event_type": "BREAKOUT_LIFECYCLE",
                         "time_utc": row["time_utc"], "price": row["price"],
                         "direction": row["breakout_direction"], "state": row["breakout_state"],
-                        "details": f"TF {row['breakout_timeframe']} · level {row['breakout_level']}",
+                        "details": f"Selected TF {row['breakout_timeframe']} · level {row['breakout_level']}",
                     })
                 previous_signatures["lifecycle"] = life_signature
+
+            # Independent lifecycle audit: an older 4H/1D state can coexist with a
+            # new 15M/1H break and is never overwritten by the selected summary state.
+            for timeframe, tf_lifecycle in (radar.get("breakout_lifecycle_by_timeframe") or {}).items():
+                tf_state = str(tf_lifecycle.get("state") or "UNKNOWN").upper()
+                tf_direction = str(tf_lifecycle.get("direction") or "UNRESOLVED").upper()
+                tf_time = tf_lifecycle.get("breakout_time_ms")
+                tf_key = "lifecycle_" + timeframe
+                tf_signature = (tf_state, tf_direction, tf_time)
+                if tf_signature != previous_signatures.get(tf_key):
+                    meaningful_tf_state = (
+                        tf_state in cls.BREAKOUT_LIFECYCLE_STATES
+                        or cls._is_new_breakout_detection_state(tf_state)
+                    )
+                    if meaningful_tf_state:
+                        events.append({
+                            "event_type": "BREAKOUT_TIMEFRAME_LIFECYCLE",
+                            "time_utc": row["time_utc"], "price": row["price"],
+                            "direction": tf_direction, "state": tf_state,
+                            "timeframe": timeframe, "breakout_time_ms": tf_time,
+                            "breakout_level": tf_lifecycle.get("breakout_level"),
+                            "trigger": tf_lifecycle.get("trigger"),
+                            "invalidation": tf_lifecycle.get("invalidation"),
+                            "details": (
+                                f"Independent {timeframe} lifecycle · source close {tf_time} · "
+                                f"level {tf_lifecycle.get('breakout_level')} · "
+                                f"age {tf_lifecycle.get('event_age_bars')}"
+                            ),
+                        })
+                    previous_signatures[tf_key] = tf_signature
 
             for side, pre in (("LONG", long_pre), ("SHORT", short_pre)):
                 signature = (pre.get("state"), pre.get("level"), pre.get("score"))
@@ -14267,6 +14524,18 @@ class HistoricalReplayEngine:
             "breakout_events": breakout_summary["detected_events"],
             "breakout_detected_events": breakout_summary["detected_events"],
             "breakout_lifecycle_events": breakout_summary["lifecycle_events"],
+            "breakout_timeframe_lifecycle_events": sum(
+                1 for event in events if event.get("event_type") == "BREAKOUT_TIMEFRAME_LIFECYCLE"
+            ),
+            "breakout_timeframe_state_counts": {
+                f"{event.get('timeframe')}:{event.get('state')}": sum(
+                    1 for item in events
+                    if item.get("event_type") == "BREAKOUT_TIMEFRAME_LIFECYCLE"
+                    and item.get("timeframe") == event.get("timeframe")
+                    and item.get("state") == event.get("state")
+                )
+                for event in events if event.get("event_type") == "BREAKOUT_TIMEFRAME_LIFECYCLE"
+            },
             "breakout_detection_state_counts": breakout_summary["detection_state_counts"],
             "breakout_lifecycle_state_counts": breakout_summary["lifecycle_state_counts"],
             "breakout_state_event_counts": breakout_summary["state_event_counts"],
