@@ -1,7 +1,9 @@
 """Focused regression tests for the standalone Binance 1.0 application."""
 import asyncio
+import hashlib
 import importlib.util
 import math
+import re
 import tempfile
 import sys
 import time
@@ -21,6 +23,27 @@ APP = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = APP
 SPEC.loader.exec_module(APP)
 
+
+class VerifiedUpdaterHashTests(unittest.TestCase):
+    def test_updater_hashes_match_exact_source_file_bytes(self):
+        updater = Path(__file__).with_name("UPDATE_AND_RUN_Binance_1.0.bat").read_text(
+            encoding="utf-8-sig"
+        )
+        pinned = dict(re.findall(
+            r"File='([^']+)';Expected='([0-9a-f]{64})'",
+            updater,
+        ))
+        expected_files = {"binance 1.0.py", "binance_decision_engine.py"}
+        self.assertEqual(set(pinned), expected_files)
+        for filename, expected_hash in pinned.items():
+            actual_hash = hashlib.sha256(
+                Path(__file__).with_name(filename).read_bytes()
+            ).hexdigest()
+            self.assertEqual(
+                actual_hash,
+                expected_hash,
+                f"Updater SHA-256 does not match exact downloaded bytes for {filename}",
+            )
 
 
 
