@@ -208,6 +208,110 @@ def upload_image(image, cfg, image_number):
     return link
 
 
+
+def github_image_api_context(cfg):
+    token = get_token()
+    if not token:
+        raise RuntimeError("Chưa lưu GitHub token. Mở Cài đặt GitHub để lưu token trước.")
+
+    repo = str(cfg.get("repository", DEFAULT_REPO)).strip()
+    if repo.count("/") != 1 or not all(repo.split("/")):
+        raise RuntimeError("Repository phải có dạng owner/name.")
+    owner, name = repo.split("/", 1)
+    branch = str(cfg.get("branch", DEFAULT_BRANCH)).strip() or DEFAULT_BRANCH
+    folder = normalize_upload_dir(cfg.get("upload_dir", DEFAULT_DIR))
+    if ".." in folder.split("/"):
+        raise RuntimeError("Thư mục ảnh GitHub không hợp lệ.")
+
+    base = f"https://api.github.com/repos/{owner}/{name}/contents"
+    url = f"{base}/{quote(folder, safe='/')}" if folder else base
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Lightshot-GitHub-Desktop",
+    }
+    return url, branch, headers
+
+
+def github_error_message(response):
+    try:
+        detail = response.json().get("message", response.text)
+    except (ValueError, AttributeError):
+        detail = response.text
+    hint = {
+        401: "Token sai hoặc hết hạn.",
+        403: "Token cần quyền Contents: Read and write.",
+        404: "Không tìm thấy repository/thư mục/branch hoặc token không có quyền truy cập.",
+    }.get(response.status_code, "")
+    return f"GitHub HTTP {response.status_code}: {hint} {detail}".strip()
+
+
+def list_github_images(cfg):
+    """List image files directly inside the configured GitHub upload folder."""
+    url, branch, headers = github_image_api_context(cfg)
+    try:
+        response = requests.get(url, headers=headers, params={"ref": branch}, timeout=(10, 45))
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Không kết nối được GitHub: {exc}") from exc
+    if response.status_code != 200:
+        raise RuntimeError(github_error_message(response))
+
+    try:
+        contents = response.json()
+    except ValueError as exc:
+        raise RuntimeError("GitHub trả về dữ liệu thư mục không hợp lệ.") from exc
+    if not isinstance(contents, list):
+        raise RuntimeError("Đường dẫn upload trên GitHub không phải là một thư mục.")
+
+    allowed = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+    images = []
+    for item in contents:
+        if item.get("type") != "file":
+            continue
+        name = str(item.get("name", ""))
+        if Path(name).suffix.lower() not in allowed:
+            continue
+        images.append({
+            "name": name,
+            "path": item.get("path", name),
+            "sha": item.get("sha"),
+            "size": int(item.get("size") or 0),
+            "html_url": item.get("html_url", ""),
+        })
+    images.sort(key=lambda item: item["name"].lower())
+    return images
+
+
+def delete_github_images(cfg, images):
+    """Delete the supplied GitHub image entries one by one using their blob SHAs."""
+    url, branch, headers = github_image_api_context(cfg)
+    deleted = []
+    failed = []
+    for item in images:
+        path = str(item.get("path", ""))
+        sha = item.get("sha")
+        if not path or not sha:
+            failed.append((item.get("name", path or "(không rõ tên)"),
+                           "Thiếu đường dẫn hoặc SHA của file."))
+            continue
+        file_url = f"{url.split('/contents', 1)[0]}/contents/{quote(path, safe='/')}"
+        payload = {
+            "message": f"Delete screenshot {item.get('name', path)}",
+            "sha": sha,
+            "branch": branch,
+        }
+        try:
+            response = requests.delete(file_url, headers=headers, json=payload, timeout=(10, 45))
+        except requests.RequestException as exc:
+            failed.append((item.get("name", path), str(exc)))
+            continue
+        if response.status_code == 200:
+            deleted.append(item.get("name", path))
+        else:
+            failed.append((item.get("name", path), github_error_message(response)))
+    return deleted, failed
+
 def copy_image(image):
     if not IS_WINDOWS:
         raise RuntimeError("Copy ảnh vào clipboard hiện chỉ hỗ trợ Windows.")
@@ -433,6 +537,7 @@ class Editor:
         actions.pack(fill="x")
         ttk.Button(actions, text="Chụp lại", command=self.capture_again).pack(side="right", padx=3)
         ttk.Button(actions, text="Reset số ảnh", command=self.reset_sequence).pack(side="right", padx=3)
+        ttk.Button(actions, text="Quản lý ảnh GitHub", command=self.open_github_manager).pack(side="right", padx=3)
         ttk.Button(actions, text="Upload GitHub", command=self.upload).pack(side="right", padx=3)
         ttk.Button(actions, text="Copy ảnh", command=self.copy).pack(side="right", padx=3)
         ttk.Button(actions, text="Lưu ảnh", command=self.save).pack(side="right", padx=3)
@@ -596,6 +701,9 @@ class Editor:
         except OSError as exc:
             messagebox.showerror("Không reset được", str(exc), parent=self.win)
 
+    def open_github_manager(self):
+        GitHubImageManager(self)
+
     def ensure_image_number(self):
         if self.image_number is None:
             self.image_number = reserve_image_number()
@@ -655,6 +763,235 @@ class Editor:
             self.win.clipboard_clear()
             self.win.clipboard_append(link)
             self.status.set("Đã copy link GitHub.")
+
+
+class GitHubImageManager:
+    def __init__(self, editor):
+        self.editor = editor
+        self.cfg = dict(editor.app.cfg)
+        self.win = tk.Toplevel(editor.win)
+        self.win.title("Quản lý ảnh GitHub")
+        self.win.geometry("650x560")
+        self.win.minsize(520, 380)
+        self.win.transient(editor.win)
+
+        header = ttk.Frame(self.win, padding=(12, 10, 12, 4))
+        header.pack(fill="x")
+        ttk.Label(header, text="ẢNH TRÊN GITHUB", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+        folder = normalize_upload_dir(self.cfg.get("upload_dir", DEFAULT_DIR))
+        repo = self.cfg.get("repository", DEFAULT_REPO)
+        branch = self.cfg.get("branch", DEFAULT_BRANCH)
+        ttk.Label(
+            header,
+            text=f"{repo}  ·  {branch}  ·  {folder or '(thư mục gốc)'}",
+            foreground="#666",
+        ).pack(anchor="w", pady=(3, 5))
+
+        select_bar = ttk.Frame(self.win, padding=(12, 4, 12, 4))
+        select_bar.pack(fill="x")
+        self.select_all_var = tk.IntVar(value=0)
+        ttk.Checkbutton(
+            select_bar, text="Tick chọn tất cả", variable=self.select_all_var,
+            command=self.toggle_all,
+        ).pack(side="left")
+
+        list_wrap = ttk.Frame(self.win, padding=(12, 4, 12, 4))
+        list_wrap.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(list_wrap, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(list_wrap, orient="vertical", command=self.canvas.yview)
+        self.rows_frame = ttk.Frame(self.canvas)
+        self.rows_window = self.canvas.create_window((0, 0), window=self.rows_frame, anchor="nw")
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        self.rows_frame.bind(
+            "<Configure>",
+            lambda _event: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
+        )
+        self.canvas.bind(
+            "<Configure>",
+            lambda event: self.canvas.itemconfigure(self.rows_window, width=event.width),
+        )
+
+        self.status = tk.StringVar(value="Đang tải danh sách ảnh...")
+        ttk.Label(self.win, textvariable=self.status, padding=(12, 4),
+                  foreground="#555", wraplength=610).pack(fill="x")
+
+        buttons = ttk.Frame(self.win, padding=(12, 6, 12, 12))
+        buttons.pack(fill="x")
+        self.reload_button = ttk.Button(buttons, text="Tải lại", command=self.reload)
+        self.reload_button.pack(side="left", padx=(0, 5))
+        self.selected_button = ttk.Button(
+            buttons, text="Xóa ảnh đã tick", command=self.delete_selected,
+        )
+        self.selected_button.pack(side="right", padx=3)
+        self.all_button = ttk.Button(
+            buttons, text="Xóa toàn bộ ảnh", command=self.delete_all,
+        )
+        self.all_button.pack(side="right", padx=3)
+
+        self.items = []
+        self.check_vars = {}
+        self.busy = False
+        self.reload()
+
+    def toggle_all(self):
+        value = int(bool(self.select_all_var.get()))
+        for _item, variable in self.check_vars.values():
+            variable.set(value)
+
+    def update_select_all(self):
+        if not self.check_vars:
+            self.select_all_var.set(0)
+            return
+        self.select_all_var.set(int(all(bool(variable.get())
+                                        for _item, variable in self.check_vars.values())))
+
+    def render_items(self):
+        for child in self.rows_frame.winfo_children():
+            child.destroy()
+        self.check_vars.clear()
+        if not self.items:
+            ttk.Label(
+                self.rows_frame,
+                text="Không có ảnh trong thư mục GitHub này.",
+                foreground="#666",
+            ).pack(anchor="w", padx=8, pady=12)
+            self.select_all_var.set(0)
+            return
+
+        for item in self.items:
+            variable = tk.IntVar(value=0)
+            self.check_vars[item["path"]] = (item, variable)
+            size_kb = max(1, (item.get("size", 0) + 1023) // 1024)
+            ttk.Checkbutton(
+                self.rows_frame,
+                text=f'{item["name"]}    ({size_kb} KB)',
+                variable=variable,
+                command=self.update_select_all,
+            ).pack(anchor="w", fill="x", padx=5, pady=2)
+
+    def set_busy(self, busy):
+        self.busy = busy
+        state = "disabled" if busy else "normal"
+        for button in (self.reload_button, self.selected_button, self.all_button):
+            button.configure(state=state)
+
+    def reload(self):
+        if self.busy or not self.win.winfo_exists():
+            return
+        self.set_busy(True)
+        self.status.set("Đang tải danh sách ảnh từ GitHub...")
+        threading.Thread(target=self._load_worker, daemon=True).start()
+
+    def _load_worker(self):
+        try:
+            items = list_github_images(self.cfg)
+            error = None
+        except Exception as exc:
+            items = []
+            error = str(exc)
+        try:
+            self.win.after(0, lambda: self._load_done(items, error))
+        except tk.TclError:
+            pass
+
+    def _load_done(self, items, error):
+        if not self.win.winfo_exists():
+            return
+        self.set_busy(False)
+        if error:
+            self.items = []
+            self.render_items()
+            self.status.set("Không tải được danh sách ảnh.")
+            messagebox.showerror("Lỗi tải ảnh GitHub", error, parent=self.win)
+            return
+        self.items = items
+        self.render_items()
+        self.status.set(f"Tìm thấy {len(items)} ảnh trong thư mục GitHub.")
+
+    def selected_items(self):
+        return [item for item, variable in self.check_vars.values() if variable.get()]
+
+    def delete_selected(self):
+        selected = self.selected_items()
+        if not selected:
+            messagebox.showinfo("Chưa chọn ảnh", "Tick ít nhất một ảnh cần xóa.", parent=self.win)
+            return
+        if not messagebox.askyesno(
+            "Xác nhận xóa ảnh",
+            f"Bạn chắc chắn muốn xóa {len(selected)} ảnh đã tick khỏi GitHub?\n\n"
+            "Thao tác này không thể hoàn tác. Ảnh đã lưu trên máy tính không bị ảnh hưởng.",
+            parent=self.win,
+        ):
+            return
+        self.start_delete(selected)
+
+    def delete_all(self):
+        if not self.items:
+            messagebox.showinfo("Không có ảnh", "Thư mục hiện không có ảnh để xóa.", parent=self.win)
+            return
+        if not messagebox.askyesno(
+            "XÓA TOÀN BỘ ẢNH",
+            f"Bạn sắp xóa TOÀN BỘ {len(self.items)} ảnh trong thư mục GitHub:\n"
+            f"{normalize_upload_dir(self.cfg.get('upload_dir', DEFAULT_DIR))}\n\n"
+            "Chỉ file ảnh trong thư mục này bị xóa; file khác và ảnh trên máy tính được giữ nguyên.\n"
+            "Thao tác này không thể hoàn tác. Bạn có chắc chắn?",
+            parent=self.win,
+        ):
+            return
+        self.start_delete(list(self.items))
+
+    def start_delete(self, selected):
+        if self.busy:
+            return
+        self.set_busy(True)
+        self.status.set(f"Đang xóa {len(selected)} ảnh trên GitHub...")
+        threading.Thread(
+            target=self._delete_worker, args=(list(selected),), daemon=True,
+        ).start()
+
+    def _delete_worker(self, selected):
+        try:
+            deleted, failed = delete_github_images(self.cfg, selected)
+            error = None
+        except Exception as exc:
+            deleted, failed = [], []
+            error = str(exc)
+        try:
+            self.win.after(
+                0, lambda: self._delete_done(deleted, failed, error),
+            )
+        except tk.TclError:
+            pass
+
+    def _delete_done(self, deleted, failed, error):
+        if not self.win.winfo_exists():
+            return
+        self.set_busy(False)
+        if error:
+            self.status.set("Quá trình xóa gặp lỗi.")
+            messagebox.showerror("Lỗi xóa ảnh GitHub", error, parent=self.win)
+            self.reload()
+            return
+
+        self.status.set(f"Đã xóa {len(deleted)} ảnh; thất bại {len(failed)} ảnh.")
+        if failed:
+            details = "\n".join(f"• {name}: {reason}" for name, reason in failed[:8])
+            if len(failed) > 8:
+                details += f"\n... và {len(failed) - 8} lỗi khác."
+            messagebox.showwarning(
+                "Xóa ảnh chưa hoàn tất",
+                f"Đã xóa: {len(deleted)} ảnh\nThất bại: {len(failed)} ảnh\n\n{details}",
+                parent=self.win,
+            )
+        else:
+            messagebox.showinfo(
+                "Đã xóa ảnh",
+                f"Đã xóa thành công {len(deleted)} ảnh khỏi GitHub.",
+                parent=self.win,
+            )
+        self.reload()
 
 
 class LightshotApp:
