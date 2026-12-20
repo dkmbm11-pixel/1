@@ -1,106 +1,104 @@
 BINANCE 1.0 · BTC DECISION
-BTC $47,149.1
-FLOW BULLISH · WEAK_WEIGHTED_ALIGNMENT_WAIT_CONFIRMATION
-DATA READY 15/15 · OHLC SYNCHRONIZED · LIVE TICKER · 2.0s
+BTC $46,492.3
+FLOW BEARISH · WEAK_WEIGHTED_ALIGNMENT_WAIT_CONFIRMATION
+DATA READY 15/15 · OHLC SYNCHRONIZED · LIVE TICKER · 2.7s
 
 MARKET · DAILY CYCLE · STRUCTURE MIXED · CYCLE PHASE TREND ACTIVE (CONTEXT ONLY) · MACRO BEARISH · DAILY BIAS MIXED
-TREND · UNRESOLVED UNRESOLVED 0/100 · MACRO BEARISH · 1D STRUCTURE MIXED · LEG BULLISH  |  REVERSAL RISK · LOW SHORT 5/100
+TREND · UNRESOLVED UNRESOLVED 0/100 · MACRO BEARISH · 1D STRUCTURE MIXED · LEG BULLISH  |  REVERSAL RISK · ELEVATED SHORT 32/100
 CURRENT LEG · UP  |  4H BULLISH_HH_HL · 1H RANGE_OR_MIXED · 15M BULLISH_HH_HL
-TURN RADAR · TOP LIQUIDITY_TEST | BOTTOM SWEEP_RECLAIM_WAIT_RETEST · NEXT NEXT SWING STEP · Macro regime BEARISH là bối cảnh từ Daily cycle trước; cấu trú…
+TURN RADAR · TOP HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST | BOTTOM REJECTION_WAIT_EFFORT_RESULT · NEXT NEXT SWING STEP · Macro regime BEARISH là bối cảnh từ D…
 
 ENTRY · NO ENTRY · WAIT
 Chưa qua đủ trigger, retest, flow và Daily gate; live price được kiểm tra riêng.
 
 
 PREPARE
-SHORT PREPARE · Vùng $47,483.0–$47,495.0 · Chờ quét lên pool rồi bị từ chối + CHoCH giảm 15M; Spot/Futures cần hỗ trợ.
-LONG PREPARE · Vùng $47,483.0–$47,495.0 · Nếu đóng trên pool và retest giữ được, chờ 15M trigger Long + flow xác nhận.
+SHORT PREPARE · Vùng $47,470.6 · Chờ quét vùng đỉnh/short-liquidity rồi bị từ chối; cần nến 15M đóng tạo CHoCH giảm và flow hỗ trợ. · hypothesis $47,501.1
+LONG PREPARE · Vùng $46,388.2 · Tại vùng cần sweep/reclaim + CHoCH tăng 15M; sau đó retest và flow xác nhận.
 PREPARE ONLY · Chưa phải Entry.
 
 1D ALERT
-Không có cảnh báo Daily nổi bật.
+TOP REVERSAL WATCH · SHORT · AT-ZONE REACTION WATCH · CHƯA ĐỦ BẰNG CHỨNG BUILDING · Vùng $47,470.6 · cách 2.10% · score 38/100 · Daily leg UP · RADAR ONLY
 
 NEXT · Macro regime BEARISH là bối cảnh từ Daily cycle trước; cấu trúc swing 1D hiện MIXED và leg hiện tại BULLISH. Không coi BEARISH là xu hướng Daily mới được tái xác nhận. Chờ ch…
 
 BINANCE 1.0 · BTC ANALYSIS ENGINE
-Thời điểm phân tích: 2026-12-20T20:14:34.972+07:00
+Thời điểm phân tích: 2026-12-20T21:11:42.453+07:00
 DATA QUALITY: READY · DATA_COMPLETE / DATA_VALIDATED · fresh metrics 15/15 · Key Levels verified 3/3 · usable rows 24
-BTC Price (chart snapshot): $47,149.1
-OHLC SYNC: SYNCHRONIZED · capture→OHLC skew 1.4s
-EXECUTION REFERENCE: LIVE_TICKER_FRESH · $47,149.4 (BINANCE_USDM_FUTURES_LAST_PRICE) · age 2.0s · LIVE TICKER YES
-Price delta audit: live vs last closed 15M +1.436% · chart snapshot→execution quote +0.001% (diagnostic only; không khóa OHLC).
+BTC Price (chart snapshot): $46,492.3
+OHLC SYNC: SYNCHRONIZED · capture→OHLC skew 0.3s
+EXECUTION REFERENCE: LIVE_TICKER_FRESH · $46,492.2 (BINANCE_USDM_FUTURES_LAST_PRICE) · age 2.7s · LIVE TICKER YES
+Price delta audit: live vs last closed 15M -1.201% · chart snapshot→execution quote -0.000% (diagnostic only; không khóa OHLC).
 Policy: độ lệch giá live so với Close nến 15M không khóa OHLC; cấu trúc lấy từ nến Binance đã đóng, Entry được revalidate bằng ticker Binance mới hoặc snapshot còn fresh.
 
 1) DIRECTIONAL FLOW
-Bias: NGHIÊNG TĂNG · Stage: WEAK_WEIGHTED_ALIGNMENT_WAIT_CONFIRMATION · Confluence: WEAK_WEIGHTED_BULLISH_ALIGNMENT · Full alignment: False
-Rule score: 83/100 · HIGH FLOW SCORE · WEAK ALIGNMENT (không phải xác suất)
-Score components: spot_weighted_flow_45=45, futures_weighted_flow_45=28, top_trader_alignment_10=10
+Bias: NGHIÊNG GIẢM · Stage: WEAK_WEIGHTED_ALIGNMENT_WAIT_CONFIRMATION · Confluence: WEAK_WEIGHTED_BEARISH_ALIGNMENT · Full alignment: False
+Rule score: 70/100 · MODERATE FLOW SCORE · WEAK ALIGNMENT (không phải xác suất)
+Score components: spot_weighted_flow_45=25, futures_weighted_flow_45=45, top_trader_alignment_10=0
 Spot/Futures CVD flow 45+45 + Top Trader positioning 10; Taker Delta is retained as execution-pressure context, not a second independent CVD vote; OI is context-only and contributes 0 directional points.
 Active metric set: 15 metrics; Order Book Depth/Bid-Ask panels are excluded from reversal scoring.
 OI Delta cycle handling: 15m / 1h / 4h tracked independently by UTC candle boundary; RESET_ZERO is retained as parsed data but excluded from OI interpretation. Equal values across timeframes are not a duplicate warning.
-Spot: BULLISH · Bull 3 / Bear 0 / Fresh 3/3 · coverage 100% · weighted share toward bias 100.0%
-Futures: LEAN_BULLISH · Bull 1 / Bear 1 / Fresh 2/2 · coverage 100% · weighted share toward bias 61.9%
-OI directional score contribution: 0 · OI is participation/risk context only; OI mở rộng trong lúc flow nghiêng BULLISH; xác nhận có thêm vị thế tham gia nhưng không tự xác định bên thắng.
-Scenario gate: Spot 4/3 · Futures 1/2 · Status NOT_CONFIRMED · Spot scenario True · Futures scenario False · Full alignment False
+Spot: LEAN_BEARISH · Bull 1 / Bear 2 / Fresh 3/3 · coverage 100% · weighted share toward bias 55.3%
+Futures: BEARISH · Bull 0 / Bear 2 / Fresh 2/2 · coverage 100% · weighted share toward bias 100.0%
+OI directional score contribution: 0 · OI is participation/risk context only; OI mở rộng trong lúc flow nghiêng BEARISH; xác nhận có thêm vị thế tham gia nhưng không tự xác định bên thắng.
+Scenario gate: Spot 3/4 · Futures 3/3 · Status PARTIAL_SCENARIO_CONFIRMATION · Spot scenario True · Futures scenario True · Full alignment False
 
 
 1B) RAW METRICS AUDIT · ACTIVE METRICS
-  btc_price [BTC Price] · raw=47149.10 · parsed=47149.10 · direction=— · status=PARSED/FRESH · as-of=2026-12-20T20:14:32.815+07:00
-  futures_cvd_15m [Futures CVD 15m] · raw=-109.87700000 · parsed=-109.87700000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T19:59:59.999+07:00
-  spot_cvd_15m [Spot CVD 15m] · raw=+50.43446000 · parsed=+50.43446000 · direction=BULLISH · status=PARSED/FRESH · as-of=2026-12-20T19:59:59.999+07:00
-  futures_taker_delta_15m [Futures Taker Delta 15m] · raw=-109.92600000 · parsed=-109.92600000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T20:00:00.000+07:00 · bucket=CLOSED · interval=2026-12-20T19:45:00.000+07:00→2026-12-20T20:00:00.000+07:00 · progress=100.0%
-  spot_taker_delta_15m [Spot Taker Delta 15m] · raw=+2346220.27990700 · parsed=+2346220.27990700 · direction=BULLISH · status=PARSED/FRESH · as-of=2026-12-20T19:59:59.999+07:00
-  open_interest_delta_15m [Open Interest Delta 15m] · raw=+3142970.19740009 · parsed=+3142970.19740009 · direction=EXPANDING · status=PARSED/FRESH · as-of=2026-12-20T20:00:00.000+07:00
-  futures_cvd_1h [Futures CVD 1H] · raw=+1897.25300000 · parsed=+1897.25300000 · direction=BULLISH · status=PARSED/FRESH · as-of=2026-12-20T20:13:59.999+07:00
-  spot_cvd_1h [Spot CVD 1H] · raw=+342.36032000 · parsed=+342.36032000 · direction=BULLISH · status=PARSED/FRESH · as-of=2026-12-20T20:13:59.999+07:00
-  top_trader_1h [Top Trader L/S Positions 1H] · raw=1.98680000 · parsed=1.98680000 · direction=LONG_BIAS · status=PARSED/FRESH · as-of=2026-12-20T20:00:00.000+07:00
-  top_trader_accounts_1h [Top Trader L/S Accounts 1H] · raw=2.39670000 · parsed=2.39670000 · direction=LONG_BIAS · status=PARSED/FRESH · as-of=2026-12-20T20:00:00.000+07:00
-  open_interest_delta_1h [Open Interest Delta 1H] · raw=+539887.56306362 · parsed=+539887.56306362 · direction=EXPANDING · status=PARSED/FRESH · as-of=2026-12-20T20:00:00.000+07:00
-  spot_cvd_4h [Spot CVD 4H] · raw=+695.87484000 · parsed=+695.87484000 · direction=BULLISH · status=PARSED/FRESH · as-of=2026-12-20T20:13:59.999+07:00
+  btc_price [BTC Price] · raw=46492.30 · parsed=46492.30 · direction=— · status=PARSED/FRESH · as-of=2026-12-20T21:11:39.625+07:00
+  futures_cvd_15m [Futures CVD 15m] · raw=-251.30700000 · parsed=-251.30700000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T20:59:59.999+07:00
+  spot_cvd_15m [Spot CVD 15m] · raw=-12.37499000 · parsed=-12.37499000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T20:59:59.999+07:00
+  futures_taker_delta_15m [Futures Taker Delta 15m] · raw=-251.30700000 · parsed=-251.30700000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T21:00:00.000+07:00 · bucket=CLOSED · interval=2026-12-20T20:45:00.000+07:00→2026-12-20T21:00:00.000+07:00 · progress=100.0%
+  spot_taker_delta_15m [Spot Taker Delta 15m] · raw=-584124.29785210 · parsed=-584124.29785210 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T20:59:59.999+07:00
+  open_interest_delta_15m [Open Interest Delta 15m] · raw=-7037086.45594025 · parsed=-7037086.45594025 · direction=CONTRACTING · status=PARSED/FRESH · as-of=2026-12-20T21:00:00.000+07:00
+  futures_cvd_1h [Futures CVD 1H] · raw=-2708.69700000 · parsed=-2708.69700000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T21:10:59.999+07:00
+  spot_cvd_1h [Spot CVD 1H] · raw=-286.22461000 · parsed=-286.22461000 · direction=BEARISH · status=PARSED/FRESH · as-of=2026-12-20T21:10:59.999+07:00
+  top_trader_1h [Top Trader L/S Positions 1H] · raw=1.96630000 · parsed=1.96630000 · direction=LONG_BIAS · status=PARSED/FRESH · as-of=2026-12-20T21:00:00.000+07:00
+  top_trader_accounts_1h [Top Trader L/S Accounts 1H] · raw=2.47340000 · parsed=2.47340000 · direction=LONG_BIAS · status=PARSED/FRESH · as-of=2026-12-20T21:00:00.000+07:00
+  open_interest_delta_1h [Open Interest Delta 1H] · raw=+75525485.33185959 · parsed=+75525485.33185959 · direction=EXPANDING · status=PARSED/FRESH · as-of=2026-12-20T21:00:00.000+07:00
+  spot_cvd_4h [Spot CVD 4H] · raw=+305.29927000 · parsed=+305.29927000 · direction=BULLISH · status=PARSED/FRESH · as-of=2026-12-20T21:10:59.999+07:00
   open_interest_delta_4h [Open Interest Delta 4H] · raw=-10528460.98859596 · parsed=-10528460.98859596 · direction=CONTRACTING · status=PARSED/FRESH · as-of=2026-12-20T19:00:00.000+07:00
   open_interest_4h [Open Interest 4H] · raw=5251203632.53313637 · parsed=5251203632.53313637 · direction=— · status=PARSED/FRESH · as-of=2026-12-20T19:00:00.000+07:00
-  funding_4h [Latest Funding Rate] · raw=+0.00064800 · parsed=+0.00064800 · direction=POSITIVE · status=PARSED/FRESH · as-of=2026-12-20T20:14:32.000+07:00
+  funding_4h [Latest Funding Rate] · raw=+0.00042700 · parsed=+0.00042700 · direction=POSITIVE · status=PARSED/FRESH · as-of=2026-12-20T21:11:39.000+07:00
 Raw = source value; parsed = interpreted numeric value; dấu âm/dương được giữ nguyên. Status/Freshness phải đạt điều kiện mới được dùng trong scoring. Futures Taker Delta 15M ghi rõ bucket=CLOSED hoặc IN_PROGRESS; CLOSED dùng đủ chu kỳ, IN_PROGRESS là số liệu bucket chưa hoàn tất.
 2) DERIVATIVES / POSITIONING / RISK
-OI Delta 15M: +3142970.19740009 [EXPANDING · NEW_BAR_ACTIVE] · OI Delta 1H: +539887.56306362 [EXPANDING · NEW_BAR_ACTIVE] · OI Delta 4H: -10528460.98859596 [CONTRACTING · NEW_BAR_ACTIVE]
-Spot CVD 4H: +695.87484000 · OI 4H absolute: 5251203632.53313637 (context only)
-Top Trader: LONG_BIAS · Positions 1.9868 · Accounts 2.3967
-Funding: +0.00064800 · MILD_POSITIVE
+OI Delta 15M: -7037086.45594025 [CONTRACTING · NEW_BAR_ACTIVE] · OI Delta 1H: +75525485.33185959 [EXPANDING · NEW_BAR_ACTIVE] · OI Delta 4H: -10528460.98859596 [CONTRACTING · NEW_BAR_ACTIVE]
+Spot CVD 4H: +305.29927000 · OI 4H absolute: 5251203632.53313637 (context only)
+Top Trader: LONG_BIAS · Positions 1.9663 · Accounts 2.4734
+Funding: +0.00042700 · MILD_POSITIVE
 Crowding risk: LONG_LEAN_MILD_FUNDING · Top Trader nghiêng Long rõ, Funding dương nhưng chưa cao; ghi nhận long-lean, chưa xác nhận crowded cực đoan.
 
 3) KEY LIQUIDATION LEVELS BY RANGE · MODEL 2 / COIN
 24H [FRESH · READY · Range label VERIFIED_AT_ANALYSIS · refresh True · coordinate audit DOM_VALIDATED 8/8]
-  Nearest SHORT: 47,686 · 23.6M · +1.14% | Nearest LONG: 46,042 · 21.3M · -2.35%
-  Strongest shown SHORT: 47,686 · 23.6M · +1.14% | LONG: 46,042 · 21.3M · -2.35%
+  Nearest SHORT: 47,529 · 40.3M · +2.23% | Nearest LONG: 45,844 · 15.7M · -1.39%
+  Strongest shown SHORT: 47,529 · 40.3M · +2.23% | LONG: 45,603 · 18.6M · -1.91%
 3D [FRESH · READY · Range label VERIFIED_AT_ANALYSIS · refresh True · coordinate audit DOM_VALIDATED 8/8]
-  Nearest SHORT: 47,483 · 113.8M · +0.71% | Nearest LONG: 45,892 · 51.9M · -2.67%
-  Strongest shown SHORT: 47,483 · 113.8M · +0.71% | LONG: 43,703 · 82.3M · -7.31%
+  Nearest SHORT: 47,583 · 128.4M · +2.35% | Nearest LONG: 45,295 · 62.7M · -2.58%
+  Strongest shown SHORT: 47,583 · 128.4M · +2.35% | LONG: 43,703 · 79.6M · -6.00%
 7D [FRESH · READY · Range label VERIFIED_AT_ANALYSIS · refresh True · coordinate audit DOM_VALIDATED 8/8]
-  Nearest SHORT: 47,495 · 274.0M · +0.73% | Nearest LONG: 43,697 · 154.9M · -7.32%
-  Strongest shown SHORT: 47,495 · 274.0M · +0.73% | LONG: 42,391 · 213.2M · -10.09%
+  Nearest SHORT: 47,495 · 292.9M · +2.16% | Nearest LONG: 43,697 · 157.0M · -6.01%
+  Strongest shown SHORT: 47,495 · 292.9M · +2.16% | LONG: 42,391 · 214.3M · -8.82%
 
 4) LIQUIDITY ZONES / TARGET RANKING
 Phía trên giá – Short liquidation pools (candidate upward magnets):
-  1. $47,483.0–$47,495.0 · cách 0.71% · 2 KHUNG · 2 mức · spread 0.025% · score 76/100 · ranges 3D,7D · strongest shown 274.0M
-  2. $47,686.0–$47,782.0 · cách 1.14% · 2 KHUNG · 2 mức · spread 0.201% · score 72/100 · ranges 24H,3D · strongest shown 92.1M
-  3. $48,207.0–$48,234.0 · cách 2.24% · 2 KHUNG · 2 mức · spread 0.056% · score 60/100 · ranges 24H,7D · strongest shown 153.6M
+  1. $47,495.0–$47,583.0 · cách 2.16% · 3 KHUNG · 3 mức · spread 0.185% · score 86/100 · ranges 24H,3D,7D · strongest shown 292.9M
+  2. $48,171.0 · cách 3.61% · 1 KHUNG · 1 mức · spread 0.000% · score 40/100 · ranges 24H · strongest shown 17.1M
+  3. $48,776.0–$48,813.0 · cách 4.91% · 3 KHUNG · 3 mức · spread 0.076% · score 65/100 · ranges 24H,3D,7D · strongest shown 115.9M
 Phía dưới giá – Long liquidation pools (candidate downward magnets):
-  1. $46,042.0 · cách 2.35% · 1 KHUNG · 1 mức · spread 0.000% · score 55/100 · ranges 24H · strongest shown 21.3M
-  2. $45,892.0 · cách 2.67% · 1 KHUNG · 1 mức · spread 0.000% · score 43/100 · ranges 3D · strongest shown 51.9M
-  3. $45,729.0 · cách 3.01% · 1 KHUNG · 1 mức · spread 0.000% · score 44/100 · ranges 24H · strongest shown 12.0M
+  1. $45,844.0 · cách 1.39% · 1 KHUNG · 1 mức · spread 0.000% · score 45/100 · ranges 24H · strongest shown 15.7M
+  2. $45,603.0 · cách 1.91% · 1 KHUNG · 1 mức · spread 0.000% · score 45/100 · ranges 24H · strongest shown 18.6M
+  3. $45,202.0–$45,295.0 · cách 2.58% · 2 KHUNG · 2 mức · spread 0.206% · score 56/100 · ranges 24H,3D · strongest shown 62.7M
 Strongest zones by relative score:
-  SHORT: $47,483.0–$47,495.0 · cách 0.71% · 2 KHUNG · 2 mức · spread 0.025% · score 76/100 · 3D,7D
-  SHORT: $47,686.0–$47,782.0 · cách 1.14% · 2 KHUNG · 2 mức · spread 0.201% · score 72/100 · 24H,3D
-  LONG: $46,042.0 · cách 2.35% · 1 KHUNG · 1 mức · spread 0.000% · score 55/100 · 24H
-  LONG: $45,259.0–$45,295.0 · cách 3.93% · 2 KHUNG · 2 mức · spread 0.080% · score 55/100 · 24H,3D
+  SHORT: $47,495.0–$47,583.0 · cách 2.16% · 3 KHUNG · 3 mức · spread 0.185% · score 86/100 · 24H,3D,7D
+  SHORT: $48,776.0–$48,813.0 · cách 4.91% · 3 KHUNG · 3 mức · spread 0.076% · score 65/100 · 24H,3D,7D
+  LONG: $45,202.0–$45,295.0 · cách 2.58% · 2 KHUNG · 2 mức · spread 0.206% · score 56/100 · 24H,3D
+  LONG: $43,697.0–$43,703.0 · cách 6.00% · 2 KHUNG · 2 mức · spread 0.014% · score 54/100 · 3D,7D
 Exact cross-range overlaps (tolerance 0.30%):
-  SHORT $48,703.0–$48,800.0 · 24H,3D,7D · 3 rows
+  SHORT $47,495.0–$47,583.0 · 24H,3D,7D · 3 rows
+  SHORT $48,776.0–$48,813.0 · 24H,3D,7D · 3 rows
   LONG $43,697.0–$43,703.0 · 3D,7D · 2 rows
-  LONG $44,698.0–$44,789.0 · 24H,3D · 2 rows
-  LONG $45,259.0–$45,295.0 · 24H,3D · 2 rows
-  SHORT $47,483.0–$47,495.0 · 3D,7D · 2 rows
-  SHORT $47,686.0–$47,782.0 · 24H,3D · 2 rows
-  SHORT $48,207.0–$48,234.0 · 24H,7D · 2 rows
+  LONG $45,202.0–$45,295.0 · 24H,3D · 2 rows
+  SHORT $49,868.0–$49,871.0 · 3D,7D · 2 rows
 Zone clustering: max adjacent gap và total spread đều ≤ 0.30%; không nối chuỗi vượt giới hạn.
 Zone score = timeframe coverage + relative displayed value + density + proximity + data coverage; không phải xác suất.
 Chỉ xếp làm mục tiêu tương lai các cụm SHORT còn nằm trên BTC và LONG còn nằm dưới BTC; mức đã bị giá vượt qua không được coi là nam châm phía trước.
@@ -108,16 +106,14 @@ Không cộng tổng value 24H + 3D + 7D vì các cửa sổ thời gian chồng
 Key Levels: fresh ranges 3/3 · verified 3/3 · time spread 0.0 phút
 
 4B) NEAR LIQUIDITY WATCH
-State: WATCHING · alert threshold 0.50% · watch threshold 1.00%
-WATCHING · cụm SHORT gần nhất $47,483.0–$47,495.0, cách 0.71% (2 KHUNG); chưa vào ngưỡng cảnh báo 0.50%.
-  SHORT $47,483.0–$47,495.0 · distance 0.71% · 2 KHUNG · score 76.1/100
-    SHORT pool above: nếu quét lên rồi bị từ chối và có CHoCH giảm 15M, theo dõi Short; nếu đóng trên pool và retest giữ được, theo dõi Long tiếp diễn.
+State: CLEAR · alert threshold 0.50% · watch threshold 1.00%
+Chưa có cụm hội tụ trong 1.00%; cụm gần nhất SHORT cách 2.16%.
 Near Liquidity Watch chỉ cảnh báo giá đang gần cụm lớn; cần chờ Sweep/Reclaim hoặc Break/Retest và xác nhận CVD/Taker trước khi tạo Entry.
 
 5) TREND TRADE SETUP · ENTRY / SL / TP
-Status: WAIT_DAILY_BIAS · Direction: BULLISH · Setup: —
+Status: WAIT_DAILY_BIAS · Direction: BEARISH · Setup: —
 Lifecycle: WAIT_SETUP · Entry trigger: — · Stop Loss: — · TP1: — · TP2: — · RR1: —
-Structure: 15m BULLISH_HH_HL · 1H RANGE_OR_MIXED · 4H BULLISH_HH_HL · Flow confirmation: NOT_CONFIRMED (Spot scenario True · Futures scenario False · Full alignment False)
+Structure: 15m BULLISH_HH_HL · 1H RANGE_OR_MIXED · 4H BULLISH_HH_HL · Flow confirmation: PARTIAL_SCENARIO_CONFIRMATION (Spot scenario True · Futures scenario True · Full alignment False)
 Daily bias gate: MIXED · alignment DAILY_STRUCTURE_MIXED · Trend Entry chỉ cùng hướng Daily.
 Entry status: WAIT_DAILY_BIAS · không phải lệnh đã khớp.
 Reason: Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.
@@ -125,90 +121,73 @@ OHLC source: Binance USDⓈ-M Futures public Klines · BTCUSDT · no API key
 
 5B) PREDICTION RADAR · MAJOR REVERSAL / PRE-BREAKOUT
 RADAR DATA: READY · basis CLOSED_BINANCE_USDM_OHLC_15M_1H_4H_1D_OPTIONAL
-MAJOR REVERSAL: NO_MAJOR_REVERSAL_PRECURSOR · best side —
-  LONG: LOCATION_ONLY · score 28/100 · zone $46,082.1 · distance 2.264% · trigger — · trigger state WAIT_ZONE_REACTION · zone interaction NEAR_ZONE_ONLY · 15M touches False · zone reaction NO · hypothesis invalidation $46,058.5
-    SCORE BREAKDOWN / RADAR RANK (points, not probability): PRECURSOR / LOCATION CONTEXT 28 · ACTUAL ZONE-REACTION EVIDENCE 0 · LOCATION 8 (proximity 8 + liquidity 0) · AT-ZONE REJECTION 0 · PRESSURE EXHAUSTION CONTEXT 10 · AT-ZONE EXHAUSTION 0 (zone-specific NO) · FLOW 5 · POSITIONING 0 · 4H STRUCTURE 5 · uncapped 28 · radar rank 28/100
-    Evidence: CONFIRMED_4H_SWING $46,082.1 · cách 2.26%; Thân nến co lại sau chuỗi áp lực cùng hướng; Flow context LONG: PARTIAL_SCENARIO_SUPPORT · Spot votes 4/4 (opposing 0) · Futures votes 1/3 (opposing 2) · FULL METRIC ALIGNMENT NOT ESTABLISHED BY RADAR.; Chưa có nến 15M đóng phản ứng tại vùng; trigger chưa được tạo.
-  SHORT: LOCATION_ONLY · score 29/100 · zone $47,470.6 · distance 0.681% · trigger — · trigger state WAIT_ZONE_REACTION · zone interaction NEAR_ZONE_ONLY · 15M touches False · zone reaction NO · hypothesis invalidation $47,494.2
-    SCORE BREAKDOWN / RADAR RANK (points, not probability): PRECURSOR / LOCATION CONTEXT 29 · ACTUAL ZONE-REACTION EVIDENCE 0 · LOCATION 24 (proximity 24 + liquidity 0) · AT-ZONE REJECTION 0 · PRESSURE EXHAUSTION CONTEXT 0 · AT-ZONE EXHAUSTION 0 (zone-specific NO) · FLOW 0 · POSITIONING 0 · 4H STRUCTURE 5 · uncapped 29 · radar rank 29/100
-    Evidence: CONFIRMED_4H_SWING $47,470.6 · cách 0.68%; Radar ngược cấu trúc 4H hiện tại; cần thận trọng; Chưa có nến 15M đóng phản ứng tại vùng; trigger chưa được tạo.; Vùng dự báo, chưa phải đảo chiều xác nhận/Entry
-BREAKOUT RADAR: COMPRESSION_DIRECTION_UNRESOLVED · direction UNRESOLVED · selected 24x1H · windows 24:COMPRESSION_DIRECTION_UNRESOLVED · 48:COMPRESSION_DIRECTION_UNRESOLVED · 72:COMPRESSION_DIRECTION_UNRESOLVED · score 30/100 · range $46,082.1–$47,437.1 · up trigger $47,462.8 · down trigger $46,056.4 · range midpoint/reference $46,759.6 · reference 1H_CLOSED_RANGE_MIDPOINT · live check NOT_APPLICABLE_DIRECTION_UNRESOLVED · live $47,149.4 · 1H close $46,481.8
-  Evidence: Range efficiency thấp 0.21; 4H true-range co lại 0.73x; Chưa xác định hướng breakout; midpoint chỉ là mốc range, chưa thể gọi là invalidation.
-BREAKOUT LIFECYCLE: RETEST_HOLD_CONTINUATION · BULLISH · TF 4h · age 8 · score 66/100 · range $42,488.8–$46,483.2 · break level $46,483.2 · trigger $46,543.5 · hypothesis invalidation $45,940.3
-  Evidence: 4h closed candle broke prior 20-bar range BULLISH; Expansion 1.31x baseline · body 76% · age 8 bars; 1D context MIXED · structure MIXED_SWING_STRUCTURE/MIXED · SMA backdrop BEARISH · close 47056.60 · SMA20 48582.84; Flow support BULLISH: Spot True · Futures False; OI expanding chỉ là participation context, không tự xác định hướng breakout.; Volume ratio 1.09x median prior bars
+MAJOR REVERSAL: PRECURSOR_WATCH · best side LONG
+  LONG: PRECURSOR_WATCH · score 44/100 · zone $46,082.1 · distance 0.882% · trigger — · trigger state WAIT_ZONE_REACTION · zone interaction NEAR_ZONE_ONLY · 15M touches False · zone reaction NO · hypothesis invalidation $46,051.6
+    SCORE BREAKDOWN / RADAR RANK (points, not probability): PRECURSOR / LOCATION CONTEXT 44 · ACTUAL ZONE-REACTION EVIDENCE 0 · LOCATION 24 (proximity 24 + liquidity 0) · AT-ZONE REJECTION 0 · PRESSURE EXHAUSTION CONTEXT 10 · AT-ZONE EXHAUSTION 0 (zone-specific NO) · FLOW 0 · POSITIONING 5 · 4H STRUCTURE 5 · uncapped 44 · radar rank 44/100
+    Evidence: CONFIRMED_4H_SWING $46,082.1 · cách 0.88%; Thân nến co lại sau chuỗi áp lực cùng hướng; OI co lại: bối cảnh đóng vị thế, không xác định bên đóng; Chưa có nến 15M đóng phản ứng tại vùng; trigger chưa được tạo.
+  SHORT: AT_ZONE_REACTION_WATCH · score 38/100 · zone $47,470.6 · distance 2.104% · trigger $46,459.0 · trigger state NOT_CROSSED · zone interaction AT_ZONE_WITH_REACTION · 15M touches True · zone reaction YES · hypothesis invalidation $47,501.1
+    SCORE BREAKDOWN / RADAR RANK (points, not probability): PRECURSOR / LOCATION CONTEXT 28 · ACTUAL ZONE-REACTION EVIDENCE 10 · LOCATION 8 (proximity 8 + liquidity 0) · AT-ZONE REJECTION 0 · PRESSURE EXHAUSTION CONTEXT 0 · AT-ZONE EXHAUSTION 10 (zone-specific YES) · FLOW 10 · POSITIONING 5 · 4H STRUCTURE 5 · uncapped 38 · radar rank 38/100
+    Evidence: CONFIRMED_4H_SWING $47,470.6 · cách 2.10%; Thân nến co lại sau chuỗi áp lực cùng hướng; Flow context SHORT: DUAL_VENUE_SCENARIO_SUPPORT · Spot votes 3/4 (opposing 1) · Futures votes 3/3 (opposing 0) · FULL METRIC ALIGNMENT NOT ESTABLISHED BY RADAR.; OI co lại: bối cảnh đóng vị thế, không xác định bên đóng
+BREAKOUT RADAR: COMPRESSION_DIRECTION_UNRESOLVED · direction UNRESOLVED · selected 24x1H · windows 24:COMPRESSION_DIRECTION_UNRESOLVED · 48:COMPRESSION_DIRECTION_UNRESOLVED · 72:COMPRESSION_DIRECTION_UNRESOLVED · score 61/100 · range $46,082.1–$47,437.1 · up trigger $47,468.7 · down trigger $46,050.5 · range midpoint/reference $46,759.6 · reference 1H_CLOSED_RANGE_MIDPOINT · live check NOT_APPLICABLE_DIRECTION_UNRESOLVED · live $46,492.2 · 1H close $47,057.3
+  Evidence: 1H true-range giảm 0.88x; Range efficiency thấp 0.21; 4H true-range co lại 0.73x; Chưa xác định hướng breakout; midpoint chỉ là mốc range, chưa thể gọi là invalidation.
+BREAKOUT LIFECYCLE: RETEST_IN_PROGRESS · BULLISH · TF 4h · age 8 · score 46/100 · range $42,488.8–$46,483.2 · break level $46,483.2 · trigger $46,543.5 · hypothesis invalidation $45,940.3
+  Evidence: 4h closed candle broke prior 20-bar range BULLISH; Expansion 1.31x baseline · body 76% · age 8 bars; 1D context MIXED · structure MIXED_SWING_STRUCTURE/MIXED · SMA backdrop BEARISH · close 47056.60 · SMA20 48582.84; Spot/Futures chưa đồng thuận đủ; breakout vẫn là tín hiệu cấu trúc, không nâng quyền Entry.; OI expanding chỉ là participation context, không tự xác định hướng breakout.; Volume ratio 1.09x median prior bars
 MARKET ASSESSMENT · TWO INDEPENDENT AXES
 TREND STRENGTH: UNRESOLVED · UNRESOLVED · 0/100 · Daily Bias MIXED
 DAILY CONTEXT SPLIT: MACRO REGIME BEARISH · DAILY STRUCTURE MIXED · CURRENT LEG BULLISH · BASIS MACRO_CYCLE_CONTEXT_ONLY
-REVERSAL RISK: LOW · SHORT · 5/100
+REVERSAL RISK: ELEVATED · SHORT · 32/100
 REVERSAL RISK SCOPE: Daily swing/major-liquidity radar + 4H/1H structure + Daily flow context.
 INTRADAY PRE-REVERSAL SCOPE: 15M early-warning lane is separate and is NOT added to Daily Reversal Risk.
 REVERSAL REFERENCE: BULLISH · BASIS CURRENT_LEG_WHILE_DAILY_MIXED
-UNIFIED DECISION: MACRO REGIME BEARISH · DAILY STRUCTURE MIXED · CURRENT LEG BULLISH · REVERSAL RISK LOW SHORT · MACRO_REGIME_CONTEXT_ONLY_DAILY_STRUCTURE_MIXED · Macro regime BEARISH là bối cảnh từ Daily cycle trước; cấu trúc swing 1D hiện MIXED và leg hiện tại BULLISH. Không coi BEARISH là xu hướng Daily mới được tái xác nhận. Chờ chuỗi 1D HH/HL hoặc LH/LL rõ hơn; dùng 4H/1H/15M và Spot/Futures để xác nhận, không đuổi lệnh.
+UNIFIED DECISION: MACRO REGIME BEARISH · DAILY STRUCTURE MIXED · CURRENT LEG BULLISH · REVERSAL RISK ELEVATED SHORT · MACRO_REGIME_CONTEXT_ONLY_DAILY_STRUCTURE_MIXED · Macro regime BEARISH là bối cảnh từ Daily cycle trước; cấu trúc swing 1D hiện MIXED và leg hiện tại BULLISH. Không coi BEARISH là xu hướng Daily mới được tái xác nhận. Chờ chuỗi 1D HH/HL hoặc LH/LL rõ hơn; dùng 4H/1H/15M và Spot/Futures để xác nhận, không đuổi lệnh.
 Trend Strength và Reversal Risk được chấm độc lập; score không phải xác suất. Heatmap proximity đơn lẻ không làm tăng Reversal Risk.
   TREND EVIDENCE: Daily structure MIXED; Macro regime chỉ là bối cảnh, không được dùng để chấm Trend Strength theo hướng cycle cũ.
-  REVERSAL EVIDENCE: Một nhóm flow đã có vote ngược swing hiện tại; chưa đủ đồng thuận.
-DAILY CYCLE CONTEXT ONLY · CLASSIFIER PHASE TREND_ACTIVE · MACRO REGIME BEARISH · ACTIONABLE 1D STRUCTURE MIXED · CURRENT LEG BULLISH · score 25/100 · 1D close $47,056.6 · SMA20 $48,582.8 · SMA50 $60,265.5 · 20D range $40,797.1–$61,479.0
+  REVERSAL EVIDENCE: SHORT có phản ứng 15M tại vùng nhưng chưa đủ tổng hợp bằng chứng để gọi reversal building.; Daily turn map có Precursor Watch cùng phía.; Turn map ghi nhận Spot và Futures đều có vote ngược swing hiện tại.
+DAILY CYCLE CONTEXT ONLY · CLASSIFIER PHASE TREND_ACTIVE · MACRO REGIME BEARISH · ACTIONABLE 1D STRUCTURE MIXED · CURRENT LEG BULLISH · score 35/100 · 1D close $47,056.6 · SMA20 $48,582.8 · SMA50 $60,265.5 · 20D range $40,797.1–$61,479.0
 DAILY TREND BASIS: structure MIXED_SWING_STRUCTURE · structure bias MIXED · effective bias MIXED · basis MIXED_1D_SWING_STRUCTURE · confidence MIXED · SMA backdrop BEARISH · MA conflict False · structure invalidation —
   1D STRUCTURE PIVOTS: highs $62,206.9, $51,104.4 · lows $40,797.1, $42,488.8 · HH change -17.848% · HL change 4.147%
 DAILY SWING EXECUTION: WAIT_NEXT_4H_1H_PULLBACK · 4H BULLISH_HH_HL · 1H RANGE_OR_MIXED · 15M BULLISH_HH_HL · next action: Giữ hướng sóng Daily; dùng 4H/1H xác định pullback và 15m tìm trigger.
 DAILY TREND FLOW: UNRESOLVED · Spot False (0 votes) · Futures False (0 votes)
-DAILY ACTIVE LEG / PULLBACK FLOW: BULLISH · Spot True (4 votes) · Futures False (1 votes) · timing context only, not a Daily trend vote
+DAILY ACTIVE LEG / PULLBACK FLOW: BULLISH · Spot False (1 votes) · Futures False (0 votes) · timing context only, not a Daily trend vote
 DAILY LIQUIDITY TURN RADAR: READY · best side LONG · TOP = vùng Short Liquidation / BOTTOM = vùng Long Liquidation.
-  TOP / SHORT: LIQUIDITY_TEST · zone $47,483.0–$47,495.0 · distance 0.708% · reaction HISTORICAL_SWEEP_RECLAIM · score 36/100
-    15M ZONE INTERACTION: NEAR_ZONE_ONLY · touch count 0 · tolerance ±14.14
-    LIVE RECLAIM AUDIT: daily acceptance False · live reclaimed False · 1D close $47,056.6 · live $47,149.4 · zone $47,483.0–$47,495.0 · threshold ±52.65
-    Evidence: Vùng CoinGlass 47483.00–47495.00 · 3D,7D · cách giá 0.71%; Giá ở gần pool (0.71%) nhưng chưa có nến 15M chạm vùng.; Liquidation hội tụ 2 khung.; Daily sweep/rejection cũ (5 nến trước); chỉ là lịch sử, chờ giá quay lại vùng và có 15M reaction mới.; Giá vừa test vùng thanh khoản trong 1–2 nến Daily gần nhất; chờ phản ứng mới.
-  BOTTOM / LONG: SWEEP_RECLAIM_WAIT_RETEST · zone $46,042.0–$46,042.0 · distance 2.349% · reaction SWEEP_RECLAIM · score 55/100
-    15M ZONE INTERACTION: NO_ZONE_INTERACTION · touch count 0 · tolerance ±14.14
-    LIVE RECLAIM AUDIT: daily acceptance False · live reclaimed False · 1D close $47,056.6 · live $47,149.4 · zone $46,042.0–$46,042.0 · threshold ±52.65
-    Evidence: Vùng CoinGlass 46042.00–46042.00 · 24H · cách giá 2.35%; Nến 1D gần nhất quét vượt biên vùng thanh khoản rồi đóng reclaim trở lại vùng.; Giá hiện cách vùng 2.35% (> 1.50%); chuyển sang WAIT_RETEST, không chờ Taker xác nhận tại nơi giá không còn giao dịch.; 15M effort/result: Spot Taker Δ 2346220.279907 · Futures Taker Δ -109.926 · price net 62.8 · efficiency 0.1731 · upper wick 0.3449 · lower wick 0.2112.; Spot/Futures CVD CONFLICT: Spot True (3 votes) · Futures False (1 votes); không công nhận xác nhận đa venue.
+  TOP / SHORT: HISTORICAL_SWEEP_RECLAIM_WAIT_RETEST · zone $47,495.0–$47,583.0 · distance 2.157% · reaction HISTORICAL_SWEEP_RECLAIM · score 50/100
+    15M ZONE INTERACTION: NO_ZONE_INTERACTION · touch count 0 · tolerance ±22.0
+    LIVE RECLAIM AUDIT: daily acceptance False · live reclaimed False · 1D close $47,056.6 · live $46,492.2 · zone $47,495.0–$47,583.0 · threshold ±52.65
+    Evidence: Vùng CoinGlass 47495.00–47583.00 · 24H,3D,7D · cách giá 2.16%; Liquidation hội tụ 3 khung.; Daily sweep/rejection cũ (5 nến trước); chỉ là lịch sử, chờ giá quay lại vùng và có 15M reaction mới.; Giá vừa test vùng thanh khoản trong 1–2 nến Daily gần nhất; chờ phản ứng mới.; 15M effort/result: Spot Taker Δ -584124.2978521 · Futures Taker Δ -251.307 · price net -23.7 · efficiency -0.0303 · upper wick 0.3511 · lower wick 0.1908.
+  BOTTOM / LONG: REJECTION_WAIT_EFFORT_RESULT · zone $45,844.0–$45,844.0 · distance 1.394% · reaction WICK_REJECTION · score 36/100
+    15M ZONE INTERACTION: NO_ZONE_INTERACTION · touch count 0 · tolerance ±13.95
+    LIVE RECLAIM AUDIT: daily acceptance False · live reclaimed False · 1D close $47,056.6 · live $46,492.2 · zone $45,844.0–$45,844.0 · threshold ±52.65
+    Evidence: Vùng CoinGlass 45844.00–45844.00 · 24H · cách giá 1.39%; Nến 1D gần nhất có wick rejection tại vùng thanh khoản.; Giá vừa test vùng thanh khoản trong 1–2 nến Daily gần nhất; chờ phản ứng mới.; 15M effort/result: Spot Taker Δ -584124.2978521 · Futures Taker Δ -251.307 · price net -23.7 · efficiency -0.0303 · upper wick 0.3511 · lower wick 0.1908.; Spot/Futures CVD CONFLICT: Spot False (1 votes) · Futures False (0 votes); không công nhận xác nhận đa venue.
 Liquidation 24H/3D/7D xác định vị trí; radar ưu tiên pool gần giá/đang được 15M tương tác hơn reaction lịch sử ở xa. Sweep/rejection đã rời xa vùng chuyển WAIT_RETEST; chỉ đánh giá absorption khi giá quay lại vùng và 15M đóng phản ứng. Taker magnitude chưa được chuẩn hóa vì chưa lưu lịch sử Taker.
   Evidence: 1D structure MIXED_SWING_STRUCTURE · structure bias MIXED · effective Daily bias MIXED · basis MIXED_1D_SWING_STRUCTURE; SMA backdrop BEARISH · close 47056.60 · SMA20 48582.84 · SMA50 60265.48 · structure/MA conflict False; 1D range 20 phiên 40797.10–61479.00 · vị trí 30%; Volatility compression 5D/preceding 20D 0.87x; Daily BEARISH range break at 50818.90 · age 15 daily bars · body 62% · close location 32%; Đã có nến Daily retest breakout level và đóng giữ phía ngoài range.
-DAILY SWING TURN MAP: READY · ADAPTIVE_DAILY_ZIGZAG · threshold 8.5% · current leg UP · last closed 1D HIGH $47,470.6 · retracement 0.68%
+DAILY SWING TURN MAP: READY · ADAPTIVE_DAILY_ZIGZAG · threshold 8.5% · current leg UP · last closed 1D HIGH $47,470.6 · retracement 2.06%
   CONFIRMED 1D PIVOTS (oldest → newest): HIGH $87,385.1 · 89 bars ago · confirmed after 24D · reversal 8.76% | LOW $55,126.7 · 28 bars ago · confirmed after 1D · reversal 11.83% | HIGH $64,572.8 · 26 bars ago · confirmed after 2D · reversal 11.33% | LOW $57,256.5 · 24 bars ago · confirmed after 2D · reversal 8.65% | HIGH $62,206.9 · 22 bars ago · confirmed after 6D · reversal 18.31% | LOW $40,797.1 · 14 bars ago · confirmed after 1D · reversal 15.91% | HIGH $51,104.4 · 10 bars ago · confirmed after 1D · reversal 8.68% | LOW $42,488.8 · 3 bars ago · confirmed after 1D · reversal 9.4%
   CONFIRMED 1D SWING LEGS: BEARISH $87,385.1→$55,126.7 (36.92%, 61D) | BULLISH $55,126.7→$64,572.8 (17.14%, 2D) | BEARISH $64,572.8→$57,256.5 (11.33%, 2D) | BULLISH $57,256.5→$62,206.9 (8.65%, 2D) | BEARISH $62,206.9→$40,797.1 (34.42%, 8D) | BULLISH $40,797.1→$51,104.4 (25.26%, 4D) | BEARISH $51,104.4→$42,488.8 (16.86%, 7D)
-  TURN RADAR: SHORT · NO_ACTIVE_TURN · score 16/100 · trigger — · last closed swing extreme/reference $47,470.6 · RADAR ONLY / NEVER ENTRY
+  TURN RADAR: SHORT · PRECURSOR_WATCH · score 36/100 · trigger $46,229.8 · invalidation $47,470.6 · RADAR ONLY / NEVER ENTRY
 RADAR scores rank evidence, NOT probabilities; radar levels are NOT Entry/SL/TP. Structural and flow confirmation remains separate.
 
 6) REVERSAL ALERT · PRE-ALERT / EARLY / CONFIRMED ENTRY
 Scanner: READY · Structure {'15m': 'BULLISH_HH_HL', '1h': 'RANGE_OR_MIXED', '4h': 'BULLISH_HH_HL'}
 ACTIVE SETUP PRIORITY: NO_ACTIVE_SETUP · NONE · — (NONE) · next WAIT_NEW_EVENT · distance — · rank score 0 (không phải xác suất)
 CONFLICTING SETUPS: NO · Không có setup đang Armed; chờ sự kiện mới.
-NEAREST OBSERVATION ZONE: SHORT · OBSERVATION_ZONE · level $47,483.0 · distance 0.71% · score 42/100 · separate from ACTIVE SETUP PRIORITY
+NEAREST OBSERVATION ZONE: LONG · OBSERVATION_ZONE · level $46,388.2 · distance 0.22% · score 50/100 · AUDIT ONLY · SUPPRESSED BY 1D TOP TURN · separate from ACTIVE SETUP PRIORITY
 OPPOSING PRE-ALERT OVERLAP: NONE
-REVERSAL EVENT WINDOW SHORT: INVALIDATED · event vẫn đang được theo dõi, không đồng nghĩa setup đã Armed · event age 0/4 subsequent 15M closes after event · 0 eligible closed bar(s) remain · event candle = age 0 · reason Ticker Binance USD-M Futures còn fresh đã chạm/vượt SL Short.
-PRE-ALERT LONG: WAIT · level — · distance —% · total 0/100 · approach — · candle evidence — · flow — · flow state UNAVAILABLE · zone touch False · absorption scope UNAVAILABLE · candle evidence available absorption False · exhaustion False · pattern —
-  Evidence: Chưa có bằng chứng sớm.
-OBSERVATION ZONE SHORT: OBSERVATION_ZONE · level $47,483.0 · distance 0.708% · total 42/100 · approach 42 · candle evidence 0 · flow 0 · flow state FLOW_DISAGREEMENT · zone touch False · absorption scope NONE · candle evidence available absorption False · exhaustion False · pattern —
-  Evidence: Giá cách vùng 0.71%; Heatmap hội tụ 2 khung; Zone confluence score 76/100; FLOW DISAGREEMENT: Spot BULLISH vs Futures BEARISH; không tính là Reversal Divergence.; OI 15M mở rộng; chưa xác định bên mở vị thế, không cộng điểm hướng.
-OBSERVATION ZONE LONG: OBSERVATION_ZONE · gate WAIT_MICRO_TRIGGER · level $46,466.4 · distance 1.449% · score 60/100
-  Micro trigger $46,539.6 · invalidation $46,432.7 · TP1 $46,677.7 · TP2 — · RR 1.29 · eligibility OBSERVATION_ONLY
-  Điều kiện: OBSERVATION ZONE: đã có phản ứng nến 15M và kế hoạch tham chiếu, nhưng chưa nâng thành Early Candidate cho đến khi nến 15M đóng vượt micro trigger.
-  PRE-ALERT / CANDIDATE: OBSERVATION ZONE · candidate chưa được nâng cấp; đang chờ nến 15M đóng vượt $46,539.57. Live touch hoặc râu nến đơn lẻ không đủ để chuyển thành Early Candidate.
-EARLY REVERSAL CANDIDATE SHORT: SUPERSEDED_BY_STRUCTURAL_SETUP · gate SUPERSEDED_BY_STRUCTURAL_SETUP · level — · distance —% · score 0/100
-  Micro trigger — · invalidation — · TP1 — · TP2 — · RR — · eligibility SEE_STRUCTURAL_SETUP
-  Điều kiện: Đã có setup Sweep/CHoCH chính thức cùng hướng; dùng setup cấu trúc để tránh trùng tín hiệu.
-  OBSERVATION ZONE / CANDIDATE: OBSERVATION ZONE · 42/100 chỉ phản ánh vị trí/thanh khoản và bối cảnh flow; không xác nhận đảo chiều hoặc quyền Entry.
+OBSERVATION ZONE LONG · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D TOP TURN: OBSERVATION_ZONE · level $46,388.2 · distance 0.224% · total 50/100 · approach 35 · candle evidence 15 · flow 0 · flow state HTF_PRESSURE_WITHOUT_COUNTERFLOW · zone touch False · absorption scope NONE · candle evidence available absorption False · exhaustion True · pattern —
+  Evidence: Giá cách vùng 0.22%; Thân nến co lại sau chuỗi áp lực cùng hướng; HTF CVD còn áp lực cũ; chưa thấy counterflow 15M đủ điều kiện.; OI 15M co lại; chỉ là bối cảnh đóng vị thế/deleveraging, không cộng điểm hướng.
+OBSERVATION ZONE SHORT: OBSERVATION_ZONE · level $46,677.7 · distance 0.399% · total 50/100 · approach 35 · candle evidence 15 · flow 0 · flow state FLOW_UNRESOLVED · zone touch False · absorption scope NONE · candle evidence available absorption False · exhaustion True · pattern —
+  Evidence: Giá cách vùng 0.40%; Nến có râu từ chối/failed break; Thân nến co lại sau chuỗi áp lực cùng hướng; Các dấu hiệu nến có tương quan; chỉ tính điểm cao nhất trong cùng nhóm; OI 15M co lại; chỉ là bối cảnh đóng vị thế/deleveraging, không cộng điểm hướng.
+EARLY REVERSAL CANDIDATE LONG · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D TOP TURN: WAIT · gate WAIT · level — · distance —% · score 0/100
+  Micro trigger — · invalidation — · TP1 — · TP2 — · RR — · eligibility WATCH_ONLY
+  Điều kiện: Chưa có phản ứng thanh khoản đủ điều kiện.
+  OBSERVATION ZONE · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY 1D TOP TURN / CANDIDATE: OBSERVATION ZONE · 50/100 chỉ phản ánh vị trí/thanh khoản và bối cảnh flow; không xác nhận đảo chiều hoặc quyền Entry.
+MISSED EARLY CANDIDATE SHORT: TARGET_REACHED_BEFORE_ENTRY · gate TARGET_REACHED_BEFORE_ENTRY · level $47,311.4 · distance 1.762% · score 65/100
+  Micro trigger $47,101.3 · invalidation $47,399.7 · TP1 $46,556.4 · TP2 $46,466.4 · RR 1.83 · eligibility MISSED_NO_CHASE
+  Điều kiện: TP1 $46,556.4 đã bị chạm trước Entry hợp lệ (FRESH_LIVE_TICKER, observed $46,492.2); candidate đã lỡ nhịp, không đuổi giá.
+  OBSERVATION ZONE / CANDIDATE: TP1 đã bị chạm trước Entry hợp lệ; candidate cũ đã lỡ nhịp, khóa Entry/SL/TP cũ và không đuổi theo giá.
 LONG: WAIT
   Lý do: Chưa có sweep/reclaim hoặc CHoCH 15M hợp lệ tại vùng cấu trúc/thanh khoản.
-REVERSAL SHORT · INVALIDATED · BEARISH_RESISTANCE_REJECTION · $46,571.5 (15M_SWING_HIGH)
-  EVENT WINDOW: INVALIDATED · sự kiện còn trong cửa sổ theo dõi, không đồng nghĩa setup đã Armed · tuổi 0/4 nến 15M · còn 0 nến
-  PLAN QUALITY: INACTIVE · Chưa có setup được Armed; event window chỉ để theo dõi, không phải kế hoạch Entry.
-  DAILY ALIGNMENT: DAILY_BIAS_MIXED · Daily bias MIXED · lane DAILY_GATE_BLOCKED
-  ENTRY READINESS: INACTIVE
-  EARLY: AUDIT ONLY RAW · BLOCKED BY DAILY_BIAS_MIXED · EARLY_ENTRY_INVALIDATED · plan NO_VALID_TP_RR · readiness EARLY_ENTRY_INVALIDATED · Entry $46,553.2–$46,572.7 · SL $46,608.8
-    TP1 — · TP2 — · RR —
-    Điều kiện: Đã có Sweep/CHoCH; chờ nến 15M quay lại retest và đóng giữ đúng hướng.
-    TARGET AUDIT: NO_TARGET · source — · observed —
-  CONFIRMED: AUDIT ONLY RAW · BLOCKED BY DAILY_BIAS_MIXED · CONFIRMED_ENTRY_INVALIDATED · plan PLAN_VALID · readiness CONFIRMED_ENTRY_INVALIDATED · Trigger $46,437.3 · Retest $46,409.5–$46,465.2
-    SL $46,608.8 · TP1 $46,229.8 · TP2 $46,082.1 · RR 1.21
-    Điều kiện: Cần xác nhận cấu trúc 1H/4H và flow Spot/Futures; trigger chỉ được xác nhận bởi nến 15M đóng vượt ngưỡng.
-    TARGET AUDIT: NOT_REACHED_BEFORE_ENTRY · source — · observed —
-    TRIGGER AUDIT: NOT_CROSSED · last closed 15M $46,481.8 · live ref $47,149.4 · first break close —
-  CONTINUATION: INVALIDATED · actual Entry — · live ref $47,149.4 · extension — ATR
-    SL $46,608.8 · TP1 $46,229.8 · TP2 $46,082.1 · target LIQUIDITY_OR_1H_SWING · RR at live —
-    TARGET AUDIT: NOT_REACHED_BEFORE_ENTRY · observed —
-    Điều kiện: Setup đã bị vô hiệu bởi nến đóng hoặc SL; không dùng lại.
+SHORT: WAIT
+  Lý do: Chưa có sweep/reclaim hoặc CHoCH 15M hợp lệ tại vùng cấu trúc/thanh khoản.
 OBSERVATION ZONE = vị trí/thanh khoản gần giá, không phải tín hiệu đảo chiều. PRE-REVERSAL ALERT cần bằng chứng nến + bối cảnh flow, vẫn KHÔNG phải Entry. Approach score, reversal-evidence score và flow-context score được tách riêng; không phải xác suất.
 Lifecycle: WAIT_SETUP → SETUP_ARMED → TRIGGERED_WAIT_RETEST → ENTRY_READY; INVALIDATED khi nến 15M đóng phá vùng sự kiện/SL. Event age là số nến 15M đã đóng SAU nến sự kiện (nến sự kiện = age 0); age 0–3 còn trong cửa sổ 4-bar, age 3 là LAST_ELIGIBLE_BAR, age 4 chuyển EXPIRED. 'Eligible bars remaining' đếm các nến đóng còn được phép xác nhận, không phải số phút còn lại.
 ACTIVE SETUP PRIORITY chỉ xếp thứ tự theo độ sẵn sàng và khoảng cách tới hành động kế tiếp; priority score không phải xác suất. CONFLICTING SETUPS = cả Long và Short cùng hợp lệ; không mở đồng thời hai hướng chỉ vì có hai setup.
@@ -223,14 +202,14 @@ LAST_ELIGIBLE_BAR được hiển thị khi event age = 3 (ba nến 15M đã đ�
 RR fallback dùng 1.5R/2.5R khi không có cụm liquidation/swing phù hợp; phải kiểm tra giá và spread trước khi vào.
 
 7) CONDITIONAL SCENARIOS
-Ưu tiên: Bias nghiêng tăng theo trọng số (Spot 4/4; Futures 1/3). Thanh khoản phía trên là mục tiêu tham chiếu: $47,483.0–$47,495.0 · cách 0.71% · 2 KHUNG · 2 mức · spread 0.025% · score 76/100; kế tiếp $47,686.0–$47,782.0 · cách 1.14% · 2 KHUNG · 2 mức · spread 0.201% · score 72/100. Flow confirmation NOT CONFIRMED: Spot cần ít nhất 2/4 và CVD 1H hoặc 4H cùng hướng; Futures cần ít nhất 2/3 và CVD 1H cùng hướng. Không coi là xác nhận quét lên.
-Đối lập: Kịch bản giảm chỉ được xem xét khi Spot và Futures cùng xác nhận giảm; vùng Long liquidation gần nhất: $46,042.0 · cách 2.35% · 1 KHUNG · 1 mức · spread 0.000% · score 55/100.
+Ưu tiên: Bias nghiêng giảm theo trọng số (Spot 3/4; Futures 3/3). Thanh khoản phía dưới là mục tiêu tham chiếu: $45,844.0 · cách 1.39% · 1 KHUNG · 1 mức · spread 0.000% · score 45/100; kế tiếp $45,603.0 · cách 1.91% · 1 KHUNG · 1 mức · spread 0.000% · score 45/100. Spot và Futures đạt PARTIAL SCENARIO CONFIRMATION; chưa phải full alignment.
+Đối lập: Kịch bản hồi cần được chú ý nếu Spot và Futures xác nhận tăng; vùng Short liquidation gần nhất: $47,495.0–$47,583.0 · cách 2.16% · 3 KHUNG · 3 mức · spread 0.185% · score 86/100.
 Entry/SL/TP là kế hoạch có điều kiện; không phải lệnh đã khớp. Nếu trạng thái WAIT_RETEST thì không đuổi giá; chờ giá quay lại vùng Entry.
 
 8) DATA QUALITY / LIMITATIONS
 Không phát hiện thiếu trường theo các rule đang bật.
-Flow coverage: Spot 100% · Futures 100% · mixed-timeframe observation span 74.5 phút (diagnostic only; freshness checked per metric)
-Khoảng cách Key Levels được chuẩn hóa theo BTC Price phiên này ($47,149.1); khoảng cách nguồn CoinGlass được giữ riêng trong JSON audit.
+Flow coverage: Spot 100% · Futures 100% · mixed-timeframe observation span 131.7 phút (diagnostic only; freshness checked per metric)
+Khoảng cách Key Levels được chuẩn hóa theo BTC Price phiên này ($46,492.3); khoảng cách nguồn CoinGlass được giữ riêng trong JSON audit.
 Coordinate CHECK không tự loại DOM row nếu giá/value/distance đọc đầy đủ; chỉ là metadata kiểm tra ROI.
 Signed metric: dấu trừ = âm; không có dấu trừ = dương. Hai số màu được giữ riêng, không tự chọn hoặc cộng.
 Liquidity zones là vùng thanh khoản hiển thị, không đồng nghĩa lệnh thanh lý thực tế hay giá chắc chắn sẽ chạm.
@@ -238,20 +217,20 @@ Order Book Depth/Bid-Ask panels are excluded from the active reversal engine bec
 OHLC chỉ dùng nến đã đóng từ Binance USD-M Futures BTCUSDT. Khi OHLC thiếu/không hợp lệ, PRE-ALERT vẫn chạy riêng từ chart price/Heatmap/fresh metrics; candle pattern và Entry chính thức bị khóa. Nếu chart snapshot và ticker mới đều stale/không có timestamp hợp lệ, Entry giữ WAIT_LIVE_PRICE_REVALIDATION.
 
 BINANCE METRIC SOURCE AUDIT
-btc_price | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:14:32.815+07:00 | GET /fapi/v2/ticker/price · BTCUSDT LAST_PRICE
-futures_cvd_15m | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T19:59:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · exact fixed 15m interval · synchronized to Futures Taker 15m bucket
-spot_cvd_15m | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T19:59:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · exact fixed 15m interval · synchronized to Futures Taker 15m bucket
-futures_taker_delta_15m | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:00:00.000+07:00 | bucket=CLOSED | interval=2026-12-20T19:45:00.000+07:00→2026-12-20T20:00:00.000+07:00 | progress=100.0% | buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC; timestamp interpreted as 15m bucket START
-spot_taker_delta_15m | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T19:59:59.999+07:00 | SUM(2*takerBuyquoteAssetVolume - quoteAssetVolume), closed 1m klines · exact fixed 15m interval · synchronized to Futures Taker 15m bucket
-open_interest_delta_15m | BINANCE_USDM_FUTURES | FRESH_CANDIDATE | 2026-12-20T20:00:00.000+07:00 | Delta sumOpenInterestValue giữa hai snapshot 1797770700000 -> 1797771600000
-futures_cvd_1h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:13:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · rolling closed 1m window
-spot_cvd_1h | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T20:13:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · rolling closed 1m window
-top_trader_1h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:00:00.000+07:00 | Binance Top Trader Position Long/Short Ratio 1h
-top_trader_accounts_1h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:00:00.000+07:00 | Binance Top Trader Account Long/Short Ratio 1h
-open_interest_delta_1h | BINANCE_USDM_FUTURES | FRESH_CANDIDATE | 2026-12-20T20:00:00.000+07:00 | Delta sumOpenInterestValue giữa hai snapshot 1797768000000 -> 1797771600000
-spot_cvd_4h | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T20:13:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · rolling closed 1m window
+btc_price | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T21:11:39.625+07:00 | GET /fapi/v2/ticker/price · BTCUSDT LAST_PRICE
+futures_cvd_15m | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:59:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · exact fixed 15m interval · synchronized to Futures Taker 15m bucket
+spot_cvd_15m | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T20:59:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · exact fixed 15m interval · synchronized to Futures Taker 15m bucket
+futures_taker_delta_15m | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T21:00:00.000+07:00 | bucket=CLOSED | interval=2026-12-20T20:45:00.000+07:00→2026-12-20T21:00:00.000+07:00 | progress=100.0% | buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC; timestamp interpreted as 15m bucket START
+spot_taker_delta_15m | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T20:59:59.999+07:00 | SUM(2*takerBuyquoteAssetVolume - quoteAssetVolume), closed 1m klines · exact fixed 15m interval · synchronized to Futures Taker 15m bucket
+open_interest_delta_15m | BINANCE_USDM_FUTURES | FRESH_CANDIDATE | 2026-12-20T21:00:00.000+07:00 | Delta sumOpenInterestValue giữa hai snapshot 1797774300000 -> 1797775200000
+futures_cvd_1h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T21:10:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · rolling closed 1m window
+spot_cvd_1h | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T21:10:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · rolling closed 1m window
+top_trader_1h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T21:00:00.000+07:00 | Binance Top Trader Position Long/Short Ratio 1h
+top_trader_accounts_1h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T21:00:00.000+07:00 | Binance Top Trader Account Long/Short Ratio 1h
+open_interest_delta_1h | BINANCE_USDM_FUTURES | FRESH_CANDIDATE | 2026-12-20T21:00:00.000+07:00 | Delta sumOpenInterestValue giữa hai snapshot 1797771600000 -> 1797775200000
+spot_cvd_4h | BINANCE SPOT | FRESH_CANDIDATE | 2026-12-20T21:10:59.999+07:00 | SUM(2*takerBuybaseAssetVolume - baseAssetVolume), closed 1m klines · rolling closed 1m window
 open_interest_delta_4h | BINANCE_USDM_FUTURES | FRESH_CANDIDATE | 2026-12-20T19:00:00.000+07:00 | Delta sumOpenInterestValue giữa hai snapshot 1797753600000 -> 1797768000000
 open_interest_4h | BINANCE_USDM_FUTURES | FRESH_CANDIDATE | 2026-12-20T19:00:00.000+07:00 | Latest sumOpenInterestValue snapshot
-funding_4h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T20:14:32.000+07:00 | lastFundingRate * 100 to retain engine percent units
+funding_4h | BINANCE FUT | FRESH_CANDIDATE | 2026-12-20T21:11:39.000+07:00 | lastFundingRate * 100 to retain engine percent units
 HEATMAP SOURCE | COINGLASS | 24H / 3D / 7D
 FLOW NOTE | CVD is base-asset period delta from closed 1m klines; Spot Taker Delta is quote-asset delta; not anchored cumulative CVD.
