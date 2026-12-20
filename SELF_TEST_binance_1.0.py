@@ -298,7 +298,7 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
                         "label": label, "selected": self.current == label,
                         "x": 100, "y": y, "w": 100, "h": 30,
                     } for label, y in labels]
-                if "const selector='button,[role=combobox]" in script:
+                if "const selector='button,[role=button]" in script:
                     return [{
                         "text": "Range " + self.current, "aria": "", "title": "",
                         "area": 100, "y": 20, "x": 20,
