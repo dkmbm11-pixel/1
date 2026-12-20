@@ -658,6 +658,39 @@ def classify_flow_confirmation_label(full_alignment, spot_scenario_confirmed, fu
     return "NOT_CONFIRMED"
 
 
+def format_scenario_gate_summary(flow):
+    """Format scenario match counts against the metric sets actually used by the gate."""
+    flow = flow if isinstance(flow, dict) else {}
+    spot = flow.get("spot") if isinstance(flow.get("spot"), dict) else {}
+    futures = flow.get("futures") if isinstance(flow.get("futures"), dict) else {}
+    if flow.get("scenario_gate_status") == "N/A_FLOW_CONFLICT":
+        return (
+            f"Scenario gate: N/A · FLOW CONFLICT · "
+            f"Spot Bull {spot.get('bullish_count', 0)}/{spot.get('total_count', 0)} "
+            f"Bear {spot.get('bearish_count', 0)}/{spot.get('total_count', 0)} · "
+            f"Futures Bull {futures.get('bullish_count', 0)}/{futures.get('total_count', 0)} "
+            f"Bear {futures.get('bearish_count', 0)}/{futures.get('total_count', 0)}"
+        )
+    try:
+        spot_total = int(flow.get("spot_scenario_total_count", 4))
+    except (TypeError, ValueError, OverflowError):
+        spot_total = 4
+    try:
+        futures_total = int(flow.get("futures_scenario_total_count", 3))
+    except (TypeError, ValueError, OverflowError):
+        futures_total = 3
+    spot_match = flow.get("spot_scenario_match_count")
+    futures_match = flow.get("futures_scenario_match_count")
+    status = flow.get("flow_confirmation_label", "NOT_CONFIRMED")
+    return (
+        f"Scenario gate: Spot {spot_match if spot_match is not None else 'N/A'}/{spot_total} · "
+        f"Futures {futures_match if futures_match is not None else 'N/A'}/{futures_total} · "
+        f"Status {status} · Spot scenario {flow.get('spot_scenario_confirmed', False)} · "
+        f"Futures scenario {flow.get('futures_scenario_confirmed', False)} · "
+        f"Full alignment {flow.get('full_flow_alignment', False)}"
+    )
+
+
 def major_reversal_score_breakdown(components, pressure_exhaustion_zone_specific=False):
     """Separate precursor/location context from evidence observed at the actual zone.
 
@@ -4166,6 +4199,8 @@ class BTCAnalysisEngine:
                     "full_flow_alignment":full_alignment,
                     "scenario_gate_status":scenario_gate_status,
                     "spot_scenario_match_count":spot_match_count,"futures_scenario_match_count":futures_match_count,
+                    "spot_scenario_total_count":len(spot_direction_map),
+                    "futures_scenario_total_count":len(futures_direction_map),
                     "spot_scenario_confirmed":spot_scenario_confirmed,
                     "futures_scenario_confirmed":futures_scenario_confirmed,
                     "scenario_flow_confirmed":scenario_flow_confirmed,
@@ -4621,6 +4656,8 @@ class BTCAnalysisEngine:
             return "PRE-REVERSAL ALERT"
         if state == "OBSERVATION_ZONE":
             return "OBSERVATION ZONE"
+        if state == "TARGET_REACHED_BEFORE_ENTRY":
+            return "MISSED"
         if state == "WATCHING":
             return "WATCH ZONE"
         return "PRE-ALERT"
@@ -4637,6 +4674,8 @@ class BTCAnalysisEngine:
         trigger = candidate.get("entry_trigger")
         trigger_text = (f"{chr(36)}{float(trigger):,.2f}" if trigger is not None else "micro trigger")
 
+        if candidate_state == "TARGET_REACHED_BEFORE_ENTRY" or candidate_gate == "TARGET_REACHED_BEFORE_ENTRY":
+            return "TP1 đã bị chạm trước Entry hợp lệ; candidate cũ đã lỡ nhịp, khóa Entry/SL/TP cũ và không đuổi theo giá."
         if candidate_state == "OBSERVATION_ZONE" and candidate_gate == "WAIT_MICRO_TRIGGER":
             return (f"OBSERVATION ZONE · candidate chưa được nâng cấp; đang chờ nến 15M đóng vượt {trigger_text}. "
                     "Live touch hoặc râu nến đơn lẻ không đủ để chuyển thành Early Candidate.")
@@ -5447,9 +5486,24 @@ class BTCAnalysisEngine:
                             break
                         if float(later_candle["close"]) < trigger:
                             triggered = True
+
+                # An observation/micro-trigger is not an Entry. Retire the old
+                # candidate as soon as TP1 trades before a valid Entry is ready.
+                # Audit subsequent closed candles and the fresh live ticker.
+                target_before_entry_audit = audit_target_before_entry(
+                    side, tp1, candles[idx + 1:],
+                    entry_ready=False, live_price=live_price,
+                    live_quote_valid=live_price is not None,
+                )
+                target_reached_before_entry = bool(
+                    target_before_entry_audit.get("target_touched_before_entry")
+                )
                 if invalidated:
                     state = "INVALIDATED"
                     candidate_gate_state = "INVALIDATED"
+                elif target_reached_before_entry:
+                    state = "TARGET_REACHED_BEFORE_ENTRY"
+                    candidate_gate_state = "TARGET_REACHED_BEFORE_ENTRY"
                 elif age > int(max_age_bars):
                     state = "EXPIRED"
                     candidate_gate_state = "EXPIRED"
@@ -5466,6 +5520,13 @@ class BTCAnalysisEngine:
                 current_distance = abs(price_now - float(location["level"])) / max(price_now, 1.0) * 100.0
                 if invalidated:
                     reason = invalid_reason
+                elif target_reached_before_entry:
+                    observed = target_before_entry_audit.get("observed_price")
+                    source = target_before_entry_audit.get("source") or "PRICE_AUDIT"
+                    reason = (
+                        f"TP1 {cls._fmt_price(tp1)} đã bị chạm trước Entry hợp lệ "
+                        f"({source}, observed {cls._fmt_price(observed)}); candidate đã lỡ nhịp, không đuổi giá."
+                    )
                 elif age > int(max_age_bars):
                     reason = "Candidate đã quá hạn; chờ phản ứng mới tại vùng thanh khoản."
                 elif triggered:
@@ -5486,10 +5547,13 @@ class BTCAnalysisEngine:
                     "risk_reward_1": rr, "target_source": target_source,
                     "candidate_gate_state": candidate_gate_state,
                     "micro_trigger_confirmed": bool(triggered),
-                    "candidate_qualified": bool(actionable and not invalidated and age <= int(max_age_bars)),
-                    "execution_eligibility": ("CONDITIONAL_EARLY_CANDIDATE" if triggered and actionable and not invalidated and age <= int(max_age_bars)
+                    "candidate_qualified": bool(actionable and not invalidated and not target_reached_before_entry and age <= int(max_age_bars)),
+                    "execution_eligibility": ("MISSED_NO_CHASE" if target_reached_before_entry
+                                              else "CONDITIONAL_EARLY_CANDIDATE" if triggered and actionable and not invalidated and age <= int(max_age_bars)
                                               else "OBSERVATION_ONLY" if actionable and not invalidated and age <= int(max_age_bars)
                                               else "WATCH_ONLY"),
+                    "target_reached_before_entry": target_reached_before_entry,
+                    "target_before_entry_audit": target_before_entry_audit,
                     "event_age_15m_bars": age, "max_age_15m_bars": int(max_age_bars),
                     "trigger_type": "MICRO_RANGE_BREAK_BEFORE_FULL_CHOCH",
                     "triggered": bool(triggered), "requires_full_choch": False,
@@ -8839,12 +8903,7 @@ class BTCAnalysisEngine:
             "Futures: "+group_text(flow["futures"], flow.get("futures_weighted_bias_share_pct")),
             "OI directional score contribution: 0 · OI is participation/risk context only; " +
             str((flow.get("oi_participation_context") or {}).get("interpretation") or pos.get("open_interest_interpretation") or "Chưa đủ dữ liệu OI."),
-            (f"Scenario gate: N/A · FLOW CONFLICT · Spot Bull {flow['spot']['bullish_count']}/{flow['spot']['total_count']} Bear {flow['spot']['bearish_count']}/{flow['spot']['total_count']} · "
-             f"Futures Bull {flow['futures']['bullish_count']}/{flow['futures']['total_count']} Bear {flow['futures']['bearish_count']}/{flow['futures']['total_count']}"
-             if flow.get("scenario_gate_status") == "N/A_FLOW_CONFLICT" else
-             f"Scenario gate: Spot {flow.get('spot_scenario_match_count') if flow.get('spot_scenario_match_count') is not None else 'N/A'}/{flow['spot']['total_count']} · "
-             f"Futures {flow.get('futures_scenario_match_count') if flow.get('futures_scenario_match_count') is not None else 'N/A'}/{flow['futures']['total_count']} · "
-             f"Status {flow.get('flow_confirmation_label', 'NOT_CONFIRMED')} · Spot scenario {flow.get('spot_scenario_confirmed', False)} · Futures scenario {flow.get('futures_scenario_confirmed', False)} · Full alignment {flow.get('full_flow_alignment', False)}"),
+            format_scenario_gate_summary(flow),
             "",
             "2) DERIVATIVES / POSITIONING / RISK",
             f"OI Delta 15M: {pos.get('open_interest_delta_15m') or '—'} [{pos.get('open_interest_delta_15m_state') or 'UNKNOWN'} · {pos.get('oi_delta_cycles', {}).get('15m', {}).get('state', 'UNKNOWN')}] · "
@@ -9344,7 +9403,9 @@ class BTCAnalysisEngine:
             candidate = early_candidates.get(side) or {}
             candidate_state = str(candidate.get("state", "WAIT")).upper()
             candidate_gate = str(candidate.get("candidate_gate_state") or candidate_state).upper()
-            candidate_label = ("OBSERVATION ZONE" if candidate_state == "OBSERVATION_ZONE" and
+            candidate_label = ("MISSED EARLY CANDIDATE" if candidate_state == "TARGET_REACHED_BEFORE_ENTRY" or
+                               candidate_gate == "TARGET_REACHED_BEFORE_ENTRY" else
+                               "OBSERVATION ZONE" if candidate_state == "OBSERVATION_ZONE" and
                                candidate_gate == "WAIT_MICRO_TRIGGER" else "EARLY REVERSAL CANDIDATE")
             # Keep raw candidate state/levels, but make any blocked direction explicit.
             candidate_audit_tag = daily_observation_zone_audit_label(side, daily_alerts)
