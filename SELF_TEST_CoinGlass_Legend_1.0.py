@@ -10,6 +10,10 @@ from __future__ import annotations
 import importlib.util
 import inspect
 import unittest
+import base64
+import io
+import json
+from urllib.error import HTTPError
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("CoinGlass_Legend_1.0.py")
@@ -3381,6 +3385,91 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("TREND TRADE DAILY DIRECTION GATE: AUDIT ONLY", source)
         self.assertIn("daily_setup_suppression_reason(trend_side, daily_alerts)", source)
 
+class GitHubReportUploadTests(unittest.TestCase):
+    class Response:
+        def __init__(self, payload):
+            self.payload = json.dumps(payload).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def read(self):
+            return self.payload
+
+    def test_upload_updates_existing_report_with_summary_and_engine_text(self):
+        requests = []
+        responses = [
+            self.Response({"sha": "existing-blob-sha"}),
+            self.Response({
+                "commit": {"sha": "new-commit-sha"},
+                "content": {"sha": "new-blob-sha"},
+            }),
+        ]
+
+        def fake_open(request, timeout):
+            requests.append(request)
+            self.assertEqual(timeout, 30)
+            return responses.pop(0)
+
+        full_report = MODULE.compose_full_report_text(
+            "BTC DECISION SUMMARY\\nBTC $47000",
+            "BTC ANALYSIS ENGINE\\nMetrics + structure",
+        )
+        result = MODULE.upload_report_to_github(
+            "test-token", full_report, opener=fake_open,
+        )
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0].get_method(), "GET")
+        self.assertIn("/contents/report?ref=main", requests[0].full_url)
+        self.assertEqual(requests[1].get_method(), "PUT")
+        self.assertEqual(requests[1].get_header("Authorization"), "Bearer test-token")
+        body = json.loads(requests[1].data.decode("utf-8"))
+        self.assertEqual(body["sha"], "existing-blob-sha")
+        self.assertEqual(body["branch"], "main")
+        self.assertEqual(base64.b64decode(body["content"]).decode("utf-8"), full_report)
+        self.assertEqual(result["commit_sha"], "new-commit-sha")
+        self.assertEqual(result["content_sha"], "new-blob-sha")
+        self.assertFalse(result["created"])
+        self.assertTrue(result["url"].endswith("/blob/main/report"))
+
+    def test_upload_creates_report_when_file_does_not_exist(self):
+        requests = []
+
+        def fake_open(request, timeout):
+            requests.append(request)
+            if request.get_method() == "GET":
+                raise HTTPError(
+                    request.full_url, 404, "Not Found", {},
+                    io.BytesIO(b'{"message":"Not Found"}'),
+                )
+            return self.Response({"commit": {"sha": "created-commit"}})
+
+        result = MODULE.upload_report_to_github(
+            "test-token", "Summary\\n\\nEngine", opener=fake_open,
+        )
+        body = json.loads(requests[1].data.decode("utf-8"))
+        self.assertNotIn("sha", body)
+        self.assertTrue(result["created"])
+        self.assertEqual(result["commit_sha"], "created-commit")
+
+    def test_upload_rejects_missing_token_or_empty_report(self):
+        with self.assertRaises(ValueError):
+            MODULE.upload_report_to_github("", "Full report")
+        with self.assertRaises(ValueError):
+            MODULE.upload_report_to_github("test-token", "  ")
+
+    def test_ui_exposes_upload_action_and_uses_complete_report_composition(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn('text="UPLOAD REPORT"', source)
+        self.assertIn('text="UPLOAD TO GITHUB"', source)
+        self.assertIn("compose_full_report_text(summary_text, engine_text)", source)
+        self.assertIn("self._github_token = None", source)
+        self.assertIn("self._github_token = token", source)
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DirectionalFlowScoreTests)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PreReversalEvidenceScoringTests))
@@ -3404,5 +3493,6 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyTrendEntryGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(GitHubReportUploadTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
