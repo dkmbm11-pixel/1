@@ -14573,6 +14573,14 @@ class HistoricalReplayEngine:
                     active[direction] = (stamp, index, event)
                 continue
 
+            if event_type == "PRE_BREAKOUT_WATCH_UPGRADED":
+                previous = active.get(direction)
+                if previous is not None:
+                    upgraded_event = dict(previous[2])
+                    upgraded_event["watch_tier"] = "CORE"
+                    active[direction] = (previous[0], previous[1], upgraded_event)
+                continue
+
             if event_type == "PRE_BREAKOUT_WATCH_ENDED":
                 previous = active.pop(direction, None)
                 if previous is not None:
@@ -14629,6 +14637,7 @@ class HistoricalReplayEngine:
             for side in ("BULLISH", "BEARISH")
         }
         used_intervals = {"BULLISH": set(), "BEARISH": set()}
+        used_timeframe_intervals = {}
         leads = []
 
         # Match chronologically by the source candle close, not by the later
@@ -14636,8 +14645,10 @@ class HistoricalReplayEngine:
         breakout_events.sort(key=lambda item: (item[0], item[1]))
         for source_stamp, _index, detected_time, direction, event, timeframe in breakout_events:
             candidates = []
+            use_key = direction if timeframe == "MAIN_SELECTED" else f"{direction}:{timeframe}"
+            already_used = used_intervals[direction] if timeframe == "MAIN_SELECTED" else used_timeframe_intervals.setdefault(use_key, set())
             for interval_index, interval in enumerate(intervals_by_direction[direction]):
-                if interval_index in used_intervals[direction]:
+                if interval_index in already_used:
                     continue
                 warning_stamp, end_stamp, _side, warning_event, _warning_index = interval
                 lead_hours = (source_stamp - warning_stamp).total_seconds() / 3600.0
@@ -14650,7 +14661,7 @@ class HistoricalReplayEngine:
             _warning_stamp, interval_index, interval, lead_hours = max(
                 candidates, key=lambda item: (item[0], item[1])
             )
-            used_intervals[direction].add(interval_index)
+            already_used.add(interval_index)
             leads.append({
                 "direction": direction,
                 "breakout_time_utc": source_stamp.isoformat(),
