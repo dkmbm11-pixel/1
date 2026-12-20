@@ -354,6 +354,15 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         )
         self.assertEqual(APP.LIQUIDATION_RANGES, expected)
 
+    def test_heatmap_startup_never_forces_a_foreground_tab_switch(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("class LiquidationWorker")
+        next_class = source.find("\nclass ", start + len("class LiquidationWorker"))
+        worker_source = source[start:next_class if next_class >= 0 else len(source)]
+        self.assertNotIn("bring_to_front(", worker_source)
+        self.assertIn("new_background_page_async(context)", worker_source)
+        self.assertIn("page.goto(LIQUIDATION_URL, wait_until=\"domcontentloaded\"", worker_source)
+
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
         rows = [
