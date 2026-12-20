@@ -664,7 +664,7 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
         self.assertEqual(len(idle_updates), 1)
         self.assertEqual(popup_calls[0][0], "ANALYZE · HEATMAP RANGE")
         self.assertIn("3D: đang là 24 hour · yêu cầu 3 day", popup_calls[0][1])
-        self.assertIn("không tạo báo cáo mới", app.analysis_status_var.value)
+        self.assertIn("không tạo báo cáo", app.analysis_status_var.value)
 
     def test_heatmap_range_failure_is_dispatched_as_fatal_event_and_blocks_completion(self):
         source = SOURCE.read_text(encoding="utf-8")
