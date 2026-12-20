@@ -1642,12 +1642,13 @@ def resolve_trade_entry_candidates(trend_setup=None, reversal_setups=None, min_r
 
     # One selected plan per analysis cycle: prefer a qualified early route, then
     # stronger evidence/RR. Never emit several same-direction plans as several trades.
+    timeframe_priority = {"15m": 3, "1h": 2, "4h": 1, "1d": 0}
     selected = max(
         candidates,
         key=lambda item: (
             item["priority_score"],
             item["effective_rr"],
-            item["plan"].get("timeframe") == "1h",
+            timeframe_priority.get(str(item["plan"].get("timeframe") or "").lower(), 0),
         ),
     )
     return {
@@ -15273,6 +15274,22 @@ class HistoricalReplayEngine:
             "reversal_setup_confirmed_structurally_ready_instances": setup_summary["confirmed_structurally_ready_instances"],
             "reversal_setup_early_ready_wait_live_instances": setup_summary["early_ready_wait_live_instances"],
             "reversal_setup_confirmed_ready_wait_live_instances": setup_summary["confirmed_ready_wait_live_instances"],
+            "entry_decision_state_counts": {
+                state: sum(1 for item in timeline if item.get("entry_decision_state") == state)
+                for state in sorted({str(item.get("entry_decision_state") or "UNKNOWN") for item in timeline})
+            },
+            "entry_decision_selected_side_counts": {
+                side: sum(1 for item in timeline if item.get("entry_decision_side") == side)
+                for side in ("LONG", "SHORT")
+            },
+            "entry_decision_selected_source_counts": {
+                source: sum(1 for item in timeline if item.get("entry_decision_source") == source)
+                for source in sorted({str(item.get("entry_decision_source") or "—") for item in timeline})
+                if source != "—"
+            },
+            "entry_decision_opposing_conflict_bars": sum(
+                1 for item in timeline if item.get("entry_decision_state") == "OPPOSING_ENTRY_CONFLICT"
+            ),
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
