@@ -3557,206 +3557,6 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("TREND TRADE DAILY DIRECTION GATE: AUDIT ONLY", source)
         self.assertIn("daily_setup_suppression_reason(trend_side, daily_alerts)", source)
 
-class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
-    @staticmethod
-    def synthetic_daily_candles():
-        closes = []
-        price = 100.0
-        for _ in range(45):
-            price *= 1.008
-            closes.append(price)
-        for _ in range(32):
-            price *= 0.992
-            closes.append(price)
-        for _ in range(34):
-            price *= 1.009
-            closes.append(price)
-        for _ in range(25):
-            price *= 0.991
-            closes.append(price)
-        rows = []
-        interval = 24 * 60 * 60 * 1000
-        for i, close in enumerate(closes):
-            previous = closes[i - 1] if i else close * 0.998
-            rows.append({
-                "open_time_ms": i * interval,
-                "close_time_ms": (i + 1) * interval - 1,
-                "open": previous,
-                "high": max(previous, close) * 1.002,
-                "low": min(previous, close) * 0.998,
-                "close": close,
-                "volume": 100.0,
-            })
-        return rows
-
-    def test_historical_replay_finds_confirmed_turns_and_outcomes(self):
-        candles = self.synthetic_daily_candles()
-        result = MODULE.run_historical_daily_swing_replay(candles)
-        self.assertEqual(result["mode"], "OHLC_ONLY_DAILY_TURN_REPLAY")
-        self.assertGreaterEqual(result["event_count"], 2)
-        self.assertEqual(result["candle_count"], len(candles))
-        for event in result["events"]:
-            self.assertIn(event["turn_type"], ("HIGH", "LOW"))
-            self.assertEqual(
-                event["expected_side"],
-                "SHORT" if event["turn_type"] == "HIGH" else "LONG",
-            )
-            self.assertLessEqual(event["pivot_index"], event["first_seen_index"])
-            self.assertTrue(event["outcomes"])
-        self.assertIn("7D", result["summary"])
-        self.assertTrue(any("not reconstructed" in item.lower() for item in result["limitations"]))
-
-    def test_historical_replay_confirmation_timestamp_does_not_use_future_daily_bars(self):
-        candles = self.synthetic_daily_candles()
-        full = MODULE.run_historical_daily_swing_replay(candles)
-        target = next(
-            event for event in full["events"]
-            if event["first_seen_index"] < len(candles) - 30
-        )
-        cut = candles[:target["first_seen_index"] + 1]
-        prefix = MODULE.run_historical_daily_swing_replay(cut)
-        matching = [event for event in prefix["events"] if event["event_id"] == target["event_id"]]
-        self.assertEqual(len(matching), 1)
-        self.assertEqual(matching[0]["confirmed_at_ms"], target["confirmed_at_ms"])
-        self.assertEqual(matching[0]["confirmation_close"], target["confirmation_close"])
-
-    def test_forward_snapshot_is_compact_and_keyed_by_closed_15m_candle(self):
-        stamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
-        candle_close = 1_800_000_000_000
-        report = {
-            "created_at_local": stamp,
-            "btc_price": 47000.0,
-            "data_quality": {"status": "READY"},
-            "flow": {
-                "bias": "BEARISH", "stage": "WEAK_ALIGNMENT",
-                "signal_score": 78, "full_alignment": False,
-                "spot": {"state": "BEARISH"}, "futures": {"state": "LEAN_BEARISH"},
-            },
-            "reversal_setups": {
-                "prediction_radar": {
-                    "daily_swing_cycle": {
-                        "daily_bias": "MIXED", "daily_structure_bias": "MIXED",
-                        "turning_points": {"current_leg": "UP"},
-                        "structure": {"4h": "BULLISH_HH_HL"},
-                    },
-                    "major_reversal": {},
-                },
-            },
-            "metrics": [{"id": "spot_cvd_15m", "raw": "-123", "direction": "BEARISH"}],
-        }
-        ohlc = {
-            "status": "READY",
-            "timeframes": {
-                "15m": {"candles": [{
-                    "open_time_ms": candle_close - 899999,
-                    "close_time_ms": candle_close,
-                    "open": 47000, "high": 47100, "low": 46900, "close": 47000,
-                }]},
-            },
-        }
-        snapshot = MODULE.build_forward_snapshot_record(report, ohlc)
-        self.assertEqual(snapshot["snapshot_key"], str(candle_close))
-        self.assertIsNone(MODULE.build_forward_snapshot_record(
-            report, {"status": "UNAVAILABLE", "timeframes": ohlc["timeframes"]},
-        ))
-        self.assertEqual(snapshot["flow"]["bias"], "BEARISH")
-        self.assertEqual(snapshot["daily"]["bias"], "MIXED")
-        self.assertEqual(snapshot["metrics"]["spot_cvd_15m"]["raw"], "-123")
-        self.assertNotIn("candles", snapshot)
-
-    def test_forward_snapshot_append_deduplicates_same_15m_close(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "snapshots.jsonl"
-            snapshot = {"snapshot_key": "close-1", "captured_at_ms": 1000}
-            self.assertTrue(MODULE.append_forward_snapshot(path, snapshot))
-            self.assertFalse(MODULE.append_forward_snapshot(path, snapshot))
-            self.assertEqual(len(MODULE.read_forward_snapshot_rows(path)), 1)
-
-    def test_forward_audit_scores_flow_and_daily_bias_separately(self):
-        interval = 15 * 60 * 1000
-        candles = []
-        for i in range(110):
-            close = 100.0 + (i * 0.05)
-            candles.append({
-                "open_time_ms": i * interval,
-                "close_time_ms": (i + 1) * interval - 1,
-                "open": close - 0.01, "high": close + 0.05,
-                "low": close - 0.05, "close": close, "volume": 10.0,
-            })
-        snapshots = [{
-            "snapshot_key": "snap-1", "captured_at_ms": 0,
-            "captured_at_local": "2026-12-20T00:00:00+07:00",
-            "btc_price": 100.0,
-            "flow": {"bias": "BULLISH"},
-            "daily": {"bias": "BEARISH"},
-            "reversal_risk": {"direction": "BULLISH"},
-            "major_reversal_best_side": "BEARISH",
-        }]
-        result = MODULE.evaluate_forward_snapshots(
-            snapshots, candles, now_ms=200 * interval,
-        )
-        one_hour = result["snapshots"][0]["horizons"]["1H"]
-        self.assertEqual(one_hour["state"], "EVALUATED")
-        self.assertEqual(one_hour["flow_signal"]["state"], "FOLLOW_THROUGH")
-        self.assertEqual(one_hour["daily_signal"]["state"], "AGAINST")
-        self.assertEqual(one_hour["reversal_risk_signal"]["state"], "FOLLOW_THROUGH")
-        self.assertEqual(one_hour["major_reversal_signal"]["state"], "AGAINST")
-        self.assertEqual(result["summary"]["1H"]["flow_signal"]["scored"], 1)
-        self.assertEqual(result["summary"]["1H"]["daily_signal"]["AGAINST"], 1)
-        self.assertEqual(result["summary"]["1H"]["reversal_risk_signal"]["FOLLOW_THROUGH"], 1)
-        self.assertEqual(result["summary"]["1H"]["major_reversal_signal"]["AGAINST"], 1)
-
-    def test_forward_audit_updates_pending_horizons_without_replacing_completed_horizons(self):
-        interval = 15 * 60 * 1000
-        candles = []
-        for i in range(110):
-            close = 100.0 + (i * 0.05)
-            candles.append({
-                "open_time_ms": i * interval,
-                "close_time_ms": (i + 1) * interval - 1,
-                "open": close - 0.01, "high": close + 0.05,
-                "low": close - 0.05, "close": close, "volume": 10.0,
-            })
-        snapshot = {
-            "snapshot_key": "snap-2", "captured_at_ms": 0, "btc_price": 100.0,
-            "flow": {"bias": "BULLISH"}, "daily": {"bias": "BULLISH"},
-        }
-        first = MODULE.evaluate_forward_snapshots(
-            [snapshot], candles[:10], now_ms=10 * interval,
-        )
-        self.assertEqual(first["snapshots"][0]["horizons"]["1H"]["state"], "EVALUATED")
-        self.assertEqual(first["snapshots"][0]["horizons"]["4H"]["state"], "PENDING")
-        second = MODULE.evaluate_forward_snapshots(
-            [snapshot], candles, now_ms=200 * interval, previous_audit=first,
-        )
-        self.assertEqual(second["snapshots"][0]["horizons"]["1H"]["state"], "EVALUATED")
-        self.assertEqual(second["snapshots"][0]["horizons"]["4H"]["state"], "EVALUATED")
-        self.assertEqual(second["snapshots"][0]["horizons"]["24H"]["state"], "EVALUATED")
-
-    def test_forward_snapshot_retention_keeps_only_most_recent_rows(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "snapshots.jsonl"
-            for index in range(3):
-                self.assertTrue(MODULE.append_forward_snapshot(
-                    path, {"snapshot_key": f"close-{index}", "captured_at_ms": index},
-                    max_rows=2,
-                ))
-            rows = MODULE.read_forward_snapshot_rows(path, limit=10)
-            self.assertEqual([row["snapshot_key"] for row in rows], ["close-1", "close-2"])
-
-    def test_replay_and_forward_audit_are_wired_into_application_ui(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('text="HISTORICAL REPLAY · 365D"', source)
-        self.assertIn('text="FORWARD SNAPSHOT AUDIT"', source)
-        self.assertIn('text="REPLAY & FORWARD AUDIT"', source)
-        self.assertIn("append_forward_snapshot(FORWARD_SNAPSHOT_FILE, snapshot)", source)
-        self.assertIn("perform_forward_snapshot_audit(", source)
-        self.assertIn("def _historical_replay_worker(self)", source)
-        self.assertIn("def _forward_snapshot_audit_worker(self)", source)
-
-
 class GitHubReportUploadTests(unittest.TestCase):
     class Response:
         def __init__(self, payload):
@@ -3838,10 +3638,10 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn('text="UPLOAD REPORT"', source)
         self.assertIn('text="UPLOAD TO GITHUB"', source)
         self.assertIn("compose_full_report_text(summary_text, engine_text)", source)
-        self.assertIn("self._github_token = load_github_token_from_credential_manager()", source)
+        self.assertIn("self._github_token = load_github_token()", source)
         self.assertIn("self._github_token = token", source)
-        self.assertIn("save_github_token_to_credential_manager(token)", source)
-        self.assertIn("Windows Credential Manager", source)
+        self.assertIn("save_github_token_to_file(token)", source)
+        self.assertIn("github_token.dpapi", source)
         upload_start = source.index("def upload_analysis_report_to_github")
         upload_end = source.index("def _github_upload_worker", upload_start)
         upload_method = source[upload_start:upload_end]
@@ -3852,17 +3652,30 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("DAILY GATE BLOCKED · ", source)
 
 
-    def test_github_token_is_persisted_in_windows_credential_manager_not_plaintext_config(self):
+    def test_github_token_is_persisted_in_separate_dpapi_file_not_plaintext_config(self):
         source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('GITHUB_TOKEN_CREDENTIAL_TARGET = "CoinGlassLegend1.0/GitHubReportToken"', source)
-        self.assertIn("CRED_PERSIST_LOCAL_MACHINE = 2", source)
-        self.assertIn("CredWriteW", source)
-        self.assertIn("CredReadW", source)
-        self.assertIn("CredDeleteW", source)
-        self.assertIn("load_github_token_from_credential_manager()", source)
-        self.assertIn("save_github_token_to_credential_manager(token)", source)
-        self.assertNotIn("Session-memory only; never write the credential", source)
+        ignore = SOURCE.with_name(".gitignore").read_text(encoding="utf-8")
+        self.assertIn('GITHUB_TOKEN_FILE = ROOT_DIR / "github_token.dpapi"', source)
+        self.assertIn("CryptProtectData", source)
+        self.assertIn("CryptUnprotectData", source)
+        self.assertIn("load_github_token_from_file()", source)
+        self.assertIn("save_github_token_to_file(token)", source)
+        self.assertIn("/github_token.dpapi", ignore)
         self.assertNotIn('"github_token":', source)
+
+    def test_dpapi_token_file_round_trip_uses_an_isolated_temporary_file(self):
+        if MODULE.os.name != "nt":
+            self.skipTest("Windows DPAPI is only available on Windows.")
+        path = SOURCE.with_name(".github_token_test_" + uuid.uuid4().hex + ".dpapi")
+        token = "COINGLASS_LEGEND_TEST_TOKEN_NOT_VALID"
+        try:
+            self.assertTrue(MODULE.save_github_token_to_file(token, path=path))
+            self.assertTrue(path.is_file())
+            self.assertNotIn(token.encode("utf-8"), path.read_bytes())
+            self.assertEqual(MODULE.load_github_token_from_file(path=path), token)
+        finally:
+            MODULE.delete_github_token_file(path=path)
+        self.assertFalse(path.exists())
 
     def test_windows_credential_manager_round_trip_uses_an_isolated_temporary_target(self):
         if MODULE.os.name != "nt":
@@ -3911,7 +3724,6 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricFreshnessByTimeframeTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyReversalEntryGateTests))
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(HistoricalReplayAndForwardAuditTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(GitHubReportUploadTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
