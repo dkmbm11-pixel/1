@@ -793,55 +793,167 @@ class DecisionEngineV2:
         )
 
         candidates = []
-        def add(plan, source, priority):
-            if not isinstance(plan, dict) or not plan.get("structural_ready"):
+        candidate_audit = []
+
+        def _side_code(value):
+            direction = str(value or "").strip().upper()
+            if direction in ("LONG", "BULLISH"):
+                return "LONG"
+            if direction in ("SHORT", "BEARISH"):
+                return "SHORT"
+            return None
+
+        def add(plan, source, priority, side_hint=None, status_hint=None):
+            side = _side_code(
+                (plan.get("side") or plan.get("direction")) if isinstance(plan, dict)
+                else side_hint
+            ) or _side_code(side_hint)
+            plan_status = (
+                str(plan.get("status") or status_hint or "PLAN_AVAILABLE")
+                if isinstance(plan, dict) else str(status_hint or "NO_PLAN")
+            )
+            audit = {
+                "source_code": source,
+                "side": side or "—",
+                "status": plan_status,
+                "eligible": False,
+                "selected": False,
+                "risk_reward_1": None,
+                "priority_score": None,
+                "reason": "NO_PLAN_AVAILABLE",
+            }
+            if not isinstance(plan, dict):
+                candidate_audit.append(audit)
                 return
-            rr = _num(plan.get("risk_reward_1"), 0.0)
-            if rr < MIN_EXECUTABLE_RR:
+            if not plan.get("structural_ready"):
+                audit["reason"] = "PLAN_NOT_STRUCTURALLY_READY"
+                candidate_audit.append(audit)
                 return
-            side = str(plan.get("side") or "").upper()
+
+            rr = _num(plan.get("risk_reward_1"))
+            if rr is None or rr < MIN_EXECUTABLE_RR:
+                audit["risk_reward_1"] = round(rr, 3) if rr is not None else None
+                audit["reason"] = "RR_MISSING_OR_BELOW_MINIMUM"
+                candidate_audit.append(audit)
+                return
             if side not in ("LONG", "SHORT"):
+                audit["reason"] = "INVALID_DIRECTION"
+                candidate_audit.append(audit)
                 return
-            candidates.append({
-                "side": side, "source_code": source, "status": plan.get("status"),
-                "plan": dict(plan), "effective_rr": rr,
-                "priority_score": round(priority + float(plan.get("score") or 0) * 0.12 + rr * 2, 3),
+
+            score = _num(plan.get("score"), 0.0)
+            rank = round(priority + score * 0.12 + rr * 2, 3)
+            candidate = {
+                "side": side,
+                "source_code": source,
+                "status": plan.get("status"),
+                "plan": dict(plan),
+                "effective_rr": rr,
+                "priority_score": rank,
+                "_audit_index": len(candidate_audit),
+            }
+            audit.update({
+                "side": side,
+                "eligible": True,
+                "risk_reward_1": round(rr, 3),
+                "priority_score": rank,
+                "reason": "ELIGIBLE_PENDING_SELECTION",
             })
+            candidate_audit.append(audit)
+            candidates.append(candidate)
+
         for side in ("LONG", "SHORT"):
-            add(reversals[side].get("confirmed"), "REVERSAL_CONFIRMED", 100)
-            add(reversals[side].get("early"), "REVERSAL_EARLY", 95)
-        add(breakout.get("retest"), "BREAKOUT_RETEST", 92)
-        add(breakout.get("early"), "BREAKOUT_EARLY", 90)
-        add(breakout.get("no_retest"), "BREAKOUT_NO_RETEST", 88)
-        add(trend.get("plan"), "TREND", 70)
+            lane = reversals[side]
+            add(
+                lane.get("confirmed"), "REVERSAL_CONFIRMED", 100,
+                side_hint=side, status_hint=(lane.get("confirmed") or {}).get("status"),
+            )
+            add(
+                lane.get("early"), "REVERSAL_EARLY", 95,
+                side_hint=side, status_hint=(lane.get("early") or {}).get("status"),
+            )
+        add(
+            breakout.get("retest"), "BREAKOUT_RETEST", 92,
+            side_hint=breakout.get("direction"), status_hint=breakout.get("state"),
+        )
+        add(
+            breakout.get("early"), "BREAKOUT_EARLY", 90,
+            side_hint=breakout.get("direction"), status_hint=breakout.get("state"),
+        )
+        add(
+            breakout.get("no_retest"), "BREAKOUT_NO_RETEST", 88,
+            side_hint=breakout.get("direction"), status_hint=breakout.get("state"),
+        )
+        add(
+            trend.get("plan"), "TREND", 70,
+            side_hint=trend.get("direction"), status_hint=trend.get("state"),
+        )
 
         candidate_sides = {item["side"] for item in candidates}
         entry_decision = {
-            "state": "WAIT_NO_VALID_ENTRY", "side": None, "selected": None,
+            "state": "WAIT_NO_VALID_ENTRY",
+            "side": None,
+            "selected": None,
             "structural_candidates": candidates,
-            "candidate_count": len(candidates), "reason": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates.",
+            "candidate_audit": candidate_audit,
+            "candidate_count": len(candidates),
+            "selection_mode": "NONE",
+            "reason": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates.",
             "live_execution_authorized": False,
         }
         if len(candidate_sides) > 1:
             entry_decision.update({
                 "state": "OPPOSING_ENTRY_CONFLICT",
+                "selection_mode": "BLOCKED_OPPOSING_DIRECTION",
                 "reason": "Có structural-ready LONG và SHORT đồng thời; khóa cả hai, không ép chọn hướng.",
             })
-        elif candidates and not live_quote_valid:
-            entry_decision.update({
-                "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-                "reason": "Có cấu trúc Entry đạt chuẩn nhưng không có live executable quote/fill model; Replay không giả lập khớp lệnh.",
-            })
+            for item in candidates:
+                audit = candidate_audit[item["_audit_index"]]
+                audit["reason"] = "BLOCKED_OPPOSING_DIRECTION_CONFLICT"
         elif candidates:
-            selected = max(candidates, key=lambda item: (item["priority_score"], item["effective_rr"]))
-            entry_decision.update({
-                "state": "ENTRY_READY", "side": selected["side"], "selected": selected,
-                "reason": (
-                    f"V2 chọn {selected['source_code']} {selected['side']} · "
-                    f"RR {selected['effective_rr']:.2f}R · một Entry có quyền ưu tiên."
-                ),
-                "live_execution_authorized": True,
+            selected = max(
+                candidates,
+                key=lambda item: (item["priority_score"], item["effective_rr"]),
+            )
+            selected_audit = candidate_audit[selected["_audit_index"]]
+            selected_audit.update({
+                "selected": True,
+                "reason": "SELECTED_STRUCTURAL_CANDIDATE",
             })
+            for item in candidates:
+                if item is selected:
+                    continue
+                candidate_audit[item["_audit_index"]]["reason"] = (
+                    "LOWER_PRIORITY_SAME_DIRECTION"
+                )
+            for item in candidates:
+                item.pop("_audit_index", None)
+
+            if not live_quote_valid:
+                entry_decision.update({
+                    "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+                    "side": selected["side"],
+                    "selected": selected,
+                    "selection_mode": "REPLAY_AUDIT_ONLY",
+                    "reason": (
+                        f"Chọn candidate cấu trúc {selected['source_code']} {selected['side']} "
+                        f"· RR {selected['effective_rr']:.2f}R. Chỉ ghi nhận để audit Replay; "
+                        "không có live executable quote và không giả lập khớp lệnh."
+                    ),
+                    "live_execution_authorized": False,
+                })
+            else:
+                entry_decision.update({
+                    "state": "ENTRY_READY",
+                    "side": selected["side"],
+                    "selected": selected,
+                    "selection_mode": "LIVE_ENTRY_READY",
+                    "reason": (
+                        f"V2 chọn {selected['source_code']} {selected['side']} · "
+                        f"RR {selected['effective_rr']:.2f}R · một Entry có quyền ưu tiên."
+                    ),
+                    "live_execution_authorized": True,
+                })
 
         reversal_states = {side: reversals[side].get("state") for side in ("LONG", "SHORT")}
         status = "ENTRY_READY" if entry_decision["state"] == "ENTRY_READY" else (
