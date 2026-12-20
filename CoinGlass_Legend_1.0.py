@@ -3785,6 +3785,128 @@ class BTCAnalysisEngine:
         }
 
     @staticmethod
+    def _build_no_retest_continuation_plan(
+        direction, trigger_price, live_price, latest_candle, atr, stop_loss,
+        take_profit_1, take_profit_2=None, *, trigger_confirmed=False,
+        retest_confirmed=False, retest_zone_touched=False,
+        follow_through_candle_seen=False, setup_invalidated=False,
+        setup_expired=False, structure_flow_permission=False,
+        daily_permission=True, live_quote_valid=False,
+        target_reached_before_entry=False, min_rr=1.20,
+        min_extension_atr=0.12, max_extension_atr=0.85,
+    ):
+        """Evaluate a distinct continuation route when a closed trigger never retests.
+
+        Entry uses the current fresh execution quote, never the old trigger price.
+        RR is recalculated from that quote. Existing 1H/4H, Spot/Futures and Daily
+        permission gates remain mandatory; this route never sends an exchange order.
+        """
+        direction = str(direction or "").upper()
+        if direction not in ("LONG", "SHORT"):
+            direction = "SHORT"
+        is_long = direction == "LONG"
+
+        def number(value):
+            try:
+                parsed = float(value)
+                return parsed if math.isfinite(parsed) else None
+            except (TypeError, ValueError):
+                return None
+
+        trigger = number(trigger_price)
+        live = number(live_price)
+        atr_value = number(atr)
+        stop = number(stop_loss)
+        target = number(take_profit_1)
+        target2 = number(take_profit_2)
+        candle = latest_candle if isinstance(latest_candle, dict) else {}
+        candle_open = number(candle.get("open"))
+        candle_close = number(candle.get("close"))
+
+        plan = {
+            "status": "WAIT_TRIGGER", "phase": "CONTINUATION",
+            "direction": direction, "entry": None, "entry_reference": live,
+            "entry_min": None, "entry_max": None, "stop_loss": stop,
+            "take_profit_1": target, "take_profit_2": target2,
+            "risk_reward_1": None, "progress_atr": None,
+            "trigger_price": trigger, "live_execution_reference": live,
+            "latest_closed_15m_close": candle_close,
+            "trigger_closed_15m_confirmed": bool(trigger_confirmed),
+            "trigger_retest_confirmed": bool(retest_confirmed),
+            "retest_zone_touched": bool(retest_zone_touched),
+            "entry_permission_confirmed": bool(structure_flow_permission),
+            "daily_entry_permission": bool(daily_permission),
+            "daily_gate_reason": None if daily_permission else "DAILY_ENTRY_PERMISSION_BLOCKED",
+            "plan_quality": "NO_VALID_TP_RR", "entry_readiness": "WAIT_TRIGGER",
+            "execution_reason": "",
+        }
+
+        def resolved(state, reason):
+            plan["status"] = state
+            plan["entry_readiness"] = state
+            plan["execution_reason"] = reason
+            plan["trigger"] = reason
+            return plan
+
+        if setup_invalidated:
+            return resolved("INVALIDATED", "Setup đã bị vô hiệu bởi nến đóng hoặc SL; không dùng lại.")
+        if not trigger_confirmed:
+            if setup_expired:
+                return resolved("EXPIRED_NO_TRIGGER", "Setup hết hạn trước khi có nến 15M đóng xác nhận trigger.")
+            return resolved("WAIT_TRIGGER", "Chờ nến 15M đóng xác nhận trigger; live touch không đủ.")
+        if retest_confirmed:
+            return resolved("RETEST_ROUTE_CONFIRMED", "Đã có retest hợp lệ; sử dụng đường Confirmed Entry, không dùng Continuation.")
+        if target_reached_before_entry:
+            return resolved("MISSED_CONTINUATION", "TP1 đã bị chạm trước khi Entry hợp lệ; không đuổi theo nhịp đã chạy.")
+        if setup_expired:
+            state = "EXPIRED_RETEST_NO_HOLD" if retest_zone_touched else "EXPIRED_NO_RETEST"
+            return resolved(state, "Hết cửa sổ setup mà chưa có retest/Entry hợp lệ; ghi nhận nhịp bị bỏ lỡ, chờ sự kiện mới.")
+        if not structure_flow_permission:
+            return resolved("WAIT_STRUCTURE_FLOW", "Trigger đã đóng xác nhận nhưng cấu trúc 1H/4H và Spot/Futures chưa cùng hỗ trợ.")
+        if not daily_permission:
+            return resolved("BLOCKED_DAILY_PERMISSION", "Daily bias/turn gate chưa cấp quyền cho hướng giao dịch này.")
+        if not live_quote_valid or live is None:
+            return resolved("WAIT_LIVE_PRICE", "Chưa có Binance USD-M Futures ticker còn fresh để tính Entry thực tế.")
+        if retest_zone_touched:
+            return resolved("RETEST_TOUCHED_NO_HOLD", "Giá đã chạm lại vùng retest nhưng chưa đóng giữ đúng hướng; chờ xác nhận mới.")
+        if (not follow_through_candle_seen or candle_open is None or candle_close is None
+                or trigger is None or atr_value is None or atr_value <= 0):
+            return resolved("WAIT_FOLLOW_THROUGH", "Cần thêm ít nhất một nến 15M đóng sau trigger để xác nhận continuation.")
+        candle_continues = (
+            candle_close < candle_open and candle_close < trigger if not is_long
+            else candle_close > candle_open and candle_close > trigger
+        )
+        if not candle_continues:
+            return resolved("WAIT_FOLLOW_THROUGH", "Nến 15M gần nhất chưa đóng tiếp diễn theo hướng trigger.")
+        progress = (trigger - live) / atr_value if not is_long else (live - trigger) / atr_value
+        plan["progress_atr"] = round(progress, 3)
+        if progress < float(min_extension_atr):
+            return resolved("WAIT_EXTENSION", "Giá mới rời trigger chưa đủ xa; tránh vào trước khi có continuation rõ.")
+        if progress > float(max_extension_atr):
+            return resolved("OVEREXTENDED_NO_CHASE", "Giá đã chạy quá xa trigger theo ATR; không đuổi giá, chờ pullback/setup mới.")
+        if stop is None or target is None:
+            return resolved("NO_VALID_TP_RR", "Thiếu Stop Loss hoặc TP1 ở phía trước Entry thực tế.")
+        risk = (stop - live) if not is_long else (live - stop)
+        reward = (live - target) if not is_long else (target - live)
+        if risk <= 0 or reward <= 0:
+            return resolved("NO_VALID_TP_RR", "Entry thực tế không còn nằm giữa Stop Loss và TP1; không tạo kế hoạch.")
+        rr = reward / risk
+        plan["risk_reward_1"] = round(rr, 2)
+        if rr < float(min_rr):
+            return resolved("NO_VALID_TP_RR", f"RR tại giá live chỉ {rr:.2f}R, thấp hơn ngưỡng {float(min_rr):.2f}R; không đuổi.")
+        plan.update({
+            "status": "CONTINUATION_ENTRY_READY",
+            "entry_readiness": "ENTRY_READY",
+            "entry": round(live, 2),
+            "entry_min": round(live, 2),
+            "entry_max": round(live, 2),
+            "plan_quality": "PLAN_VALID",
+            "execution_reason": "Continuation 15M đã đóng theo hướng trigger, không chạm lại vùng retest; Entry/RR đã tính lại theo live ticker. Kiểm tra spread trước khi thực hiện.",
+            "trigger": "CONTINUATION ENTRY · trigger 15M đã đóng xác nhận + follow-through riêng + không retest + Daily/MTF/flow permission + live RR đạt chuẩn.",
+        })
+        return plan
+
+    @staticmethod
     def _resolve_signal_lifecycle(*, invalidated=False, expired=False,
                                   trigger_closed=False, retest_confirmed=False,
                                   entry_ready=False, permission_confirmed=False,
@@ -3930,7 +4052,7 @@ class BTCAnalysisEngine:
                 item["daily_gate_reason"] = suppression_reason
                 item["daily_turn_gate"] = suppression_reason
                 item["daily_turn_gate_state"] = f"AUDIT_ONLY_SUPPRESSED_BY_{suppression_reason.replace(' ', '_')}"
-                for phase_name in ("early", "confirmed"):
+                for phase_name in ("early", "confirmed", "continuation"):
                     plan = item.get(phase_name)
                     if isinstance(plan, dict):
                         plan["daily_entry_permission"] = False
@@ -3970,6 +4092,7 @@ class BTCAnalysisEngine:
 
             early = item.get("early") or {}
             confirmed = item.get("confirmed") or {}
+            continuation = item.get("continuation") or {}
             early_status = early.get("status")
             confirmed_status = confirmed.get("status")
             early_gate_reason = (
@@ -3980,18 +4103,38 @@ class BTCAnalysisEngine:
                 daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts, "confirmed")
                 if daily_bias is not None else daily_setup_suppression_reason(side, daily_alerts)
             )
-            for plan, gate_reason in ((early, early_gate_reason), (confirmed, confirmed_gate_reason)):
+            continuation_gate_reason = (
+                daily_reversal_entry_gate_reason(side, daily_bias, daily_alerts, "confirmed")
+                if daily_bias is not None else daily_setup_suppression_reason(side, daily_alerts)
+            )
+            for plan, gate_reason in (
+                (early, early_gate_reason),
+                (confirmed, confirmed_gate_reason),
+                (continuation, continuation_gate_reason),
+            ):
                 if isinstance(plan, dict):
                     plan["daily_entry_permission"] = not bool(gate_reason)
                     plan["daily_gate_reason"] = gate_reason or None
+            if continuation.get("status") == "CONTINUATION_ENTRY_READY" and continuation_gate_reason:
+                continuation["status"] = "BLOCKED_DAILY_PERMISSION"
+                continuation["entry_readiness"] = "BLOCKED_DAILY_PERMISSION"
+                continuation["execution_reason"] = (
+                    "Daily gate chặn Continuation Entry: " + continuation_gate_reason
+                )
+
             early_math_valid = valid_plan(early)
             confirmed_math_valid = valid_plan(confirmed)
+            continuation_math_valid = valid_plan(continuation)
             early_valid = bool(early_math_valid and not early_gate_reason)
             confirmed_valid = bool(confirmed_math_valid and not confirmed_gate_reason)
+            continuation_valid = bool(continuation_math_valid and not continuation_gate_reason)
+            continuation_ready = bool(
+                continuation_valid and continuation.get("status") == "CONTINUATION_ENTRY_READY"
+            )
 
-            # Keep the two execution paths visible; the combined field must not
-            # inherit WAIT_RETEST from Early while Confirmed is still WAIT_TRIGGER.
-            item["plan_quality"] = "PLAN_VALID" if (early_valid or confirmed_valid) else "NO_VALID_TP_RR"
+            # Keep all three execution paths visible; continuation is priced at the
+            # current execution quote, not the old breakout trigger.
+            item["plan_quality"] = "PLAN_VALID" if (early_valid or confirmed_valid or continuation_valid) else "NO_VALID_TP_RR"
             item["execution_eligibility"] = ("PLAN_VALID" if item["plan_quality"] == "PLAN_VALID"
                                              else "WATCH_ONLY_NO_VALID_TP")  # backward-compatible alias
 
@@ -3999,10 +4142,12 @@ class BTCAnalysisEngine:
             confirmed_readiness = confirmed.get("entry_readiness") or confirmed_status or "NOT_AVAILABLE"
             item["early_entry_readiness"] = early_readiness if early_status else "NOT_APPLICABLE"
             item["confirmed_entry_readiness"] = confirmed_readiness if confirmed_status else "NOT_APPLICABLE"
+            item["continuation_entry_readiness"] = continuation.get("entry_readiness") or continuation.get("status") or "NOT_APPLICABLE"
 
             any_path_ready = bool(
                 (early_valid and (early_status == "EARLY_ENTRY_READY" or early_readiness == "ENTRY_READY")) or
-                (confirmed_valid and (confirmed_status == "CONFIRMED_ENTRY_READY" or confirmed_readiness == "ENTRY_READY"))
+                (confirmed_valid and (confirmed_status == "CONFIRMED_ENTRY_READY" or confirmed_readiness == "ENTRY_READY")) or
+                continuation_ready
             )
             if any_path_ready:
                 item["entry_readiness"] = "ENTRY_READY"
@@ -4011,16 +4156,18 @@ class BTCAnalysisEngine:
             else:
                 item["entry_readiness"] = "WATCH_ONLY_NO_VALID_TP"
             item["entry_path_summary"] = (
-                f"EARLY {item['early_entry_readiness']} · CONFIRMED {item['confirmed_entry_readiness']}"
+                f"EARLY {item['early_entry_readiness']} · CONFIRMED {item['confirmed_entry_readiness']} · "
+                f"CONTINUATION {item['continuation_entry_readiness']}"
             )
 
             item["watch_only_reason"] = (None if item["plan_quality"] == "PLAN_VALID" else
                 "Không có TP1/RR hợp lệ (RR tối thiểu 1.20R); chỉ theo dõi, không coi là kế hoạch Entry có thể thực hiện.")
 
-            if not early_valid and not confirmed_valid:
+            if not early_valid and not confirmed_valid and not continuation_valid:
                 blocked_plan_reason = (
                     early_gate_reason if early_math_valid and early_gate_reason else
-                    confirmed_gate_reason if confirmed_math_valid and confirmed_gate_reason else None
+                    confirmed_gate_reason if confirmed_math_valid and confirmed_gate_reason else
+                    continuation_gate_reason if continuation_math_valid and continuation_gate_reason else None
                 )
                 if blocked_plan_reason:
                     item["daily_entry_permission"] = False
@@ -4060,6 +4207,11 @@ class BTCAnalysisEngine:
                 else:
                     route_options.append((1, "EARLY", "EARLY_RETEST",
                                           early.get("entry_min"), early.get("entry_max")))
+            if continuation_ready:
+                route_options.append((
+                    3, "CONTINUATION", "CONTINUATION_ENTRY_READY",
+                    continuation.get("entry"), continuation.get("entry"),
+                ))
             if confirmed_valid:
                 if confirmed_status == "CONFIRMED_ENTRY_READY":
                     route_options.append((3, "CONFIRMED", "ENTRY_READY_CHECK_SPREAD", price_value, price_value))
@@ -7213,6 +7365,23 @@ class BTCAnalysisEngine:
                     ), None)
                     confirmed_retest = confirmed_retest_index is not None
 
+            retest_zone_touched = False
+            follow_through_candle_seen = False
+            if trigger_passed:
+                break_index = int(trigger_audit["first_break_index"])
+                post_break_candles = c15[break_index + 1:]
+                follow_through_candle_seen = bool(post_break_candles)
+                if direction == "LONG":
+                    retest_zone_touched = any(
+                        float(candle["low"]) <= trigger_entry + retest_tolerance
+                        for candle in post_break_candles
+                    )
+                else:
+                    retest_zone_touched = any(
+                        float(candle["high"]) >= trigger_entry - retest_tolerance
+                        for candle in post_break_candles
+                    )
+
             event_age = len(c15) - 1 - event_index
             live_target_quote_valid = bool(
                 price_sync.get("live_quote_valid", False)
@@ -7372,6 +7541,33 @@ class BTCAnalysisEngine:
                 if confirmed_plan_valid else
                 "Không có TP1 phía trước đạt RR tối thiểu 1.20R; chỉ theo dõi, không coi là Entry plan.")
 
+            continuation_plan = cls._build_no_retest_continuation_plan(
+                direction,
+                trigger_entry,
+                close_price,
+                latest,
+                atr,
+                stop,
+                trigger_tp1,
+                trigger_tp2,
+                trigger_confirmed=trigger_passed,
+                retest_confirmed=confirmed_retest,
+                retest_zone_touched=retest_zone_touched,
+                follow_through_candle_seen=follow_through_candle_seen,
+                setup_invalidated=invalidated,
+                setup_expired=expired,
+                structure_flow_permission=confirmed,
+                daily_permission=True,
+                live_quote_valid=live_target_quote_valid,
+                target_reached_before_entry=confirmed_target_missed,
+            )
+            continuation_plan.update({
+                "event_age_15m_bars": event_age,
+                "max_age_15m_bars": cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
+                "target_before_entry_audit": confirmed_target_audit,
+                "trigger_confirmation_candle_close": trigger_audit["confirmation_candle_close"],
+            })
+
             early_execution_valid = early_plan_valid
             confirmed_execution_valid = confirmed_plan_valid
             execution_eligibility = "PLAN_VALID" if (early_plan_valid or confirmed_plan_valid) else "WATCH_ONLY_NO_VALID_TP"
@@ -7411,7 +7607,7 @@ class BTCAnalysisEngine:
                     "sweep_extreme": round(float(sweep_extreme), 2), "event_age_15m_bars": event_age,
                     "expiry": lifecycle_eval, "invalidation_reason": lifecycle_eval.get("reason") if invalidated else None,
                     "target_before_entry_audit": {"early": early_target_audit, "confirmed": confirmed_target_audit},
-                    "flow": flow, "early": early, "confirmed": confirmed_plan,
+                    "flow": flow, "early": early, "confirmed": confirmed_plan, "continuation": continuation_plan,
                     "execution_eligibility": execution_eligibility,
                     "watch_only_reason": ("Không có đường kế hoạch nào có TP1/RR hợp lệ; chỉ theo dõi cho đến khi có mục tiêu phù hợp hoặc sự kiện mới."
                                           if execution_eligibility != "PLAN_VALID" else None),
@@ -8168,6 +8364,7 @@ class BTCAnalysisEngine:
                 return f"{label}: WAIT\n  Lý do: {item.get('reason', 'Chưa có tín hiệu đảo chiều 15M.')}"
             early = item.get("early") or {}
             confirmed = item.get("confirmed") or {}
+            continuation = item.get("continuation") or {}
             expiry = item.get("expiry") or {}
             daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
             audit_prefix = (f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW "
@@ -8190,6 +8387,9 @@ class BTCAnalysisEngine:
                 f"    Điều kiện: {confirmed.get('trigger') or 'Chưa có điều kiện xác nhận.'}",
                 f"    TARGET AUDIT: {(confirmed.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · source {(confirmed.get('target_before_entry_audit') or {}).get('source') or '—'} · observed {cls._fmt_price((confirmed.get('target_before_entry_audit') or {}).get('observed_price'))}",
                 f"    TRIGGER AUDIT: {confirmed.get('trigger_confirmation_state', 'UNKNOWN')} · last closed 15M {cls._fmt_price(confirmed.get('latest_closed_15m_close'))} · live ref {cls._fmt_price(confirmed.get('live_execution_reference'))} · first break close {cls._fmt_price(confirmed.get('trigger_confirmation_candle_close'))}",
+                f"  CONTINUATION: {continuation.get('status', 'NOT_AVAILABLE')} · actual Entry {cls._fmt_price(continuation.get('entry'))} · live ref {cls._fmt_price(continuation.get('live_execution_reference'))} · extension {continuation.get('progress_atr') if continuation.get('progress_atr') is not None else '—'} ATR",
+                f"    SL {cls._fmt_price(continuation.get('stop_loss'))} · TP1 {cls._fmt_price(continuation.get('take_profit_1'))} · TP2 {cls._fmt_price(continuation.get('take_profit_2'))} · RR at live {continuation.get('risk_reward_1') if continuation.get('risk_reward_1') is not None else '—'}",
+                f"    Điều kiện: {continuation.get('execution_reason') or continuation.get('trigger') or 'Chưa có đường Continuation.'}",
             ])
         lines.extend(["", "6) REVERSAL ALERT · PRE-ALERT / EARLY / CONFIRMED ENTRY",
                       f"Scanner: {reversal.get('data_status', 'WAIT')} · Structure {reversal.get('structure', {})}"])
@@ -8321,7 +8521,9 @@ class BTCAnalysisEngine:
                       "Lifecycle: WAIT_SETUP → SETUP_ARMED → TRIGGERED_WAIT_RETEST → ENTRY_READY; INVALIDATED khi nến 15M đóng phá vùng sự kiện/SL. Event age là số nến 15M đã đóng SAU nến sự kiện (nến sự kiện = age 0); age 0–3 còn trong cửa sổ 4-bar, age 3 là LAST_ELIGIBLE_BAR, age 4 chuyển EXPIRED. 'Eligible bars remaining' đếm các nến đóng còn được phép xác nhận, không phải số phút còn lại.",
                       "ACTIVE SETUP PRIORITY chỉ xếp thứ tự theo độ sẵn sàng và khoảng cách tới hành động kế tiếp; priority score không phải xác suất. CONFLICTING SETUPS = cả Long và Short cùng hợp lệ; không mở đồng thời hai hướng chỉ vì có hai setup.",
                       "Early Entry chỉ READY khi một nến 15M sau sự kiện quay lại vùng và đóng giữ đúng hướng. Confirmed Entry cần nến phá trigger, sau đó một nến retest riêng và rejection/hold; một nến chạm đơn thuần chưa đủ.",
-                      "PLAN_VALID chỉ xác nhận TP1/RR tối thiểu 1.20R; ENTRY_READY chỉ xuất hiện sau trigger/retest hợp lệ. Không dùng PLAN_VALID như lệnh vào ngay.",
+                      "CONTINUATION ENTRY là nhánh riêng khi trigger 15M đã đóng xác nhận nhưng giá chưa chạm lại vùng retest: cần nến 15M follow-through riêng, 1H/4H + Spot/Futures permission, Daily gate, ticker Binance fresh, không chạm lại retest zone, chưa chạm TP1, extension tối đa 0.85 ATR và RR thực tế tại live price >= 1.20R. Không dùng RR tại trigger cũ.",
+                      "EXPIRED_NO_RETEST / MISSED_CONTINUATION là trạng thái audit; không hồi sinh setup đã hết hạn hoặc đuổi giá sau khi TP1 đã bị chạm.",
+                      "PLAN_VALID chỉ xác nhận TP1/RR tối thiểu 1.20R; ENTRY_READY chỉ xuất hiện sau trigger/retest hợp lệ hoặc Continuation Entry đã qua đầy đủ gates. Không dùng PLAN_VALID như lệnh vào ngay.",
                 "Nearest Observation Zone / Pre-Reversal Alert được hiển thị độc lập với Active Setup Priority; vùng quan sát ngược hướng trùng setup được báo ZONE OVERLAP, không tự tạo setup thứ hai.",
                 "EARLY REVERSAL CANDIDATE độc lập Directional Flow Score và full swing CHoCH: cần vùng thanh khoản/swing được chạm, phản ứng nến 15M đã đóng, ngữ cảnh flow/OI và micro-range break; đây là candidate sớm, không phải xác nhận xu hướng lớn.",
                 "Micro trigger chỉ dùng để sàng lọc Early Candidate; thiếu OHLC 15M hợp lệ thì candidate bị khóa, Observation Zone vẫn hiển thị riêng. Total score gồm Approach + Candle Reversal Evidence + Flow Context; Early Candidate vẫn cần phản ứng nến 15M đã đóng + micro-range break + TP/RR hợp lệ, nên vùng gần thanh khoản không đồng nghĩa có Entry.",
@@ -10992,6 +11194,7 @@ class App:
         self._github_upload_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
+        self.auto_upload_report_var = tk.BooleanVar(value=self._load_auto_upload_report_setting())
         self.auto_status_var = tk.StringVar(value="AUTO: TẮT")
         self._auto_enabled = False
         self._auto_after_id = None
@@ -11052,6 +11255,41 @@ class App:
         except Exception:
             return DEFAULT_AUTO_INTERVAL_MINUTES
 
+    def _load_auto_upload_report_setting(self):
+        try:
+            payload = json.loads(APP_SETTINGS_FILE.read_text(encoding="utf-8"))
+            return bool(payload.get("auto_upload_report", False)) if isinstance(payload, dict) else False
+        except Exception:
+            return False
+
+    def _save_app_settings(self, **updates):
+        """Merge one setting without dropping unrelated local preferences."""
+        payload = {}
+        try:
+            loaded = json.loads(APP_SETTINGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                payload.update(loaded)
+        except Exception:
+            pass
+        payload.update(updates)
+        payload["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        APP_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = APP_SETTINGS_FILE.with_name(APP_SETTINGS_FILE.name + ".tmp")
+        temp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp_path, APP_SETTINGS_FILE)
+        return True
+
+    def _save_auto_upload_report_setting(self):
+        enabled = bool(self.auto_upload_report_var.get())
+        try:
+            self._save_app_settings(auto_upload_report=enabled)
+        except Exception as exc:
+            self.status.set(f"Không lưu được cài đặt Auto Upload: {type(exc).__name__}: {exc}")
+            return False
+        self.status.set("AUTO UPLOAD REPORT · " + ("BẬT · sẽ upload Summary + Full Analysis sau mỗi lần ANALYZE." if enabled
+                                                   else "TẮT · chỉ upload thủ công."))
+        return True
+
     def _save_auto_interval_minutes(self, event=None):
         try:
             value = int(str(self.auto_interval_var.get()).strip())
@@ -11063,10 +11301,7 @@ class App:
             return False
         self.auto_interval_minutes = value
         try:
-            APP_SETTINGS_FILE.write_text(
-                json.dumps({"auto_interval_minutes": value, "updated_at": datetime.now().astimezone().isoformat(timespec="seconds")}, ensure_ascii=False, indent=2),
-                encoding="utf-8"
-            )
+            self._save_app_settings(auto_interval_minutes=value)
         except Exception as exc:
             self.status.set(f"Không lưu được chu kỳ Auto: {type(exc).__name__}: {exc}")
             return False
@@ -11303,7 +11538,13 @@ class App:
         self.upload_report_button = ttk.Button(
             analysis_top, text="UPLOAD REPORT", command=self.upload_analysis_report_to_github, state="disabled"
         )
-        self.upload_report_button.pack(side="left", padx=(0, 8))
+        self.upload_report_button.pack(side="left", padx=(0, 5))
+        self.auto_upload_report_check = ttk.Checkbutton(
+            analysis_top, text="TỰ UPLOAD SAU ANALYZE",
+            variable=self.auto_upload_report_var,
+            command=self._save_auto_upload_report_setting,
+        )
+        self.auto_upload_report_check.pack(side="left", padx=(0, 8))
         ttk.Label(analysis_top, text="AUTO mỗi").pack(side="left", padx=(4, 2))
         self.auto_interval_spin = ttk.Spinbox(analysis_top, from_=MIN_AUTO_INTERVAL_MINUTES, to=MAX_AUTO_INTERVAL_MINUTES,
                                               width=5, textvariable=self.auto_interval_var, command=self._save_auto_interval_minutes)
@@ -11999,7 +12240,7 @@ class App:
                 except tk.TclError:
                     pass
 
-    def upload_analysis_report_to_github(self):
+    def upload_analysis_report_to_github(self, automatic=False):
         """Upload the same complete Summary + Engine payload used by COPY FULL REPORT."""
         if getattr(self, "_github_upload_active", False):
             return False
@@ -12013,15 +12254,16 @@ class App:
             )
             return False
         payload = compose_full_report_text(summary_text, engine_text)
-        confirmed = messagebox.askyesno(
-            "UPLOAD REPORT TO GITHUB",
-            "Sẽ tạo/cập nhật file report trên GitHub:\n\n"
-            "Repository: dkmbm11-pixel/1\nBranch: main\nPath: report\n\n"
-            "Nội dung gồm BTC Decision Summary + toàn bộ Analysis Engine report. "
-            "GitHub vẫn lưu lịch sử commit cũ. Tiếp tục upload?"
-        )
-        if not confirmed:
-            return False
+        if not automatic:
+            confirmed = messagebox.askyesno(
+                "UPLOAD REPORT TO GITHUB",
+                "Sẽ tạo/cập nhật file report trên GitHub:\n\n"
+                "Repository: dkmbm11-pixel/1\nBranch: main\nPath: report\n\n"
+                "Nội dung gồm BTC Decision Summary + toàn bộ Analysis Engine report. "
+                "GitHub vẫn lưu lịch sử commit cũ. Tiếp tục upload?"
+            )
+            if not confirmed:
+                return False
         token = getattr(self, "_github_token", None)
         if not token:
             token = simpledialog.askstring(
@@ -12053,26 +12295,30 @@ class App:
         self._refresh_github_upload_buttons()
         self.analysis_status_var.set("Đang upload Full Report lên GitHub…")
         self.status.set("GitHub: đang cập nhật dkmbm11-pixel/1 · main/report…")
+        self._github_upload_automatic = bool(automatic)
         threading.Thread(
             target=self._github_upload_worker,
-            args=(token, payload),
+            args=(token, payload, bool(automatic)),
             name="GitHubReportUpload",
             daemon=True,
         ).start()
         return True
 
-    def _github_upload_worker(self, token, payload):
+    def _github_upload_worker(self, token, payload, automatic=False):
         """Run network I/O off the Tk thread and return status through the app queue."""
         try:
             result = upload_report_to_github(token, payload)
+            result["automatic"] = bool(automatic)
             self.events.put(("github_upload_done", result))
         except GitHubAPIError as exc:
             self.events.put(("github_upload_error", {
                 "message": str(exc), "status_code": exc.status_code,
+                "automatic": bool(automatic),
             }))
         except Exception as exc:
             self.events.put(("github_upload_error", {
                 "message": f"{type(exc).__name__}: {exc}", "status_code": None,
+                "automatic": bool(automatic),
             }))
 
     def _load_latest_liquidation_results(self):
@@ -12373,6 +12619,8 @@ class App:
                 self.main_notebook.select(self.analysis_page)
             except Exception:
                 pass
+            if bool(getattr(self, "auto_upload_report_var", None) and self.auto_upload_report_var.get()):
+                self.upload_analysis_report_to_github(automatic=True)
             return True
         except Exception as exc:
             self.status.set(f"ANALYZE BTC lỗi: {type(exc).__name__}: {exc}")
@@ -12423,6 +12671,7 @@ class App:
                         f"  Lý do: {item.get('reason') or reversal.get('reason') or 'chưa có sweep/reclaim hoặc CHoCH 15M'}")
             early = item.get("early") or {}
             confirmed = item.get("confirmed") or {}
+            continuation = item.get("continuation") or {}
             expiry = item.get("expiry") or {}
             max_age = expiry.get('max_age_15m_bars', BTCAnalysisEngine.MAX_REVERSAL_EVENT_LIFETIME_BARS)
             age = expiry.get('event_age_15m_bars', item.get('event_age_15m_bars', 0))
@@ -12443,6 +12692,8 @@ class App:
                 f"    SL {fmt_setup(confirmed.get('stop_loss'))} · TP1 {fmt_setup(confirmed.get('take_profit_1'))} · TP2 {fmt_setup(confirmed.get('take_profit_2'))} · RR {confirmed_rr if confirmed_rr is not None else '—'}",
                 f"    Điều kiện: {confirmed.get('trigger') or 'Chưa có điều kiện xác nhận.'}",
                 f"    TRIGGER AUDIT: {confirmed.get('trigger_confirmation_state', 'UNKNOWN')} · last 15M close {fmt_setup(confirmed.get('latest_closed_15m_close'))} · live ref {fmt_setup(confirmed.get('live_execution_reference'))} · break close {fmt_setup(confirmed.get('trigger_confirmation_candle_close'))}",
+                f"  CONTINUATION: {continuation.get('status', 'NOT_AVAILABLE')} · Entry {fmt_setup(continuation.get('entry'))} · SL {fmt_setup(continuation.get('stop_loss'))} · TP1 {fmt_setup(continuation.get('take_profit_1'))} · RR live {continuation.get('risk_reward_1') if continuation.get('risk_reward_1') is not None else '—'}",
+                f"    Điều kiện: {continuation.get('execution_reason') or 'Chỉ dùng khi trigger đã đóng xác nhận nhưng chưa có retest hợp lệ.'}",
                 f"  Vô hiệu: {item.get('invalidation_reason') or item.get('reason') or '—'}",
             ])
         management = reversal.get("setup_management") or {}
@@ -12936,7 +13187,11 @@ class App:
                 continue
             if str(item.get("entry_readiness") or "").upper() != "ENTRY_READY":
                 continue
-            for phase, ready_status in (("early", "EARLY_ENTRY_READY"), ("confirmed", "CONFIRMED_ENTRY_READY")):
+            for phase, ready_status in (
+                ("early", "EARLY_ENTRY_READY"),
+                ("confirmed", "CONFIRMED_ENTRY_READY"),
+                ("continuation", "CONTINUATION_ENTRY_READY"),
+            ):
                 plan = item.get(phase) or {}
                 if plan.get("daily_entry_permission") is False:
                     continue
@@ -12956,9 +13211,10 @@ class App:
                     daily_tag = f"REVERSAL WITH DAILY TREND · DAILY BIAS {daily_bias}"
                 else:
                     daily_tag = "REVERSAL · DAILY BIAS UNAVAILABLE"
+                route_label = "CONTINUATION" if phase == "continuation" else phase.upper()
                 entries.append({
-                    "title": f"{side} · REVERSAL {phase.upper()}",
-                    "state": f"{ready_status} · {daily_tag} · ENTRY PERMISSION CONFIRMED · NOT AN ORDER",
+                    "title": f"{side} · REVERSAL {route_label}",
+                    "state": f"{ready_status} · {daily_tag} · ENTRY PERMISSION CONFIRMED · LIVE RR RECHECKED · NOT AN ORDER",
                     "entry": entry_value, "entry_min": plan.get("entry_min"),
                     "entry_max": plan.get("entry_max"), "stop": plan.get("stop_loss"),
                     "tp1": plan.get("take_profit_1"), "tp2": plan.get("take_profit_2"),
@@ -15741,9 +15997,13 @@ class App:
                         f"Commit: {commit_sha}\\n"
                         f"File: {payload.get('url', '')}"
                     )
-                    self.analysis_status_var.set("GitHub upload thành công · " + commit_sha[:12])
+                    self.analysis_status_var.set(
+                        ("Auto upload thành công · " if payload.get("automatic") else "GitHub upload thành công · ")
+                        + commit_sha[:12]
+                    )
                     self.status.set("Đã upload BTC Full Report lên GitHub · main/report.")
-                    messagebox.showinfo("UPLOAD REPORT · SUCCESS", message)
+                    if not payload.get("automatic"):
+                        messagebox.showinfo("UPLOAD REPORT · SUCCESS", message)
                 elif kind == "github_upload_error":
                     self._github_upload_active = False
                     status_code = payload.get("status_code")
@@ -15751,9 +16011,13 @@ class App:
                         self._github_token = None
                     self._refresh_github_upload_buttons()
                     error_text = str(payload.get("message") or "Không rõ lỗi")
-                    self.analysis_status_var.set("GitHub upload lỗi · " + error_text[:180])
+                    self.analysis_status_var.set(
+                        ("Auto upload lỗi · " if payload.get("automatic") else "GitHub upload lỗi · ")
+                        + error_text[:180]
+                    )
                     self.status.set("GitHub upload thất bại · " + error_text[:220])
-                    messagebox.showerror("UPLOAD REPORT · FAILED", error_text)
+                    if not payload.get("automatic"):
+                        messagebox.showerror("UPLOAD REPORT · FAILED", error_text)
                 elif kind == "browser_window_created":
                     self._schedule_startup_liquidation()
                 elif kind == "liquidation_window_created":
