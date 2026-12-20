@@ -3787,7 +3787,7 @@ class BTCAnalysisEngine:
     @staticmethod
     def _build_no_retest_continuation_plan(
         direction, trigger_price, live_price, latest_candle, atr, stop_loss,
-        take_profit_1, take_profit_2=None, *, trigger_confirmed=False,
+        take_profit_1, take_profit_2=None, *, target_source=None, trigger_confirmed=False,
         retest_confirmed=False, retest_zone_touched=False,
         follow_through_candle_seen=False, setup_invalidated=False,
         setup_expired=False, structure_flow_permission=False,
@@ -3828,6 +3828,7 @@ class BTCAnalysisEngine:
             "direction": direction, "entry": None, "entry_reference": live,
             "entry_min": None, "entry_max": None, "stop_loss": stop,
             "take_profit_1": target, "take_profit_2": target2,
+            "target_source": target_source,
             "risk_reward_1": None, "progress_atr": None,
             "trigger_price": trigger, "live_execution_reference": live,
             "latest_closed_15m_close": candle_close,
@@ -7545,6 +7546,17 @@ class BTCAnalysisEngine:
                 if confirmed_plan_valid else
                 "Không có TP1 phía trước đạt RR tối thiểu 1.20R; chỉ theo dõi, không coi là Entry plan.")
 
+            continuation_tp1, continuation_tp2, continuation_target_source = targets_for(
+                direction, close_price, stop
+            )
+            continuation_target_audit = audit_target_before_entry(
+                direction, continuation_tp1, event_window_candles,
+                entry_ready=False, live_price=close_price,
+                live_quote_valid=live_target_quote_valid,
+            )
+            continuation_target_missed = bool(
+                continuation_target_audit.get("target_touched_before_entry")
+            )
             continuation_plan = cls._build_no_retest_continuation_plan(
                 direction,
                 trigger_entry,
@@ -7552,8 +7564,9 @@ class BTCAnalysisEngine:
                 latest,
                 atr,
                 stop,
-                trigger_tp1,
-                trigger_tp2,
+                continuation_tp1,
+                continuation_tp2,
+                target_source=continuation_target_source,
                 trigger_confirmed=trigger_passed,
                 retest_confirmed=confirmed_retest,
                 retest_zone_touched=retest_zone_touched,
@@ -7563,12 +7576,12 @@ class BTCAnalysisEngine:
                 structure_flow_permission=confirmed,
                 daily_permission=True,
                 live_quote_valid=live_target_quote_valid,
-                target_reached_before_entry=confirmed_target_missed,
+                target_reached_before_entry=bool(confirmed_target_missed or continuation_target_missed),
             )
             continuation_plan.update({
                 "event_age_15m_bars": event_age,
                 "max_age_15m_bars": cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
-                "target_before_entry_audit": confirmed_target_audit,
+                "target_before_entry_audit": continuation_target_audit,
                 "trigger_confirmation_candle_close": trigger_audit["confirmation_candle_close"],
             })
 
@@ -8392,7 +8405,8 @@ class BTCAnalysisEngine:
                 f"    TARGET AUDIT: {(confirmed.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · source {(confirmed.get('target_before_entry_audit') or {}).get('source') or '—'} · observed {cls._fmt_price((confirmed.get('target_before_entry_audit') or {}).get('observed_price'))}",
                 f"    TRIGGER AUDIT: {confirmed.get('trigger_confirmation_state', 'UNKNOWN')} · last closed 15M {cls._fmt_price(confirmed.get('latest_closed_15m_close'))} · live ref {cls._fmt_price(confirmed.get('live_execution_reference'))} · first break close {cls._fmt_price(confirmed.get('trigger_confirmation_candle_close'))}",
                 f"  CONTINUATION: {continuation.get('status', 'NOT_AVAILABLE')} · actual Entry {cls._fmt_price(continuation.get('entry'))} · live ref {cls._fmt_price(continuation.get('live_execution_reference'))} · extension {continuation.get('progress_atr') if continuation.get('progress_atr') is not None else '—'} ATR",
-                f"    SL {cls._fmt_price(continuation.get('stop_loss'))} · TP1 {cls._fmt_price(continuation.get('take_profit_1'))} · TP2 {cls._fmt_price(continuation.get('take_profit_2'))} · RR at live {continuation.get('risk_reward_1') if continuation.get('risk_reward_1') is not None else '—'}",
+                f"    SL {cls._fmt_price(continuation.get('stop_loss'))} · TP1 {cls._fmt_price(continuation.get('take_profit_1'))} · TP2 {cls._fmt_price(continuation.get('take_profit_2'))} · target {continuation.get('target_source') or '—'} · RR at live {continuation.get('risk_reward_1') if continuation.get('risk_reward_1') is not None else '—'}",
+                f"    TARGET AUDIT: {(continuation.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · observed {cls._fmt_price((continuation.get('target_before_entry_audit') or {}).get('observed_price'))}",
                 f"    Điều kiện: {continuation.get('execution_reason') or continuation.get('trigger') or 'Chưa có đường Continuation.'}",
             ])
         lines.extend(["", "6) REVERSAL ALERT · PRE-ALERT / EARLY / CONFIRMED ENTRY",
