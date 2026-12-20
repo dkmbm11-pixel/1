@@ -13128,7 +13128,338 @@ class HistoricalReplayEngine:
         return snapshot, metrics
 
     PRE_BREAKOUT_MAX_LEAD_HOURS = 24
+    PRE_BREAKOUT_DIRECTION_GRACE_BARS = 4  # 4 consecutive 15M bars = 60 minutes.
+    PRE_BREAKOUT_MAX_WATCH_HOURS = 4
+    PRE_BREAKOUT_RANGE_DRIFT_FRACTION = 0.10
     BREAKOUT_DETECTION_STATES = frozenset({"EARLY_BREAKOUT", "CONFIRMED_BREAKOUT"})
+    BREAKOUT_LIFECYCLE_STATES = frozenset({
+        "FAILED_BREAKOUT", "RETEST_IN_PROGRESS", "RETEST_HOLD_CONTINUATION",
+        "SECOND_LEG", "BREAKOUT_CONTINUATION", "BREAKOUT_HOLDING",
+    })
+
+    @staticmethod
+    def _pre_breakout_watch_range_compatible(active_watch, row):
+        """Keep a watch through small rolling-range updates, never across a material redefinition."""
+        try:
+            start_high = float(active_watch.get("range_high"))
+            start_low = float(active_watch.get("range_low"))
+            current_high = float(row.get("range_high"))
+            current_low = float(row.get("range_low"))
+        except (TypeError, ValueError, OverflowError):
+            return False
+        start_width = start_high - start_low
+        current_width = current_high - current_low
+        if not all(math.isfinite(x) for x in (start_high, start_low, current_high, current_low)):
+            return False
+        if start_width <= 0 or current_width <= 0:
+            return False
+        center = abs((start_high + start_low) / 2.0)
+        edge_tolerance = max(
+            start_width * HistoricalReplayEngine.PRE_BREAKOUT_RANGE_DRIFT_FRACTION,
+            center * 0.001,
+        )
+        width_tolerance = max(start_width * 0.20, center * 0.002)
+        return bool(
+            abs(current_high - start_high) <= edge_tolerance
+            and abs(current_low - start_low) <= edge_tolerance
+            and abs(current_width - start_width) <= width_tolerance
+        )
+
+    @classmethod
+    def _advance_pre_breakout_watch(cls, active_watch, row, generation):
+        """Advance one Replay 15M row through a latched warning with bounded grace.
+
+        A temporary loss of directional pressure does not instantly erase the
+        warning. It becomes WEAKENED and can recover for up to four consecutive
+        15M bars, provided the same range remains intact. A material range change,
+        lost compression, closed-1H invalidation, live trigger touch, or timeout
+        closes it. This is diagnostic/watch lifecycle only; it never grants Entry.
+        """
+        generated = []
+        status = str(row.get("radar_status") or "").strip().upper()
+        direction = str(row.get("radar_direction") or "UNRESOLVED").strip().upper()
+
+        def make_event(event_type, event_direction, state, details, watch=None):
+            event = {
+                "event_type": event_type,
+                "time_utc": row.get("time_utc"),
+                "price": row.get("price"),
+                "direction": event_direction,
+                "state": state,
+                "details": details,
+            }
+            if watch:
+                event["watch_id"] = watch.get("watch_id")
+                event["watch_started_at_utc"] = watch.get("start_time_utc")
+            return event
+
+        def add_radar_state():
+            if status in {
+                "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE",
+                "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED",
+                "COMPRESSION_DIRECTION_UNRESOLVED",
+                "NO_CLEAR_COMPRESSION",
+                "BREAKOUT_ALREADY_MOVED",
+            }:
+                generated.append(make_event(
+                    "BREAKOUT_RADAR_STATE", direction, status,
+                    (
+                        f"Lookback {row.get('radar_lookback_bars')}H · range "
+                        f"{row.get('range_low')}–{row.get('range_high')} · score {row.get('radar_score')}"
+                    ),
+                    active_watch,
+                ))
+
+        def finish(reason, explanation):
+            nonlocal active_watch
+            if active_watch is None:
+                return
+            try:
+                started = datetime.fromisoformat(
+                    str(active_watch.get("start_time_utc") or "").replace("Z", "+00:00")
+                )
+                ended = datetime.fromisoformat(
+                    str(row.get("time_utc") or "").replace("Z", "+00:00")
+                )
+                if started.tzinfo is None:
+                    started = started.replace(tzinfo=timezone.utc)
+                if ended.tzinfo is None:
+                    ended = ended.replace(tzinfo=timezone.utc)
+                duration_minutes = max(0.0, (ended - started).total_seconds() / 60.0)
+            except (TypeError, ValueError, OverflowError):
+                duration_minutes = None
+            generated.append(make_event(
+                "PRE_BREAKOUT_WATCH_ENDED",
+                active_watch.get("direction"),
+                reason,
+                (
+                    f"{explanation} · duration {round(duration_minutes, 1) if duration_minutes is not None else '—'}m · "
+                    f"degraded bars {active_watch.get('max_degraded_bars', 0)} · "
+                    f"source radar state {status or 'UNKNOWN'}"
+                ),
+                active_watch,
+            ))
+            active_watch = None
+
+        # Hard age limit applies even if directional pressure remains intermittent.
+        if active_watch is not None:
+            try:
+                started = datetime.fromisoformat(
+                    str(active_watch.get("start_time_utc") or "").replace("Z", "+00:00")
+                )
+                current = datetime.fromisoformat(
+                    str(row.get("time_utc") or "").replace("Z", "+00:00")
+                )
+                if started.tzinfo is None:
+                    started = started.replace(tzinfo=timezone.utc)
+                if current.tzinfo is None:
+                    current = current.replace(tzinfo=timezone.utc)
+                age_hours = (current - started).total_seconds() / 3600.0
+            except (TypeError, ValueError, OverflowError):
+                age_hours = 0.0
+            if age_hours >= cls.PRE_BREAKOUT_MAX_WATCH_HOURS:
+                finish("MAX_WATCH_AGE_EXPIRED", "Pre-breakout watch reached its 4-hour maximum lifetime")
+
+        if active_watch is not None:
+            same_direction = direction == active_watch.get("direction")
+            range_compatible = cls._pre_breakout_watch_range_compatible(active_watch, row)
+
+            if status == "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE":
+                reason = (
+                    "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"
+                    if same_direction else "OPPOSITE_DIRECTION_TAKEOVER"
+                )
+                finish(
+                    reason,
+                    "Live price crossed the breakout trigger; wait for the required 1H close, not an Entry",
+                )
+                add_radar_state()
+                return None, generated, generation, "TOUCHED" if same_direction else "ENDED"
+
+            if status == "PRE_BREAKOUT_WATCH":
+                if not same_direction:
+                    finish("OPPOSITE_DIRECTION_TAKEOVER", "Radar directional pressure changed to the opposite side")
+                elif not range_compatible:
+                    finish("RANGE_REDEFINED", "The rolling range moved materially; the previous watch levels are stale")
+                else:
+                    if active_watch.get("currently_weakened"):
+                        generated.append(make_event(
+                            "PRE_BREAKOUT_WATCH_RESTORED",
+                            active_watch.get("direction"),
+                            "PRE_BREAKOUT_WATCH",
+                            "Directional pressure recovered inside the same range; original watch episode remains continuous",
+                            active_watch,
+                        ))
+                    active_watch["degraded_bars"] = 0
+                    active_watch["currently_weakened"] = False
+                    return active_watch, generated, generation, "ACTIVE"
+
+            elif status == "COMPRESSION_DIRECTION_UNRESOLVED":
+                if not range_compatible:
+                    finish("RANGE_REDEFINED", "The rolling range moved materially while directional pressure weakened")
+                else:
+                    active_watch["degraded_bars"] = int(active_watch.get("degraded_bars", 0)) + 1
+                    active_watch["max_degraded_bars"] = max(
+                        int(active_watch.get("max_degraded_bars", 0)),
+                        int(active_watch["degraded_bars"]),
+                    )
+                    if not active_watch.get("currently_weakened"):
+                        generated.append(make_event(
+                            "PRE_BREAKOUT_WATCH_WEAKENED",
+                            active_watch.get("direction"),
+                            status,
+                            (
+                                f"Directional pressure temporarily disappeared; grace "
+                                f"{cls.PRE_BREAKOUT_DIRECTION_GRACE_BARS} bars, same-range watch retained"
+                            ),
+                            active_watch,
+                        ))
+                    active_watch["currently_weakened"] = True
+                    if active_watch["degraded_bars"] < cls.PRE_BREAKOUT_DIRECTION_GRACE_BARS:
+                        return active_watch, generated, generation, "WEAKENED"
+                    finish(
+                        "DIRECTION_PRESSURE_LOST_TIMEOUT",
+                        "Directional pressure did not recover within four consecutive 15M bars",
+                    )
+                add_radar_state()
+                if active_watch is None:
+                    return None, generated, generation, "ENDED"
+
+            elif status == "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED":
+                finish("PRE_BREAKOUT_HYPOTHESIS_INVALIDATED", "A closed 1H candle invalidated the compression hypothesis")
+                add_radar_state()
+                return None, generated, generation, "ENDED"
+
+            elif status == "NO_CLEAR_COMPRESSION":
+                finish("NO_CLEAR_COMPRESSION", "The underlying compression condition disappeared")
+                add_radar_state()
+                return None, generated, generation, "ENDED"
+
+            elif status == "BREAKOUT_ALREADY_MOVED":
+                finish("BREAKOUT_ALREADY_MOVED", "The closed 1H candle already broke the range with expansion")
+                add_radar_state()
+                return None, generated, generation, "ENDED"
+
+            elif active_watch is not None:
+                finish("RADAR_STATE_CHANGED", f"Radar changed to {status or 'UNKNOWN'}")
+                add_radar_state()
+                return None, generated, generation, "ENDED"
+
+        # Start a new warning only when the current Radar has a valid directional watch.
+        if active_watch is None and status == "PRE_BREAKOUT_WATCH" and direction in ("BULLISH", "BEARISH"):
+            generation += 1
+            active_watch = {
+                "watch_id": f"PRE-BREAKOUT-{generation:04d}",
+                "direction": direction,
+                "start_time_utc": row.get("time_utc"),
+                "start_price": row.get("price"),
+                "range_high": row.get("range_high"),
+                "range_low": row.get("range_low"),
+                "lookback_bars": row.get("radar_lookback_bars"),
+                "start_score": row.get("radar_score"),
+                "degraded_bars": 0,
+                "max_degraded_bars": 0,
+                "currently_weakened": False,
+            }
+            generated.append(make_event(
+                "PRE_BREAKOUT_WATCH",
+                direction,
+                status,
+                (
+                    f"Lookback {row.get('radar_lookback_bars')}H · range "
+                    f"{row.get('range_low')}–{row.get('range_high')} · score {row.get('radar_score')} · "
+                    f"bounded grace {cls.PRE_BREAKOUT_DIRECTION_GRACE_BARS} bars"
+                ),
+                active_watch,
+            ))
+            return active_watch, generated, generation, "ACTIVE"
+
+        if active_watch is None:
+            add_radar_state()
+            state_label = (
+                "TOUCHED" if status == "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"
+                else "ENDED" if status in {
+                    "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED", "NO_CLEAR_COMPRESSION",
+                    "BREAKOUT_ALREADY_MOVED",
+                }
+                else "OFF"
+            )
+            return None, generated, generation, state_label
+
+        return active_watch, generated, generation, "ACTIVE"
+
+    @staticmethod
+    def _summarize_pre_breakout_watch_events(events):
+        """Summarize latched warning episodes, weakened periods and explicit end reasons."""
+        active = {}
+        episodes = []
+        softened_count = 0
+        restored_count = 0
+        for _stamp, _index, event in HistoricalReplayEngine._ordered_replay_events(events):
+            event_type = str(event.get("event_type") or "").upper()
+            direction = str(event.get("direction") or "").upper()
+            watch_id = event.get("watch_id")
+            key = watch_id or direction
+            if event_type == "PRE_BREAKOUT_WATCH":
+                active[key] = {
+                    "watch_id": watch_id,
+                    "direction": direction,
+                    "start_time_utc": event.get("time_utc"),
+                    "start_price": event.get("price"),
+                    "start_range_low": event.get("range_low"),
+                    "start_range_high": event.get("range_high"),
+                    "softened_periods": 0,
+                    "restored_periods": 0,
+                }
+            elif event_type == "PRE_BREAKOUT_WATCH_WEAKENED":
+                softened_count += 1
+                if key in active:
+                    active[key]["softened_periods"] += 1
+            elif event_type == "PRE_BREAKOUT_WATCH_RESTORED":
+                restored_count += 1
+                if key in active:
+                    active[key]["restored_periods"] += 1
+            elif event_type == "PRE_BREAKOUT_WATCH_ENDED":
+                if key not in active:
+                    fallback = next((k for k, value in active.items() if value.get("direction") == direction), None)
+                    key = fallback
+                if key in active:
+                    item = active.pop(key)
+                    item.update({
+                        "end_time_utc": event.get("time_utc"),
+                        "end_price": event.get("price"),
+                        "end_reason": str(event.get("state") or "UNKNOWN"),
+                        "end_details": event.get("details"),
+                    })
+                    try:
+                        started = datetime.fromisoformat(str(item.get("start_time_utc")).replace("Z", "+00:00"))
+                        ended = datetime.fromisoformat(str(item.get("end_time_utc")).replace("Z", "+00:00"))
+                        if started.tzinfo is None:
+                            started = started.replace(tzinfo=timezone.utc)
+                        if ended.tzinfo is None:
+                            ended = ended.replace(tzinfo=timezone.utc)
+                        item["duration_minutes"] = round(max(0.0, (ended - started).total_seconds() / 60.0), 1)
+                    except (TypeError, ValueError, OverflowError):
+                        item["duration_minutes"] = None
+                    episodes.append(item)
+        for item in active.values():
+            item["end_time_utc"] = None
+            item["end_price"] = None
+            item["end_reason"] = "ACTIVE_AT_REPLAY_END"
+            item["duration_minutes"] = None
+            episodes.append(item)
+        end_counts = {}
+        for item in episodes:
+            reason = item.get("end_reason") or "UNKNOWN"
+            end_counts[reason] = end_counts.get(reason, 0) + 1
+        return {
+            "instances": len(episodes),
+            "softened_periods": softened_count,
+            "restored_periods": restored_count,
+            "end_reason_counts": dict(sorted(end_counts.items())),
+            "episodes": episodes,
+        }
+
     BREAKOUT_LIFECYCLE_STATES = frozenset({
         "FAILED_BREAKOUT", "RETEST_IN_PROGRESS", "RETEST_HOLD_CONTINUATION",
         "SECOND_LEG", "BREAKOUT_CONTINUATION", "BREAKOUT_HOLDING",
@@ -13500,6 +13831,8 @@ class HistoricalReplayEngine:
         timeline, events = [], []
         positions = {"1h": 0, "4h": 0, "1d": 0, "spot": 0, "futures": 0}
         previous_signatures = {}
+        active_pre_breakout_watch = None
+        pre_breakout_watch_generation = 0
         breakout_ids = set()
         setup_generations = {"LONG": 0, "SHORT": 0}
         active_setup_ids = {}
@@ -13606,8 +13939,10 @@ class HistoricalReplayEngine:
                 "flow_spot_4h": flow_snapshot.get("spot", {}).get("spot_cvd_4h", "UNKNOWN"),
                 "flow_futures_15m": flow_snapshot.get("futures", {}).get("futures_cvd_15m", "UNKNOWN"),
                 "flow_futures_1h": flow_snapshot.get("futures", {}).get("futures_cvd_1h", "UNKNOWN"),
+                "pre_breakout_watch_state": "OFF",
+                "pre_breakout_watch_id": "—",
+                "pre_breakout_degraded_bars": 0,
             }
-            timeline.append(row)
 
             radar_signature = (row["radar_status"], row["radar_direction"], row["radar_lookback_bars"])
             previous_radar_signature = previous_signatures.get("radar")
@@ -13835,6 +14170,19 @@ class HistoricalReplayEngine:
 
         if not timeline:
             raise ValueError("Không có nến 15M đã đóng trong khoảng Replay đã chọn.")
+        if active_pre_breakout_watch is not None:
+            last_row = timeline[-1]
+            events.append({
+                "event_type": "PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": last_row.get("time_utc"),
+                "price": last_row.get("price"),
+                "direction": active_pre_breakout_watch.get("direction"),
+                "state": "REPLAY_END_WITH_WATCH_ACTIVE",
+                "watch_id": active_pre_breakout_watch.get("watch_id"),
+                "watch_started_at_utc": active_pre_breakout_watch.get("start_time_utc"),
+                "details": "Replay range ended while the bounded pre-breakout watch was still active; no Entry implied.",
+            })
+            timeline[-1]["pre_breakout_watch_state"] = "ENDED_AT_REPLAY_END"
         pre_events = [event for event in events if event["event_type"] == "PRE_BREAKOUT_WATCH"]
         breakout_summary = cls._summarize_breakout_events(events)
         breakout_events = [event for event in events if event["event_type"] == "BREAKOUT_DETECTED"]
@@ -13845,9 +14193,15 @@ class HistoricalReplayEngine:
             events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
         setup_summary = cls._summarize_reversal_setup_events(events)
+        watch_summary = cls._summarize_pre_breakout_watch_events(events)
         summary = {
             "replay_bars_15m": len(timeline),
             "pre_breakout_watch_events": len(pre_events),
+            "pre_breakout_watch_instances": watch_summary["instances"],
+            "pre_breakout_watch_softened_periods": watch_summary["softened_periods"],
+            "pre_breakout_watch_restored_periods": watch_summary["restored_periods"],
+            "pre_breakout_watch_end_reason_counts": watch_summary["end_reason_counts"],
+            "pre_breakout_watch_episodes": watch_summary["episodes"],
             "breakout_events": breakout_summary["detected_events"],
             "breakout_detected_events": breakout_summary["detected_events"],
             "breakout_lifecycle_events": breakout_summary["lifecycle_events"],
@@ -14511,6 +14865,22 @@ class App:
             f"Reversal pre-alerts: {summary.get('reversal_pre_alert_events', 0)} · "
             f"Reversal setup changes: {summary.get('reversal_setup_events', 0)}",
         ]
+        watch_episodes = summary.get("pre_breakout_watch_episodes") or []
+        watch_end_reasons = summary.get("pre_breakout_watch_end_reason_counts") or {}
+        lines.append(
+            "PRE-BREAKOUT WATCH LIFECYCLE: "
+            f"{summary.get('pre_breakout_watch_instances', summary.get('pre_breakout_watch_events', 0))} episodes · "
+            f"weakened {summary.get('pre_breakout_watch_softened_periods', 0)} · "
+            f"restored {summary.get('pre_breakout_watch_restored_periods', 0)} · "
+            f"end reasons {watch_end_reasons or '—'}"
+        )
+        for item in watch_episodes[:12]:
+            lines.append(
+                f"  WATCH {item.get('watch_id') or '—'} {item.get('direction')} · "
+                f"{item.get('start_time_utc')} → {item.get('end_time_utc') or 'ACTIVE'} · "
+                f"{item.get('duration_minutes') if item.get('duration_minutes') is not None else '—'}m · "
+                f"{item.get('end_reason') or '—'}"
+            )
         leads = summary.get("pre_breakout_lead_times") or []
         if leads:
             lines.append("PRE-BREAKOUT LEAD TIME: " + " | ".join(
