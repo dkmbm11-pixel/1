@@ -20,6 +20,7 @@ import re
 import csv
 import math
 import hashlib
+import inspect
 import shutil
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
@@ -196,6 +197,16 @@ def file_sha256(path) -> str | None:
     except (OSError, TypeError, ValueError):
         return None
 
+
+def source_objects_sha256(*objects) -> str | None:
+    """Fingerprint source for embedded classes/functions without requiring a sidecar file."""
+    try:
+        source = "\n\n".join(inspect.getsource(item) for item in objects)
+        if not source.strip():
+            return None
+        return hashlib.sha256(source.encode("utf-8")).hexdigest()
+    except (OSError, TypeError, ValueError):
+        return None
 
 def backup_retired_indicator_mappings(saved_rows, backup_path=None):
     """Persist retired indicator mappings once, without changing the active config."""
@@ -15831,13 +15842,37 @@ class HistoricalReplayEngine:
             row["legacy_entry_decision_state"] = str(legacy_entry_decision.get("state") or "UNKNOWN")
             row["legacy_entry_decision_side"] = legacy_entry_decision.get("side") or "—"
             row["legacy_entry_decision_candidate_count"] = legacy_entry_decision.get("candidate_count", 0)
+            selected_candidate = entry_decision.get("selected") or {}
+            selected_plan = selected_candidate.get("plan") or {}
             row["entry_decision_state"] = resolver_state
             row["entry_decision_side"] = entry_decision.get("side") or "—"
-            row["entry_decision_source"] = (
-                (entry_decision.get("selected") or {}).get("source_code") or "—"
-            )
+            row["entry_decision_source"] = selected_candidate.get("source_code") or "—"
+            row["entry_decision_selection_mode"] = entry_decision.get("selection_mode") or "NONE"
             row["entry_decision_candidate_count"] = structural_candidate_count
             row["entry_decision_structural_candidate_count"] = structural_candidate_count
+            row["entry_decision_candidate_audit_count"] = len(entry_decision.get("candidate_audit") or [])
+            row["entry_decision_selected_entry"] = selected_plan.get("entry")
+            row["entry_decision_entry_min"] = selected_plan.get("entry_min")
+            row["entry_decision_entry_max"] = selected_plan.get("entry_max")
+            row["entry_decision_stop_loss"] = selected_plan.get("stop_loss")
+            row["entry_decision_take_profit_1"] = selected_plan.get("take_profit_1")
+            row["entry_decision_take_profit_2"] = selected_plan.get("take_profit_2")
+            row["entry_decision_risk_reward_1"] = selected_plan.get("risk_reward_1")
+            row["entry_decision_risk_pct"] = selected_plan.get("risk_pct")
+            row["entry_decision_score"] = selected_plan.get("score")
+            row["entry_decision_live_execution_authorized"] = bool(
+                entry_decision.get("live_execution_authorized")
+            )
+            row["entry_decision_selected_plan_json"] = json.dumps(
+                selected_plan, ensure_ascii=False, separators=(",", ":")
+            ) if selected_plan else ""
+            row["entry_decision_candidates_json"] = json.dumps(
+                structural_candidates_v2, ensure_ascii=False, separators=(",", ":")
+            )
+            row["entry_decision_candidate_audit_json"] = json.dumps(
+                entry_decision.get("candidate_audit") or [],
+                ensure_ascii=False, separators=(",", ":"),
+            )
             row["entry_decision_fill_status"] = "NOT_SIMULATED_NO_HISTORICAL_FILL_MODEL"
             row["entry_decision_missing_inputs"] = "HISTORICAL_EXECUTION_PRICE;COINGLASS_LIQUIDATION_SNAPSHOTS;INTRABAR_FILL_ORDER"
             row["entry_decision_reason"] = (
@@ -15925,6 +15960,26 @@ class HistoricalReplayEngine:
                 state: sum(1 for item in timeline if str(item.get(field) or "UNKNOWN") == state)
                 for state in sorted({str(item.get(field) or "UNKNOWN") for item in timeline})
             }
+
+        candidate_audit_reason_counts = {}
+        candidate_audit_source_counts = {}
+        candidate_audit_eligible_source_counts = {}
+        for replay_row in timeline:
+            try:
+                audit_rows = json.loads(replay_row.get("entry_decision_candidate_audit_json") or "[]")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                audit_rows = []
+            for audit_row in audit_rows if isinstance(audit_rows, list) else []:
+                if not isinstance(audit_row, dict):
+                    continue
+                reason = str(audit_row.get("reason") or "UNKNOWN")
+                source = str(audit_row.get("source_code") or "UNKNOWN")
+                candidate_audit_reason_counts[reason] = candidate_audit_reason_counts.get(reason, 0) + 1
+                candidate_audit_source_counts[source] = candidate_audit_source_counts.get(source, 0) + 1
+                if audit_row.get("eligible"):
+                    candidate_audit_eligible_source_counts[source] = (
+                        candidate_audit_eligible_source_counts.get(source, 0) + 1
+                    )
 
         summary = {
             "replay_bars_15m": len(timeline),
@@ -16035,6 +16090,13 @@ class HistoricalReplayEngine:
                 for source in sorted({str(item.get("entry_decision_source") or "—") for item in timeline})
                 if source != "—"
             },
+            "entry_decision_replay_audit_selection_bars": sum(
+                1 for item in timeline
+                if item.get("entry_decision_selection_mode") == "REPLAY_AUDIT_ONLY"
+            ),
+            "entry_decision_candidate_audit_reason_counts": candidate_audit_reason_counts,
+            "entry_decision_candidate_audit_source_counts": candidate_audit_source_counts,
+            "entry_decision_candidate_audit_eligible_source_counts": candidate_audit_eligible_source_counts,
             "entry_decision_opposing_conflict_bars": sum(
                 1 for item in timeline if item.get("entry_decision_state") == "OPPOSING_ENTRY_CONFLICT"
             ),
@@ -16052,11 +16114,14 @@ class HistoricalReplayEngine:
             "first_price": timeline[0]["price"],
             "last_price": timeline[-1]["price"],
         }
-        replay_module = sys.modules.get("binance_replay")
-        replay_module_path = getattr(replay_module, "__file__", None)
-        if not replay_module_path:
-            replay_module_path = Path(__file__).with_name("binance_replay.py")
-        replay_helper_sha256 = file_sha256(replay_module_path)
+        # Replay is implemented inside this application file. Fingerprint the
+        # exact embedded classes used by this run instead of looking for an optional
+        # binance_replay.py sidecar that is not shipped by the standalone updater.
+        replay_helper_sha256 = source_objects_sha256(HistoricalReplayProvider, cls)
+        replay_fingerprint_basis = "EMBEDDED_CLASS_SOURCE"
+        if replay_helper_sha256 is None:
+            replay_helper_sha256 = file_sha256(Path(__file__))
+            replay_fingerprint_basis = "APPLICATION_FILE_FALLBACK"
         missing_context = [
             "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
             "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
@@ -16066,7 +16131,7 @@ class HistoricalReplayEngine:
         source_warnings = list(dataset.get("warnings") or [])
         source_warnings.extend(missing_context)
         if replay_helper_sha256 is None:
-            source_warnings.append("binance_replay.py was not available at the runtime path; its source fingerprint is unavailable.")
+            source_warnings.append("Replay source fingerprint unavailable; application file hash could not be read.")
         metadata = {
             "symbol": dataset.get("symbol", "BTCUSDT"),
             "market": dataset.get("market", "BINANCE_USDM_FUTURES"),
@@ -16092,14 +16157,19 @@ class HistoricalReplayEngine:
                 "pnl_and_fees": "NOT_SIMULATED",
             },
             "source_revision": os.environ.get("GITHUB_SHA") or "NOT_EMBEDDED_BY_RUNTIME",
+            "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
+            "replay_fingerprint_basis": replay_fingerprint_basis,
             "source_fingerprints": {
                 "binance_1_0_py_sha256": file_sha256(Path(__file__)),
-                "binance_replay_py_sha256": replay_helper_sha256,
+                "embedded_replay_engine_sha256": replay_helper_sha256,
                 "binance_decision_engine_py_sha256": file_sha256(Path(__file__).with_name("binance_decision_engine.py")),
             },
             "source_fingerprint_paths": {
                 "binance_1_0_py": str(Path(__file__).resolve()),
-                "binance_replay_py": str(Path(replay_module_path).resolve()),
+                "embedded_replay_engine": (
+                    str(Path(__file__).resolve()) +
+                    "::HistoricalReplayProvider+HistoricalReplayEngine"
+                ),
                 "binance_decision_engine_py": str((Path(__file__).with_name("binance_decision_engine.py")).resolve()),
             },
             "replay_engine_coverage": [
