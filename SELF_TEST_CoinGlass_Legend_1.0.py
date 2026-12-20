@@ -382,6 +382,36 @@ class DailyReversalEntryGateTests(unittest.TestCase):
         self.assertFalse(result["SHORT"]["confirmed"]["daily_entry_permission"])
         self.assertEqual(result["setup_management"]["active_setup_priority"]["path"], "EARLY")
 
+    def test_dashboard_active_setup_labels_confirmed_path_blocked_by_daily_gate(self):
+        snapshot = MODULE.App._dashboard_active_setup_snapshot({
+            "reversal_setups": {
+                "setup_management": {"active_setup_priority": {"side": "SHORT"}},
+                "prediction_radar": {"daily_swing_cycle": {}},
+                "SHORT": {
+                    "signal": "BEARISH_UTAD_CANDIDATE",
+                    "lifecycle": "TRIGGERED_WAIT_RETEST",
+                    "priority_path": "EARLY",
+                    "daily_entry_permission": True,
+                    "entry_readiness": "WAIT_CONDITIONS",
+                    "early": {
+                        "status": "EARLY_ENTRY_WAIT_RETEST", "daily_entry_permission": True,
+                        "entry_min": 101.0, "entry_max": 102.0,
+                        "stop_loss": 103.0, "take_profit_1": 98.0, "risk_reward_1": 1.5,
+                    },
+                    "confirmed": {
+                        "status": "CONFIRMED_ENTRY_READY", "daily_entry_permission": False,
+                        "daily_gate_reason": "DAILY_TURN_NOT_CONFIRMED_FOR_CONFIRMED_ENTRY",
+                        "entry": 100.0, "stop_loss": 103.0,
+                        "take_profit_1": 96.0, "risk_reward_1": 1.3,
+                    },
+                    "expiry": {},
+                },
+            }
+        })
+        self.assertTrue(snapshot["show"])
+        self.assertIn("CONFIRMED DAILY GATE BLOCKED", snapshot["note"])
+        self.assertNotIn("CONFIRMED TRIGGER", snapshot["levels"])
+
     def test_dashboard_never_displays_daily_gate_blocked_reversal_entry(self):
         snapshot = MODULE.App._dashboard_entry_trade_snapshot({
             "trade_setup": {"status": "WAIT_DAILY_BIAS"},
@@ -3615,6 +3645,8 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertNotIn(r"\\n", upload_method)
         self.assertIn("daily_entry_permission", source)
         self.assertIn("daily_reversal_entry_gate_reason", source)
+        self.assertIn("BLOCKED BY ", source)
+        self.assertIn("DAILY GATE BLOCKED · ", source)
 
 
 if __name__ == "__main__":
