@@ -229,12 +229,29 @@ class DecisionEngineV2Tests(unittest.TestCase):
         snapshot = self._reversal_snapshot(live_quote_valid=False)
         result = DecisionEngineV2.analyze(snapshot)
         decision = result["entry_decision"]
-        self.assertNotEqual(decision["state"], "ENTRY_READY")
+        self.assertEqual(decision["state"], "STRUCTURAL_CANDIDATE_REPLAY_ONLY")
         self.assertFalse(decision["live_execution_authorized"])
         self.assertFalse(result["audit"]["historical_fill_simulated"])
-        self.assertTrue(
-            decision["state"] in ("STRUCTURAL_CANDIDATE_REPLAY_ONLY", "WAIT_NO_VALID_ENTRY")
+        self.assertEqual(decision["selection_mode"], "REPLAY_AUDIT_ONLY")
+        self.assertEqual(decision["side"], "LONG")
+        self.assertIsInstance(decision["selected"], dict)
+        self.assertEqual(decision["selected"]["source_code"], "REVERSAL_EARLY")
+        selected_plan = decision["selected"]["plan"]
+        for field in ("entry", "stop_loss", "take_profit_1", "risk_reward_1"):
+            self.assertIsNotNone(selected_plan.get(field), field)
+        selected_audit = [
+            item for item in decision["candidate_audit"] if item.get("selected")
+        ]
+        self.assertEqual(len(selected_audit), 1)
+        self.assertEqual(selected_audit[0]["source_code"], "REVERSAL_EARLY")
+        self.assertTrue(selected_audit[0]["eligible"])
+
+    def test_embedded_replay_objects_have_a_stable_source_fingerprint(self):
+        fingerprint = APP.source_objects_sha256(
+            APP.HistoricalReplayProvider,
+            APP.HistoricalReplayEngine,
         )
+        self.assertRegex(fingerprint or "", r"^[0-9a-f]{64}$")
 
     def test_v2_does_not_authorize_entry_when_ohlc_is_missing(self):
         result = DecisionEngineV2.analyze({
