@@ -256,6 +256,70 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 class HeatmapRangeSelectionTests(unittest.TestCase):
+    def test_waits_for_full_page_load_and_stable_range_chip_before_selection(self):
+        class FakePage:
+            def __init__(self):
+                self.events = []
+
+            async def wait_for_load_state(self, state, timeout):
+                self.events.append(("load_state", state, timeout))
+
+            async def evaluate(self, _script):
+                self.events.append(("ready_state", "complete"))
+                return "complete"
+
+            async def wait_for_timeout(self, milliseconds):
+                self.events.append(("sleep", milliseconds))
+
+        async def run_check():
+            worker = object.__new__(APP.LiquidationWorker)
+            page = FakePage()
+            reads = iter([None, "24 hour", "24 hour", "24 hour"])
+
+            async def fake_read(_page):
+                value = next(reads)
+                page.events.append(("range_read", value))
+                return value
+
+            worker._async_read_display_range = fake_read
+            result = await worker._async_wait_heatmap_ready(
+                page, "24 hour", "24h", timeout_ms=5000, stable_samples=3
+            )
+            return page, result
+
+        page, result = asyncio.run(run_check())
+        self.assertEqual(page.events[0][0:2], ("load_state", "load"))
+        self.assertEqual(result["load_event"], "FIRED")
+        self.assertEqual(result["document_ready_state"], "complete")
+        self.assertEqual(result["toolbar_stable_samples"], 3)
+        first_range_read = next(i for i, item in enumerate(page.events) if item[0] == "range_read")
+        self.assertLess(0, first_range_read)
+
+    def test_wait_for_heatmap_ready_fails_closed_if_range_toolbar_never_appears(self):
+        class FakePage:
+            async def wait_for_load_state(self, state, timeout):
+                self.load_state = state
+
+            async def evaluate(self, _script):
+                return "complete"
+
+            async def wait_for_timeout(self, _milliseconds):
+                return None
+
+        async def run_check():
+            worker = object.__new__(APP.LiquidationWorker)
+
+            async def fake_read(_page):
+                return None
+
+            worker._async_read_display_range = fake_read
+            return await worker._async_wait_heatmap_ready(
+                FakePage(), "3 day", "3d", timeout_ms=1000, stable_samples=2
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "Không thực hiện click Range"):
+            asyncio.run(run_check())
+
     def test_chromium_windows_start_maximized_not_minimized(self):
         args = APP.chromium_window_launch_args()
         self.assertIn("--start-maximized", args)
