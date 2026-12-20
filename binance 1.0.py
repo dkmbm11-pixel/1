@@ -1489,6 +1489,177 @@ def swing_position_display_text(position, management=None):
         f"{(management or {}).get('reason') or position.get('last_management_reason') or 'Chờ nến 1H/4H và giá live mới.'}"
     )
 
+
+def resolve_trade_entry_candidates(trend_setup=None, reversal_setups=None, min_rr=1.20):
+    """Single Entry authority for Trend, Reversal and Breakout candidates.
+
+    A plan is selectable only when it is explicitly ready, has a valid side/Entry/SL/TP1,
+    has sufficient executable RR and retains its own permission. Opposing ready directions
+    are treated as a conflict and block both sides. Same-direction alternatives are ranked
+    and only one candidate is selected to enforce a low-frequency trade policy.
+    """
+    trend = trend_setup if isinstance(trend_setup, dict) else {}
+    reversal = reversal_setups if isinstance(reversal_setups, dict) else {}
+    candidates, rejected = [], []
+
+    def number(value):
+        try:
+            parsed = float(value)
+            return parsed if math.isfinite(parsed) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def add(plan, source_code, expected_status, side_hint=None, priority=0):
+        if not isinstance(plan, dict):
+            return
+        status = str(plan.get("status") or "").upper()
+        if status != expected_status:
+            return
+        direction = str(plan.get("side") or plan.get("direction") or side_hint or "").upper()
+        side = (
+            "LONG" if direction in ("LONG", "BULLISH")
+            else "SHORT" if direction in ("SHORT", "BEARISH") else None
+        )
+        if side is None:
+            rejected.append({"source": source_code, "reason": "INVALID_DIRECTION"})
+            return
+        if plan.get("daily_entry_permission") is False:
+            rejected.append({"source": source_code, "side": side, "reason": "ENTRY_PERMISSION_BLOCKED"})
+            return
+        if str(plan.get("plan_quality") or "").upper() not in ("", "PLAN_VALID"):
+            rejected.append({"source": source_code, "side": side, "reason": "PLAN_QUALITY_NOT_VALID"})
+            return
+
+        entry = number(plan.get("entry"))
+        entry_min = number(plan.get("entry_min"))
+        entry_max = number(plan.get("entry_max"))
+        if entry is None:
+            entry = entry_max if side == "LONG" else entry_min
+            if entry is None:
+                entry = entry_min if side == "LONG" else entry_max
+        stop = number(plan.get("stop_loss"))
+        target = number(plan.get("take_profit_1"))
+        if any(value is None or value <= 0 for value in (entry, stop, target)):
+            rejected.append({"source": source_code, "side": side, "reason": "ENTRY_SL_TP_MISSING"})
+            return
+
+        # Use the adverse edge of an Entry zone when evaluating actual reward/risk.
+        effective_entry = (
+            max(entry, entry_max) if side == "LONG" and entry_max is not None
+            else min(entry, entry_min) if side == "SHORT" and entry_min is not None
+            else entry
+        )
+        if side == "LONG":
+            risk, reward = effective_entry - stop, target - effective_entry
+        else:
+            risk, reward = stop - effective_entry, effective_entry - target
+        if risk <= 0 or reward <= 0:
+            rejected.append({"source": source_code, "side": side, "reason": "INVALID_ENTRY_SL_TP_GEOMETRY"})
+            return
+        calculated_rr = reward / risk
+        reported_rr = number(plan.get("risk_reward_1"))
+        effective_rr = min(calculated_rr, reported_rr) if reported_rr is not None and reported_rr > 0 else calculated_rr
+        if effective_rr < float(min_rr):
+            rejected.append({
+                "source": source_code, "side": side,
+                "reason": "RR_BELOW_MINIMUM", "calculated_rr": round(calculated_rr, 3),
+            })
+            return
+
+        score = number(plan.get("score")) or 0.0
+        rank = float(priority) + min(100.0, max(0.0, score)) * 0.15 + min(5.0, effective_rr) * 2.0
+        candidates.append({
+            "side": side,
+            "source_code": source_code,
+            "status": status,
+            "plan": dict(plan),
+            "effective_entry_for_rr": round(effective_entry, 2),
+            "calculated_rr": round(calculated_rr, 3),
+            "effective_rr": round(effective_rr, 3),
+            "priority_score": round(rank, 3),
+        })
+
+    # Trend lane remains Daily-aligned by design.
+    trend_direction = str(trend.get("direction") or "").upper()
+    trend_bias = str(trend.get("daily_bias") or "").upper()
+    trend_side = "LONG" if trend_direction in ("LONG", "BULLISH") else (
+        "SHORT" if trend_direction in ("SHORT", "BEARISH") else None
+    )
+    if (trend.get("status") == "READY_CONDITIONAL_ENTRY"
+            and trend.get("daily_alignment_status") == "ALIGNED"
+            and trend_side is not None
+            and trend_bias == ("BULLISH" if trend_side == "LONG" else "BEARISH")):
+        add(trend, "TREND", "READY_CONDITIONAL_ENTRY", side_hint=trend_side, priority=10)
+    elif trend.get("status") == "READY_CONDITIONAL_ENTRY":
+        rejected.append({"source": "TREND", "reason": "TREND_REQUIRES_DAILY_ALIGNMENT"})
+
+    breakout = reversal.get("breakout_entry_plans") or {}
+    for route, source_code, status, priority in (
+        ("early", "BREAKOUT_EARLY", "EARLY_BREAKOUT_ENTRY_READY", 30),
+        ("confirmed", "BREAKOUT_RETEST", "CONFIRMED_BREAKOUT_ENTRY_READY", 27),
+        ("no_retest", "BREAKOUT_NO_RETEST", "NO_RETEST_CONTINUATION_ENTRY_READY", 23),
+    ):
+        add(breakout.get(route), source_code, status, priority=priority)
+
+    for side_hint in ("LONG", "SHORT"):
+        item = reversal.get(side_hint) or {}
+        for phase, source_code, status, priority in (
+            ("early", "REVERSAL_EARLY", "EARLY_ENTRY_READY", 30),
+            ("confirmed", "REVERSAL_CONFIRMED", "CONFIRMED_ENTRY_READY", 27),
+            ("continuation", "REVERSAL_CONTINUATION", "CONTINUATION_ENTRY_READY", 23),
+        ):
+            plan = item.get(phase) or {}
+            if item.get("daily_entry_permission") is False:
+                rejected.append({"source": source_code, "side": side_hint, "reason": "SIDE_ENTRY_PERMISSION_BLOCKED"})
+                continue
+            add(plan, source_code, status, side_hint=side_hint, priority=priority)
+
+    sides = {item["side"] for item in candidates}
+    if len(sides) > 1:
+        return {
+            "state": "OPPOSING_ENTRY_CONFLICT",
+            "side": None,
+            "selected": None,
+            "candidates": candidates,
+            "candidate_count": len(candidates),
+            "rejected": rejected,
+            "reason": "Có Entry-ready LONG và SHORT đồng thời; khóa cả hai, chờ xung đột được giải quyết.",
+        }
+    if not candidates:
+        return {
+            "state": "WAIT_NO_VALID_ENTRY",
+            "side": None,
+            "selected": None,
+            "candidates": [],
+            "candidate_count": 0,
+            "rejected": rejected,
+            "reason": "Không có plan vượt qua đồng thời Entry, SL, TP1, RR và permission gates.",
+        }
+
+    # One selected plan per analysis cycle: prefer a qualified early route, then
+    # stronger evidence/RR. Never emit several same-direction plans as several trades.
+    selected = max(
+        candidates,
+        key=lambda item: (
+            item["priority_score"],
+            item["effective_rr"],
+            item["plan"].get("timeframe") == "1h",
+        ),
+    )
+    return {
+        "state": "ENTRY_READY",
+        "side": selected["side"],
+        "selected": selected,
+        "candidates": candidates,
+        "candidate_count": len(candidates),
+        "rejected": rejected,
+        "reason": (
+            f"Selected {selected['source_code']} {selected['side']} · "
+            f"RR {selected['effective_rr']:.2f}R · one active Entry candidate."
+        ),
+    }
+
+
 def daily_observation_zone_audit_label(side, daily_alerts):
     """Label Daily as context/risk information without claiming it vetoes Reversal Entry."""
     reason = daily_setup_suppression_reason(side, daily_alerts)
@@ -4712,6 +4883,9 @@ class BTCAnalysisEngine:
                 "Prediction Radar levels are observation triggers and hypothesis invalidations only; the structural Entry/SL/TP gates remain unchanged.",
                 "Liquidity levels are targets only; a conditional Entry is not an executed order and must be revalidated at trigger time.",
             ]}
+        result["entry_decision"] = resolve_trade_entry_candidates(
+            result.get("trade_setup"), result.get("reversal_setups")
+        )
         result["report_text"]=cls.format_report(result)
         return result
 
@@ -10295,6 +10469,30 @@ class BTCAnalysisEngine:
             "Order Book Depth/Bid-Ask panels are excluded from the active reversal engine because passive liquidity can be cancelled and overlaps with executed flow.",
             "OHLC chỉ dùng nến đã đóng từ Binance USD-M Futures BTCUSDT. Khi OHLC thiếu/không hợp lệ, PRE-ALERT vẫn chạy riêng từ chart price/Heatmap/fresh metrics; candle pattern và Entry chính thức bị khóa. Nếu chart snapshot và ticker mới đều stale/không có timestamp hợp lệ, Entry giữ WAIT_LIVE_PRICE_REVALIDATION.",
         ]
+        entry_decision = report.get("entry_decision") or resolve_trade_entry_candidates(
+            report.get("trade_setup"), report.get("reversal_setups")
+        )
+        lines.append("")
+        lines.append("9) SINGLE ENTRY DECISION ORCHESTRATOR")
+        selected = entry_decision.get("selected") or {}
+        if selected:
+            plan = selected.get("plan") or {}
+            lines.append(
+                f"DECISION · {entry_decision.get('state')} · {selected.get('side')} · "
+                f"{selected.get('source_code')} · effective RR {selected.get('effective_rr')}R"
+            )
+            lines.append(
+                f"ENTRY {cls._fmt_price(plan.get('entry') if plan.get('entry') is not None else selected.get('effective_entry_for_rr'))} · "
+                f"SL {cls._fmt_price(plan.get('stop_loss'))} · TP1 {cls._fmt_price(plan.get('take_profit_1'))} · "
+                f"TP2 {cls._fmt_price(plan.get('take_profit_2'))}"
+            )
+        else:
+            lines.append(f"DECISION · {entry_decision.get('state')} · {entry_decision.get('reason')}")
+            if entry_decision.get("rejected"):
+                lines.append("Rejected candidates: " + " | ".join(
+                    f"{item.get('source')} {item.get('side') or '—'}: {item.get('reason')}"
+                    for item in entry_decision.get("rejected", [])[:8]
+                ))
         return "\n".join(lines)
 
 class BrowserWorker(threading.Thread):
@@ -14972,6 +15170,15 @@ class HistoricalReplayEngine:
             # Persist the completed 15M snapshot only after all radar, watch and
             # reversal lifecycle fields have been attached to this row.
             timeline.append(row)
+
+            entry_decision = resolve_trade_entry_candidates({}, reversal)
+            row["entry_decision_state"] = entry_decision.get("state")
+            row["entry_decision_side"] = entry_decision.get("side") or "—"
+            row["entry_decision_source"] = (
+                (entry_decision.get("selected") or {}).get("source_code") or "—"
+            )
+            row["entry_decision_candidate_count"] = entry_decision.get("candidate_count", 0)
+            row["entry_decision_reason"] = entry_decision.get("reason")
 
             processed += 1
             if progress and (processed == total or processed % 20 == 0):
