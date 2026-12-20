@@ -256,7 +256,7 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 class HeatmapRangeSelectionTests(unittest.TestCase):
-    def test_waits_for_full_page_load_and_stable_range_chip_before_selection(self):
+    def test_waits_for_full_page_load_and_stable_range_chip_before_manual_selection(self):
         class FakePage:
             def __init__(self):
                 self.events = []
@@ -292,10 +292,8 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertEqual(result["load_event"], "FIRED")
         self.assertEqual(result["document_ready_state"], "complete")
         self.assertEqual(result["toolbar_stable_samples"], 3)
-        first_range_read = next(i for i, item in enumerate(page.events) if item[0] == "range_read")
-        self.assertLess(0, first_range_read)
 
-    def test_wait_for_heatmap_ready_fails_closed_if_range_toolbar_never_appears(self):
+    def test_heatmap_ready_fails_if_range_toolbar_never_appears(self):
         class FakePage:
             async def wait_for_load_state(self, state, timeout):
                 self.load_state = state
@@ -320,6 +318,11 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Không thực hiện click Range"):
             asyncio.run(run_check())
 
+    def test_chromium_windows_are_not_sent_to_background(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertNotIn("keep_chromium_window_background(", source)
+        self.assertNotIn('self.events.put(("keep_tool_front",', source)
+
     def test_chromium_windows_start_maximized_not_minimized(self):
         args = APP.chromium_window_launch_args()
         self.assertIn("--start-maximized", args)
@@ -337,241 +340,60 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
             self.assertEqual(APP.LiquidationWorker._canonical_range_text(label), label)
             self.assertEqual(APP.LiquidationWorker._canonical_range_text(label.upper()), label)
 
-    def test_auto_range_selection_sets_and_verifies_each_heatmap_page_after_open(self):
-        class FakeMouse:
-            def __init__(self, page):
-                self.page = page
-
-            async def click(self, x, y):
-                if not self.page.menu_open:
-                    self.page.menu_open = True
-                    return
-                if y < 80:
-                    self.page.current = "24 hour"
-                elif y < 130:
-                    self.page.current = "3 day"
-                else:
-                    self.page.current = "1 week"
-
-        class FakeKeyboard:
-            def __init__(self, page):
-                self.page = page
-
-            async def press(self, key):
-                if key == "Escape":
-                    self.page.menu_open = False
-
-        class FakeRangePage:
-            def __init__(self):
-                self.current = "24 hour"
-                self.menu_open = False
-                self.front_count = 0
-                self.mouse = FakeMouse(self)
-                self.keyboard = FakeKeyboard(self)
-
-            async def bring_to_front(self):
-                self.front_count += 1
-
-            async def evaluate(self, script, *args):
-                if "const rangeText=s=>" in script:
-                    return {"x": 20, "y": 20, "method": "DOM_RANGE_CONTROL"}
-                if "const aliases = new Map" in script:
-                    if not self.menu_open:
-                        return []
-                    labels = [("24 hour", 45), ("3 day", 95), ("1 week", 145)]
-                    return [{
-                        "label": label, "selected": self.current == label,
-                        "role": "menuitem", "cls": "dropdown-option",
-                        "x": 100, "y": y, "w": 100, "h": 30,
-                    } for label, y in labels]
-                if "const selector='button,[role=button]" in script:
-                    return [{
-                        "text": "Range " + self.current, "aria": "", "title": "",
-                        "area": 100, "y": 20, "x": 20,
-                    }]
-                return None
-
-            async def wait_for_timeout(self, milliseconds):
-                return None
-
-        async def run_checks():
-            worker = object.__new__(APP.LiquidationWorker)
-            pages = {code: FakeRangePage() for code in ("24h", "3d", "7d")}
-            targets = {"24h": "24 hour", "3d": "3 day", "7d": "1 week"}
-            results = {}
-            for code, label in targets.items():
-                results[code] = await worker._async_select_range(pages[code], label, code)
-            return pages, results
-
-        pages, results = asyncio.run(run_checks())
-        for code, label in (("24h", "24 hour"), ("3d", "3 day"), ("7d", "1 week")):
-            self.assertEqual(pages[code].current, label)
-            self.assertTrue(results[code]["verified"])
-            self.assertEqual(results[code]["target"], label)
-            self.assertEqual(pages[code].front_count, 1)
-
-    def test_heatmap_range_pages_are_activated_and_selected_sequentially(self):
+    def test_manual_range_verification_accepts_the_user_selected_period(self):
         class FakePage:
-            def __init__(self):
-                self.current = None
-
-            async def bring_to_front(self):
-                return None
-
-            async def wait_for_timeout(self, _milliseconds):
-                return None
-
-        async def run_checks():
-            worker = object.__new__(APP.LiquidationWorker)
-            worker.range_pages = {}
-            worker.range_selection_status = {}
-            worker.range_tabs_shared = False
-            order = []
-
-            async def fake_select(page, label, code):
-                order.append(code)
-                page.current = label
-                await asyncio.sleep(0)
-                return {"range_code": code, "target": label, "verified": True}
-
-            async def fake_read(page):
-                return page.current
-
-            worker._async_select_range = fake_select
-            worker._async_read_display_range = fake_read
-            selected = [
-                ("24 hour", "24h", FakePage()),
-                ("3 day", "3d", FakePage()),
-                ("1 week", "7d", FakePage()),
-            ]
-            results = await worker._async_select_ranges_sequential(selected)
-            return order, results, worker
-
-        order, results, worker = asyncio.run(run_checks())
-        self.assertEqual(order, ["24h", "3d", "7d"])
-        self.assertEqual(len(results), 3)
-        self.assertTrue(all(item["verified"] for item in results))
-        self.assertFalse(worker.range_tabs_shared)
-
-    def test_range_menu_detection_accepts_plain_dom_rows_without_semantic_roles(self):
-        class FakePage:
-            async def bring_to_front(self):
-                return None
+            pass
 
         async def run_check():
             worker = object.__new__(APP.LiquidationWorker)
 
-            async def no_ocr(_page, _tag):
-                return [], {}
-
-            worker._async_ocr_viewport_lines = no_ocr
-            menu = [
-                {"label": "24 hour", "selected": True, "role": "", "cls": "", "x": 100, "y": 80, "w": 110, "h": 30},
-                {"label": "3 day", "selected": False, "role": "", "cls": "", "x": 100, "y": 114, "w": 110, "h": 30},
-                {"label": "1 week", "selected": False, "role": "", "cls": "", "x": 100, "y": 148, "w": 110, "h": 30},
-            ]
-            return await worker._async_range_menu_is_open(FakePage(), menu)
-
-        self.assertTrue(asyncio.run(run_check()))
-
-    def test_detects_coinGlass_range_state_shared_across_tabs(self):
-        class FakePage:
-            def __init__(self, current):
-                self.current = current
-
-            async def bring_to_front(self):
-                return None
-
-            async def wait_for_timeout(self, _milliseconds):
-                return None
-
-        async def run_checks():
-            worker = object.__new__(APP.LiquidationWorker)
-
-            async def fake_read(page):
-                return page.current
+            async def fake_read(_page):
+                return "3 day"
 
             worker._async_read_display_range = fake_read
-            selected = [
-                ("24 hour", "24h", FakePage("1 week")),
-                ("3 day", "3d", FakePage("1 week")),
-                ("1 week", "7d", FakePage("1 week")),
-            ]
-            return await worker._async_detect_shared_range_state(selected)
+            return await worker._async_verify_manual_range(FakePage(), "3 day", "3d")
 
-        state = asyncio.run(run_checks())
-        self.assertTrue(state["shared"])
-        self.assertEqual(set(state["observed"].values()), {"1 week"})
+        result = asyncio.run(run_check())
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["method"], "MANUAL_USER_SELECTION")
+        self.assertEqual(result["display_range"], "3 day")
 
-    def test_range_selector_switches_to_shared_tab_mode_when_tabs_sync(self):
+    def test_manual_range_verification_does_not_change_a_wrong_period(self):
         class FakePage:
-            async def bring_to_front(self):
-                return None
+            pass
 
-            async def wait_for_timeout(self, _milliseconds):
-                return None
-
-        async def run_checks():
+        async def run_check():
             worker = object.__new__(APP.LiquidationWorker)
-            shared = {"current": "24 hour"}
-            pages = [FakePage(), FakePage(), FakePage()]
-            selected = [
-                ("24 hour", "24h", pages[0]),
-                ("3 day", "3d", pages[1]),
-                ("1 week", "7d", pages[2]),
-            ]
-            worker.range_pages = {code: page for _label, code, page in selected}
-            worker.range_selection_status = {}
-            worker.range_tabs_shared = False
-
-            async def fake_select(_page, label, code):
-                shared["current"] = label
-                return {"range_code": code, "target": label, "verified": True}
+            page = FakePage()
+            observed = {"range": "24 hour"}
 
             async def fake_read(_page):
-                return shared["current"]
+                return observed["range"]
 
-            worker._async_select_range = fake_select
             worker._async_read_display_range = fake_read
-            results = await worker._async_select_ranges_sequential(selected)
-            return worker, pages, results
+            with self.assertRaisesRegex(RuntimeError, "Không tự động đổi Range"):
+                await worker._async_verify_manual_range(page, "1 week", "7d")
+            return observed["range"]
 
-        worker, pages, results = asyncio.run(run_checks())
-        self.assertTrue(worker.range_tabs_shared)
-        self.assertEqual(len({id(page) for page in worker.range_pages.values()}), 1)
-        self.assertTrue(all(item["method"] == "SHARED_TAB_SEQUENTIAL" for item in results))
-        self.assertEqual(set(worker.range_selection_status), {"24h", "3d", "7d"})
+        self.assertEqual(asyncio.run(run_check()), "24 hour")
 
+    def test_manual_range_verifier_requires_exact_expected_label(self):
+        class FakePage:
+            pass
 
-    def test_shared_range_mode_captures_one_period_at_a_time_on_same_tab(self):
-        async def run_checks(temp_dir):
+        async def run_check():
             worker = object.__new__(APP.LiquidationWorker)
 
-            class FakePage:
-                def is_closed(self):
-                    return False
+            async def fake_read(_page):
+                return None
 
-            page = FakePage()
-            worker.range_pages = {"24h": page, "3d": page, "7d": page}
-            worker.range_tabs_shared = True
-            calls = []
+            worker._async_read_display_range = fake_read
+            return await worker._async_verify_manual_range(FakePage(), "24 hour", "24h")
 
-            async def fake_capture(range_codes, data):
-                calls.append((range_codes[0], data["session_dir"]))
-                return ([{"range_code": range_codes[0]}], [], Path(data["session_dir"]))
+        with self.assertRaisesRegex(RuntimeError, "NOT_VISIBLE"):
+            asyncio.run(run_check())
 
-            worker._capture_ranges_concurrently = fake_capture
-            result = await worker._capture_ranges_shared_tab_sequential(
-                ["24h", "3d", "7d"], {"session_dir": temp_dir}
-            )
-            return calls, result
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            calls, (successes, failures, session) = asyncio.run(run_checks(temp_dir))
-        self.assertEqual([code for code, _path in calls], ["24h", "3d", "7d"])
-        self.assertEqual(len(successes), 3)
-        self.assertEqual(failures, [])
-        self.assertEqual(session, Path(temp_dir))
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
         rows = [
