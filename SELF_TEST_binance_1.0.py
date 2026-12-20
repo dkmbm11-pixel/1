@@ -89,7 +89,7 @@ class BinanceMetricProviderTests(unittest.TestCase):
         self.assertEqual(result["period_status"], "CLOSED")
         self.assertEqual(result["period_progress_pct"], 100.0)
         self.assertAlmostEqual(result["value"], 20.0)
-        self.assertIn("period START", result["basis"])
+        self.assertIn("15m bucket START", result["basis"])
 
     def test_taker_ratio_marks_current_bucket_as_in_progress(self):
         now_ms = 2_000_000_000_000
