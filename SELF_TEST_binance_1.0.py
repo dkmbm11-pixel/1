@@ -1,6 +1,7 @@
 """Focused regression tests for the standalone Binance 1.0 application."""
 import asyncio
 import importlib.util
+import math
 import tempfile
 import sys
 import time
@@ -9,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine
+import binance_decision_engine as V2_CORE
+from binance_decision_engine import DecisionEngineV2
 
 SOURCE = Path(__file__).with_name("binance 1.0.py")
 SPEC = importlib.util.spec_from_file_location("binance_1_0_app", SOURCE)
@@ -18,6 +21,131 @@ APP = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = APP
 SPEC.loader.exec_module(APP)
 
+
+
+
+
+
+class DecisionEngineV2Tests(unittest.TestCase):
+    @staticmethod
+    def _trend_candles(count, interval_ms, *, down=False, start_ms=1_700_000_000_000):
+        rows = []
+        for index in range(count):
+            drift = -0.035 * index if down else 0.0
+            center = 100.0 + drift + 1.4 * math.sin(index * math.pi / 4.0)
+            open_price = center - 0.12
+            close_price = center + 0.08
+            rows.append({
+                "open": open_price,
+                "high": max(open_price, close_price) + 0.30,
+                "low": min(open_price, close_price) - 0.30,
+                "close": close_price,
+                "volume": 100.0,
+                "close_time_ms": start_ms + (index + 1) * interval_ms - 1,
+            })
+        return rows
+
+    @classmethod
+    def _reversal_snapshot(cls, *, live_quote_valid):
+        interval = 15 * 60 * 1000
+        c15 = cls._trend_candles(70, interval)
+        pivot_lows = V2_CORE._pivots(c15[:68])[1]
+        if not pivot_lows:
+            raise AssertionError("Synthetic reversal fixture must contain a confirmed swing low.")
+        reference = pivot_lows[-1]["price"]
+        c15[68] = {
+            "open": reference - 0.30,
+            "high": reference + 0.60,
+            "low": reference - 0.80,
+            "close": reference + 0.25,
+            "volume": 150.0,
+            "close_time_ms": 1_700_000_000_000 + 69 * interval - 1,
+        }
+        c15[69] = {
+            "open": reference + 0.30,
+            "high": reference + 1.10,
+            "low": reference + 0.10,
+            "close": reference + 0.90,
+            "volume": 180.0,
+            "close_time_ms": 1_700_000_000_000 + 70 * interval - 1,
+        }
+        c1h = cls._trend_candles(60, 60 * 60 * 1000, down=True)
+        c4h = cls._trend_candles(60, 4 * 60 * 60 * 1000, down=True)
+        c1d = cls._trend_candles(40, 24 * 60 * 60 * 1000, down=True)
+        flow = {
+            "spot": {
+                "spot_cvd_15m": "BULLISH",
+                "spot_cvd_1h": "BULLISH",
+                "spot_cvd_4h": "BULLISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BULLISH",
+                "futures_cvd_1h": "BULLISH",
+            },
+        }
+        return {
+            "as_of_ms": c15[-1]["close_time_ms"],
+            "price": c15[-1]["close"],
+            "live_quote_valid": live_quote_valid,
+            "candles": {"15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
+            "flow": flow,
+            "metrics": [],
+            "liquidation": {"long_zones": [], "short_zones": []},
+        }
+
+    def test_v2_engine_has_independent_identity_and_single_authority(self):
+        result = DecisionEngineV2.analyze({"candles": {}, "price": 100.0})
+        self.assertEqual(result["engine_id"], "BINANCE_DECISION_ENGINE_V2")
+        self.assertEqual(result["engine_version"], "2.0.0")
+        self.assertTrue(result["audit"]["closed_ohlc_only"])
+        self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
+
+    def test_v2_filters_every_future_candle_at_replay_timestamp(self):
+        interval = 15 * 60 * 1000
+        bars = self._trend_candles(45, interval)
+        as_of = bars[-2]["close_time_ms"]
+        expected_close = bars[-2]["close"]
+        result = DecisionEngineV2.analyze({
+            "as_of_ms": as_of,
+            "price": expected_close,
+            "live_quote_valid": False,
+            "candles": {"15m": bars, "1h": [], "4h": [], "1d": []},
+        })
+        self.assertEqual(
+            result["market_location"]["structures"]["15m"]["last_close"],
+            expected_close,
+        )
+        self.assertEqual(result["as_of_ms"], as_of)
+
+    def test_v2_counter_daily_sweep_can_produce_early_reversal_candidate(self):
+        snapshot = self._reversal_snapshot(live_quote_valid=True)
+        result = DecisionEngineV2.analyze(snapshot)
+        long_lane = result["reversal"]["LONG"]
+        self.assertIn(long_lane["state"], {
+            "EARLY_TRIGGERED", "CONFIRMED_REVERSAL",
+        })
+        self.assertEqual(long_lane["signal"], "BULLISH_SPRING_RECLAIM_CHOCH")
+        self.assertTrue(long_lane["early"].get("structural_ready"))
+        self.assertTrue(long_lane["early"].get("executable"))
+        self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
+
+    def test_v2_replay_candidate_never_claims_live_entry_or_fill(self):
+        snapshot = self._reversal_snapshot(live_quote_valid=False)
+        result = DecisionEngineV2.analyze(snapshot)
+        decision = result["entry_decision"]
+        self.assertNotEqual(decision["state"], "ENTRY_READY")
+        self.assertFalse(decision["live_execution_authorized"])
+        self.assertFalse(result["audit"]["historical_fill_simulated"])
+        self.assertTrue(
+            decision["state"] in ("STRUCTURAL_CANDIDATE_REPLAY_ONLY", "WAIT_NO_VALID_ENTRY")
+        )
+
+    def test_v2_does_not_authorize_entry_when_ohlc_is_missing(self):
+        result = DecisionEngineV2.analyze({
+            "price": 100.0, "live_quote_valid": True, "candles": {},
+        })
+        self.assertEqual(result["status"], "WAIT_OHLC")
+        self.assertEqual(result["entry_decision"]["state"], "WAIT_NO_VALID_ENTRY")
 
 
 
