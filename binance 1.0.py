@@ -7450,6 +7450,303 @@ class BTCAnalysisEngine:
         }
 
     @classmethod
+    def _build_breakout_entry_plans(cls, lifecycle_by_timeframe, ohlc_data,
+                                    liquidation, daily_bias="UNAVAILABLE"):
+        """Create distinct Early, Retest-confirmed and No-retest continuation plans.
+
+        The radar itself never grants Entry. This execution layer requires closed OHLC,
+        a fresh Binance USD-M quote, executable liquidity target, protective invalidation,
+        flow/MTF permission and a live RR re-check. Daily bias adjusts priority, not
+        an automatic veto over a high-quality breakout.
+        """
+        blank = {
+            "status": "WAIT_BREAKOUT", "entry_readiness": "WAIT_BREAKOUT",
+            "plan_quality": "INACTIVE", "direction": None, "timeframe": None,
+            "entry": None, "stop_loss": None, "take_profit_1": None,
+            "take_profit_2": None, "risk_reward_1": None,
+            "daily_entry_permission": False, "daily_priority_penalty": 0,
+            "reason": "Chưa có breakout lifecycle đủ điều kiện.",
+        }
+        result = {
+            "selected_timeframe": None,
+            "selected_state": "NO_RECENT_BREAKOUT",
+            "early": dict(blank, route="EARLY_BREAKOUT"),
+            "confirmed": dict(blank, route="BREAKOUT_RETEST"),
+            "no_retest": dict(blank, route="NO_RETEST_CONTINUATION"),
+            "source": "BINANCE_CLOSED_OHLC_PLUS_FRESH_USDM_TICKER",
+        }
+
+        frames = (ohlc_data or {}).get("timeframes") or {}
+        if any(not (frames.get(tf) or {}).get("candles") for tf in ("15m", "1h", "4h")):
+            reason = "Thiếu OHLC đóng 15M/1H/4H; Breakout chỉ giữ RADAR, không cấp Entry."
+            for key in ("early", "confirmed", "no_retest"):
+                result[key] = dict(blank, route=key.upper(), reason=reason)
+            return result
+        c15 = list(frames["15m"]["candles"])
+        c1h = list(frames["1h"]["candles"])
+        c4h = list(frames["4h"]["candles"])
+        if min(len(c15), len(c1h), len(c4h)) < 40:
+            reason = "OHLC chưa đủ 40 nến mỗi khung để xác nhận Breakout."
+            for key in ("early", "confirmed", "no_retest"):
+                result[key] = dict(blank, route=key.upper(), reason=reason)
+            return result
+
+        candidates = []
+        tf_priority = {"15m": 1, "1h": 2, "4h": 3, "1d": 4}
+        for timeframe, item in (lifecycle_by_timeframe or {}).items():
+            if not isinstance(item, dict):
+                continue
+            state = str(item.get("state") or "").upper()
+            if state in ("", "UNKNOWN", "NO_RECENT_BREAKOUT", "FAILED_BREAKOUT") or state.startswith("BLOCKED"):
+                continue
+            try:
+                source_time = int(item.get("breakout_time_ms"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            candidates.append((source_time, tf_priority.get(str(timeframe).lower(), 0), str(timeframe).lower(), item))
+        if not candidates:
+            return result
+        candidates.sort(key=lambda value: (value[0], value[1]))
+        _source_time, _priority, timeframe, lifecycle = candidates[-1]
+        direction = str(lifecycle.get("direction") or "").upper()
+        if direction not in ("BULLISH", "BEARISH"):
+            return result
+        side = "LONG" if direction == "BULLISH" else "SHORT"
+        is_long = side == "LONG"
+        state = str(lifecycle.get("state") or "").upper()
+        result["selected_timeframe"] = timeframe
+        result["selected_state"] = state
+        result["selected_direction"] = direction
+        result["breakout_time_ms"] = lifecycle.get("breakout_time_ms")
+        result["breakout_level"] = lifecycle.get("breakout_level")
+
+        price_sync = (ohlc_data or {}).get("price_sync") or {}
+        live_quote_valid = bool(price_sync.get("live_quote_valid"))
+        try:
+            live_price = float(price_sync.get("execution_price"))
+            if not math.isfinite(live_price) or live_price <= 0:
+                live_price = None
+        except (TypeError, ValueError, OverflowError):
+            live_price = None
+        atr = cls._atr(c15)
+        if atr is None or atr <= 0:
+            atr = None
+        s1h = cls._market_structure(c1h)
+        s4h = cls._market_structure(c4h)
+        expected_1h = "BULLISH_HH_HL" if is_long else "BEARISH_LH_LL"
+        opposite_1h = "BEARISH_LH_LL" if is_long else "BULLISH_HH_HL"
+        opposite_4h = opposite_1h
+        structure_1h = str(s1h.get("state") or "UNKNOWN").upper()
+        structure_4h = str(s4h.get("state") or "UNKNOWN").upper()
+        structure_1h_aligned = structure_1h == expected_1h
+        structure_4h_opposed = structure_4h == opposite_4h
+
+        flow = lifecycle.get("flow_support") or {}
+        spot_support = bool(flow.get("spot"))
+        futures_support = bool(flow.get("futures"))
+        spot_aligned = int(flow.get("spot_aligned_votes") or 0)
+        futures_aligned = int(flow.get("futures_aligned_votes") or 0)
+        spot_opposed = int(flow.get("spot_opposed_votes") or 0)
+        futures_opposed = int(flow.get("futures_opposed_votes") or 0)
+        early_flow_ok = bool(
+            (spot_support and futures_opposed <= futures_aligned)
+            or (futures_support and spot_opposed <= spot_aligned)
+        )
+        confirmed_flow_ok = spot_support and futures_support
+
+        daily = str(daily_bias or lifecycle.get("daily_context") or "UNAVAILABLE").upper()
+        daily_penalty = (
+            0 if daily == direction else
+            8 if daily in ("BULLISH", "BEARISH") else 5
+        )
+
+        liq = liquidation if isinstance(liquidation, dict) else {}
+        target_zones = (
+            liq.get("nearest_short_zones") or []
+            if is_long else liq.get("nearest_long_zones") or []
+        )
+        targets = []
+        for zone in target_zones:
+            if not isinstance(zone, dict):
+                continue
+            try:
+                low = float(zone.get("min_price"))
+                high = float(zone.get("max_price"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not all(math.isfinite(value) and value > 0 for value in (low, high)):
+                continue
+            zone_target = low if is_long else high
+            if is_long and zone_target <= (live_price or float(lifecycle.get("trigger") or 0)):
+                zone_target = high
+            elif not is_long and zone_target >= (live_price or float(lifecycle.get("trigger") or 0)):
+                zone_target = low
+            if (is_long and zone_target > (live_price or 0)) or (not is_long and 0 < zone_target < (live_price or float("inf"))):
+                targets.append(zone_target)
+        targets = sorted(set(targets), reverse=not is_long)
+
+        try:
+            trigger = float(lifecycle.get("trigger"))
+            stop = float(lifecycle.get("invalidation"))
+            event_extreme = float(lifecycle.get("event_extreme"))
+            level = float(lifecycle.get("breakout_level"))
+            progress = (
+                (live_price - trigger) / atr if is_long and live_price is not None and atr else
+                (trigger - live_price) / atr if not is_long and live_price is not None and atr else None
+            )
+            event_age = int(lifecycle.get("event_age_bars") or 0)
+        except (TypeError, ValueError, OverflowError):
+            trigger = stop = event_extreme = level = progress = None
+            event_age = 999
+
+        latest = c15[-1] if c15 else {}
+        latest_open = float(latest.get("open", 0) or 0)
+        latest_close = float(latest.get("close", 0) or 0)
+        follow_through = (
+            latest_close > latest_open and latest_close > event_extreme
+            if is_long and event_extreme is not None else
+            latest_close < latest_open and latest_close < event_extreme
+            if not is_long and event_extreme is not None else False
+        )
+        volume_ratio = lifecycle.get("volume_ratio")
+        try:
+            volume_ratio = float(volume_ratio) if volume_ratio is not None else None
+        except (TypeError, ValueError, OverflowError):
+            volume_ratio = None
+
+        def build(route, route_status, conditions, minimum_rr=1.50):
+            plan = {
+                "status": "WAIT_BREAKOUT", "entry_readiness": "WAIT_BREAKOUT",
+                "plan_quality": "NO_VALID_TP_RR", "route": route,
+                "direction": direction, "side": side, "timeframe": timeframe,
+                "breakout_state": state, "breakout_time_ms": lifecycle.get("breakout_time_ms"),
+                "breakout_level": level, "trigger": trigger, "invalidation": stop,
+                "event_extreme": event_extreme, "event_age_bars": event_age,
+                "progress_atr": round(progress, 3) if progress is not None else None,
+                "volume_ratio": volume_ratio, "score": lifecycle.get("score"),
+                "flow_support": dict(flow), "structure_1h": structure_1h,
+                "structure_4h": structure_4h, "daily_context": daily,
+                "daily_alignment_status": "ALIGNED" if daily == direction else "COUNTER_DAILY_CONTEXT",
+                "daily_context_role": "RISK_AND_PRIORITY_MODIFIER_NOT_UNIVERSAL_VETO",
+                "daily_priority_penalty": daily_penalty,
+                "daily_entry_permission": False,
+                "entry": None, "entry_reference": live_price,
+                "stop_loss": stop, "take_profit_1": None, "take_profit_2": None,
+                "risk_reward_1": None, "target_source": None,
+                "plan_quality": "NO_VALID_TP_RR",
+                "reason": "",
+                "conditions": list(conditions),
+                "live_quote_valid": live_quote_valid,
+                "structure_flow_permission": False,
+            }
+            failed = [condition for condition in conditions if not condition]
+            if failed:
+                if not live_quote_valid or live_price is None:
+                    plan["status"] = "WAIT_LIVE_PRICE"
+                    plan["entry_readiness"] = "WAIT_LIVE_PRICE"
+                    plan["reason"] = "Chưa có Binance USD-M Futures ticker còn fresh; " + "; ".join([
+                        "đã xác nhận" if item else "chưa đạt" for item in conditions
+                    ])
+                else:
+                    plan["status"] = "WAIT_BREAKOUT_CONFIRMATION"
+                    plan["entry_readiness"] = "WAIT_BREAKOUT_CONFIRMATION"
+                    plan["reason"] = "Breakout chưa đạt toàn bộ điều kiện " + route + "."
+                return plan
+
+            if not live_quote_valid or live_price is None:
+                plan["status"] = "WAIT_LIVE_PRICE"
+                plan["entry_readiness"] = "WAIT_LIVE_PRICE"
+                plan["reason"] = "Cấu trúc Breakout đủ điều kiện nhưng thiếu ticker Binance còn fresh để xác định Entry."
+                return plan
+            if not targets or stop is None or trigger is None or atr is None:
+                plan["status"] = "NO_VALID_TP_RR"
+                plan["reason"] = "Thiếu SL/ATR hoặc cụm thanh khoản phía trước để xác định RR; không tạo Entry."
+                return plan
+
+            target = targets[0]
+            risk = (live_price - stop) if is_long else (stop - live_price)
+            reward = (target - live_price) if is_long else (live_price - target)
+            if risk <= 0 or reward <= 0:
+                plan["status"] = "NO_VALID_TP_RR"
+                plan["reason"] = "Entry hiện tại không nằm giữa invalidation và pool mục tiêu; không đuổi giá."
+                return plan
+            rr = reward / risk
+            plan["risk_reward_1"] = round(rr, 2)
+            plan["take_profit_1"] = round(target, 2)
+            plan["take_profit_2"] = round(targets[1], 2) if len(targets) > 1 else None
+            plan["target_source"] = "COINGLASS_FORWARD_LIQUIDITY_POOL"
+            if rr < minimum_rr:
+                plan["status"] = "NO_VALID_TP_RR"
+                plan["reason"] = f"RR live {rr:.2f}R thấp hơn ngưỡng {minimum_rr:.2f}R; không đuổi giá."
+                return plan
+
+            plan.update({
+                "status": route_status,
+                "entry_readiness": "ENTRY_READY",
+                "plan_quality": "PLAN_VALID",
+                "entry": round(live_price, 2),
+                "entry_min": round(live_price, 2),
+                "entry_max": round(live_price, 2),
+                "daily_entry_permission": True,
+                "structure_flow_permission": True,
+                "reason": (
+                    f"{route}: closed breakout + điều kiện MTF/Flow đạt; Entry được tính theo ticker Binance live, "
+                    f"SL theo invalidation breakout, TP1 theo pool thanh khoản phía trước, RR {rr:.2f}R."
+                ),
+            })
+            return plan
+
+        on_breakout_side = bool(
+            live_price is not None and trigger is not None
+            and (live_price >= trigger if is_long else live_price <= trigger)
+        )
+        fresh_and_not_chasing = bool(
+            progress is not None and 0.0 <= progress <= 0.85
+        )
+        early_conditions = [
+            state == "EARLY_BREAKOUT",
+            timeframe in ("15m", "1h"),
+            event_age == 0,
+            (lifecycle.get("score") or 0) >= 65,
+            volume_ratio is not None and volume_ratio >= 1.30,
+            early_flow_ok,
+            not structure_4h_opposed,
+            on_breakout_side,
+            fresh_and_not_chasing,
+        ]
+        early = build("EARLY_BREAKOUT", "EARLY_BREAKOUT_ENTRY_READY", early_conditions)
+
+        retest_conditions = [
+            state in ("RETEST_HOLD_CONTINUATION", "SECOND_LEG"),
+            bool(lifecycle.get("retest_detected")),
+            bool(lifecycle.get("live_retest_hold")),
+            confirmed_flow_ok,
+            structure_1h_aligned,
+            not structure_4h_opposed,
+            on_breakout_side,
+            fresh_and_not_chasing,
+        ]
+        confirmed = build("BREAKOUT_RETEST", "CONFIRMED_BREAKOUT_ENTRY_READY", retest_conditions)
+
+        no_retest_conditions = [
+            state in ("BREAKOUT_CONTINUATION", "SECOND_LEG"),
+            not bool(lifecycle.get("retest_detected")),
+            event_age >= 1,
+            follow_through,
+            confirmed_flow_ok,
+            structure_1h_aligned,
+            not structure_4h_opposed,
+            on_breakout_side,
+            progress is not None and 0.12 <= progress <= 0.85,
+        ]
+        no_retest = build("NO_RETEST_CONTINUATION", "NO_RETEST_CONTINUATION_ENTRY_READY", no_retest_conditions)
+
+        result["early"] = early
+        result["confirmed"] = confirmed
+        result["no_retest"] = no_retest
+        return result
+
+    @classmethod
     def _build_prediction_radar(cls, candles_15m, candles_1h, candles_4h, price,
                                 long_zones, short_zones, flow_snapshot, oi_snapshot, metrics,
                                 candles_1d=None):
