@@ -205,6 +205,23 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(leads[0]["pre_alert_time_utc"], "2026-12-14T08:29:59+00:00")
         self.assertEqual(leads[0]["lead_hours"], 0.25)
 
+    def test_breakout_selector_prefers_newer_source_candle_over_higher_timeframe_priority(self):
+        events = [
+            {"timeframe": "1d", "close_time_ms": 1_800, "priority": 4, "age": 0},
+            {"timeframe": "4h", "close_time_ms": 2_100, "priority": 3, "age": 2},
+            {"timeframe": "15m", "close_time_ms": 2_200, "priority": 1, "age": 0},
+        ]
+        selected = APP.BTCAnalysisEngine._select_latest_breakout_event(events)
+        self.assertEqual(selected["timeframe"], "15m")
+
+    def test_breakout_selector_uses_higher_timeframe_only_for_same_source_close(self):
+        events = [
+            {"timeframe": "1d", "close_time_ms": 2_200, "priority": 4, "age": 0},
+            {"timeframe": "15m", "close_time_ms": 2_200, "priority": 1, "age": 0},
+        ]
+        selected = APP.BTCAnalysisEngine._select_latest_breakout_event(events)
+        self.assertEqual(selected["timeframe"], "1d")
+
     def test_breakout_detection_classifier_excludes_lifecycle_states(self):
         classifier = APP.HistoricalReplayEngine._is_new_breakout_detection_state
         self.assertTrue(classifier("EARLY_BREAKOUT"))
@@ -297,13 +314,47 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual({item["direction"] for item in leads}, {"BULLISH", "BEARISH"})
         self.assertEqual(len(leads), 2)
 
-    def test_pre_breakout_lead_time_is_closed_when_radar_leaves_watch_state(self):
+    def test_pre_breakout_lead_time_is_closed_when_legacy_radar_leaves_watch_state(self):
         events = [
             {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-10T00:00:00+00:00", "direction": "BEARISH"},
             {"event_type": "BREAKOUT_RADAR_STATE", "time_utc": "2026-12-10T01:00:00+00:00", "direction": "UNRESOLVED"},
             {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-10T02:00:00+00:00", "direction": "BEARISH"},
         ]
         self.assertEqual(APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events), [])
+
+    def test_pre_breakout_lead_stays_open_during_hysteresis_radar_state(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-10T00:00:00+00:00",
+             "direction": "BEARISH", "watch_id": "PRE-BREAKOUT-0001"},
+            {"event_type": "BREAKOUT_RADAR_STATE", "time_utc": "2026-12-10T00:15:00+00:00",
+             "direction": "UNRESOLVED", "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+             "watch_id": "PRE-BREAKOUT-0001"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-10T01:00:00+00:00",
+             "breakout_candle_time_utc": "2026-12-10T01:00:00+00:00", "direction": "BEARISH",
+             "state": "EARLY_BREAKOUT"},
+            {"event_type": "PRE_BREAKOUT_WATCH_ENDED", "time_utc": "2026-12-10T01:15:00+00:00",
+             "direction": "BEARISH", "state": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+             "watch_id": "PRE-BREAKOUT-0001"},
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events)
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["lead_hours"], 1.0)
+
+    def test_reversal_summary_distinguishes_structural_ready_from_missing_live_quote(self):
+        events = [
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "LONG-READY",
+                "state": "SETUP_ACTIVE",
+                "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "confirmed_state": "WAIT_CONFIRMATION",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "confirmed_structural_state": "WAIT_CONFIRMATION",
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        self.assertEqual(summary["early_structurally_ready_instances"], 1)
+        self.assertEqual(summary["early_ready_wait_live_instances"], 1)
+        self.assertEqual(summary["confirmed_structurally_ready_instances"], 0)
 
     def test_reversal_setup_summary_counts_instances_separately_from_state_events(self):
         events = [
@@ -322,6 +373,70 @@ class HistoricalReplayTests(unittest.TestCase):
             "TARGET_REACHED_BEFORE_ENTRY": 1,
         })
 
+
+    def test_replay_loop_uses_pre_breakout_watch_hysteresis(self):
+        interval_15m = 15 * 60 * 1000
+        interval_1h = 60 * 60 * 1000
+        interval_4h = 4 * 60 * 60 * 1000
+        base = 1_700_000_000_000
+
+        def candle(open_ms, interval_ms):
+            return {
+                "open_time_ms": open_ms,
+                "close_time_ms": open_ms + interval_ms - 1,
+                "open": 95.0, "high": 96.0, "low": 94.0, "close": 95.0,
+                "volume": 100.0,
+            }
+
+        c15 = [candle(base + i * interval_15m, interval_15m) for i in range(42)]
+        first_stamp = c15[40]["close_time_ms"]
+        second_stamp = c15[41]["close_time_ms"]
+        first_1h_open = first_stamp - interval_1h + 1 - 40 * interval_1h
+        first_4h_open = first_stamp - interval_4h + 1 - 40 * interval_4h
+        c1h = [candle(first_1h_open + i * interval_1h, interval_1h) for i in range(42)]
+        c4h = [candle(first_4h_open + i * interval_4h, interval_4h) for i in range(42)]
+
+        class StubEngine:
+            @staticmethod
+            def _market_structure(_candles):
+                return {"state": "TEST"}
+
+            @staticmethod
+            def _build_prediction_radar(c15_arg, _c1h, _c4h, _price, *_args, **_kwargs):
+                status = (
+                    "PRE_BREAKOUT_WATCH"
+                    if c15_arg[-1]["close_time_ms"] == first_stamp
+                    else "COMPRESSION_DIRECTION_UNRESOLVED"
+                )
+                return {
+                    "breakout": {
+                        "status": status,
+                        "direction": "BEARISH" if status == "PRE_BREAKOUT_WATCH" else "UNRESOLVED",
+                        "score": 67 if status == "PRE_BREAKOUT_WATCH" else 41,
+                        "lookback_bars": 24, "range_high": 100.0, "range_low": 90.0,
+                        "trigger_up": 100.1, "trigger_down": 89.9,
+                    },
+                    "breakout_lifecycle": {}, "major_reversal": {}, "daily_swing_cycle": {},
+                }
+
+            @staticmethod
+            def _detect_reversal_setups(*_args, **_kwargs):
+                return {}
+
+        dataset = {
+            "start_ms": first_stamp, "end_ms": second_stamp,
+            "frames": {"15m": c15, "1h": c1h, "4h": c4h, "1d": []},
+            "flow_5m": {"spot": [], "futures": []},
+            "warnings": [], "flow_source": "TEST",
+        }
+        replay = APP.HistoricalReplayEngine.run(dataset, StubEngine)
+        summary = replay["summary"]
+        self.assertEqual(summary["pre_breakout_watch_instances"], 1)
+        self.assertEqual(summary["pre_breakout_watch_events"], 1)
+        self.assertEqual(summary["pre_breakout_watch_softened_periods"], 1)
+        self.assertEqual(summary["pre_breakout_watch_end_reason_counts"], {
+            "REPLAY_END_WITH_WATCH_ACTIVE": 1,
+        })
 
     def test_pre_breakout_watch_hysteresis_survives_temporary_direction_loss_and_recovers(self):
         def row(time_text, status, direction, high=100.0, low=90.0):
