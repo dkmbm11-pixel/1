@@ -15,21 +15,25 @@ SPEC.loader.exec_module(APP)
 
 
 class BinanceMetricProviderTests(unittest.TestCase):
-    def test_flow_delta_uses_only_closed_1m_candles(self):
+    def test_flow_delta_uses_only_closed_1m_candles_and_supports_both_units(self):
         rows = [
-            [0, "0", "0", "0", "0", "0", 59999, "1000", 1, "0.01", "600", "0"],
-            [60000, "0", "0", "0", "0", "0", 119999, "2000", 1, "0.01", "700", "0"],
+            [0, "0", "0", "0", "0", "10", 59999, "1000", 1, "6", "600", "0"],
+            [60000, "0", "0", "0", "0", "20", 119999, "2000", 1, "7", "700", "0"],
             # Open candle at now_ms=150000 must be excluded.
-            [120000, "0", "0", "0", "0", "0", 179999, "9000", 1, "0.01", "8000", "0"],
+            [120000, "0", "0", "0", "0", "900", 179999, "9000", 1, "800", "8000", "0"],
             # Duplicate open time must not be double-counted.
-            [0, "0", "0", "0", "0", "0", 59999, "5000", 1, "0.01", "4000", "0"],
+            [0, "0", "0", "0", "0", "50", 59999, "5000", 1, "40", "4000", "0"],
         ]
-        result = APP.BinanceMetricDataProvider.flow_delta_from_klines(
-            rows, window_bars=2, now_ms=150000
+        base_result = APP.BinanceMetricDataProvider.flow_delta_from_klines(
+            rows, window_bars=2, now_ms=150000, volume_unit="base"
         )
-        self.assertEqual(result["bars"], 2)
-        self.assertAlmostEqual(result["value"], -400.0)
-        self.assertEqual(result["timestamp_ms"], 119999)
+        quote_result = APP.BinanceMetricDataProvider.flow_delta_from_klines(
+            rows, window_bars=2, now_ms=150000, volume_unit="quote"
+        )
+        self.assertEqual(base_result["bars"], 2)
+        self.assertAlmostEqual(base_result["value"], -4.0)
+        self.assertAlmostEqual(quote_result["value"], -400.0)
+        self.assertEqual(base_result["timestamp_ms"], 119999)
 
     def test_flow_delta_fails_closed_when_closed_bars_are_missing(self):
         with self.assertRaises(ValueError):
