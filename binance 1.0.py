@@ -184,23 +184,33 @@ def reversal_plan_quality_note(item):
 
 
 def heatmap_range_validation_message(failures):
-    """Build the fail-closed popup shown when any manually selected Heatmap Range is wrong."""
+    """Build the blocking popup for a missing/closed Heatmap tab or invalid Range."""
     expected_by_code = {"24H": "24 hour", "3D": "3 day", "7D": "1 week"}
     lines = [
-        "ANALYZE đã dừng vì Range trên tab CoinGlass Heatmap không đúng hoặc không đọc được.",
-        "Tool không refresh các tab, không sử dụng dữ liệu Heatmap sai và không tạo báo cáo mới.",
+        "ANALYZE đã dừng vì tab/Range CoinGlass Heatmap không hợp lệ hoặc không khả dụng.",
+        "Tool không refresh tab nào, không dùng dữ liệu Heatmap cũ/sai và không tạo báo cáo mới.",
         "",
         "Range bắt buộc: tab 24H = 24 hour · tab 3D = 3 day · tab 7D = 1 week.",
     ]
     for failure in failures or []:
         code = str(failure.get("range_code") or "UNKNOWN").upper()
         expected = failure.get("expected_range_label") or expected_by_code.get(code, "không xác định")
-        detected = failure.get("detected_range_label") or "không đọc được"
-        lines.append(f"• {code}: đang là {detected} · yêu cầu {expected}")
+        detected = failure.get("detected_range_label")
+        failure_type = str(failure.get("failure_type") or "").upper()
+        error = str(failure.get("error") or "").strip()
+        if failure_type == "RANGE_TAB_MISSING":
+            detail = "tab bị thiếu hoặc đã đóng"
+        elif detected is not None:
+            detail = f"đang là {detected}"
+        elif error:
+            detail = error
+        else:
+            detail = "không đọc được nhãn Range"
+        lines.append(f"• {code}: {detail} · yêu cầu {expected}")
     lines += [
         "",
-        "Hãy chọn lại đúng Range thủ công trên từng tab rồi bấm ANALYZE lại.",
-        "Cửa sổ Chromium vẫn mở để bạn sửa lựa chọn.",
+        "Mở lại tab Heatmap bị thiếu/đóng hoặc chọn đúng Range thủ công trên từng tab.",
+        "Sau đó bấm ANALYZE lại. Cửa sổ Chromium vẫn được giữ mở nếu còn hoạt động.",
     ]
     return "\n".join(lines)
 
@@ -215,6 +225,28 @@ def compose_full_report_text(summary_text, engine_report_text) -> str:
         if section:
             sections.append(section)
     return "\n\n".join(sections)
+
+
+def analysis_report_uploadable(report, summary_text, stale=False, upload_active=False):
+    """Only a complete, current successful report may be uploaded."""
+    return bool(
+        isinstance(report, dict)
+        and str(report.get("report_text") or "").strip()
+        and str(summary_text or "").strip()
+        and not stale
+        and not upload_active
+    )
+
+
+def analysis_report_freshness_text(report, summary_text, stale=False, last_success_at=None, reason=None):
+    """Describe whether the displayed report is the latest successful analysis."""
+    if not analysis_report_uploadable(report, summary_text, stale=False, upload_active=False):
+        return "REPORT STATUS · CHƯA CÓ BÁO CÁO PHÂN TÍCH THÀNH CÔNG"
+    timestamp = str(last_success_at or "không xác định")
+    if stale:
+        suffix = f" · {reason}" if reason else ""
+        return f"REPORT STATUS · STALE · Lần thành công gần nhất: {timestamp} · UPLOAD ĐÃ KHÓA{suffix}"
+    return f"REPORT STATUS · FRESH · Lần phân tích thành công: {timestamp}"
 
 
 GITHUB_REPORT_REPOSITORY = "dkmbm11-pixel/1"
@@ -10548,10 +10580,12 @@ class LiquidationWorker(threading.Thread):
                     try:
                         await self._capture_all_ranges_parallel(data or {})
                     except Exception as exc:
-                        self.events.put(("liquidation_all_done", {
-                            "success_count": 0, "failure_count": 3,
-                            "session_dir": str((data or {}).get("session_dir") or LIQUIDATION_CAPTURE_DIR),
-                            "error": f"{type(exc).__name__}: {exc}",
+                        self.events.put(("liquidation_range_validation_failed", {
+                            "failures": [{
+                                "range_code": "ALL",
+                                "failure_type": "CAPTURE_FATAL",
+                                "error": f"{type(exc).__name__}: {exc}",
+                            }]
                         }))
                 elif command in ("capture_one_range", "test_one_range"):
                     is_test = command == "test_one_range"
@@ -10926,37 +10960,48 @@ class LiquidationWorker(threading.Thread):
                 "viewport_path": (roi_capture or {}).get("viewport_path")}
 
     def _manual_range_pages_for_capture(self, range_codes):
-        """Assign user-managed tabs to 24H/3D/7D without inspecting visible Range labels."""
+        """Assign user-managed tabs while preserving missing/closed slots for fail-closed validation."""
         requested = set(range_codes or [])
         selected = [
             (label, code, self.range_pages.get(code))
             for label, code in LIQUIDATION_RANGES
             if code in requested
         ]
-        missing = [
-            code for _label, code, page in selected
-            if page is None or page.is_closed()
-        ]
-        if missing:
-            raise RuntimeError("Thiếu tab Liquidation: " + ", ".join(missing))
-
-        # Range selection remains manual. The app trusts the user's tab assignment and
-        # deliberately does not read, compare, or validate any visible Range label.
-        for label, code, _page in selected:
-            self.range_selection_status[code] = {
-                "verified": None,
-                "manual_required": True,
-                "target": label,
-                "range_label_check": "DISABLED",
-                "method": "MANUAL_TAB_ASSIGNMENT",
-            }
+        for label, code, page in selected:
+            try:
+                missing = page is None or page.is_closed()
+            except Exception:
+                missing = True
+            if missing:
+                self.range_selection_status[code] = {
+                    "verified": False,
+                    "manual_required": True,
+                    "target": label,
+                    "detected_label": None,
+                    "range_label_check": "FAILED_AT_ANALYSIS",
+                    "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
+                    "failure_type": "RANGE_TAB_MISSING",
+                    "error": f"Tab Heatmap {code.upper()} bị thiếu hoặc đã đóng.",
+                }
+            else:
+                self.range_selection_status[code] = {
+                    "verified": None,
+                    "manual_required": True,
+                    "target": label,
+                    "range_label_check": "DISABLED",
+                    "method": "MANUAL_TAB_ASSIGNMENT",
+                }
         return selected
 
     async def _validate_manual_range_pages_for_analysis(self, selected):
         """Check the visible Range label only when ANALYZE starts, before refreshing any tab."""
         async def inspect(label, code, page):
             try:
+                if page is None or page.is_closed():
+                    return label, code, None, f"Tab Heatmap {code.upper()} bị thiếu hoặc đã đóng."
                 detected = await self._async_read_display_range(page)
+                if page.is_closed():
+                    return label, code, None, f"Tab Heatmap {code.upper()} đã đóng trong lúc kiểm tra Range."
                 error = None
             except Exception as exc:
                 detected = None
@@ -10972,6 +11017,8 @@ class LiquidationWorker(threading.Thread):
         for label, code, detected, error in inspected:
             expected = self._canonical_range_text(label)
             verified = bool(not error and detected == expected)
+            tab_missing = bool(error and "tab heatmap" in error.lower()
+                                and ("thiếu" in error.lower() or "đóng" in error.lower()))
             self.range_selection_status[code] = {
                 "verified": verified,
                 "manual_required": not verified,
@@ -10980,6 +11027,7 @@ class LiquidationWorker(threading.Thread):
                 "checked_at_local": checked_at,
                 "range_label_check": "VERIFIED_AT_ANALYSIS" if verified else "FAILED_AT_ANALYSIS",
                 "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
+                "failure_type": "RANGE_TAB_MISSING" if tab_missing else "RANGE_VALIDATION",
                 "error": error or (None if verified else
                     f"Range trên tab đang là {detected or 'không đọc được'}, cần {expected or label}."),
             }
@@ -11007,7 +11055,7 @@ class LiquidationWorker(threading.Thread):
                     failures.append({
                         "range_label": label, "range_code": code,
                         "error": status.get("error") or f"{type(exc).__name__}: {exc}",
-                        "failure_type": "RANGE_VALIDATION",
+                        "failure_type": status.get("failure_type") or "RANGE_VALIDATION",
                         "expected_range_label": status.get("target"),
                         "detected_range_label": status.get("detected_label"),
                         "range_label_check": status.get("range_label_check"),
@@ -11027,9 +11075,33 @@ class LiquidationWorker(threading.Thread):
         prepared, failures = [], list(range_failures)
         for (label, code, page), result in zip(selected, prepared_results):
             if isinstance(result, Exception):
-                failures.append({"range_label": label, "range_code": code, "error": f"{type(result).__name__}: {result}"})
+                try:
+                    tab_closed = page is None or page.is_closed()
+                except Exception:
+                    tab_closed = True
+                failure = {
+                    "range_label": label, "range_code": code,
+                    "error": f"{type(result).__name__}: {result}",
+                }
+                if tab_closed:
+                    failure.update({
+                        "failure_type": "RANGE_TAB_MISSING",
+                        "expected_range_label": label,
+                        "detected_range_label": None,
+                        "range_label_check": "FAILED_AT_ANALYSIS",
+                    })
+                    self.range_selection_status[code] = {
+                        "verified": False, "manual_required": True, "target": label,
+                        "detected_label": None, "range_label_check": "FAILED_AT_ANALYSIS",
+                        "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
+                        "failure_type": "RANGE_TAB_MISSING",
+                        "error": f"Tab Heatmap {code.upper()} đã đóng trong lúc refresh.",
+                    }
+                failures.append(failure)
             else:
                 prepared.append(result)
+        if any(item.get("failure_type") in ("RANGE_VALIDATION", "RANGE_TAB_MISSING") for item in failures):
+            return [], failures, session
         if not prepared:
             return [], failures, session
 
@@ -11056,10 +11128,27 @@ class LiquidationWorker(threading.Thread):
         captures_by_code = {}
         for item, captured in zip(prepared, screenshot_results):
             if isinstance(captured, Exception):
-                failures.append({"range_label": item["range_label"], "range_code": item["range_code"],
-                                 "error": f"{type(captured).__name__}: {captured}"})
+                page = item.get("page")
+                try:
+                    tab_closed = page is None or page.is_closed()
+                except Exception:
+                    tab_closed = True
+                failure = {
+                    "range_label": item["range_label"], "range_code": item["range_code"],
+                    "error": f"{type(captured).__name__}: {captured}",
+                }
+                if tab_closed:
+                    failure.update({
+                        "failure_type": "RANGE_TAB_MISSING",
+                        "expected_range_label": item["range_label"],
+                        "detected_range_label": None,
+                        "range_label_check": "FAILED_AT_ANALYSIS",
+                    })
+                failures.append(failure)
             else:
                 captures_by_code[item["range_code"]] = captured
+        if any(item.get("failure_type") in ("RANGE_VALIDATION", "RANGE_TAB_MISSING") for item in failures):
+            return [], failures, session
 
         # Phase 3: OCR the three mapped Key Levels crops concurrently. Each executor
         # thread owns a persistent RapidOCR engine via thread-local storage.
@@ -11126,7 +11215,10 @@ class LiquidationWorker(threading.Thread):
 
     async def _capture_all_ranges_parallel(self, data):
         successes, failures, session = await self._capture_ranges_concurrently(["24h", "3d", "7d"], data)
-        validation_failures = [dict(item) for item in failures if item.get("failure_type") == "RANGE_VALIDATION"]
+        validation_failures = [
+            dict(item) for item in failures
+            if item.get("failure_type") in ("RANGE_VALIDATION", "RANGE_TAB_MISSING")
+        ]
         if validation_failures:
             self.events.put(("liquidation_range_validation_failed", {"failures": validation_failures}))
         for result in successes:
@@ -12630,6 +12722,9 @@ class App:
         self.session_dir: Path | None = None
         self.analysis_last_report = None
         self.analysis_report_paths = {}
+        self._analysis_report_stale = False
+        self._analysis_report_stale_reason = None
+        self._analysis_last_success_at = None
         try:
             self._github_token = load_github_token()
         except Exception:
@@ -13329,6 +13424,12 @@ class App:
         self.upload_report_page_button.pack(side="left", padx=(6, 0))
         ttk.Label(full_report_tools, text="Summary + toàn bộ Analysis Engine · upload lên repo main/binance_report.",
                   foreground="#666666").pack(side="left", padx=10)
+        self.report_freshness_var = tk.StringVar(value=analysis_report_freshness_text(None, ""))
+        self.report_freshness_label = ttk.Label(
+            self.full_report_page, textvariable=self.report_freshness_var,
+            foreground="#666666", anchor="w", justify="left", wraplength=1100,
+        )
+        self.report_freshness_label.pack(fill="x", anchor="w", pady=(0, 4))
         full_report_body = ttk.Frame(self.full_report_page)
         full_report_body.pack(fill="both", expand=True)
         full_report_body.rowconfigure(0, weight=1)
@@ -13692,16 +13793,59 @@ class App:
         engine_text = report.get("report_text", "") if isinstance(report, dict) else ""
         summary_text = getattr(self, "analysis_summary_text", "")
         payload = compose_full_report_text(summary_text, engine_text)
+        if payload and getattr(self, "_analysis_report_stale", False):
+            timestamp = getattr(self, "_analysis_last_success_at", None) or "không xác định"
+            payload = f"[STALE REPORT · lần phân tích thành công gần nhất: {timestamp} · chỉ dùng để đối chiếu]\n\n" + payload
         return self._copy_text_to_clipboard(payload, "Full Report")
 
-    def _refresh_github_upload_buttons(self):
-        """Enable upload only when a complete current-session analysis report exists."""
+    def _update_analysis_report_freshness(self):
         report = getattr(self, "analysis_last_report", None)
-        enabled = bool(
+        summary = getattr(self, "analysis_summary_text", "")
+        stale = bool(getattr(self, "_analysis_report_stale", False))
+        reason = getattr(self, "_analysis_report_stale_reason", None)
+        label_text = analysis_report_freshness_text(
+            report, summary, stale=stale,
+            last_success_at=getattr(self, "_analysis_last_success_at", None),
+            reason=reason,
+        )
+        variable = getattr(self, "report_freshness_var", None)
+        if variable is not None:
+            try:
+                variable.set(label_text)
+            except (tk.TclError, AttributeError):
+                pass
+        label = getattr(self, "report_freshness_label", None)
+        if label is not None:
+            color = "#b45309" if stale else (
+                "#16804a" if isinstance(report, dict) and str(report.get("report_text") or "").strip()
+                and str(summary or "").strip() else "#666666"
+            )
+            try:
+                label.configure(foreground=color)
+            except (tk.TclError, AttributeError):
+                pass
+
+    def _mark_analysis_report_stale(self, reason="Lượt ANALYZE mới chưa tạo báo cáo thành công."):
+        report = getattr(self, "analysis_last_report", None)
+        summary = getattr(self, "analysis_summary_text", "")
+        has_report = bool(
             isinstance(report, dict)
             and str(report.get("report_text") or "").strip()
-            and str(getattr(self, "analysis_summary_text", "") or "").strip()
-            and not getattr(self, "_github_upload_active", False)
+            and str(summary or "").strip()
+        )
+        self._analysis_report_stale = has_report
+        self._analysis_report_stale_reason = str(reason) if has_report else None
+        self._update_analysis_report_freshness()
+        self._refresh_github_upload_buttons()
+
+    def _refresh_github_upload_buttons(self):
+        """Enable upload only for a complete, fresh, successful analysis report."""
+        report = getattr(self, "analysis_last_report", None)
+        enabled = analysis_report_uploadable(
+            report,
+            getattr(self, "analysis_summary_text", ""),
+            stale=getattr(self, "_analysis_report_stale", False),
+            upload_active=getattr(self, "_github_upload_active", False),
         )
         state = "normal" if enabled else "disabled"
         for name in ("upload_report_button", "upload_report_page_button"):
@@ -13715,6 +13859,15 @@ class App:
     def upload_analysis_report_to_github(self, automatic=False):
         """Upload the same complete Summary + Engine payload used by COPY FULL REPORT."""
         if getattr(self, "_github_upload_active", False):
+            return False
+        if getattr(self, "_analysis_report_stale", False):
+            timestamp = getattr(self, "_analysis_last_success_at", None) or "không xác định"
+            messagebox.showwarning(
+                "UPLOAD REPORT · STALE",
+                "Report đang hiển thị là STALE vì lượt ANALYZE mới chưa hoàn tất thành công. "
+                f"Lần phân tích thành công gần nhất: {timestamp}. "
+                "Giữ report để đối chiếu nhưng không được upload; hãy chạy ANALYZE thành công trước."
+            )
             return False
         report = getattr(self, "analysis_last_report", None) or {}
         engine_text = report.get("report_text", "") if isinstance(report, dict) else ""
@@ -13854,6 +14007,10 @@ class App:
         self.analysis_last_report = None
         self.analysis_report_paths = {}
         self.analysis_summary_text = ""
+        self._analysis_report_stale = False
+        self._analysis_report_stale_reason = None
+        self._analysis_last_success_at = None
+        self._update_analysis_report_freshness()
         self._refresh_github_upload_buttons()
         if hasattr(self, "full_report_text") and self.full_report_text.winfo_exists():
             self.full_report_text.configure(state="normal")
@@ -14109,6 +14266,10 @@ class App:
             self.analysis_last_report = report
             self.analysis_report_paths = {"json": str(json_path), "txt": str(txt_path)}
             self._render_analysis_report(report)
+            self._analysis_report_stale = False
+            self._analysis_report_stale_reason = None
+            self._analysis_last_success_at = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
+            self._update_analysis_report_freshness()
             self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
             self.analysis_status_var.set(f"Đã lưu báo cáo · {json_path.name}")
@@ -14125,6 +14286,9 @@ class App:
                 self.upload_analysis_report_to_github(automatic=True)
             return True
         except Exception as exc:
+            self._mark_analysis_report_stale(
+                f"ANALYZE mới không hoàn tất thành công: {type(exc).__name__}."
+            )
             self.status.set(f"ANALYZE BTC lỗi: {type(exc).__name__}: {exc}")
             if not silent:
                 messagebox.showerror("BTC ANALYSIS", f"Không thể phân tích dữ liệu hiện tại.\n{type(exc).__name__}: {exc}")
@@ -16315,6 +16479,9 @@ class App:
                 pass
             self._auto_after_id = None
 
+        self._mark_analysis_report_stale(
+            "Lượt ANALYZE mới đang chạy; report cũ chỉ dùng để đối chiếu."
+        )
         self.session_dir = CAPTURE_DIR / ("session_" + now_stamp())
         self.session_dir.mkdir(parents=True, exist_ok=True)
         self._capture_both_aborted = False
@@ -16394,6 +16561,9 @@ class App:
         """Fail the whole analysis cycle closed and show a blocking Range warning."""
         failures = payload.get("failures") or []
         message = heatmap_range_validation_message(failures)
+        self._mark_analysis_report_stale(
+            "Lượt ANALYZE bị dừng do Heatmap tab/Range không hợp lệ."
+        )
         was_active = bool(
             getattr(self, "_capture_both_active", False) or
             getattr(self, "_analysis_run_active", False)
@@ -17593,6 +17763,15 @@ class App:
                         self.liquidation_result_status.set(self.status.get())
                 elif kind == "liquidation_all_done":
                     if getattr(self, "_capture_both_aborted", False):
+                        continue
+                    if payload.get("error"):
+                        self._abort_analysis_for_heatmap_range({
+                            "failures": [{
+                                "range_code": "ALL",
+                                "failure_type": "CAPTURE_FATAL",
+                                "error": str(payload.get("error")),
+                            }]
+                        })
                         continue
                     if getattr(self, "_capture_both_active", False):
                         self._capture_both_liquidation_done = True
