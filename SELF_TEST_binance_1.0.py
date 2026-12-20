@@ -442,6 +442,98 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 class AnalysisEngineRegressionTests(unittest.TestCase):
+    def test_scenario_gate_denominators_match_the_metrics_it_counts(self):
+        summary = APP.format_scenario_gate_summary({
+            "scenario_gate_status": "NOT_CONFIRMED",
+            "spot": {"total_count": 3, "bullish_count": 3, "bearish_count": 0},
+            "futures": {"total_count": 2, "bullish_count": 1, "bearish_count": 1},
+            "spot_scenario_match_count": 4,
+            "futures_scenario_match_count": 1,
+            "spot_scenario_total_count": 4,
+            "futures_scenario_total_count": 3,
+            "spot_scenario_confirmed": True,
+            "futures_scenario_confirmed": False,
+            "full_flow_alignment": False,
+            "flow_confirmation_label": "NOT_CONFIRMED",
+        })
+        self.assertIn("Spot 4/4", summary)
+        self.assertIn("Futures 1/3", summary)
+        self.assertIn("Spot scenario True", summary)
+        self.assertIn("Futures scenario False", summary)
+
+    def test_early_long_candidate_is_retired_when_live_ticker_has_reached_tp1(self):
+        def candle(open_price, high, low, close):
+            return {"open": open_price, "high": high, "low": low, "close": close}
+        candles = [
+            candle(100.0, 100.5, 99.7, 100.1),
+            candle(100.1, 100.5, 99.5, 100.0),
+            candle(100.0, 100.4, 99.6, 100.1),
+            candle(100.0, 102.0, 98.5, 101.5),
+        ]
+        args = {
+            "candles": candles,
+            "atr": 1.0,
+            "long_zones": [{
+                "min_price": 99.0, "max_price": 101.0,
+                "verified_range_count": 3, "range_count": 2, "score": 76,
+            }],
+            "short_zones": [{"min_price": 108.0, "max_price": 110.0}],
+            "swing_levels": {"LONG": [], "SHORT": []},
+            "flow_snapshot": {
+                "spot": {"15m": "BULLISH"},
+                "futures": {"15m": "BEARISH"},
+            },
+            "oi_snapshot": {"15m": None},
+            "max_age_bars": 2,
+        }
+        engine = APP.BTCAnalysisEngine
+        missed = engine._build_early_reversal_candidates(
+            live_price=109.0, **args
+        )["LONG"]
+        self.assertEqual(missed["state"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertEqual(missed["candidate_gate_state"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertEqual(missed["execution_eligibility"], "MISSED_NO_CHASE")
+        self.assertFalse(missed["candidate_qualified"])
+        self.assertEqual(missed["target_before_entry_audit"]["source"], "FRESH_LIVE_TICKER")
+
+        still_waiting = engine._build_early_reversal_candidates(
+            live_price=105.0, **args
+        )["LONG"]
+        self.assertEqual(still_waiting["state"], "OBSERVATION_ZONE")
+        self.assertEqual(still_waiting["execution_eligibility"], "OBSERVATION_ONLY")
+
+    def test_early_short_candidate_is_retired_when_closed_candle_reaches_tp1(self):
+        def candle(open_price, high, low, close):
+            return {"open": open_price, "high": high, "low": low, "close": close}
+        candles = [
+            candle(100.0, 100.5, 99.7, 100.1),
+            candle(100.1, 101.0, 99.5, 100.0),
+            candle(100.0, 102.5, 99.6, 100.1),
+            candle(100.0, 103.0, 98.0, 98.5),
+            candle(98.4, 98.8, 89.0, 89.5),
+        ]
+        result = APP.BTCAnalysisEngine._build_early_reversal_candidates(
+            candles=candles,
+            atr=1.0,
+            live_price=91.0,
+            long_zones=[{"min_price": 88.0, "max_price": 90.0}],
+            short_zones=[{
+                "min_price": 99.0, "max_price": 101.0,
+                "verified_range_count": 3, "range_count": 2, "score": 76,
+            }],
+            swing_levels={"LONG": [], "SHORT": []},
+            flow_snapshot={
+                "spot": {"15m": "BULLISH"},
+                "futures": {"15m": "BEARISH"},
+            },
+            oi_snapshot={"15m": None},
+            max_age_bars=2,
+        )["SHORT"]
+        self.assertEqual(result["state"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertEqual(result["execution_eligibility"], "MISSED_NO_CHASE")
+        self.assertFalse(result["candidate_qualified"])
+        self.assertEqual(result["target_before_entry_audit"]["source"], "CLOSED_15M_HIGH_LOW")
+
     def test_directional_flow_uses_cvd_votes_without_double_counting_taker_delta(self):
         engine = APP.BTCAnalysisEngine
         self.assertEqual(
