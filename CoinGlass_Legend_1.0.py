@@ -3562,7 +3562,7 @@ class BTCAnalysisEngine:
                 "Reversal scanner remains independent of trend bias: 15m sweep/reclaim or CHoCH can publish an early retest zone; confirmed entry additionally requires aligned 1H structure, 4H non-opposition and fresh Spot+Futures flow support.",
                 "Prediction Radar adds separate Major Reversal and Pre-Breakout watches from closed 15M/1H/4H candles, verified Coin liquidity zones and fresh flow/OI context; it never grants Entry/SL/TP.",
                 "Major Reversal Radar ranks proximity, closed-candle rejection/exhaustion, flow participation, OI and positioning context; scores are not probabilities.",
-                "Breakout Radar evaluates 1H/4H true-range compression, range efficiency, repeated boundary tests, Spot/Futures direction and OI participation; direction stays unresolved when flow conflicts.",
+                "Breakout Radar evaluates independent 24/48/72 closed 1H rolling ranges; it selects the shortest qualified compression window, reports all available windows, and requires matching edge pressure plus Spot/Futures flow for directional pre-alerts. 4H is context, not a delay gate.",
                 "Prediction Radar levels are observation triggers and hypothesis invalidations only; the structural Entry/SL/TP gates remain unchanged.",
                 "Liquidity levels are targets only; a conditional Entry is not an executed order and must be revalidated at trigger time.",
             ]}
@@ -6719,46 +6719,23 @@ class BTCAnalysisEngine:
         best_rev = max(rev_candidates, key=lambda x: (x["score"], -x["distance_pct"])) if rev_candidates else None
         major_status = best_rev["state"] if best_rev else "NO_MAJOR_REVERSAL_PRECURSOR"
 
-        # Compression is measured from CLOSED 1H/4H candle true ranges and range efficiency.
+        # Multi-horizon sideway radar uses 24/48/72 CLOSED 1H bars.
+        # The latest closed candle is tested against prior range edges, not included
+        # in those edges, so a breakout candle cannot expand its own trigger range.
         tr1h, tr4h = true_ranges(c1h), true_ranges(c4h)
-        med_r1, med_p1 = med(tr1h[-12:]), med(tr1h[-24:-12])
-        med_r4, med_p4 = med(tr4h[-4:]), med(tr4h[-8:-4])
+        prior_tr1h = tr1h[:-1]
+        med_r1 = med(prior_tr1h[-12:])
+        med_p1 = med(prior_tr1h[-24:-12])
         ratio1 = med_r1/med_p1 if med_r1 and med_p1 else None
+        med_r4, med_p4 = med(tr4h[-4:]), med(tr4h[-8:-4])
         ratio4 = med_r4/med_p4 if med_r4 and med_p4 else None
-        window = c1h[-12:]
-        range_high = max(num(x.get("high"), price_now) for x in window)
-        range_low = min(num(x.get("low"), price_now) for x in window)
-        width = max(range_high-range_low, 1e-9)
-        midpoint = (range_high+range_low)/2.0
-        efficiency = width/max(sum(tr1h[-12:]), 1e-9)
         close1 = num(c1h[-1].get("close"), price_now)
-        upper_pos, lower_pos = (close1-range_low)/width, (range_high-close1)/width
-        tol = max((cls._atr(c1h) or 0)*.18, price_now*.0007)
-        upper_touches = sum(num(x.get("high"), 0) >= range_high-tol for x in window)
-        lower_touches = sum(num(x.get("low"), 0) <= range_low+tol for x in window)
-        compression_points, reasons = 0, []
-        if ratio1 is not None:
-            if ratio1 <= .65:
-                compression_points += 20; reasons.append(f"1H true-range co hẹp mạnh {ratio1:.2f}x")
-            elif ratio1 <= .80:
-                compression_points += 15; reasons.append(f"1H true-range co hẹp {ratio1:.2f}x")
-            elif ratio1 <= .90:
-                compression_points += 8; reasons.append(f"1H true-range giảm {ratio1:.2f}x")
-        if efficiency <= .30:
-            compression_points += 15; reasons.append(f"Range efficiency thấp {efficiency:.2f}")
-        elif efficiency <= .45:
-            compression_points += 10; reasons.append(f"Range overlap cao {efficiency:.2f}")
-        if ratio4 is not None and ratio4 <= .80:
-            compression_points += 8; reasons.append(f"4H true-range co lại {ratio4:.2f}x")
-        upper_pressure = upper_touches >= 3 and upper_pos >= .65
-        lower_pressure = lower_touches >= 3 and lower_pos >= .65
-        boundary_points = 18 if upper_pressure or lower_pressure else (
-            12 if ((upper_touches >= 2 and upper_pos >= .70) or
-                   (lower_touches >= 2 and lower_pos >= .70)) else 0)
-        if upper_pressure:
-            reasons.append(f"Giá ép biên trên; {upper_touches} lần test")
-        if lower_pressure:
-            reasons.append(f"Giá ép biên dưới; {lower_touches} lần test")
+        atr1h = cls._atr(c1h) or med_r1 or max(price_now*.001, 1e-9)
+        tol = max(atr1h*.18, price_now*.0007)
+        buffer = max(atr1h*.10, price_now*.0003)
+        last_tr = tr1h[-1] if tr1h else 0.0
+        expansion = bool(med_r1 and last_tr >= med_r1*1.20)
+
         flow_dir, flow_points = "UNRESOLVED", 0
         if sb > ss and fb > fs:
             flow_dir, flow_points = "BULLISH", (18 if sb >= 2 and fb >= 2 else 12)
@@ -6768,31 +6745,195 @@ class BTCAnalysisEngine:
             flow_dir = "CONFLICT_OR_WEAK"
         oi_points = 7 if oi15 == "EXPANDING" and oi1h == "EXPANDING" else (
             4 if oi15 == "EXPANDING" or oi1h == "EXPANDING" else 0)
-        directional_points = 8 if ((flow_dir == "BULLISH" and upper_pos >= .55) or
-                                   (flow_dir == "BEARISH" and lower_pos >= .55)) else 0
-        breakout_score = min(100, compression_points+boundary_points+flow_points+oi_points+directional_points)
-        compressed = bool((ratio1 is not None and ratio1 <= .90 and efficiency <= .50) or
-                          (ratio1 is not None and ratio1 <= .70) or
-                          (ratio4 is not None and ratio4 <= .80 and efficiency <= .55))
-        prev_window = c1h[-13:-1]
-        prev_high = max(num(x.get("high"), price_now) for x in prev_window) if prev_window else range_high
-        prev_low = min(num(x.get("low"), price_now) for x in prev_window) if prev_window else range_low
-        last_tr = tr1h[-1] if tr1h else 0.0
-        expansion = bool(med_r1 and last_tr >= med_r1*1.20)
-        buffer = max((cls._atr(c1h) or 0)*.10, price_now*.0003)
-        if close1 > prev_high+buffer and expansion:
-            breakout_status, breakout_direction = "BREAKOUT_ALREADY_MOVED", "BULLISH"
-            reasons.append("Nến 1H đóng vượt range với true-range mở rộng; không còn là dự báo trước breakout")
-        elif close1 < prev_low-buffer and expansion:
-            breakout_status, breakout_direction = "BREAKOUT_ALREADY_MOVED", "BEARISH"
-            reasons.append("Nến 1H đóng phá range với true-range mở rộng; không còn là dự báo trước breakout")
-        elif compressed and breakout_score >= 45 and flow_dir in ("BULLISH", "BEARISH"):
-            breakout_status, breakout_direction = "PRE_BREAKOUT_WATCH", flow_dir
-        elif compressed:
-            breakout_status, breakout_direction = "COMPRESSION_DIRECTION_UNRESOLVED", "UNRESOLVED"
+
+        lookback_candidates = []
+        lookback_windows = {}
+        for lookback in (24, 48, 72):
+            key = str(lookback)
+            if len(c1h) < lookback + 1:
+                lookback_windows[key] = {
+                    "lookback_bars": lookback, "status": "DATA_UNAVAILABLE",
+                    "range_high": None, "range_low": None, "score": 0,
+                    "reason": f"Need {lookback + 1} closed 1H candles; have {len(c1h)}.",
+                }
+                continue
+
+            # Range is formed from the N bars immediately before the latest closed bar.
+            window = c1h[-lookback-1:-1]
+            window_tr = true_ranges(window)
+            valid_tr = [value for value in window_tr if value is not None and value > 0]
+            if len(valid_tr) < lookback - 2:
+                lookback_windows[key] = {
+                    "lookback_bars": lookback, "status": "INVALID_OHLC",
+                    "range_high": None, "range_low": None, "score": 0,
+                    "reason": "Missing/invalid true-range values in the selected 1H window.",
+                }
+                continue
+
+            range_high = max(num(x.get("high"), price_now) for x in window)
+            range_low = min(num(x.get("low"), price_now) for x in window)
+            width = max(range_high-range_low, 1e-9)
+            midpoint = (range_high+range_low)/2.0
+            efficiency = width/max(sum(valid_tr), 1e-9)
+            range_width_atr = width/max(atr1h, 1e-9)
+            upper_pos = (close1-range_low)/width
+            lower_pos = (range_high-close1)/width
+            upper_touches = sum(num(x.get("high"), 0) >= range_high-tol for x in window)
+            lower_touches = sum(num(x.get("low"), 0) <= range_low+tol for x in window)
+            min_edge_tests = max(3, int(math.ceil(lookback*.06)))
+            upper_pressure = upper_touches >= min_edge_tests and upper_pos >= .65
+            lower_pressure = lower_touches >= min_edge_tests and lower_pos >= .65
+
+            compression_points, reasons = 0, []
+            if ratio1 is not None:
+                if ratio1 <= .65:
+                    compression_points += 20
+                    reasons.append(f"1H true-range co hẹp mạnh {ratio1:.2f}x")
+                elif ratio1 <= .80:
+                    compression_points += 15
+                    reasons.append(f"1H true-range co hẹp {ratio1:.2f}x")
+                elif ratio1 <= .90:
+                    compression_points += 8
+                    reasons.append(f"1H true-range giảm {ratio1:.2f}x")
+            if efficiency <= .30:
+                compression_points += 15
+                reasons.append(f"Range efficiency thấp {efficiency:.2f}")
+            elif efficiency <= .45:
+                compression_points += 10
+                reasons.append(f"Range overlap cao {efficiency:.2f}")
+            if ratio4 is not None and ratio4 <= .80:
+                compression_points += 8
+                reasons.append(f"4H true-range co lại {ratio4:.2f}x")
+
+            boundary_points = 18 if upper_pressure or lower_pressure else (
+                12 if ((upper_touches >= 2 and upper_pos >= .70) or
+                       (lower_touches >= 2 and lower_pos >= .70)) else 0)
+            if upper_pressure:
+                reasons.append(f"Giá ép biên trên; {upper_touches}/{lookback} lần test")
+            if lower_pressure:
+                reasons.append(f"Giá ép biên dưới; {lower_touches}/{lookback} lần test")
+
+            directional_pressure = (
+                (flow_dir == "BULLISH" and upper_pressure) or
+                (flow_dir == "BEARISH" and lower_pressure)
+            )
+            directional_points = 8 if (
+                (flow_dir == "BULLISH" and upper_pos >= .55) or
+                (flow_dir == "BEARISH" and lower_pos >= .55)
+            ) else 0
+            breakout_score = min(
+                100, compression_points + boundary_points + flow_points +
+                oi_points + directional_points
+            )
+            compressed = bool(
+                (ratio1 is not None and ratio1 <= .90 and efficiency <= .50) or
+                (ratio1 is not None and ratio1 <= .70) or
+                (ratio4 is not None and ratio4 <= .80 and efficiency <= .55)
+            )
+            if compressed and breakout_score >= 45 and directional_pressure:
+                window_status = "PRE_BREAKOUT_WATCH"
+                window_direction = flow_dir
+            elif compressed:
+                window_status = "COMPRESSION_DIRECTION_UNRESOLVED"
+                window_direction = "UNRESOLVED"
+            else:
+                window_status = "NO_CLEAR_COMPRESSION"
+                window_direction = "UNRESOLVED"
+
+            broke_up = bool(close1 > range_high+buffer and expansion)
+            broke_down = bool(close1 < range_low-buffer and expansion)
+            if broke_up or broke_down:
+                window_status = "BREAKOUT_ALREADY_MOVED"
+                window_direction = "BULLISH" if broke_up else "BEARISH"
+                reasons.append(
+                    "Latest 1H close đã phá biên range với true-range expansion; "
+                    "đây là breakout đã xảy ra, không còn là pre-alert."
+                )
+
+            candidate = {
+                "lookback_bars": lookback, "status": window_status,
+                "direction": window_direction, "score": breakout_score,
+                "range_high": range_high, "range_low": range_low,
+                "range_mid": midpoint, "range_efficiency": efficiency,
+                "range_width_atr": range_width_atr,
+                "upper_touches": upper_touches, "lower_touches": lower_touches,
+                "minimum_edge_tests": min_edge_tests,
+                "upper_pressure": upper_pressure, "lower_pressure": lower_pressure,
+                "directional_pressure": directional_pressure,
+                "compression_1h_ratio": ratio1, "compression_4h_ratio": ratio4,
+                "compressed": compressed, "expansion": expansion,
+                "breakout_up": broke_up, "breakout_down": broke_down,
+                "score_components": {
+                    "volatility_compression": compression_points,
+                    "range_boundary_pressure": boundary_points,
+                    "spot_futures_direction": flow_points,
+                    "oi_participation_context": oi_points,
+                    "flow_location_alignment": directional_points,
+                },
+                "evidence": reasons or [
+                    f"Chưa đủ compression/overlap và edge pressure trong {lookback} nến 1H."
+                ],
+            }
+            lookback_candidates.append(candidate)
+            lookback_windows[key] = {
+                "lookback_bars": lookback, "status": window_status,
+                "direction": window_direction, "score": breakout_score,
+                "range_high": round(range_high, 2), "range_low": round(range_low, 2),
+                "range_efficiency": round(efficiency, 3),
+                "range_width_atr": round(range_width_atr, 2),
+                "upper_touches": upper_touches, "lower_touches": lower_touches,
+                "minimum_edge_tests": min_edge_tests,
+                "upper_pressure": upper_pressure, "lower_pressure": lower_pressure,
+                "compressed": compressed,
+            }
+
+        if not lookback_candidates:
+            return {
+                **empty("BLOCKED_NO_1H_RANGE_WINDOW", "Không có đủ dữ liệu đóng cho cửa sổ range 24/48/72 nến 1H."),
+                "daily_context": "UNAVAILABLE",
+            }
+
+        # Prioritize an actual closed breakout; otherwise use the shortest qualified
+        # directional window, then the shortest unresolved compression window.
+        breakout_events = [x for x in lookback_candidates
+                           if x.get("breakout_up") or x.get("breakout_down")]
+        directional_candidates = [
+            x for x in lookback_candidates
+            if x["status"] == "PRE_BREAKOUT_WATCH"
+        ]
+        compressed_candidates = [x for x in lookback_candidates if x["compressed"]]
+        if breakout_events:
+            selected = min(breakout_events, key=lambda x: x["lookback_bars"])
+        elif directional_candidates:
+            selected = min(directional_candidates, key=lambda x: x["lookback_bars"])
+        elif compressed_candidates:
+            selected = min(compressed_candidates, key=lambda x: x["lookback_bars"])
         else:
-            breakout_status, breakout_direction = "NO_CLEAR_COMPRESSION", flow_dir
-        if breakout_status == "PRE_BREAKOUT_WATCH" and breakout_direction in ("BULLISH", "BEARISH"):
+            selected = max(lookback_candidates, key=lambda x: (x["score"], -x["lookback_bars"]))
+
+        range_high = selected["range_high"]
+        range_low = selected["range_low"]
+        midpoint = selected["range_mid"]
+        efficiency = selected["range_efficiency"]
+        range_width_atr = selected["range_width_atr"]
+        upper_touches = selected["upper_touches"]
+        lower_touches = selected["lower_touches"]
+        upper_pressure = selected["upper_pressure"]
+        lower_pressure = selected["lower_pressure"]
+        breakout_score = selected["score"]
+        breakout_direction = selected["direction"]
+        breakout_status = selected["status"]
+        reasons = list(selected["evidence"])
+        if breakout_status == "PRE_BREAKOUT_WATCH":
+            # A live quote outside the range is a heads-up only; 1H close remains the
+            # structural confirmation. It is not a separate Entry or order instruction.
+            if (breakout_direction == "BULLISH" and price_now > range_high+buffer) or (
+                breakout_direction == "BEARISH" and price_now < range_low-buffer
+            ):
+                breakout_status = "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"
+                reasons.append("Live ticker đã vượt biên; chờ nến 1H đóng để xác nhận breakout, không cấp Entry.")
+
+        if breakout_status in ("PRE_BREAKOUT_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE") and breakout_direction in ("BULLISH", "BEARISH"):
             live_invalidation_touched = (
                 price_now < midpoint-buffer if breakout_direction == "BULLISH"
                 else price_now > midpoint+buffer
@@ -6805,7 +6946,7 @@ class BTCAnalysisEngine:
             live_invalidation_touched = False
             closed_1h_invalidation = False
         invalidation_applicable = bool(
-            breakout_status == "PRE_BREAKOUT_WATCH"
+            breakout_status in ("PRE_BREAKOUT_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE")
             and breakout_direction in ("BULLISH", "BEARISH")
         )
         if invalidation_applicable and closed_1h_invalidation:
@@ -6834,14 +6975,22 @@ class BTCAnalysisEngine:
             reasons.append("Không có PRE_BREAKOUT_WATCH đang hoạt động; midpoint chỉ là mốc tham chiếu, không phải invalidation.")
         else:
             invalidation_state = "NOT_CROSSED"
+
+        window_summary = " · ".join(
+            f"{item['lookback_bars']}:{item['status']}"
+            for item in lookback_candidates
+        )
         breakout = {
             "status": breakout_status, "direction": breakout_direction, "score": breakout_score,
+            "lookback_bars": selected["lookback_bars"],
+            "available_lookbacks": [x["lookback_bars"] for x in lookback_candidates],
+            "lookback_windows": lookback_windows, "lookback_summary": window_summary,
             "range_low": round(range_low, 2), "range_high": round(range_high, 2),
             "range_mid": round(midpoint, 2), "trigger_up": round(range_high+buffer, 2),
             "trigger_down": round(range_low-buffer, 2),
             "invalidation": round(midpoint, 2) if invalidation_applicable and not closed_1h_invalidation else None,
             "reference_level": round(midpoint, 2),
-            "invalidation_reference": "1H_CLOSED_RANGE_MIDPOINT",
+            "invalidation_reference": "SELECTED_CLOSED_1H_RANGE_MIDPOINT",
             "invalidation_state": invalidation_state,
             "invalidation_live_touched": bool(live_invalidation_touched),
             "invalidation_closed_confirmed": bool(closed_1h_invalidation),
@@ -6849,16 +6998,15 @@ class BTCAnalysisEngine:
             "invalidation_1h_close": round(close1, 2),
             "compression_1h_ratio": round(ratio1, 3) if ratio1 is not None else None,
             "compression_4h_ratio": round(ratio4, 3) if ratio4 is not None else None,
-            "range_efficiency": round(efficiency, 3), "upper_touches": upper_touches,
-            "lower_touches": lower_touches, "flow_direction": flow_dir,
-            "score_components": {"volatility_compression": compression_points,
-                                 "range_boundary_pressure": boundary_points,
-                                 "spot_futures_direction": flow_points,
-                                 "oi_participation_context": oi_points,
-                                 "flow_location_alignment": directional_points},
+            "range_efficiency": round(efficiency, 3),
+            "range_width_atr": round(range_width_atr, 2),
+            "upper_touches": upper_touches, "lower_touches": lower_touches,
+            "upper_pressure": upper_pressure, "lower_pressure": lower_pressure,
+            "flow_direction": flow_dir,
+            "score_components": selected["score_components"],
             "evidence": reasons or ["Chưa đủ bằng chứng co hẹp biến động/range pressure."],
             "entry_permission": "NEVER_FROM_RADAR",
-            "invalidation_note": "Range midpoint chỉ vô hiệu giả thuyết nén, KHÔNG phải Stop Loss.",
+            "invalidation_note": "Midpoint của range 1H được chọn chỉ vô hiệu giả thuyết nén, KHÔNG phải Stop Loss.",
             "score_note": "Điểm xếp hạng compression/pressure/flow, không phải xác suất.",
         }
         breakout_lifecycle = cls._build_breakout_lifecycle(
@@ -8146,6 +8294,7 @@ class BTCAnalysisEngine:
         )
         lines.append(
             f"BREAKOUT RADAR: {breakout_radar.get('status', 'UNKNOWN')} · direction {breakout_radar.get('direction', 'UNRESOLVED')} · "
+            f"selected {breakout_radar.get('lookback_bars', '—')}x1H · windows {breakout_radar.get('lookback_summary', '—')} · "
             f"score {breakout_radar.get('score', 0)}/100 · range {px(breakout_radar.get('range_low'))}–{px(breakout_radar.get('range_high'))} · "
             f"up trigger {px(breakout_radar.get('trigger_up'))} · down trigger {px(breakout_radar.get('trigger_down'))} · "
             f"{breakout_reference_label} · "
@@ -14465,7 +14614,8 @@ class App:
         )
         breakout_summary = (
             f"BREAKOUT RADAR · {breakout_radar.get('status', 'UNKNOWN')} · "
-            f"{breakout_radar.get('direction', 'UNRESOLVED')} · {breakout_radar.get('score', 0)}/100"
+            f"{breakout_radar.get('direction', 'UNRESOLVED')} · selected {breakout_radar.get('lookback_bars', '—')}x1H · "
+            f"{breakout_radar.get('score', 0)}/100"
         )
         continuation = radar.get("breakout_lifecycle") or {}
         continuation_summary = (
