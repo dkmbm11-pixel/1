@@ -20,6 +20,7 @@ import traceback
 import re
 import csv
 import math
+import bisect
 import shutil
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
@@ -10903,6 +10904,543 @@ class IndicatorTable(ttk.Frame):
         if "foreground" in kwargs:
             self._tag_colors[str(tag)] = kwargs["foreground"]
 
+
+
+
+def _audit_number(value, default=None):
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _audit_timestamp_ms(value):
+    try:
+        parsed = datetime.fromisoformat(str(value))
+        return int(parsed.timestamp() * 1000)
+    except Exception:
+        return None
+
+
+def _audit_time_label(timestamp_ms):
+    try:
+        return datetime.fromtimestamp(int(timestamp_ms) / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+    except Exception:
+        return "—"
+
+
+def run_historical_daily_swing_replay(candles_1d, *, horizons_days=(1, 3, 7, 14, 30),
+                                      follow_through_threshold_pct=0.35):
+    """Replay the production Daily ZigZag on sequential closed-1D prefixes, without future bars."""
+    rows = sorted(
+        [dict(row) for row in (candles_1d or [])
+         if isinstance(row, dict) and _audit_number(row.get("close")) is not None
+         and _audit_number(row.get("high")) is not None and _audit_number(row.get("low")) is not None],
+        key=lambda row: int(row.get("open_time_ms", 0)),
+    )
+    if len(rows) < 40:
+        raise ValueError(f"Historical Replay cần tối thiểu 40 nến 1D hợp lệ; hiện có {len(rows)}.")
+    horizons = tuple(sorted({max(1, int(day)) for day in horizons_days}))
+    events = []
+    seen = set()
+    for end_index in range(39, len(rows)):
+        prefix = rows[:end_index + 1]
+        turn_map = BTCAnalysisEngine._build_daily_swing_turn_map(
+            prefix, price=prefix[-1].get("close"),
+        )
+        for turn in turn_map.get("confirmed_turns", []):
+            try:
+                confirmation_index = int(turn.get("confirmation_index"))
+                pivot_index = int(turn.get("index"))
+            except (TypeError, ValueError):
+                continue
+            # A turn is actionable for this OHLC-only replay only on the prefix
+            # where the production method first confirms it (the current closed bar).
+            if confirmation_index != end_index or not (0 <= pivot_index <= end_index):
+                continue
+            turn_type = str(turn.get("type") or "").upper()
+            if turn_type not in ("HIGH", "LOW"):
+                continue
+            key = (turn_type, pivot_index, confirmation_index)
+            if key in seen:
+                continue
+            seen.add(key)
+            side = "SHORT" if turn_type == "HIGH" else "LONG"
+            signal_price = _audit_number(rows[end_index].get("close"))
+            pivot_price = _audit_number(turn.get("price"))
+            if signal_price is None or signal_price <= 0 or pivot_price is None:
+                continue
+            events.append({
+                "event_id": f"{turn_type}_{int(rows[pivot_index].get('open_time_ms', 0))}_{int(rows[end_index].get('open_time_ms', 0))}",
+                "turn_type": turn_type,
+                "expected_side": side,
+                "pivot_index": pivot_index,
+                "first_seen_index": end_index,
+                "pivot_at_ms": int(rows[pivot_index].get("close_time_ms") or rows[pivot_index].get("open_time_ms") or 0),
+                "confirmed_at_ms": int(rows[end_index].get("close_time_ms") or rows[end_index].get("open_time_ms") or 0),
+                "pivot_price": round(pivot_price, 2),
+                "confirmation_close": round(signal_price, 2),
+                "confirmation_delay_days": max(0, end_index - pivot_index),
+                "zigzag_reported_delay_days": int(turn.get("confirmation_delay_bars") or 0),
+                "reversal_pct_at_confirmation": round(_audit_number(turn.get("reversal_pct_at_confirmation"), 0.0), 2),
+                "outcomes": {},
+            })
+    for event in events:
+        start_index = event["first_seen_index"] + 1
+        signal_price = event["confirmation_close"]
+        is_long = event["expected_side"] == "LONG"
+        for horizon in horizons:
+            future = rows[start_index:start_index + horizon]
+            if len(future) < horizon:
+                event["outcomes"][f"{horizon}D"] = {"state": "PENDING", "bars_available": len(future)}
+                continue
+            final_close = _audit_number(future[-1].get("close"))
+            highs = [_audit_number(bar.get("high")) for bar in future]
+            lows = [_audit_number(bar.get("low")) for bar in future]
+            if final_close is None or any(value is None for value in highs + lows):
+                event["outcomes"][f"{horizon}D"] = {"state": "INVALID_OHLC"}
+                continue
+            close_return = (final_close / signal_price - 1.0) * 100.0
+            directional_return = close_return if is_long else -close_return
+            mfe = ((max(highs) / signal_price - 1.0) * 100.0 if is_long
+                   else (signal_price - min(lows)) / signal_price * 100.0)
+            mae = ((signal_price - min(lows)) / signal_price * 100.0 if is_long
+                   else (max(highs) / signal_price - 1.0) * 100.0)
+            threshold = float(follow_through_threshold_pct)
+            state = ("FOLLOW_THROUGH" if directional_return >= threshold else
+                     "AGAINST" if directional_return <= -threshold else "FLAT")
+            event["outcomes"][f"{horizon}D"] = {
+                "state": state, "bars_available": len(future),
+                "close_return_pct": round(close_return, 3),
+                "directional_close_return_pct": round(directional_return, 3),
+                "max_favorable_excursion_pct": round(max(0.0, mfe), 3),
+                "max_adverse_excursion_pct": round(max(0.0, mae), 3),
+            }
+    summary = {}
+    for horizon in horizons:
+        outcomes = [event["outcomes"].get(f"{horizon}D", {}) for event in events]
+        counts = {state: sum(1 for item in outcomes if item.get("state") == state)
+                  for state in ("FOLLOW_THROUGH", "AGAINST", "FLAT", "PENDING")}
+        scored = counts["FOLLOW_THROUGH"] + counts["AGAINST"]
+        summary[f"{horizon}D"] = {
+            **counts, "scored": scored,
+            "directional_follow_through_pct": round(counts["FOLLOW_THROUGH"] / scored * 100.0, 1)
+                if scored else None,
+        }
+    return {
+        "schema_version": "1", "mode": "OHLC_ONLY_DAILY_TURN_REPLAY",
+        "source": "Binance USDⓈ-M Futures public Klines · BTCUSDT",
+        "created_at_local": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "candle_count": len(rows),
+        "start_time_ms": int(rows[0].get("open_time_ms") or 0),
+        "end_time_ms": int(rows[-1].get("close_time_ms") or rows[-1].get("open_time_ms") or 0),
+        "method": "BTCAnalysisEngine._build_daily_swing_turn_map · sequential closed-1D prefixes",
+        "lookahead_policy": "Signal timestamp is the first closed-1D prefix that confirms the turn; outcome bars begin after that close.",
+        "limitations": [
+            "OHLC ONLY: historical CVD, Taker Delta, OI, Funding, Top Trader and CoinGlass liquidation heatmap were not stored and are not reconstructed.",
+            "This replay audits confirmed Daily ZigZag turns and post-confirmation price follow-through; it is not a replay of the full live Entry engine.",
+            "A confirmed ZigZag pivot is delayed by the reversal threshold; it must not be presented as an early top/bottom alert or a trade Entry.",
+            "Outcome horizons overlap and are descriptive samples, not independent observations or probabilities.",
+        ],
+        "event_count": len(events), "events": events, "summary": summary,
+    }
+
+
+def format_historical_daily_swing_replay(result):
+    data = result if isinstance(result, dict) else {}
+    lines = [
+        "COINGLASS LEGEND 1.0 · HISTORICAL REPLAY",
+        "MODE: OHLC ONLY · CONFIRMED DAILY SWING TURN REPLAY",
+        f"Source: {data.get('source', '—')}",
+        f"Candles: {data.get('candle_count', 0)} · Events: {data.get('event_count', 0)}",
+        f"Period: {_audit_time_label(data.get('start_time_ms'))} → {_audit_time_label(data.get('end_time_ms'))}",
+        "Method: " + str(data.get("method") or "—"),
+        "Signal timestamp: first closed 1D prefix that confirms each turn; outcome bars start after confirmation.",
+        "",
+        "OUTCOME SUMMARY · CLOSE AFTER CONFIRMATION",
+    ]
+    for horizon, stats in (data.get("summary") or {}).items():
+        lines.append(
+            f"{horizon}: follow-through {stats.get('FOLLOW_THROUGH', 0)} · "
+            f"against {stats.get('AGAINST', 0)} · flat {stats.get('FLAT', 0)} · "
+            f"pending {stats.get('PENDING', 0)} · scored {stats.get('scored', 0)} · "
+            f"follow-through rate {stats.get('directional_follow_through_pct') if stats.get('directional_follow_through_pct') is not None else '—'}%"
+        )
+    lines.extend(["", "CONFIRMED TURN EVENTS (latest first)"])
+    for event in reversed(data.get("events") or []):
+        outcomes = event.get("outcomes") or {}
+        detail = " · ".join(
+            f"{h}: {outcomes.get(h, {}).get('state', '—')}"
+            + (f" / MFE {outcomes[h].get('max_favorable_excursion_pct')}% / MAE {outcomes[h].get('max_adverse_excursion_pct')}%"
+               if outcomes.get(h, {}).get("state") not in ("PENDING", "INVALID_OHLC", None) else "")
+            for h in ("1D", "3D", "7D", "14D", "30D")
+        )
+        lines.append(
+            f"{event.get('turn_type')} · {event.get('expected_side')} · pivot { _audit_time_label(event.get('pivot_at_ms')) } "
+            f"{event.get('pivot_price')} · first confirmed {_audit_time_label(event.get('confirmed_at_ms'))} "
+            f"at {event.get('confirmation_close')} · delay {event.get('confirmation_delay_days')}D · {detail}"
+        )
+    lines.extend(["", "LIMITATIONS"])
+    lines.extend("· " + str(item) for item in data.get("limitations") or [])
+    return "\n".join(lines)
+
+
+def build_forward_snapshot_record(report, ohlc_data):
+    """Create one compact point-in-time snapshot per closed 15M candle."""
+    report = report if isinstance(report, dict) else {}
+    ohlc_data = ohlc_data if isinstance(ohlc_data, dict) else {}
+    timeframes = ohlc_data.get("timeframes") if isinstance(ohlc_data.get("timeframes"), dict) else {}
+    frame_15m = timeframes.get("15m") if isinstance(timeframes.get("15m"), dict) else {}
+    candles_15m = frame_15m.get("candles") if isinstance(frame_15m.get("candles"), list) else []
+    if not candles_15m:
+        return None
+    last_closed = candles_15m[-1]
+    close_time_ms = _audit_number(last_closed.get("close_time_ms"))
+    captured_at = str(report.get("created_at_local") or "")
+    captured_at_ms = _audit_timestamp_ms(captured_at)
+    price = _audit_number(report.get("btc_price"))
+    if close_time_ms is None or captured_at_ms is None or price is None or price <= 0:
+        return None
+    flow = report.get("flow") if isinstance(report.get("flow"), dict) else {}
+    reversals = report.get("reversal_setups") if isinstance(report.get("reversal_setups"), dict) else {}
+    radar = reversals.get("prediction_radar") if isinstance(reversals.get("prediction_radar"), dict) else {}
+    daily = radar.get("daily_swing_cycle") if isinstance(radar.get("daily_swing_cycle"), dict) else {}
+    assessment = report.get("market_assessment") if isinstance(report.get("market_assessment"), dict) else {}
+    reversal_risk = assessment.get("reversal_risk") if isinstance(assessment.get("reversal_risk"), dict) else {}
+    major = radar.get("major_reversal") if isinstance(radar.get("major_reversal"), dict) else {}
+    def compact_plan(plan):
+        plan = plan if isinstance(plan, dict) else {}
+        keys = ("status", "direction", "entry", "entry_min", "entry_max", "trigger",
+                "invalidation", "stop_loss", "take_profit_1", "take_profit_2",
+                "risk_reward_1", "readiness", "eligibility")
+        return {key: plan.get(key) for key in keys if plan.get(key) is not None}
+    metrics = {}
+    for metric in report.get("metrics") or []:
+        if not isinstance(metric, dict) or not metric.get("id"):
+            continue
+        metrics[str(metric["id"])] = {
+            key: metric.get(key) for key in
+            ("raw", "parsed", "value", "direction", "status", "freshness", "captured_at")
+            if metric.get(key) is not None
+        }
+    return {
+        "schema_version": "1",
+        "snapshot_key": str(int(close_time_ms)),
+        "captured_at_local": captured_at,
+        "captured_at_ms": captured_at_ms,
+        "last_closed_15m_close_time_ms": int(close_time_ms),
+        "btc_price": price,
+        "data_quality": (report.get("data_quality") or {}).get("status", "UNKNOWN"),
+        "ohlc_status": ohlc_data.get("status", "UNKNOWN"),
+        "flow": {
+            "bias": flow.get("bias", "UNRESOLVED"),
+            "stage": flow.get("stage", "UNKNOWN"),
+            "signal_score": flow.get("signal_score"),
+            "spot_state": (flow.get("spot") or {}).get("state") if isinstance(flow.get("spot"), dict) else None,
+            "futures_state": (flow.get("futures") or {}).get("state") if isinstance(flow.get("futures"), dict) else None,
+            "full_alignment": bool(flow.get("full_alignment")),
+        },
+        "daily": {
+            "bias": daily.get("daily_bias", "UNAVAILABLE"),
+            "structure_bias": daily.get("daily_structure_bias", "MIXED"),
+            "current_leg": (daily.get("turning_points") or {}).get("current_leg", "UNRESOLVED")
+                if isinstance(daily.get("turning_points"), dict) else "UNRESOLVED",
+            "structure": daily.get("structure") or {},
+        },
+        "reversal_risk": {
+            "direction": reversal_risk.get("direction", "UNRESOLVED"),
+            "level": reversal_risk.get("score"),
+            "state": reversal_risk.get("state", "UNKNOWN"),
+        },
+        "major_reversal": {
+            side: {
+                "state": (major.get(side) or {}).get("state", "UNKNOWN"),
+                "score": (major.get(side) or {}).get("score"),
+                "level": (major.get(side) or {}).get("level"),
+                "zone_interaction_state": (major.get(side) or {}).get("zone_interaction_state"),
+            } for side in ("LONG", "SHORT")
+        },
+        "setups": {
+            side: {
+                phase: compact_plan(((reversals.get(side) or {}).get(phase) or {}))
+                for phase in ("early", "confirmed")
+            } for side in ("LONG", "SHORT")
+        },
+        "metrics": metrics,
+    }
+
+
+def read_forward_snapshot_rows(path, limit=MAX_FORWARD_SNAPSHOT_ROWS):
+    target = Path(path)
+    if not target.exists() or not target.is_file():
+        return []
+    rows = []
+    try:
+        with target.open("r", encoding="utf-8", newline="") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                    if isinstance(item, dict) and item.get("snapshot_key"):
+                        rows.append(item)
+                except json.JSONDecodeError:
+                    continue
+    except OSError:
+        return []
+    return rows[-max(1, int(limit)):]
+
+
+def append_forward_snapshot(path, snapshot, *, max_rows=MAX_FORWARD_SNAPSHOT_ROWS):
+    """Append compact JSONL snapshots; deduplicate repeated analyses of the same closed 15M bar."""
+    if not isinstance(snapshot, dict) or not snapshot.get("snapshot_key"):
+        return False
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    last_key = None
+    if target.exists() and target.is_file():
+        try:
+            with target.open("rb") as handle:
+                handle.seek(0, os.SEEK_END)
+                size = handle.tell()
+                if size:
+                    offset = min(size, 4096)
+                    handle.seek(-offset, os.SEEK_END)
+                    tail = handle.read().decode("utf-8", errors="ignore").splitlines()
+                    for line in reversed(tail):
+                        try:
+                            last_key = json.loads(line).get("snapshot_key")
+                            break
+                        except Exception:
+                            continue
+        except OSError:
+            pass
+    if last_key == snapshot.get("snapshot_key"):
+        return False
+    line = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n"
+    with target.open("a", encoding="utf-8", newline="") as handle:
+        handle.write(line)
+    rows = read_forward_snapshot_rows(target, max_rows + 1)
+    if len(rows) > max_rows:
+        temp = target.with_name(target.name + ".tmp")
+        with temp.open("w", encoding="utf-8", newline="") as handle:
+            for row in rows[-max_rows:]:
+                handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+        os.replace(temp, target)
+    return True
+
+
+def evaluate_forward_snapshots(snapshots, candles_15m, *, now_ms=None,
+                               previous_audit=None, horizons=None):
+    """Evaluate forward price outcomes for saved snapshots; no historical flow is fabricated."""
+    now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    horizons = horizons or {"1H": 4, "4H": 16, "24H": 96}
+    bars = sorted(
+        [dict(row) for row in (candles_15m or [])
+         if isinstance(row, dict) and _audit_number(row.get("open_time_ms")) is not None],
+        key=lambda row: int(row["open_time_ms"]),
+    )
+    open_times = [int(row["open_time_ms"]) for row in bars]
+    prior_rows = (previous_audit or {}).get("snapshots", []) if isinstance(previous_audit, dict) else []
+    audit_by_key = {
+        str(item.get("snapshot_key")): item for item in prior_rows
+        if isinstance(item, dict) and item.get("snapshot_key")
+    }
+    results = []
+    for snapshot in snapshots or []:
+        if not isinstance(snapshot, dict):
+            continue
+        key = str(snapshot.get("snapshot_key") or "")
+        if not key:
+            continue
+        current = audit_by_key.get(key)
+        if current is None:
+            current = {
+                "snapshot_key": key,
+                "captured_at_local": snapshot.get("captured_at_local"),
+                "captured_at_ms": snapshot.get("captured_at_ms"),
+                "btc_price": snapshot.get("btc_price"),
+                "flow_bias": (snapshot.get("flow") or {}).get("bias", "UNRESOLVED"),
+                "daily_bias": (snapshot.get("daily") or {}).get("bias", "UNAVAILABLE"),
+                "horizons": {},
+            }
+        captured_ms = _audit_number(snapshot.get("captured_at_ms"))
+        price = _audit_number(snapshot.get("btc_price"))
+        if captured_ms is None or price is None or price <= 0:
+            current["record_state"] = "INVALID_SNAPSHOT"
+            results.append(current)
+            continue
+        first_future_index = bisect.bisect_right(open_times, int(captured_ms))
+        future = bars[first_future_index:]
+        outcomes = current.setdefault("horizons", {})
+        for horizon, bar_count_raw in horizons.items():
+            bar_count = max(1, int(bar_count_raw))
+            old = outcomes.get(horizon)
+            if old and old.get("state") not in ("PENDING", "DATA_GAP"):
+                continue
+            if len(future) < bar_count:
+                expected_end_ms = int(captured_ms) + bar_count * 15 * 60 * 1000
+                is_matured = now_ms > expected_end_ms + 15 * 60 * 1000
+                outcomes[horizon] = {
+                    "state": "DATA_GAP" if is_matured else "PENDING",
+                    "bars_available": len(future), "bars_required": bar_count,
+                }
+                continue
+            window = future[:bar_count]
+            highs = [_audit_number(row.get("high")) for row in window]
+            lows = [_audit_number(row.get("low")) for row in window]
+            close = _audit_number(window[-1].get("close"))
+            if close is None or any(value is None for value in highs + lows):
+                outcomes[horizon] = {"state": "INVALID_OHLC"}
+                continue
+            close_return = (close / price - 1.0) * 100.0
+            def classify(direction, threshold):
+                direction = str(direction or "").upper()
+                if direction in ("BULLISH", "LONG"):
+                    directional = close_return
+                elif direction in ("BEARISH", "SHORT"):
+                    directional = -close_return
+                else:
+                    return {"state": "NO_DIRECTIONAL_BIAS", "directional_return_pct": None}
+                state = ("FOLLOW_THROUGH" if directional >= threshold else
+                         "AGAINST" if directional <= -threshold else "FLAT")
+                return {"state": state, "directional_return_pct": round(directional, 3)}
+            threshold = {"1H": 0.10, "4H": 0.20, "24H": 0.35}.get(horizon, 0.20)
+            outcomes[horizon] = {
+                "state": "EVALUATED",
+                "bars_available": bar_count,
+                "close_at_ms": int(window[-1].get("close_time_ms") or window[-1].get("open_time_ms") or 0),
+                "close_return_pct": round(close_return, 3),
+                "max_up_excursion_pct": round(max(0.0, (max(highs) / price - 1.0) * 100.0), 3),
+                "max_down_excursion_pct": round(max(0.0, (price - min(lows)) / price * 100.0), 3),
+                "flow_signal": classify(current.get("flow_bias"), threshold),
+                "daily_signal": classify(current.get("daily_bias"), threshold),
+            }
+        current["record_state"] = (
+            "COMPLETE" if all((outcomes.get(h) or {}).get("state") not in ("PENDING", "DATA_GAP")
+                              for h in horizons) else "PENDING"
+        )
+        results.append(current)
+    summary = {}
+    for horizon in horizons:
+        horizon_summary = {}
+        for lane in ("flow_signal", "daily_signal"):
+            counts = {state: 0 for state in ("FOLLOW_THROUGH", "AGAINST", "FLAT", "NO_DIRECTIONAL_BIAS")}
+            for item in results:
+                outcome = (item.get("horizons") or {}).get(horizon) or {}
+                signal = outcome.get(lane) or {}
+                state = signal.get("state")
+                if state in counts:
+                    counts[state] += 1
+            scored = counts["FOLLOW_THROUGH"] + counts["AGAINST"]
+            horizon_summary[lane] = {
+                **counts, "scored": scored,
+                "directional_follow_through_pct": round(counts["FOLLOW_THROUGH"] / scored * 100.0, 1)
+                    if scored else None,
+            }
+        horizon_summary["evaluated"] = sum(
+            1 for item in results
+            if ((item.get("horizons") or {}).get(horizon) or {}).get("state") == "EVALUATED"
+        )
+        horizon_summary["pending_or_gap"] = len(results) - horizon_summary["evaluated"]
+        summary[horizon] = horizon_summary
+    return {
+        "schema_version": "1", "mode": "FORWARD_SNAPSHOT_OHLC_AUDIT",
+        "updated_at_local": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "snapshot_count": len(results), "evaluated_candle_count": len(bars),
+        "summary": summary, "snapshots": results,
+        "limitations": [
+            "Chỉ audit giá OHLC Binance sau snapshot; CVD/Taker/OI/Funding/Top Trader/Heatmap không được tái tạo sau thời điểm snapshot.",
+            "Flow bias và Daily bias được chấm riêng; không suy luận lại flow trong tương lai.",
+            "Snapshots có cửa sổ kết quả chồng lấn nên không độc lập; follow-through rate không phải xác suất dự báo.",
+            "Snapshot chỉ được ghi khi ANALYZE hoàn tất và tool đang chạy; không cần chạy 24/24, nhưng khoảng thời gian tool tắt sẽ không có snapshot mới.",
+        ],
+    }
+
+
+def format_forward_snapshot_audit(result):
+    data = result if isinstance(result, dict) else {}
+    lines = [
+        "COINGLASS LEGEND 1.0 · FORWARD SNAPSHOT AUDIT",
+        "MODE: SAVED POINT-IN-TIME DECISIONS + FUTURE BINANCE OHLC",
+        f"Updated: {data.get('updated_at_local', '—')}",
+        f"Snapshots: {data.get('snapshot_count', 0)} · evaluated OHLC bars: {data.get('evaluated_candle_count', 0)}",
+        "",
+        "DIRECTIONAL FOLLOW-THROUGH · FLOW BIAS vs DAILY BIAS ARE SEPARATE",
+    ]
+    for horizon, stats in (data.get("summary") or {}).items():
+        lines.append(f"{horizon} · evaluated {stats.get('evaluated', 0)} · pending/data gap {stats.get('pending_or_gap', 0)}")
+        for lane, label in (("flow_signal", "Flow"), ("daily_signal", "Daily")):
+            item = stats.get(lane) or {}
+            rate = item.get("directional_follow_through_pct")
+            lines.append(
+                f"  {label}: follow-through {item.get('FOLLOW_THROUGH', 0)} · "
+                f"against {item.get('AGAINST', 0)} · flat {item.get('FLAT', 0)} · "
+                f"no directional bias {item.get('NO_DIRECTIONAL_BIAS', 0)} · "
+                f"scored {item.get('scored', 0)} · follow-through rate {rate if rate is not None else '—'}%"
+            )
+    lines.extend(["", "RECENT SNAPSHOTS"])
+    for item in reversed(data.get("snapshots") or []):
+        horizons = item.get("horizons") or {}
+        lines.append(
+            f"{item.get('captured_at_local')} · BTC {item.get('btc_price')} · "
+            f"Flow {item.get('flow_bias')} · Daily {item.get('daily_bias')} · "
+            + " · ".join(
+                f"{h}: {((horizons.get(h) or {}).get('flow_signal') or {}).get('state', (horizons.get(h) or {}).get('state', '—'))}"
+                for h in ("1H", "4H", "24H")
+            )
+        )
+        if len(data.get("snapshots") or []) - (data.get("snapshots") or []).index(item) >= 12:
+            break
+    lines.extend(["", "LIMITATIONS"])
+    lines.extend("· " + str(item) for item in data.get("limitations") or [])
+    return "\n".join(lines)
+
+
+def perform_forward_snapshot_audit(snapshot_path, audit_json_path, audit_text_path):
+    """Fetch only missing forward OHLC, merge previous outcomes, and persist the audit ledger."""
+    snapshots = read_forward_snapshot_rows(snapshot_path)
+    if not snapshots:
+        raise ValueError("Chưa có Forward Snapshot. Hãy chạy ANALYZE để lưu snapshot đầu tiên.")
+    previous = {}
+    audit_path = Path(audit_json_path)
+    if audit_path.exists():
+        try:
+            loaded = json.loads(audit_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                previous = loaded
+        except Exception:
+            previous = {}
+    previous_rows = previous.get("snapshots") if isinstance(previous.get("snapshots"), list) else []
+    previous_by_key = {str(x.get("snapshot_key")): x for x in previous_rows if isinstance(x, dict)}
+    pending = []
+    for snapshot in snapshots:
+        old = previous_by_key.get(str(snapshot.get("snapshot_key")))
+        horizons = (old or {}).get("horizons") or {}
+        if not all((horizons.get(h) or {}).get("state") not in ("PENDING", "DATA_GAP")
+                   for h in ("1H", "4H", "24H")):
+            pending.append(snapshot)
+    now_ms = int(time.time() * 1000)
+    candles = []
+    if pending:
+        oldest = min(int(x.get("captured_at_ms") or now_ms) for x in pending)
+        history = OHLCDataProvider.fetch_historical_range(
+            "15m", oldest + 1, now_ms, max_candles=12000,
+        )
+        candles = history.get("candles") or []
+    result = evaluate_forward_snapshots(
+        snapshots, candles, now_ms=now_ms,
+        previous_audit=previous,
+    )
+    result["audit_ohlc_source"] = "Binance USDⓈ-M Futures public Klines · BTCUSDT · 15m"
+    result["audit_ohlc_pages_note"] = "15m future bars fetched on demand; raw OHLC is not duplicated into every snapshot."
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+    temp = audit_path.with_name(audit_path.name + ".tmp")
+    temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temp, audit_path)
+    text_path = Path(audit_text_path)
+    text_path.parent.mkdir(parents=True, exist_ok=True)
+    text_path.write_text(format_forward_snapshot_audit(result), encoding="utf-8")
+    return result
 
 class App:
     def __init__(self, root: tk.Tk):
