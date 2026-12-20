@@ -383,6 +383,27 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertTrue(all(item["verified"] for item in results))
         self.assertFalse(worker.range_tabs_shared)
 
+    def test_range_menu_detection_accepts_plain_dom_rows_without_semantic_roles(self):
+        class FakePage:
+            async def bring_to_front(self):
+                return None
+
+        async def run_check():
+            worker = object.__new__(APP.LiquidationWorker)
+
+            async def no_ocr(_page, _tag):
+                return [], {}
+
+            worker._async_ocr_viewport_lines = no_ocr
+            menu = [
+                {"label": "24 hour", "selected": True, "role": "", "cls": "", "x": 100, "y": 80, "w": 110, "h": 30},
+                {"label": "3 day", "selected": False, "role": "", "cls": "", "x": 100, "y": 114, "w": 110, "h": 30},
+                {"label": "1 week", "selected": False, "role": "", "cls": "", "x": 100, "y": 148, "w": 110, "h": 30},
+            ]
+            return await worker._async_range_menu_is_open(FakePage(), menu)
+
+        self.assertTrue(asyncio.run(run_check()))
+
     def test_detects_coinGlass_range_state_shared_across_tabs(self):
         class FakePage:
             def __init__(self, current):
