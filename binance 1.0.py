@@ -20027,7 +20027,7 @@ class App:
         structure = daily_swing.get("structure") or {}
         assessment = daily_swing.get("market_assessment") or swing_snapshot.get("assessment") or {}
         self.dashboard_swing_progress_var.set(
-            f"TREND · {assessment.get('trend_strength', 'UNRESOLVED')} "
+            f"DAILY CYCLE CONTEXT · TREND {assessment.get('trend_strength', 'UNRESOLVED')} "
             f"{assessment.get('trend_direction', 'UNRESOLVED')} "
             f"{assessment.get('trend_strength_score', 0)}/100 · "
             f"MACRO {assessment.get('macro_regime_direction', assessment.get('trend_direction', 'UNKNOWN'))} · "
@@ -20064,7 +20064,9 @@ class App:
                 )
         else:
             self.dashboard_entry_title_var.set("NO ENTRY · WAIT")
-            self.dashboard_entry_state_var.set("Chưa qua đủ trigger, retest, flow và Daily gate; live price được kiểm tra riêng.")
+            self.dashboard_entry_state_var.set(
+                "V2 chưa có setup đạt đủ trigger, flow, MTF và RR; Daily chỉ là context cho Reversal, live quote được kiểm tra riêng."
+            )
             self.dashboard_entry_levels_var.set("")
             self.dashboard_entry_levels_label.pack_forget()
 
@@ -20334,6 +20336,7 @@ class App:
             self.dashboard_execution_var.get(),
             "",
             "MARKET · " + daily_swing_summary,
+            "DAILY CYCLE CONTEXT · LEGACY RADAR ONLY",
             self.dashboard_swing_progress_var.get(),
             self.dashboard_swing_detail_var.get(),
             self.dashboard_swing_next_var.get(),
