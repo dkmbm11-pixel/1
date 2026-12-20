@@ -265,6 +265,58 @@ class HistoricalReplayTests(unittest.TestCase):
             "BEARISH_UTAD_CANDIDATE", 46519.9,
         ))
 
+    def test_terminal_reversal_setup_is_not_logged_again_when_identity_changes(self):
+        row = {"time_utc": "2026-12-20T13:44:59+00:00", "price": 47161.2}
+        event = APP.HistoricalReplayEngine._reversal_setup_retirement_event(
+            "LONG", "LONG-0001", True, True,
+            {
+                "early_state": "EARLY_ENTRY_INVALIDATED",
+                "confirmed_state": "CONFIRMED_ENTRY_INVALIDATED",
+                "early_terminal": True,
+                "confirmed_terminal": True,
+            },
+            "BULLISH_SUPPORT_REJECTION", 61920.6, row,
+        )
+        self.assertIsNone(event)
+
+    def test_live_reversal_setup_identity_change_is_logged_as_superseded(self):
+        row = {"time_utc": "2026-12-20T13:44:59+00:00", "price": 47161.2}
+        event = APP.HistoricalReplayEngine._reversal_setup_retirement_event(
+            "SHORT", "SHORT-0001", False, True,
+            {
+                "early_state": "EARLY_ENTRY_WAIT_RETEST",
+                "confirmed_state": "WAIT_CONFIRMATION",
+                "early_terminal": False,
+                "confirmed_terminal": False,
+            },
+            "BEARISH_RESISTANCE_REJECTION", 46519.9, row,
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["state"], "SUPERSEDED")
+        self.assertEqual(event["terminal_outcome"], "SUPERSEDED")
+        self.assertFalse(event["early_terminal"])
+        self.assertFalse(event["confirmed_terminal"])
+
+    def test_reversal_summary_preserves_original_terminal_reason(self):
+        events = [
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "LONG-0001",
+                "state": "SETUP_CLOSED", "early_state": "EARLY_ENTRY_INVALIDATED",
+                "confirmed_state": "CONFIRMED_ENTRY_INVALIDATED",
+                "early_terminal": True, "confirmed_terminal": True,
+                "terminal_outcome": "INVALIDATED",
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "LONG-0002",
+                "state": "SETUP_ACTIVE", "early_state": "EARLY_ENTRY_WAIT_RETEST",
+                "confirmed_state": "WAIT_CONFIRMATION",
+                "early_terminal": False, "confirmed_terminal": False,
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        self.assertEqual(summary["terminal_outcomes"], {"INVALIDATED": 1})
+        self.assertEqual(summary["active_instances"], 1)
+
     def test_reversal_setup_summary_requires_both_lanes_to_finish(self):
         events = [
             {
