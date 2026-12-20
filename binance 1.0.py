@@ -1335,15 +1335,20 @@ def evaluate_swing_position_management(
                     proposed = candidate
                     trail_reason = "Siết trailing stop trên confirmed 1H swing high; không nới stop."
 
-    opposite_1h = "BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"
-    opposite_4h = opposite_1h
+    opposite_1h_states = (
+        {"BEARISH_LH_LL", "BEARISH_CHOCH"} if side == "LONG"
+        else {"BULLISH_HH_HL", "BULLISH_CHOCH"}
+    )
+    opposite_4h_states = opposite_1h_states
+    current_1h_state = str(structure_1h or "").upper()
+    current_4h_state = str(structure_4h or "").upper()
     opposing_structure = (
-        str(structure_1h or "").upper() == opposite_1h
-        or str(structure_4h or "").upper() == opposite_4h
+        current_1h_state in opposite_1h_states
+        or current_4h_state in opposite_4h_states
     )
     confirmed_exit = bool(
         opposing_reversal_confirmed and opposing_flow_supportive
-        and str(structure_1h or "").upper() == opposite_1h
+        and current_1h_state in opposite_1h_states
     )
     if confirmed_exit:
         state = "EXIT_REVERSAL_CONFIRMED"
@@ -18020,20 +18025,33 @@ class App:
             self._refresh_swing_position_ui()
             return result
 
-        s1h = BTCAnalysisEngine._market_structure(c1h)
-        s4h = BTCAnalysisEngine._market_structure(c4h)
-        atr_1h = s1h.get("atr") or BTCAnalysisEngine._atr(c1h)
-        reversal = report.get("reversal_setups") or {}
+        v2 = report.get("decision_engine_v2") or {}
+        if v2.get("engine_id") != DECISION_ENGINE_ID:
+            result = {
+                "state": "WAIT_DECISION_ENGINE_V2",
+                "position": position,
+                "reason": "Decision Engine V2 chưa trả cấu trúc hợp lệ; giữ nguyên vị thế và không cập nhật trailing/exit theo engine cũ.",
+            }
+            report["swing_position_management"] = result
+            self._refresh_swing_position_ui()
+            return result
+        structures_v2 = (v2.get("market_location") or {}).get("structures") or {}
+        s1h = structures_v2.get("1h") or {}
+        s4h = structures_v2.get("4h") or {}
+        atr_1h = s1h.get("atr")
+        reversal_v2 = v2.get("reversal") or {}
         opposite_side = "SHORT" if position["side"] == "LONG" else "LONG"
-        opposite = reversal.get(opposite_side) or {}
-        opposite_confirmed = opposite.get("confirmed") or {}
-        opposing_pre = (reversal.get("pre_alerts") or {}).get(opposite_side) or {}
-        opposing_candidate = bool(
-            opposite.get("signal")
-            or str(opposing_pre.get("state") or "").upper() in ("PRE_REVERSAL_ALERT", "OBSERVATION_ZONE")
+        opposite = reversal_v2.get(opposite_side) or {}
+        opposite_state = str(opposite.get("state") or "").upper()
+        opposite_flow = opposite.get("flow") or {}
+        opposing_candidate = opposite_state in {
+            "SWEEP_RECLAIM_WATCH", "EARLY_TRIGGERED", "CONFIRMED_REVERSAL",
+        }
+        opposite_ready = (
+            opposite_state == "CONFIRMED_REVERSAL"
+            and bool(opposite_flow.get("confirmed"))
         )
-        opposite_ready = str(opposite_confirmed.get("status") or "").upper() == "CONFIRMED_ENTRY_READY"
-        opposing_flow = bool(opposite_confirmed.get("flow_supportive"))
+        opposing_flow = bool(opposite_flow.get("confirmed"))
         swing_lows = s1h.get("swing_lows") or []
         swing_highs = s1h.get("swing_highs") or []
         last_low = swing_lows[-1].get("price") if swing_lows else None
