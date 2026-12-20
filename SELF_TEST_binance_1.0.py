@@ -46,6 +46,33 @@ class BinanceMetricProviderTests(unittest.TestCase):
             )
 
 
+
+    def test_flow_delta_uses_exact_fixed_15m_interval(self):
+        start_ms = 60_000
+        end_ms = start_ms + 15 * 60_000
+        now_ms = end_ms + 60_000
+        rows = []
+        for index in range(15):
+            open_ms = start_ms + index * 60_000
+            close_ms = open_ms + 59_999
+            rows.append([
+                open_ms, "1", "1", "1", "1", "10", close_ms,
+                "1000", 10, "7", "700", "0",
+            ])
+        result = APP.BinanceMetricDataProvider.flow_delta_from_klines(
+            rows, window_bars=15, now_ms=now_ms, volume_unit="base",
+            interval_start_ms=start_ms, interval_end_ms=end_ms,
+        )
+        self.assertAlmostEqual(result["value"], 60.0)
+        self.assertEqual(result["interval_start_ms"], start_ms)
+        self.assertEqual(result["interval_end_ms"], end_ms)
+        self.assertEqual(result["bars"], 15)
+        with self.assertRaisesRegex(ValueError, "không đủ"):
+            APP.BinanceMetricDataProvider.flow_delta_from_klines(
+                rows[:-1], window_bars=15, now_ms=now_ms, volume_unit="base",
+                interval_start_ms=start_ms, interval_end_ms=end_ms,
+            )
+
     def test_taker_ratio_31_minute_start_timestamp_uses_15m_period_end(self):
         now_ms = 2_000_000_000_000
         period_start = now_ms - 31 * 60 * 1000
@@ -77,6 +104,49 @@ class BinanceMetricProviderTests(unittest.TestCase):
         self.assertEqual(result["age_from_period_end_ms"], 0)
         self.assertGreater(result["period_progress_pct"], 0)
         self.assertLess(result["period_progress_pct"], 100)
+
+
+    def test_taker_ratio_require_closed_ignores_newer_in_progress_bucket(self):
+        now_ms = 2_000_000_000_000
+        completed_start = now_ms - 31 * 60 * 1000
+        current_start = now_ms - 5 * 60 * 1000
+        rows = [
+            {"symbol": "BTCUSDT", "timestamp": completed_start,
+             "buyVol": "120.0", "sellVol": "100.0"},
+            {"symbol": "BTCUSDT", "timestamp": current_start,
+             "buyVol": "90.0", "sellVol": "110.0"},
+        ]
+        result = APP.BinanceMetricDataProvider.taker_delta_from_ratio_rows(
+            rows, now_ms=now_ms, require_closed=True
+        )
+        self.assertEqual(result["period_status"], "CLOSED")
+        self.assertEqual(result["period_start_ms"], completed_start)
+        self.assertEqual(result["period_end_ms"], completed_start + 15 * 60 * 1000)
+
+    def test_in_progress_only_taker_ratio_falls_back_to_one_common_closed_window(self):
+        now_ms = 2_000_000_000_000
+        current_start = now_ms - 5 * 60 * 1000
+        ratio_rows = [{
+            "symbol": "BTCUSDT", "timestamp": current_start,
+            "buyVol": "90.0", "sellVol": "110.0",
+        }]
+        klines = []
+        for index in range(15):
+            open_ms = now_ms - (15 - index) * 60 * 1000
+            close_ms = open_ms + 59_999
+            klines.append([
+                open_ms, "1", "1", "1", "1", "10", close_ms,
+                "1000", 10, "7", "700", "0",
+            ])
+        result = APP.BinanceMetricDataProvider.taker_delta_with_fallback(
+            ratio_rows, klines, now_ms=now_ms
+        )
+        self.assertEqual(result["source"], "BINANCE_USDM_FUTURES_1M_KLINE_FALLBACK")
+        self.assertEqual(result["period_status"], "CLOSED")
+        self.assertEqual(result["interval_start_ms"], klines[0][0])
+        self.assertEqual(result["interval_end_ms"], klines[-1][6] + 1)
+        self.assertEqual(result["period_start_ms"], result["interval_start_ms"])
+        self.assertEqual(result["period_end_ms"], result["interval_end_ms"])
 
     def test_stale_taker_ratio_falls_back_to_15_closed_1m_futures_klines(self):
         now_ms = 2_000_000_000_000
@@ -182,6 +252,76 @@ class BinanceMetricProviderTests(unittest.TestCase):
         self.assertEqual(row["indicator_value"], "UNAVAILABLE")
         self.assertIsNone(row["last_test_at"])
         self.assertEqual(row["source_status"], "UNAVAILABLE")
+
+
+
+class HeatmapRangeSelectionTests(unittest.TestCase):
+    def test_auto_range_selection_sets_and_verifies_each_heatmap_page_after_open(self):
+        class FakeMouse:
+            def __init__(self, page):
+                self.page = page
+
+            async def click(self, x, y):
+                if not self.page.menu_open:
+                    self.page.menu_open = True
+                    return
+                if y < 80:
+                    self.page.current = "24 hour"
+                elif y < 130:
+                    self.page.current = "3 day"
+                else:
+                    self.page.current = "1 week"
+
+        class FakeKeyboard:
+            def __init__(self, page):
+                self.page = page
+
+            async def press(self, key):
+                if key == "Escape":
+                    self.page.menu_open = False
+
+        class FakeRangePage:
+            def __init__(self):
+                self.current = "24 hour"
+                self.menu_open = False
+                self.mouse = FakeMouse(self)
+                self.keyboard = FakeKeyboard(self)
+
+            async def evaluate(self, script, *args):
+                if "const aliases = new Map" in script:
+                    if not self.menu_open:
+                        return []
+                    labels = [("24 hour", 45), ("3 day", 95), ("1 week", 145)]
+                    return [{
+                        "label": label, "selected": self.current == label,
+                        "x": 100, "y": y, "w": 100, "h": 30,
+                    } for label, y in labels]
+                if "const selector='button,[role=button]" in script:
+                    return [{
+                        "text": "Range " + self.current, "aria": "", "title": "",
+                        "area": 100, "y": 20, "x": 20,
+                    }]
+                if "const rangeText=s=>" in script:
+                    return {"x": 20, "y": 20, "method": "DOM_RANGE_CONTROL"}
+                return None
+
+            async def wait_for_timeout(self, milliseconds):
+                return None
+
+        async def run_checks():
+            worker = object.__new__(APP.LiquidationWorker)
+            pages = {code: FakeRangePage() for code in ("24h", "3d", "7d")}
+            targets = {"24h": "24 hour", "3d": "3 day", "7d": "1 week"}
+            results = {}
+            for code, label in targets.items():
+                results[code] = await worker._async_select_range(pages[code], label, code)
+            return pages, results
+
+        pages, results = asyncio.run(run_checks())
+        for code, label in (("24h", "24 hour"), ("3d", "3 day"), ("7d", "1 week")):
+            self.assertEqual(pages[code].current, label)
+            self.assertTrue(results[code]["verified"])
+            self.assertEqual(results[code]["target"], label)
 
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
