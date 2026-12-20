@@ -6776,8 +6776,12 @@ class BTCAnalysisEngine:
             midpoint = (range_high+range_low)/2.0
             efficiency = width/max(sum(valid_tr), 1e-9)
             range_width_atr = width/max(atr1h, 1e-9)
-            upper_pos = (close1-range_low)/width
-            lower_pos = (range_high-close1)/width
+            # Edge pressure is measured on the candle immediately before the
+            # latest closed candle. The latest close is reserved for breakout or
+            # invalidation checks so a reversal candle cannot masquerade as pressure.
+            pressure_close = num(window[-1].get("close"), close1)
+            upper_pos = (pressure_close-range_low)/width
+            lower_pos = (range_high-pressure_close)/width
             upper_touches = sum(num(x.get("high"), 0) >= range_high-tol for x in window)
             lower_touches = sum(num(x.get("low"), 0) <= range_low+tol for x in window)
             min_edge_tests = max(3, int(math.ceil(lookback*.06)))
