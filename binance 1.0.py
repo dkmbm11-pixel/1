@@ -1608,9 +1608,17 @@ def format_raw_metric_audit_lines(metrics):
         status = clean(metric.get("status"))
         freshness = clean(metric.get("freshness"))
         captured = clean(metric.get("captured_at"))
+        period_audit = ""
+        if metric_id == "futures_taker_delta_15m" and metric.get("period_status"):
+            period_audit = (
+                f" · bucket={clean(metric.get('period_status'))}"
+                f" · interval={clean(metric.get('period_start_at'))}→{clean(metric.get('period_end_at'))}"
+            )
+            if metric.get("period_progress_pct") is not None:
+                period_audit += f" · progress={float(metric['period_progress_pct']):.1f}%"
         lines.append(
             f"  {metric_id} [{name}] · raw={raw} · parsed={parsed} · "
-            f"direction={direction} · status={status}/{freshness} · captured={captured}"
+            f"direction={direction} · status={status}/{freshness} · as-of={captured}{period_audit}"
         )
     return lines or ["  Không có metric audit trong report."]
 
@@ -2201,6 +2209,13 @@ class BinanceMetricDataProvider:
             "source_basis": result.get("basis") or "Binance REST market data",
             "source_status": "FRESH_CANDIDATE" if captured else "UNAVAILABLE",
             "source_error": result.get("error"),
+            "period_status": result.get("period_status"),
+            "period_start_ms": result.get("period_start_ms"),
+            "period_end_ms": result.get("period_end_ms"),
+            "period_start_at": result.get("period_start_at"),
+            "period_end_at": result.get("period_end_at"),
+            "period_progress_pct": result.get("period_progress_pct"),
+            "age_from_period_end_ms": result.get("age_from_period_end_ms"),
         })
         return row
 
@@ -2248,6 +2263,11 @@ class BinanceMetricDataProvider:
         period_start_ms, period_end_ms, effective_stamp_ms, age_ms, buy, sell = max(
             valid, key=lambda row: row[0]
         )
+        period_status = "CLOSED" if period_end_ms <= now_ms else "IN_PROGRESS"
+        period_progress_pct = (
+            100.0 if period_status == "CLOSED" else
+            min(100.0, max(0.0, (now_ms - period_start_ms) / cls.TAKER_15M_PERIOD_MS * 100.0))
+        )
         if age_ms > max_age_ms:
             raise ValueError(
                 f"Taker Ratio stale: bucket end age {age_ms / 60000:.1f} phút "
@@ -2258,6 +2278,10 @@ class BinanceMetricDataProvider:
             "timestamp_ms": effective_stamp_ms,
             "period_start_ms": period_start_ms,
             "period_end_ms": period_end_ms,
+            "period_start_at": cls._timestamp_iso(period_start_ms),
+            "period_end_at": cls._timestamp_iso(period_end_ms),
+            "period_status": period_status,
+            "period_progress_pct": round(period_progress_pct, 1),
             "age_from_period_end_ms": age_ms,
             "source": "BINANCE FUT",
             "basis": (
@@ -2474,7 +2498,7 @@ class BTCAnalysisEngine:
         "open_interest_4h": 300, "funding_4h": 300,
     }
     MAX_LIQUIDATION_AGE_MIN = 60
-    MAX_SAMPLE_SPREAD_MIN = 45
+    MAX_SAMPLE_SPREAD_MIN = 45  # Applied only to the 24H/3D/7D CoinGlass capture-time spread.
     # Groups with less than a 10% weighted edge are reported as MIXED, not Lean.
     MIXED_DIRECTIONAL_EDGE_PCT = 10.0
     # A liquidity zone must fit entirely inside the same 0.30% band used for
@@ -2501,6 +2525,40 @@ class BTCAnalysisEngine:
         "open_interest_delta_1h": 120,
         "open_interest_delta_4h": 180,
     }
+
+    @staticmethod
+    def _coordinate_audit_passed(status, matched_rows, dom_rows, parsed_rows):
+        """Accept legacy ROI MATCH and screenshot-free DOM_VALIDATED with exact row parity."""
+        try:
+            matched_rows, dom_rows, parsed_rows = int(matched_rows), int(dom_rows), int(parsed_rows)
+        except (TypeError, ValueError, OverflowError):
+            return False
+        return (
+            str(status or "").upper() in {"MATCH", "DOM_VALIDATED"}
+            and dom_rows > 0
+            and matched_rows == dom_rows == parsed_rows
+        )
+
+    @classmethod
+    def _timing_quality_audit(cls, metric_observation_spread_minutes, range_capture_spread_minutes):
+        """Metric timestamps span different candle cadences; only range-capture spread gates quality."""
+        try:
+            metric_spread = (float(metric_observation_spread_minutes)
+                             if metric_observation_spread_minutes is not None else None)
+        except (TypeError, ValueError, OverflowError):
+            metric_spread = None
+        try:
+            range_spread = (float(range_capture_spread_minutes)
+                            if range_capture_spread_minutes is not None else None)
+        except (TypeError, ValueError, OverflowError):
+            range_spread = None
+        return {
+            "metric_observation_spread_minutes": round(metric_spread, 1) if metric_spread is not None else None,
+            "range_capture_spread_minutes": round(range_spread, 1) if range_spread is not None else None,
+            "metric_observation_spread_is_diagnostic": True,
+            "warning": bool(range_spread is not None and range_spread > cls.MAX_SAMPLE_SPREAD_MIN),
+            "warning_basis": "COINGLASS_RANGE_CAPTURE_SPREAD_ONLY",
+        }
 
     METRIC_NAMES = {
         "btc_price": "BTC Price",
@@ -2756,6 +2814,11 @@ class BTCAnalysisEngine:
             "max_age_minutes": max_age_minutes,
             "freshness": "STALE" if stale else ("FRESH" if age is not None else "AGE_UNKNOWN"),
             "value": None, "direction": None, "status": "MISSING", "interpretation": "Chưa có dữ liệu.",
+            "period_status": row.get("period_status"),
+            "period_start_at": row.get("period_start_at"),
+            "period_end_at": row.get("period_end_at"),
+            "period_progress_pct": row.get("period_progress_pct"),
+            "age_from_period_end_ms": row.get("age_from_period_end_ms"),
         }
         if not raw or raw.lower().startswith(("chưa test", "ocr error", "ocr không", "ocr khong")):
             return parsed
@@ -3732,12 +3795,14 @@ class BTCAnalysisEngine:
         stale_count = sum(1 for m in metrics if m.get("freshness")=="STALE" or m.get("status")=="STALE")
         ranges_ok = liq["eligible_range_count"]
         flow_core_ready = price_fresh and spot["available_count"]>=2 and futures["available_count"]>=2
-        captured_times = [cls._timestamp(m.get("captured_at")) for m in metrics if m.get("captured_at")]
-        captured_times += [cls._timestamp((liquidation_results.get(code) or {}).get("captured_at_local")) for code in ("24h","3d","7d") if (liquidation_results.get(code) or {}).get("captured_at_local")]
-        captured_times = [x for x in captured_times if x]
-        sample_spread = (max(captured_times)-min(captured_times)).total_seconds()/60.0 if len(captured_times)>=2 else None
+        metric_captured_times = [cls._timestamp(m.get("captured_at")) for m in metrics if m.get("captured_at")]
+        metric_captured_times = [x for x in metric_captured_times if x]
+        # Diagnostic only: 15m/1h/4h observations naturally sit on different interval boundaries.
+        sample_spread = ((max(metric_captured_times)-min(metric_captured_times)).total_seconds()/60.0
+                         if len(metric_captured_times)>=2 else None)
         range_spread = liq.get("sample_spread_minutes")
-        timing_bad = (sample_spread is not None and sample_spread>cls.MAX_SAMPLE_SPREAD_MIN) or (range_spread is not None and range_spread>cls.MAX_SAMPLE_SPREAD_MIN)
+        timing_audit = cls._timing_quality_audit(sample_spread, range_spread)
+        timing_bad = timing_audit["warning"]
         if not price_fresh or (spot["available_count"]==0 and futures["available_count"]==0): data_quality="INCOMPLETE"
         elif flow_core_ready and numeric_fresh == len(metrics) and ranges_ok == 3 and not timing_bad: data_quality="READY"
         else: data_quality="PARTIAL"
@@ -3764,8 +3829,12 @@ class BTCAnalysisEngine:
             r=liq["per_range"][code]
             if not r["analysis_eligible"]:
                 range_issues.append(f"Key Levels {r['label']} ({r['validation_status']})")
-            coord_ok = bool(r.get("coordinate_status") == "MATCH" and r.get("coordinate_dom_rows", 0) > 0
-                            and r.get("coordinate_matched_rows") == r.get("coordinate_dom_rows") == r.get("row_count"))
+            coord_ok = cls._coordinate_audit_passed(
+                r.get("coordinate_status"),
+                r.get("coordinate_matched_rows", 0),
+                r.get("coordinate_dom_rows", 0),
+                r.get("row_count", 0),
+            )
             if not coord_ok:
                 coordinate_audit_ok = False
                 coordinate_issues.append(
@@ -3892,6 +3961,8 @@ class BTCAnalysisEngine:
                             "sample_spread_minutes":round(sample_spread,1) if sample_spread is not None else None,
                             "liquidation_sample_spread_minutes":range_spread,
                             "sample_spread_warning":bool(timing_bad),
+                            "metric_observation_spread_is_diagnostic":True,
+                            "timing_audit":timing_audit,
                             "analysis_gate_note":"Directional flow is not hard-blocked by missing non-core indicators or one unverified Key Levels range; quality and confidence are shown separately."},
             "btc_price":price,
             "flow":{"bias":bias,"preliminary_bias":candidate,"confluence":alignment,"stage":stage,
@@ -8597,7 +8668,7 @@ class BTCAnalysisEngine:
         raw_audit_lines = [
             "", "1B) RAW METRICS AUDIT · ACTIVE METRICS",
             *format_raw_metric_audit_lines(report.get("metrics") or []),
-            "Raw = text captured from the indicator ROI; parsed = interpreted numeric value; dấu âm/dương được giữ nguyên. Status/Freshness phải đạt điều kiện mới được dùng trong scoring.",
+            "Raw = source value; parsed = interpreted numeric value; dấu âm/dương được giữ nguyên. Status/Freshness phải đạt điều kiện mới được dùng trong scoring. Futures Taker Delta 15M ghi rõ bucket=CLOSED hoặc IN_PROGRESS; CLOSED dùng đủ chu kỳ, IN_PROGRESS là số liệu bucket chưa hoàn tất.",
         ]
         audit_insert_at = lines.index("2) DERIVATIVES / POSITIONING / RISK")
         lines[audit_insert_at:audit_insert_at] = raw_audit_lines
@@ -9115,7 +9186,7 @@ class BTCAnalysisEngine:
         if quality["missing_or_ambiguous"]: lines.append("Cần kiểm tra: "+"; ".join(quality["missing_or_ambiguous"]))
         else: lines.append("Không phát hiện thiếu trường theo các rule đang bật.")
         lines += [
-            f"Flow coverage: Spot {quality['spot_flow_coverage_pct']:.0f}% · Futures {quality['futures_flow_coverage_pct']:.0f}% · timestamp spread {quality['sample_spread_minutes']} phút",
+            f"Flow coverage: Spot {quality['spot_flow_coverage_pct']:.0f}% · Futures {quality['futures_flow_coverage_pct']:.0f}% · mixed-timeframe observation span {quality['sample_spread_minutes']} phút (diagnostic only; freshness checked per metric)",
             f"Khoảng cách Key Levels được chuẩn hóa theo BTC Price phiên này ({cls._fmt_price(report.get('btc_price'))}); khoảng cách nguồn CoinGlass được giữ riêng trong JSON audit.",
             "Coordinate CHECK không tự loại DOM row nếu giá/value/distance đọc đầy đủ; chỉ là metadata kiểm tra ROI.",
             "Signed metric: dấu trừ = âm; không có dấu trừ = dương. Hai số màu được giữ riêng, không tự chọn hoặc cộng.",
@@ -13243,12 +13314,20 @@ class App:
                     "basis": metric_row.get("source_basis") or "Binance REST market data",
                     "status": metric_row.get("source_status") or "UNKNOWN",
                     "as_of": metric_row.get("last_test_at"),
+                    "period_status": metric_row.get("period_status"),
+                    "period_start_at": metric_row.get("period_start_at"),
+                    "period_end_at": metric_row.get("period_end_at"),
+                    "period_progress_pct": metric_row.get("period_progress_pct"),
                     "error": metric_row.get("source_error"),
                 }
                 source_audit.append(item)
                 audit_lines.append(
                     str(item["id"]) + " | " + str(item["source"]) + " | " +
                     str(item["status"]) + " | " + str(item["as_of"] or "NO_TIMESTAMP") +
+                    (" | bucket=" + str(item["period_status"]) +
+                     " | interval=" + str(item["period_start_at"]) + "→" + str(item["period_end_at"]) +
+                     (" | progress=" + str(item["period_progress_pct"]) + "%" if item.get("period_progress_pct") is not None else "")
+                     if item.get("period_status") else "") +
                     " | " + str(item["basis"])
                 )
             audit_lines.append("HEATMAP SOURCE | COINGLASS | 24H / 3D / 7D")
