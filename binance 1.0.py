@@ -13128,6 +13128,15 @@ class HistoricalReplayEngine:
         return snapshot, metrics
 
     PRE_BREAKOUT_MAX_LEAD_HOURS = 24
+    BREAKOUT_DETECTION_STATES = frozenset({"EARLY_BREAKOUT", "CONFIRMED_BREAKOUT"})
+    BREAKOUT_LIFECYCLE_STATES = frozenset({
+        "FAILED_BREAKOUT", "RETEST_IN_PROGRESS", "RETEST_HOLD_CONTINUATION",
+        "SECOND_LEG", "BREAKOUT_CONTINUATION", "BREAKOUT_HOLDING",
+    })
+
+    @staticmethod
+    def _is_new_breakout_detection_state(state):
+        return str(state or "").strip().upper() in HistoricalReplayEngine.BREAKOUT_DETECTION_STATES
 
     @staticmethod
     def _status(value, default="—"):
@@ -13152,6 +13161,38 @@ class HistoricalReplayEngine:
                 continue
         ordered.sort(key=lambda item: (item[0], item[1]))
         return ordered
+
+    @staticmethod
+    def _summarize_breakout_events(events):
+        """Count new breakout signals separately from subsequent lifecycle changes."""
+        detection_events = [
+            event for event in (events or [])
+            if isinstance(event, dict) and event.get("event_type") == "BREAKOUT_DETECTED"
+        ]
+        lifecycle_events = [
+            event for event in (events or [])
+            if isinstance(event, dict) and event.get("event_type") == "BREAKOUT_LIFECYCLE"
+        ]
+
+        def state_counts(items):
+            counts = {}
+            for event in items:
+                state = str(event.get("state") or "UNKNOWN").strip().upper()
+                counts[state] = counts.get(state, 0) + 1
+            return dict(sorted(counts.items()))
+
+        detection_counts = state_counts(detection_events)
+        lifecycle_counts = state_counts(lifecycle_events)
+        combined = dict(detection_counts)
+        for state, count in lifecycle_counts.items():
+            combined[state] = combined.get(state, 0) + count
+        return {
+            "detected_events": len(detection_events),
+            "lifecycle_events": len(lifecycle_events),
+            "detection_state_counts": detection_counts,
+            "lifecycle_state_counts": lifecycle_counts,
+            "state_event_counts": dict(sorted(combined.items())),
+        }
 
     @staticmethod
     def _calculate_pre_breakout_lead_times(events, max_lead_hours=24):
@@ -13204,6 +13245,10 @@ class HistoricalReplayEngine:
                 continue
 
             if event_type != "BREAKOUT_DETECTED" or direction not in ("BULLISH", "BEARISH"):
+                continue
+            # Older reports may have mislabeled lifecycle transitions as detections.
+            # Ignore those states even when consuming a report produced by older code.
+            if state and state not in HistoricalReplayEngine.BREAKOUT_DETECTION_STATES:
                 continue
 
             source_time = event.get("breakout_candle_time_utc") or event.get("time_utc")
@@ -13598,7 +13643,14 @@ class HistoricalReplayEngine:
                 previous_signatures["radar"] = radar_signature
 
             breakout_time = row["breakout_time_ms"]
-            if breakout_time and start_ms <= int(breakout_time) <= end_ms:
+            breakout_state = str(row.get("breakout_state") or "").strip().upper()
+            # Only first-occurrence signal states count as a newly detected breakout.
+            # FAILED/RETEST/HOLDING/SECOND_LEG remain lifecycle events below.
+            if (
+                breakout_time
+                and start_ms <= int(breakout_time) <= end_ms
+                and cls._is_new_breakout_detection_state(breakout_state)
+            ):
                 breakout_key = (
                     int(breakout_time), row["breakout_timeframe"],
                     row["breakout_direction"], row["breakout_level"],
@@ -13615,7 +13667,7 @@ class HistoricalReplayEngine:
                         # Preserve the actual source candle close for lead-time analysis.
                         "breakout_candle_time_utc": source_candle_time,
                         "price": row["price"], "direction": row["breakout_direction"],
-                        "state": row["breakout_state"],
+                        "state": breakout_state,
                         "details": (
                             f"Detected {row['time_utc']} · source candle close {source_candle_time} · "
                             f"TF {row['breakout_timeframe']} · level {row['breakout_level']} · "
@@ -13625,10 +13677,7 @@ class HistoricalReplayEngine:
 
             life_signature = (row["breakout_state"], row["breakout_direction"], row["breakout_time_ms"])
             if life_signature != previous_signatures.get("lifecycle"):
-                if row["breakout_state"] in (
-                    "FAILED_BREAKOUT", "RETEST_IN_PROGRESS", "RETEST_HOLD_CONTINUATION",
-                    "SECOND_LEG", "BREAKOUT_CONTINUATION", "BREAKOUT_HOLDING",
-                ):
+                if breakout_state in cls.BREAKOUT_LIFECYCLE_STATES:
                     events.append({
                         "event_type": "BREAKOUT_LIFECYCLE",
                         "time_utc": row["time_utc"], "price": row["price"],
@@ -13787,6 +13836,7 @@ class HistoricalReplayEngine:
         if not timeline:
             raise ValueError("Không có nến 15M đã đóng trong khoảng Replay đã chọn.")
         pre_events = [event for event in events if event["event_type"] == "PRE_BREAKOUT_WATCH"]
+        breakout_summary = cls._summarize_breakout_events(events)
         breakout_events = [event for event in events if event["event_type"] == "BREAKOUT_DETECTED"]
         leads = cls._calculate_pre_breakout_lead_times(
             events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
@@ -13798,13 +13848,18 @@ class HistoricalReplayEngine:
         summary = {
             "replay_bars_15m": len(timeline),
             "pre_breakout_watch_events": len(pre_events),
-            "breakout_events": len(breakout_events),
+            "breakout_events": breakout_summary["detected_events"],
+            "breakout_detected_events": breakout_summary["detected_events"],
+            "breakout_lifecycle_events": breakout_summary["lifecycle_events"],
+            "breakout_detection_state_counts": breakout_summary["detection_state_counts"],
+            "breakout_lifecycle_state_counts": breakout_summary["lifecycle_state_counts"],
+            "breakout_state_event_counts": breakout_summary["state_event_counts"],
             "pre_breakout_max_valid_lead_hours": cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
             "pre_breakout_matched_breakouts": len(leads),
             "pre_breakout_unmatched_breakouts": max(0, len(breakout_events) - len(leads)),
             "pre_breakout_watch_to_touch_events": len(touch_leads),
             "pre_breakout_watch_to_touch_lead_times": touch_leads,
-            "failed_breakout_state_events": sum(event["event_type"] == "BREAKOUT_LIFECYCLE" and event["state"] == "FAILED_BREAKOUT" for event in events),
+            "failed_breakout_state_events": breakout_summary["lifecycle_state_counts"].get("FAILED_BREAKOUT", 0),
             "reversal_pre_alert_events": sum(event["event_type"] == "REVERSAL_PRE_ALERT" for event in events),
             "reversal_setup_events": setup_summary["lifecycle_events"],
             "reversal_setup_lifecycle_events": setup_summary["lifecycle_events"],
@@ -14448,7 +14503,11 @@ class App:
             f"REPLAY COMPLETE · {metadata.get('selected_start_utc')} → {metadata.get('selected_end_utc')}",
             f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
             f"Pre-breakout watches: {summary.get('pre_breakout_watch_events', 0)} · "
-            f"Breakouts: {summary.get('breakout_events', 0)} · Failed states: {summary.get('failed_breakout_state_events', 0)} · "
+            f"New breakouts: {summary.get('breakout_detected_events', summary.get('breakout_events', 0))} "
+            f"(Early: {(summary.get('breakout_detection_state_counts') or {}).get('EARLY_BREAKOUT', 0)}, "
+            f"Confirmed: {(summary.get('breakout_detection_state_counts') or {}).get('CONFIRMED_BREAKOUT', 0)}) · "
+            f"Lifecycle updates: {summary.get('breakout_lifecycle_events', 0)} "
+            f"(Failed: {summary.get('failed_breakout_state_events', 0)}) · "
             f"Reversal pre-alerts: {summary.get('reversal_pre_alert_events', 0)} · "
             f"Reversal setup changes: {summary.get('reversal_setup_events', 0)}",
         ]
@@ -14459,7 +14518,16 @@ class App:
                 for item in leads[:12]
             ))
         else:
-            lines.append("Chưa ghép được PRE_BREAKOUT_WATCH cùng hướng với một breakout sau đó trong khoảng replay.")
+            lines.append("PRE-BREAKOUT → BREAKOUT DETECTED: chưa ghép được cảnh báo cùng hướng với breakout mới trong khoảng Replay.")
+        touches = summary.get("pre_breakout_watch_to_touch_lead_times") or []
+        if touches:
+            lines.append("PRE-BREAKOUT → LIVE TOUCH: " + " | ".join(
+                f"{item.get('direction')} · {item.get('lead_hours')}h · "
+                f"{item.get('pre_alert_price')} → {item.get('touch_price')}"
+                for item in touches[:12]
+            ))
+        else:
+            lines.append("PRE-BREAKOUT → LIVE TOUCH: chưa ghi nhận lần chạm ngưỡng nào.")
         if metadata.get("warnings"):
             lines.append("DATA WARNINGS: " + " | ".join(metadata["warnings"]))
         lines.append("LIMITATIONS: thiếu lịch sử CoinGlass Heatmap, OI, Funding và Top Trader; kết quả không xác nhận Entry có thể khớp.")
