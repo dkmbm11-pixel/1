@@ -256,7 +256,7 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 class HeatmapRangeSelectionTests(unittest.TestCase):
-    def test_waits_for_full_page_load_and_stable_range_chip_before_manual_selection(self):
+    def test_waits_for_full_page_load_without_reading_range_label(self):
         class FakePage:
             def __init__(self):
                 self.events = []
@@ -274,49 +274,66 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         async def run_check():
             worker = object.__new__(APP.LiquidationWorker)
             page = FakePage()
-            reads = iter([None, "24 hour", "24 hour", "24 hour"])
 
-            async def fake_read(_page):
-                value = next(reads)
-                page.events.append(("range_read", value))
-                return value
+            async def forbidden_range_read(_page):
+                raise AssertionError("Không được đọc nhãn Range trên giao diện.")
 
-            worker._async_read_display_range = fake_read
+            worker._async_read_display_range = forbidden_range_read
             result = await worker._async_wait_heatmap_ready(
-                page, "24 hour", "24h", timeout_ms=5000, stable_samples=3
+                page, "24 hour", "24h", timeout_ms=5000
             )
             return page, result
 
         page, result = asyncio.run(run_check())
         self.assertEqual(page.events[0][0:2], ("load_state", "load"))
+        self.assertIn(("ready_state", "complete"), page.events)
+        self.assertIn(("sleep", 1800), page.events)
         self.assertEqual(result["load_event"], "FIRED")
         self.assertEqual(result["document_ready_state"], "complete")
-        self.assertEqual(result["toolbar_stable_samples"], 3)
+        self.assertFalse(result["range_label_checked"])
 
-    def test_heatmap_ready_fails_if_range_toolbar_never_appears(self):
+    def test_manual_tab_assignment_does_not_inspect_visible_range_labels(self):
         class FakePage:
-            async def wait_for_load_state(self, state, timeout):
-                self.load_state = state
+            def __init__(self, name):
+                self.name = name
 
-            async def evaluate(self, _script):
-                return "complete"
+            def is_closed(self):
+                return False
 
-            async def wait_for_timeout(self, _milliseconds):
-                return None
+        async def forbidden_range_read(_page):
+            raise AssertionError("Capture mapping must not inspect Range labels.")
 
-        async def run_check():
-            worker = object.__new__(APP.LiquidationWorker)
+        worker = object.__new__(APP.LiquidationWorker)
+        pages = {
+            "24h": FakePage("tab-24h"),
+            "3d": FakePage("tab-3d"),
+            "7d": FakePage("tab-7d"),
+        }
+        worker.range_pages = pages
+        worker.range_selection_status = {}
+        worker._async_read_display_range = forbidden_range_read
 
-            async def fake_read(_page):
-                return None
+        selected = worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
+        self.assertEqual([item[1] for item in selected], ["24h", "3d", "7d"])
+        self.assertEqual([item[2] for item in selected],
+                         [pages["24h"], pages["3d"], pages["7d"]])
+        for _label, code, _page in selected:
+            status = worker.range_selection_status[code]
+            self.assertIsNone(status["verified"])
+            self.assertTrue(status["manual_required"])
+            self.assertEqual(status["range_label_check"], "DISABLED")
+            self.assertEqual(status["method"], "MANUAL_TAB_ASSIGNMENT")
 
-            worker._async_read_display_range = fake_read
-            return await worker._async_wait_heatmap_ready(
-                FakePage(), "3 day", "3d", timeout_ms=1000, stable_samples=2
-            )
+    def test_manual_tab_assignment_still_fails_if_a_required_tab_is_missing(self):
+        class FakePage:
+            def is_closed(self):
+                return False
 
-        with self.assertRaisesRegex(RuntimeError, "Không thực hiện click Range"):
-            asyncio.run(run_check())
+        worker = object.__new__(APP.LiquidationWorker)
+        worker.range_pages = {"24h": FakePage(), "3d": None, "7d": FakePage()}
+        worker.range_selection_status = {}
+        with self.assertRaisesRegex(RuntimeError, "Thiếu tab Liquidation: 3d"):
+            worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
 
     def test_chromium_windows_are_not_sent_to_background(self):
         source = SOURCE.read_text(encoding="utf-8")
@@ -329,70 +346,13 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertNotIn("--start-minimized", args)
         self.assertIn("--window-position=0,0", args)
 
-    def test_coinGlass_range_labels_match_exact_menu_text(self):
+    def test_manual_tab_mapping_remains_24h_3d_7d(self):
         expected = (
             ("24 hour", "24h"),
             ("3 day", "3d"),
             ("1 week", "7d"),
         )
         self.assertEqual(APP.LIQUIDATION_RANGES, expected)
-        for label, _code in expected:
-            self.assertEqual(APP.LiquidationWorker._canonical_range_text(label), label)
-            self.assertEqual(APP.LiquidationWorker._canonical_range_text(label.upper()), label)
-
-    def test_manual_range_verification_accepts_the_user_selected_period(self):
-        class FakePage:
-            pass
-
-        async def run_check():
-            worker = object.__new__(APP.LiquidationWorker)
-
-            async def fake_read(_page):
-                return "3 day"
-
-            worker._async_read_display_range = fake_read
-            return await worker._async_verify_manual_range(FakePage(), "3 day", "3d")
-
-        result = asyncio.run(run_check())
-        self.assertTrue(result["verified"])
-        self.assertEqual(result["method"], "MANUAL_USER_SELECTION")
-        self.assertEqual(result["display_range"], "3 day")
-
-    def test_manual_range_verification_does_not_change_a_wrong_period(self):
-        class FakePage:
-            pass
-
-        async def run_check():
-            worker = object.__new__(APP.LiquidationWorker)
-            page = FakePage()
-            observed = {"range": "24 hour"}
-
-            async def fake_read(_page):
-                return observed["range"]
-
-            worker._async_read_display_range = fake_read
-            with self.assertRaisesRegex(RuntimeError, "Không tự động đổi Range"):
-                await worker._async_verify_manual_range(page, "1 week", "7d")
-            return observed["range"]
-
-        self.assertEqual(asyncio.run(run_check()), "24 hour")
-
-    def test_manual_range_verifier_requires_exact_expected_label(self):
-        class FakePage:
-            pass
-
-        async def run_check():
-            worker = object.__new__(APP.LiquidationWorker)
-
-            async def fake_read(_page):
-                return None
-
-            worker._async_read_display_range = fake_read
-            return await worker._async_verify_manual_range(FakePage(), "24 hour", "24h")
-
-        with self.assertRaisesRegex(RuntimeError, "NOT_VISIBLE"):
-            asyncio.run(run_check())
-
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
