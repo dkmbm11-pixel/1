@@ -457,6 +457,35 @@ class HistoricalReplayEngine:
                         })
                     previous_signatures[key] = signature
 
+            for side, side_data in (("LONG", long_side), ("SHORT", short_side)):
+                early = side_data.get("early") or {}
+                confirmed = side_data.get("confirmed") or {}
+                setup_signature = (
+                    side_data.get("status"), side_data.get("lifecycle"), side_data.get("signal"),
+                    cls._status(early), cls._status(confirmed), side_data.get("level"),
+                )
+                setup_key = "setup_" + side.lower()
+                if setup_signature != previous_signatures.get(setup_key):
+                    lifecycle_state = str(side_data.get("lifecycle") or "").upper()
+                    status_state = str(side_data.get("status") or "").upper()
+                    meaningful = bool(side_data.get("signal")) or (
+                        lifecycle_state not in ("", "WAIT", "WAIT_SETUP", "NO_SETUP")
+                        or status_state not in ("", "WAIT", "WAIT_PRICE_ACTION", "WAIT_OHLC")
+                    )
+                    if meaningful:
+                        events.append({
+                            "event_type": "REVERSAL_SETUP",
+                            "time_utc": row["time_utc"], "price": row["price"],
+                            "direction": side,
+                            "state": lifecycle_state or status_state,
+                            "details": (
+                                f"signal {side_data.get('signal') or '—'} · "
+                                f"level {side_data.get('level') or '—'} · "
+                                f"early {cls._status(early)} · confirmed {cls._status(confirmed)}"
+                            ),
+                        })
+                    previous_signatures[setup_key] = setup_signature
+
             processed += 1
             if progress and (processed == total or processed % 20 == 0):
                 percent = 0.50 + 0.49 * (processed / max(1, total))
@@ -491,6 +520,7 @@ class HistoricalReplayEngine:
             "breakout_events": len(breakout_events),
             "failed_breakout_state_events": sum(event["event_type"] == "BREAKOUT_LIFECYCLE" and event["state"] == "FAILED_BREAKOUT" for event in events),
             "reversal_pre_alert_events": sum(event["event_type"] == "REVERSAL_PRE_ALERT" for event in events),
+            "reversal_setup_events": sum(event["event_type"] == "REVERSAL_SETUP" for event in events),
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
