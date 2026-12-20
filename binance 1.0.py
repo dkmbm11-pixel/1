@@ -1325,9 +1325,9 @@ def evaluate_swing_position_management(
 
 
 def daily_observation_zone_audit_label(side, daily_alerts):
-    """Keep counter-direction observations visible while explicitly locking Entry promotion."""
+    """Label Daily as context/risk information without claiming it vetoes Reversal Entry."""
     reason = daily_setup_suppression_reason(side, daily_alerts)
-    return f" · COUNTER-TREND WATCH · ENTRY GATE LOCKED BY {reason}" if reason else ""
+    return f" · DAILY CONTEXT WARNING · {reason} · PRIORITY/RISK MODIFIER" if reason else ""
 
 
 def classify_major_reversal_maturity(score, distance_pct, rejection, flow_points,
@@ -9628,7 +9628,7 @@ class BTCAnalysisEngine:
                 f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} · {cls._fmt_price(item.get('level'))} ({item.get('level_source')})",
                 f"  EVENT WINDOW: {expiry.get('state', item.get('lifecycle', 'UNKNOWN'))} · sự kiện còn trong cửa sổ theo dõi, không đồng nghĩa setup đã Armed · tuổi {age}/{max_age} nến 15M · còn {remaining} nến",
                 f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {reversal_plan_quality_note(item)}",
-                f"  DAILY ALIGNMENT: {item.get('daily_alignment', 'DAILY_BIAS_UNAVAILABLE')} · Daily bias {item.get('daily_bias', 'UNAVAILABLE')} · lane {item.get('execution_lane', 'REVERSAL_DAILY_CONTEXT_UNAVAILABLE')}",
+                f"  DAILY ALIGNMENT: {item.get('daily_alignment', 'DAILY_BIAS_UNAVAILABLE')} · Daily bias {item.get('daily_bias', 'UNAVAILABLE')} · context {item.get('daily_context_warning_reason') or 'NO_OPPOSING_DAILY_WARNING'} · priority penalty {item.get('daily_priority_penalty', 0)} · lane {item.get('execution_lane', 'REVERSAL_DAILY_CONTEXT_UNAVAILABLE')}",
                 f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
                 f"  EARLY: {('AUDIT ONLY RAW · BLOCKED BY ' + str(early.get('daily_gate_reason')) + ' · ' if early.get('daily_entry_permission') is False else ('AUDIT ONLY RAW · ' if daily_gate else ''))}{early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
                 f"    TP1 {cls._fmt_price(early.get('take_profit_1'))} · TP2 {cls._fmt_price(early.get('take_profit_2'))} · RR {early.get('risk_reward_1') if early.get('risk_reward_1') is not None else '—'}",
@@ -17412,9 +17412,9 @@ class App:
             setup_reason = "Retest đã có; chờ flow và Entry Permission xác nhận."
         elif active_item.get("signal"):
             setup_reason = (
-                "Chờ điều kiện Entry còn được Daily cho phép; "
+                "Chờ Early/Confirmed evidence, retest và live price gates; Daily chỉ điều chỉnh ưu tiên/risk. "
                 f"EARLY {early_path_readiness} · CONFIRMED {confirmed_path_readiness}. "
-                "Nhánh bị Daily gate khóa chỉ được giữ để audit."
+                "Chỉ nhánh không đạt bằng chứng riêng mới bị khóa Entry."
             )
         else:
             setup_reason = "Chưa có setup cấu trúc. Pre-alert chỉ để quan sát."
@@ -17428,7 +17428,7 @@ class App:
                 suppressed_text = " · ".join(f"{side} AUDIT ONLY · SUPPRESSED BY {reason}" for side, reason in suppressed.items())
                 title += " · DAILY GATE"
                 state = "DAILY TURN GATE · NO COUNTER-DIRECTION ACTIVE SETUP"
-                setup_reason = f"Setup gốc vẫn được giữ trong Full Report để audit: {suppressed_text}. Không ưu tiên và không cấp Entry."
+                setup_reason = f"Reversal plan chưa vượt qua gate bằng chứng riêng: {suppressed_text}. Daily context warning không tự quyết định Entry."
             else:
                 setup_reason = "Chưa có setup cấu trúc; chỉ theo dõi pre-alert."
         else:
