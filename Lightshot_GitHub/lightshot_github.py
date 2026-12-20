@@ -432,6 +432,7 @@ class Editor:
         actions = ttk.Frame(self.win, padding=(8, 8, 8, 2))
         actions.pack(fill="x")
         ttk.Button(actions, text="Chụp lại", command=self.capture_again).pack(side="right", padx=3)
+        ttk.Button(actions, text="Reset số ảnh", command=self.reset_sequence).pack(side="right", padx=3)
         ttk.Button(actions, text="Upload GitHub", command=self.upload).pack(side="right", padx=3)
         ttk.Button(actions, text="Copy ảnh", command=self.copy).pack(side="right", padx=3)
         ttk.Button(actions, text="Lưu ảnh", command=self.save).pack(side="right", padx=3)
@@ -566,6 +567,34 @@ class Editor:
         if self.undo_stack:
             self.image = self.undo_stack.pop()
             self.render()
+
+    def reset_sequence(self):
+        confirmed = messagebox.askyesno(
+            "Reset số ảnh",
+            "Đặt lại bộ đếm tên ảnh từ 1?\n\n"
+            "Tool sẽ bỏ qua các số đã tồn tại trong thư mục Pictures\\Lightshot GitHub. "
+            "Các ảnh đã có trên GitHub không được tự kiểm tra; nếu trùng tên, upload có thể thất bại.\n\n"
+            "Số của ảnh đang chỉnh sửa cũng sẽ được cấp lại khi lưu hoặc upload tiếp.",
+            parent=self.win,
+        )
+        if not confirmed:
+            return
+        try:
+            with NUMBER_LOCK:
+                NUMBER_FILE.write_text("1", encoding="utf-8")
+                next_number = peek_image_number()
+                temporary = NUMBER_FILE.with_suffix(".tmp")
+                temporary.write_text(str(next_number), encoding="utf-8")
+                temporary.replace(NUMBER_FILE)
+            self.image_number = None
+            self.status.set(f"Đã reset bộ đếm. Số ảnh tiếp theo: {next_number}")
+            messagebox.showinfo(
+                "Đã reset",
+                f"Bộ đếm đã được đặt lại. Ảnh tiếp theo sẽ dùng số {next_number}.",
+                parent=self.win,
+            )
+        except OSError as exc:
+            messagebox.showerror("Không reset được", str(exc), parent=self.win)
 
     def ensure_image_number(self):
         if self.image_number is None:
