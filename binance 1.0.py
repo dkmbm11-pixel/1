@@ -19,6 +19,7 @@ import traceback
 import re
 import csv
 import math
+import hashlib
 import shutil
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
@@ -119,6 +120,21 @@ EXPECTED_INDICATOR_COUNT = len(DEFAULT_INDICATORS)  # 15 active metrics; passive
 
 def now_stamp() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S")
+
+
+def file_sha256(path) -> str | None:
+    """Return a reproducibility fingerprint for a local source file."""
+    try:
+        target = Path(path)
+        if not target.is_file():
+            return None
+        digest = hashlib.sha256()
+        with target.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except (OSError, TypeError, ValueError):
+        return None
 
 
 def backup_retired_indicator_mappings(saved_rows, backup_path=None):
@@ -14056,6 +14072,7 @@ class HistoricalReplayEngine:
 
     PRE_BREAKOUT_MAX_LEAD_HOURS = 24
     PRE_BREAKOUT_DIRECTION_GRACE_BARS = 4  # 4 consecutive 15M bars = 60 minutes.
+    REVERSAL_SETUP_SIGNAL_GRACE_BARS = 4  # Keep a setup through one hour of temporary scanner gaps.
     PRE_BREAKOUT_MAX_WATCH_HOURS = 4
     PRE_BREAKOUT_RANGE_DRIFT_FRACTION = 0.10
     BREAKOUT_DETECTION_STATES = frozenset({"EARLY_BREAKOUT", "CONFIRMED_BREAKOUT"})
@@ -14616,12 +14633,126 @@ class HistoricalReplayEngine:
         return touches
 
     @staticmethod
+    def _reversal_gap_lane_outcome(side, plan, candle):
+        """Check only hard OHLC invalidation/target boundaries during a signal gap.
+
+        If a single 15M candle crosses both stop and target, its intrabar order is
+        unknown; keep the lane open rather than inventing which price was hit first.
+        """
+        plan = plan if isinstance(plan, dict) else {}
+        candle = candle if isinstance(candle, dict) else {}
+        try:
+            high = float(candle.get("high"))
+            low = float(candle.get("low"))
+            stop = float(plan.get("stop_loss"))
+            target = float(plan.get("take_profit_1"))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not all(math.isfinite(value) and value > 0 for value in (high, low, stop, target)):
+            return None
+        side = str(side or "").upper()
+        if side == "LONG":
+            stop_hit, target_hit = low <= stop, high >= target
+        elif side == "SHORT":
+            stop_hit, target_hit = high >= stop, low <= target
+        else:
+            return None
+        if stop_hit and target_hit:
+            return {
+                "state": "AMBIGUOUS_OHLC_STOP_AND_TARGET",
+                "terminal": False,
+                "reason": "Một nến 15M chạm cả SL và TP; không biết thứ tự intrabar nên không đóng lane.",
+            }
+        if stop_hit:
+            return {
+                "state": "INVALIDATED",
+                "terminal": True,
+                "reason": f"OHLC 15M chạm hard invalidation {stop:.2f} trong thời gian scanner mất tín hiệu.",
+            }
+        if target_hit:
+            return {
+                "state": "TARGET_REACHED_BEFORE_ENTRY",
+                "terminal": True,
+                "reason": f"OHLC 15M chạm TP1 {target:.2f} trước khi xác nhận được Entry/fill.",
+            }
+        return None
+
+    @classmethod
+    def _advance_reversal_setup_signal_gap(cls, side, missing_bars, prior_lanes,
+                                           prior_plans, candle):
+        """Advance one missing-signal bar without immediately retiring the setup."""
+        next_missing = max(0, int(missing_bars or 0)) + 1
+        lanes = dict(prior_lanes or {})
+        ambiguous_reasons = []
+        for lane, state_key, terminal_key in (
+            ("early", "early_state", "early_terminal"),
+            ("confirmed", "confirmed_state", "confirmed_terminal"),
+        ):
+            if lanes.get(terminal_key):
+                continue
+            outcome = cls._reversal_gap_lane_outcome(
+                side, (prior_plans or {}).get(lane), candle
+            )
+            if not outcome:
+                continue
+            if outcome.get("terminal"):
+                lanes[state_key] = outcome["state"]
+                lanes[terminal_key] = True
+            else:
+                ambiguous_reasons.append(outcome.get("reason"))
+
+        if lanes.get("early_terminal") and lanes.get("confirmed_terminal"):
+            return {
+                "missing_bars": next_missing,
+                "lanes": lanes,
+                "state": "SETUP_CLOSED",
+                "terminal_outcome": cls._terminal_reversal_setup_outcome(
+                    lanes.get("early_state"), lanes.get("confirmed_state")
+                ) or "BOTH_LANES_TERMINAL",
+                "details": "Cả Early và Confirmed đã kết thúc theo hard OHLC boundary.",
+            }
+
+        if next_missing >= cls.REVERSAL_SETUP_SIGNAL_GRACE_BARS:
+            for state_key, terminal_key in (
+                ("early_state", "early_terminal"),
+                ("confirmed_state", "confirmed_terminal"),
+            ):
+                if not lanes.get(terminal_key):
+                    lanes[state_key] = "SIGNAL_LOST_TIMEOUT"
+                    lanes[terminal_key] = True
+            return {
+                "missing_bars": next_missing,
+                "lanes": lanes,
+                "state": "SETUP_CLOSED",
+                "terminal_outcome": "SIGNAL_LOST_TIMEOUT",
+                "details": (
+                    f"Scanner mất tín hiệu liên tục {next_missing} nến 15M; "
+                    "hết grace 4 nến. Không coi đây là invalidation hoặc Entry miss."
+                ),
+            }
+
+        detail = (
+            f"Scanner mất tín hiệu tạm thời {next_missing}/"
+            f"{cls.REVERSAL_SETUP_SIGNAL_GRACE_BARS} nến 15M; setup vẫn được giữ."
+        )
+        if ambiguous_reasons:
+            detail += " " + " ".join(ambiguous_reasons)
+        return {
+            "missing_bars": next_missing,
+            "lanes": lanes,
+            "state": "SETUP_ACTIVE",
+            "terminal_outcome": None,
+            "details": detail,
+        }
+
+    @staticmethod
     def _reversal_lane_is_terminal(value):
         """A lane ends independently; one lane ending must not close its sibling."""
         state = str(value or "").upper()
         return any(marker in state for marker in (
             "TARGET_REACHED_BEFORE_ENTRY", "INVALIDATED", "EXPIRED",
             "CANCELLED", "FAILED", "SETUP_DISAPPEARED", "SUPERSEDED",
+            "SIGNAL_LOST_TIMEOUT",
         ))
 
     @staticmethod
@@ -14640,6 +14771,8 @@ class HistoricalReplayEngine:
             return "INVALIDATED"
         if "EXPIRED" in early and "EXPIRED" in confirmed:
             return "EXPIRED"
+        if "SIGNAL_LOST_TIMEOUT" in (early + confirmed):
+            return "SIGNAL_LOST_TIMEOUT"
         return "BOTH_LANES_TERMINAL"
 
     @staticmethod
@@ -14779,6 +14912,130 @@ class HistoricalReplayEngine:
         }
 
     @classmethod
+    def _build_replay_trend_setup(cls, engine_cls, metrics, flow_snapshot,
+                                  daily_bias, price, ohlc_data):
+        """Evaluate the existing Trend Trade lane without fabricating a live quote."""
+        builder = getattr(engine_cls, "_build_trade_setup", None)
+        group_builder = getattr(engine_cls, "_group_flow", None)
+        direction_reader = getattr(engine_cls, "_flow_direction", None)
+        if not callable(builder) or not callable(group_builder) or not callable(direction_reader):
+            return {"status": "NOT_EVALUATED_ENGINE_METHOD_UNAVAILABLE", "reason": "Trend builder không khả dụng."}
+        try:
+            spot_ids = set(getattr(engine_cls, "SPOT_FLOW_METRIC_IDS", ()))
+            futures_ids = set(getattr(engine_cls, "FUTURES_FLOW_METRIC_IDS", ()))
+            spot_group = group_builder([item for item in metrics if item.get("id") in spot_ids])
+            futures_group = group_builder([item for item in metrics if item.get("id") in futures_ids])
+            spot_direction = direction_reader(spot_group)
+            futures_direction = direction_reader(futures_group)
+            if spot_direction in ("BULLISH", "BEARISH") and spot_direction == futures_direction:
+                candidate, bias = spot_direction, spot_direction
+            elif spot_direction in ("BULLISH", "BEARISH") or futures_direction in ("BULLISH", "BEARISH"):
+                candidate = spot_direction if spot_direction in ("BULLISH", "BEARISH") else futures_direction
+                bias = "PRELIMINARY_" + candidate
+            elif spot_direction and futures_direction and spot_direction != futures_direction:
+                candidate, bias = "CONFLICT", "CONFLICT"
+            else:
+                candidate, bias = "UNKNOWN", "UNKNOWN"
+
+            spot_map = (flow_snapshot or {}).get("spot") or {}
+            futures_map = (flow_snapshot or {}).get("futures") or {}
+            spot_matches = sum(value == candidate for value in spot_map.values())
+            futures_matches = sum(value == candidate for value in futures_map.values())
+            spot_confirmed = bool(
+                candidate in ("BULLISH", "BEARISH") and spot_matches >= 2
+                and (spot_map.get("spot_cvd_1h") == candidate
+                     or spot_map.get("spot_cvd_4h") == candidate)
+            )
+            futures_confirmed = bool(
+                candidate in ("BULLISH", "BEARISH") and futures_matches >= 2
+                and futures_map.get("futures_cvd_1h") == candidate
+            )
+            liquidation = {"long_zones": [], "short_zones": []}
+            return builder(
+                candidate=candidate,
+                bias=bias,
+                price=price,
+                ohlc_data=ohlc_data,
+                liquidation=liquidation,
+                spot_confirmed=spot_confirmed,
+                futures_confirmed=futures_confirmed,
+                data_quality="PARTIAL",
+                daily_bias=daily_bias,
+                flow_confirmation_label=None,
+                full_flow_alignment=False,
+            )
+        except Exception as exc:
+            return {
+                "status": "NOT_EVALUATED_BUILDER_ERROR",
+                "reason": f"Trend Trade Replay evaluation error: {type(exc).__name__}: {exc}",
+            }
+
+    @classmethod
+    def _build_replay_breakout_plans(cls, engine_cls, lifecycle_by_timeframe,
+                                     ohlc_data, liquidation, daily_bias):
+        """Run the shared Breakout plan builder, then label replay-only blockers."""
+        builder = getattr(engine_cls, "_build_breakout_entry_plans", None)
+        if not callable(builder):
+            return {
+                "early": {"replay_structural_ready": False, "replay_execution_status": "NOT_EVALUATED_ENGINE_METHOD_UNAVAILABLE"},
+                "confirmed": {"replay_structural_ready": False, "replay_execution_status": "NOT_EVALUATED_ENGINE_METHOD_UNAVAILABLE"},
+                "no_retest": {"replay_structural_ready": False, "replay_execution_status": "NOT_EVALUATED_ENGINE_METHOD_UNAVAILABLE"},
+            }
+        try:
+            plans = builder(lifecycle_by_timeframe, ohlc_data, liquidation, daily_bias)
+        except Exception as exc:
+            error = f"NOT_EVALUATED_BUILDER_ERROR: {type(exc).__name__}: {exc}"
+            return {
+                "early": {"replay_structural_ready": False, "replay_execution_status": error},
+                "confirmed": {"replay_structural_ready": False, "replay_execution_status": error},
+                "no_retest": {"replay_structural_ready": False, "replay_execution_status": error},
+            }
+        for route in ("early", "confirmed", "no_retest"):
+            plan = plans.get(route) or {}
+            conditions = plan.get("conditions")
+            structural_ready = bool(
+                isinstance(conditions, list) and conditions and all(bool(x) for x in conditions)
+            )
+            plan["replay_structural_ready"] = structural_ready
+            plan["replay_execution_status"] = (
+                "STRUCTURALLY_READY_WAIT_HISTORICAL_EXECUTION_AND_LIQUIDITY"
+                if structural_ready else "WAIT_BREAKOUT_STRUCTURAL_CONDITIONS"
+            )
+            plan["replay_execution_blockers"] = [
+                "NO_HISTORICAL_EXECUTABLE_TICKER",
+                "NO_HISTORICAL_COINGLASS_LIQUIDATION_SNAPSHOT",
+                "NO_INTRABAR_FILL_ORDER_MODEL",
+            ]
+            plans[route] = plan
+        return plans
+
+    @staticmethod
+    def _replay_structural_candidate_count(trend_setup, reversal, breakout_plans):
+        """Count structural candidates separately from executable/filled entries."""
+        count = 0
+        trend_status = str((trend_setup or {}).get("status") or "").upper()
+        if trend_status in (
+            "WAIT_LIQUIDITY_TARGET", "WAIT_LIVE_PRICE_REVALIDATION",
+            "READY_CONDITIONAL_ENTRY",
+        ):
+            count += 1
+        for route in ("early", "confirmed", "no_retest"):
+            if bool(((breakout_plans or {}).get(route) or {}).get("replay_structural_ready")):
+                count += 1
+        for side in ("LONG", "SHORT"):
+            item = (reversal or {}).get(side) or {}
+            for phase, expected in (
+                ("early", "EARLY_ENTRY_READY"),
+                ("confirmed", "CONFIRMED_ENTRY_READY"),
+                ("continuation", "CONTINUATION_ENTRY_READY"),
+            ):
+                lane = item.get(phase) or {}
+                structural_state = str(lane.get("structural_status") or lane.get("status") or "").upper()
+                if structural_state == expected:
+                    count += 1
+        return count
+
+    @classmethod
     def run(cls, dataset, engine_cls, cancel_event=None, progress=None):
         frames = dataset.get("frames") or {}
         c15_all = frames.get("15m") or []
@@ -14801,6 +15058,8 @@ class HistoricalReplayEngine:
         active_setup_levels = {}
         active_setup_lanes = {}
         active_setup_terminal = {}
+        active_setup_missing_bars = {}
+        active_setup_plan_levels = {}
         total = sum(start_ms <= int(c.get("close_time_ms", 0)) <= end_ms for c in c15_all)
         processed = 0
         last_progress = 0
@@ -14846,6 +15105,21 @@ class HistoricalReplayEngine:
             reversal = engine_cls._detect_reversal_setups(
                 price, ohlc_data, {"long_zones": [], "short_zones": []}, metrics
             ) if min(len(c15), len(c1h), len(c4h)) >= 40 else {}
+            daily = radar.get("daily_swing_cycle") or {}
+            daily_bias = str(daily.get("daily_bias") or daily.get("bias") or "UNAVAILABLE").upper()
+            trend_setup = cls._build_replay_trend_setup(
+                engine_cls, metrics, flow_snapshot, daily_bias, price, ohlc_data
+            )
+            historical_liquidation = {
+                "long_zones": [], "short_zones": [],
+                "nearest_long_zones": [], "nearest_short_zones": [],
+            }
+            breakout_entry_plans = cls._build_replay_breakout_plans(
+                engine_cls, radar.get("breakout_lifecycle_by_timeframe") or {},
+                ohlc_data, historical_liquidation, daily_bias,
+            )
+            if isinstance(reversal, dict):
+                reversal["breakout_entry_plans"] = breakout_entry_plans
             breakout = radar.get("breakout") or {}
             lifecycle = radar.get("breakout_lifecycle") or {}
             major = radar.get("major_reversal") or {}
@@ -14911,6 +15185,11 @@ class HistoricalReplayEngine:
                 "pre_breakout_watch_state": "OFF",
                 "pre_breakout_watch_id": "—",
                 "pre_breakout_degraded_bars": 0,
+                "trend_trade_status": trend_setup.get("status", "NOT_EVALUATED"),
+                "trend_trade_direction": trend_setup.get("direction") or "—",
+                "breakout_entry_early_status": (breakout_entry_plans.get("early") or {}).get("replay_execution_status", "NOT_EVALUATED"),
+                "breakout_entry_retest_status": (breakout_entry_plans.get("confirmed") or {}).get("replay_execution_status", "NOT_EVALUATED"),
+                "breakout_entry_no_retest_status": (breakout_entry_plans.get("no_retest") or {}).get("replay_execution_status", "NOT_EVALUATED"),
             }
             timeframe_lifecycles = radar.get("breakout_lifecycle_by_timeframe") or {}
             for timeframe in ("15m", "1h", "4h", "1d"):
@@ -15051,13 +15330,19 @@ class HistoricalReplayEngine:
                     early_state, confirmed_state, level,
                 )
                 setup_key = "setup_" + side.lower()
-                if setup_signature != previous_signatures.get(setup_key):
-                    lifecycle_state = str(side_data.get("lifecycle") or "").upper()
-                    status_state = str(side_data.get("status") or "").upper()
-                    meaningful = bool(signal) or (
-                        lifecycle_state not in ("", "WAIT", "WAIT_SETUP", "NO_SETUP")
-                        or status_state not in ("", "WAIT", "WAIT_PRICE_ACTION", "WAIT_OHLC")
-                    )
+                lifecycle_state = str(side_data.get("lifecycle") or "").upper()
+                status_state = str(side_data.get("status") or "").upper()
+                meaningful = bool(signal) or (
+                    lifecycle_state not in ("", "WAIT", "WAIT_SETUP", "NO_SETUP")
+                    or status_state not in ("", "WAIT", "WAIT_PRICE_ACTION", "WAIT_OHLC")
+                )
+                setup_id = active_setup_ids.get(side)
+                # A missing scanner signal is advanced on every closed 15M bar,
+                # even when the blank scanner signature itself did not change.
+                should_advance_gap = bool(
+                    setup_id and not meaningful and not active_setup_terminal.get(side, False)
+                )
+                if setup_signature != previous_signatures.get(setup_key) or should_advance_gap:
                     setup_id = active_setup_ids.get(side)
                     fingerprint = str(signal or "__NO_SIGNAL__").strip().upper()
                     early_terminal = cls._reversal_lane_is_terminal(early_state)
@@ -15089,6 +15374,8 @@ class HistoricalReplayEngine:
                             active_setup_levels.pop(side, None)
                             active_setup_lanes.pop(side, None)
                             active_setup_terminal.pop(side, None)
+                            active_setup_missing_bars.pop(side, None)
+                            active_setup_plan_levels.pop(side, None)
                             setup_id = None
 
                         if not setup_id:
@@ -15097,6 +15384,29 @@ class HistoricalReplayEngine:
                             active_setup_ids[side] = setup_id
                             active_setup_signals[side] = fingerprint
                             active_setup_levels[side] = level
+                            active_setup_missing_bars[side] = 0
+
+                        gap_bars = int(active_setup_missing_bars.pop(side, 0) or 0)
+                        if gap_bars > 0:
+                            events.append({
+                                "event_type": "REVERSAL_SETUP_SIGNAL_RESTORED",
+                                "time_utc": row["time_utc"], "price": row["price"],
+                                "direction": side, "setup_id": setup_id,
+                                "state": "SIGNAL_RESTORED",
+                                "signal_gap_bars": gap_bars,
+                                "details": f"Tín hiệu quay lại sau {gap_bars} nến 15M; tiếp tục cùng setup_id, không tạo episode mới.",
+                            })
+
+                        # A lane already closed by hard OHLC while the scanner was absent
+                        # cannot be re-opened by a later scan refresh.
+                        prior_lanes = active_setup_lanes.get(side) or {}
+                        if prior_lanes.get("early_terminal"):
+                            early_state = prior_lanes.get("early_state") or early_state
+                            early_terminal = True
+                        if prior_lanes.get("confirmed_terminal"):
+                            confirmed_state = prior_lanes.get("confirmed_state") or confirmed_state
+                            confirmed_terminal = True
+                        terminal_outcome = cls._terminal_reversal_setup_outcome(early_state, confirmed_state)
 
                         terminal_already_recorded = cls._reversal_setup_terminal_event_already_recorded(
                             setup_id, active_setup_terminal.get(side, False),
@@ -15127,41 +15437,53 @@ class HistoricalReplayEngine:
                             active_setup_lanes[side] = {
                                 "early_state": early_state,
                                 "confirmed_state": confirmed_state,
+                                "early_structural_state": str(early.get("structural_status") or early_state),
+                                "confirmed_structural_state": str(confirmed.get("structural_status") or confirmed_state),
                                 "early_terminal": early_terminal,
                                 "confirmed_terminal": confirmed_terminal,
+                            }
+                            active_setup_plan_levels[side] = {
+                                "early": {
+                                    "stop_loss": early.get("stop_loss"),
+                                    "take_profit_1": early.get("take_profit_1"),
+                                },
+                                "confirmed": {
+                                    "stop_loss": confirmed.get("stop_loss"),
+                                    "take_profit_1": confirmed.get("take_profit_1"),
+                                },
                             }
                             active_setup_terminal[side] = bool(terminal_outcome)
                             # Keep the first reference level as the episode anchor.
                             # Small incremental drift must not reset identity every bar.
                     elif setup_id and not active_setup_terminal.get(side, False):
+                        gap_result = cls._advance_reversal_setup_signal_gap(
+                            side,
+                            active_setup_missing_bars.get(side, 0),
+                            active_setup_lanes.get(side) or {},
+                            active_setup_plan_levels.get(side) or {},
+                            current15,
+                        )
+                        active_setup_missing_bars[side] = gap_result["missing_bars"]
+                        active_setup_lanes[side] = gap_result["lanes"]
+                        active_setup_terminal[side] = bool(gap_result.get("terminal_outcome"))
+                        gap_lanes = active_setup_lanes[side]
                         events.append({
                             "event_type": "REVERSAL_SETUP",
                             "time_utc": row["time_utc"], "price": row["price"],
                             "direction": side, "setup_id": setup_id,
-                            "state": "SETUP_DISAPPEARED",
-                            "early_state": "SETUP_DISAPPEARED",
-                            "confirmed_state": "SETUP_DISAPPEARED",
-                            "early_structural_state": "SETUP_DISAPPEARED",
-                            "confirmed_structural_state": "SETUP_DISAPPEARED",
-                            "early_terminal": True,
-                            "confirmed_terminal": True,
-                            "terminal_outcome": "SETUP_DISAPPEARED",
+                            "state": gap_result["state"],
+                            "early_state": gap_lanes.get("early_state", early_state),
+                            "confirmed_state": gap_lanes.get("confirmed_state", confirmed_state),
+                            "early_structural_state": gap_lanes.get("early_structural_state", early_state),
+                            "confirmed_structural_state": gap_lanes.get("confirmed_structural_state", confirmed_state),
+                            "early_terminal": bool(gap_lanes.get("early_terminal", False)),
+                            "confirmed_terminal": bool(gap_lanes.get("confirmed_terminal", False)),
+                            "terminal_outcome": gap_result.get("terminal_outcome"),
                             "signal": active_setup_signals.get(side),
                             "level": active_setup_levels.get(side),
-                            "details": (
-                                "Signal/lifecycle disappeared; both lanes retired. "
-                                "early SETUP_DISAPPEARED · confirmed SETUP_DISAPPEARED"
-                            ),
+                            "signal_gap_bars": gap_result["missing_bars"],
+                            "details": gap_result["details"],
                         })
-                        active_setup_lanes[side] = {
-                            "early_state": "SETUP_DISAPPEARED",
-                            "confirmed_state": "SETUP_DISAPPEARED",
-                            "early_structural_state": "SETUP_DISAPPEARED",
-                            "confirmed_structural_state": "SETUP_DISAPPEARED",
-                            "early_terminal": True,
-                            "confirmed_terminal": True,
-                        }
-                        active_setup_terminal[side] = True
 
                     current_lanes = active_setup_lanes.get(side) or {}
                     row[f"{side.lower()}_setup_id"] = setup_id or "—"
@@ -15177,14 +15499,33 @@ class HistoricalReplayEngine:
             # reversal lifecycle fields have been attached to this row.
             timeline.append(row)
 
-            entry_decision = resolve_trade_entry_candidates({}, reversal)
-            row["entry_decision_state"] = entry_decision.get("state")
+            entry_decision = resolve_trade_entry_candidates(trend_setup, reversal)
+            structural_candidate_count = cls._replay_structural_candidate_count(
+                trend_setup, reversal, breakout_entry_plans
+            )
+            resolver_state = str(entry_decision.get("state") or "UNKNOWN")
+            if resolver_state == "WAIT_NO_VALID_ENTRY":
+                resolver_state = (
+                    "STRUCTURAL_CANDIDATE_WAITING_HISTORICAL_INPUTS"
+                    if structural_candidate_count else "NO_STRUCTURAL_ENTRY_CANDIDATE"
+                )
+            elif resolver_state == "ENTRY_READY":
+                # Resolver readiness is not a historical fill. This Replay has no
+                # executable quote/heatmap snapshots or intrabar order model.
+                resolver_state = "HISTORICAL_CANDIDATE_REQUIRES_FILL_AUDIT"
+            row["entry_decision_state"] = resolver_state
             row["entry_decision_side"] = entry_decision.get("side") or "—"
             row["entry_decision_source"] = (
                 (entry_decision.get("selected") or {}).get("source_code") or "—"
             )
             row["entry_decision_candidate_count"] = entry_decision.get("candidate_count", 0)
-            row["entry_decision_reason"] = entry_decision.get("reason")
+            row["entry_decision_structural_candidate_count"] = structural_candidate_count
+            row["entry_decision_fill_status"] = "NOT_SIMULATED_NO_HISTORICAL_FILL_MODEL"
+            row["entry_decision_missing_inputs"] = "HISTORICAL_EXECUTION_PRICE;COINGLASS_LIQUIDATION_SNAPSHOTS;INTRABAR_FILL_ORDER"
+            row["entry_decision_reason"] = (
+                (entry_decision.get("reason") or "") +
+                " · Replay không xác nhận fill/PnL: thiếu historical executable quote, CoinGlass heatmap snapshots và intrabar fill model."
+            )
 
             processed += 1
             if progress and (processed == total or processed % 20 == 0):
@@ -15291,6 +15632,13 @@ class HistoricalReplayEngine:
             "entry_decision_opposing_conflict_bars": sum(
                 1 for item in timeline if item.get("entry_decision_state") == "OPPOSING_ENTRY_CONFLICT"
             ),
+            "entry_decision_structural_candidate_bars": sum(
+                1 for item in timeline if int(item.get("entry_decision_structural_candidate_count") or 0) > 0
+            ),
+            "entry_decision_historical_input_wait_bars": sum(
+                1 for item in timeline if item.get("entry_decision_state") == "STRUCTURAL_CANDIDATE_WAITING_HISTORICAL_INPUTS"
+            ),
+            "entry_decision_fill_simulation_bars": 0,
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
@@ -15306,6 +15654,17 @@ class HistoricalReplayEngine:
             "flow_source": dataset.get("flow_source"),
             "warnings": list(dataset.get("warnings") or []),
             "data_quality": dataset.get("data_quality", "UNKNOWN"),
+            "source_revision": os.environ.get("GITHUB_SHA") or "NOT_EMBEDDED_BY_RUNTIME",
+            "source_fingerprints": {
+                "binance_1_0_py_sha256": file_sha256(Path(__file__)),
+                "binance_replay_py_sha256": file_sha256(Path(__file__).with_name("binance_replay.py")),
+            },
+            "replay_engine_coverage": [
+                "Reversal lifecycle with 4-bar signal-gap hysteresis and OHLC hard-boundary checks.",
+                "Trend Trade setup builder evaluated on walk-forward Binance candles and available signed flow proxy.",
+                "Breakout Early/Retest/No-Retest plans evaluated from independent timeframe lifecycles.",
+                "All Entry decisions remain structural audits only; no historical fills or PnL are simulated.",
+            ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
             "missing_historical_inputs": [
                 "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
