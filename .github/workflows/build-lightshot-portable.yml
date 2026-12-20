@@ -1,0 +1,60 @@
+name: Build Lightshot GitHub Portable (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "Lightshot_GitHub/**"
+      - ".github/workflows/build-lightshot-portable.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: Lightshot_GitHub/requirements.txt
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r Lightshot_GitHub/requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Build standalone Windows application
+        shell: pwsh
+        run: |
+          Push-Location Lightshot_GitHub
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name LightshotGitHub --collect-all pynput --collect-all keyring --collect-all mss --hidden-import=win32timezone --hidden-import=win32clipboard --hidden-import=win32con --hidden-import=win32api --hidden-import=keyring.backends.Windows lightshot_github.py
+          Pop-Location
+          if (!(Test-Path "Lightshot_GitHub/dist/LightshotGitHub/LightshotGitHub.exe")) {
+            throw "PyInstaller did not produce LightshotGitHub.exe"
+          }
+
+      - name: Assemble portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "portable-package/LightshotGitHub" | Out-Null
+          Copy-Item -Path "Lightshot_GitHub/dist/LightshotGitHub/*" -Destination "portable-package/LightshotGitHub" -Recurse -Force
+          Copy-Item "Lightshot_GitHub/RUN_PORTABLE.bat" "portable-package/RUN_PORTABLE.bat"
+          Copy-Item "Lightshot_GitHub/PORTABLE_README.txt" "portable-package/PORTABLE_README.txt"
+          Compress-Archive -Path "portable-package/*" -DestinationPath "LightshotGitHub-Portable-Windows.zip" -Force
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LightshotGitHub-Portable-Windows
+          path: LightshotGitHub-Portable-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
