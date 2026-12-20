@@ -13167,7 +13167,8 @@ class App:
             f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
             f"Pre-breakout watches: {summary.get('pre_breakout_watch_events', 0)} · "
             f"Breakouts: {summary.get('breakout_events', 0)} · Failed states: {summary.get('failed_breakout_state_events', 0)} · "
-            f"Reversal pre-alerts: {summary.get('reversal_pre_alert_events', 0)}",
+            f"Reversal pre-alerts: {summary.get('reversal_pre_alert_events', 0)} · "
+            f"Reversal setup changes: {summary.get('reversal_setup_events', 0)}",
         ]
         leads = summary.get("pre_breakout_lead_times") or []
         if leads:
