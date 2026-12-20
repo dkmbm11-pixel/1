@@ -210,7 +210,7 @@ def heatmap_range_validation_message(failures):
     lines += [
         "",
         "Mở lại tab Heatmap bị thiếu/đóng hoặc chọn đúng Range thủ công trên từng tab.",
-        "Sau đó bấm ANALYZE lại. Cửa sổ Chromium vẫn được giữ mở nếu còn hoạt động.",
+        "Sau đó bấm ANALYZE lại. Cửa sổ Chromium vẫn mở để bạn sửa lựa chọn nếu còn hoạt động.",
     ]
     return "\n".join(lines)
 
