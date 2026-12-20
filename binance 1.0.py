@@ -16400,6 +16400,7 @@ class App:
         )
         self._capture_both_aborted = True
         self._capture_both_active = False
+        self._analysis_run_active = False
         self._capture_both_errors = ["CoinGlass Heatmap Range validation failed"]
         if getattr(self, "_auto_enabled", False):
             self.stop_auto_analysis()
