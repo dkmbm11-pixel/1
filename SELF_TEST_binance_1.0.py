@@ -1992,6 +1992,15 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
         self.assertNotIn('SETUP EXPIRY {side}', source)
         self.assertIn("V2 chưa có setup đạt đủ trigger, flow, MTF và RR; Daily chỉ là context cho Reversal, live quote được kiểm tra riêng.", source)
 
+    def test_direct_launch_bootstraps_missing_v2_module_safely(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn("def _bootstrap_decision_engine_module():", source)
+        self.assertIn("DECISION_ENGINE_MODULE_URL", source)
+        self.assertIn("ENGINE_ID = \"BINANCE_DECISION_ENGINE_V2\"", source)
+        self.assertIn("class DecisionEngineV2", source)
+        self.assertIn("os.replace(temp_path, module_path)", source)
+        self.assertIn("automatic recovery failed", source)
+
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
