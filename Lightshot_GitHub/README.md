@@ -4,11 +4,12 @@ Tiện ích chụp màn hình kiểu Lightshot. Ứng dụng chạy độc lập
 
 ## Chức năng
 
-- Nhấn **PrtSc** hoặc **Ctrl + Shift + S** để mở lớp phủ chọn vùng màn hình.
+- Nhấn **Ctrl + Q** để mở lớp phủ chọn vùng màn hình.
 - Kéo chuột để chọn vùng; nhấn **Esc** để huỷ hoặc **Ctrl + A** để chọn toàn màn hình.
 - Chú thích ảnh bằng bút tự do, mũi tên, khung chữ nhật, elip và chữ; có hoàn tác.
 - Lưu PNG/JPEG vào máy, copy ảnh vào clipboard Windows hoặc upload trực tiếp lên GitHub.
-- Ảnh tải lên được lưu theo thư mục `screenshots/lightshot/YYYY/MM/`, tên file có timestamp để không ghi đè ảnh cũ.
+- Tên ảnh đánh số tăng dần `1.png`, `2.png`, `3.png`...; số được dùng chung khi lưu máy và upload GitHub, và được ghi nhớ sau khi đóng ứng dụng.
+- Các nút **Lưu ảnh / Copy ảnh / Upload GitHub / Chụp lại** nằm ở thanh trên cùng cửa sổ chỉnh sửa.
 - GitHub token được lưu trong **Windows Credential Manager** thông qua `keyring`; không ghi token vào source code hay file cấu hình.
 
 ## Chạy bản portable (không cần cài Python)
@@ -41,7 +42,7 @@ Nhấn **Lưu**. Token chỉ được lưu trong Credential Manager của tài k
 
 ## Sử dụng
 
-1. Nhấn `PrtSc` hoặc `Ctrl + Shift + S`.
+1. Nhấn `Ctrl + Q` để chụp vùng màn hình.
 2. Kéo vùng muốn chụp.
 3. Dùng thanh công cụ để vẽ/chèn chú thích nếu cần.
 4. Chọn **Copy ảnh**, **Lưu ảnh**, hoặc **Upload GitHub**.
@@ -60,6 +61,6 @@ Repository mặc định `dkmbm11-pixel/1` hiện là **public**. Vì vậy, ả
 - **401**: token sai, hết hạn hoặc bị revoke.
 - **403**: token chưa có quyền `Contents: Read and write`, hoặc GitHub giới hạn request.
 - **404**: sai repository/branch hoặc token không được cấp quyền truy cập.
-- **Không nhận PrtSc**: thử `Ctrl + Shift + S` hoặc nút **Chụp vùng màn hình**. Trên Windows, có thể cần tắt tuỳ chọn dùng phím Print Screen để mở Snipping Tool.
+- **Không nhận Ctrl + Q**: thử nút **Chụp vùng màn hình** trong cửa sổ chính; kiểm tra ứng dụng còn chạy ở khay hệ thống/cửa sổ nền không.
 - **Bản portable không mở**: giải nén toàn bộ ZIP, không chỉ lấy riêng file EXE; thử chạy `LightshotGitHub\\LightshotGitHub.exe` trực tiếp để xem thông báo Windows.
 - **Copy ảnh không hoạt động**: xác nhận bản portable tải đầy đủ và Windows không chặn file; ứng dụng sử dụng Windows clipboard.
