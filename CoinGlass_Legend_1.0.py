@@ -6740,15 +6740,18 @@ class BTCAnalysisEngine:
                 trigger_tp1 is not None and confirmed_rr is not None
                 and math.isfinite(confirmed_rr) and confirmed_rr >= 1.20
             )
+            # The event candle itself also precedes any executable Entry: a TP1
+            # touched inside that candle is already missed once the signal closes.
+            event_window_candles = [event_candle] + after_event
             early_target_audit = audit_target_before_entry(
-                direction, target1, after_event, entry_ready=bool(early_retest),
-                entry_candle_offset=(len(after_event) - 1 if early_retest else None),
+                direction, target1, event_window_candles, entry_ready=bool(early_retest),
+                entry_candle_offset=(len(event_window_candles) - 1 if early_retest else None),
                 live_price=close_price, live_quote_valid=live_target_quote_valid)
             confirmed_retest_offset = (
-                confirmed_retest_index - event_index - 1
+                confirmed_retest_index - event_index
                 if confirmed_retest_index is not None else None)
             confirmed_target_audit = audit_target_before_entry(
-                direction, trigger_tp1, after_event,
+                direction, trigger_tp1, event_window_candles,
                 entry_ready=bool(confirmed and trigger_passed and confirmed_retest),
                 entry_candle_offset=confirmed_retest_offset,
                 live_price=close_price, live_quote_valid=live_target_quote_valid)
