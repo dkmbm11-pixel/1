@@ -42,6 +42,14 @@ class TargetBeforeEntryAuditTests(unittest.TestCase):
         self.assertEqual(audit["source"], "CLOSED_15M_HIGH_LOW")
         self.assertEqual(audit["observed_price"], 97.5)
 
+    def test_tp_touched_inside_signal_candle_is_pre_entry(self):
+        audit = MODULE.audit_target_before_entry(
+            "SHORT", 98.0, [{"high": 101.0, "low": 97.0, "close_time_ms": 0}],
+        )
+        self.assertTrue(audit["target_touched_before_entry"])
+        self.assertEqual(audit["state"], "TARGET_REACHED_BEFORE_ENTRY")
+
+
     def test_long_tp_touch_after_event_invalidates_unentered_plan(self):
         audit = MODULE.audit_target_before_entry(
             "LONG", 103.0,
