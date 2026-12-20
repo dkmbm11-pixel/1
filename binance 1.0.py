@@ -15430,7 +15430,10 @@ class HistoricalReplayEngine:
         previous_signatures = {}
         active_pre_breakout_watch = None
         pre_breakout_watch_generation = 0
+        active_v2_pre_breakout_watch = None
+        v2_pre_breakout_watch_generation = 0
         breakout_ids = set()
+        v2_breakout_ids = set()
         setup_generations = {"LONG": 0, "SHORT": 0}
         active_setup_ids = {}
         active_setup_signals = {}
@@ -15512,6 +15515,24 @@ class HistoricalReplayEngine:
             if isinstance(reversal, dict):
                 reversal["breakout_entry_plans"] = breakout_entry_plans
             breakout = radar.get("breakout") or {}
+            v2_breakout = decision_v2.get("breakout") or {}
+            v2_breakout_state = str(v2_breakout.get("state") or "UNKNOWN").strip().upper()
+            v2_breakout_direction = str(v2_breakout.get("direction") or "UNRESOLVED").strip().upper()
+            if v2_breakout_state == "PRE_BREAKOUT_WATCH":
+                if v2_breakout_direction in ("BULLISH", "BEARISH"):
+                    v2_watch_status = (
+                        "PRE_BREAKOUT_WATCH"
+                        if str(v2_breakout.get("watch_tier") or "").upper() == "CORE"
+                        else "PRE_BREAKOUT_EARLY_WATCH"
+                    )
+                else:
+                    v2_watch_status = "COMPRESSION_DIRECTION_UNRESOLVED"
+            elif v2_breakout_state in ("EARLY_BREAKOUT", "BREAKOUT_RETEST", "BREAKOUT_CONTINUATION"):
+                v2_watch_status = "BREAKOUT_ALREADY_MOVED"
+            elif v2_breakout_state == "NO_COMPRESSION":
+                v2_watch_status = "NO_CLEAR_COMPRESSION"
+            else:
+                v2_watch_status = v2_breakout_state
             lifecycle = radar.get("breakout_lifecycle") or {}
             major = radar.get("major_reversal") or {}
             daily = radar.get("daily_swing_cycle") or {}
@@ -15576,6 +15597,11 @@ class HistoricalReplayEngine:
                 "pre_breakout_watch_state": "OFF",
                 "pre_breakout_watch_id": "—",
                 "pre_breakout_degraded_bars": 0,
+                "decision_engine_v2_pre_breakout_watch_state": "OFF",
+                "decision_engine_v2_pre_breakout_watch_id": "—",
+                "decision_engine_v2_pre_breakout_degraded_bars": 0,
+                "decision_engine_v2_breakout_setup_event_time_ms": v2_breakout.get("setup_event_time_ms"),
+                "decision_engine_v2_breakout_level": v2_breakout.get("breakout_level"),
                 "trend_trade_status": trend_setup.get("status", "NOT_EVALUATED"),
                 "trend_trade_direction": trend_setup.get("direction") or "—",
                 "trend_trade_daily_alignment_status": trend_setup.get("daily_alignment_status") or "—",
@@ -15609,6 +15635,81 @@ class HistoricalReplayEngine:
                 int(active_pre_breakout_watch.get("degraded_bars", 0))
                 if active_pre_breakout_watch else 0
             )
+
+            v2_watch_row = {
+                "time_utc": row["time_utc"],
+                "price": row["price"],
+                "radar_status": v2_watch_status,
+                "radar_direction": v2_breakout_direction,
+                "radar_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
+                "radar_lookback_bars": v2_breakout.get("lookback_hours"),
+                "range_high": v2_breakout.get("range_high"),
+                "range_low": v2_breakout.get("range_low"),
+                "trigger_up": v2_breakout.get("trigger_up"),
+                "trigger_down": v2_breakout.get("trigger_down"),
+            }
+            (active_v2_pre_breakout_watch, v2_watch_events,
+             v2_pre_breakout_watch_generation, v2_watch_state) = cls._advance_pre_breakout_watch(
+                active_v2_pre_breakout_watch, v2_watch_row, v2_pre_breakout_watch_generation
+            )
+            for v2_event in v2_watch_events:
+                v2_event["event_type"] = "V2_" + str(v2_event.get("event_type") or "")
+            events.extend(v2_watch_events)
+            row["decision_engine_v2_pre_breakout_watch_state"] = v2_watch_state
+            row["decision_engine_v2_pre_breakout_watch_id"] = (
+                active_v2_pre_breakout_watch.get("watch_id")
+                if active_v2_pre_breakout_watch else "—"
+            )
+            row["decision_engine_v2_pre_breakout_degraded_bars"] = (
+                int(active_v2_pre_breakout_watch.get("degraded_bars", 0))
+                if active_v2_pre_breakout_watch else 0
+            )
+
+            # The embedded V2 breakout engine exposes the source 15M close that
+            # first crossed the selected compressed range. Deduplicate by event,
+            # not by every replay bar that continues to describe the same break.
+            v2_event_time_ms = v2_breakout.get("setup_event_time_ms")
+            if (
+                v2_breakout_state in ("EARLY_BREAKOUT", "BREAKOUT_RETEST", "BREAKOUT_CONTINUATION")
+                and v2_event_time_ms is not None
+            ):
+                try:
+                    v2_event_time_ms = int(v2_event_time_ms)
+                except (TypeError, ValueError, OverflowError):
+                    v2_event_time_ms = None
+                v2_event_key = (
+                    v2_event_time_ms, v2_breakout_direction,
+                    v2_breakout.get("breakout_level"),
+                )
+                if (
+                    v2_event_time_ms is not None
+                    and start_ms <= v2_event_time_ms <= end_ms
+                    and v2_event_key not in v2_breakout_ids
+                ):
+                    v2_breakout_ids.add(v2_event_key)
+                    v2_source_time = datetime.fromtimestamp(
+                        v2_event_time_ms / 1000.0, timezone.utc
+                    ).isoformat()
+                    v2_event_state = (
+                        "EARLY_BREAKOUT" if v2_breakout_state == "EARLY_BREAKOUT"
+                        else "CONFIRMED_BREAKOUT"
+                    )
+                    events.append({
+                        "event_type": "V2_BREAKOUT_DETECTED",
+                        "time_utc": row["time_utc"],
+                        "breakout_candle_time_utc": v2_source_time,
+                        "breakout_time_ms": v2_event_time_ms,
+                        "timeframe": "15m",
+                        "price": row["price"],
+                        "direction": v2_breakout_direction,
+                        "state": v2_event_state,
+                        "breakout_level": v2_breakout.get("breakout_level"),
+                        "source": "DECISION_ENGINE_V2",
+                        "details": (
+                            f"V2 {v2_breakout_state} · source 15M close {v2_source_time} · "
+                            f"range level {v2_breakout.get('breakout_level')}"
+                        ),
+                    })
 
             breakout_time = row["breakout_time_ms"]
             breakout_state = str(row.get("breakout_state") or "").strip().upper()
@@ -16017,6 +16118,22 @@ class HistoricalReplayEngine:
                 "details": "Replay range ended while the bounded pre-breakout watch was still active; no Entry implied.",
             })
             timeline[-1]["pre_breakout_watch_state"] = "ENDED_AT_REPLAY_END"
+        if active_v2_pre_breakout_watch is not None:
+            last_row = timeline[-1]
+            events.append({
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": last_row.get("time_utc"),
+                "price": last_row.get("price"),
+                "direction": active_v2_pre_breakout_watch.get("direction"),
+                "state": "REPLAY_END_WITH_WATCH_ACTIVE",
+                "watch_id": active_v2_pre_breakout_watch.get("watch_id"),
+                "watch_started_at_utc": active_v2_pre_breakout_watch.get("start_time_utc"),
+                "watch_tier": active_v2_pre_breakout_watch.get("watch_tier"),
+                "range_high": active_v2_pre_breakout_watch.get("range_high"),
+                "range_low": active_v2_pre_breakout_watch.get("range_low"),
+                "details": "Replay range ended while the V2 pre-breakout watch was active; no Entry implied.",
+            })
+            timeline[-1]["decision_engine_v2_pre_breakout_watch_state"] = "ENDED_AT_REPLAY_END"
         pre_events = [event for event in events if event["event_type"] == "PRE_BREAKOUT_WATCH"]
         breakout_summary = cls._summarize_breakout_events(events)
         breakout_events = [event for event in events if event["event_type"] == "BREAKOUT_DETECTED"]
@@ -16030,8 +16147,20 @@ class HistoricalReplayEngine:
         touch_leads = cls._calculate_pre_breakout_touch_lead_times(
             events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
+        v2_breakout_detection_events = [
+            event for event in events if event.get("event_type") == "V2_BREAKOUT_DETECTED"
+        ]
+        v2_pre_breakout_leads = cls._calculate_pre_breakout_lead_times(
+            events,
+            max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
+            watch_event_prefix="V2_",
+            detection_event_types={"V2_BREAKOUT_DETECTED"},
+        )
         setup_summary = cls._summarize_reversal_setup_events(events)
         watch_summary = cls._summarize_pre_breakout_watch_events(events)
+        v2_watch_summary = cls._summarize_pre_breakout_watch_events(
+            events, event_prefix="V2_",
+        )
         def timeline_state_counts(field):
             return {
                 state: sum(1 for item in timeline if str(item.get(field) or "UNKNOWN") == state)
@@ -16071,6 +16200,20 @@ class HistoricalReplayEngine:
             "decision_engine_v2_candidate_bars": sum(
                 1 for item in timeline if int(item.get("decision_engine_v2_candidate_count") or 0) > 0
             ),
+            "decision_engine_v2_pre_breakout_watch_events": sum(
+                1 for event in events if event.get("event_type") == "V2_PRE_BREAKOUT_WATCH"
+            ),
+            "decision_engine_v2_pre_breakout_watch_instances": v2_watch_summary["instances"],
+            "decision_engine_v2_pre_breakout_watch_softened_periods": v2_watch_summary["softened_periods"],
+            "decision_engine_v2_pre_breakout_watch_restored_periods": v2_watch_summary["restored_periods"],
+            "decision_engine_v2_pre_breakout_watch_end_reason_counts": v2_watch_summary["end_reason_counts"],
+            "decision_engine_v2_pre_breakout_watch_episodes": v2_watch_summary["episodes"],
+            "decision_engine_v2_breakout_detection_events": len(v2_breakout_detection_events),
+            "decision_engine_v2_pre_breakout_matched_breakouts": len(v2_pre_breakout_leads),
+            "decision_engine_v2_pre_breakout_unmatched_breakouts": max(
+                0, len(v2_breakout_detection_events) - len(v2_pre_breakout_leads)
+            ),
+            "decision_engine_v2_pre_breakout_lead_times": v2_pre_breakout_leads,
             "legacy_entry_decision_state_counts": timeline_state_counts("legacy_entry_decision_state"),
             "pre_breakout_watch_events": len(pre_events),
             "pre_breakout_watch_instances": watch_summary["instances"],
@@ -16241,6 +16384,8 @@ class HistoricalReplayEngine:
             "decision_engine": DECISION_ENGINE_ID,
             "decision_engine_version": DECISION_ENGINE_VERSION,
             "decision_engine_authority": "V2_SHARED_LIVE_AND_REPLAY",
+            "pre_breakout_watch_authority": "V2_BREAKOUT_ENGINE_WITH_SEPARATE_LEGACY_BASELINE_WATCH",
+            "trend_setup_identity": "SIDE_PLUS_CLOSED_15M_PULLBACK_EXTREME_WITHIN_8_BARS",
             "legacy_engine_role": "BASELINE_ONLY_NOT_ENTRY_AUTHORITY",
             "warnings": list(dict.fromkeys(source_warnings)),
             "data_quality": "PARTIAL_MARKET_CONTEXT",
@@ -16277,6 +16422,8 @@ class HistoricalReplayEngine:
                 "The same DecisionEngineV2.analyze snapshot function is called by live ANALYZE and walk-forward Replay.",
                 "All 15M/1H/4H/1D OHLC inputs are filtered to close_time_ms <= the current Replay timestamp.",
                 "Legacy Radar/Reversal/Trend/Breakout output is retained only as a baseline comparison and is not allowed to select the Entry.",
+                "Pre-breakout watch episodes and breakout lead-time matching are tracked separately from the legacy baseline and are sourced from V2 breakout states.",
+                "Trend setup identity is anchored to the closed 15M pullback extreme across an 8-bar window, not the latest candidate timestamp.",
                 "V2 reversal Early/Confirmed lanes use sweep/reclaim, rejection, follow-through, flow and timeframe structure; Daily is context, not a Reversal veto.",
                 "V2 breakout distinguishes directional compression watch from closed breakout, retest and no-retest continuation; extension gates prevent chasing.",
                 "OI/Funding/Top Trader and liquidation context are reported only where actually supplied; missing Replay history remains UNKNOWN.",
