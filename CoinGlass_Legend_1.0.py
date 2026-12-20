@@ -6714,6 +6714,7 @@ class BTCAnalysisEngine:
                     direction, trigger_entry, close_price, c15, event_index)
                 trigger_passed = bool(trigger_audit["closed_15m_confirmed"])
                 retest_tolerance = max(atr * 0.12, abs(trigger_entry) * 0.0006)
+                confirmed_retest_index = None
                 confirmed_retest = False
                 if trigger_passed:
                     break_index = int(trigger_audit["first_break_index"])
