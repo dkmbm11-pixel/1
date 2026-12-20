@@ -528,27 +528,50 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         next_method = worker_source.index("\n    async def _set_window_marker_async", run_start)
         startup_body = worker_source[run_start:next_method]
         self.assertNotIn("_validate_manual_range_pages_for_analysis(", startup_body)
+        diagnostic_start = worker_source.index("async def _async_save_range_diagnostic")
+        diagnostic_end = worker_source.index("\n    async def _run_async", diagnostic_start)
+        diagnostic_body = worker_source[diagnostic_start:diagnostic_end]
+        self.assertNotIn("await self._async_read_display_range(page)", diagnostic_body)
 
-    def test_background_tab_helper_never_falls_back_to_foreground_new_page(self):
-        class ModernContext:
+    def test_background_tab_helpers_never_fall_back_to_foreground_new_page(self):
+        class ModernAsyncContext:
             def __init__(self):
                 self.kwargs = None
 
             async def new_page(self, **kwargs):
                 self.kwargs = kwargs
-                return "background-page"
+                return "background-async-page"
 
-        class LegacyContext:
+        class LegacyAsyncContext:
             async def new_page(self):
-                return "foreground-page"
+                return "foreground-async-page"
 
-        modern = ModernContext()
-        page = asyncio.run(APP.new_background_page_async(modern))
-        self.assertEqual(page, "background-page")
-        self.assertEqual(modern.kwargs, {"background": True})
+        class ModernSyncContext:
+            def __init__(self):
+                self.kwargs = None
+
+            def new_page(self, **kwargs):
+                self.kwargs = kwargs
+                return "background-sync-page"
+
+        class LegacySyncContext:
+            def new_page(self):
+                return "foreground-sync-page"
+
+        modern_async = ModernAsyncContext()
+        page = asyncio.run(APP.new_background_page_async(modern_async))
+        self.assertEqual(page, "background-async-page")
+        self.assertEqual(modern_async.kwargs, {"background": True})
 
         with self.assertRaisesRegex(RuntimeError, "background=True"):
-            asyncio.run(APP.new_background_page_async(LegacyContext()))
+            asyncio.run(APP.new_background_page_async(LegacyAsyncContext()))
+
+        modern_sync = ModernSyncContext()
+        self.assertEqual(APP.new_background_page_sync(modern_sync), "background-sync-page")
+        self.assertEqual(modern_sync.kwargs, {"background": True})
+
+        with self.assertRaisesRegex(RuntimeError, "background=True"):
+            APP.new_background_page_sync(LegacySyncContext())
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
