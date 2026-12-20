@@ -572,6 +572,13 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
     flow_result = flow_bull if side == "LONG" else flow_bear
     breakout_level = high if side == "LONG" else low
     break_closed = break_up if side == "LONG" else break_down
+    breakout_extension_atr = (
+        (price - breakout_level) / max(atr15, 1e-9)
+        if side == "LONG" else
+        (breakout_level - price) / max(atr15, 1e-9)
+    )
+    early_extension_ok = breakout_extension_atr <= 0.75
+    continuation_extension_ok = breakout_extension_atr <= 1.25
     breakout_indices = [
         index for index, candle in enumerate(candles15[-8:])
         if (candle["close"] > breakout_level + buffer if side == "LONG"
@@ -588,12 +595,7 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
                 if candle["high"] >= breakout_level - tolerance and candle["close"] < breakout_level:
                     retest_found = True
     continuation = len(breakout_indices) >= 2 and not retest_found
-    breakout_extension_atr = (
-        (price - breakout_level) / max(atr15, 1e-9)
-        if side == "LONG" else
-        (breakout_level - price) / max(atr15, 1e-9)
-    )
-    no_retest_extension_ok = breakout_extension_atr <= 1.25
+    no_retest_extension_ok = continuation_extension_ok
     volume_sample = [item["volume"] for item in candles15[-21:-1] if item["volume"] > 0]
     average_volume = sum(volume_sample) / len(volume_sample) if volume_sample else 0.0
     volume_ratio = latest["volume"] / average_volume if average_volume > 0 else None
@@ -629,7 +631,7 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
             "Retest held" if retest_found else "No separate retest detected",
         ],
     })
-    if break_closed and flow_result["supportive"]:
+    if break_closed and flow_result["supportive"] and early_extension_ok:
         stop = breakout_level - atr15 * 0.75 if side == "LONG" else breakout_level + atr15 * 0.75
         score = 55 + flow_result["points"] + (12 if volume_ratio is not None and volume_ratio >= 1.15 else 0)
         score += 12 if structure1h_aligned else 0
@@ -644,7 +646,7 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
             early_plan["structural_ready"] = True
             early_plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["early"] = early_plan
-    if retest_found and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
+    if retest_found and continuation_extension_ok and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
         stop = breakout_level - atr15 * 0.75 if side == "LONG" else breakout_level + atr15 * 0.75
         plan = _make_plan(
             side, "BREAKOUT_RETEST", "CONFIRMED_BREAKOUT_ENTRY_READY", price, stop,
