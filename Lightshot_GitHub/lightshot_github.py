@@ -558,10 +558,16 @@ class LightshotApp:
                     self.pressed.add("ctrl")
                 elif key in (keyboard.Key.shift, keyboard.Key.shift_l, keyboard.Key.shift_r):
                     self.pressed.add("shift")
-                elif key == keyboard.Key.print_screen:
+                elif key == keyboard.Key.print_screen or (
+                    isinstance(key, keyboard.KeyCode) and getattr(key, "vk", None) == 0x2C
+                ):
                     self.root.after(0, self.capture)
-                elif isinstance(key, keyboard.KeyCode) and key.char and key.char.lower() == "s":
-                    if {"ctrl", "shift"}.issubset(self.pressed):
+                elif isinstance(key, keyboard.KeyCode):
+                    # Windows may report Ctrl+S as a control character (for example \\x13),
+                    # so check the virtual-key code as well as the printable character.
+                    char = (key.char or "").lower()
+                    virtual_key = getattr(key, "vk", None)
+                    if {"ctrl", "shift"}.issubset(self.pressed) and (char == "s" or virtual_key == 0x53):
                         self.root.after(0, self.capture)
             except (tk.TclError, AttributeError):
                 pass
