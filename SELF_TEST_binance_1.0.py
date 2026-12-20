@@ -2341,7 +2341,12 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
             "LONG", {"stop_loss": 95.0, "take_profit_1": 110.0},
             {"high": 111.0, "low": 94.0},
         )
+        stop_without_target = APP.HistoricalReplayEngine._reversal_gap_lane_outcome(
+            "LONG", {"stop_loss": 95.0, "take_profit_1": None},
+            {"high": 102.0, "low": 94.0},
+        )
         self.assertEqual(stop["state"], "INVALIDATED")
+        self.assertEqual(stop_without_target["state"], "INVALIDATED")
         self.assertEqual(target["state"], "TARGET_REACHED_BEFORE_ENTRY")
         self.assertEqual(ambiguous["state"], "AMBIGUOUS_OHLC_STOP_AND_TARGET")
         self.assertFalse(ambiguous["terminal"])
