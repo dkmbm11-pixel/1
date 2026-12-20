@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""CoinGlass Legend 1.0
-Parallel Metric + Engine Trade History panels, Auto scheduler and session cleanup.
-Reversal engine adds pre-alert, absorption/exhaustion evidence and recent 15M sweep/retest scanning.
-Engine setups are logged as signals only; no exchange orders are placed.
-Local screen capture + RapidOCR. No Gemini, no paid API.
+"""Binance 1.0
+Binance Spot + USD-M Futures REST metrics with CoinGlass Liquidation Heatmap only.
+The existing BTC structure, reversal, continuation and Sideway Breakout engine is retained.
+No metric OCR is used in this variant; CoinGlass is used only for 24H/3D/7D Key Levels.
 """
 from __future__ import annotations
 
@@ -11463,7 +11462,7 @@ class IndicatorTable(ttk.Frame):
         self._callbacks = []
         self._tag_colors = {"MAPPED": "#168047", "PENDING": "#9a6500"}
         self._images = {}
-        self._headers = ("INDICATOR", "ẢNH CHỤP", "INDICATOR VALUE (OCR)", "CHECK", "TIMEFRAME")
+        self._headers = ("METRIC", "SOURCE", "METRIC VALUE (BINANCE)", "CHECK", "TIMEFRAME")
 
         self.header = tk.Frame(self, bg="#e9edf2", highlightbackground="#cbd2da", highlightthickness=1)
         self.header.pack(side="top", fill="x")
@@ -11543,7 +11542,7 @@ class IndicatorTable(ttk.Frame):
         check_status = item.get("check_status")
         item["check"].configure(fg=("#168047" if check_status == "PASS" else ("#b42318" if check_status == "CHECK" else "#7b8794")))
 
-    def insert(self, parent="", index="end", iid=None, text="", image=None, values=(), tags=()):
+    def insert(self, parent="", index="end", iid=None, text="", image=None, values=(), tags=(), source="—"):
         iid = str(iid or f"row_{len(self._items)}")
         values = tuple(values) + ("", "", "", "")
         values = values[:4]
@@ -11563,7 +11562,7 @@ class IndicatorTable(ttk.Frame):
                              font=("Segoe UI", 8), anchor="w", justify="left",
                              wraplength=self.column_widths[0] - 12, padx=5, pady=1)
         indicator.grid(row=0, column=0, sticky="nsew")
-        image_cell = tk.Label(frame, image=image, text="" if image else "Chưa chụp",
+        image_cell = tk.Label(frame, image=image, text="" if image else str(source or "—"),
                               bg="#ffffff", fg="#7b8794", font=("Segoe UI", 7),
                               anchor="center", justify="center", compound="center")
         image_cell.grid(row=0, column=1, sticky="nsew", padx=2, pady=1)
@@ -11688,8 +11687,11 @@ class App:
         try:
             self._github_token = load_github_token()
         except Exception:
-            # The upload flow can still request a token if encrypted file storage is unavailable.
             self._github_token = None
+        try:
+            self._binance_api_key = load_github_token_from_file(path=BINANCE_API_KEY_FILE)
+        except Exception:
+            self._binance_api_key = None
         self._github_upload_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
@@ -11729,7 +11731,7 @@ class App:
         backup_warning = (f" · CẢNH BÁO sao lưu mapping cũ: {self._retired_mapping_backup_warning}"
                           if getattr(self, "_retired_mapping_backup_warning", None) else "")
         migration_note = " · đã sao lưu mapping indicator cũ không còn dùng" if getattr(self, "_retired_mapping_migrated", False) else ""
-        self.status = tk.StringVar(value=f"Đã nạp {mapped_count}/{EXPECTED_INDICATOR_COUNT} mapping · BTC Price: {btc_state} · config: {CONFIG_FILE.name}{migration_note}{startup_note}{backup_warning}")
+        self.status = tk.StringVar(value=f"Binance 1.0 · {EXPECTED_INDICATOR_COUNT} metric API · CoinGlass Heatmap · API Key: {'SET' if self._binance_api_key else 'NOT SET'}{startup_note}")
         # Start with clean captures/reports from the previous app session.
         # Mappings, ROI files, browser profiles, app settings and trade-entry history are retained.
         self.previous_session_items_removed = cleanup_previous_session_data(
@@ -11742,9 +11744,47 @@ class App:
         self._load_latest_liquidation_results()
         self.root.after(150, self._poll_events)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
-        # Startup sequence: create Chart Chromium first; Liquidation launches exactly
-        # 3 seconds after the Chart browser window is created.
-        self.root.after(600, self._startup_open_chart)
+        # This variant opens only the CoinGlass Heatmap browser; it never starts the CoinGlass Chart.
+        self.root.after(600, self._startup_open_liquidation)
+
+    def _binance_api_key_button_text(self):
+        return "BINANCE API KEY · " + ("SET" if getattr(self, "_binance_api_key", None) else "NOT SET")
+
+    def configure_binance_api_key(self):
+        value = simpledialog.askstring(
+            "BINANCE API KEY",
+            "Nhập Binance API Key (không cần Secret).\n"
+            "Chỉ bật quyền đọc market data / futures market data. Không bật Trading hoặc Withdrawal.",
+            parent=self.root, show="*",
+        )
+        if value is None:
+            return
+        value = str(value).strip()
+        try:
+            if value:
+                save_github_token_to_file(value, path=BINANCE_API_KEY_FILE)
+                self._binance_api_key = value
+                message = "Đã lưu Binance API Key bằng Windows DPAPI cho tài khoản Windows hiện tại."
+            else:
+                delete_github_token_file(path=BINANCE_API_KEY_FILE)
+                self._binance_api_key = None
+                message = "Đã xóa Binance API Key đã lưu."
+            if hasattr(self, "binance_api_key_btn"):
+                self.binance_api_key_btn.configure(text=self._binance_api_key_button_text())
+            self.status.set(message)
+        except Exception as exc:
+            self.status.set("Không lưu được Binance API Key: " + str(exc))
+            messagebox.showerror("BINANCE API KEY", str(exc))
+
+    def show_binance_source_info(self):
+        messagebox.showinfo(
+            "BINANCE 1.0 · DATA SOURCES",
+            "BINANCE SPOT: Spot CVD/Flow 15m, 1h, 4h và Spot Taker Delta 15m.\n"
+            "BINANCE USD-M FUTURES: Futures CVD/Flow 15m, 1h; Futures Taker Delta 15m; OI/OI Delta; Funding; Top Trader; BTC Price và OHLC.\n"
+            "COINGLASS: chỉ capture Key Liquidation Levels / Heatmap 24H, 3D, 7D.\n\n"
+            "CVD ở đây là period-flow proxy từ nến 1m đóng, không phải anchored cumulative CVD của CoinGlass.\n"
+            "Top Trader cần API Key; thiếu key hoặc metric lỗi sẽ khóa ANALYZE."
+        )
 
     def _load_auto_interval_minutes(self):
         try:
@@ -11920,14 +11960,14 @@ class App:
         top = ttk.Frame(self.root, padding=(6, 4))
         top.pack(fill="x")
         ttk.Label(top, text=APP_NAME, font=("Segoe UI", 13, "bold")).pack(side="left")
-        self.chart_toggle_btn = ttk.Button(top, text="OPEN CHART", command=self.open_browser)
-        self.chart_toggle_btn.pack(side="right", padx=3)
-        self.liquidation_toggle_btn = ttk.Button(top, text="OPEN LIQUIDATION", command=self.open_liquidation_browser)
+        self.binance_api_key_btn = ttk.Button(top, text=self._binance_api_key_button_text(), command=self.configure_binance_api_key)
+        self.binance_api_key_btn.pack(side="right", padx=3)
+        self.liquidation_toggle_btn = ttk.Button(top, text="OPEN COINGLASS HEATMAP", command=self.open_liquidation_browser)
         self.liquidation_toggle_btn.pack(side="right", padx=3)
 
         helpbox = ttk.Frame(self.root, padding=(8, 0))
         helpbox.pack(fill="x", padx=6, pady=(0, 2))
-        ttk.Label(helpbox, text=f"Capture {EXPECTED_INDICATOR_COUNT} metrics + Key Levels · Dashboard quyết định / Metrics / Full Technical Report.",
+        ttk.Label(helpbox, text=f"{EXPECTED_INDICATOR_COUNT} Binance metrics via REST API + CoinGlass Heatmap 24H/3D/7D · không cần map ROI metric.",
                   foreground="#315b85", font=("Segoe UI", 8)).pack(anchor="w")
 
         body = ttk.Frame(self.root, padding=(6, 3))
@@ -11937,16 +11977,16 @@ class App:
 
         indicator_page = ttk.Frame(self.main_notebook, padding=3)
         self.indicator_page = indicator_page
-        self.main_notebook.add(indicator_page, text=f"{EXPECTED_INDICATOR_COUNT} INDICATORS")
+        self.main_notebook.add(indicator_page, text="BINANCE METRICS")
         indicator_actions = ttk.Frame(indicator_page, padding=(2, 2))
         indicator_actions.pack(fill="x", pady=(0, 4))
-        self.overlay_toggle_btn = ttk.Button(indicator_actions, text="LẤY TỌA ĐỘ", command=self.toggle_overlay)
+        self.overlay_toggle_btn = ttk.Button(indicator_actions, text="CONFIGURE API KEY", command=self.configure_binance_api_key)
         self.overlay_toggle_btn.pack(side="left", padx=(0, 5))
-        self.test_selected_btn = ttk.Button(indicator_actions, text="TEST SELECTED", command=self.test_selected)
+        self.test_selected_btn = ttk.Button(indicator_actions, text="REFRESH METRICS + HEATMAP", command=self.capture_both_and_analyze)
         self.test_selected_btn.pack(side="left", padx=5)
-        self.test_all_mapped_btn = ttk.Button(indicator_actions, text="TEST ALL MAPPED", command=self.test_all_mapped)
+        self.test_all_mapped_btn = ttk.Button(indicator_actions, text="DATA SOURCE INFO", command=self.show_binance_source_info)
         self.test_all_mapped_btn.pack(side="left", padx=5)
-        ttk.Label(indicator_actions, text="Chọn dòng để map/test · CHECK = nghi sai số/đọc mơ hồ, ANALYZE sẽ dừng.",
+        ttk.Label(indicator_actions, text="Metric: Binance API · Heatmap/Key Levels: CoinGlass · CHECK khóa phân tích nếu thiếu hoặc quá hạn.",
                   foreground="#5b6570").pack(side="left", padx=12)
         left = ttk.LabelFrame(indicator_page, text=f"BTC INDICATORS · {EXPECTED_INDICATOR_COUNT} ROWS", padding=3)
         left.pack(fill="both", expand=True)
@@ -12054,7 +12094,7 @@ class App:
         self.auto_button = ttk.Button(analysis_top, text="START AUTO", command=self.toggle_auto_analysis)
         self.auto_button.pack(side="left", padx=(0, 5))
         ttk.Label(analysis_top, textvariable=self.auto_status_var, foreground="#8a5a16").pack(side="left", padx=(0, 8))
-        self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE sẽ chụp + OCR {EXPECTED_INDICATOR_COUNT} metric và 3 khung Key Levels trước khi phân tích")
+        self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE lấy {EXPECTED_INDICATOR_COUNT} metric Binance API và capture 3 khung CoinGlass Heatmap")
         ttk.Label(analysis_top, textvariable=self.analysis_status_var, foreground="#315b85").pack(side="left", padx=8)
 
         # Legacy summary variables are still populated for compatibility, but the
@@ -15133,6 +15173,7 @@ class App:
                 values=(self._wrap_indicator_name(row["name"]), value, check["status"], row["tf"]),
                 image=photo,
                 tags=(state,),
+                source=row.get("metric_source") or "BINANCE",
             )
             if photo is not None:
                 self.preview_refs[row["id"]] = photo
@@ -15201,7 +15242,7 @@ class App:
             self.chart_toggle_btn.configure(text="CLOSE CHART" if running else "OPEN CHART")
         if hasattr(self, "liquidation_toggle_btn"):
             running = bool(self.liquidation_browser and self.liquidation_browser.is_alive())
-            self.liquidation_toggle_btn.configure(text="CLOSE LIQUIDATION" if running else "OPEN LIQUIDATION")
+            self.liquidation_toggle_btn.configure(text="CLOSE COINGLASS HEATMAP" if running else "OPEN COINGLASS HEATMAP")
 
     def _auto_prerequisite_error(self):
         missing = [row for row in self.indicators if not (row.get("mapped") and row.get("box"))]
@@ -15550,7 +15591,7 @@ class App:
             return
         self.liquidation_browser = LiquidationWorker(self.events)
         self.liquidation_browser.start()
-        self.status.set("Đang mở Liquidation Chromium ở nền; không tự đưa cửa sổ lên trước.")
+        self.status.set("Đang mở CoinGlass Heatmap ở nền; không tự đưa cửa sổ lên trước.")
         self._refresh_browser_toggle_labels()
 
     def test_selected_liquidation_range(self):
@@ -16539,8 +16580,8 @@ class App:
                 elif kind == "liquidation_browser_ready":
                     self._refresh_browser_toggle_labels()
                     self.status.set(
-                        "Đã mở 3 tab Liquidation ở nền; tool vẫn ở phía trước. Đã mở 3 tab Liquidation riêng. Trên Chrome, chọn Range một lần theo thứ tự tab: "
-                        "24H = 24 hour · 3D = 3 day · 7D = 1 week. ANALYZE refresh và chụp 3 tab song song; TEST SELECTED chỉ chạy Range đang chọn. Dùng Refresh nội bộ cạnh Updated, không F5 / reload trang."
+                        "Đã mở 3 tab CoinGlass Heatmap ở nền; tool vẫn ở phía trước. Chọn Range theo thứ tự tab: "
+                        "24H = 24 hour · 3D = 3 day · 7D = 1 week. ANALYZE refresh và capture 3 tab song song; CoinGlass không cấp metric."
                     )
                 elif kind == "liquidation_browser_error":
                     self.status.set("Liquidation Chromium: " + str(payload))
@@ -16550,7 +16591,7 @@ class App:
                         self._maybe_finish_capture_both()
                 elif kind in ("browser_closed", "liquidation_browser_closed"):
                     self._refresh_browser_toggle_labels()
-                    self.status.set("Đã đóng cửa sổ " + ("Chart" if kind == "browser_closed" else "Liquidation") + ".")
+                    self.status.set("Đã đóng cửa sổ " + ("Chart" if kind == "browser_closed" else "CoinGlass Heatmap") + ".")
                     if getattr(self, "_capture_both_active", False):
                         if kind == "browser_closed":
                             self._capture_both_errors.append("Chart Chromium đã đóng giữa lượt chạy")
