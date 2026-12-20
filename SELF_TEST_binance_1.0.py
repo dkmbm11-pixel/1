@@ -85,5 +85,30 @@ class BinanceMetricProviderTests(unittest.TestCase):
         self.assertEqual(row["source_status"], "UNAVAILABLE")
 
 
+class CoinGlassDOMValidationTests(unittest.TestCase):
+    def test_key_levels_dom_requires_complete_short_and_long_rows(self):
+        rows = [
+            {"side": "SHORT", "price": "45,500", "value_display": "1.25M", "distance_pct": "+2.1%"},
+            {"side": "LONG", "price": "42,800", "value_display": "850K", "distance_pct": "-3.9%"},
+        ]
+        result = APP.LiquidationWorker._validate_dom_key_levels_rows(rows)
+        self.assertEqual(result["status"], "DOM_VALIDATED")
+        self.assertEqual(result["valid_row_count"], 2)
+        self.assertEqual(result["short_rows"], 1)
+        self.assertEqual(result["long_rows"], 1)
+        self.assertTrue(all(row["coordinate_status"] == "DOM_VALIDATED" for row in rows))
+
+    def test_key_levels_dom_fails_closed_for_missing_side_or_malformed_fields(self):
+        rows = [
+            {"side": "SHORT", "price": "45500", "value_display": "1.25M", "distance_pct": "+2.1%"},
+            {"side": "SHORT", "price": "not-a-price", "value_display": "unknown", "distance_pct": "3.9%"},
+        ]
+        result = APP.LiquidationWorker._validate_dom_key_levels_rows(rows)
+        self.assertEqual(result["status"], "DOM_CHECK")
+        self.assertEqual(result["valid_row_count"], 1)
+        self.assertGreaterEqual(len(result["issues"]), 2)
+        self.assertEqual(rows[1]["coordinate_status"], "DOM_CHECK")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
