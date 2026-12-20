@@ -45,6 +45,8 @@ REPLAY_REPORT_DIR = ROOT_DIR / "binance_replay_reports"
 TRADE_LOG_DIR = ROOT_DIR / "binance_trade_entry_logs"
 ENGINE_HISTORY_FILE = TRADE_LOG_DIR / "engine_entry_history.csv"
 LEGACY_FILLED_ENTRIES_FILE = TRADE_LOG_DIR / "trade_entries.csv"
+ACTIVE_SWING_POSITION_FILE = ROOT_DIR / "binance_active_swing_position.json"
+SWING_POSITION_HISTORY_FILE = TRADE_LOG_DIR / "swing_position_history.jsonl"
 APP_SETTINGS_FILE = ROOT_DIR / "binance_app_settings.json"
 BINANCE_API_KEY_FILE = ROOT_DIR / "binance_api_key.dpapi"
 DEFAULT_AUTO_INTERVAL_MINUTES = 5
@@ -1323,6 +1325,169 @@ def evaluate_swing_position_management(
         "reason": reason,
     }
 
+
+
+def _finite_positive_number(value, field_name):
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{field_name} phải là số hợp lệ.") from None
+    if not math.isfinite(parsed) or parsed <= 0:
+        raise ValueError(f"{field_name} phải lớn hơn 0.")
+    return parsed
+
+
+def validate_active_swing_position(position):
+    """Normalize a manually registered open swing position and validate its hard stop."""
+    if not isinstance(position, dict):
+        raise ValueError("Dữ liệu vị thế phải là object.")
+    side = str(position.get("side") or "").strip().upper()
+    if side not in ("LONG", "SHORT"):
+        raise ValueError("Position side chỉ được là LONG hoặc SHORT.")
+    entry = _finite_positive_number(position.get("entry_price"), "Entry")
+    hard_stop = _finite_positive_number(position.get("hard_stop"), "Hard SL")
+    if side == "LONG" and hard_stop >= entry:
+        raise ValueError("LONG bắt buộc Hard SL thấp hơn Entry.")
+    if side == "SHORT" and hard_stop <= entry:
+        raise ValueError("SHORT bắt buộc Hard SL cao hơn Entry.")
+    trailing = position.get("trailing_stop")
+    if trailing not in (None, ""):
+        trailing = _finite_positive_number(trailing, "Trailing SL")
+        if side == "LONG" and trailing >= entry:
+            # A stop can move above break-even only after the trade has moved in profit.
+            pass
+        elif side == "SHORT" and trailing <= entry:
+            pass
+    else:
+        trailing = None
+    normalized = dict(position)
+    normalized.update({
+        "schema_version": 1,
+        "side": side,
+        "entry_price": round(entry, 2),
+        "hard_stop": round(hard_stop, 2),
+        "trailing_stop": round(trailing, 2) if trailing is not None else None,
+        "status": "OPEN",
+    })
+    return normalized
+
+
+def load_active_swing_position(path=None):
+    """Load the single manually registered active swing position, if present."""
+    path = Path(path or ACTIVE_SWING_POSITION_FILE)
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Không đọc được active swing position: {type(exc).__name__}: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("status") != "OPEN":
+        raise ValueError("Active swing position file không có trạng thái OPEN hợp lệ.")
+    return validate_active_swing_position(payload)
+
+
+def save_active_swing_position(position, path=None):
+    """Atomically persist one manually registered active swing position."""
+    normalized = validate_active_swing_position(position)
+    path = Path(path or ACTIVE_SWING_POSITION_FILE)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    normalized.setdefault("opened_at_local", datetime.now().astimezone().isoformat(timespec="seconds"))
+    normalized["updated_at_local"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(normalized, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temp, path)
+    return normalized
+
+
+def close_active_swing_position(reason="MANUALLY_CLOSED", path=None, history_path=None):
+    """Archive a manually confirmed close; this function never sends an exchange order."""
+    path = Path(path or ACTIVE_SWING_POSITION_FILE)
+    if not path.exists():
+        return None
+    position = load_active_swing_position(path)
+    closed = dict(position)
+    closed.update({
+        "status": "CLOSED",
+        "close_reason": str(reason or "MANUALLY_CLOSED"),
+        "closed_at_local": datetime.now().astimezone().isoformat(timespec="seconds"),
+    })
+    history_path = Path(history_path or SWING_POSITION_HISTORY_FILE)
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    with history_path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(closed, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    path.unlink()
+    return closed
+
+
+def advance_active_swing_position(position, *, current_price, atr_1h,
+                                  structure_1h, structure_4h,
+                                  last_confirmed_swing_low=None,
+                                  last_confirmed_swing_high=None,
+                                  opposing_reversal_candidate=False,
+                                  opposing_reversal_confirmed=False,
+                                  opposing_flow_supportive=False):
+    """Apply the swing manager and persist only tighten-only stop changes in memory.
+
+    STOP_EXIT and EXIT_REVERSAL_CONFIRMED are review alerts. The position remains OPEN
+    until the user manually confirms its actual close; no exchange API order is sent.
+    """
+    normalized = validate_active_swing_position(position)
+    result = evaluate_swing_position_management(
+        normalized["side"],
+        normalized["entry_price"],
+        current_price,
+        normalized["hard_stop"],
+        atr_1h,
+        structure_1h,
+        structure_4h,
+        last_confirmed_swing_low=last_confirmed_swing_low,
+        last_confirmed_swing_high=last_confirmed_swing_high,
+        trailing_stop=normalized.get("trailing_stop"),
+        opposing_reversal_candidate=opposing_reversal_candidate,
+        opposing_reversal_confirmed=opposing_reversal_confirmed,
+        opposing_flow_supportive=opposing_flow_supportive,
+    )
+    state = str(result.get("state") or "WAIT_POSITION_DATA").upper()
+    if result.get("stop_tightened") and result.get("trailing_stop") is not None:
+        normalized["trailing_stop"] = result["trailing_stop"]
+    normalized["last_management_state"] = state
+    normalized["last_management_reason"] = result.get("reason")
+    normalized["last_checked_price"] = (
+        round(float(current_price), 2)
+        if current_price is not None and math.isfinite(float(current_price)) else None
+    )
+    normalized["last_checked_at_local"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    normalized["exit_review_required"] = state in ("STOP_EXIT", "EXIT_REVERSAL_CONFIRMED")
+    normalized["exit_review_reason"] = (
+        result.get("reason") if normalized["exit_review_required"] else None
+    )
+    result["position"] = normalized
+    return result
+
+
+def swing_position_display_text(position, management=None):
+    """Build the visible open-position / hold / exit-review status."""
+    if not isinstance(position, dict):
+        return "NO REGISTERED SWING POSITION · ghi nhận Entry khớp thực tế và Hard SL tại tab SWING POSITION."
+    side = str(position.get("side") or "—").upper()
+    entry = position.get("entry_price")
+    hard_stop = position.get("hard_stop")
+    trailing = position.get("trailing_stop")
+    state = str((management or {}).get("state") or position.get("last_management_state") or "WAIT_ANALYSIS").upper()
+    price = (management or {}).get("last_checked_price") or position.get("last_checked_price")
+    def fmt(value):
+        try:
+            return f"{float(value):,.1f}"
+        except (TypeError, ValueError, OverflowError):
+            return "—"
+    prefix = "EXIT REVIEW REQUIRED" if position.get("exit_review_required") else state
+    return (
+        f"SWING POSITION · {side} · Entry {fmt(entry)} · Hard SL {fmt(hard_stop)} · "
+        f"Trailing SL {fmt(trailing)} · Last {fmt(price)} · {prefix} · "
+        f"{position.get('last_management_reason') or (management or {}).get('reason') or 'Chờ nến 1H/4H và giá live mới.'}"
+    )
 
 def daily_observation_zone_audit_label(side, daily_alerts):
     """Label Daily as context/risk information without claiming it vetoes Reversal Entry."""
@@ -15778,9 +15943,18 @@ class App:
         self.dashboard_content.bind("<Configure>", self._update_dashboard_compact_wraplengths, add="+")
         self.market_analysis_page = ttk.Frame(self.analysis_views, padding=6)
         self.full_report_page = ttk.Frame(self.analysis_views, padding=5)
+        self.swing_position_page = ttk.Frame(self.analysis_views, padding=10)
         self.analysis_views.add(self.dashboard_page, text="DASHBOARD")
         self.analysis_views.add(self.market_analysis_page, text="METRICS")
         self.analysis_views.add(self.full_report_page, text="FULL TECHNICAL REPORT")
+        self.analysis_views.add(self.swing_position_page, text="SWING POSITION")
+        self.swing_position_side_var = tk.StringVar(value="LONG")
+        self.swing_position_entry_var = tk.StringVar(value="")
+        self.swing_position_stop_var = tk.StringVar(value="")
+        self.swing_position_state_var = tk.StringVar(
+            value="NO REGISTERED SWING POSITION · Chỉ đăng ký sau khi bạn đã khớp lệnh thực tế."
+        )
+        self._build_swing_position_page(self.swing_position_page)
 
         dash_header = ttk.Frame(self.dashboard_content)
         dash_header.pack(fill="x", pady=(0, 8))
@@ -16705,6 +16879,8 @@ class App:
             self.near_liquidity_watch_var.set("NEAR LIQUIDITY WATCH: Chưa phân tích")
         if hasattr(self, "setup_management_var"):
             self.setup_management_var.set("ACTIVE SETUP PRIORITY: Chưa có setup · CONFLICTING SETUPS: NO")
+        if hasattr(self, "swing_position_state_var"):
+            self._refresh_swing_position_ui()
         if hasattr(self, "pre_reversal_vars"):
             self.pre_reversal_vars["long"].set("OBSERVATION ZONE / PRE-REVERSAL LONG: WAIT · chưa có dữ liệu")
             self.pre_reversal_vars["short"].set("OBSERVATION ZONE / PRE-REVERSAL SHORT: WAIT · chưa có dữ liệu")
@@ -16721,6 +16897,230 @@ class App:
             f"CLEAR DATA hoàn tất · {removed_reports} mục báo cáo và {removed_history_files}/2 file lịch sử đã xóa · "
             "không xóa ảnh chụp, dữ liệu OCR hoặc cấu hình ROI."
         )
+
+
+
+    def _build_swing_position_page(self, page):
+        intro = ttk.LabelFrame(page, text="SWING POSITION · HOLD UNTIL REVERSAL", padding=10)
+        intro.pack(fill="x", pady=(0, 8))
+        ttk.Label(
+            intro,
+            text=(
+                "Ghi nhận vị thế đã khớp thực tế (thủ công). Mỗi lần ANALYZE, Engine đọc ticker Binance mới "
+                "và nến 1H/4H đã đóng để đánh giá HOLD, siết trailing stop hoặc yêu cầu xem xét thoát. "
+                "Không gửi lệnh và không tự đóng vị thế."
+            ),
+            justify="left", wraplength=1100,
+        ).pack(anchor="w")
+
+        form = ttk.LabelFrame(page, text="REGISTER ACTUAL FILL", padding=10)
+        form.pack(fill="x", pady=(0, 8))
+        ttk.Label(form, text="Side").grid(row=0, column=0, sticky="w", padx=(0, 6), pady=4)
+        ttk.Combobox(
+            form, textvariable=self.swing_position_side_var,
+            values=("LONG", "SHORT"), state="readonly", width=10,
+        ).grid(row=0, column=1, sticky="w", padx=(0, 16), pady=4)
+        ttk.Label(form, text="Actual Entry").grid(row=0, column=2, sticky="w", padx=(0, 6), pady=4)
+        ttk.Entry(form, textvariable=self.swing_position_entry_var, width=18).grid(
+            row=0, column=3, sticky="w", padx=(0, 16), pady=4
+        )
+        ttk.Label(form, text="Initial Hard SL").grid(row=0, column=4, sticky="w", padx=(0, 6), pady=4)
+        ttk.Entry(form, textvariable=self.swing_position_stop_var, width=18).grid(
+            row=0, column=5, sticky="w", padx=(0, 16), pady=4
+        )
+        ttk.Button(
+            form, text="REGISTER / UPDATE", command=self.register_swing_position,
+        ).grid(row=0, column=6, sticky="w", padx=(0, 6), pady=4)
+        self.swing_position_close_button = ttk.Button(
+            form, text="CONFIRM ACTUAL CLOSE", command=self.close_swing_position_manually,
+            state="disabled",
+        )
+        self.swing_position_close_button.grid(row=0, column=7, sticky="w", pady=4)
+
+        live = ttk.LabelFrame(page, text="POSITION STATE · AUTOMATIC REVIEW", padding=10)
+        live.pack(fill="both", expand=True)
+        ttk.Label(
+            live, textvariable=self.swing_position_state_var,
+            justify="left", wraplength=1100, font=("Segoe UI", 10, "bold"),
+        ).pack(fill="x", anchor="w")
+        ttk.Label(
+            live,
+            text=(
+                "HOLD_TREND: giữ vị thế. HOLD_REVERSAL_WARNING: chưa đủ xác nhận, tiếp tục giữ và bảo vệ bằng SL. "
+                "EXIT_REVERSAL_CONFIRMED / STOP_EXIT: cần người dùng kiểm tra và xác nhận đã đóng thực tế. "
+                "Trailing stop chỉ được siết theo confirmed 1H swing; không được nới."
+            ),
+            justify="left", wraplength=1100, foreground="#555555",
+        ).pack(fill="x", anchor="w", pady=(10, 0))
+        ttk.Button(
+            live, text="REFRESH SAVED POSITION", command=self._refresh_swing_position_ui,
+        ).pack(anchor="w", pady=(10, 0))
+        self._refresh_swing_position_ui()
+
+    def _refresh_swing_position_ui(self, management=None):
+        try:
+            position = load_active_swing_position()
+            if not position:
+                text_value = swing_position_display_text(None)
+                if hasattr(self, "swing_position_state_var"):
+                    self.swing_position_state_var.set(text_value)
+                if hasattr(self, "swing_position_close_button"):
+                    self.swing_position_close_button.configure(state="disabled")
+                return None
+            if hasattr(self, "swing_position_side_var"):
+                self.swing_position_side_var.set(position["side"])
+                self.swing_position_entry_var.set(str(position["entry_price"]))
+                self.swing_position_stop_var.set(str(position["hard_stop"]))
+            text_value = swing_position_display_text(position, management)
+            if hasattr(self, "swing_position_state_var"):
+                self.swing_position_state_var.set(text_value)
+            if hasattr(self, "swing_position_close_button"):
+                self.swing_position_close_button.configure(state="normal")
+            return position
+        except Exception as exc:
+            message = f"SWING POSITION DATA ERROR · {type(exc).__name__}: {exc}"
+            if hasattr(self, "swing_position_state_var"):
+                self.swing_position_state_var.set(message)
+            return None
+
+    def register_swing_position(self):
+        try:
+            side = str(self.swing_position_side_var.get() or "").upper()
+            entry = _finite_positive_number(self.swing_position_entry_var.get(), "Entry khớp")
+            stop = _finite_positive_number(self.swing_position_stop_var.get(), "Hard SL")
+            existing = load_active_swing_position()
+            position = {
+                "side": side, "entry_price": entry, "hard_stop": stop,
+                "trailing_stop": None,
+                "opened_at_local": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "registration_source": "MANUAL_USER_CONFIRMED_FILL",
+                "note": "Ghi nhận giá khớp thủ công; Binance 1.0 không gửi lệnh.",
+            }
+            if existing:
+                if not messagebox.askyesno(
+                    "UPDATE ACTIVE SWING POSITION",
+                    "Đã có vị thế swing đang mở. Thay thế toàn bộ Entry/Hard SL bằng dữ liệu mới?",
+                    parent=self.root,
+                ):
+                    return False
+                if (existing.get("side") == side
+                        and abs(float(existing.get("entry_price")) - entry) / entry <= 0.0005):
+                    position["trailing_stop"] = existing.get("trailing_stop")
+                    position["opened_at_local"] = existing.get("opened_at_local")
+            save_active_swing_position(position)
+            self._refresh_swing_position_ui()
+            self.status.set("Đã lưu SWING POSITION thủ công · không gửi lệnh lên Binance.")
+            return True
+        except Exception as exc:
+            messagebox.showerror("SWING POSITION", f"{type(exc).__name__}: {exc}", parent=self.root)
+            return False
+
+    def close_swing_position_manually(self):
+        try:
+            position = load_active_swing_position()
+            if not position:
+                self._refresh_swing_position_ui()
+                return False
+            side = position["side"]
+            if not messagebox.askyesno(
+                "CONFIRM ACTUAL POSITION CLOSE",
+                f"Xác nhận bạn đã tự đóng vị thế {side} trên sàn?\n\n"
+                "Thao tác này chỉ lưu trạng thái đóng vào máy, không gửi lệnh lên Binance.",
+                parent=self.root,
+            ):
+                return False
+            close_active_swing_position("USER_CONFIRMED_ACTUAL_CLOSE")
+            self._refresh_swing_position_ui()
+            self.status.set("Đã lưu xác nhận đóng SWING POSITION · không gửi lệnh lên Binance.")
+            return True
+        except Exception as exc:
+            messagebox.showerror("SWING POSITION", f"{type(exc).__name__}: {exc}", parent=self.root)
+            return False
+
+    def _update_swing_position_from_report(self, report, ohlc_data):
+        """Update the manually registered position using only fresh ticker + closed 1H/4H OHLC."""
+        try:
+            position = load_active_swing_position()
+        except Exception as exc:
+            result = {
+                "state": "POSITION_FILE_ERROR",
+                "reason": f"Không đọc được vị thế đã lưu: {type(exc).__name__}: {exc}",
+            }
+            report["swing_position_management"] = result
+            if hasattr(self, "swing_position_state_var"):
+                self.swing_position_state_var.set(result["reason"])
+            return result
+        if not position:
+            result = {
+                "state": "NO_ACTIVE_POSITION",
+                "reason": swing_position_display_text(None),
+            }
+            report["swing_position_management"] = result
+            self._refresh_swing_position_ui()
+            return result
+
+        price_sync = ((report.get("ohlc_data_status") or {}).get("price_sync") or {})
+        if not price_sync.get("live_quote_valid") or price_sync.get("execution_price") is None:
+            result = {
+                "state": "WAIT_FRESH_PRICE",
+                "position": position,
+                "reason": "Ticker Binance USD-M chưa fresh; không cập nhật trailing hoặc kết luận Exit.",
+            }
+            report["swing_position_management"] = result
+            self._refresh_swing_position_ui()
+            return result
+
+        frames = (ohlc_data or {}).get("timeframes") or {}
+        c1h = (frames.get("1h") or {}).get("candles") or []
+        c4h = (frames.get("4h") or {}).get("candles") or []
+        if len(c1h) < 40 or len(c4h) < 40:
+            result = {
+                "state": "WAIT_STRUCTURE_DATA",
+                "position": position,
+                "reason": "Thiếu nến 1H/4H đóng đủ warm-up; không siết trailing và không xác nhận Exit.",
+            }
+            report["swing_position_management"] = result
+            self._refresh_swing_position_ui()
+            return result
+
+        s1h = BTCAnalysisEngine._market_structure(c1h)
+        s4h = BTCAnalysisEngine._market_structure(c4h)
+        atr_1h = s1h.get("atr") or BTCAnalysisEngine._atr(c1h)
+        reversal = report.get("reversal_setups") or {}
+        opposite_side = "SHORT" if position["side"] == "LONG" else "LONG"
+        opposite = reversal.get(opposite_side) or {}
+        opposite_confirmed = opposite.get("confirmed") or {}
+        opposing_pre = (reversal.get("pre_alerts") or {}).get(opposite_side) or {}
+        opposing_candidate = bool(
+            opposite.get("signal")
+            or str(opposing_pre.get("state") or "").upper() in ("PRE_REVERSAL_ALERT", "OBSERVATION_ZONE")
+        )
+        opposite_ready = str(opposite_confirmed.get("status") or "").upper() == "CONFIRMED_ENTRY_READY"
+        opposing_flow = bool(opposite_confirmed.get("flow_supportive"))
+        swing_lows = s1h.get("swing_lows") or []
+        swing_highs = s1h.get("swing_highs") or []
+        last_low = swing_lows[-1].get("price") if swing_lows else None
+        last_high = swing_highs[-1].get("price") if swing_highs else None
+        management = advance_active_swing_position(
+            position,
+            current_price=price_sync.get("execution_price"),
+            atr_1h=atr_1h,
+            structure_1h=s1h.get("state"),
+            structure_4h=s4h.get("state"),
+            last_confirmed_swing_low=last_low,
+            last_confirmed_swing_high=last_high,
+            opposing_reversal_candidate=opposing_candidate,
+            opposing_reversal_confirmed=opposite_ready,
+            opposing_flow_supportive=opposing_flow,
+        )
+        managed_position = management.pop("position")
+        # Persist only stop tightening and review metadata. Exit alerts never mark the
+        # position closed; the user must confirm the actual execution on the exchange.
+        save_active_swing_position(managed_position)
+        report["swing_position_management"] = management
+        management["position"] = managed_position
+        self._refresh_swing_position_ui(management)
+        return management
 
     def _record_engine_trade_signal(self, report):
         """Persist READY trend setups and reversal plans; never label them as actual fills."""
@@ -16872,8 +17272,22 @@ class App:
         if self._block_analysis_for_indicator_checks(silent=silent):
             return False
         try:
-            report = BTCAnalysisEngine.analyze(self.indicators, self.liquidation_results,
-                                               ohlc_data=getattr(self, "_capture_both_ohlc_data", None))
+            active_ohlc_context = getattr(self, "_capture_both_ohlc_data", None)
+            report = BTCAnalysisEngine.analyze(
+                self.indicators, self.liquidation_results, ohlc_data=active_ohlc_context
+            )
+            position_management = self._update_swing_position_from_report(
+                report, active_ohlc_context
+            )
+            if position_management:
+                report["report_text"] = str(report.get("report_text") or "") + (
+                    "\\n\\nSWING POSITION MANAGEMENT\\n"
+                    + swing_position_display_text(
+                        (position_management.get("position") or {}),
+                        position_management,
+                    )
+                    + "\\nPolicy: stop chỉ được siết, không nới; EXIT/STOP là yêu cầu xem xét và chỉ chuyển CLOSED sau khi người dùng xác nhận đã đóng thực tế."
+                )
             source_audit = []
             audit_lines = ["BINANCE METRIC SOURCE AUDIT"]
             for metric_row in self.indicators:
