@@ -17336,37 +17336,14 @@ class App:
         radar = reversals.get("prediction_radar") or {}
         daily_swing = radar.get("daily_swing_cycle") or {}
         daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, radar)
-        candidates = []
-        primary = (report or {}).get("trade_setup") or {}
-        primary_direction = str(primary.get("direction") or "").upper()
-        primary_side = ("LONG" if primary_direction in ("LONG", "BULLISH") else
-                        "SHORT" if primary_direction in ("SHORT", "BEARISH") else None)
-        if (primary.get("status") == "READY_CONDITIONAL_ENTRY" and primary_side and
-                not daily_setup_suppression_reason(primary_side, daily_alerts)):
-            candidates.append((primary, "TREND"))
-        breakout_plans = reversals.get("breakout_entry_plans") or {}
-        for route, ready_status in (
-            ("early", "EARLY_BREAKOUT_ENTRY_READY"),
-            ("confirmed", "CONFIRMED_BREAKOUT_ENTRY_READY"),
-            ("no_retest", "NO_RETEST_CONTINUATION_ENTRY_READY"),
-        ):
-            plan = breakout_plans.get(route) or {}
-            if (plan.get("status") == ready_status
-                    and plan.get("daily_entry_permission") is True):
-                candidates.append((plan, "BREAKOUT_" + route.upper()))
-
-        for side in ("LONG", "SHORT"):
-            item = reversals.get(side) or {}
-            if item.get("daily_entry_permission") is False:
-                continue
-            for phase, ready_status in (
-                ("early", "EARLY_ENTRY_READY"),
-                ("confirmed", "CONFIRMED_ENTRY_READY"),
-                ("continuation", "CONTINUATION_ENTRY_READY"),
-            ):
-                plan = item.get(phase) or {}
-                if plan.get("status") == ready_status and plan.get("daily_entry_permission") is not False:
-                    candidates.append((plan, phase.upper()))
+        entry_decision = (report or {}).get("entry_decision") or resolve_trade_entry_candidates(
+            (report or {}).get("trade_setup"), reversals
+        )
+        selected = entry_decision.get("selected") or {}
+        candidates = (
+            [(selected.get("plan") or {}, str(selected.get("source_code") or ""))]
+            if selected else []
+        )
         if not candidates:
             return False
         recorded_at = str(report.get("created_at_local") or datetime.now().astimezone().isoformat(timespec="seconds"))
@@ -18089,6 +18066,84 @@ class App:
 
     @staticmethod
     def _dashboard_entry_trade_snapshot(report):
+        """Render the single candidate authorized by the common Entry Decision Resolver."""
+        report = report or {}
+        reversal = report.get("reversal_setups") or {}
+        decision = report.get("entry_decision") or resolve_trade_entry_candidates(
+            report.get("trade_setup"), reversal
+        )
+        selected = decision.get("selected") or {}
+        if selected:
+            plan = selected.get("plan") or {}
+            side = str(selected.get("side") or "—").upper()
+            source = str(selected.get("source_code") or "ENTRY").upper()
+            labels = {
+                "TREND": "TREND TRADE · 1D ALIGNED",
+                "REVERSAL_EARLY": "REVERSAL EARLY",
+                "REVERSAL_CONFIRMED": "REVERSAL CONFIRMED",
+                "REVERSAL_CONTINUATION": "REVERSAL CONTINUATION",
+                "BREAKOUT_EARLY": "EARLY BREAKOUT",
+                "BREAKOUT_RETEST": "BREAKOUT RETEST",
+                "BREAKOUT_NO_RETEST": "NO-RETEST CONTINUATION",
+            }
+            entry_min = plan.get("entry_min")
+            entry_max = plan.get("entry_max")
+            entry = plan.get("entry")
+            if entry is None:
+                entry = selected.get("effective_entry_for_rr")
+            if entry_min is not None or entry_max is not None:
+                low = entry_min if entry_min is not None else entry
+                high = entry_max if entry_max is not None else entry
+                entry_text = (
+                    BTCAnalysisEngine._fmt_price(low) if low == high else
+                    f"{BTCAnalysisEngine._fmt_price(low)}–{BTCAnalysisEngine._fmt_price(high)}"
+                )
+            else:
+                entry_text = BTCAnalysisEngine._fmt_price(entry)
+            parts = [
+                f"ENTRY {entry_text}",
+                f"SL {BTCAnalysisEngine._fmt_price(plan.get('stop_loss'))}",
+                f"TP1 {BTCAnalysisEngine._fmt_price(plan.get('take_profit_1'))}",
+            ]
+            if plan.get("take_profit_2") is not None:
+                parts.append(f"TP2 {BTCAnalysisEngine._fmt_price(plan.get('take_profit_2'))}")
+            effective_rr = selected.get("effective_rr")
+            if effective_rr is not None:
+                parts.append(f"RR {effective_rr:.2f}R")
+            status = str(decision.get("state") or "ENTRY_READY")
+            return {
+                "has_entry": True,
+                "title": f"{side} · {labels.get(source, source)}",
+                "state": (
+                    f"{status} · {selected.get('status')} · ONE ACTIVE ENTRY · "
+                    "ENTRY/SL/TP/RR VALIDATED · NOT AN ORDER"
+                ),
+                "levels": " · ".join(parts),
+                "note": str(plan.get("reason") or decision.get("reason") or "Entry đã qua Decision Orchestrator."),
+            }
+
+        state = str(decision.get("state") or "WAIT_NO_VALID_ENTRY")
+        note_parts = [str(decision.get("reason") or "Chưa có Entry hợp lệ.")]
+        rejected = decision.get("rejected") or []
+        if rejected:
+            note_parts.append("Rejected: " + " | ".join(
+                f"{item.get('source')} {item.get('side') or '—'} · {item.get('reason')}"
+                for item in rejected[:6]
+            ))
+        return {
+            "has_entry": False,
+            "title": "ENTRY CONFLICT · WAIT" if state == "OPPOSING_ENTRY_CONFLICT" else "NO ACTIVE ENTRY",
+            "state": (
+                "OPPOSING LONG/SHORT ENTRY CANDIDATES · BOTH BLOCKED"
+                if state == "OPPOSING_ENTRY_CONFLICT"
+                else f"{state} · không có plan vượt qua toàn bộ Entry / SL / TP / RR / permission gates."
+            ),
+            "levels": "ENTRY — · SL — · TP1 — · TP2 — · RR —",
+            "note": " | ".join(note_parts),
+        }
+
+    @staticmethod
+    def _dashboard_active_setup_snapshot(report):
         """Return only executable, fully validated Entry plans; alerts/watch-only plans are excluded."""
         report = report or {}
         entries = []
