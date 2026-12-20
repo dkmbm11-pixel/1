@@ -284,8 +284,12 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
             def __init__(self):
                 self.current = "24 hour"
                 self.menu_open = False
+                self.front_count = 0
                 self.mouse = FakeMouse(self)
                 self.keyboard = FakeKeyboard(self)
+
+            async def bring_to_front(self):
+                self.front_count += 1
 
             async def evaluate(self, script, *args):
                 if "const rangeText=s=>" in script:
@@ -322,6 +326,31 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
             self.assertEqual(pages[code].current, label)
             self.assertTrue(results[code]["verified"])
             self.assertEqual(results[code]["target"], label)
+            self.assertEqual(pages[code].front_count, 1)
+
+    def test_heatmap_range_pages_are_activated_and_selected_sequentially(self):
+        async def run_checks():
+            worker = object.__new__(APP.LiquidationWorker)
+            order = []
+
+            async def fake_select(page, label, code):
+                order.append(code)
+                await asyncio.sleep(0)
+                return {"range_code": code, "target": label, "verified": True}
+
+            worker._async_select_range = fake_select
+            selected = [
+                ("24 hour", "24h", object()),
+                ("3 day", "3d", object()),
+                ("1 week", "7d", object()),
+            ]
+            results = await worker._async_select_ranges_sequential(selected)
+            return order, results
+
+        order, results = asyncio.run(run_checks())
+        self.assertEqual(order, ["24h", "3d", "7d"])
+        self.assertEqual(len(results), 3)
+        self.assertTrue(all(item["verified"] for item in results))
 
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
