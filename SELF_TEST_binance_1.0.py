@@ -2513,5 +2513,49 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
         self.assertEqual({x["watch_tier"] for x in leads}, {"EARLY"})
 
 
+    def test_ready_lane_target_audit_survives_setup_supersession(self):
+        audit = {
+            "target_touched_before_entry": True,
+            "state": "TARGET_REACHED_BEFORE_ENTRY",
+            "classification": "TARGET_BEFORE_ENTRY_CONFIRMED",
+            "target": 110.0,
+            "source": "CLOSED_15M_HIGH_LOW",
+            "candle_offset": 2,
+            "candle_close_time_ms": 902,
+        }
+        prior_lanes = {
+            "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+            "confirmed_state": "CONFIRMED_ENTRY_WAIT_RETEST",
+            "early_terminal": True,
+            "confirmed_terminal": False,
+            "early_target_before_entry_audit": audit,
+        }
+        retirement = APP.HistoricalReplayEngine._reversal_setup_retirement_event(
+            "LONG", "LONG-TEST-2", False, True,
+            prior_lanes, "BULLISH_SPRING_CANDIDATE", 105.0,
+            {"time_utc": "2026-12-01T11:00:00+00:00", "price": 111.0},
+        )
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events([
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "LONG-TEST-2",
+                "time_utc": "2026-12-01T10:00:00+00:00", "price": 105.0,
+                "direction": "LONG", "state": "SETUP_ACTIVE",
+                "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "confirmed_state": "CONFIRMED_ENTRY_WAIT_RETEST",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "early_terminal": False, "confirmed_terminal": False,
+            },
+            retirement,
+        ])
+        self.assertEqual(
+            retirement["early_target_before_entry_audit"]["candle_close_time_ms"], 902
+        )
+        self.assertEqual(summary["early_ready_target_before_entry_instances"], 1)
+        self.assertEqual(
+            summary["early_ready_target_before_entry_cases"][0]["interpretation"],
+            "OHLC_CONFIRMS_TARGET_BEFORE_ENTRY",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
