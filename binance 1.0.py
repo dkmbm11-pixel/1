@@ -944,13 +944,15 @@ def audit_target_before_entry(direction, target, candles_after_event, *,
     candles = list(candles_after_event or [])
     if entry_ready:
         try:
-            end_offset = (len(candles) - 1 if entry_candle_offset is None
-                          else max(-1, min(len(candles) - 1, int(entry_candle_offset))))
+            entry_offset = (len(candles) - 1 if entry_candle_offset is None
+                            else max(-1, min(len(candles) - 1, int(entry_candle_offset))))
         except (TypeError, ValueError, OverflowError):
-            end_offset = len(candles) - 1
+            entry_offset = len(candles) - 1
+        scan_candles = candles[:max(0, entry_offset)]
     else:
-        end_offset = len(candles) - 1
-    for index, candle in enumerate(candles[:end_offset + 1]):
+        entry_offset = None
+        scan_candles = candles
+    for index, candle in enumerate(scan_candles):
         try:
             high, low = float(candle.get("high")), float(candle.get("low"))
         except (TypeError, ValueError, OverflowError, AttributeError):
@@ -960,9 +962,34 @@ def audit_target_before_entry(direction, target, candles_after_event, *,
         touched = high >= target_value if direction == "LONG" else low <= target_value
         if touched:
             return {"target_touched_before_entry": True, "state": "TARGET_REACHED_BEFORE_ENTRY",
+                    "classification": "TARGET_BEFORE_ENTRY_CONFIRMED",
+                    "entry_ready": bool(entry_ready), "entry_candle_offset": entry_offset,
                     "target": round(target_value, 2), "source": "CLOSED_15M_HIGH_LOW",
                     "observed_price": round(high if direction == "LONG" else low, 2),
                     "candle_offset": index, "candle_close_time_ms": candle.get("close_time_ms")}
+    if entry_ready and entry_offset is not None and 0 <= entry_offset < len(candles):
+        candle = candles[entry_offset]
+        try:
+            high, low = float(candle.get("high")), float(candle.get("low"))
+            same_bar_touch = (
+                math.isfinite(high) and math.isfinite(low)
+                and (high >= target_value if direction == "LONG" else low <= target_value)
+            )
+        except (TypeError, ValueError, OverflowError, AttributeError):
+            same_bar_touch = False
+            high = low = None
+        if same_bar_touch:
+            return {
+                "target_touched_before_entry": False,
+                "state": "AMBIGUOUS_TARGET_AND_ENTRY_SAME_15M_CANDLE",
+                "classification": "SAME_CANDLE_ORDER_UNKNOWN",
+                "entry_ready": True, "entry_candle_offset": entry_offset,
+                "target": round(target_value, 2),
+                "source": "CLOSED_15M_HIGH_LOW_SAME_ENTRY_CANDLE",
+                "observed_price": round(high if direction == "LONG" else low, 2),
+                "candle_offset": entry_offset,
+                "candle_close_time_ms": candle.get("close_time_ms"),
+            }
     if not entry_ready and live_quote_valid:
         try:
             live = float(live_price)
@@ -8504,6 +8531,10 @@ class BTCAnalysisEngine:
                 (flow_dir == "BULLISH" and upper_pressure) or
                 (flow_dir == "BEARISH" and lower_pressure)
             )
+            early_directional_pressure = bool(
+                (flow_dir == "BULLISH" and upper_touches >= 2 and upper_pos >= .70) or
+                (flow_dir == "BEARISH" and lower_touches >= 2 and lower_pos >= .70)
+            )
             directional_points = 8 if (
                 (flow_dir == "BULLISH" and upper_pos >= .55) or
                 (flow_dir == "BEARISH" and lower_pos >= .55)
@@ -8517,9 +8548,15 @@ class BTCAnalysisEngine:
                 (ratio1 is not None and ratio1 <= .70) or
                 (ratio4 is not None and ratio4 <= .80 and efficiency <= .55)
             )
+            watch_tier = None
             if compressed and breakout_score >= 45 and directional_pressure:
                 window_status = "PRE_BREAKOUT_WATCH"
                 window_direction = flow_dir
+                watch_tier = "CORE"
+            elif compressed and breakout_score >= 38 and early_directional_pressure:
+                window_status = "PRE_BREAKOUT_EARLY_WATCH"
+                window_direction = flow_dir
+                watch_tier = "EARLY"
             elif compressed:
                 window_status = "COMPRESSION_DIRECTION_UNRESOLVED"
                 window_direction = "UNRESOLVED"
@@ -8532,6 +8569,7 @@ class BTCAnalysisEngine:
             if broke_up or broke_down:
                 window_status = "BREAKOUT_ALREADY_MOVED"
                 window_direction = "BULLISH" if broke_up else "BEARISH"
+                watch_tier = None
                 reasons.append(
                     "Latest 1H close đã phá biên range với true-range expansion; "
                     "đây là breakout đã xảy ra, không còn là pre-alert."
@@ -8547,6 +8585,8 @@ class BTCAnalysisEngine:
                 "minimum_edge_tests": min_edge_tests,
                 "upper_pressure": upper_pressure, "lower_pressure": lower_pressure,
                 "directional_pressure": directional_pressure,
+                "early_directional_pressure": early_directional_pressure,
+                "watch_tier": watch_tier,
                 "compression_1h_ratio": ratio1, "compression_4h_ratio": ratio4,
                 "compressed": compressed, "expansion": expansion,
                 "breakout_up": broke_up, "breakout_down": broke_down,
@@ -8571,6 +8611,8 @@ class BTCAnalysisEngine:
                 "upper_touches": upper_touches, "lower_touches": lower_touches,
                 "minimum_edge_tests": min_edge_tests,
                 "upper_pressure": upper_pressure, "lower_pressure": lower_pressure,
+                "early_directional_pressure": early_directional_pressure,
+                "watch_tier": watch_tier,
                 "compressed": compressed,
             }
 
@@ -8586,13 +8628,15 @@ class BTCAnalysisEngine:
                            if x.get("breakout_up") or x.get("breakout_down")]
         directional_candidates = [
             x for x in lookback_candidates
-            if x["status"] == "PRE_BREAKOUT_WATCH"
+            if x["status"] in ("PRE_BREAKOUT_WATCH", "PRE_BREAKOUT_EARLY_WATCH")
         ]
         compressed_candidates = [x for x in lookback_candidates if x["compressed"]]
         if breakout_events:
             selected = min(breakout_events, key=lambda x: x["lookback_bars"])
         elif directional_candidates:
-            selected = min(directional_candidates, key=lambda x: x["lookback_bars"])
+            selected = min(directional_candidates, key=lambda x: (
+                x["lookback_bars"], 0 if x.get("watch_tier") == "CORE" else 1
+            ))
         elif compressed_candidates:
             selected = min(compressed_candidates, key=lambda x: x["lookback_bars"])
         else:
@@ -8611,7 +8655,7 @@ class BTCAnalysisEngine:
         breakout_direction = selected["direction"]
         breakout_status = selected["status"]
         reasons = list(selected["evidence"])
-        if breakout_status == "PRE_BREAKOUT_WATCH":
+        if breakout_status in ("PRE_BREAKOUT_WATCH", "PRE_BREAKOUT_EARLY_WATCH"):
             # A live quote outside the range is a heads-up only; 1H close remains the
             # structural confirmation. It is not a separate Entry or order instruction.
             if (breakout_direction == "BULLISH" and price_now > range_high+buffer) or (
@@ -8620,7 +8664,7 @@ class BTCAnalysisEngine:
                 breakout_status = "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"
                 reasons.append("Live ticker đã vượt biên; chờ nến 1H đóng để xác nhận breakout, không cấp Entry.")
 
-        if breakout_status in ("PRE_BREAKOUT_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE") and breakout_direction in ("BULLISH", "BEARISH"):
+        if breakout_status in ("PRE_BREAKOUT_WATCH", "PRE_BREAKOUT_EARLY_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE") and breakout_direction in ("BULLISH", "BEARISH"):
             live_invalidation_touched = (
                 price_now < midpoint-buffer if breakout_direction == "BULLISH"
                 else price_now > midpoint+buffer
@@ -8633,7 +8677,7 @@ class BTCAnalysisEngine:
             live_invalidation_touched = False
             closed_1h_invalidation = False
         invalidation_applicable = bool(
-            breakout_status in ("PRE_BREAKOUT_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE")
+            breakout_status in ("PRE_BREAKOUT_WATCH", "PRE_BREAKOUT_EARLY_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE")
             and breakout_direction in ("BULLISH", "BEARISH")
         )
         if invalidation_applicable and closed_1h_invalidation:
@@ -8669,6 +8713,7 @@ class BTCAnalysisEngine:
         )
         breakout = {
             "status": breakout_status, "direction": breakout_direction, "score": breakout_score,
+            "watch_tier": selected.get("watch_tier"),
             "lookback_bars": selected["lookback_bars"],
             "available_lookbacks": [x["lookback_bars"] for x in lookback_candidates],
             "lookback_windows": lookback_windows, "lookback_summary": window_summary,
@@ -14135,10 +14180,12 @@ class HistoricalReplayEngine:
             if watch:
                 event["watch_id"] = watch.get("watch_id")
                 event["watch_started_at_utc"] = watch.get("start_time_utc")
+                event["watch_tier"] = watch.get("watch_tier")
             return event
 
         def add_radar_state():
             if status in {
+                "PRE_BREAKOUT_EARLY_WATCH",
                 "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE",
                 "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED",
                 "COMPRESSION_DIRECTION_UNRESOLVED",
@@ -14220,12 +14267,23 @@ class HistoricalReplayEngine:
                 add_radar_state()
                 return None, generated, generation, "TOUCHED" if same_direction else "ENDED"
 
-            if status == "PRE_BREAKOUT_WATCH":
+            if status in ("PRE_BREAKOUT_WATCH", "PRE_BREAKOUT_EARLY_WATCH"):
                 if not same_direction:
                     finish("OPPOSITE_DIRECTION_TAKEOVER", "Radar directional pressure changed to the opposite side")
                 elif not range_compatible:
                     finish("RANGE_REDEFINED", "The rolling range moved materially; the previous watch levels are stale")
                 else:
+                    incoming_tier = "CORE" if status == "PRE_BREAKOUT_WATCH" else "EARLY"
+                    current_tier = str(active_watch.get("watch_tier") or "EARLY").upper()
+                    if incoming_tier == "CORE" and current_tier != "CORE":
+                        active_watch["watch_tier"] = "CORE"
+                        generated.append(make_event(
+                            "PRE_BREAKOUT_WATCH_UPGRADED",
+                            active_watch.get("direction"),
+                            "PRE_BREAKOUT_WATCH",
+                            "Edge pressure reached the CORE threshold; the same warning episode was upgraded.",
+                            active_watch,
+                        ))
                     if active_watch.get("currently_weakened"):
                         generated.append(make_event(
                             "PRE_BREAKOUT_WATCH_RESTORED",
@@ -14290,10 +14348,11 @@ class HistoricalReplayEngine:
                 return None, generated, generation, "ENDED"
 
         # Start a new warning only when the current Radar has a valid directional watch.
-        if active_watch is None and status == "PRE_BREAKOUT_WATCH" and direction in ("BULLISH", "BEARISH"):
+        if active_watch is None and status in ("PRE_BREAKOUT_WATCH", "PRE_BREAKOUT_EARLY_WATCH") and direction in ("BULLISH", "BEARISH"):
             generation += 1
             active_watch = {
                 "watch_id": f"PRE-BREAKOUT-{generation:04d}",
+                "watch_tier": "CORE" if status == "PRE_BREAKOUT_WATCH" else "EARLY",
                 "direction": direction,
                 "start_time_utc": row.get("time_utc"),
                 "start_price": row.get("price"),
@@ -14354,7 +14413,13 @@ class HistoricalReplayEngine:
                     "start_range_high": event.get("range_high"),
                     "softened_periods": 0,
                     "restored_periods": 0,
+                    "upgraded_periods": 0,
+                    "watch_tier": event.get("watch_tier") or "CORE",
                 }
+            elif event_type == "PRE_BREAKOUT_WATCH_UPGRADED":
+                if key in active:
+                    active[key]["upgraded_periods"] += 1
+                    active[key]["watch_tier"] = "CORE"
             elif event_type == "PRE_BREAKOUT_WATCH_WEAKENED":
                 softened_count += 1
                 if key in active:
@@ -14393,13 +14458,20 @@ class HistoricalReplayEngine:
             item["duration_minutes"] = None
             episodes.append(item)
         end_counts = {}
+        tier_counts = {}
+        upgraded_count = 0
         for item in episodes:
             reason = item.get("end_reason") or "UNKNOWN"
             end_counts[reason] = end_counts.get(reason, 0) + 1
+            tier = str(item.get("watch_tier") or "UNKNOWN").upper()
+            tier_counts[tier] = tier_counts.get(tier, 0) + 1
+            upgraded_count += int(item.get("upgraded_periods") or 0)
         return {
             "instances": len(episodes),
             "softened_periods": softened_count,
             "restored_periods": restored_count,
+            "upgraded_periods": upgraded_count,
+            "watch_tier_counts": dict(sorted(tier_counts.items())),
             "end_reason_counts": dict(sorted(end_counts.items())),
             "episodes": episodes,
         }
@@ -14470,7 +14542,7 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
-    def _calculate_pre_breakout_lead_times(events, max_lead_hours=24):
+    def _calculate_pre_breakout_lead_times(events, max_lead_hours=24, include_timeframe_events=False):
         """Match warnings to the source breakout candle while respecting watch lifetimes.
 
         BREAKOUT_DETECTED.time_utc is the Replay detection timestamp. The source
@@ -14524,14 +14596,18 @@ class HistoricalReplayEngine:
                         intervals.append((previous[0], stamp, side, previous[2], previous[1]))
                 continue
 
-            if event_type != "BREAKOUT_DETECTED" or direction not in ("BULLISH", "BEARISH"):
+            is_main_detection = event_type == "BREAKOUT_DETECTED"
+            is_timeframe_detection = include_timeframe_events and event_type == "BREAKOUT_TIMEFRAME_DETECTED"
+            if not (is_main_detection or is_timeframe_detection) or direction not in ("BULLISH", "BEARISH"):
                 continue
-            # Older reports may have mislabeled lifecycle transitions as detections.
-            # Ignore those states even when consuming a report produced by older code.
             if state and state not in HistoricalReplayEngine.BREAKOUT_DETECTION_STATES:
                 continue
-
             source_time = event.get("breakout_candle_time_utc") or event.get("time_utc")
+            if is_timeframe_detection and event.get("breakout_time_ms") is not None:
+                try:
+                    source_time = datetime.fromtimestamp(int(event.get("breakout_time_ms")) / 1000.0, timezone.utc).isoformat()
+                except (TypeError, ValueError, OverflowError, OSError):
+                    continue
             try:
                 source_stamp = datetime.fromisoformat(
                     str(source_time or "").replace("Z", "+00:00")
@@ -14542,7 +14618,8 @@ class HistoricalReplayEngine:
             except (TypeError, ValueError, OverflowError):
                 continue
             detected_time = event.get("time_utc")
-            breakout_events.append((source_stamp, index, detected_time, direction, event))
+            timeframe = event.get("timeframe") if is_timeframe_detection else "MAIN_SELECTED"
+            breakout_events.append((source_stamp, index, detected_time, direction, event, timeframe))
 
         for side, previous in active.items():
             intervals.append((previous[0], None, side, previous[2], previous[1]))
@@ -14557,7 +14634,7 @@ class HistoricalReplayEngine:
         # Match chronologically by the source candle close, not by the later
         # timestamp at which a higher-timeframe event became visible to Replay.
         breakout_events.sort(key=lambda item: (item[0], item[1]))
-        for source_stamp, _index, detected_time, direction, event in breakout_events:
+        for source_stamp, _index, detected_time, direction, event, timeframe in breakout_events:
             candidates = []
             for interval_index, interval in enumerate(intervals_by_direction[direction]):
                 if interval_index in used_intervals[direction]:
@@ -14576,8 +14653,10 @@ class HistoricalReplayEngine:
             used_intervals[direction].add(interval_index)
             leads.append({
                 "direction": direction,
-                "breakout_time_utc": event.get("breakout_candle_time_utc") or event.get("time_utc"),
+                "breakout_time_utc": source_stamp.isoformat(),
                 "breakout_detected_time_utc": detected_time,
+                "breakout_timeframe": timeframe,
+                "watch_tier": interval[3].get("watch_tier") or "CORE",
                 "pre_alert_time_utc": interval[3].get("time_utc"),
                 "lead_hours": round(lead_hours, 2),
             })
@@ -14848,28 +14927,24 @@ class HistoricalReplayEngine:
 
     @staticmethod
     def _summarize_reversal_setup_events(events):
-        """Count setup episodes once and summarize Early/Confirmed outcomes independently."""
+        """Count setup episodes and audit outcomes of each lane after structural readiness."""
         last_by_id = {}
         lifecycle_events = 0
+        structural_ready = {"EARLY": set(), "CONFIRMED": set()}
+        structurally_ready_wait_live = {"EARLY": set(), "CONFIRMED": set()}
+        ready_first = {"EARLY": {}, "CONFIRMED": {}}
+        target_audits = {"EARLY": {}, "CONFIRMED": {}}
         for event in events or []:
             if not isinstance(event, dict) or event.get("event_type") != "REVERSAL_SETUP":
                 continue
             lifecycle_events += 1
             setup_id = str(event.get("setup_id") or "").strip()
-            if setup_id:
-                last_by_id[setup_id] = event
-
-        structural_ready = {"EARLY": set(), "CONFIRMED": set()}
-        structurally_ready_wait_live = {"EARLY": set(), "CONFIRMED": set()}
-        for event in events or []:
-            if not isinstance(event, dict) or event.get("event_type") != "REVERSAL_SETUP":
-                continue
-            setup_id = str(event.get("setup_id") or "").strip()
             if not setup_id:
                 continue
-            for lane, structural_key, execution_key in (
-                ("EARLY", "early_structural_state", "early_state"),
-                ("CONFIRMED", "confirmed_structural_state", "confirmed_state"),
+            last_by_id[setup_id] = event
+            for lane, structural_key, execution_key, audit_key in (
+                ("EARLY", "early_structural_state", "early_state", "early_target_before_entry_audit"),
+                ("CONFIRMED", "confirmed_structural_state", "confirmed_state", "confirmed_target_before_entry_audit"),
             ):
                 structural_state = str(event.get(structural_key) or event.get(execution_key) or "").upper()
                 execution_state = str(event.get(execution_key) or "").upper()
@@ -14877,50 +14952,80 @@ class HistoricalReplayEngine:
                 wait_live_state = "EARLY_ENTRY_WAIT_LIVE_PRICE" if lane == "EARLY" else "CONFIRMED_ENTRY_WAIT_LIVE_PRICE"
                 if structural_state == ready_state:
                     structural_ready[lane].add(setup_id)
+                    ready_first[lane].setdefault(setup_id, {
+                        "setup_id": setup_id, "direction": event.get("direction"),
+                        "ready_time_utc": event.get("time_utc"), "ready_price": event.get("price"),
+                        "signal": event.get("signal"), "level": event.get("level"),
+                        "execution_state_at_ready": execution_state,
+                    })
                     if execution_state == wait_live_state:
                         structurally_ready_wait_live[lane].add(setup_id)
-
+                audit = event.get(audit_key)
+                if isinstance(audit, dict) and (audit.get("target_touched_before_entry")
+                    or str(audit.get("state") or "").startswith("AMBIGUOUS_TARGET")):
+                    target_audits[lane].setdefault(setup_id, dict(audit))
         parent_terminal = {"SETUP_CLOSED", "SUPERSEDED", "SETUP_DISAPPEARED"}
         outcomes = {}
         lane_outcomes = {"EARLY": {}, "CONFIRMED": {}}
+        ready_final_states = {"EARLY": {}, "CONFIRMED": {}}
+        ready_target_cases = {"EARLY": [], "CONFIRMED": []}
+        ready_target_audit_states = {"EARLY": {}, "CONFIRMED": {}}
         active_instances = 0
-        for event in last_by_id.values():
+        for setup_id, event in last_by_id.items():
             state = str(event.get("state") or "SETUP_ACTIVE").upper()
             has_lane_fields = "early_state" in event or "confirmed_state" in event
-            legacy_terminal = (
-                not has_lane_fields
-                and HistoricalReplayEngine._reversal_lane_is_terminal(state)
-            )
+            legacy_terminal = not has_lane_fields and HistoricalReplayEngine._reversal_lane_is_terminal(state)
             if state in parent_terminal or legacy_terminal:
                 outcome = str(event.get("terminal_outcome") or state).upper()
                 outcomes[outcome] = outcomes.get(outcome, 0) + 1
             else:
                 active_instances += 1
-
-            for lane, state_key, terminal_key in (
-                ("EARLY", "early_state", "early_terminal"),
-                ("CONFIRMED", "confirmed_state", "confirmed_terminal"),
+            for lane, state_key, terminal_key, audit_key in (
+                ("EARLY", "early_state", "early_terminal", "early_target_before_entry_audit"),
+                ("CONFIRMED", "confirmed_state", "confirmed_terminal", "confirmed_target_before_entry_audit"),
             ):
                 lane_state = str(event.get(state_key) or "").upper()
                 lane_terminal = event.get(terminal_key)
                 if lane_terminal is None:
                     lane_terminal = HistoricalReplayEngine._reversal_lane_is_terminal(lane_state)
                 if lane_terminal:
-                    lane_outcomes[lane][lane_state or "TERMINAL"] = (
-                        lane_outcomes[lane].get(lane_state or "TERMINAL", 0) + 1
-                    )
-
+                    lane_outcomes[lane][lane_state or "TERMINAL"] = lane_outcomes[lane].get(lane_state or "TERMINAL", 0) + 1
+                if setup_id not in structural_ready[lane]:
+                    continue
+                final_state = lane_state or "ACTIVE_STATE_NOT_REPORTED"
+                ready_final_states[lane][final_state] = ready_final_states[lane].get(final_state, 0) + 1
+                audit = target_audits[lane].get(setup_id) or event.get(audit_key) or {}
+                audit_state = str(audit.get("state") or (
+                    "AUDIT_DETAILS_NOT_EMBEDDED" if "TARGET_REACHED_BEFORE_ENTRY" in final_state
+                    else "NO_TARGET_AUDIT_EVENT"
+                )).upper()
+                ready_target_audit_states[lane][audit_state] = ready_target_audit_states[lane].get(audit_state, 0) + 1
+                if "TARGET_REACHED_BEFORE_ENTRY" in final_state:
+                    ready_target_cases[lane].append({
+                        **(ready_first[lane].get(setup_id) or {}),
+                        "final_time_utc": event.get("time_utc"), "final_price": event.get("price"),
+                        "final_lane_state": final_state, "setup_terminal_outcome": event.get("terminal_outcome"),
+                        "target_before_entry_audit": dict(audit),
+                        "interpretation": "OHLC_CONFIRMS_TARGET_BEFORE_ENTRY" if audit.get("target_touched_before_entry")
+                            else "OHLC_ORDER_AMBIGUOUS_OR_AUDIT_DETAIL_MISSING",
+                    })
         return {
-            "lifecycle_events": lifecycle_events,
-            "instances": len(last_by_id),
-            "active_instances": active_instances,
-            "terminal_outcomes": dict(sorted(outcomes.items())),
+            "lifecycle_events": lifecycle_events, "instances": len(last_by_id),
+            "active_instances": active_instances, "terminal_outcomes": dict(sorted(outcomes.items())),
             "early_lane_terminal_outcomes": dict(sorted(lane_outcomes["EARLY"].items())),
             "confirmed_lane_terminal_outcomes": dict(sorted(lane_outcomes["CONFIRMED"].items())),
             "early_structurally_ready_instances": len(structural_ready["EARLY"]),
             "confirmed_structurally_ready_instances": len(structural_ready["CONFIRMED"]),
             "early_ready_wait_live_instances": len(structurally_ready_wait_live["EARLY"]),
             "confirmed_ready_wait_live_instances": len(structurally_ready_wait_live["CONFIRMED"]),
+            "early_ready_final_lane_state_counts": dict(sorted(ready_final_states["EARLY"].items())),
+            "confirmed_ready_final_lane_state_counts": dict(sorted(ready_final_states["CONFIRMED"].items())),
+            "early_ready_target_before_entry_instances": len(ready_target_cases["EARLY"]),
+            "confirmed_ready_target_before_entry_instances": len(ready_target_cases["CONFIRMED"]),
+            "early_ready_target_before_entry_cases": ready_target_cases["EARLY"],
+            "confirmed_ready_target_before_entry_cases": ready_target_cases["CONFIRMED"],
+            "early_ready_target_audit_state_counts": dict(sorted(ready_target_audit_states["EARLY"].items())),
+            "confirmed_ready_target_audit_state_counts": dict(sorted(ready_target_audit_states["CONFIRMED"].items())),
         }
 
     @classmethod
@@ -15199,6 +15304,9 @@ class HistoricalReplayEngine:
                 "pre_breakout_degraded_bars": 0,
                 "trend_trade_status": trend_setup.get("status", "NOT_EVALUATED"),
                 "trend_trade_direction": trend_setup.get("direction") or "—",
+                "trend_trade_daily_alignment_status": trend_setup.get("daily_alignment_status") or "—",
+                "trend_trade_reason": trend_setup.get("reason") or "—",
+                "trend_trade_daily_bias": trend_setup.get("daily_bias") or daily_bias,
                 "breakout_entry_early_status": (breakout_entry_plans.get("early") or {}).get("replay_execution_status", "NOT_EVALUATED"),
                 "breakout_entry_retest_status": (breakout_entry_plans.get("confirmed") or {}).get("replay_execution_status", "NOT_EVALUATED"),
                 "breakout_entry_no_retest_status": (breakout_entry_plans.get("no_retest") or {}).get("replay_execution_status", "NOT_EVALUATED"),
@@ -15567,6 +15675,10 @@ class HistoricalReplayEngine:
         leads = cls._calculate_pre_breakout_lead_times(
             events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
+        timeframe_leads = cls._calculate_pre_breakout_lead_times(
+            events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
+            include_timeframe_events=True,
+        )
         touch_leads = cls._calculate_pre_breakout_touch_lead_times(
             events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
@@ -15578,6 +15690,8 @@ class HistoricalReplayEngine:
             "pre_breakout_watch_instances": watch_summary["instances"],
             "pre_breakout_watch_softened_periods": watch_summary["softened_periods"],
             "pre_breakout_watch_restored_periods": watch_summary["restored_periods"],
+            "pre_breakout_watch_upgraded_periods": watch_summary.get("upgraded_periods", 0),
+            "pre_breakout_watch_tier_counts": watch_summary.get("watch_tier_counts", {}),
             "pre_breakout_watch_end_reason_counts": watch_summary["end_reason_counts"],
             "pre_breakout_watch_episodes": watch_summary["episodes"],
             "breakout_events": breakout_summary["detected_events"],
@@ -15613,6 +15727,12 @@ class HistoricalReplayEngine:
             "pre_breakout_max_valid_lead_hours": cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
             "pre_breakout_matched_breakouts": len(leads),
             "pre_breakout_unmatched_breakouts": max(0, len(breakout_events) - len(leads)),
+            "pre_breakout_lead_times": leads,
+            "pre_breakout_timeframe_matched_detections": len(timeframe_leads),
+            "pre_breakout_timeframe_unmatched_detections": max(
+                0, sum(event.get("event_type") == "BREAKOUT_TIMEFRAME_DETECTED" for event in events) - len(timeframe_leads)
+            ),
+            "pre_breakout_timeframe_lead_times": timeframe_leads,
             "pre_breakout_watch_to_touch_events": len(touch_leads),
             "pre_breakout_watch_to_touch_lead_times": touch_leads,
             "failed_breakout_state_events": breakout_summary["lifecycle_state_counts"].get("FAILED_BREAKOUT", 0),
@@ -15628,6 +15748,26 @@ class HistoricalReplayEngine:
             "reversal_setup_confirmed_structurally_ready_instances": setup_summary["confirmed_structurally_ready_instances"],
             "reversal_setup_early_ready_wait_live_instances": setup_summary["early_ready_wait_live_instances"],
             "reversal_setup_confirmed_ready_wait_live_instances": setup_summary["confirmed_ready_wait_live_instances"],
+            "reversal_setup_early_ready_final_lane_state_counts": setup_summary["early_ready_final_lane_state_counts"],
+            "reversal_setup_confirmed_ready_final_lane_state_counts": setup_summary["confirmed_ready_final_lane_state_counts"],
+            "reversal_setup_early_ready_target_before_entry_instances": setup_summary["early_ready_target_before_entry_instances"],
+            "reversal_setup_confirmed_ready_target_before_entry_instances": setup_summary["confirmed_ready_target_before_entry_instances"],
+            "reversal_setup_early_ready_target_before_entry_cases": setup_summary["early_ready_target_before_entry_cases"],
+            "reversal_setup_confirmed_ready_target_before_entry_cases": setup_summary["confirmed_ready_target_before_entry_cases"],
+            "reversal_setup_early_ready_target_audit_state_counts": setup_summary["early_ready_target_audit_state_counts"],
+            "reversal_setup_confirmed_ready_target_audit_state_counts": setup_summary["confirmed_ready_target_audit_state_counts"],
+            "trend_trade_status_counts": {
+                state: sum(1 for item in timeline if item.get("trend_trade_status") == state)
+                for state in sorted({str(item.get("trend_trade_status") or "UNKNOWN") for item in timeline})
+            },
+            "trend_trade_daily_alignment_status_counts": {
+                state: sum(1 for item in timeline if item.get("trend_trade_daily_alignment_status") == state)
+                for state in sorted({str(item.get("trend_trade_daily_alignment_status") or "UNKNOWN") for item in timeline})
+            },
+            "trend_trade_gate_reason_counts": {
+                reason: sum(1 for item in timeline if item.get("trend_trade_reason") == reason)
+                for reason in sorted({str(item.get("trend_trade_reason") or "UNKNOWN") for item in timeline})
+            },
             "entry_decision_state_counts": {
                 state: sum(1 for item in timeline if item.get("entry_decision_state") == state)
                 for state in sorted({str(item.get("entry_decision_state") or "UNKNOWN") for item in timeline})
@@ -15658,18 +15798,49 @@ class HistoricalReplayEngine:
             "first_price": timeline[0]["price"],
             "last_price": timeline[-1]["price"],
         }
+        replay_module = sys.modules.get("binance_replay")
+        replay_module_path = getattr(replay_module, "__file__", None)
+        if not replay_module_path:
+            replay_module_path = Path(__file__).with_name("binance_replay.py")
+        replay_helper_sha256 = file_sha256(replay_module_path)
+        missing_context = [
+            "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
+            "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
+            "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
+            "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
+        ]
+        source_warnings = list(dataset.get("warnings") or [])
+        source_warnings.extend(missing_context)
+        if replay_helper_sha256 is None:
+            source_warnings.append("binance_replay.py was not available at the runtime path; its source fingerprint is unavailable.")
         metadata = {
             "symbol": dataset.get("symbol", "BTCUSDT"),
             "market": dataset.get("market", "BINANCE_USDM_FUTURES"),
             "selected_start_utc": datetime.fromtimestamp(start_ms / 1000, timezone.utc).isoformat(),
             "selected_end_utc": datetime.fromtimestamp(end_ms / 1000, timezone.utc).isoformat(),
             "flow_source": dataset.get("flow_source"),
-            "warnings": list(dataset.get("warnings") or []),
-            "data_quality": dataset.get("data_quality", "UNKNOWN"),
+            "warnings": list(dict.fromkeys(source_warnings)),
+            "data_quality": "PARTIAL_MARKET_CONTEXT",
+            "binance_ohlc_flow_quality": dataset.get("data_quality", "UNKNOWN"),
+            "data_quality_scope": {
+                "binance_closed_ohlc_15m_1h_4h_1d": "READY",
+                "binance_5m_signed_quote_delta_proxy": "READY",
+                "coinglass_liquidation_heatmap_24h_3d_7d": "MISSING",
+                "historical_open_interest": "MISSING",
+                "historical_funding": "MISSING",
+                "historical_top_trader_positioning": "MISSING",
+                "historical_executable_ticker": "MISSING",
+                "intrabar_fill_order_model": "NOT_SIMULATED",
+                "pnl_and_fees": "NOT_SIMULATED",
+            },
             "source_revision": os.environ.get("GITHUB_SHA") or "NOT_EMBEDDED_BY_RUNTIME",
             "source_fingerprints": {
                 "binance_1_0_py_sha256": file_sha256(Path(__file__)),
-                "binance_replay_py_sha256": file_sha256(Path(__file__).with_name("binance_replay.py")),
+                "binance_replay_py_sha256": replay_helper_sha256,
+            },
+            "source_fingerprint_paths": {
+                "binance_1_0_py": str(Path(__file__).resolve()),
+                "binance_replay_py": str(Path(replay_module_path).resolve()),
             },
             "replay_engine_coverage": [
                 "Reversal lifecycle with 4-bar signal-gap hysteresis and OHLC hard-boundary checks.",
@@ -15678,12 +15849,7 @@ class HistoricalReplayEngine:
                 "All Entry decisions remain structural audits only; no historical fills or PnL are simulated.",
             ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
-            "missing_historical_inputs": [
-                "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
-                "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
-                "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
-                "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
-            ],
+            "missing_historical_inputs": list(missing_context),
         }
         return {"metadata": metadata, "summary": summary, "events": events, "timeline": timeline}
 
