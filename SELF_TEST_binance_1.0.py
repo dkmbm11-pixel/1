@@ -318,11 +318,11 @@ class DecisionEngineV2Tests(unittest.TestCase):
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}
-        first, first_bars = HistoricalReplayEngine._record_candidate_setup(
+        first, first_bars = APP.HistoricalReplayEngine._record_candidate_setup(
             registry, "REVERSAL:LONG:12345", "LONG", "REVERSAL_EARLY",
             "2026-11-20T00:00:00+00:00", 100.0,
         )
-        second, second_bars = HistoricalReplayEngine._record_candidate_setup(
+        second, second_bars = APP.HistoricalReplayEngine._record_candidate_setup(
             registry, "REVERSAL:LONG:12345", "LONG", "REVERSAL_CONFIRMED",
             "2026-11-20T00:15:00+00:00", 101.0,
         )
