@@ -14,6 +14,13 @@ if not exist "%APP%" (
   exit /b 1
 )
 
+if not exist "%~dp0binance_decision_engine.py" (
+  echo [ERROR] Thieu binance_decision_engine.py.
+  echo Hay chay UPDATE_AND_RUN_Binance_1.0.bat de cap nhat ca app va V2 engine.
+  pause
+  exit /b 1
+)
+
 where py >nul 2>&1
 if not errorlevel 1 (
   for %%V in (3.14 3.13 3.12 3.11) do (
@@ -48,6 +55,7 @@ echo ============================================================
 echo Python: %PYEXE%
 "%PYEXE%" --version || goto :fail
 "%PYEXE%" -c "import tkinter; print('Tkinter OK')" || goto :fail
+"%PYEXE%" -c "from binance_decision_engine import DecisionEngineV2; print('Decision Engine V2 OK')" || goto :fail
 
 echo.
 echo [1/3] Kiem tra thu vien...
