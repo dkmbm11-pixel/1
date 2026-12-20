@@ -59,8 +59,24 @@ class BinanceMetricProviderTests(unittest.TestCase):
         self.assertEqual(result["period_end_ms"], period_start + 15 * 60 * 1000)
         self.assertEqual(result["timestamp_ms"], period_start + 15 * 60 * 1000)
         self.assertEqual(result["age_from_period_end_ms"], 16 * 60 * 1000)
+        self.assertEqual(result["period_status"], "CLOSED")
+        self.assertEqual(result["period_progress_pct"], 100.0)
         self.assertAlmostEqual(result["value"], 20.0)
         self.assertIn("period START", result["basis"])
+
+    def test_taker_ratio_marks_current_bucket_as_in_progress(self):
+        now_ms = 2_000_000_000_000
+        period_start = now_ms - 5 * 60 * 1000
+        result = APP.BinanceMetricDataProvider.taker_delta_from_ratio_rows(
+            [{"symbol": "BTCUSDT", "timestamp": period_start,
+              "buyVol": "120.0", "sellVol": "100.0"}],
+            now_ms=now_ms,
+        )
+        self.assertEqual(result["period_status"], "IN_PROGRESS")
+        self.assertEqual(result["timestamp_ms"], now_ms)
+        self.assertEqual(result["age_from_period_end_ms"], 0)
+        self.assertGreater(result["period_progress_pct"], 0)
+        self.assertLess(result["period_progress_pct"], 100)
 
     def test_stale_taker_ratio_falls_back_to_15_closed_1m_futures_klines(self):
         now_ms = 2_000_000_000_000
@@ -109,6 +125,22 @@ class BinanceMetricProviderTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "Không có bản ghi Taker Ratio hợp lệ"):
             APP.BinanceMetricDataProvider.taker_delta_from_ratio_rows(rows, now_ms=now_ms)
+
+    def test_dom_validation_status_is_accepted_by_quality_audit_only_with_exact_row_parity(self):
+        engine = APP.BTCAnalysisEngine
+        self.assertTrue(engine._coordinate_audit_passed("DOM_VALIDATED", 8, 8, 8))
+        self.assertTrue(engine._coordinate_audit_passed("MATCH", 8, 8, 8))
+        self.assertFalse(engine._coordinate_audit_passed("DOM_VALIDATED", 7, 8, 8))
+        self.assertFalse(engine._coordinate_audit_passed("NOT MAPPED", 8, 8, 8))
+
+    def test_mixed_timeframe_metric_span_is_diagnostic_but_heatmap_range_spread_gates(self):
+        engine = APP.BTCAnalysisEngine
+        normal = engine._timing_quality_audit(74.3, 0.0)
+        self.assertTrue(normal["metric_observation_spread_is_diagnostic"])
+        self.assertFalse(normal["warning"])
+        self.assertEqual(normal["warning_basis"], "COINGLASS_RANGE_CAPTURE_SPREAD_ONLY")
+        delayed_ranges = engine._timing_quality_audit(1.0, 46.0)
+        self.assertTrue(delayed_ranges["warning"])
 
     def test_provider_rows_cover_every_engine_metric(self):
         now_ms = int(time.time() * 1000)
