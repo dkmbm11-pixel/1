@@ -955,6 +955,11 @@ class DecisionEngineV2:
                     "live_execution_authorized": True,
                 })
 
+        # Internal audit indexes only link candidate objects to their audit rows.
+        # Keep them out of exported Replay/Live payloads.
+        for item in candidates:
+            item.pop("_audit_index", None)
+
         reversal_states = {side: reversals[side].get("state") for side in ("LONG", "SHORT")}
         status = "ENTRY_READY" if entry_decision["state"] == "ENTRY_READY" else (
             "OPPOSING_ENTRY_CONFLICT" if entry_decision["state"] == "OPPOSING_ENTRY_CONFLICT" else
