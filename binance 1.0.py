@@ -3281,11 +3281,17 @@ class BTCAnalysisEngine:
             if stamp: range_timestamps.append(stamp)
             levels = payload.get("levels") or []
             normalized = [x for x in (cls._parse_level_row(row, code, btc_price) for row in levels) if x]
-            coord = payload.get("coordinate_match") or {}
+            dom_check = payload.get("dom_validation")
+            coord = dom_check or payload.get("coordinate_match") or {}
             coord_state = str(coord.get("status","NOT MAPPED")).upper()
-            matched = as_int(coord.get("matched_rows",0)); dom = as_int(coord.get("dom_rows",len(levels)))
+            matched = as_int(coord.get("valid_row_count", coord.get("matched_rows",0)))
+            dom = as_int(coord.get("row_count", coord.get("dom_rows",len(levels))))
             ocr = as_int(coord.get("ocr_rows",len(payload.get("coordinate_ocr_rows") or [])))
-            coord_full = bool(coord_state == "MATCH" and dom > 0 and matched == dom == len(levels))
+            dom_validated = bool(dom_check and coord_state == "DOM_VALIDATED"
+                                 and matched == dom == len(levels) and dom > 0)
+            legacy_coord_full = bool(not dom_check and coord_state == "MATCH"
+                                     and dom > 0 and matched == dom == len(levels))
+            coord_full = bool(dom_validated or legacy_coord_full)
             refresh = payload.get("refresh") or {}
             refresh_clicked = bool(refresh.get("clicked"))
             if not refresh:
@@ -3293,7 +3299,8 @@ class BTCAnalysisEngine:
             usable = [x for x in normalized if x.get("row_complete")]
             sides = {x.get("side") for x in usable}
             rows_usable = bool(usable and {"SHORT","LONG"}.issubset(sides))
-            eligible = bool(fresh and refresh_clicked and rows_usable)
+            dom_gate = (dom_validated if dom_check is not None else True)
+            eligible = bool(fresh and refresh_clicked and rows_usable and dom_gate)
             # Fresh DOM rows remain available for context even when refresh/coordinate
             # audit is not fully verified. Scoring and report visibly penalize that range.
             analysis_rows = usable if fresh else []
@@ -3304,6 +3311,7 @@ class BTCAnalysisEngine:
             if not fresh: reasons.append("STALE" if stamp else "AGE_UNKNOWN")
             if not refresh_clicked: reasons.append("REFRESH_NOT_CONFIRMED")
             if not rows_usable: reasons.append("ROWS_INCOMPLETE")
+            if dom_check is not None and not dom_validated: reasons.append("DOM_VALIDATION_FAILED")
             if eligible: validation = "READY" if len(usable)==len(normalized) else f"PARTIAL_ROWS_USED:{len(usable)}/{len(normalized)}"
             else: validation = ",".join(reasons) or "CHECK"
             short = [x for x in analysis_rows if x["side"]=="SHORT" and (btc_price is None or x["price"]>btc_price)]
@@ -3315,8 +3323,10 @@ class BTCAnalysisEngine:
             per_range[code] = {
                 "label":label,"freshness":"FRESH" if fresh else ("STALE" if stamp else "AGE_UNKNOWN"),
                 "age_minutes":round(age,1) if age is not None else None,"row_count":len(levels),
-                "usable_row_count":len(analysis_rows),"coordinate_status":"MATCH" if coord_full else coord_state,
+                "usable_row_count":len(analysis_rows),
+                "coordinate_status":"DOM_VALIDATED" if dom_validated else ("MATCH" if legacy_coord_full else coord_state),
                 "coordinate_matched_rows":matched,"coordinate_dom_rows":dom,"coordinate_ocr_rows":ocr,
+                "dom_validation_status":coord_state if dom_check is not None else "LEGACY_OCR_AUDIT",
                 "refresh_confirmed":refresh_clicked,"rows_complete":bool(normalized and all(x["row_complete"] for x in normalized)),
                 "side_price_mismatch_rows":sum(1 for x in normalized if x.get("side_price_mismatch")),
                 "analysis_eligible":eligible,"validation_status":validation,
@@ -10008,49 +10018,76 @@ class LiquidationWorker(threading.Thread):
                                               region_box, metrics, client, screen_size)
         return {"range_code": code, "captured_at": captured_at, "section": section, "roi_capture": roi_capture}
 
+    @staticmethod
+    def _validate_dom_key_levels_rows(rows):
+        """Validate DOM-extracted rows without relying on screenshots or OCR."""
+        side_counts = {"SHORT": 0, "LONG": 0}
+        valid_count = 0
+        issues = []
+        for index, row in enumerate(rows or [], start=1):
+            side = str(row.get("side", "")).strip().upper()
+            try:
+                price = float(str(row.get("price", row.get("price_display", ""))).replace(",", ""))
+            except (TypeError, ValueError):
+                price = float("nan")
+            value = re.sub(r"\s+", "", str(row.get("value_display", "")).strip())
+            distance = str(row.get("distance_pct", "")).strip().replace("−", "-").replace(" ", "")
+            value_ok = bool(re.fullmatch(r"\d+(?:\.\d+)?[KMB]?", value, re.I))
+            distance_ok = bool(re.fullmatch(r"[+\-]\d+(?:\.\d+)?%", distance))
+            valid = side in ("SHORT", "LONG") and math.isfinite(price) and price > 0 and value_ok and distance_ok
+            row["coordinate_status"] = "DOM_VALIDATED" if valid else "DOM_CHECK"
+            if valid:
+                side_counts[side] += 1
+                valid_count += 1
+            else:
+                issues.append({
+                    "row": index, "side": side or "UNKNOWN",
+                    "price_ok": bool(math.isfinite(price) and price > 0),
+                    "value_ok": value_ok, "distance_ok": distance_ok,
+                })
+        complete = bool(rows and valid_count == len(rows)
+                        and side_counts["SHORT"] > 0 and side_counts["LONG"] > 0)
+        if rows and not side_counts["SHORT"]:
+            issues.append({"missing_side": "SHORT"})
+        if rows and not side_counts["LONG"]:
+            issues.append({"missing_side": "LONG"})
+        return {
+            "status": "DOM_VALIDATED" if complete else "DOM_CHECK",
+            "row_count": len(rows or []), "valid_row_count": valid_count,
+            "short_rows": side_counts["SHORT"], "long_rows": side_counts["LONG"],
+            "issues": issues, "method": "VISIBLE_DOM_TEXT_PARSE",
+        }
+
     async def _build_range_result_async(self, prepared, capture_info, session, capture_batch_id,
                                         precomputed_roi_ocr=None, batch_timings_ms=None):
         page = prepared["page"]
         label, code = prepared["range_label"], prepared["range_code"]
         section = prepared["section"]
-        # Section text is read concurrently with the screenshot request for this batch.
+        # Production Key Levels capture reads visible DOM text only; no screenshot or OCR.
         section = capture_info.get("section") or prepared["section"]
         rows = self.parse_key_levels(section)
         if not rows:
-            raise RuntimeError(f"Key Levels {code.upper()} không còn dòng hợp lệ sau khi chụp.")
+            raise RuntimeError(f"Key Levels {code.upper()} không còn dòng DOM hợp lệ sau refresh.")
+        dom_validation = self._validate_dom_key_levels_rows(rows)
         roi_capture = capture_info.get("roi_capture")
         roi_rows = []
-        roi_error = "Chưa gán vùng tọa độ Key Levels."
-        roi_exact_match = False
-        if roi_capture:
-            if precomputed_roi_ocr is not None:
-                roi_rows, roi_error = precomputed_roi_ocr
-            else:
-                # Single-range compatibility path; full 3-range ANALYZE uses the pool below.
-                roi_rows, roi_error = self._ocr_key_levels_region(roi_capture["roi_path"])
-            rows, roi_exact_match = self._match_roi_to_dom(rows, roi_rows)
-        else:
-            for row in rows:
-                row["coordinate_status"] = "NOT MAPPED"
-                row["coordinate_ocr"] = None
-                row["coordinate_fields_match"] = [False, False, False]
-        matched_rows = sum(1 for row in rows if row.get("coordinate_status") == "MATCH")
         captured_at = capture_info.get("captured_at") or datetime.now().astimezone().isoformat(timespec="milliseconds")
         payload = {
             "schema_version": "1.1", "captured_at_local": captured_at,
             "capture_batch_id": capture_batch_id,
-            "capture_mode": "PARALLEL_REFRESH_CAPTURE_AND_OCR",
+            "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
             "batch_timings_ms": dict(batch_timings_ms or {}),
             "range_label": label, "range_code": code, "symbol": "BTC",
             "source_url": page.url, "page_title": await page.title(), "row_count": len(rows), "levels": rows,
-            "coordinate_region_capture": roi_capture,
-            "coordinate_images_saved": bool(roi_capture and Path(roi_capture.get("roi_path", "")).exists()
-                                             and Path(roi_capture.get("viewport_path", "")).exists()),
-            "coordinate_ocr_rows": roi_rows,
+            "dom_validation": dom_validation,
+            "coordinate_region_capture": None,
+            "coordinate_images_saved": False,
+            "coordinate_ocr_rows": [],
             "coordinate_match": {
-                "status": "MATCH" if roi_exact_match else ("CHECK" if roi_capture else "NOT MAPPED"),
-                "matched_rows": matched_rows, "dom_rows": len(rows), "ocr_rows": len(roi_rows),
-                "message": roi_error or ("OCR coordinates match DOM fields." if roi_exact_match else "OCR coordinates differ from DOM; DOM values retained."),
+                "status": "NOT_USED_DOM_ONLY",
+                "matched_rows": dom_validation["valid_row_count"],
+                "dom_rows": len(rows), "ocr_rows": 0,
+                "message": "Coordinate OCR is disabled; Key Levels are validated from visible DOM text.",
             },
             "raw_key_liquidation_levels_text": section,
             "refresh": prepared["refresh"],
@@ -10060,7 +10097,7 @@ class LiquidationWorker(threading.Thread):
             "notes": [
                 "Only Key liquidation levels section is collected; Market overview is excluded.",
                 "Displayed value is preserved as shown and is not assumed to be an executed liquidation amount or USD amount.",
-                "All three Range tabs were refreshed concurrently; viewport screenshots and Key Levels ROI OCR were also processed concurrently after all panels stabilized.",
+                "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
                 "Liquidation refresh retains the fixed 2,000 ms wait before stability polling.",
             ],
         }
@@ -15275,13 +15312,6 @@ class App:
             return "Chưa cấu hình Binance API Key cho hai metric Top Trader. Hãy bấm BINANCE API KEY."
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             return "CoinGlass Heatmap Chromium chưa sẵn sàng. Hãy mở OPEN COINGLASS HEATMAP."
-        region = self.key_levels_region
-        if not region or not region.get("box"):
-            return "Chưa MAP KEY LEVELS REGION. Hãy quét toàn bộ bảng Short + Long trên CoinGlass."
-        expected = region.get("screen_size")
-        actual = [self.root.winfo_screenwidth(), self.root.winfo_screenheight()]
-        if expected and list(expected) != actual:
-            return f"Độ phân giải màn hình đã đổi ({expected} → {actual}). Hãy MAP lại Key Levels."
         return ""
 
     def toggle_auto_analysis(self):
@@ -15377,12 +15407,7 @@ class App:
             if auto_trigger:
                 self.stop_auto_analysis()
             return
-        region = self._validated_key_levels_region(silent=silent)
-        if not region:
-            self.main_notebook.select(self.key_levels_page)
-            if auto_trigger:
-                self.stop_auto_analysis()
-            return
+        # DOM-only Key Levels collection does not depend on mapped screen coordinates.
         if self._auto_enabled and self._auto_after_id is not None:
             try:
                 self.root.after_cancel(self._auto_after_id)
@@ -15419,8 +15444,8 @@ class App:
         liq_session.mkdir(parents=True, exist_ok=True)
         self.liquidation_browser.send("capture_all_ranges", {
             "session_dir": str(liq_session),
-            "region_box": region["box"],
-            "screen_size": region.get("screen_size"),
+            "region_box": None,
+            "screen_size": None,
         })
         api_key = self._binance_api_key
         threading.Thread(
