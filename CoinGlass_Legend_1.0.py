@@ -23,10 +23,11 @@ import math
 import shutil
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
-from urllib.parse import urlencode
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, quote
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 
 APP_VERSION = "1.0"
 APP_NAME = "CoinGlass Legend 1.0"
@@ -169,6 +170,102 @@ def compose_full_report_text(summary_text, engine_report_text) -> str:
         if section:
             sections.append(section)
     return "\n\n".join(sections)
+
+
+GITHUB_REPORT_REPOSITORY = "dkmbm11-pixel/1"
+GITHUB_REPORT_BRANCH = "main"
+GITHUB_REPORT_PATH = "report"
+
+
+class GitHubAPIError(RuntimeError):
+    """GitHub Contents API failure with an HTTP status suitable for UI handling."""
+    def __init__(self, status_code, message):
+        super().__init__(f"GitHub API HTTP {status_code}: {message}")
+        self.status_code = int(status_code)
+
+
+def _github_api_json_request(method, url, token, payload=None, *, opener=None, allow_not_found=False):
+    """Make one authenticated GitHub JSON API request without persisting credentials."""
+    request_headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {str(token).strip()}",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": APP_NAME.replace(" ", "-"),
+    }
+    body = None
+    if payload is not None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        request_headers["Content-Type"] = "application/json"
+    request = Request(url, data=body, headers=request_headers, method=method.upper())
+    send = opener or urlopen
+    try:
+        with send(request, timeout=30) as response:
+            raw = response.read()
+    except HTTPError as exc:
+        try:
+            error_body = exc.read().decode("utf-8", errors="replace")
+            detail = json.loads(error_body).get("message", error_body[:400]) if error_body else exc.reason
+        except Exception:
+            detail = str(exc.reason or "Request rejected")
+        if allow_not_found and exc.code == 404:
+            return None
+        raise GitHubAPIError(exc.code, str(detail)) from None
+    except URLError as exc:
+        raise RuntimeError(f"Không kết nối được GitHub: {exc.reason}") from None
+    except TimeoutError:
+        raise RuntimeError("Kết nối GitHub quá thời gian chờ 30 giây.") from None
+    try:
+        decoded = json.loads(raw.decode("utf-8")) if raw else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise RuntimeError("GitHub trả về phản hồi không phải JSON hợp lệ.") from None
+    if not isinstance(decoded, dict):
+        raise RuntimeError("GitHub trả về kiểu dữ liệu phản hồi không hợp lệ.")
+    return decoded
+
+
+def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPOSITORY,
+                            path=GITHUB_REPORT_PATH, branch=GITHUB_REPORT_BRANCH, opener=None):
+    """Create or update the repository's report file through GitHub's Contents API."""
+    token = str(token or "").strip()
+    content = str(report_text or "").strip()
+    if not token:
+        raise ValueError("GitHub token đang trống.")
+    if not content:
+        raise ValueError("Không có nội dung report để upload.")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(repository)):
+        raise ValueError("Tên GitHub repository không hợp lệ.")
+    if not str(path).strip() or str(path).startswith("/") or ".." in Path(str(path)).parts:
+        raise ValueError("Đường dẫn report trên GitHub không hợp lệ.")
+    api_url = (
+        f"https://api.github.com/repos/{repository}/contents/"
+        f"{quote(str(path), safe='/')}"
+    )
+    current = _github_api_json_request(
+        "GET", api_url + "?" + urlencode({"ref": branch}), token,
+        opener=opener, allow_not_found=True,
+    )
+    current_sha = current.get("sha") if isinstance(current, dict) else None
+    if current is not None and not current_sha:
+        raise RuntimeError("GitHub tìm thấy report nhưng không trả về blob SHA để cập nhật an toàn.")
+    payload = {
+        "message": "Upload BTC Decision Summary + Full Analysis Engine report "
+                   + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "content": __import__("base64").b64encode(content.encode("utf-8")).decode("ascii"),
+        "branch": branch,
+    }
+    if current_sha:
+        payload["sha"] = current_sha
+    updated = _github_api_json_request("PUT", api_url, token, payload, opener=opener)
+    commit_sha = (updated.get("commit") or {}).get("sha")
+    content_sha = (updated.get("content") or {}).get("sha")
+    if not commit_sha:
+        raise RuntimeError("GitHub không xác nhận commit sau khi upload report.")
+    return {
+        "commit_sha": commit_sha,
+        "content_sha": content_sha,
+        "created": not bool(current_sha),
+        "url": f"https://github.com/{repository}/blob/{quote(str(branch), safe='')}/{quote(str(path), safe='/')}",
+    }
 
 
 
@@ -10493,6 +10590,8 @@ class App:
         self.session_dir: Path | None = None
         self.analysis_last_report = None
         self.analysis_report_paths = {}
+        self._github_token = None  # Session-memory only; never write the credential to app settings.
+        self._github_upload_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
         self.auto_status_var = tk.StringVar(value="AUTO: TẮT")
@@ -10802,7 +10901,11 @@ class App:
         self.copy_summary_button = ttk.Button(analysis_top, text="COPY SUMMARY", command=self.copy_analysis_summary)
         self.copy_summary_button.pack(side="left", padx=(0, 6))
         self.copy_report_button = ttk.Button(analysis_top, text="COPY FULL REPORT", command=self.copy_analysis_report)
-        self.copy_report_button.pack(side="left", padx=(0, 8))
+        self.copy_report_button.pack(side="left", padx=(0, 5))
+        self.upload_report_button = ttk.Button(
+            analysis_top, text="UPLOAD REPORT", command=self.upload_analysis_report_to_github, state="disabled"
+        )
+        self.upload_report_button.pack(side="left", padx=(0, 8))
         ttk.Label(analysis_top, text="AUTO mỗi").pack(side="left", padx=(4, 2))
         self.auto_interval_spin = ttk.Spinbox(analysis_top, from_=MIN_AUTO_INTERVAL_MINUTES, to=MAX_AUTO_INTERVAL_MINUTES,
                                               width=5, textvariable=self.auto_interval_var, command=self._save_auto_interval_minutes)
@@ -11109,7 +11212,11 @@ class App:
         full_report_tools = ttk.Frame(self.full_report_page)
         full_report_tools.pack(fill="x", pady=(0, 4))
         ttk.Button(full_report_tools, text="COPY FULL REPORT", command=self.copy_analysis_report).pack(side="left")
-        ttk.Label(full_report_tools, text="Toàn bộ báo cáo engine · cuộn để xem · không rút gọn dữ liệu.",
+        self.upload_report_page_button = ttk.Button(
+            full_report_tools, text="UPLOAD TO GITHUB", command=self.upload_analysis_report_to_github, state="disabled"
+        )
+        self.upload_report_page_button.pack(side="left", padx=(6, 0))
+        ttk.Label(full_report_tools, text="Summary + toàn bộ Analysis Engine · upload lên repo main/report.",
                   foreground="#666666").pack(side="left", padx=10)
         full_report_body = ttk.Frame(self.full_report_page)
         full_report_body.pack(fill="both", expand=True)
@@ -11476,6 +11583,89 @@ class App:
         payload = compose_full_report_text(summary_text, engine_text)
         return self._copy_text_to_clipboard(payload, "Full Report")
 
+    def _refresh_github_upload_buttons(self):
+        """Enable upload only when a complete current-session analysis report exists."""
+        report = getattr(self, "analysis_last_report", None)
+        enabled = bool(
+            isinstance(report, dict)
+            and str(report.get("report_text") or "").strip()
+            and str(getattr(self, "analysis_summary_text", "") or "").strip()
+            and not getattr(self, "_github_upload_active", False)
+        )
+        state = "normal" if enabled else "disabled"
+        for name in ("upload_report_button", "upload_report_page_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                try:
+                    button.configure(state=state)
+                except tk.TclError:
+                    pass
+
+    def upload_analysis_report_to_github(self):
+        """Upload the same complete Summary + Engine payload used by COPY FULL REPORT."""
+        if getattr(self, "_github_upload_active", False):
+            return False
+        report = getattr(self, "analysis_last_report", None) or {}
+        engine_text = report.get("report_text", "") if isinstance(report, dict) else ""
+        summary_text = getattr(self, "analysis_summary_text", "")
+        if not str(summary_text or "").strip() or not str(engine_text or "").strip():
+            messagebox.showwarning(
+                "UPLOAD REPORT",
+                "Chưa có đủ BTC Decision Summary và Analysis Engine report. Hãy chạy ANALYZE trước."
+            )
+            return False
+        payload = compose_full_report_text(summary_text, engine_text)
+        confirmed = messagebox.askyesno(
+            "UPLOAD REPORT TO GITHUB",
+            "Sẽ tạo/cập nhật file report trên GitHub:\\n\\n"
+            "Repository: dkmbm11-pixel/1\\nBranch: main\\nPath: report\\n\\n"
+            "Nội dung gồm BTC Decision Summary + toàn bộ Analysis Engine report. "
+            "GitHub vẫn lưu lịch sử commit cũ. Tiếp tục upload?"
+        )
+        if not confirmed:
+            return False
+        token = getattr(self, "_github_token", None)
+        if not token:
+            token = simpledialog.askstring(
+                "GitHub authentication",
+                "Nhập Fine-grained Personal Access Token.\\n"
+                "Giới hạn token vào repo dkmbm11-pixel/1 và cấp Contents: Read and write.\\n\\n"
+                "Token chỉ giữ trong RAM khi ứng dụng đang chạy; không lưu vào file cấu hình.",
+                parent=self.root, show="*",
+            )
+            if token is None:
+                return False
+            token = str(token).strip()
+            if not token:
+                messagebox.showwarning("GitHub authentication", "Token đang trống.")
+                return False
+            self._github_token = token
+        self._github_upload_active = True
+        self._refresh_github_upload_buttons()
+        self.analysis_status_var.set("Đang upload Full Report lên GitHub…")
+        self.status.set("GitHub: đang cập nhật dkmbm11-pixel/1 · main/report…")
+        threading.Thread(
+            target=self._github_upload_worker,
+            args=(token, payload),
+            name="GitHubReportUpload",
+            daemon=True,
+        ).start()
+        return True
+
+    def _github_upload_worker(self, token, payload):
+        """Run network I/O off the Tk thread and return status through the app queue."""
+        try:
+            result = upload_report_to_github(token, payload)
+            self.events.put(("github_upload_done", result))
+        except GitHubAPIError as exc:
+            self.events.put(("github_upload_error", {
+                "message": str(exc), "status_code": exc.status_code,
+            }))
+        except Exception as exc:
+            self.events.put(("github_upload_error", {
+                "message": f"{type(exc).__name__}: {exc}", "status_code": None,
+            }))
+
     def _load_latest_liquidation_results(self):
         """Restore the newest saved three-range bundle so analysis survives app restarts."""
         try:
@@ -11537,6 +11727,7 @@ class App:
         self.analysis_last_report = None
         self.analysis_report_paths = {}
         self.analysis_summary_text = ""
+        self._refresh_github_upload_buttons()
         if hasattr(self, "full_report_text") and self.full_report_text.winfo_exists():
             self.full_report_text.configure(state="normal")
             self.full_report_text.delete("1.0", "end")
@@ -11761,6 +11952,7 @@ class App:
             self.analysis_last_report = report
             self.analysis_report_paths = {"json": str(json_path), "txt": str(txt_path)}
             self._render_analysis_report(report)
+            self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
             self.analysis_status_var.set(f"Đã lưu báo cáo · {json_path.name}")
             bias = report["flow"]["bias"]
@@ -15096,7 +15288,30 @@ class App:
         try:
             while True:
                 kind, payload = self.events.get_nowait()
-                if kind == "browser_window_created":
+                if kind == "github_upload_done":
+                    self._github_upload_active = False
+                    self._refresh_github_upload_buttons()
+                    commit_sha = str(payload.get("commit_sha") or "")
+                    created_label = "đã tạo mới" if payload.get("created") else "đã cập nhật"
+                    message = (
+                        f"Upload thành công: {created_label} GitHub report.\\n\\n"
+                        f"Commit: {commit_sha}\\n"
+                        f"File: {payload.get('url', '')}"
+                    )
+                    self.analysis_status_var.set("GitHub upload thành công · " + commit_sha[:12])
+                    self.status.set("Đã upload BTC Full Report lên GitHub · main/report.")
+                    messagebox.showinfo("UPLOAD REPORT · SUCCESS", message)
+                elif kind == "github_upload_error":
+                    self._github_upload_active = False
+                    status_code = payload.get("status_code")
+                    if status_code in (401, 403):
+                        self._github_token = None
+                    self._refresh_github_upload_buttons()
+                    error_text = str(payload.get("message") or "Không rõ lỗi")
+                    self.analysis_status_var.set("GitHub upload lỗi · " + error_text[:180])
+                    self.status.set("GitHub upload thất bại · " + error_text[:220])
+                    messagebox.showerror("UPLOAD REPORT · FAILED", error_text)
+                elif kind == "browser_window_created":
                     self._schedule_startup_liquidation()
                 elif kind == "liquidation_window_created":
                     # Keep the current desktop focus; Chromium is opened independently.
@@ -15243,6 +15458,7 @@ class App:
         if self._closing:
             return
         self._closing = True
+        self._github_token = None
         self._auto_enabled = False
         if self._auto_after_id is not None:
             try:
