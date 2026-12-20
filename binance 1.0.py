@@ -9949,6 +9949,41 @@ class LiquidationWorker(threading.Thread):
           return [...unique.values()].sort((a,b)=>a.y-b.y||a.x-b.x);
         }""");
 
+    async def _async_range_menu_is_open(self, page, menu=None):
+        """Require a real popup/menu signal; toolbar text alone is not proof the menu is open."""
+        menu = menu if menu is not None else await self._async_range_menu_snapshot(page)
+        labels = {item.get("label") for item in menu if item.get("label")}
+        semantic = [
+            item for item in menu
+            if re.search(
+                r"menu|listbox|popover|dropdown|menuitem|option|select-option",
+                str(item.get("role") or "") + " " + str(item.get("cls") or ""),
+                re.I,
+            )
+        ]
+        if len({item.get("label") for item in semantic}) >= 2:
+            return True
+
+        # CoinGlass sometimes paints the dropdown into a canvas or unlabelled popup.
+        # In that case, OCR confirms that multiple choices are actually visible together.
+        try:
+            lines, _debug = await self._async_ocr_viewport_lines(page, "range_menu_probe")
+            visual = [
+                line for line in lines
+                if self._canonical_range_text(line.get("text")) in {"24 hour", "3 day", "1 week"}
+                and line.get("cy", 9999) < 900
+            ]
+            visual_labels = {self._canonical_range_text(line.get("text")) for line in visual}
+            if len(visual_labels) >= 2:
+                ys = [float(line.get("cy", 0)) for line in visual]
+                xs = [float(line.get("cx", 0)) for line in visual]
+                if max(ys) - min(ys) <= 360 and max(xs) - min(xs) <= 620:
+                    return True
+        except Exception:
+            pass
+        # Do not treat labels found elsewhere in the document as an open dropdown.
+        return False
+
     async def _async_read_display_range(self, page):
         """Read the currently active Range chip from visible controls across the whole viewport."""
         candidates = await page.evaluate(r"""() => {
@@ -9961,6 +9996,8 @@ class LiquidationWorker(threading.Thread):
           for(const el of document.querySelectorAll(selector)){
             if(!visible(el))continue;
             const r=el.getBoundingClientRect();
+            // Range is a toolbar control; ignore chart annotations, legends and lower-page text.
+            if(r.top < -10 || r.top > 420)continue;
             const text=norm(el.innerText||el.textContent||'');
             const aria=norm(el.getAttribute('aria-label')||'');
             const title=norm(el.getAttribute('title')||'');
@@ -9987,7 +10024,7 @@ class LiquidationWorker(threading.Thread):
     async def _async_click_range_control(self, page):
         """Open the Range dropdown with a real mouse click; use viewport OCR only as fallback."""
         menu = await self._async_range_menu_snapshot(page)
-        if len({item.get("label") for item in menu}) >= 2:
+        if await self._async_range_menu_is_open(page, menu):
             return True
         clicked = await page.evaluate(r"""() => {
           const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
@@ -10041,7 +10078,7 @@ class LiquidationWorker(threading.Thread):
             await page.mouse.click(clicked["x"], clicked["y"])
             await page.wait_for_timeout(300)
             menu = await self._async_range_menu_snapshot(page)
-            if len({item.get("label") for item in menu}) >= 2:
+            if await self._async_range_menu_is_open(page, menu):
                 return True
 
         # CoinGlass can render the Range trigger as canvas/custom graphics; OCR is a last resort.
@@ -10065,7 +10102,7 @@ class LiquidationWorker(threading.Thread):
                 await page.mouse.click(target["cx"] * vw / max(1, iw), target["cy"] * vh / max(1, ih))
                 await page.wait_for_timeout(350)
                 menu = await self._async_range_menu_snapshot(page)
-                if len({item.get("label") for item in menu}) >= 2:
+                if await self._async_range_menu_is_open(page, menu):
                     return True
         except Exception:
             pass
@@ -10153,17 +10190,24 @@ class LiquidationWorker(threading.Thread):
         await page.wait_for_timeout(250)
         current = await self._async_read_display_range(page)
         menu = await self._async_range_menu_snapshot(page)
+        menu_open = await self._async_range_menu_is_open(page, menu)
         if current == target_label:
-            if len({item.get("label") for item in menu}) >= 2:
+            if menu_open:
                 await page.keyboard.press("Escape")
                 await page.wait_for_timeout(120)
             await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
             return {"range_code": range_code, "target": target_label, "verified": True, "method": "ALREADY_SELECTED"}
 
-        if len({item.get("label") for item in menu}) < 2:
+        if not menu_open:
             if not await self._async_click_range_control(page):
                 raise RuntimeError(f"Không mở được dropdown Range cho tab {range_code.upper()}.")
             menu = await self._async_range_menu_snapshot(page)
+            menu_open = await self._async_range_menu_is_open(page, menu)
+            if not menu_open:
+                raise RuntimeError(
+                    f"Đã click nút Range nhưng không xác nhận được popup đang mở cho {range_code.upper()}. "
+                    f"Options DOM: {menu}"
+                )
         selected = [item for item in menu if item.get("label") == target_label and item.get("selected")]
         if selected:
             await page.keyboard.press("Escape")
@@ -10201,7 +10245,7 @@ class LiquidationWorker(threading.Thread):
             checked = [item for item in menu_after if item.get("label") == target_label and item.get("selected")]
             current_after = await self._async_read_display_range(page)
             if checked or current_after == target_label:
-                if len({item.get("label") for item in menu_after}) >= 2:
+                if await self._async_range_menu_is_open(page, menu_after):
                     await page.keyboard.press("Escape")
                     await page.wait_for_timeout(150)
                 await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
