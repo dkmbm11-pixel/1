@@ -36,9 +36,12 @@ class VerifiedUpdaterHashTests(unittest.TestCase):
         expected_files = {"binance 1.0.py", "binance_decision_engine.py"}
         self.assertEqual(set(pinned), expected_files)
         for filename, expected_hash in pinned.items():
-            actual_hash = hashlib.sha256(
-                Path(__file__).with_name(filename).read_bytes()
-            ).hexdigest()
+            # Git for Windows may materialize LF source files as CRLF during
+            # checkout. The updater downloads raw.githubusercontent.com bytes,
+            # so compare using canonical LF bytes on every runner platform.
+            source_bytes = Path(__file__).with_name(filename).read_bytes()
+            canonical_bytes = source_bytes.replace(b"\r\n", b"\n")
+            actual_hash = hashlib.sha256(canonical_bytes).hexdigest()
             self.assertEqual(
                 actual_hash,
                 expected_hash,
