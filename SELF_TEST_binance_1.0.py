@@ -186,6 +186,58 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(leads[0]["pre_alert_time_utc"], "2026-12-04T00:00:00+00:00")
         self.assertEqual(leads[0]["lead_hours"], 9.5)
 
+
+    def test_pre_breakout_lead_uses_source_candle_time_when_detection_is_late(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:29:59+00:00", "direction": "BEARISH"},
+            {"event_type": "PRE_BREAKOUT_WATCH_ENDED", "time_utc": "2026-12-14T08:44:59+00:00", "direction": "BEARISH", "state": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"},
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-14T09:14:59+00:00",
+                "breakout_candle_time_utc": "2026-12-14T08:44:59+00:00",
+                "direction": "BEARISH",
+            },
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events)
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["breakout_time_utc"], "2026-12-14T08:44:59+00:00")
+        self.assertEqual(leads[0]["breakout_detected_time_utc"], "2026-12-14T09:14:59+00:00")
+        self.assertEqual(leads[0]["pre_alert_time_utc"], "2026-12-14T08:29:59+00:00")
+        self.assertEqual(leads[0]["lead_hours"], 0.25)
+
+    def test_pre_breakout_lead_does_not_use_late_detection_to_create_false_warning(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:29:59+00:00", "direction": "BEARISH"},
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-14T09:14:59+00:00",
+                "breakout_candle_time_utc": "2026-12-14T08:14:59+00:00",
+                "direction": "BEARISH",
+            },
+        ]
+        self.assertEqual(APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events), [])
+
+    def test_pre_breakout_lead_intervals_are_isolated_by_direction(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:00:00+00:00", "direction": "BULLISH"},
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:15:00+00:00", "direction": "BEARISH"},
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-14T09:00:00+00:00",
+                "breakout_candle_time_utc": "2026-12-14T08:30:00+00:00",
+                "direction": "BEARISH",
+            },
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-14T09:15:00+00:00",
+                "breakout_candle_time_utc": "2026-12-14T08:45:00+00:00",
+                "direction": "BULLISH",
+            },
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events)
+        self.assertEqual({item["direction"] for item in leads}, {"BULLISH", "BEARISH"})
+        self.assertEqual(len(leads), 2)
+
     def test_pre_breakout_lead_time_is_closed_when_radar_leaves_watch_state(self):
         events = [
             {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-10T00:00:00+00:00", "direction": "BEARISH"},
