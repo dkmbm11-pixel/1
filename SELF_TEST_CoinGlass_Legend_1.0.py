@@ -16,6 +16,7 @@ import json
 from datetime import datetime, timedelta
 from urllib.error import HTTPError
 from pathlib import Path
+import uuid
 
 SOURCE = Path(__file__).with_name("CoinGlass_Legend_1.0.py")
 if not SOURCE.is_file():
@@ -3662,6 +3663,18 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("save_github_token_to_credential_manager(token)", source)
         self.assertNotIn("Session-memory only; never write the credential", source)
         self.assertNotIn('"github_token":', source)
+
+    def test_windows_credential_manager_round_trip_uses_an_isolated_temporary_target(self):
+        if MODULE.os.name != "nt":
+            self.skipTest("Windows Credential Manager is only available on Windows.")
+        target = MODULE.GITHUB_TOKEN_CREDENTIAL_TARGET + "/SELF_TEST_" + uuid.uuid4().hex
+        token = "COINGLASS_LEGEND_TEST_TOKEN_NOT_VALID"
+        try:
+            self.assertTrue(MODULE.save_github_token_to_credential_manager(token, target=target))
+            self.assertEqual(MODULE.load_github_token_from_credential_manager(target=target), token)
+        finally:
+            MODULE.delete_github_token_from_credential_manager(target=target)
+        self.assertIsNone(MODULE.load_github_token_from_credential_manager(target=target))
 
     def test_credential_manager_helpers_fail_closed_off_windows(self):
         if MODULE.os.name == "nt":
