@@ -138,6 +138,70 @@ def _flow_map(flow_snapshot, metrics):
     return result
 
 
+def _market_context(metrics):
+    """Read positioning/OI/Funding as risk context only; absent history stays UNKNOWN."""
+    rows = {
+        str(item.get("id") or ""): item
+        for item in (metrics or [])
+        if isinstance(item, dict)
+    }
+
+    def value(metric_id):
+        item = rows.get(metric_id) or {}
+        freshness = str(item.get("freshness") or "FRESH").upper()
+        status = str(item.get("status") or "").upper()
+        if freshness in ("STALE", "OLD", "MISSING") or status in ("MISSING", "STALE", "ERROR"):
+            return None
+        return _num(item.get("value"))
+
+    def direction(metric_id):
+        item = rows.get(metric_id) or {}
+        freshness = str(item.get("freshness") or "FRESH").upper()
+        if freshness in ("STALE", "OLD", "MISSING"):
+            return None
+        return str(item.get("direction") or "").upper() or None
+
+    positions = value("top_trader_1h")
+    accounts = value("top_trader_accounts_1h")
+    funding = value("funding_4h")
+    oi = {
+        "15m": value("open_interest_delta_15m"),
+        "1h": value("open_interest_delta_1h"),
+        "4h": value("open_interest_delta_4h"),
+    }
+    trader_position_direction = direction("top_trader_1h")
+    trader_accounts_direction = direction("top_trader_accounts_1h")
+    funding_direction = direction("funding_4h")
+    crowding = "UNKNOWN"
+    if positions is not None and accounts is not None and funding is not None:
+        crowd_long = (positions >= 1.5 or accounts >= 1.5) and funding > 0
+        crowd_short = (positions <= (1.0 / 1.5) or accounts <= (1.0 / 1.5)) and funding < 0
+        if crowd_long and crowd_short:
+            crowding = "POSITIONING_DIVERGENCE"
+        elif crowd_long:
+            crowding = "LONG_CROWDING_RISK"
+        elif crowd_short:
+            crowding = "SHORT_CROWDING_RISK"
+        else:
+            crowding = "NO_EXTREME_CROWDING_DETECTED"
+    return {
+        "open_interest_delta": oi,
+        "funding": {"value": funding, "direction": funding_direction},
+        "top_trader": {
+            "positions_ratio": positions,
+            "accounts_ratio": accounts,
+            "positions_direction": trader_position_direction,
+            "accounts_direction": trader_accounts_direction,
+            "agreement": bool(
+                trader_position_direction and
+                trader_position_direction == trader_accounts_direction
+            ),
+        },
+        "crowding_risk": crowding,
+        "role": "RISK_CONTEXT_ONLY_NOT_STANDALONE_DIRECTION_OR_ENTRY_VETO",
+    }
+
+
 def _flow_score(flow, side):
     target = "BULLISH" if side == "LONG" else "BEARISH"
     spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")
@@ -229,16 +293,19 @@ def _make_plan(side, source, status, entry, stop, structures, liquidation,
     risk = entry - stop if side == "LONG" else stop - entry
     if risk <= max(entry * 0.00015, 1e-8):
         return None
-    target, target_source = _target_for(side, entry, stop, structures, liquidation)
-    if target is None:
-        return None
-    reward = target - entry if side == "LONG" else entry - target
-    rr = reward / risk if risk > 0 else 0.0
-    if rr < MIN_EXECUTABLE_RR:
-        return None
     atr_value = _num(atr_value, entry * 0.002)
     buffer = max(atr_value * 0.15, entry * 0.00025)
     zone_half = max(atr_value * 0.12, entry * 0.0003)
+    target, target_source = _target_for(side, entry, stop, structures, liquidation)
+    if target is None:
+        return None
+    # Validate RR at the adverse edge of the proposed Entry zone, not only at its midpoint.
+    adverse_entry = entry + zone_half if side == "LONG" else entry - zone_half
+    effective_risk = adverse_entry - stop if side == "LONG" else stop - adverse_entry
+    effective_reward = target - adverse_entry if side == "LONG" else adverse_entry - target
+    rr = effective_reward / effective_risk if effective_risk > 0 else 0.0
+    if effective_risk <= 0 or effective_reward <= 0 or rr < MIN_EXECUTABLE_RR:
+        return None
     return {
         "status": status,
         "structural_status": status,
@@ -306,6 +373,17 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
     if event is None:
         return result
 
+    event_age = len(candles15) - 1 - int(event["index"])
+    result["event_age_15m_bars"] = event_age
+    if event_age > 4:
+        result.update({
+            "state": "STALE_REVERSAL_EVENT",
+            "signal": "STALE_SWEEP_RECLAIM",
+            "level": round(event["reference"], 2),
+            "evidence": ["Sweep/reclaim pattern is older than the 4-bar early-entry window; do not revive the stale setup."],
+        })
+        return result
+
     event_candle = event["candle"]
     later = candles15[event["index"] + 1:]
     if side == "LONG":
@@ -337,7 +415,10 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
     score += 10 if flow_result["confirmed"] else 0
     score += 8 if not structure4h_opposed else 0
     score = min(100, score)
-    signal = "BULLISH_SPRING_RECLAIM_CHOCH" if side == "LONG" else "BEARISH_UTAD_RECLAIM_CHOCH"
+    signal = (
+        "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH"
+        if side == "LONG" else "BEARISH_UTAD_RECLAIM_FOLLOWTHROUGH"
+    )
     evidence = [
         f"{'Spring' if side == 'LONG' else 'UTAD'}-like sweep/reclaim at {event['reference']:.2f}",
         f"Closed 15M rejection wick {event['wick']:.2f}",
@@ -462,17 +543,27 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         direction = "BULLISH"
     elif break_down:
         direction = "BEARISH"
-    if direction is None:
+    if direction is None or not (break_up or break_down):
+        watch_direction = direction or "UNRESOLVED"
+        watch_score = min(75, 35 + 5 * max(top_touches, bottom_touches)
+                          + (flow_bull["points"] if direction == "BULLISH" else
+                             flow_bear["points"] if direction == "BEARISH" else 0))
         result.update({
             "state": "PRE_BREAKOUT_WATCH",
-            "direction": "UNRESOLVED",
+            "direction": watch_direction,
+            "watch_tier": "EARLY" if direction in ("BULLISH", "BEARISH") else "OBSERVATION",
+            "watch_score": watch_score,
             "range_high": round(high, 2), "range_low": round(low, 2),
             "lookback_hours": lookback,
             "top_touches": top_touches, "bottom_touches": bottom_touches,
+            "trigger_up": round(high + buffer, 2),
+            "trigger_down": round(low - buffer, 2),
+            "invalidation": round(low if direction == "BULLISH" else high, 2)
+                if direction in ("BULLISH", "BEARISH") else None,
             "evidence": [
                 f"{lookback}H compression range {low:.2f}–{high:.2f}",
                 f"Edge tests upper {top_touches}, lower {bottom_touches}",
-                "No closed 15M breakout yet",
+                f"Directional pressure {watch_direction}; closed 15M range breakout not yet confirmed",
             ],
         })
         return result
@@ -497,6 +588,12 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
                 if candle["high"] >= breakout_level - tolerance and candle["close"] < breakout_level:
                     retest_found = True
     continuation = len(breakout_indices) >= 2 and not retest_found
+    breakout_extension_atr = (
+        (price - breakout_level) / max(atr15, 1e-9)
+        if side == "LONG" else
+        (breakout_level - price) / max(atr15, 1e-9)
+    )
+    no_retest_extension_ok = breakout_extension_atr <= 1.25
     volume_sample = [item["volume"] for item in candles15[-21:-1] if item["volume"] > 0]
     average_volume = sum(volume_sample) / len(volume_sample) if volume_sample else 0.0
     volume_ratio = latest["volume"] / average_volume if average_volume > 0 else None
@@ -520,6 +617,8 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         "flow": flow_result,
         "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
         "retest_detected": retest_found,
+        "breakout_extension_atr": round(breakout_extension_atr, 3),
+        "no_retest_extension_ok": no_retest_extension_ok,
         "structure_1h": structure1h,
         "structure_4h": structure4h,
         "evidence": [
@@ -557,7 +656,7 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
             plan["structural_ready"] = True
             plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["retest"] = plan
-    if continuation and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
+    if continuation and no_retest_extension_ok and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
         stop = breakout_level - atr15 * 0.90 if side == "LONG" else breakout_level + atr15 * 0.90
         plan = _make_plan(
             side, "BREAKOUT_NO_RETEST", "NO_RETEST_CONTINUATION_ENTRY_READY", price, stop,
@@ -615,6 +714,7 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
         "direction": direction,
         "flow": flow_result,
         "plan": plan,
+        "daily_context": "TREND_ONLY_WITH_DAILY_DIRECTION",
     })
     if plan:
         plan["executable"] = bool(live_quote_valid)
@@ -639,6 +739,7 @@ class DecisionEngineV2:
             price = candles["15m"][-1]["close"]
         live_quote_valid = bool(snapshot.get("live_quote_valid"))
         flow = _flow_map(snapshot.get("flow"), snapshot.get("metrics"))
+        market_context = _market_context(snapshot.get("metrics"))
         structures = {tf: _structure(candles[tf]) for tf in TIMEFRAMES}
         daily_state = structures["1d"]["state"]
         if daily_state.startswith("BULLISH"):
@@ -653,7 +754,8 @@ class DecisionEngineV2:
                 "engine_id": ENGINE_ID, "engine_version": ENGINE_VERSION,
                 "status": "WAIT_OHLC", "as_of_ms": as_of_ms,
                 "market_location": {"daily_bias": daily_bias, "structures": structures},
-                "flow": flow, "reversal": {"LONG": {}, "SHORT": {}},
+                "flow": flow, "market_context": market_context,
+                "reversal": {"LONG": {}, "SHORT": {}},
                 "breakout": {"state": "INSUFFICIENT_OHLC"},
                 "trend": {"state": "INSUFFICIENT_OHLC"},
                 "entry_decision": {
@@ -757,6 +859,7 @@ class DecisionEngineV2:
                 ),
             },
             "flow": flow,
+            "market_context": market_context,
             "reversal": reversals,
             "reversal_states": reversal_states,
             "breakout": breakout,
