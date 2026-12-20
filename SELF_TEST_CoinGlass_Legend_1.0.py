@@ -3656,6 +3656,9 @@ class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
         }
         snapshot = MODULE.build_forward_snapshot_record(report, ohlc)
         self.assertEqual(snapshot["snapshot_key"], str(candle_close))
+        self.assertIsNone(MODULE.build_forward_snapshot_record(
+            report, {"status": "UNAVAILABLE", "timeframes": ohlc["timeframes"]},
+        ))
         self.assertEqual(snapshot["flow"]["bias"], "BEARISH")
         self.assertEqual(snapshot["daily"]["bias"], "MIXED")
         self.assertEqual(snapshot["metrics"]["spot_cvd_15m"]["raw"], "-123")
@@ -3687,6 +3690,8 @@ class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
             "btc_price": 100.0,
             "flow": {"bias": "BULLISH"},
             "daily": {"bias": "BEARISH"},
+            "reversal_risk": {"direction": "BULLISH"},
+            "major_reversal_best_side": "BEARISH",
         }]
         result = MODULE.evaluate_forward_snapshots(
             snapshots, candles, now_ms=200 * interval,
@@ -3695,8 +3700,12 @@ class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
         self.assertEqual(one_hour["state"], "EVALUATED")
         self.assertEqual(one_hour["flow_signal"]["state"], "FOLLOW_THROUGH")
         self.assertEqual(one_hour["daily_signal"]["state"], "AGAINST")
+        self.assertEqual(one_hour["reversal_risk_signal"]["state"], "FOLLOW_THROUGH")
+        self.assertEqual(one_hour["major_reversal_signal"]["state"], "AGAINST")
         self.assertEqual(result["summary"]["1H"]["flow_signal"]["scored"], 1)
         self.assertEqual(result["summary"]["1H"]["daily_signal"]["AGAINST"], 1)
+        self.assertEqual(result["summary"]["1H"]["reversal_risk_signal"]["FOLLOW_THROUGH"], 1)
+        self.assertEqual(result["summary"]["1H"]["major_reversal_signal"]["AGAINST"], 1)
 
     def test_forward_audit_updates_pending_horizons_without_replacing_completed_horizons(self):
         interval = 15 * 60 * 1000
@@ -3724,6 +3733,18 @@ class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
         self.assertEqual(second["snapshots"][0]["horizons"]["1H"]["state"], "EVALUATED")
         self.assertEqual(second["snapshots"][0]["horizons"]["4H"]["state"], "EVALUATED")
         self.assertEqual(second["snapshots"][0]["horizons"]["24H"]["state"], "EVALUATED")
+
+    def test_forward_snapshot_retention_keeps_only_most_recent_rows(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshots.jsonl"
+            for index in range(3):
+                self.assertTrue(MODULE.append_forward_snapshot(
+                    path, {"snapshot_key": f"close-{index}", "captured_at_ms": index},
+                    max_rows=2,
+                ))
+            rows = MODULE.read_forward_snapshot_rows(path, limit=10)
+            self.assertEqual([row["snapshot_key"] for row in rows], ["close-1", "close-2"])
 
     def test_replay_and_forward_audit_are_wired_into_application_ui(self):
         source = SOURCE.read_text(encoding="utf-8")
