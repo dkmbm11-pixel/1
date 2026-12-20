@@ -309,6 +309,63 @@ def calculate_setup_priority_urgency(expiry, next_action, base_tier, base_score)
     }
 
 
+def audit_target_before_entry(direction, target, candles_after_event, *,
+                                entry_ready=False, entry_candle_offset=None,
+                                live_price=None, live_quote_valid=False):
+    """Detect whether TP1 was reached before an actionable Entry existed."""
+    direction = str(direction or "").upper()
+    if direction not in ("LONG", "SHORT") or target is None:
+        return {"target_touched_before_entry": False,
+                "state": "NO_TARGET" if target is None else "INVALID_DIRECTION",
+                "target": target, "source": None, "observed_price": None,
+                "candle_offset": None, "candle_close_time_ms": None}
+    try:
+        target_value = float(target)
+    except (TypeError, ValueError, OverflowError):
+        target_value = None
+    if target_value is None or not math.isfinite(target_value) or target_value <= 0:
+        return {"target_touched_before_entry": False, "state": "INVALID_TARGET",
+                "target": target, "source": None, "observed_price": None,
+                "candle_offset": None, "candle_close_time_ms": None}
+    candles = list(candles_after_event or [])
+    if entry_ready:
+        try:
+            end_offset = (len(candles) - 1 if entry_candle_offset is None
+                          else max(-1, min(len(candles) - 1, int(entry_candle_offset))))
+        except (TypeError, ValueError, OverflowError):
+            end_offset = len(candles) - 1
+    else:
+        end_offset = len(candles) - 1
+    for index, candle in enumerate(candles[:end_offset + 1]):
+        try:
+            high, low = float(candle.get("high")), float(candle.get("low"))
+        except (TypeError, ValueError, OverflowError, AttributeError):
+            continue
+        if not math.isfinite(high) or not math.isfinite(low):
+            continue
+        touched = high >= target_value if direction == "LONG" else low <= target_value
+        if touched:
+            return {"target_touched_before_entry": True, "state": "TARGET_REACHED_BEFORE_ENTRY",
+                    "target": round(target_value, 2), "source": "CLOSED_15M_HIGH_LOW",
+                    "observed_price": round(high if direction == "LONG" else low, 2),
+                    "candle_offset": index, "candle_close_time_ms": candle.get("close_time_ms")}
+    if not entry_ready and live_quote_valid:
+        try:
+            live = float(live_price)
+        except (TypeError, ValueError, OverflowError):
+            live = None
+        if live is not None and math.isfinite(live):
+            touched = live >= target_value if direction == "LONG" else live <= target_value
+            if touched:
+                return {"target_touched_before_entry": True, "state": "TARGET_REACHED_BEFORE_ENTRY",
+                        "target": round(target_value, 2), "source": "FRESH_LIVE_TICKER",
+                        "observed_price": round(live, 2), "candle_offset": None,
+                        "candle_close_time_ms": None}
+    return {"target_touched_before_entry": False, "state": "NOT_REACHED_BEFORE_ENTRY",
+            "target": round(target_value, 2), "source": None, "observed_price": None,
+            "candle_offset": None, "candle_close_time_ms": None}
+
+
 def classify_pre_reversal_flow_context(side, flow_snapshot, price_rejection=False,
                                        price_exhaustion=False):
     """Separate cross-venue disagreement from same-venue HTF/LTF reversal divergence.
@@ -3458,9 +3515,12 @@ class BTCAnalysisEngine:
                 item["priority_rank"] = None
                 item["priority_role"] = "INACTIVE"
                 item["distance_to_next_action_pct"] = None
-                item["plan_quality"] = "INACTIVE"
+                missed_move = lifecycle == "TARGET_REACHED_BEFORE_ENTRY"
+                item["plan_quality"] = "TARGET_REACHED_BEFORE_ENTRY" if missed_move else "INACTIVE"
                 item["execution_eligibility"] = "INACTIVE"  # backward-compatible alias
-                item["entry_readiness"] = "INACTIVE"
+                item["entry_readiness"] = "TARGET_REACHED_BEFORE_ENTRY" if missed_move else "INACTIVE"
+                if missed_move:
+                    item["watch_only_reason"] = "TP1 đã bị chạm trước khi Entry hợp lệ; setup cũ bị khóa, không dùng lại vùng Entry/SL/TP."
                 item["opposing_pre_alert_overlap"] = None
                 continue
 
@@ -6625,12 +6685,13 @@ class BTCAnalysisEngine:
                 confirmed_retest = False
                 if trigger_passed:
                     break_index = int(trigger_audit["first_break_index"])
-                    confirmed_retest = any(
-                        float(candle["low"]) <= trigger_entry + retest_tolerance and
-                        float(candle["close"]) >= trigger_entry and
-                        float(candle["close"]) > float(candle["open"])
-                        for candle in c15[break_index+1:]
-                    )
+                    confirmed_retest_index = next((
+                        idx for idx, candle in enumerate(c15[break_index+1:], start=break_index+1)
+                        if float(candle["low"]) <= trigger_entry + retest_tolerance and
+                           float(candle["close"]) >= trigger_entry and
+                           float(candle["close"]) > float(candle["open"])
+                    ), None)
+                    confirmed_retest = confirmed_retest_index is not None
             else:
                 early_min = level - atr * 0.16
                 early_max = level + atr * 0.01
@@ -6655,14 +6716,44 @@ class BTCAnalysisEngine:
                 confirmed_retest = False
                 if trigger_passed:
                     break_index = int(trigger_audit["first_break_index"])
-                    confirmed_retest = any(
-                        float(candle["high"]) >= trigger_entry - retest_tolerance and
-                        float(candle["close"]) <= trigger_entry and
-                        float(candle["close"]) < float(candle["open"])
-                        for candle in c15[break_index+1:]
-                    )
+                    confirmed_retest_index = next((
+                        idx for idx, candle in enumerate(c15[break_index+1:], start=break_index+1)
+                        if float(candle["high"]) >= trigger_entry - retest_tolerance and
+                           float(candle["close"]) <= trigger_entry and
+                           float(candle["close"]) < float(candle["open"])
+                    ), None)
+                    confirmed_retest = confirmed_retest_index is not None
 
             event_age = len(c15) - 1 - event_index
+            live_target_quote_valid = bool(
+                price_sync.get("live_quote_valid", False)
+                and str(price_sync.get("execution_price_source") or "").upper()
+                    == "BINANCE_USDM_FUTURES_LAST_PRICE"
+            )
+            early_math_plan_valid = bool(
+                target1 is not None and early_rr is not None
+                and math.isfinite(early_rr) and early_rr >= 1.20
+            )
+            confirmed_math_plan_valid = bool(
+                trigger_tp1 is not None and confirmed_rr is not None
+                and math.isfinite(confirmed_rr) and confirmed_rr >= 1.20
+            )
+            early_target_audit = audit_target_before_entry(
+                direction, target1, after_event, entry_ready=bool(early_retest),
+                entry_candle_offset=(len(after_event) - 1 if early_retest else None),
+                live_price=close_price, live_quote_valid=live_target_quote_valid)
+            confirmed_retest_offset = (
+                confirmed_retest_index - event_index - 1
+                if confirmed_retest_index is not None else None)
+            confirmed_target_audit = audit_target_before_entry(
+                direction, trigger_tp1, after_event,
+                entry_ready=bool(confirmed and trigger_passed and confirmed_retest),
+                entry_candle_offset=confirmed_retest_offset,
+                live_price=close_price, live_quote_valid=live_target_quote_valid)
+            early_target_missed = bool(
+                early_math_plan_valid and early_target_audit["target_touched_before_entry"])
+            confirmed_target_missed = bool(
+                confirmed_math_plan_valid and confirmed_target_audit["target_touched_before_entry"])
             lifecycle_eval = cls._evaluate_setup_lifecycle(
                 direction, level, stop, close_price, after_event, event_age, atr,
                 cls.MAX_REVERSAL_EVENT_LIFETIME_BARS,
@@ -6674,6 +6765,8 @@ class BTCAnalysisEngine:
                 early_status = "EARLY_ENTRY_INVALIDATED"
             elif expired:
                 early_status = "EARLY_ENTRY_EXPIRED"
+            elif early_target_missed:
+                early_status = "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY"
             elif early_retest:
                 early_status = "EARLY_ENTRY_READY"
             elif early_too_far:
@@ -6684,6 +6777,7 @@ class BTCAnalysisEngine:
                 early_status = "EARLY_ENTRY_WAIT_LIVE_PRICE"
             early = {
                 "status": early_status, "phase": "EARLY", "direction": direction,
+                "target_before_entry_audit": early_target_audit,
                 "entry_min": round(early_min, 2), "entry_max": round(early_max, 2),
                 "entry": round(early_entry, 2), "stop_loss": round(stop, 2),
                 "take_profit_1": round(target1, 2) if target1 is not None else None,
@@ -6699,6 +6793,8 @@ class BTCAnalysisEngine:
                 confirmed_status = "CONFIRMED_ENTRY_INVALIDATED"
             elif expired:
                 confirmed_status = "CONFIRMED_ENTRY_EXPIRED"
+            elif confirmed_target_missed:
+                confirmed_status = "CONFIRMED_ENTRY_TARGET_REACHED_BEFORE_ENTRY"
             elif not confirmed:
                 confirmed_status = "WAIT_CONFIRMATION"
             elif not trigger_passed:
@@ -6711,6 +6807,7 @@ class BTCAnalysisEngine:
                 confirmed_status = "CONFIRMED_ENTRY_WAIT_LIVE_PRICE"
             confirmed_plan = {
                 "status": confirmed_status, "phase": "CONFIRMED", "direction": direction,
+                "target_before_entry_audit": confirmed_target_audit,
                 "entry": round(trigger_entry, 2),
                 "retest_min": round(trigger_entry - retest_tolerance, 2),
                 "retest_max": round(trigger_entry + retest_tolerance, 2),
@@ -6748,10 +6845,8 @@ class BTCAnalysisEngine:
                 "live_execution_reference": round(float(close_price), 2),
                 "trigger_confirmation_rule": trigger_audit["rule"],
             })
-            early_plan_valid = (target1 is not None and early_rr is not None and
-                                math.isfinite(early_rr) and early_rr >= 1.20)
-            confirmed_plan_valid = (trigger_tp1 is not None and confirmed_rr is not None and
-                                    math.isfinite(confirmed_rr) and confirmed_rr >= 1.20)
+            early_plan_valid = bool(early_math_plan_valid and not early_target_missed)
+            confirmed_plan_valid = bool(confirmed_math_plan_valid and not confirmed_target_missed)
             confirmed_entry_ready = (confirmed_status == "CONFIRMED_ENTRY_READY" and confirmed_plan_valid)
 
             # Plan quality is independent from whether price has reached the entry trigger.
@@ -6761,7 +6856,9 @@ class BTCAnalysisEngine:
                                          "WAIT_LIVE_PRICE_REVALIDATION" if early_status == "EARLY_ENTRY_WAIT_LIVE_PRICE" and early_plan_valid else
                                          "WAIT_RETEST" if early_plan_valid and early_status in ("EARLY_ENTRY_ARMED", "EARLY_ENTRY_WAIT_RETEST") else
                                          early_status)
-            early["execution_reason"] = ("Kế hoạch có TP1/RR tối thiểu 1.20R; chưa phải Entry cho tới khi retest/rejection đạt điều kiện."
+            early["execution_reason"] = ("TP1 đã bị chạm trước khi Entry hợp lệ; bỏ kế hoạch Early cũ và chờ setup mới."
+                if early_target_missed else
+                "Kế hoạch có TP1/RR tối thiểu 1.20R; chưa phải Entry cho tới khi retest/rejection đạt điều kiện."
                 if early_plan_valid else
                 ("Không có TP1 phía trước đạt RR tối thiểu 1.20R; chỉ theo dõi, không coi là Entry plan."
                  if target_source == "TARGETS_OUTSIDE_RR" or target1 is None else
@@ -6775,7 +6872,9 @@ class BTCAnalysisEngine:
                 "WAIT_RETEST" if confirmed_status == "CONFIRMED_ENTRY_WAIT_RETEST" and confirmed_plan_valid else
                 "WAIT_LIVE_PRICE_REVALIDATION" if confirmed_status == "CONFIRMED_ENTRY_WAIT_LIVE_PRICE" and confirmed_plan_valid else
                 "WATCH_ONLY_NO_VALID_TP" if not confirmed_plan_valid else confirmed_status)
-            confirmed_plan["execution_reason"] = ("Kế hoạch có TP1/RR tối thiểu 1.20R và trigger/retest đã xác nhận."
+            confirmed_plan["execution_reason"] = ("TP1 đã bị chạm trước khi Entry hợp lệ; bỏ kế hoạch Confirmed cũ và chờ setup mới."
+                if confirmed_target_missed else
+                "Kế hoạch có TP1/RR tối thiểu 1.20R và trigger/retest đã xác nhận."
                 if confirmed_entry_ready else
                 "TP1/RR hợp lệ nhưng còn chờ xác nhận cấu trúc/flow 1H-4H hoặc trigger/retest."
                 if confirmed_plan_valid else
@@ -6791,18 +6890,35 @@ class BTCAnalysisEngine:
                 entry_ready=bool((early_status == "EARLY_ENTRY_READY" and early_plan_valid) or confirmed_entry_ready),
                 permission_confirmed=confirmed, confirmed_status=confirmed_status,
                 early_status=early_status)
+            missed_move = bool(
+                (early_target_missed or confirmed_target_missed)
+                and not (early_plan_valid or confirmed_plan_valid)
+                and not invalidated and not expired)
+            if missed_move:
+                lifecycle = "TARGET_REACHED_BEFORE_ENTRY"
+                lifecycle_eval = dict(lifecycle_eval)
+                lifecycle_eval.update({
+                    "state": "TARGET_REACHED_BEFORE_ENTRY",
+                    "display_state": "TARGET_REACHED_BEFORE_ENTRY",
+                    "reason": "TP1 đã bị chạm sau nến sự kiện nhưng trước khi một Entry hợp lệ được xác nhận; kế hoạch cũ đã lỡ nhịp và bị khóa.",
+                    "invalidation_type": None, "bars_remaining": 0,
+                    "eligible_closed_bars_remaining": 0, "expires_on_next_15m_close": False,
+                    "target_before_entry_audit": early_target_audit if early_target_missed else confirmed_target_audit})
             if lifecycle == "SETUP_ARMED" and (early_status == "EARLY_ENTRY_READY" or confirmed_status == "CONFIRMED_ENTRY_READY"):
                 # Structurally ready but watch-only when a valid TP/RR is unavailable
                 # or live execution price has not been revalidated.
                 pass
             lifecycle_reason = lifecycle_eval.get("reason")
-            if lifecycle not in ("INVALIDATED", "EXPIRED"):
+            if lifecycle == "TARGET_REACHED_BEFORE_ENTRY":
+                lifecycle_reason = lifecycle_eval.get("reason")
+            elif lifecycle not in ("INVALIDATED", "EXPIRED"):
                 lifecycle_reason = ("Đã phát hiện Sweep/Reclaim hoặc CHoCH; setup còn hiệu lực. "
                                     "Entry sớm cần retest có rejection; Entry xác nhận cần breakout rồi retest riêng.")
             return {"signal": signal_type, "level": round(level, 2), "level_source": source,
                     "lifecycle": lifecycle,
                     "sweep_extreme": round(float(sweep_extreme), 2), "event_age_15m_bars": event_age,
                     "expiry": lifecycle_eval, "invalidation_reason": lifecycle_eval.get("reason") if invalidated else None,
+                    "target_before_entry_audit": {"early": early_target_audit, "confirmed": confirmed_target_audit},
                     "flow": flow, "early": early, "confirmed": confirmed_plan,
                     "execution_eligibility": execution_eligibility,
                     "watch_only_reason": ("Không có đường kế hoạch nào có TP1/RR hợp lệ; chỉ theo dõi cho đến khi có mục tiêu phù hợp hoặc sự kiện mới."
@@ -7572,9 +7688,11 @@ class BTCAnalysisEngine:
                 f"  EARLY: {('AUDIT ONLY RAW · ' if daily_gate else '')}{early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {cls._fmt_price(early.get('entry_min'))}–{cls._fmt_price(early.get('entry_max'))} · SL {cls._fmt_price(early.get('stop_loss'))}",
                 f"    TP1 {cls._fmt_price(early.get('take_profit_1'))} · TP2 {cls._fmt_price(early.get('take_profit_2'))} · RR {early.get('risk_reward_1') if early.get('risk_reward_1') is not None else '—'}",
                 f"    Điều kiện: {early.get('trigger') or 'Chưa có điều kiện kích hoạt.'}",
+                f"    TARGET AUDIT: {(early.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · source {(early.get('target_before_entry_audit') or {}).get('source') or '—'} · observed {cls._fmt_price((early.get('target_before_entry_audit') or {}).get('observed_price'))}",
                 f"  CONFIRMED: {('AUDIT ONLY RAW · ' if daily_gate else '')}{confirmed.get('status', '—')} · plan {confirmed.get('plan_quality', confirmed.get('execution_status', '—'))} · readiness {confirmed.get('entry_readiness', '—')} · Trigger {cls._fmt_price(confirmed.get('entry'))} · Retest {cls._fmt_price(confirmed.get('retest_min'))}–{cls._fmt_price(confirmed.get('retest_max'))}",
                 f"    SL {cls._fmt_price(confirmed.get('stop_loss'))} · TP1 {cls._fmt_price(confirmed.get('take_profit_1'))} · TP2 {cls._fmt_price(confirmed.get('take_profit_2'))} · RR {confirmed.get('risk_reward_1') if confirmed.get('risk_reward_1') is not None else '—'}",
                 f"    Điều kiện: {confirmed.get('trigger') or 'Chưa có điều kiện xác nhận.'}",
+                f"    TARGET AUDIT: {(confirmed.get('target_before_entry_audit') or {}).get('state', 'NOT_AUDITED')} · source {(confirmed.get('target_before_entry_audit') or {}).get('source') or '—'} · observed {cls._fmt_price((confirmed.get('target_before_entry_audit') or {}).get('observed_price'))}",
                 f"    TRIGGER AUDIT: {confirmed.get('trigger_confirmation_state', 'UNKNOWN')} · last closed 15M {cls._fmt_price(confirmed.get('latest_closed_15m_close'))} · live ref {cls._fmt_price(confirmed.get('live_execution_reference'))} · first break close {cls._fmt_price(confirmed.get('trigger_confirmation_candle_close'))}",
             ])
         lines.extend(["", "6) REVERSAL ALERT · PRE-ALERT / EARLY / CONFIRMED ENTRY",
@@ -12333,7 +12451,7 @@ class App:
             expiry = item.get("expiry") or {}
             lifecycle = str(item.get("lifecycle") or item.get("signal") or "").upper()
             expiry_state = str(expiry.get("display_state") or expiry.get("state") or "").upper()
-            return lifecycle in {"EXPIRED", "INVALIDATED"} or expiry_state in {"EXPIRED", "INVALIDATED"}
+            return lifecycle in {"EXPIRED", "INVALIDATED", "TARGET_REACHED_BEFORE_ENTRY"} or expiry_state in {"EXPIRED", "INVALIDATED", "TARGET_REACHED_BEFORE_ENTRY"}
 
         if not active_item or not active_item.get("signal") or is_terminal(active_item):
             setup_candidates = [
@@ -12360,7 +12478,7 @@ class App:
             expiry.get("display_state") or expiry.get("state") or signal_status
         ).upper()
         terminal_state = next(
-            (state for state in ("EXPIRED", "INVALIDATED")
+            (state for state in ("TARGET_REACHED_BEFORE_ENTRY", "EXPIRED", "INVALIDATED")
              if state == signal_status or state == expiry_state), None
         )
         if terminal_state:
@@ -12433,7 +12551,9 @@ class App:
                 f"{preferred_side} · {active_item.get('signal') or active_item.get('priority_role') or 'NO ACTIVE SETUP'}"
                 if preferred_side in ("LONG", "SHORT") else "NO ACTIVE STRUCTURAL SETUP"
             )
-        if terminal_state == "EXPIRED":
+        if terminal_state == "TARGET_REACHED_BEFORE_ENTRY":
+            state = "TP1 REACHED BEFORE ENTRY · MISSED MOVE · SETUP INACTIVE"
+        elif terminal_state == "EXPIRED":
             state = "EXPIRED · SETUP INACTIVE"
         elif terminal_state == "INVALIDATED":
             state = "INVALIDATED · SETUP INACTIVE"
@@ -12457,6 +12577,8 @@ class App:
         )
         if expiry_state == "LAST_ELIGIBLE_BAR" or expiry.get("expires_on_next_15m_close"):
             expiry_text = f"LAST ELIGIBLE BAR · {expiry_age}/{expiry_max} · EXPIRES NEXT 15M CLOSE"
+        elif expiry_state == "TARGET_REACHED_BEFORE_ENTRY":
+            expiry_text = "TP1 REACHED BEFORE ENTRY · MISSED MOVE · SETUP INACTIVE"
         elif expiry_state == "EXPIRED":
             expiry_text = "EXPIRED · SETUP INACTIVE"
         elif expiry_state == "INVALIDATED":
@@ -12466,7 +12588,9 @@ class App:
         else:
             expiry_text = "EXPIRY · —"
 
-        if terminal_state == "EXPIRED":
+        if terminal_state == "TARGET_REACHED_BEFORE_ENTRY":
+            setup_reason = "TP1 đã bị chạm trước Entry hợp lệ. Đây là nhịp đã lỡ; không đuổi giá và không dùng lại Entry/SL/TP cũ. Chờ sự kiện cấu trúc mới."
+        elif terminal_state == "EXPIRED":
             setup_reason = "Setup hết hạn. Bỏ kế hoạch cũ; chờ tín hiệu mới."
         elif terminal_state == "INVALIDATED":
             setup_reason = "Setup bị vô hiệu. Không dùng lại Entry cũ."
@@ -12503,7 +12627,7 @@ class App:
             "levels": levels_text,
             "expiry": expiry_text,
             "expiry_state": expiry_state,
-            "expiry_urgent": expiry_state in {"LAST_ELIGIBLE_BAR", "EXPIRED", "INVALIDATED"},
+            "expiry_urgent": expiry_state in {"LAST_ELIGIBLE_BAR", "EXPIRED", "INVALIDATED", "TARGET_REACHED_BEFORE_ENTRY"},
             "show": bool(active_item.get("signal")),
             "note": setup_reason,
         }
@@ -13478,7 +13602,8 @@ class App:
             self.dashboard_entry_levels_var.get(),
             "",
             *([
-                "ACTIVE SETUP · " + self.dashboard_setup_title_var.get(),
+                ("" if self.dashboard_setup_title_var.get().startswith("LAST SETUP · HISTORICAL")
+                 else "ACTIVE SETUP · ") + self.dashboard_setup_title_var.get(),
                 self.dashboard_setup_state_var.get(),
                 self.dashboard_expiry_var.get(),
                 self.dashboard_setup_levels_var.get(),
