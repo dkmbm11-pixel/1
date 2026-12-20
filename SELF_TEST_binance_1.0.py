@@ -495,6 +495,10 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertEqual(successes, [])
         self.assertEqual(len(failures), 1)
         self.assertIn("cần 24 hour", failures[0]["error"])
+        self.assertEqual(failures[0]["failure_type"], "RANGE_VALIDATION")
+        self.assertEqual(failures[0]["expected_range_label"], "24 hour")
+        self.assertEqual(failures[0]["detected_range_label"], "3 day")
+        self.assertEqual(failures[0]["range_label_check"], "FAILED_AT_ANALYSIS")
         self.assertEqual(refreshed, [])
 
     def test_chromium_windows_are_not_sent_to_background(self):
@@ -572,6 +576,122 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "background=True"):
             APP.new_background_page_sync(LegacySyncContext())
+
+class BinanceDecisionReportPresentationTests(unittest.TestCase):
+    def test_inactive_wait_setup_does_not_claim_a_valid_tp_rr_plan(self):
+        note = APP.reversal_plan_quality_note({
+            "lifecycle": "WAIT_SETUP",
+            "plan_quality": "INACTIVE",
+            "watch_only_reason": None,
+        })
+        self.assertIn("Chưa có setup được Armed", note)
+        self.assertNotIn("Có ít nhất một nhánh", note)
+
+    def test_target_reached_before_entry_gets_explicit_missed_plan_note(self):
+        note = APP.reversal_plan_quality_note({
+            "lifecycle": "TARGET_REACHED_BEFORE_ENTRY",
+            "plan_quality": "TARGET_REACHED_BEFORE_ENTRY",
+        })
+        self.assertIn("TP1 đã bị chạm trước Entry hợp lệ", note)
+        self.assertIn("không dùng lại Entry/SL/TP", note)
+
+    def test_valid_plan_note_keeps_plan_quality_separate_from_entry_readiness(self):
+        note = APP.reversal_plan_quality_note({
+            "lifecycle": "SETUP_ARMED",
+            "plan_quality": "PLAN_VALID",
+        })
+        self.assertIn("TP1/RR hợp lệ", note)
+        self.assertIn("chờ quyền giao dịch", note)
+
+    def test_heatmap_range_popup_lists_expected_and_detected_labels(self):
+        message = APP.heatmap_range_validation_message([
+            {
+                "range_code": "24h",
+                "expected_range_label": "24 hour",
+                "detected_range_label": "3 day",
+            },
+            {
+                "range_code": "7d",
+                "expected_range_label": "1 week",
+                "detected_range_label": None,
+            },
+        ])
+        self.assertIn("ANALYZE đã dừng", message)
+        self.assertIn("24H: đang là 3 day · yêu cầu 24 hour", message)
+        self.assertIn("7D: đang là không đọc được · yêu cầu 1 week", message)
+        self.assertIn("Cửa sổ Chromium vẫn mở", message)
+
+    def test_heatmap_range_mismatch_aborts_analysis_and_shows_popup(self):
+        class FakeVar:
+            def __init__(self):
+                self.value = None
+
+            def set(self, value):
+                self.value = value
+
+        class FakeNotebook:
+            def select(self, _page):
+                pass
+
+        app = object.__new__(APP.App)
+        app._capture_both_active = True
+        app._analysis_run_active = True
+        app._auto_enabled = False
+        app._capture_both_errors = []
+        app.status = FakeVar()
+        app.analysis_status_var = FakeVar()
+        app.main_notebook = FakeNotebook()
+        app.analysis_page = object()
+        idle_updates = []
+        app._set_analysis_button_idle = lambda value: idle_updates.append(value)
+        popup_calls = []
+        original_showwarning = APP.messagebox.showwarning
+        APP.messagebox.showwarning = lambda title, message: popup_calls.append((title, message))
+        try:
+            app._abort_analysis_for_heatmap_range({
+                "failures": [{
+                    "range_code": "3d",
+                    "expected_range_label": "3 day",
+                    "detected_range_label": "24 hour",
+                }]
+            })
+        finally:
+            APP.messagebox.showwarning = original_showwarning
+
+        self.assertTrue(app._capture_both_aborted)
+        self.assertFalse(app._capture_both_active)
+        self.assertFalse(app._analysis_run_active)
+        self.assertEqual(len(idle_updates), 1)
+        self.assertEqual(popup_calls[0][0], "ANALYZE · HEATMAP RANGE")
+        self.assertIn("3D: đang là 24 hour · yêu cầu 3 day", popup_calls[0][1])
+        self.assertIn("không tạo báo cáo mới", app.analysis_status_var.value)
+
+    def test_heatmap_range_failure_is_dispatched_as_fatal_event_and_blocks_completion(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        worker_start = source.index("async def _capture_all_ranges_parallel")
+        worker_end = source.index("\n    async def _capture_single_range_parallel", worker_start)
+        worker_body = source[worker_start:worker_end]
+        self.assertIn('("liquidation_range_validation_failed"', worker_body)
+
+        abort_start = source.index("def _abort_analysis_for_heatmap_range")
+        finish_start = source.index("def _maybe_finish_capture_both", abort_start)
+        abort_body = source[abort_start:finish_start]
+        self.assertIn('messagebox.showwarning("ANALYZE · HEATMAP RANGE"', abort_body)
+        self.assertIn('self._capture_both_aborted = True', abort_body)
+
+        finish_end = source.index("def _finish_full_analysis_run", finish_start)
+        finish_body = source[finish_start:finish_end]
+        self.assertIn('getattr(self, "_capture_both_aborted", False)', finish_body)
+
+    def test_report_brand_and_reversal_event_wording_are_consistent(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn('"BINANCE "+APP_VERSION+" · BTC ANALYSIS ENGINE"', source)
+        self.assertIn('"BINANCE "+APP_VERSION+" · BTC DECISION"', source)
+        self.assertNotIn('"COINGLASS LEGEND "+APP_VERSION+" · BTC ANALYSIS ENGINE"', source)
+        self.assertIn('REVERSAL EVENT WINDOW {side}', source)
+        self.assertNotIn('SETUP EXPIRY {side}', source)
+        self.assertIn("Chưa qua đủ trigger, retest, flow và Daily gate; live price được kiểm tra riêng.", source)
+
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
