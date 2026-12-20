@@ -423,7 +423,7 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
             self.assertEqual(status["range_label_check"], "DISABLED")
             self.assertEqual(status["method"], "MANUAL_TAB_ASSIGNMENT")
 
-    def test_manual_tab_assignment_still_fails_if_a_required_tab_is_missing(self):
+    def test_manual_tab_assignment_preserves_a_missing_slot_for_analysis_validation(self):
         class FakePage:
             def is_closed(self):
                 return False
@@ -431,8 +431,13 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         worker = object.__new__(APP.LiquidationWorker)
         worker.range_pages = {"24h": FakePage(), "3d": None, "7d": FakePage()}
         worker.range_selection_status = {}
-        with self.assertRaisesRegex(RuntimeError, "Thiếu tab Liquidation: 3d"):
-            worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
+        selected = worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
+        self.assertEqual([item[1] for item in selected], ["24h", "3d", "7d"])
+        self.assertIsNone(selected[1][2])
+        self.assertIsNone(worker.range_selection_status["24h"]["verified"])
+        self.assertFalse(worker.range_selection_status["3d"]["verified"])
+        self.assertEqual(worker.range_selection_status["3d"]["failure_type"], "RANGE_TAB_MISSING")
+        self.assertEqual(worker.range_selection_status["3d"]["range_label_check"], "FAILED_AT_ANALYSIS")
 
     def test_visible_range_labels_are_verified_when_analysis_starts(self):
         class FakePage:
