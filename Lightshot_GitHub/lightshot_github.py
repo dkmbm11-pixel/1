@@ -101,7 +101,7 @@ def set_windows_startup(enabled):
 
     import winreg
 
-    run_path = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    run_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_path) as key:
         if enabled:
             if getattr(sys, "frozen", False):
