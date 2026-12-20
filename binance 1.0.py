@@ -2620,7 +2620,7 @@ class BTCAnalysisEngine:
         """Accept Heatmap levels only when the correct visible Range was verified at ANALYZE time."""
         if not isinstance(payload, dict):
             return False
-        expected = dict(LIQUIDATION_RANGES).get(str(range_code or "").lower())
+        expected = {code: label for label, code in LIQUIDATION_RANGES}.get(str(range_code or "").lower())
         return bool(
             expected
             and payload.get("range_label_validation") == "VERIFIED_AT_ANALYSIS"
