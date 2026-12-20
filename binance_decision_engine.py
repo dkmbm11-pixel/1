@@ -1,0 +1,766 @@
+# -*- coding: utf-8 -*-
+"""Binance 1.0 independent decision engine.
+
+This module is the authoritative V2 decision path for live analysis and historical
+Replay. It consumes only closed OHLC candles plus the flow/liquidity snapshots that
+are actually available. It never fabricates missing historical market context or fills.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
+ENGINE_VERSION = "2.0.0"
+MIN_EXECUTABLE_RR = 1.50
+TIMEFRAMES = ("15m", "1h", "4h", "1d")
+
+
+def _num(value: Any, default=None):
+    try:
+        result = float(value)
+        return result if math.isfinite(result) else default
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _bars(values, as_of_ms=None):
+    result = []
+    for item in values or []:
+        if not isinstance(item, dict):
+            continue
+        close_time = item.get("close_time_ms")
+        if as_of_ms is not None and close_time is not None:
+            try:
+                if int(close_time) > int(as_of_ms):
+                    continue
+            except (TypeError, ValueError, OverflowError):
+                continue
+        candle = {
+            "open": _num(item.get("open")),
+            "high": _num(item.get("high")),
+            "low": _num(item.get("low")),
+            "close": _num(item.get("close")),
+            "volume": _num(item.get("volume"), 0.0),
+            "close_time_ms": close_time,
+        }
+        if (None in (candle["open"], candle["high"], candle["low"], candle["close"])
+                or candle["high"] < candle["low"]
+                or candle["open"] <= 0 or candle["close"] <= 0):
+            continue
+        result.append(candle)
+    result.sort(key=lambda x: int(x.get("close_time_ms") or 0))
+    return result
+
+
+def _atr(candles, period=14):
+    if len(candles) < 2:
+        return None
+    values = []
+    for i, candle in enumerate(candles):
+        prev_close = candles[i - 1]["close"] if i else candle["close"]
+        values.append(max(
+            candle["high"] - candle["low"],
+            abs(candle["high"] - prev_close),
+            abs(candle["low"] - prev_close),
+        ))
+    sample = values[-min(period, len(values)):]
+    return sum(sample) / len(sample) if sample else None
+
+
+def _pivots(candles, left=2, right=2):
+    highs, lows = [], []
+    if len(candles) < left + right + 3:
+        return highs, lows
+    for i in range(left, len(candles) - right):
+        current = candles[i]
+        window = candles[i-left:i+right+1]
+        if all(current["high"] > item["high"] for j, item in enumerate(window) if j != left):
+            highs.append({"index": i, "price": current["high"], "time": current.get("close_time_ms")})
+        if all(current["low"] < item["low"] for j, item in enumerate(window) if j != left):
+            lows.append({"index": i, "price": current["low"], "time": current.get("close_time_ms")})
+    return highs, lows
+
+
+def _structure(candles):
+    if len(candles) < 20:
+        return {
+            "state": "INSUFFICIENT", "swing_highs": [], "swing_lows": [],
+            "atr": _atr(candles), "last_close": candles[-1]["close"] if candles else None,
+        }
+    highs, lows = _pivots(candles)
+    state = "MIXED"
+    if len(highs) >= 2 and len(lows) >= 2:
+        if (highs[-1]["price"] > highs[-2]["price"]
+                and lows[-1]["price"] > lows[-2]["price"]):
+            state = "BULLISH_HH_HL"
+        elif (highs[-1]["price"] < highs[-2]["price"]
+                and lows[-1]["price"] < lows[-2]["price"]):
+            state = "BEARISH_LH_LL"
+    if highs and candles[-1]["close"] > highs[-1]["price"]:
+        state = "BULLISH_CHOCH"
+    elif lows and candles[-1]["close"] < lows[-1]["price"]:
+        state = "BEARISH_CHOCH"
+    return {
+        "state": state,
+        "swing_highs": highs[-6:],
+        "swing_lows": lows[-6:],
+        "atr": _atr(candles),
+        "last_close": candles[-1]["close"] if candles else None,
+        "last_swing_high": highs[-1]["price"] if highs else None,
+        "last_swing_low": lows[-1]["price"] if lows else None,
+    }
+
+
+def _direction(value):
+    if isinstance(value, dict):
+        value = value.get("direction") or value.get("state")
+    text = str(value or "").strip().upper()
+    return text if text in ("BULLISH", "BEARISH") else None
+
+
+def _flow_map(flow_snapshot, metrics):
+    result = {}
+    for group in ("spot", "futures"):
+        rows = (flow_snapshot or {}).get(group) or {}
+        for key, value in rows.items():
+            direction = _direction(value)
+            if direction:
+                result[str(key)] = direction
+    for metric in metrics or []:
+        if not isinstance(metric, dict):
+            continue
+        if str(metric.get("freshness") or "FRESH").upper() in ("STALE", "OLD", "MISSING"):
+            continue
+        direction = _direction(metric.get("direction"))
+        if direction:
+            result[str(metric.get("id") or "")] = direction
+    return result
+
+
+def _flow_score(flow, side):
+    target = "BULLISH" if side == "LONG" else "BEARISH"
+    spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")
+    futures_keys = ("futures_cvd_15m", "futures_cvd_1h", "futures_taker_delta_15m")
+    spot = [flow.get(key) for key in spot_keys if flow.get(key)]
+    futures = [flow.get(key) for key in futures_keys if flow.get(key)]
+    spot_match = sum(value == target for value in spot)
+    futures_match = sum(value == target for value in futures)
+    spot_opposed = sum(value != target for value in spot)
+    futures_opposed = sum(value != target for value in futures)
+    spot_confirmed = bool(
+        spot_match >= 2 and (
+            flow.get("spot_cvd_1h") == target or flow.get("spot_cvd_4h") == target
+        )
+    )
+    futures_confirmed = bool(
+        futures_match >= 2 and flow.get("futures_cvd_1h") == target
+    )
+    supportive = bool(
+        (spot_match >= 1 or futures_match >= 1)
+        and not (spot_opposed >= 2 and futures_opposed >= 2)
+    )
+    return {
+        "spot_matches": spot_match, "futures_matches": futures_match,
+        "spot_opposed": spot_opposed, "futures_opposed": futures_opposed,
+        "spot_confirmed": spot_confirmed, "futures_confirmed": futures_confirmed,
+        "confirmed": spot_confirmed and futures_confirmed,
+        "supportive": supportive,
+        "points": min(20, spot_match * 3 + futures_match * 3),
+        "state": (
+            "FULL_ALIGNMENT" if spot_confirmed and futures_confirmed else
+            "PARTIAL_SUPPORT" if supportive else
+            "CONFLICT" if (spot_opposed or futures_opposed) else "UNKNOWN"
+        ),
+    }
+
+
+def _zone_prices(liquidation, side, entry):
+    key = "short_zones" if side == "LONG" else "long_zones"
+    values = []
+    for zone in (liquidation or {}).get(key, []) or []:
+        if not isinstance(zone, dict):
+            continue
+        candidates = [
+            zone.get("nearest_edge_price"), zone.get("min_price"),
+            zone.get("max_price"), zone.get("price"),
+        ]
+        for raw in candidates:
+            value = _num(raw)
+            if value is not None and value > 0:
+                if side == "LONG" and value > entry:
+                    values.append(value)
+                elif side == "SHORT" and value < entry:
+                    values.append(value)
+    return sorted(set(values), reverse=(side == "SHORT"))
+
+
+def _target_for(side, entry, stop, structures, liquidation):
+    risk = (entry - stop) if side == "LONG" else (stop - entry)
+    if risk <= 0:
+        return None, None
+    structural = []
+    for tf in ("1h", "4h", "1d"):
+        data = structures.get(tf) or {}
+        key = "swing_highs" if side == "LONG" else "swing_lows"
+        for item in data.get(key, []) or []:
+            value = _num(item.get("price"))
+            if value is not None and ((side == "LONG" and value > entry) or
+                                      (side == "SHORT" and value < entry)):
+                structural.append(value)
+    pools = _zone_prices(liquidation, side, entry)
+    candidates = sorted(set(structural + pools), reverse=(side == "SHORT"))
+    min_target = entry + risk * MIN_EXECUTABLE_RR if side == "LONG" else entry - risk * MIN_EXECUTABLE_RR
+    eligible = [
+        value for value in candidates
+        if (value >= min_target if side == "LONG" else value <= min_target)
+    ]
+    if eligible:
+        return eligible[0], "STRUCTURE_OR_LIQUIDITY"
+    fallback = entry + risk * 2.0 if side == "LONG" else entry - risk * 2.0
+    return fallback, "RISK_MULTIPLE_FALLBACK"
+
+
+def _make_plan(side, source, status, entry, stop, structures, liquidation,
+               atr_value, score, timeframe, event_level=None, reason=""):
+    entry, stop = _num(entry), _num(stop)
+    if entry is None or stop is None or entry <= 0 or stop <= 0:
+        return None
+    risk = entry - stop if side == "LONG" else stop - entry
+    if risk <= max(entry * 0.00015, 1e-8):
+        return None
+    target, target_source = _target_for(side, entry, stop, structures, liquidation)
+    if target is None:
+        return None
+    reward = target - entry if side == "LONG" else entry - target
+    rr = reward / risk if risk > 0 else 0.0
+    if rr < MIN_EXECUTABLE_RR:
+        return None
+    atr_value = _num(atr_value, entry * 0.002)
+    buffer = max(atr_value * 0.15, entry * 0.00025)
+    zone_half = max(atr_value * 0.12, entry * 0.0003)
+    return {
+        "status": status,
+        "structural_status": status,
+        "side": side,
+        "direction": "BULLISH" if side == "LONG" else "BEARISH",
+        "source_code": source,
+        "timeframe": timeframe,
+        "entry": round(entry, 2),
+        "entry_min": round(entry - zone_half, 2),
+        "entry_max": round(entry + zone_half, 2),
+        "stop_loss": round(stop, 2),
+        "take_profit_1": round(target, 2),
+        "take_profit_2": round(entry + risk * 3.0 if side == "LONG" else entry - risk * 3.0, 2),
+        "risk_reward_1": round(rr, 3),
+        "risk_pct": round(risk / entry * 100.0, 3),
+        "target_source": target_source,
+        "event_level": round(event_level, 2) if _num(event_level) is not None else None,
+        "score": int(max(0, min(100, score))),
+        "reason": reason,
+        "min_rr": MIN_EXECUTABLE_RR,
+        "stop_buffer": round(buffer, 2),
+    }
+
+
+def _reversal_lane(side, candles15, structures, flow, liquidation, price,
+                   live_quote_valid, daily_bias):
+    result = {
+        "state": "WAIT_SWEEP", "signal": None, "score": 0, "evidence": [],
+        "early": {"status": "WAIT_SWEEP", "structural_status": "WAIT_SWEEP"},
+        "confirmed": {"status": "WAIT_CONFIRMATION", "structural_status": "WAIT_CONFIRMATION"},
+        "daily_context": "DAILY_CONTEXT_UNKNOWN",
+    }
+    if len(candles15) < 25:
+        result["state"] = "INSUFFICIENT_OHLC"
+        return result
+    target = "BULLISH" if side == "LONG" else "BEARISH"
+    data15 = structures.get("15m") or {}
+    atr15 = _num(data15.get("atr"), price * 0.002)
+    event = None
+    search_start = max(24, len(candles15) - 14)
+    for index in range(len(candles15) - 2, search_start - 1, -1):
+        prior = candles15[:index]
+        highs, lows = _pivots(prior)
+        reference = (lows[-1]["price"] if side == "LONG" and lows else
+                     highs[-1]["price"] if side == "SHORT" and highs else None)
+        if reference is None:
+            continue
+        candle = candles15[index]
+        body = abs(candle["close"] - candle["open"])
+        if side == "LONG":
+            wick = min(candle["open"], candle["close"]) - candle["low"]
+            sweep = candle["low"] < reference - max(atr15 * 0.025, price * 0.00005)
+            reclaim = candle["close"] > reference and wick >= max(body * 0.8, atr15 * 0.07)
+            close_position = (candle["close"] - candle["low"]) / max(candle["high"] - candle["low"], 1e-9)
+            directional_rejection = close_position >= 0.58
+        else:
+            wick = candle["high"] - max(candle["open"], candle["close"])
+            sweep = candle["high"] > reference + max(atr15 * 0.025, price * 0.00005)
+            reclaim = candle["close"] < reference and wick >= max(body * 0.8, atr15 * 0.07)
+            close_position = (candle["high"] - candle["close"]) / max(candle["high"] - candle["low"], 1e-9)
+            directional_rejection = close_position >= 0.58
+        if sweep and reclaim and directional_rejection:
+            event = {"index": index, "candle": candle, "reference": reference, "wick": wick}
+            break
+    if event is None:
+        return result
+
+    event_candle = event["candle"]
+    later = candles15[event["index"] + 1:]
+    if side == "LONG":
+        trigger = event_candle["high"]
+        invalidation = event_candle["low"]
+        follow_through = any(item["close"] > trigger for item in later)
+        hard_invalidated = any(item["close"] < invalidation - atr15 * 0.12 for item in later)
+    else:
+        trigger = event_candle["low"]
+        invalidation = event_candle["high"]
+        follow_through = any(item["close"] < trigger for item in later)
+        hard_invalidated = any(item["close"] > invalidation + atr15 * 0.12 for item in later)
+    flow_result = _flow_score(flow, side)
+    structure1h = (structures.get("1h") or {}).get("state", "INSUFFICIENT")
+    structure4h = (structures.get("4h") or {}).get("state", "INSUFFICIENT")
+    structure_aligned = (
+        structure1h.startswith(target) or
+        (target == "BULLISH" and structure1h == "BULLISH_CHOCH") or
+        (target == "BEARISH" and structure1h == "BEARISH_CHOCH")
+    )
+    structure4h_opposed = (
+        (side == "LONG" and structure4h.startswith("BEARISH")) or
+        (side == "SHORT" and structure4h.startswith("BULLISH"))
+    )
+    current_close = candles15[-1]["close"]
+    not_chasing = abs(price - current_close) <= max(atr15 * 0.75, price * 0.002)
+    triggered = follow_through and current_close > trigger if side == "LONG" else follow_through and current_close < trigger
+    score = 42 + (18 if flow_result["supportive"] else 0) + (15 if structure_aligned else 0)
+    score += 10 if flow_result["confirmed"] else 0
+    score += 8 if not structure4h_opposed else 0
+    score = min(100, score)
+    signal = "BULLISH_SPRING_RECLAIM_CHOCH" if side == "LONG" else "BEARISH_UTAD_RECLAIM_CHOCH"
+    evidence = [
+        f"{'Spring' if side == 'LONG' else 'UTAD'}-like sweep/reclaim at {event['reference']:.2f}",
+        f"Closed 15M rejection wick {event['wick']:.2f}",
+        "Follow-through above sweep candle" if side == "LONG" and triggered else
+        "Follow-through below sweep candle" if side == "SHORT" and triggered else
+        "Waiting for a closed 15M follow-through candle",
+        f"Flow {flow_result['state']}",
+        f"1H structure {structure1h}; 4H structure {structure4h}",
+    ]
+    daily_counter = (
+        (side == "LONG" and daily_bias == "BEARISH") or
+        (side == "SHORT" and daily_bias == "BULLISH")
+    )
+    result.update({
+        "state": ("INVALIDATED" if hard_invalidated else
+                  "CONFIRMED_REVERSAL" if triggered and structure_aligned and flow_result["confirmed"] and not structure4h_opposed else
+                  "EARLY_TRIGGERED" if triggered and flow_result["supportive"] else
+                  "SWEEP_RECLAIM_WATCH"),
+        "signal": signal,
+        "score": score,
+        "level": round(event["reference"], 2),
+        "trigger": round(trigger, 2),
+        "invalidation": round(invalidation, 2),
+        "event_time_ms": event_candle.get("close_time_ms"),
+        "flow": flow_result,
+        "evidence": evidence,
+        "daily_context": "COUNTER_DAILY_TREND_PRIORITY_REDUCED" if daily_counter else
+                         "WITH_DAILY_TREND" if daily_bias == target else
+                         "DAILY_CONTEXT_UNAVAILABLE_OR_MIXED",
+        "entry_not_chased": not_chasing,
+    })
+    if hard_invalidated:
+        result["early"] = {"status": "EARLY_ENTRY_INVALIDATED", "structural_status": "EARLY_ENTRY_INVALIDATED"}
+        result["confirmed"] = {"status": "CONFIRMED_ENTRY_INVALIDATED", "structural_status": "CONFIRMED_ENTRY_INVALIDATED"}
+        return result
+    if triggered and flow_result["supportive"] and not_chasing:
+        stop = invalidation - atr15 * 0.18 if side == "LONG" else invalidation + atr15 * 0.18
+        early_plan = _make_plan(
+            side, "REVERSAL_EARLY", "EARLY_ENTRY_READY", price, stop,
+            structures, liquidation, atr15, score, "15m", event["reference"],
+            "Sweep/reclaim + closed 15M follow-through. Daily is context only; verify live price before entry.",
+        )
+        if early_plan:
+            early_plan["daily_context"] = result["daily_context"]
+            early_plan["flow_state"] = flow_result["state"]
+            early_plan["executable"] = bool(live_quote_valid)
+            early_plan["structural_ready"] = True
+            if not live_quote_valid:
+                early_plan["execution_status"] = "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            result["early"] = early_plan
+        else:
+            result["early"] = {
+                "status": "WAIT_RR_QUALITY", "structural_status": "WAIT_RR_QUALITY",
+                "reason": "Structural reversal detected, but no target supports the minimum 1.50R.",
+            }
+    if (triggered and flow_result["confirmed"] and structure_aligned
+            and not structure4h_opposed and not_chasing):
+        stop = invalidation - atr15 * 0.18 if side == "LONG" else invalidation + atr15 * 0.18
+        confirmed_plan = _make_plan(
+            side, "REVERSAL_CONFIRMED", "CONFIRMED_ENTRY_READY", price, stop,
+            structures, liquidation, atr15, min(100, score + 8), "1h", event["reference"],
+            "Sweep/reclaim + 15M follow-through + 1H structure + Spot/Futures flow; 4H is non-opposing.",
+        )
+        if confirmed_plan:
+            confirmed_plan["daily_context"] = result["daily_context"]
+            confirmed_plan["flow_state"] = flow_result["state"]
+            confirmed_plan["executable"] = bool(live_quote_valid)
+            confirmed_plan["structural_ready"] = True
+            if not live_quote_valid:
+                confirmed_plan["execution_status"] = "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            result["confirmed"] = confirmed_plan
+    return result
+
+
+def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, price, live_quote_valid):
+    result = {
+        "state": "NO_COMPRESSION", "direction": "UNRESOLVED",
+        "watch": None, "early": None, "retest": None, "no_retest": None,
+        "range_high": None, "range_low": None, "timeframe": None,
+        "evidence": [],
+    }
+    if len(candles15) < 25 or len(candles1h) < 26:
+        result["state"] = "INSUFFICIENT_OHLC"
+        return result
+    atr1h = _num((structures.get("1h") or {}).get("atr"), price * 0.004)
+    selected = None
+    for lookback in (24, 48, 72):
+        if len(candles1h) < lookback + 1:
+            continue
+        window = candles1h[-lookback-1:-1]
+        high = max(item["high"] for item in window)
+        low = min(item["low"] for item in window)
+        width = high - low
+        width_pct = width / price * 100.0
+        compression_ratio = width / max(atr1h, 1e-9)
+        if width_pct <= 4.5 and compression_ratio <= 7.5:
+            selected = (lookback, high, low, window)
+            break
+    if selected is None:
+        return result
+    lookback, high, low, window = selected
+    width = high - low
+    if width <= 0:
+        return result
+    tolerance = max(atr1h * 0.30, width * 0.06)
+    top_touches = sum(1 for item in window[-12:] if high - item["high"] <= tolerance)
+    bottom_touches = sum(1 for item in window[-12:] if item["low"] - low <= tolerance)
+    last_price_position = (price - low) / width
+    flow_bull = _flow_score(flow, "LONG")
+    flow_bear = _flow_score(flow, "SHORT")
+    direction = None
+    if last_price_position >= 0.68 and flow_bull["supportive"] and top_touches >= 2:
+        direction = "BULLISH"
+    elif last_price_position <= 0.32 and flow_bear["supportive"] and bottom_touches >= 2:
+        direction = "BEARISH"
+    latest = candles15[-1]
+    atr15 = _num((structures.get("15m") or {}).get("atr"), price * 0.0015)
+    buffer = max(atr15 * 0.06, price * 0.00015)
+    break_up = latest["close"] > high + buffer
+    break_down = latest["close"] < low - buffer
+    if break_up:
+        direction = "BULLISH"
+    elif break_down:
+        direction = "BEARISH"
+    if direction is None:
+        result.update({
+            "state": "PRE_BREAKOUT_WATCH",
+            "direction": "UNRESOLVED",
+            "range_high": round(high, 2), "range_low": round(low, 2),
+            "lookback_hours": lookback,
+            "top_touches": top_touches, "bottom_touches": bottom_touches,
+            "evidence": [
+                f"{lookback}H compression range {low:.2f}–{high:.2f}",
+                f"Edge tests upper {top_touches}, lower {bottom_touches}",
+                "No closed 15M breakout yet",
+            ],
+        })
+        return result
+
+    side = "LONG" if direction == "BULLISH" else "SHORT"
+    flow_result = flow_bull if side == "LONG" else flow_bear
+    breakout_level = high if side == "LONG" else low
+    break_closed = break_up if side == "LONG" else break_down
+    breakout_indices = [
+        index for index, candle in enumerate(candles15[-8:])
+        if (candle["close"] > breakout_level + buffer if side == "LONG"
+            else candle["close"] < breakout_level - buffer)
+    ]
+    retest_found = False
+    if breakout_indices:
+        first_break = max(0, len(candles15) - 8) + breakout_indices[0]
+        for candle in candles15[first_break + 1:]:
+            if side == "LONG":
+                if candle["low"] <= breakout_level + tolerance and candle["close"] > breakout_level:
+                    retest_found = True
+            else:
+                if candle["high"] >= breakout_level - tolerance and candle["close"] < breakout_level:
+                    retest_found = True
+    continuation = len(breakout_indices) >= 2 and not retest_found
+    volume_sample = [item["volume"] for item in candles15[-21:-1] if item["volume"] > 0]
+    average_volume = sum(volume_sample) / len(volume_sample) if volume_sample else 0.0
+    volume_ratio = latest["volume"] / average_volume if average_volume > 0 else None
+    structure1h = (structures.get("1h") or {}).get("state", "INSUFFICIENT")
+    structure4h = (structures.get("4h") or {}).get("state", "INSUFFICIENT")
+    structure1h_aligned = structure1h.startswith(direction)
+    structure4h_opposed = (
+        (side == "LONG" and structure4h.startswith("BEARISH")) or
+        (side == "SHORT" and structure4h.startswith("BULLISH"))
+    )
+    result.update({
+        "state": "BREAKOUT_RETEST" if retest_found else
+                 "BREAKOUT_CONTINUATION" if continuation else
+                 "EARLY_BREAKOUT",
+        "direction": direction,
+        "range_high": round(high, 2), "range_low": round(low, 2),
+        "lookback_hours": lookback,
+        "timeframe": "15m",
+        "breakout_level": round(breakout_level, 2),
+        "top_touches": top_touches, "bottom_touches": bottom_touches,
+        "flow": flow_result,
+        "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
+        "retest_detected": retest_found,
+        "structure_1h": structure1h,
+        "structure_4h": structure4h,
+        "evidence": [
+            f"{lookback}H range break {direction} at {breakout_level:.2f}",
+            f"Volume ratio {volume_ratio:.2f}" if volume_ratio is not None else "Volume baseline unavailable",
+            f"Flow {flow_result['state']}",
+            f"1H {structure1h}; 4H {structure4h}",
+            "Retest held" if retest_found else "No separate retest detected",
+        ],
+    })
+    if break_closed and flow_result["supportive"]:
+        stop = breakout_level - atr15 * 0.75 if side == "LONG" else breakout_level + atr15 * 0.75
+        score = 55 + flow_result["points"] + (12 if volume_ratio is not None and volume_ratio >= 1.15 else 0)
+        score += 12 if structure1h_aligned else 0
+        score += 8 if not structure4h_opposed else 0
+        early_plan = _make_plan(
+            side, "BREAKOUT_EARLY", "EARLY_BREAKOUT_ENTRY_READY", price, stop,
+            structures, liquidation, atr15, score, "15m", breakout_level,
+            "Closed 15M break of a compressed 1H range with directional flow; do not chase if price is extended.",
+        )
+        if early_plan:
+            early_plan["executable"] = bool(live_quote_valid)
+            early_plan["structural_ready"] = True
+            early_plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            result["early"] = early_plan
+    if retest_found and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
+        stop = breakout_level - atr15 * 0.75 if side == "LONG" else breakout_level + atr15 * 0.75
+        plan = _make_plan(
+            side, "BREAKOUT_RETEST", "CONFIRMED_BREAKOUT_ENTRY_READY", price, stop,
+            structures, liquidation, atr15, min(100, score if 'score' in locals() else 82), "1h", breakout_level,
+            "Breakout followed by a separate retest and hold; Spot/Futures flow aligned.",
+        )
+        if plan:
+            plan["executable"] = bool(live_quote_valid)
+            plan["structural_ready"] = True
+            plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            result["retest"] = plan
+    if continuation and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
+        stop = breakout_level - atr15 * 0.90 if side == "LONG" else breakout_level + atr15 * 0.90
+        plan = _make_plan(
+            side, "BREAKOUT_NO_RETEST", "NO_RETEST_CONTINUATION_ENTRY_READY", price, stop,
+            structures, liquidation, atr15, 78 + flow_result["points"] // 2, "15m", breakout_level,
+            "Two or more closed 15M candles held beyond the range without a retest; continuation entry only while not extended.",
+        )
+        if plan:
+            plan["executable"] = bool(live_quote_valid)
+            plan["structural_ready"] = True
+            plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            result["no_retest"] = plan
+    return result
+
+
+def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_valid, daily_bias):
+    result = {"state": "WAIT_ALIGNMENT", "direction": None, "daily_bias": daily_bias, "plan": None}
+    direction = "BULLISH" if daily_bias == "BULLISH" else "BEARISH" if daily_bias == "BEARISH" else None
+    if not direction:
+        result["state"] = "WAIT_DAILY_STRUCTURE"
+        return result
+    side = "LONG" if direction == "BULLISH" else "SHORT"
+    aligned = all(
+        (structures.get(tf) or {}).get("state", "").startswith(direction)
+        for tf in ("1h", "4h")
+    )
+    if not aligned:
+        result["state"] = "WAIT_1H_4H_ALIGNMENT"
+        return result
+    flow_result = _flow_score(flow, side)
+    if not flow_result["confirmed"]:
+        result["state"] = "WAIT_SPOT_FUTURES_FLOW"
+        return result
+    if len(candles15) < 25:
+        result["state"] = "WAIT_15M_PULLBACK"
+        return result
+    atr15 = _num((structures.get("15m") or {}).get("atr"), price * 0.0015)
+    previous = candles15[-2]
+    latest = candles15[-1]
+    if side == "LONG":
+        pullback = latest["low"] <= previous["low"] + atr15 * 0.20 and latest["close"] > latest["open"]
+        stop = min(item["low"] for item in candles15[-4:]) - atr15 * 0.18
+    else:
+        pullback = latest["high"] >= previous["high"] - atr15 * 0.20 and latest["close"] < latest["open"]
+        stop = max(item["high"] for item in candles15[-4:]) + atr15 * 0.18
+    if not pullback:
+        result["state"] = "WAIT_15M_PULLBACK"
+        return result
+    plan = _make_plan(
+        side, "TREND", "READY_CONDITIONAL_ENTRY", price, stop, structures,
+        liquidation, atr15, 72 + flow_result["points"] // 2, "1d", None,
+        "1D trend context + aligned 4H/1H structure + confirmed Spot/Futures flow + 15M pullback response.",
+    )
+    result.update({
+        "state": "ENTRY_CANDIDATE" if plan else "WAIT_RR_QUALITY",
+        "direction": direction,
+        "flow": flow_result,
+        "plan": plan,
+    })
+    if plan:
+        plan["executable"] = bool(live_quote_valid)
+        plan["structural_ready"] = True
+        plan["daily_alignment_status"] = "ALIGNED"
+    return result
+
+
+class DecisionEngineV2:
+    """Single walk-forward decision engine shared by live analysis and Replay."""
+
+    @staticmethod
+    def analyze(snapshot):
+        snapshot = snapshot if isinstance(snapshot, dict) else {}
+        as_of_ms = snapshot.get("as_of_ms")
+        candles = {
+            tf: _bars((snapshot.get("candles") or {}).get(tf), as_of_ms)
+            for tf in TIMEFRAMES
+        }
+        price = _num(snapshot.get("price"))
+        if price is None and candles["15m"]:
+            price = candles["15m"][-1]["close"]
+        live_quote_valid = bool(snapshot.get("live_quote_valid"))
+        flow = _flow_map(snapshot.get("flow"), snapshot.get("metrics"))
+        structures = {tf: _structure(candles[tf]) for tf in TIMEFRAMES}
+        daily_state = structures["1d"]["state"]
+        if daily_state.startswith("BULLISH"):
+            daily_bias = "BULLISH"
+        elif daily_state.startswith("BEARISH"):
+            daily_bias = "BEARISH"
+        else:
+            daily_bias = "MIXED_OR_UNAVAILABLE"
+
+        if price is None or price <= 0 or len(candles["15m"]) < 25:
+            return {
+                "engine_id": ENGINE_ID, "engine_version": ENGINE_VERSION,
+                "status": "WAIT_OHLC", "as_of_ms": as_of_ms,
+                "market_location": {"daily_bias": daily_bias, "structures": structures},
+                "flow": flow, "reversal": {"LONG": {}, "SHORT": {}},
+                "breakout": {"state": "INSUFFICIENT_OHLC"},
+                "trend": {"state": "INSUFFICIENT_OHLC"},
+                "entry_decision": {
+                    "state": "WAIT_NO_VALID_ENTRY", "side": None, "selected": None,
+                    "structural_candidates": [], "reason": "Thiếu OHLC đóng hợp lệ 15M/1H.",
+                },
+            }
+
+        liquidation = snapshot.get("liquidation") or {}
+        reversals = {
+            side: _reversal_lane(
+                side, candles["15m"], structures, flow, liquidation, price,
+                live_quote_valid, daily_bias,
+            )
+            for side in ("LONG", "SHORT")
+        }
+        breakout = _breakout_analysis(
+            candles["15m"], candles["1h"], structures, flow, liquidation,
+            price, live_quote_valid,
+        )
+        trend = _trend_analysis(
+            structures, candles["15m"], flow, liquidation, price,
+            live_quote_valid, daily_bias,
+        )
+
+        candidates = []
+        def add(plan, source, priority):
+            if not isinstance(plan, dict) or not plan.get("structural_ready"):
+                return
+            rr = _num(plan.get("risk_reward_1"), 0.0)
+            if rr < MIN_EXECUTABLE_RR:
+                return
+            side = str(plan.get("side") or "").upper()
+            if side not in ("LONG", "SHORT"):
+                return
+            candidates.append({
+                "side": side, "source_code": source, "status": plan.get("status"),
+                "plan": dict(plan), "effective_rr": rr,
+                "priority_score": round(priority + float(plan.get("score") or 0) * 0.12 + rr * 2, 3),
+            })
+        for side in ("LONG", "SHORT"):
+            add(reversals[side].get("confirmed"), "REVERSAL_CONFIRMED", 100)
+            add(reversals[side].get("early"), "REVERSAL_EARLY", 95)
+        add(breakout.get("retest"), "BREAKOUT_RETEST", 92)
+        add(breakout.get("early"), "BREAKOUT_EARLY", 90)
+        add(breakout.get("no_retest"), "BREAKOUT_NO_RETEST", 88)
+        add(trend.get("plan"), "TREND", 70)
+
+        candidate_sides = {item["side"] for item in candidates}
+        entry_decision = {
+            "state": "WAIT_NO_VALID_ENTRY", "side": None, "selected": None,
+            "structural_candidates": candidates,
+            "candidate_count": len(candidates), "reason": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates.",
+            "live_execution_authorized": False,
+        }
+        if len(candidate_sides) > 1:
+            entry_decision.update({
+                "state": "OPPOSING_ENTRY_CONFLICT",
+                "reason": "Có structural-ready LONG và SHORT đồng thời; khóa cả hai, không ép chọn hướng.",
+            })
+        elif candidates and not live_quote_valid:
+            entry_decision.update({
+                "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+                "reason": "Có cấu trúc Entry đạt chuẩn nhưng không có live executable quote/fill model; Replay không giả lập khớp lệnh.",
+            })
+        elif candidates:
+            selected = max(candidates, key=lambda item: (item["priority_score"], item["effective_rr"]))
+            entry_decision.update({
+                "state": "ENTRY_READY", "side": selected["side"], "selected": selected,
+                "reason": (
+                    f"V2 chọn {selected['source_code']} {selected['side']} · "
+                    f"RR {selected['effective_rr']:.2f}R · một Entry có quyền ưu tiên."
+                ),
+                "live_execution_authorized": True,
+            })
+
+        reversal_states = {side: reversals[side].get("state") for side in ("LONG", "SHORT")}
+        status = "ENTRY_READY" if entry_decision["state"] == "ENTRY_READY" else (
+            "OPPOSING_ENTRY_CONFLICT" if entry_decision["state"] == "OPPOSING_ENTRY_CONFLICT" else
+            "STRUCTURAL_CANDIDATE" if candidates else "WAIT_SETUP"
+        )
+        return {
+            "engine_id": ENGINE_ID, "engine_version": ENGINE_VERSION,
+            "status": status, "as_of_ms": as_of_ms, "price": round(price, 2),
+            "market_location": {
+                "daily_bias": daily_bias,
+                "structures": structures,
+                "trend_regime": (
+                    "BULLISH" if all(structures[tf]["state"].startswith("BULLISH") for tf in ("1d", "4h", "1h")) else
+                    "BEARISH" if all(structures[tf]["state"].startswith("BEARISH") for tf in ("1d", "4h", "1h")) else
+                    "MIXED_OR_TRANSITION"
+                ),
+            },
+            "flow": flow,
+            "reversal": reversals,
+            "reversal_states": reversal_states,
+            "breakout": breakout,
+            "trend": trend,
+            "entry_decision": entry_decision,
+            "audit": {
+                "closed_ohlc_only": True,
+                "daily_is_context_not_reversal_veto": True,
+                "min_executable_rr": MIN_EXECUTABLE_RR,
+                "liquidation_context_available": bool(
+                    (liquidation.get("long_zones") or liquidation.get("short_zones"))
+                ),
+                "live_quote_valid": live_quote_valid,
+                "historical_fill_simulated": False,
+            },
+        }
