@@ -129,6 +129,43 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertTrue(long_lane["early"].get("executable"))
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
 
+    @staticmethod
+    def _breakout_fixture(price, *, breakout_bars=1, fully_confirmed=False):
+        candles1h = [{
+            "open": 101.2, "high": 102.0, "low": 100.0,
+            "close": 101.7, "volume": 100.0,
+            "close_time_ms": (index + 1) * 60 * 60 * 1000,
+        } for index in range(30)]
+        candles15 = [{
+            "open": 101.2, "high": 101.9, "low": 101.0,
+            "close": 101.7, "volume": 100.0,
+            "close_time_ms": (index + 1) * 15 * 60 * 1000,
+        } for index in range(30)]
+        for index in range(30 - breakout_bars, 30):
+            candles15[index] = {
+                "open": price - 0.15, "high": price + 0.40,
+                "low": price - 0.08, "close": price,
+                "volume": 160.0,
+                "close_time_ms": (index + 1) * 15 * 60 * 1000,
+            }
+        flow = {
+            "spot_cvd_15m": "BULLISH",
+            "spot_cvd_1h": "BULLISH",
+            "futures_cvd_15m": "BULLISH",
+            "futures_cvd_1h": "BULLISH",
+        }
+        if fully_confirmed:
+            flow["spot_cvd_4h"] = "BULLISH"
+        return V2_CORE._breakout_analysis(
+            candles15, candles1h,
+            {
+                "1h": {"atr": 1.0, "state": "BULLISH_HH_HL"},
+                "15m": {"atr": 1.0, "state": "BULLISH_CHOCH"},
+                "4h": {"atr": 1.0, "state": "MIXED"},
+            },
+            flow, {}, price, True,
+        )
+
     def test_v2_pre_breakout_directional_pressure_is_watch_not_breakout(self):
         interval = 60 * 60 * 1000
         candles1h = []
@@ -156,6 +193,26 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertEqual(result["direction"], "BULLISH")
         self.assertEqual(result["watch_tier"], "EARLY")
         self.assertIsNone(result["early"])
+
+    def test_v2_closed_breakout_can_create_early_plan_near_range_edge(self):
+        result = self._breakout_fixture(102.2, breakout_bars=1)
+        self.assertEqual(result["state"], "EARLY_BREAKOUT")
+        self.assertIsNotNone(result["early"])
+        self.assertTrue(result["early"]["structural_ready"])
+        self.assertLessEqual(result["breakout_extension_atr"], 0.75)
+
+    def test_v2_extended_breakout_is_not_chased(self):
+        result = self._breakout_fixture(104.0, breakout_bars=2, fully_confirmed=True)
+        self.assertGreater(result["breakout_extension_atr"], 1.25)
+        self.assertIsNone(result["early"])
+        self.assertIsNone(result["no_retest"])
+
+    def test_v2_no_retest_continuation_requires_confirmed_flow_and_not_extended(self):
+        result = self._breakout_fixture(102.4, breakout_bars=2, fully_confirmed=True)
+        self.assertEqual(result["state"], "BREAKOUT_CONTINUATION")
+        self.assertTrue(result["no_retest_extension_ok"])
+        self.assertIsNotNone(result["no_retest"])
+        self.assertEqual(result["no_retest"]["status"], "NO_RETEST_CONTINUATION_ENTRY_READY")
 
     def test_v2_market_context_keeps_missing_replay_inputs_unknown(self):
         result = V2_CORE._market_context([
