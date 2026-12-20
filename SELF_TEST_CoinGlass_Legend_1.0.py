@@ -80,6 +80,11 @@ class TargetBeforeEntryAuditTests(unittest.TestCase):
         self.assertTrue(audit["target_touched_before_entry"])
         self.assertEqual(audit["source"], "CLOSED_15M_HIGH_LOW")
 
+    def test_confirmed_retest_index_is_initialized_for_both_directions(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertEqual(source.count("confirmed_retest_index = None"), 2)
+
+
     def test_target_reached_setup_is_removed_from_active_priority(self):
         result = {
             "LONG": {},
