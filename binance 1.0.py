@@ -12079,7 +12079,7 @@ class App:
             tree.heading("price", text="PRICE")
             tree.heading("value", text="LIQUIDATION VALUE")
             tree.heading("distance", text="DISTANCE")
-            tree.heading("coordinate", text="COORD MATCH")
+            tree.heading("coordinate", text="DOM VALIDATION")
             tree.column("side", width=100, anchor="center")
             tree.column("price", width=145, anchor="e")
             tree.column("value", width=180, anchor="e")
