@@ -104,11 +104,11 @@ DEFAULT_INDICATORS = [
     {"id": "top_trader_accounts_1h", "name": "Top Trader Long/Short (Accounts)", "tf": "1H", "group": "Top Trader"},
     {"id": "open_interest_delta_1h", "name": "Open Interest Delta", "tf": "1H", "group": "Open Interest"},
 
-    # 4H: larger-timeframe spot flow and position regime.
+    # 4H: larger-timeframe spot flow and position regime; funding is a latest-value snapshot.
     {"id": "spot_cvd_4h", "name": "Aggregated Spot Cumulative Volume Delta", "tf": "4H", "group": "Spot Flow"},
     {"id": "open_interest_delta_4h", "name": "Open Interest Delta", "tf": "4H", "group": "Open Interest"},
     {"id": "open_interest_4h", "name": "Open Interest", "tf": "4H", "group": "Open Interest"},
-    {"id": "funding_4h", "name": "Funding Rate", "tf": "4H", "group": "Funding"},
+    {"id": "funding_4h", "name": "Latest Funding Rate", "tf": "LATEST", "group": "Funding"},
 ]
 EXPECTED_INDICATOR_COUNT = len(DEFAULT_INDICATORS)  # 15 active metrics; passive order-book panels are not in the reversal core.
 
@@ -1940,10 +1940,22 @@ class OHLCDataProvider:
                 continue
             if min(o, h, low, c) <= 0 or h < max(o, c, low) or low > min(o, c):
                 continue
+            if close_ms + 1 != open_ms + int(cfg["interval_ms"]):
+                raise ValueError(
+                    f"{interval}: close timestamp không khớp độ dài nến "
+                    f"({open_ms}->{close_ms}, interval={cfg['interval_ms']} ms)."
+                )
             seen.add(open_ms)
             parsed.append({"open_time_ms": open_ms, "close_time_ms": close_ms,
                            "open": o, "high": h, "low": low, "close": c, "volume": volume})
         parsed.sort(key=lambda x: x["open_time_ms"])
+        interval_ms = int(cfg["interval_ms"])
+        for previous, current in zip(parsed, parsed[1:]):
+            if current["open_time_ms"] - previous["open_time_ms"] != interval_ms:
+                raise ValueError(
+                    f"{interval}: chuỗi OHLC bị thiếu/lệch nến giữa "
+                    f"{previous['open_time_ms']} và {current['open_time_ms']}."
+                )
         if len(parsed) < cfg["minimum"]:
             raise ValueError(f"{interval}: chỉ có {len(parsed)} nến đã đóng, cần tối thiểu {cfg['minimum']}.")
         lag_ms = now_ms - parsed[-1]["close_time_ms"]
@@ -2569,7 +2581,7 @@ class BTCAnalysisEngine:
         "top_trader_1h": 90, "top_trader_accounts_1h": 90,
         "open_interest_delta_1h": 90,
         "spot_cvd_4h": 300, "open_interest_delta_4h": 300,
-        "open_interest_4h": 300, "funding_4h": 300,
+        "open_interest_4h": 300, "funding_4h": 15,
     }
     MAX_LIQUIDATION_AGE_MIN = 60
     MAX_SAMPLE_SPREAD_MIN = 45  # Applied only to the 24H/3D/7D CoinGlass capture-time spread.
@@ -2599,6 +2611,19 @@ class BTCAnalysisEngine:
         "open_interest_delta_1h": 120,
         "open_interest_delta_4h": 180,
     }
+
+    @staticmethod
+    def _range_label_audit_passed(payload, range_code):
+        """Accept Heatmap levels only when the correct visible Range was verified at ANALYZE time."""
+        if not isinstance(payload, dict):
+            return False
+        expected = dict(LIQUIDATION_RANGES).get(str(range_code or "").lower())
+        return bool(
+            expected
+            and payload.get("range_label_validation") == "VERIFIED_AT_ANALYSIS"
+            and payload.get("expected_range_label") == expected
+            and payload.get("detected_range_label") == expected
+        )
 
     @staticmethod
     def _coordinate_audit_passed(status, matched_rows, dom_rows, parsed_rows):
@@ -2649,16 +2674,21 @@ class BTCAnalysisEngine:
         "spot_cvd_4h": "Spot CVD 4H",
         "open_interest_delta_4h": "Open Interest Delta 4H",
         "open_interest_4h": "Open Interest 4H",
-        "funding_4h": "Funding Rate 4H",
+        "funding_4h": "Latest Funding Rate",
     }
     SIGNED_FLOW_IDS = {
         "futures_cvd_15m", "spot_cvd_15m", "futures_taker_delta_15m",
         "spot_taker_delta_15m", "futures_cvd_1h", "spot_cvd_1h", "spot_cvd_4h",
         "open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h",
     }
+    # CVD is the primary directional vote per venue/timeframe.
+    # Taker Delta remains a separate execution-pressure/timing input and is not
+    # counted again as an independent vote because it overlaps the same taker flow.
+    SPOT_FLOW_METRIC_IDS = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h")
+    FUTURES_FLOW_METRIC_IDS = ("futures_cvd_15m", "futures_cvd_1h")
     FLOW_WEIGHTS = {
-        "spot_cvd_15m": 0.8, "spot_cvd_1h": 1.3, "spot_cvd_4h": 1.7, "spot_taker_delta_15m": 0.9,
-        "futures_cvd_15m": 0.8, "futures_cvd_1h": 1.3, "futures_taker_delta_15m": 0.9,
+        "spot_cvd_15m": 0.8, "spot_cvd_1h": 1.3, "spot_cvd_4h": 1.7,
+        "futures_cvd_15m": 0.8, "futures_cvd_1h": 1.3,
     }
 
     @staticmethod
@@ -3497,6 +3527,7 @@ class BTCAnalysisEngine:
             legacy_coord_full = bool(not dom_check and coord_state == "MATCH"
                                      and dom > 0 and matched == dom == len(levels))
             coord_full = bool(dom_validated or legacy_coord_full)
+            range_label_verified = cls._range_label_audit_passed(payload, code)
             refresh = payload.get("refresh") or {}
             refresh_clicked = bool(refresh.get("clicked"))
             if not refresh:
@@ -3505,15 +3536,16 @@ class BTCAnalysisEngine:
             sides = {x.get("side") for x in usable}
             rows_usable = bool(usable and {"SHORT","LONG"}.issubset(sides))
             dom_gate = (dom_validated if dom_check is not None else True)
-            eligible = bool(fresh and refresh_clicked and rows_usable and dom_gate)
-            # Fresh DOM rows remain available for context even when refresh/coordinate
-            # audit is not fully verified. Scoring and report visibly penalize that range.
-            analysis_rows = usable if fresh else []
+            eligible = bool(fresh and range_label_verified and refresh_clicked and rows_usable and dom_gate)
+            # A wrong/unverified Range can point to a completely different liquidity horizon.
+            # Keep raw rows for audit, but never let them enter zones, targets or scoring.
+            analysis_rows = usable if fresh and range_label_verified else []
             for analysis_row in analysis_rows:
                 analysis_row["range_verified"] = bool(eligible)
                 analysis_row["range_fresh"] = bool(fresh)
             reasons = []
             if not fresh: reasons.append("STALE" if stamp else "AGE_UNKNOWN")
+            if not range_label_verified: reasons.append("RANGE_LABEL_UNVERIFIED")
             if not refresh_clicked: reasons.append("REFRESH_NOT_CONFIRMED")
             if not rows_usable: reasons.append("ROWS_INCOMPLETE")
             if dom_check is not None and not dom_validated: reasons.append("DOM_VALIDATION_FAILED")
@@ -3532,6 +3564,10 @@ class BTCAnalysisEngine:
                 "coordinate_status":"DOM_VALIDATED" if dom_validated else ("MATCH" if legacy_coord_full else coord_state),
                 "coordinate_matched_rows":matched,"coordinate_dom_rows":dom,"coordinate_ocr_rows":ocr,
                 "dom_validation_status":coord_state if dom_check is not None else "LEGACY_OCR_AUDIT",
+                "range_label_verified":range_label_verified,
+                "range_label_validation":payload.get("range_label_validation"),
+                "expected_range_label":payload.get("expected_range_label"),
+                "detected_range_label":payload.get("detected_range_label"),
                 "refresh_confirmed":refresh_clicked,"rows_complete":bool(normalized and all(x["row_complete"] for x in normalized)),
                 "side_price_mismatch_rows":sum(1 for x in normalized if x.get("side_price_mismatch")),
                 "analysis_eligible":eligible,"validation_status":validation,
@@ -3662,8 +3698,8 @@ class BTCAnalysisEngine:
         rows_by_id = {row.get("id"):row for row in active_rows}
         metrics = [cls._parse_metric(rows_by_id.get(metric_id,{"id":metric_id})) for metric_id in cls.METRIC_NAMES]
         by_id = {m["id"]:m for m in metrics}
-        spot = cls._group_flow([by_id[x] for x in ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")])
-        futures = cls._group_flow([by_id[x] for x in ("futures_cvd_15m", "futures_cvd_1h", "futures_taker_delta_15m")])
+        spot = cls._group_flow([by_id[x] for x in cls.SPOT_FLOW_METRIC_IDS])
+        futures = cls._group_flow([by_id[x] for x in cls.FUTURES_FLOW_METRIC_IDS])
         spot_dir, fut_dir = cls._flow_direction(spot), cls._flow_direction(futures)
         def group_match_count(group, direction):
             return group["bullish_count"] if direction == "BULLISH" else (group["bearish_count"] if direction == "BEARISH" else 0)
@@ -4055,7 +4091,7 @@ class BTCAnalysisEngine:
                     "signal_score":score,"signal_score_display":score_display,
                     "signal_score_label":score_label,"score_components":score_components,
                     "score_note":"Directional score 0–100; not a probability. Spot flow 45 + Futures flow 45 + Top Trader positioning 10. OI expansion/contraction remains participation/risk context and contributes zero directional points. Passive Order Book is excluded.",
-                    "score_method":"Spot flow 45 + Futures flow 45 + Top Trader positioning 10; OI is context-only and contributes 0 directional points.",
+                    "score_method":"Spot/Futures CVD flow 45+45 + Top Trader positioning 10; Taker Delta is retained as execution-pressure context, not a second independent CVD vote; OI is context-only and contributes 0 directional points.",
                     "oi_participation_context":{"15m":oi_15m_state,"1h":oi_state or "UNKNOWN","4h":oi_4h_state,
                                                 "directional_score_contribution":0,"interpretation":oi_read}},
             "positioning":{"top_trader":trader_state,"positions_ratio":pos_ratio,"accounts_ratio":acc_ratio,
@@ -10792,6 +10828,10 @@ class LiquidationWorker(threading.Thread):
             "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
             "batch_timings_ms": dict(batch_timings_ms or {}),
             "range_label": label, "range_code": code, "symbol": "BTC",
+            "range_label_validation": "VERIFIED_AT_ANALYSIS",
+            "expected_range_label": label,
+            "detected_range_label": (self.range_selection_status.get(code) or {}).get("detected_label"),
+            "range_label_checked_at_local": (self.range_selection_status.get(code) or {}).get("checked_at_local"),
             "source_url": page.url, "page_title": await page.title(), "row_count": len(rows), "levels": rows,
             "dom_validation": dom_validation,
             "coordinate_region_capture": None,
@@ -10811,7 +10851,7 @@ class LiquidationWorker(threading.Thread):
             "notes": [
                 "Only Key liquidation levels section is collected; Market overview is excluded.",
                 "Displayed value is preserved as shown and is not assumed to be an executed liquidation amount or USD amount.",
-                "The user selected the Range manually on each of the three tabs; tool verified the visible label before refreshing and parsing Key Levels.",
+                "The visible Range label was verified at ANALYZE time, immediately before refresh; startup does not inspect Range labels.",
                 "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
                 "Liquidation refresh retains the fixed 2,000 ms wait before stability polling.",
             ],
@@ -10856,11 +10896,65 @@ class LiquidationWorker(threading.Thread):
             }
         return selected
 
+    async def _validate_manual_range_pages_for_analysis(self, selected):
+        """Check the visible Range label only when ANALYZE starts, before refreshing any tab."""
+        async def inspect(label, code, page):
+            try:
+                detected = await self._async_read_display_range(page)
+                error = None
+            except Exception as exc:
+                detected = None
+                error = f"{type(exc).__name__}: {exc}"
+            return label, code, detected, error
+
+        inspected = await asyncio.gather(
+            *(inspect(label, code, page) for label, code, page in selected),
+            return_exceptions=False,
+        )
+        failures = []
+        checked_at = datetime.now().astimezone().isoformat(timespec="milliseconds")
+        for label, code, detected, error in inspected:
+            expected = self._canonical_range_text(label)
+            verified = bool(not error and detected == expected)
+            self.range_selection_status[code] = {
+                "verified": verified,
+                "manual_required": not verified,
+                "target": expected or label,
+                "detected_label": detected,
+                "checked_at_local": checked_at,
+                "range_label_check": "VERIFIED_AT_ANALYSIS" if verified else "FAILED_AT_ANALYSIS",
+                "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
+                "error": error or (None if verified else
+                    f"Range trên tab đang là {detected or 'không đọc được'}, cần {expected or label}."),
+            }
+            if not verified:
+                failures.append(f"{code.upper()}: {self.range_selection_status[code]['error']}")
+        if failures:
+            raise RuntimeError(
+                "Heatmap Range không khớp; chưa refresh và không dùng dữ liệu Heatmap. "
+                "Hãy chọn đúng Range trên từng tab rồi bấm ANALYZE lại. " + " | ".join(failures)
+            )
+        return inspected
+
     async def _capture_ranges_concurrently(self, range_codes, data):
         session = Path(data.get("session_dir") or (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
         session.mkdir(parents=True, exist_ok=True)
         region_box, screen_size = data.get("region_box"), data.get("screen_size")
         selected = self._manual_range_pages_for_capture(range_codes)
+        try:
+            await self._validate_manual_range_pages_for_analysis(selected)
+        except Exception as exc:
+            failures = []
+            for label, code, _page in selected:
+                status = self.range_selection_status.get(code) or {}
+                if status.get("verified") is not True:
+                    failures.append({
+                        "range_label": label, "range_code": code,
+                        "error": status.get("error") or f"{type(exc).__name__}: {exc}",
+                    })
+            if not failures:
+                failures.append({"range_code": "ALL", "error": f"{type(exc).__name__}: {exc}"})
+            return [], failures, session
         range_failures = []
         batch_started_perf = time.perf_counter()
         batch_id = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
@@ -10983,8 +11077,13 @@ class LiquidationWorker(threading.Thread):
             "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
             "ranges": [item["payload"] for item in successes], "failures": failures,
             "batch_timings_ms": dict(self._last_capture_timings_ms),
-            "range_label_validation": "DISABLED_MANUAL_TAB_ASSIGNMENT",
-            "note": "The user selects 24 hour / 3 day / 1 week manually in the three visible tabs. Visible Range labels are not read or verified; each tab is trusted by its assigned 24H/3D/7D slot. Refresh and visible DOM extraction are executed concurrently. Production Key Levels capture does not use screenshot/OCR. Fixed refresh wait: 2,000 ms.",
+            "range_label_validation": (
+                "VERIFIED_AT_ANALYSIS"
+                if all((self.range_selection_status.get(code) or {}).get("verified") is True
+                       for _label, code in LIQUIDATION_RANGES)
+                else "FAILED_OR_INCOMPLETE"
+            ),
+            "note": "Range tabs are loaded at startup without label inspection. When ANALYZE starts, the tool verifies that the visible labels are 24 hour / 3 day / 1 week before refreshing or using Key Levels. A mismatch blocks Heatmap capture. Production Key Levels capture reads visible DOM text only (no screenshot/OCR). Fixed refresh wait: 2,000 ms.",
         }
         bundle_path = session / "key_levels_bundle.json"
         bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
