@@ -517,7 +517,7 @@ def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPO
     if current is not None and not current_sha:
         raise RuntimeError("GitHub tìm thấy report nhưng không trả về blob SHA để cập nhật an toàn.")
     payload = {
-        "message": "Upload BTC Decision Summary + Full Analysis Engine report "
+        "message": "Upload Binance Decision Summary + Full Analysis Engine report 
                    + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z"),
         "content": __import__("base64").b64encode(content.encode("utf-8")).decode("ascii"),
         "branch": branch,
@@ -12394,7 +12394,7 @@ class App:
             full_report_tools, text="UPLOAD TO GITHUB", command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_page_button.pack(side="left", padx=(6, 0))
-        ttk.Label(full_report_tools, text="Summary + toàn bộ Analysis Engine · upload lên repo main/report.",
+        ttk.Label(full_report_tools, text="Summary + toàn bộ Analysis Engine · upload lên repo main/binance_report.",
                   foreground="#666666").pack(side="left", padx=10)
         full_report_body = ttk.Frame(self.full_report_page)
         full_report_body.pack(fill="both", expand=True)
@@ -12833,7 +12833,7 @@ class App:
         self._github_upload_active = True
         self._refresh_github_upload_buttons()
         self.analysis_status_var.set("Đang upload Full Report lên GitHub…")
-        self.status.set("GitHub: đang cập nhật dkmbm11-pixel/1 · main/report…")
+        self.status.set("GitHub: đang cập nhật dkmbm11-pixel/1 · main/binance_report…")
         self._github_upload_automatic = bool(automatic)
         threading.Thread(
             target=self._github_upload_worker,
