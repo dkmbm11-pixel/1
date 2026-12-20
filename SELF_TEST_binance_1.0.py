@@ -1874,7 +1874,7 @@ class SwingDecisionCoreTests(unittest.TestCase):
             "CONFIRMED_REVERSAL_STRUCTURE_FLOW_PERMISSION_NOT_MET",
         )
 
-    def test_explicit_daily_turn_conflict_remains_a_hard_veto(self):
+    def test_daily_turn_warning_does_not_veto_high_quality_intraday_reversal(self):
         plan = {
             "status": "EARLY_ENTRY_READY",
             "plan_quality": "PLAN_VALID",
@@ -1890,8 +1890,31 @@ class SwingDecisionCoreTests(unittest.TestCase):
         alerts = {"top": {"active": True, "gate_reason": "1D TOP", "state": "DAILY TOP WARNING"}}
         self.assertEqual(
             APP.daily_reversal_entry_gate_reason("LONG", "MIXED", alerts, "early", plan),
+            "",
+        )
+        # Context-only callers still retain the conservative legacy result.
+        self.assertEqual(
+            APP.daily_reversal_entry_gate_reason("LONG", "MIXED", alerts, "early"),
             "1D TOP",
         )
+
+    def test_dashboard_lane_displays_daily_warning_without_locking_reversal_entry(self):
+        snapshot = APP.App._dashboard_side_lane_snapshot(
+            "LONG",
+            structural={
+                "signal": "BULLISH_SPRING_CANDIDATE",
+                "entry_readiness": "ENTRY_READY",
+                "confirmed": {"trigger": "Wait 1H flow confirmation"},
+            },
+            candidate={"state": "WAIT"},
+            pre_alert={"state": "PRE_REVERSAL_ALERT", "level": 100.0, "score": 75},
+            daily_alerts={
+                "top": {"active": True, "gate_reason": "1D TOP", "state": "DAILY TOP WARNING"}
+            },
+        )
+        self.assertIn("STRUCTURE", snapshot["state"])
+        self.assertNotIn("ENTRY GATE LOCKED", snapshot["state"])
+        self.assertIn("DAILY CONTEXT WARNING", snapshot["alert"])
 
     def test_swing_manager_holds_warning_and_only_tightens_long_stop(self):
         result = APP.evaluate_swing_position_management(
