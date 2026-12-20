@@ -33,28 +33,32 @@ NUMBER_FILE = DATA_DIR / "next_image_number.txt"
 NUMBER_LOCK = threading.Lock()
 
 
-def reserve_image_number():
-    """Return a persistent, increasing screenshot number shared by save/upload."""
+def peek_image_number():
+    """Read the next screenshot number without consuming it."""
     output_dir = Path.home() / "Pictures" / APP
     output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        next_number = int(NUMBER_FILE.read_text(encoding="utf-8").strip())
+        if next_number < 1:
+            raise ValueError("Invalid image counter")
+    except (OSError, ValueError):
+        existing = []
+        for item in output_dir.iterdir():
+            if item.is_file() and item.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                if item.stem.isdigit():
+                    existing.append(int(item.stem))
+        next_number = max(existing, default=0) + 1
 
+    while any((output_dir / f"{next_number}{ext}").exists()
+              for ext in (".png", ".jpg", ".jpeg")):
+        next_number += 1
+    return next_number
+
+
+def reserve_image_number():
+    """Consume and persist the next screenshot number."""
     with NUMBER_LOCK:
-        try:
-            next_number = int(NUMBER_FILE.read_text(encoding="utf-8").strip())
-            if next_number < 1:
-                raise ValueError("Invalid image counter")
-        except (OSError, ValueError):
-            existing = []
-            for item in output_dir.iterdir():
-                if item.is_file() and item.suffix.lower() in {".png", ".jpg", ".jpeg"}:
-                    if item.stem.isdigit():
-                        existing.append(int(item.stem))
-            next_number = max(existing, default=0) + 1
-
-        while any((output_dir / f"{next_number}{ext}").exists()
-                  for ext in (".png", ".jpg", ".jpeg")):
-            next_number += 1
-
+        next_number = peek_image_number()
         temporary = NUMBER_FILE.with_suffix(".tmp")
         temporary.write_text(str(next_number + 1), encoding="utf-8")
         temporary.replace(NUMBER_FILE)
@@ -324,7 +328,7 @@ class Editor:
     def __init__(self, app, image):
         self.app = app
         self.image = image.convert("RGB")
-        self.image_number = reserve_image_number()
+        self.image_number = None
         self.tool = tk.StringVar(value="pen")
         self.color = "#ff3030"
         self.undo_stack = []
@@ -362,7 +366,7 @@ class Editor:
 
         bottom = ttk.Frame(self.win, padding=8)
         bottom.pack(fill="x")
-        self.status = tk.StringVar(value=f"Ảnh {self.image_number} · {image.width} × {image.height} px")
+        self.status = tk.StringVar(value=f"{image.width} × {image.height} px")
         ttk.Label(bottom, textvariable=self.status).pack(side="left", fill="x", expand=True)
         self.win.bind("<Control-s>", lambda _e: self.save())
         self.win.bind("<Control-c>", lambda _e: self.copy())
@@ -476,17 +480,29 @@ class Editor:
             self.image = self.undo_stack.pop()
             self.render()
 
+    def ensure_image_number(self):
+        if self.image_number is None:
+            self.image_number = reserve_image_number()
+            self.status.set(f"Ảnh {self.image_number} · {self.image.width} × {self.image.height} px")
+        return self.image_number
+
     def save(self):
         folder = Path.home() / "Pictures" / APP
         folder.mkdir(parents=True, exist_ok=True)
-        default = f"{self.image_number}.png"
-        path = filedialog.asksaveasfilename(parent=self.win, initialdir=str(folder), initialfile=default,
-                                            defaultextension=".png",
-                                            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg;*.jpeg")])
-        if path:
+        default = f"{peek_image_number()}.png"
+        selected_path = filedialog.asksaveasfilename(parent=self.win, initialdir=str(folder), initialfile=default,
+                                                     defaultextension=".png",
+                                                     filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg;*.jpeg")])
+        if selected_path:
+            number = self.ensure_image_number()
+            selected = Path(selected_path)
+            suffix = selected.suffix.lower()
+            if suffix not in {".png", ".jpg", ".jpeg"}:
+                suffix = ".png"
+            path = selected.with_name(f"{number}{suffix}")
             try:
                 self.image.save(path)
-                self.status.set(f"Đã lưu ảnh {self.image_number}: {path}")
+                self.status.set(f"Đã lưu ảnh {number}: {path}")
             except OSError as exc:
                 messagebox.showerror("Lỗi lưu ảnh", str(exc), parent=self.win)
 
@@ -501,10 +517,11 @@ class Editor:
         if not get_token():
             messagebox.showwarning("Thiếu token", "Mở Cài đặt GitHub ở cửa sổ chính để lưu token.", parent=self.win)
             return
-        self.status.set("Đang upload lên GitHub…")
+        number = self.ensure_image_number()
+        self.status.set(f"Đang upload ảnh {number} lên GitHub…")
         def work():
             try:
-                link = upload_image(self.image.copy(), self.app.cfg, self.image_number)
+                link = upload_image(self.image.copy(), self.app.cfg, number)
                 self.win.after(0, lambda: self.upload_done(link, None))
             except Exception as exc:
                 self.win.after(0, lambda msg=str(exc): self.upload_done("", msg))
