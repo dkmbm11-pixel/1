@@ -3344,6 +3344,35 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("CHoCH 15M", snapshot["next"])
 
 
+    def test_dashboard_entry_snapshot_accepts_valid_continuation_route(self):
+        report = {
+            "flow": {"bias": "BEARISH"},
+            "trade_setup": {"status": "WAIT_FLOW"},
+            "reversal_setups": {
+                "prediction_radar": {"daily_swing_cycle": {"daily_bias": "BEARISH"}},
+                "SHORT": {
+                    "signal": "BEARISH_CHOCH_RETEST",
+                    "daily_entry_permission": True,
+                    "daily_bias": "BEARISH",
+                    "daily_alignment": "WITH_DAILY_TREND",
+                    "entry_readiness": "ENTRY_READY",
+                    "continuation": {
+                        "status": "CONTINUATION_ENTRY_READY",
+                        "daily_entry_permission": True,
+                        "entry": 98.0, "stop_loss": 105.0,
+                        "take_profit_1": 88.0, "take_profit_2": None,
+                        "risk_reward_1": 1.43,
+                        "trigger": "Closed trigger + follow-through; no retest.",
+                    },
+                },
+            },
+        }
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot(report)
+        self.assertTrue(snapshot["has_entry"])
+        self.assertIn("SHORT · REVERSAL CONTINUATION", snapshot["title"])
+        self.assertIn("ENTRY 98.00", snapshot["levels"])
+        self.assertIn("RR 1.43R", snapshot["levels"])
+
     def test_dashboard_cycle_snapshot_does_not_call_mixed_structure_an_active_daily_trend(self):
         daily = {
             "state": "TREND_ACTIVE", "direction": "BEARISH", "daily_bias": "MIXED",
@@ -3557,6 +3586,138 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("TREND TRADE DAILY DIRECTION GATE: AUDIT ONLY", source)
         self.assertIn("daily_setup_suppression_reason(trend_side, daily_alerts)", source)
 
+class NoRetestContinuationTests(unittest.TestCase):
+    @staticmethod
+    def build(**overrides):
+        args = {
+            "direction": "SHORT",
+            "trigger_price": 100.0,
+            "live_price": 98.0,
+            "latest_candle": {"open": 99.0, "high": 99.5, "low": 97.8, "close": 98.5},
+            "atr": 3.0,
+            "stop_loss": 105.0,
+            "take_profit_1": 88.0,
+            "take_profit_2": None,
+            "trigger_confirmed": True,
+            "retest_confirmed": False,
+            "retest_zone_touched": False,
+            "follow_through_candle_seen": True,
+            "setup_invalidated": False,
+            "setup_expired": False,
+            "structure_flow_permission": True,
+            "daily_permission": True,
+            "live_quote_valid": True,
+            "target_reached_before_entry": False,
+        }
+        args.update(overrides)
+        return MODULE.BTCAnalysisEngine._build_no_retest_continuation_plan(**args)
+
+    def test_short_continuation_uses_live_entry_and_recalculates_rr(self):
+        plan = self.build()
+        self.assertEqual(plan["status"], "CONTINUATION_ENTRY_READY")
+        self.assertEqual(plan["entry"], 98.0)
+        self.assertEqual(plan["stop_loss"], 105.0)
+        self.assertEqual(plan["take_profit_1"], 88.0)
+        self.assertEqual(plan["risk_reward_1"], 1.43)
+        self.assertAlmostEqual(plan["progress_atr"], 0.667, places=3)
+
+    def test_long_continuation_is_symmetric(self):
+        plan = self.build(
+            direction="LONG", trigger_price=100.0, live_price=102.0,
+            latest_candle={"open": 101.0, "high": 102.2, "low": 100.8, "close": 101.5},
+            stop_loss=95.0, take_profit_1=112.0,
+        )
+        self.assertEqual(plan["status"], "CONTINUATION_ENTRY_READY")
+        self.assertEqual(plan["entry"], 102.0)
+        self.assertEqual(plan["risk_reward_1"], 1.43)
+
+    def test_continuation_requires_a_closed_trigger_and_follow_through(self):
+        self.assertEqual(self.build(trigger_confirmed=False)["status"], "WAIT_TRIGGER")
+        self.assertEqual(self.build(follow_through_candle_seen=False)["status"], "WAIT_FOLLOW_THROUGH")
+        self.assertEqual(
+            self.build(latest_candle={"open": 99.0, "high": 100.0, "low": 98.0, "close": 99.5})["status"],
+            "WAIT_FOLLOW_THROUGH",
+        )
+
+    def test_continuation_does_not_bypass_structure_flow_or_daily_gates(self):
+        self.assertEqual(self.build(structure_flow_permission=False)["status"], "WAIT_STRUCTURE_FLOW")
+        blocked = self.build(daily_permission=False)
+        self.assertEqual(blocked["status"], "BLOCKED_DAILY_PERMISSION")
+        self.assertFalse(blocked["daily_entry_permission"])
+
+    def test_continuation_requires_fresh_live_ticker(self):
+        self.assertEqual(self.build(live_quote_valid=False)["status"], "WAIT_LIVE_PRICE")
+
+    def test_touching_retest_band_without_valid_rejection_is_not_continuation(self):
+        self.assertEqual(self.build(retest_zone_touched=True)["status"], "RETEST_TOUCHED_NO_HOLD")
+        self.assertEqual(self.build(retest_confirmed=True)["status"], "RETEST_ROUTE_CONFIRMED")
+
+    def test_expired_trigger_without_retest_is_audited_not_reused(self):
+        plan = self.build(setup_expired=True)
+        self.assertEqual(plan["status"], "EXPIRED_NO_RETEST")
+        self.assertIsNone(plan["entry"])
+
+    def test_tp_already_reached_is_reported_as_missed_continuation(self):
+        plan = self.build(target_reached_before_entry=True)
+        self.assertEqual(plan["status"], "MISSED_CONTINUATION")
+        self.assertIsNone(plan["entry"])
+
+    def test_continuation_rejects_overextension_and_low_live_rr(self):
+        overextended = self.build(live_price=96.0)
+        self.assertEqual(overextended["status"], "OVEREXTENDED_NO_CHASE")
+        low_rr = self.build(take_profit_1=93.0)
+        self.assertEqual(low_rr["status"], "NO_VALID_TP_RR")
+        self.assertLess(low_rr["risk_reward_1"], 1.20)
+
+    def test_setup_priority_can_select_continuation_as_a_distinct_entry_path(self):
+        continuation = self.build()
+        item = {
+            "signal": "BEARISH_CHOCH_RETEST",
+            "lifecycle": "TRIGGERED_WAIT_RETEST",
+            "expiry": {"event_age_15m_bars": 1, "bars_remaining": 2, "state": "ACTIVE"},
+            "event_age_15m_bars": 1,
+            "early": {},
+            "confirmed": {},
+            "continuation": continuation,
+            "entry_readiness": "WAIT_CONDITIONS",
+        }
+        result = {
+            "LONG": {"signal": None, "lifecycle": "WAIT_SETUP"},
+            "SHORT": item,
+            "pre_alerts": {"LONG": {}, "SHORT": {}},
+        }
+        MODULE.BTCAnalysisEngine._apply_setup_priority(
+            result, 98.0, daily_alerts={}, daily_bias="BEARISH",
+        )
+        self.assertEqual(item["priority_path"], "CONTINUATION_ENTRY_READY")
+        self.assertEqual(item["entry_readiness"], "ENTRY_READY")
+        self.assertEqual(item["continuation_entry_readiness"], "ENTRY_READY")
+
+    def test_daily_mixed_bias_suppresses_a_ready_continuation(self):
+        continuation = self.build()
+        item = {
+            "signal": "BEARISH_CHOCH_RETEST",
+            "lifecycle": "TRIGGERED_WAIT_RETEST",
+            "expiry": {"event_age_15m_bars": 1, "bars_remaining": 2, "state": "ACTIVE"},
+            "event_age_15m_bars": 1,
+            "early": {},
+            "confirmed": {},
+            "continuation": continuation,
+            "entry_readiness": "WAIT_CONDITIONS",
+        }
+        result = {
+            "LONG": {"signal": None, "lifecycle": "WAIT_SETUP"},
+            "SHORT": item,
+            "pre_alerts": {"LONG": {}, "SHORT": {}},
+        }
+        MODULE.BTCAnalysisEngine._apply_setup_priority(
+            result, 98.0, daily_alerts={}, daily_bias="MIXED",
+        )
+        self.assertEqual(item["continuation"]["status"], "BLOCKED_DAILY_PERMISSION")
+        self.assertFalse(item["continuation"]["daily_entry_permission"])
+        self.assertIsNone(item.get("priority_path"))
+
+
 class GitHubReportUploadTests(unittest.TestCase):
     class Response:
         def __init__(self, payload):
@@ -3650,6 +3811,14 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("daily_reversal_entry_gate_reason", source)
         self.assertIn("BLOCKED BY ", source)
         self.assertIn("DAILY GATE BLOCKED · ", source)
+        self.assertIn("_build_no_retest_continuation_plan", source)
+        self.assertIn("CONTINUATION_ENTRY_READY", source)
+        self.assertIn('text="TỰ UPLOAD SAU ANALYZE"', source)
+        self.assertIn("auto_upload_report_var.get()", source)
+        self.assertIn("_save_auto_upload_report_setting", source)
+        self.assertIn("auto_upload_report=enabled", source)
+        self.assertIn("upload_analysis_report_to_github(automatic=True)", source)
+        self.assertIn("args=(token, payload, bool(automatic))", source)
 
 
     def test_github_token_is_persisted_in_separate_dpapi_file_not_plaintext_config(self):
@@ -3722,6 +3891,7 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FullReportCopyTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyTrendEntryGateTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(NoRetestContinuationTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricFreshnessByTimeframeTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyReversalEntryGateTests))
