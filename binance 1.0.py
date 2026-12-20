@@ -13136,15 +13136,7 @@ class HistoricalReplayEngine:
         return default if value in (None, "") else str(value)
 
     @staticmethod
-    def _calculate_pre_breakout_lead_times(events, max_lead_hours=24):
-        """Match breakouts only to a same-direction, still-active 24H warning."""
-        try:
-            max_age = float(max_lead_hours)
-        except (TypeError, ValueError, OverflowError):
-            max_age = 24.0
-        if not math.isfinite(max_age) or max_age <= 0:
-            max_age = 24.0
-
+    def _ordered_replay_events(events):
         ordered = []
         for index, event in enumerate(events or []):
             if not isinstance(event, dict):
@@ -13159,28 +13151,41 @@ class HistoricalReplayEngine:
             except (TypeError, ValueError, OverflowError):
                 continue
         ordered.sort(key=lambda item: (item[0], item[1]))
+        return ordered
 
+    @staticmethod
+    def _calculate_pre_breakout_lead_times(events, max_lead_hours=24):
+        """Match a warning to breakout detection only while the warning remains active."""
+        try:
+            max_age = float(max_lead_hours)
+        except (TypeError, ValueError, OverflowError):
+            max_age = 24.0
+        if not math.isfinite(max_age) or max_age <= 0:
+            max_age = 24.0
         active = {}
         leads = []
-        for stamp, _index, event in ordered:
+        for stamp, _index, event in HistoricalReplayEngine._ordered_replay_events(events):
             event_type = str(event.get("event_type") or "").upper()
             direction = str(event.get("direction") or "").upper()
+            state = str(event.get("state") or "").upper()
             if event_type == "PRE_BREAKOUT_WATCH":
                 if direction in ("BULLISH", "BEARISH"):
                     active[direction] = (stamp, event)
                 continue
             if event_type == "PRE_BREAKOUT_WATCH_ENDED":
-                active.pop(direction, None)
+                if state != "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE":
+                    active.pop(direction, None)
                 continue
             if event_type == "BREAKOUT_RADAR_STATE":
-                if direction in ("BULLISH", "BEARISH"):
+                if state == "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE":
+                    active.pop(direction, None)
+                elif direction in ("BULLISH", "BEARISH"):
                     active.pop(direction, None)
                 elif direction == "UNRESOLVED":
                     active.clear()
                 continue
             if event_type != "BREAKOUT_DETECTED" or direction not in ("BULLISH", "BEARISH"):
                 continue
-
             warning = active.pop(direction, None)
             if warning is None:
                 continue
@@ -13196,19 +13201,108 @@ class HistoricalReplayEngine:
         return leads
 
     @staticmethod
-    def _terminal_reversal_setup_outcome(*states):
-        """Return a terminal outcome when either the Early or Confirmed lane retires."""
-        joined = " ".join(str(value or "").upper() for value in states)
-        if "TARGET_REACHED_BEFORE_ENTRY" in joined:
+    def _calculate_pre_breakout_touch_lead_times(events, max_lead_hours=24):
+        """Measure Pre-breakout warning -> first live breakout touch, separately."""
+        try:
+            max_age = float(max_lead_hours)
+        except (TypeError, ValueError, OverflowError):
+            max_age = 24.0
+        if not math.isfinite(max_age) or max_age <= 0:
+            max_age = 24.0
+        active = {}
+        touches = []
+        for stamp, _index, event in HistoricalReplayEngine._ordered_replay_events(events):
+            event_type = str(event.get("event_type") or "").upper()
+            direction = str(event.get("direction") or "").upper()
+            state = str(event.get("state") or "").upper()
+            if event_type == "PRE_BREAKOUT_WATCH":
+                if direction in ("BULLISH", "BEARISH"):
+                    active[direction] = (stamp, event)
+                continue
+            if event_type == "PRE_BREAKOUT_WATCH_ENDED":
+                if state != "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE":
+                    active.pop(direction, None)
+                continue
+            if event_type == "BREAKOUT_RADAR_STATE":
+                if state == "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE" and direction in ("BULLISH", "BEARISH"):
+                    warning = active.pop(direction, None)
+                    if warning is not None:
+                        warning_time, warning_event = warning
+                        lead_hours = (stamp - warning_time).total_seconds() / 3600.0
+                        if 0 <= lead_hours <= max_age:
+                            touches.append({
+                                "direction": direction,
+                                "pre_alert_time_utc": warning_event.get("time_utc"),
+                                "touch_time_utc": event.get("time_utc"),
+                                "pre_alert_price": warning_event.get("price"),
+                                "touch_price": event.get("price"),
+                                "lead_hours": round(lead_hours, 2),
+                                "touch_state": state,
+                            })
+                elif direction in ("BULLISH", "BEARISH"):
+                    active.pop(direction, None)
+                elif direction == "UNRESOLVED":
+                    active.clear()
+        return touches
+
+    @staticmethod
+    def _reversal_lane_is_terminal(value):
+        """A lane ends independently; one lane ending must not close its sibling."""
+        state = str(value or "").upper()
+        return any(marker in state for marker in (
+            "TARGET_REACHED_BEFORE_ENTRY", "INVALIDATED", "EXPIRED",
+            "CANCELLED", "FAILED", "SETUP_DISAPPEARED", "SUPERSEDED",
+        ))
+
+    @staticmethod
+    def _terminal_reversal_setup_outcome(early_state, confirmed_state):
+        """Return a setup-level outcome only after BOTH Early and Confirmed lanes end."""
+        if not (
+            HistoricalReplayEngine._reversal_lane_is_terminal(early_state)
+            and HistoricalReplayEngine._reversal_lane_is_terminal(confirmed_state)
+        ):
+            return None
+        early = str(early_state or "").upper()
+        confirmed = str(confirmed_state or "").upper()
+        if "TARGET_REACHED_BEFORE_ENTRY" in early and "TARGET_REACHED_BEFORE_ENTRY" in confirmed:
             return "TARGET_REACHED_BEFORE_ENTRY"
-        for marker in ("INVALIDATED", "EXPIRED", "CANCELLED", "FAILED"):
-            if marker in joined:
-                return marker
-        return None
+        if "INVALIDATED" in early and "INVALIDATED" in confirmed:
+            return "INVALIDATED"
+        if "EXPIRED" in early and "EXPIRED" in confirmed:
+            return "EXPIRED"
+        return "BOTH_LANES_TERMINAL"
+
+    @staticmethod
+    def _reversal_setup_identity_changed(previous_signal, previous_level,
+                                         current_signal, current_level,
+                                         tolerance_pct=0.0015):
+        """Start a new setup when signal changes or its reference level materially moves."""
+        old_signal = str(previous_signal or "__NO_SIGNAL__").strip().upper()
+        new_signal = str(current_signal or "__NO_SIGNAL__").strip().upper()
+        if old_signal != new_signal:
+            return True
+
+        def numeric(value):
+            try:
+                parsed = float(value)
+                return parsed if math.isfinite(parsed) and parsed > 0 else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        old_level, new_level = numeric(previous_level), numeric(current_level)
+        if old_level is None or new_level is None:
+            return old_level != new_level
+        try:
+            tolerance = float(tolerance_pct)
+        except (TypeError, ValueError, OverflowError):
+            tolerance = 0.0015
+        if not math.isfinite(tolerance) or tolerance < 0:
+            tolerance = 0.0015
+        return abs(new_level - old_level) / max(abs(old_level), abs(new_level)) > tolerance
 
     @staticmethod
     def _summarize_reversal_setup_events(events):
-        """Separate unique setup episodes from their lifecycle state-change events."""
+        """Count setup episodes once and summarize Early/Confirmed outcomes independently."""
         last_by_id = {}
         lifecycle_events = 0
         for event in events or []:
@@ -13219,23 +13313,43 @@ class HistoricalReplayEngine:
             if setup_id:
                 last_by_id[setup_id] = event
 
-        terminal_states = {
-            "TARGET_REACHED_BEFORE_ENTRY", "INVALIDATED", "EXPIRED",
-            "CANCELLED", "FAILED", "SUPERSEDED", "SETUP_DISAPPEARED",
-        }
+        parent_terminal = {"SETUP_CLOSED", "SUPERSEDED", "SETUP_DISAPPEARED"}
         outcomes = {}
+        lane_outcomes = {"EARLY": {}, "CONFIRMED": {}}
         active_instances = 0
         for event in last_by_id.values():
-            state = str(event.get("state") or "ACTIVE").upper()
-            if state in terminal_states:
-                outcomes[state] = outcomes.get(state, 0) + 1
+            state = str(event.get("state") or "SETUP_ACTIVE").upper()
+            has_lane_fields = "early_state" in event or "confirmed_state" in event
+            legacy_terminal = (
+                not has_lane_fields
+                and HistoricalReplayEngine._reversal_lane_is_terminal(state)
+            )
+            if state in parent_terminal or legacy_terminal:
+                outcome = str(event.get("terminal_outcome") or state).upper()
+                outcomes[outcome] = outcomes.get(outcome, 0) + 1
             else:
                 active_instances += 1
+
+            for lane, state_key, terminal_key in (
+                ("EARLY", "early_state", "early_terminal"),
+                ("CONFIRMED", "confirmed_state", "confirmed_terminal"),
+            ):
+                lane_state = str(event.get(state_key) or "").upper()
+                lane_terminal = event.get(terminal_key)
+                if lane_terminal is None:
+                    lane_terminal = HistoricalReplayEngine._reversal_lane_is_terminal(lane_state)
+                if lane_terminal:
+                    lane_outcomes[lane][lane_state or "TERMINAL"] = (
+                        lane_outcomes[lane].get(lane_state or "TERMINAL", 0) + 1
+                    )
+
         return {
             "lifecycle_events": lifecycle_events,
             "instances": len(last_by_id),
             "active_instances": active_instances,
             "terminal_outcomes": dict(sorted(outcomes.items())),
+            "early_lane_terminal_outcomes": dict(sorted(lane_outcomes["EARLY"].items())),
+            "confirmed_lane_terminal_outcomes": dict(sorted(lane_outcomes["CONFIRMED"].items())),
         }
 
     @classmethod
@@ -13256,6 +13370,8 @@ class HistoricalReplayEngine:
         setup_generations = {"LONG": 0, "SHORT": 0}
         active_setup_ids = {}
         active_setup_signals = {}
+        active_setup_levels = {}
+        active_setup_lanes = {}
         active_setup_terminal = {}
         total = sum(start_ms <= int(c.get("close_time_ms", 0)) <= end_ms for c in c15_all)
         processed = 0
@@ -13347,6 +13463,10 @@ class HistoricalReplayEngine:
                 "long_confirmed_status": cls._status(long_side.get("confirmed")),
                 "short_early_status": cls._status(short_side.get("early")),
                 "short_confirmed_status": cls._status(short_side.get("confirmed")),
+                "long_setup_id": "—", "long_setup_state": "—",
+                "long_early_terminal": False, "long_confirmed_terminal": False,
+                "short_setup_id": "—", "short_setup_state": "—",
+                "short_early_terminal": False, "short_confirmed_terminal": False,
                 "flow_spot_15m": flow_snapshot.get("spot", {}).get("spot_cvd_15m", "UNKNOWN"),
                 "flow_spot_1h": flow_snapshot.get("spot", {}).get("spot_cvd_1h", "UNKNOWN"),
                 "flow_spot_4h": flow_snapshot.get("spot", {}).get("spot_cvd_4h", "UNKNOWN"),
@@ -13439,42 +13559,62 @@ class HistoricalReplayEngine:
                 confirmed = side_data.get("confirmed") or {}
                 early_state = cls._status(early)
                 confirmed_state = cls._status(confirmed)
+                signal = side_data.get("signal")
+                level = side_data.get("level")
                 setup_signature = (
-                    side_data.get("status"), side_data.get("lifecycle"), side_data.get("signal"),
-                    early_state, confirmed_state, side_data.get("level"),
+                    side_data.get("status"), side_data.get("lifecycle"), signal,
+                    early_state, confirmed_state, level,
                 )
                 setup_key = "setup_" + side.lower()
                 if setup_signature != previous_signatures.get(setup_key):
                     lifecycle_state = str(side_data.get("lifecycle") or "").upper()
                     status_state = str(side_data.get("status") or "").upper()
-                    meaningful = bool(side_data.get("signal")) or (
+                    meaningful = bool(signal) or (
                         lifecycle_state not in ("", "WAIT", "WAIT_SETUP", "NO_SETUP")
                         or status_state not in ("", "WAIT", "WAIT_PRICE_ACTION", "WAIT_OHLC")
                     )
                     setup_id = active_setup_ids.get(side)
-                    fingerprint = str(side_data.get("signal") or "__NO_SIGNAL__").strip().upper()
-                    terminal_outcome = cls._terminal_reversal_setup_outcome(
-                        lifecycle_state, status_state, early_state, confirmed_state,
+                    fingerprint = str(signal or "__NO_SIGNAL__").strip().upper()
+                    early_terminal = cls._reversal_lane_is_terminal(early_state)
+                    confirmed_terminal = cls._reversal_lane_is_terminal(confirmed_state)
+                    terminal_outcome = cls._terminal_reversal_setup_outcome(early_state, confirmed_state)
+                    identity_changed = bool(
+                        setup_id and cls._reversal_setup_identity_changed(
+                            active_setup_signals.get(side), active_setup_levels.get(side),
+                            signal, level,
+                        )
                     )
 
                     if meaningful:
-                        if setup_id and active_setup_signals.get(side) != fingerprint:
-                            if not active_setup_terminal.get(side, False):
-                                events.append({
-                                    "event_type": "REVERSAL_SETUP",
-                                    "time_utc": row["time_utc"], "price": row["price"],
-                                    "direction": side, "setup_id": setup_id,
-                                    "state": "SUPERSEDED",
-                                    "details": f"Previous setup superseded by signal {side_data.get('signal') or '—'}.",
-                                })
+                        if setup_id and (
+                            identity_changed
+                            or (active_setup_terminal.get(side, False) and not terminal_outcome)
+                        ):
+                            prior = active_setup_lanes.get(side) or {}
+                            was_closed = bool(active_setup_terminal.get(side, False))
+                            old_state = "SUPERSEDED" if identity_changed and not was_closed else "SETUP_CLOSED"
+                            old_outcome = "SUPERSEDED" if old_state == "SUPERSEDED" else "BOTH_LANES_TERMINAL"
+                            events.append({
+                                "event_type": "REVERSAL_SETUP",
+                                "time_utc": row["time_utc"], "price": row["price"],
+                                "direction": side, "setup_id": setup_id,
+                                "state": old_state,
+                                "early_state": prior.get("early_state", "—"),
+                                "confirmed_state": prior.get("confirmed_state", "—"),
+                                "early_terminal": bool(prior.get("early_terminal")),
+                                "confirmed_terminal": bool(prior.get("confirmed_terminal")),
+                                "terminal_outcome": old_outcome,
+                                "signal": active_setup_signals.get(side),
+                                "level": active_setup_levels.get(side),
+                                "details": (
+                                    f"Previous setup {old_state.lower()} after signal/level identity changed. "
+                                    f"early {prior.get('early_state', '—')} · confirmed {prior.get('confirmed_state', '—')}"
+                                ),
+                            })
                             active_setup_ids.pop(side, None)
                             active_setup_signals.pop(side, None)
-                            active_setup_terminal.pop(side, None)
-                            setup_id = None
-                        elif setup_id and active_setup_terminal.get(side, False) and not terminal_outcome:
-                            # A signal re-armed after a terminal state: start a new setup episode.
-                            active_setup_ids.pop(side, None)
-                            active_setup_signals.pop(side, None)
+                            active_setup_levels.pop(side, None)
+                            active_setup_lanes.pop(side, None)
                             active_setup_terminal.pop(side, None)
                             setup_id = None
 
@@ -13483,30 +13623,69 @@ class HistoricalReplayEngine:
                             setup_id = f"{side}-{setup_generations[side]:04d}"
                             active_setup_ids[side] = setup_id
                             active_setup_signals[side] = fingerprint
+                            active_setup_levels[side] = level
 
-                        event_state = terminal_outcome or lifecycle_state or status_state
+                        setup_state = "SETUP_CLOSED" if terminal_outcome else "SETUP_ACTIVE"
                         events.append({
                             "event_type": "REVERSAL_SETUP",
                             "time_utc": row["time_utc"], "price": row["price"],
                             "direction": side, "setup_id": setup_id,
-                            "state": event_state,
+                            "state": setup_state,
+                            "early_state": early_state,
+                            "confirmed_state": confirmed_state,
+                            "early_terminal": early_terminal,
+                            "confirmed_terminal": confirmed_terminal,
+                            "terminal_outcome": terminal_outcome,
+                            "signal": signal,
+                            "level": level,
                             "details": (
-                                f"signal {side_data.get('signal') or '—'} · "
-                                f"level {side_data.get('level') or '—'} · "
-                                f"early {early_state} · confirmed {confirmed_state}"
+                                f"signal {signal or '—'} · level {level or '—'} · "
+                                f"early {early_state} · confirmed {confirmed_state} · "
+                                f"early_terminal {early_terminal} · confirmed_terminal {confirmed_terminal}"
                             ),
                         })
+                        active_setup_lanes[side] = {
+                            "early_state": early_state,
+                            "confirmed_state": confirmed_state,
+                            "early_terminal": early_terminal,
+                            "confirmed_terminal": confirmed_terminal,
+                        }
                         active_setup_terminal[side] = bool(terminal_outcome)
+                        active_setup_levels[side] = level
                     elif setup_id and not active_setup_terminal.get(side, False):
                         events.append({
                             "event_type": "REVERSAL_SETUP",
                             "time_utc": row["time_utc"], "price": row["price"],
                             "direction": side, "setup_id": setup_id,
                             "state": "SETUP_DISAPPEARED",
-                            "details": "Setup signal/lifecycle disappeared without an explicit terminal state.",
+                            "early_state": "SETUP_DISAPPEARED",
+                            "confirmed_state": "SETUP_DISAPPEARED",
+                            "early_terminal": True,
+                            "confirmed_terminal": True,
+                            "terminal_outcome": "SETUP_DISAPPEARED",
+                            "signal": active_setup_signals.get(side),
+                            "level": active_setup_levels.get(side),
+                            "details": (
+                                "Signal/lifecycle disappeared; both lanes retired. "
+                                "early SETUP_DISAPPEARED · confirmed SETUP_DISAPPEARED"
+                            ),
                         })
+                        active_setup_lanes[side] = {
+                            "early_state": "SETUP_DISAPPEARED",
+                            "confirmed_state": "SETUP_DISAPPEARED",
+                            "early_terminal": True,
+                            "confirmed_terminal": True,
+                        }
                         active_setup_terminal[side] = True
 
+                    current_lanes = active_setup_lanes.get(side) or {}
+                    row[f"{side.lower()}_setup_id"] = setup_id or "—"
+                    row[f"{side.lower()}_setup_state"] = (
+                        "SETUP_CLOSED" if active_setup_terminal.get(side, False) else
+                        "SETUP_ACTIVE" if setup_id else "—"
+                    )
+                    row[f"{side.lower()}_early_terminal"] = bool(current_lanes.get("early_terminal", False))
+                    row[f"{side.lower()}_confirmed_terminal"] = bool(current_lanes.get("confirmed_terminal", False))
                     previous_signatures[setup_key] = setup_signature
 
             processed += 1
@@ -13523,6 +13702,9 @@ class HistoricalReplayEngine:
         leads = cls._calculate_pre_breakout_lead_times(
             events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
+        touch_leads = cls._calculate_pre_breakout_touch_lead_times(
+            events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
+        )
         setup_summary = cls._summarize_reversal_setup_events(events)
         summary = {
             "replay_bars_15m": len(timeline),
@@ -13531,6 +13713,8 @@ class HistoricalReplayEngine:
             "pre_breakout_max_valid_lead_hours": cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
             "pre_breakout_matched_breakouts": len(leads),
             "pre_breakout_unmatched_breakouts": max(0, len(breakout_events) - len(leads)),
+            "pre_breakout_watch_to_touch_events": len(touch_leads),
+            "pre_breakout_watch_to_touch_lead_times": touch_leads,
             "failed_breakout_state_events": sum(event["event_type"] == "BREAKOUT_LIFECYCLE" and event["state"] == "FAILED_BREAKOUT" for event in events),
             "reversal_pre_alert_events": sum(event["event_type"] == "REVERSAL_PRE_ALERT" for event in events),
             "reversal_setup_events": setup_summary["lifecycle_events"],
@@ -13538,6 +13722,8 @@ class HistoricalReplayEngine:
             "reversal_setup_instances": setup_summary["instances"],
             "reversal_setup_active_instances": setup_summary["active_instances"],
             "reversal_setup_terminal_outcomes": setup_summary["terminal_outcomes"],
+            "reversal_setup_early_lane_terminal_outcomes": setup_summary["early_lane_terminal_outcomes"],
+            "reversal_setup_confirmed_lane_terminal_outcomes": setup_summary["confirmed_lane_terminal_outcomes"],
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
