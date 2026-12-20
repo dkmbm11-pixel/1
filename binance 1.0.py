@@ -9866,6 +9866,7 @@ class LiquidationWorker(threading.Thread):
         self.loop = None
         self.range_pages = {}  # one persistent tab per Range: 24H / 3D / 7D
         self.range_selection_status = {}
+        self.range_tabs_shared = False  # CoinGlass may synchronize Range state across same-origin tabs.
         self.ocr_engine = None  # sequential UI/menu OCR on the Playwright owner thread
         self.ocr_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="LiquidationOCR")
         self._last_capture_timings_ms = {}
@@ -10307,8 +10308,28 @@ class LiquidationWorker(threading.Thread):
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
 
+    async def _async_detect_shared_range_state(self, selected):
+        """Detect whether selecting a Range in one tab changes the displayed Range in every tab."""
+        expected = {code: label for label, code, _page in selected}
+        observed = {}
+        for label, code, page in selected:
+            try:
+                await page.bring_to_front()
+                await page.wait_for_timeout(140)
+                observed[code] = await self._async_read_display_range(page)
+            except Exception:
+                observed[code] = None
+        known = [value for value in observed.values() if value]
+        shared = (
+            len(selected) > 1
+            and len(known) == len(selected)
+            and len(set(known)) == 1
+            and any(observed.get(code) != label for code, label in expected.items())
+        )
+        return {"shared": shared, "expected": expected, "observed": observed}
+
     async def _async_select_ranges_sequential(self, selected):
-        """Select ranges sequentially because all pages share one visible Chromium window."""
+        """Select ranges, then detect cross-tab state synchronization before trusting three tabs."""
         results = []
         for label, code, page in selected:
             try:
@@ -10322,6 +10343,39 @@ class LiquidationWorker(threading.Thread):
                         f"{type(exc).__name__}: {exc} · không lưu được diagnostic: {diagnostic_error}"
                     )
                 results.append(wrapped)
+
+        # Some websites persist the Range selector in shared localStorage/cross-tab state.
+        # In that case three same-origin tabs cannot retain different periods simultaneously.
+        # Detect this explicitly and switch to one-tab, sequential capture instead of silently
+        # assigning the final selected period to all three result sets.
+        if len(selected) > 1:
+            state = await self._async_detect_shared_range_state(selected)
+            if state.get("shared"):
+                primary_page = selected[0][2]
+                self.range_tabs_shared = True
+                self.range_pages = {code: primary_page for _label, code, _page in selected}
+                self.range_selection_status = {
+                    code: {
+                        "verified": True,
+                        "target": label,
+                        "method": "SHARED_TAB_SEQUENTIAL",
+                        "observed_after_setup": state["observed"].get(code),
+                    }
+                    for label, code, _page in selected
+                }
+                results = [
+                    {
+                        "range_code": code,
+                        "target": label,
+                        "verified": True,
+                        "method": "SHARED_TAB_SEQUENTIAL",
+                        "observed_after_setup": state["observed"].get(code),
+                    }
+                    for label, code, _page in selected
+                ]
+            else:
+                self.range_tabs_shared = False
+
         # Restore the user's tool to the foreground after page activation and mouse selection.
         keep_chromium_window_background(LIQUIDATION_WINDOW_MARKER)
         return results
@@ -10403,7 +10457,7 @@ class LiquidationWorker(threading.Thread):
                           "range_method": self.range_selection_status.get(code, {}).get("method"),
                           "range_error": self.range_selection_status.get(code, {}).get("error")}
                          for label, code, page in pages],
-                "setup_note": "Ba tab Heatmap đã được tự chọn và xác minh đúng Range 24 hour, 3 day và 1 week sau khi mở. Tool kiểm tra lại Range trước mỗi lần capture.",
+                "setup_note": ("CoinGlass đồng bộ Range giữa các tab; tool sẽ đổi Range và capture tuần tự trên cùng một tab." if self.range_tabs_shared else "Ba tab Heatmap đã được tự chọn và xác minh đúng Range 24 hour, 3 day và 1 week sau khi mở. Tool kiểm tra lại Range trước mỗi lần capture."),
             }))
 
             while not self.stop_event.is_set():
@@ -10773,7 +10827,7 @@ class LiquidationWorker(threading.Thread):
             "notes": [
                 "Only Key liquidation levels section is collected; Market overview is excluded.",
                 "Displayed value is preserved as shown and is not assumed to be an executed liquidation amount or USD amount.",
-                "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
+                "Range views were captured sequentially on one tab because CoinGlass synchronizes the selector across tabs." if self.range_tabs_shared else "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
                 "Liquidation refresh retains the fixed 2,000 ms wait before stability polling.",
             ],
         }
@@ -10790,7 +10844,45 @@ class LiquidationWorker(threading.Thread):
                 "roi_path": (roi_capture or {}).get("roi_path"),
                 "viewport_path": (roi_capture or {}).get("viewport_path")}
 
+    async def _capture_ranges_shared_tab_sequential(self, range_codes, data):
+        """Capture each period in turn when CoinGlass synchronizes Range across browser tabs."""
+        ordered_codes = [code for _label, code in LIQUIDATION_RANGES if code in set(range_codes)]
+        shared_page = next(
+            (page for page in self.range_pages.values() if page is not None and not page.is_closed()),
+            None,
+        )
+        if shared_page is None:
+            raise RuntimeError("Không có tab CoinGlass hợp lệ cho chế độ Range tuần tự.")
+
+        session = Path((data or {}).get("session_dir") or
+                       (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
+        session.mkdir(parents=True, exist_ok=True)
+        sequential_data = dict(data or {})
+        sequential_data["session_dir"] = str(session)
+        successes, failures = [], []
+        for code in ordered_codes:
+            self.range_pages[code] = shared_page
+            try:
+                one_successes, one_failures, _one_session = await self._capture_ranges_concurrently(
+                    [code], sequential_data
+                )
+                successes.extend(one_successes)
+                failures.extend(one_failures)
+            except Exception as exc:
+                label = next((label for label, item_code in LIQUIDATION_RANGES if item_code == code), code)
+                failures.append({
+                    "range_label": label,
+                    "range_code": code,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+
+        # All logical Range keys deliberately point to the same tab in this fallback mode.
+        self.range_pages = {code: shared_page for _label, code in LIQUIDATION_RANGES}
+        return successes, failures, session
+
     async def _capture_ranges_concurrently(self, range_codes, data):
+        if getattr(self, "range_tabs_shared", False) and len(set(range_codes)) > 1:
+            return await self._capture_ranges_shared_tab_sequential(range_codes, data)
         session = Path(data.get("session_dir") or (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
         session.mkdir(parents=True, exist_ok=True)
         region_box, screen_size = data.get("region_box"), data.get("screen_size")
@@ -10928,13 +11020,20 @@ class LiquidationWorker(threading.Thread):
             self.events.put(("liquidation_range_done", result))
         for failure in failures:
             self.events.put(("liquidation_range_error", failure))
+        shared_mode = bool(getattr(self, "range_tabs_shared", False))
         bundle = {
             "schema_version": "1.1",
             "created_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-            "symbol": "BTC", "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
+            "symbol": "BTC",
+            "capture_mode": "SEQUENTIAL_SHARED_TAB_DOM_ONLY" if shared_mode else "PARALLEL_REFRESH_DOM_ONLY",
             "ranges": [item["payload"] for item in successes], "failures": failures,
             "batch_timings_ms": dict(self._last_capture_timings_ms),
-            "note": "24H/3D/7D refresh and visible DOM extraction are executed concurrently. Production capture does not take screenshots or run OCR. Liquidation fixed refresh wait is 2,000 ms. Key Liquidation Levels only; no Market Overview.",
+            "note": (
+                "CoinGlass đồng bộ Range giữa các tab; tool đổi 24 hour / 3 day / 1 week và capture tuần tự trên cùng một tab. "
+                "Production capture chỉ đọc DOM, không dùng screenshot/OCR cho Key Levels. Liquidation refresh wait 2,000 ms."
+                if shared_mode else
+                "24H/3D/7D refresh and visible DOM extraction are executed concurrently. Production capture does not take screenshots or run OCR. Liquidation fixed refresh wait is 2,000 ms. Key Liquidation Levels only; no Market Overview."
+            ),
         }
         bundle_path = session / "key_levels_bundle.json"
         bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
