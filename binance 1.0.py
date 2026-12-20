@@ -16392,6 +16392,7 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_near_miss_count": v2_near_miss_summary["count"],
             "decision_engine_v2_pre_breakout_near_miss_end_reason_counts": v2_near_miss_summary["end_reason_counts"],
             "decision_engine_v2_pre_breakout_near_miss_average_gap_minutes": v2_near_miss_summary["average_gap_minutes"],
+            "decision_engine_v2_pre_breakout_near_miss_max_gap_hours": cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS,
             "decision_engine_v2_pre_breakout_near_miss_episodes": v2_near_miss_summary["episodes"],
             "decision_engine_v2_pre_breakout_matched_breakouts": len(v2_pre_breakout_leads),
             "decision_engine_v2_pre_breakout_unmatched_breakouts": max(
@@ -17306,7 +17307,7 @@ class App:
             lines.append(
                 "V2 NEAR-MISS AUDIT (not a valid alert/Entry): "
                 f"{summary.get('decision_engine_v2_pre_breakout_near_miss_count', 0)} same-range breakouts within "
-                f"{cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS:g}h after watch end · "
+                f"{summary.get('decision_engine_v2_pre_breakout_near_miss_max_gap_hours', 2.0):g}h after watch end · "
                 f"end reasons {summary.get('decision_engine_v2_pre_breakout_near_miss_end_reason_counts', {}) or '—'}"
             )
             for item in near_misses[:12]:
