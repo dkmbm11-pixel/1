@@ -1899,11 +1899,14 @@ async def new_background_page_async(context):
 
 
 def new_background_page_sync(context):
-    """Sync Playwright compatibility helper for tabs that must not activate."""
+    """Create a sync Playwright background tab; never fall back to foreground."""
     try:
         return context.new_page(background=True)
-    except TypeError:
-        return context.new_page()
+    except TypeError as exc:
+        raise RuntimeError(
+            "Playwright hiện tại chưa hỗ trợ tạo tab nền (background=True). "
+            "Hãy nâng cấp Playwright trước khi tiếp tục."
+        ) from exc
 
 
 class OHLCDataProvider:
@@ -10348,7 +10351,10 @@ class LiquidationWorker(threading.Thread):
         try:
             payload["url"] = page.url
             payload["title"] = await page.title()
-            payload["display_range"] = await self._async_read_display_range(page)
+            # Startup diagnostics must not inspect the selected Range; that check is
+            # intentionally deferred until the user starts ANALYZE.
+            payload["display_range"] = None
+            payload["range_label_check"] = "DEFERRED_UNTIL_ANALYSIS"
             payload["menu_options"] = await self._async_range_menu_snapshot(page)
             payload["visible_controls"] = await page.evaluate(r"""() => {
               const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
