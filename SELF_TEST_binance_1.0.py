@@ -363,6 +363,27 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertIn("new_background_page_async(context)", worker_source)
         self.assertIn("page.goto(LIQUIDATION_URL, wait_until=\"domcontentloaded\"", worker_source)
 
+    def test_background_tab_helper_never_falls_back_to_foreground_new_page(self):
+        class ModernContext:
+            def __init__(self):
+                self.kwargs = None
+
+            async def new_page(self, **kwargs):
+                self.kwargs = kwargs
+                return "background-page"
+
+        class LegacyContext:
+            async def new_page(self):
+                return "foreground-page"
+
+        modern = ModernContext()
+        page = asyncio.run(APP.new_background_page_async(modern))
+        self.assertEqual(page, "background-page")
+        self.assertEqual(modern.kwargs, {"background": True})
+
+        with self.assertRaisesRegex(RuntimeError, "background=True"):
+            asyncio.run(APP.new_background_page_async(LegacyContext()))
+
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
         rows = [
