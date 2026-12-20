@@ -14288,6 +14288,35 @@ class HistoricalReplayEngine:
             })
         return snapshot, metrics
 
+    @staticmethod
+    def _record_candidate_setup(registry, setup_id, side, source, time_utc, price):
+        """Count one structural setup once while retaining every per-bar decision row."""
+        setup_id = str(setup_id or "").strip()
+        if not setup_id or setup_id == "—":
+            return False, 0
+        record = registry.get(setup_id)
+        is_new = record is None
+        if is_new:
+            record = {
+                "setup_id": setup_id,
+                "side": str(side or "UNKNOWN"),
+                "first_source": str(source or "UNKNOWN"),
+                "first_time_utc": str(time_utc or ""),
+                "last_time_utc": str(time_utc or ""),
+                "first_price": price,
+                "last_price": price,
+                "bars": 0,
+                "source_counts": {},
+            }
+            registry[setup_id] = record
+        record["bars"] = int(record.get("bars") or 0) + 1
+        record["last_time_utc"] = str(time_utc or "")
+        record["last_price"] = price
+        source_code = str(source or "UNKNOWN")
+        source_counts = record.setdefault("source_counts", {})
+        source_counts[source_code] = int(source_counts.get(source_code) or 0) + 1
+        return is_new, record["bars"]
+
     PRE_BREAKOUT_MAX_LEAD_HOURS = 24
     PRE_BREAKOUT_DIRECTION_GRACE_BARS = 4  # 4 consecutive 15M bars = 60 minutes.
     REVERSAL_SETUP_SIGNAL_GRACE_BARS = 4  # Keep a setup through one hour of temporary scanner gaps.
@@ -15375,6 +15404,7 @@ class HistoricalReplayEngine:
         active_setup_terminal = {}
         active_setup_missing_bars = {}
         active_setup_plan_levels = {}
+        candidate_setup_registry = {}
         total = sum(start_ms <= int(c.get("close_time_ms", 0)) <= end_ms for c in c15_all)
         processed = 0
         last_progress = 0
@@ -15863,6 +15893,18 @@ class HistoricalReplayEngine:
             row["entry_decision_live_execution_authorized"] = bool(
                 entry_decision.get("live_execution_authorized")
             )
+            candidate_setup_id = selected_plan.get("setup_id")
+            setup_is_new, setup_bars_seen = cls._record_candidate_setup(
+                candidate_setup_registry,
+                candidate_setup_id,
+                entry_decision.get("side"),
+                selected_candidate.get("source_code"),
+                row.get("time_utc"),
+                row.get("price"),
+            )
+            row["entry_decision_candidate_setup_id"] = candidate_setup_id or "—"
+            row["entry_decision_candidate_setup_is_new"] = bool(setup_is_new)
+            row["entry_decision_candidate_setup_bars_seen"] = int(setup_bars_seen)
             row["entry_decision_selected_plan_json"] = json.dumps(
                 selected_plan, ensure_ascii=False, separators=(",", ":")
             ) if selected_plan else ""
@@ -16097,6 +16139,29 @@ class HistoricalReplayEngine:
             "entry_decision_candidate_audit_reason_counts": candidate_audit_reason_counts,
             "entry_decision_candidate_audit_source_counts": candidate_audit_source_counts,
             "entry_decision_candidate_audit_eligible_source_counts": candidate_audit_eligible_source_counts,
+            "entry_decision_unique_candidate_setup_count": len(candidate_setup_registry),
+            "entry_decision_candidate_setup_repeat_bars": sum(
+                max(0, int(item.get("bars") or 0) - 1)
+                for item in candidate_setup_registry.values()
+            ),
+            "entry_decision_unique_candidate_setup_side_counts": {
+                side: sum(1 for item in candidate_setup_registry.values() if item.get("side") == side)
+                for side in ("LONG", "SHORT")
+            },
+            "entry_decision_unique_candidate_setup_source_counts": {
+                source: sum(
+                    1 for item in candidate_setup_registry.values()
+                    if item.get("first_source") == source
+                )
+                for source in sorted({
+                    str(item.get("first_source") or "UNKNOWN")
+                    for item in candidate_setup_registry.values()
+                })
+            },
+            "entry_decision_candidate_setup_episodes": sorted(
+                [dict(item) for item in candidate_setup_registry.values()],
+                key=lambda item: (item.get("first_time_utc") or "", item.get("setup_id") or ""),
+            ),
             "entry_decision_opposing_conflict_bars": sum(
                 1 for item in timeline if item.get("entry_decision_state") == "OPPOSING_ENTRY_CONFLICT"
             ),
