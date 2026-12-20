@@ -2092,8 +2092,10 @@ class BreakoutEntryEngineTests(unittest.TestCase):
                 },
             },
         }
-        entries = APP.App._dashboard_entry_trade_snapshot(report)
-        self.assertTrue(any("EARLY BREAKOUT" in item["title"] for item in entries))
+        snapshot = APP.App._dashboard_entry_trade_snapshot(report)
+        self.assertTrue(snapshot["has_entry"])
+        self.assertIn("EARLY BREAKOUT", snapshot["title"])
+        self.assertIn("ENTRY 103", snapshot["levels"])
 
 
 if __name__ == "__main__":
