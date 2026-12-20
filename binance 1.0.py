@@ -15861,8 +15861,26 @@ class HistoricalReplayEngine:
         )
         setup_summary = cls._summarize_reversal_setup_events(events)
         watch_summary = cls._summarize_pre_breakout_watch_events(events)
+        def timeline_state_counts(field):
+            return {
+                state: sum(1 for item in timeline if str(item.get(field) or "UNKNOWN") == state)
+                for state in sorted({str(item.get(field) or "UNKNOWN") for item in timeline})
+            }
+
         summary = {
             "replay_bars_15m": len(timeline),
+            "decision_engine": DECISION_ENGINE_ID,
+            "decision_engine_version": DECISION_ENGINE_VERSION,
+            "decision_engine_v2_state_counts": timeline_state_counts("decision_engine_v2_state"),
+            "decision_engine_v2_entry_state_counts": timeline_state_counts("decision_engine_v2_entry_state"),
+            "decision_engine_v2_reversal_long_state_counts": timeline_state_counts("decision_engine_v2_reversal_long_state"),
+            "decision_engine_v2_reversal_short_state_counts": timeline_state_counts("decision_engine_v2_reversal_short_state"),
+            "decision_engine_v2_breakout_state_counts": timeline_state_counts("decision_engine_v2_breakout_state"),
+            "decision_engine_v2_trend_state_counts": timeline_state_counts("decision_engine_v2_trend_state"),
+            "decision_engine_v2_candidate_bars": sum(
+                1 for item in timeline if int(item.get("decision_engine_v2_candidate_count") or 0) > 0
+            ),
+            "legacy_entry_decision_state_counts": timeline_state_counts("legacy_entry_decision_state"),
             "pre_breakout_watch_events": len(pre_events),
             "pre_breakout_watch_instances": watch_summary["instances"],
             "pre_breakout_watch_softened_periods": watch_summary["softened_periods"],
@@ -16026,10 +16044,14 @@ class HistoricalReplayEngine:
                 "binance_decision_engine_py": str((Path(__file__).with_name("binance_decision_engine.py")).resolve()),
             },
             "replay_engine_coverage": [
-                "Reversal lifecycle with 4-bar signal-gap hysteresis and OHLC hard-boundary checks.",
-                "Trend Trade setup builder evaluated on walk-forward Binance candles and available signed flow proxy.",
-                "Breakout Early/Retest/No-Retest plans evaluated from independent timeframe lifecycles.",
-                "All Entry decisions remain structural audits only; no historical fills or PnL are simulated.",
+                "Decision Engine V2 is the authoritative source for Reversal, Breakout, Trend and the single Entry decision.",
+                "The same DecisionEngineV2.analyze snapshot function is called by live ANALYZE and walk-forward Replay.",
+                "All 15M/1H/4H/1D OHLC inputs are filtered to close_time_ms <= the current Replay timestamp.",
+                "Legacy Radar/Reversal/Trend/Breakout output is retained only as a baseline comparison and is not allowed to select the Entry.",
+                "V2 reversal Early/Confirmed lanes use sweep/reclaim, rejection, follow-through, flow and timeframe structure; Daily is context, not a Reversal veto.",
+                "V2 breakout distinguishes directional compression watch from closed breakout, retest and no-retest continuation; extension gates prevent chasing.",
+                "OI/Funding/Top Trader and liquidation context are reported only where actually supplied; missing Replay history remains UNKNOWN.",
+                "All Entry decisions remain structural audits only; no historical fills, intrabar ordering, fees or PnL are simulated.",
             ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
             "missing_historical_inputs": list(missing_context),
