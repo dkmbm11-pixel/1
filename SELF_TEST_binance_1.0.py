@@ -256,6 +256,17 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 class HeatmapRangeSelectionTests(unittest.TestCase):
+    def test_coinGlass_range_labels_match_exact_menu_text(self):
+        expected = (
+            ("24 hour", "24h"),
+            ("3 day", "3d"),
+            ("1 week", "7d"),
+        )
+        self.assertEqual(APP.LIQUIDATION_RANGES, expected)
+        for label, _code in expected:
+            self.assertEqual(APP.LiquidationWorker._canonical_range_text(label), label)
+            self.assertEqual(APP.LiquidationWorker._canonical_range_text(label.upper()), label)
+
     def test_auto_range_selection_sets_and_verifies_each_heatmap_page_after_open(self):
         class FakeMouse:
             def __init__(self, page):
