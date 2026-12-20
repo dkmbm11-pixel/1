@@ -640,9 +640,14 @@ class HistoricalReplayTests(unittest.TestCase):
             "BEARISH_RESISTANCE_REJECTION", 46519.9,
             "BEARISH_RESISTANCE_REJECTION", 46540.0,
         ))
-        self.assertTrue(APP.HistoricalReplayEngine._reversal_setup_identity_changed(
+        # A label transition at the same zone is a maturity update, not a new event.
+        self.assertFalse(APP.HistoricalReplayEngine._reversal_setup_identity_changed(
             "BEARISH_RESISTANCE_REJECTION", 46519.9,
             "BEARISH_UTAD_CANDIDATE", 46519.9,
+        ))
+        self.assertFalse(APP.HistoricalReplayEngine._reversal_setup_identity_changed(
+            "BULLISH_SPRING_CANDIDATE", 46519.9,
+            "BULLISH_CHOCH_RETEST", 46519.9,
         ))
 
     def test_terminal_reversal_setup_does_not_emit_second_terminal_same_identity(self):
