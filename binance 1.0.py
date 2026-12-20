@@ -13003,6 +13003,221 @@ class App:
                     raise IOError(f"Read-back mapping mismatch for {row.get('id')}")
         return str(CONFIG_FILE)
 
+
+    def _build_replay_ui(self, page):
+        """Build an isolated historical replay workspace; it never changes Live Engine state."""
+        controls = ttk.LabelFrame(page, text="BINANCE HISTORICAL REPLAY · UTC", padding=8)
+        controls.pack(fill="x", pady=(0, 6))
+        now_utc = datetime.now(timezone.utc)
+        default_start = datetime.fromtimestamp(now_utc.timestamp() - 30 * 86400, timezone.utc)
+        self.replay_start_var = tk.StringVar(value=default_start.strftime("%Y-%m-%d"))
+        self.replay_end_var = tk.StringVar(value=now_utc.strftime("%Y-%m-%d"))
+        ttk.Label(controls, text="Start date (UTC)").pack(side="left")
+        ttk.Entry(controls, textvariable=self.replay_start_var, width=12).pack(side="left", padx=(5, 12))
+        ttk.Label(controls, text="End date (UTC)").pack(side="left")
+        ttk.Entry(controls, textvariable=self.replay_end_var, width=12).pack(side="left", padx=(5, 12))
+        self.replay_start_button = ttk.Button(controls, text="RUN REPLAY", command=self.start_historical_replay)
+        self.replay_start_button.pack(side="left", padx=(4, 5))
+        self.replay_stop_button = ttk.Button(
+            controls, text="STOP", command=self.stop_historical_replay, state="disabled"
+        )
+        self.replay_stop_button.pack(side="left", padx=5)
+        ttk.Button(
+            controls, text="OPEN REPLAY REPORTS", command=self.open_replay_reports
+        ).pack(side="right", padx=4)
+
+        status = ttk.Frame(page)
+        status.pack(fill="x", pady=(0, 6))
+        self.replay_progress_text_var = tk.StringVar(value="Chọn khoảng ngày UTC rồi chạy Replay · tối đa 180 ngày mỗi lượt.")
+        self.replay_progress_var = tk.DoubleVar(value=0.0)
+        ttk.Label(status, textvariable=self.replay_progress_text_var).pack(side="left", padx=(2, 8))
+        ttk.Progressbar(
+            status, variable=self.replay_progress_var, maximum=100, mode="determinate"
+        ).pack(side="left", fill="x", expand=True, padx=4)
+
+        notes = ttk.LabelFrame(page, text="REPLAY SCOPE / DATA LIMITATIONS", padding=7)
+        notes.pack(fill="x", pady=(0, 6))
+        ttk.Label(
+            notes,
+            text=(
+                "Walk-forward từng nến 15M đóng · dùng lại Prediction Radar, Breakout Lifecycle và "
+                "Reversal Scanner của BTCAnalysisEngine. Spot/Futures CVD được tính lại từ Binance 5M "
+                "Klines theo signed quote-volume delta. Không có snapshot CoinGlass Heatmap lịch sử, "
+                "OI/Funding/Top Trader lịch sử; Replay không xác nhận Entry khớp lệnh và không cấp lệnh."
+            ),
+            justify="left", wraplength=1200, foreground="#6b4f16",
+        ).pack(anchor="w")
+
+        summary_box = ttk.LabelFrame(page, text="REPLAY SUMMARY", padding=5)
+        summary_box.pack(fill="x", pady=(0, 6))
+        self.replay_summary_text = tk.Text(
+            summary_box, height=6, wrap="word", font=("Segoe UI", 9), state="disabled"
+        )
+        self.replay_summary_text.pack(fill="x", expand=False)
+
+        events_box = ttk.LabelFrame(page, text="TIMELINE EVENTS · PRE-ALERT / BREAKOUT / RETEST / REVERSAL", padding=5)
+        events_box.pack(fill="both", expand=True)
+        columns = ("time", "price", "event", "direction", "state", "details")
+        self.replay_tree = ttk.Treeview(events_box, columns=columns, show="headings", height=14)
+        headings = {
+            "time": ("TIME UTC", 155, "w"),
+            "price": ("BTC PRICE", 95, "e"),
+            "event": ("EVENT", 170, "w"),
+            "direction": ("DIRECTION", 90, "center"),
+            "state": ("STATE", 190, "w"),
+            "details": ("DETAILS", 600, "w"),
+        }
+        for column, (label, width, anchor) in headings.items():
+            self.replay_tree.heading(column, text=label)
+            self.replay_tree.column(column, width=width, minwidth=70, anchor=anchor, stretch=(column == "details"))
+        vertical = ttk.Scrollbar(events_box, orient="vertical", command=self.replay_tree.yview)
+        horizontal = ttk.Scrollbar(events_box, orient="horizontal", command=self.replay_tree.xview)
+        self.replay_tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        self.replay_tree.grid(row=0, column=0, sticky="nsew")
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        events_box.rowconfigure(0, weight=1)
+        events_box.columnconfigure(0, weight=1)
+        self.replay_tree.tag_configure("breakout", foreground="#176b3a")
+        self.replay_tree.tag_configure("failed", foreground="#a33a3a")
+        self.replay_tree.tag_configure("watch", foreground="#8a5a16")
+
+    def start_historical_replay(self):
+        if self._replay_active:
+            self.replay_progress_text_var.set("Replay đang chạy.")
+            return
+        try:
+            start_date = datetime.strptime(self.replay_start_var.get().strip(), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            end_date = datetime.strptime(self.replay_end_var.get().strip(), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            start_ms = int(start_date.timestamp() * 1000)
+            end_ms = int((end_date.timestamp() + 86400) * 1000) - 1
+            HistoricalReplayProvider.validate_range(start_ms, end_ms)
+        except Exception as exc:
+            messagebox.showwarning("HISTORICAL REPLAY", str(exc))
+            return
+        self._replay_cancel_event = threading.Event()
+        self._replay_active = True
+        self._replay_result = None
+        self.replay_start_button.configure(state="disabled")
+        self.replay_stop_button.configure(state="normal")
+        self.replay_progress_var.set(0)
+        self.replay_progress_text_var.set("Đang tải lịch sử Binance…")
+        for item in self.replay_tree.get_children():
+            self.replay_tree.delete(item)
+        self.replay_summary_text.configure(state="normal")
+        self.replay_summary_text.delete("1.0", "end")
+        self.replay_summary_text.insert("end", "Đang tải dữ liệu và chạy walk-forward replay…")
+        self.replay_summary_text.configure(state="disabled")
+        self._replay_thread = threading.Thread(
+            target=self._historical_replay_worker,
+            args=(start_ms, end_ms, self._replay_cancel_event),
+            name="BinanceHistoricalReplay",
+            daemon=True,
+        )
+        self._replay_thread.start()
+
+    def _historical_replay_worker(self, start_ms, end_ms, cancel_event):
+        def progress(percent, message):
+            self.events.put(("historical_replay_progress", {
+                "percent": max(0.0, min(100.0, float(percent) * 100.0)),
+                "message": str(message),
+            }))
+        try:
+            dataset = HistoricalReplayProvider.fetch_all(
+                start_ms, end_ms, cancel_event=cancel_event, progress=progress
+            )
+            progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
+            result = HistoricalReplayEngine.run(
+                dataset, BTCAnalysisEngine, cancel_event=cancel_event, progress=progress
+            )
+            result["files"] = HistoricalReplayEngine.save_report(result, REPLAY_REPORT_DIR)
+            self.events.put(("historical_replay_done", result))
+        except ReplayCancelled as exc:
+            self.events.put(("historical_replay_cancelled", {"message": str(exc)}))
+        except Exception as exc:
+            self.events.put(("historical_replay_error", {
+                "message": type(exc).__name__ + ": " + str(exc),
+            }))
+
+    def stop_historical_replay(self):
+        if self._replay_cancel_event is not None:
+            self._replay_cancel_event.set()
+            self.replay_progress_text_var.set("Đang dừng Replay sau khi hoàn tất request hiện tại…")
+            self.replay_stop_button.configure(state="disabled")
+
+    def open_replay_reports(self):
+        REPLAY_REPORT_DIR.mkdir(parents=True, exist_ok=True)
+        self._open_specific_folder(REPLAY_REPORT_DIR)
+
+    def _finish_historical_replay_ui(self):
+        self._replay_active = False
+        self._replay_cancel_event = None
+        self._replay_thread = None
+        self.replay_start_button.configure(state="normal")
+        self.replay_stop_button.configure(state="disabled")
+
+    def _handle_historical_replay_done(self, result):
+        self._finish_historical_replay_ui()
+        self._replay_result = result
+        self.replay_progress_var.set(100)
+        summary = result.get("summary") or {}
+        metadata = result.get("metadata") or {}
+        lines = [
+            f"REPLAY COMPLETE · {metadata.get('selected_start_utc')} → {metadata.get('selected_end_utc')}",
+            f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
+            f"Pre-breakout watches: {summary.get('pre_breakout_watch_events', 0)} · "
+            f"Breakouts: {summary.get('breakout_events', 0)} · Failed states: {summary.get('failed_breakout_state_events', 0)} · "
+            f"Reversal pre-alerts: {summary.get('reversal_pre_alert_events', 0)}",
+        ]
+        leads = summary.get("pre_breakout_lead_times") or []
+        if leads:
+            lines.append("PRE-BREAKOUT LEAD TIME: " + " | ".join(
+                f"{item.get('direction')} {item.get('lead_hours')}h trước breakout {item.get('breakout_time_utc')}"
+                for item in leads[:12]
+            ))
+        else:
+            lines.append("Chưa ghép được PRE_BREAKOUT_WATCH cùng hướng với một breakout sau đó trong khoảng replay.")
+        if metadata.get("warnings"):
+            lines.append("DATA WARNINGS: " + " | ".join(metadata["warnings"]))
+        lines.append("LIMITATIONS: thiếu lịch sử CoinGlass Heatmap, OI, Funding và Top Trader; kết quả không xác nhận Entry có thể khớp.")
+        files = result.get("files") or {}
+        lines.append(f"JSON: {files.get('json_path', '—')}")
+        lines.append(f"CSV timeline: {files.get('csv_path', '—')}")
+        self.replay_summary_text.configure(state="normal")
+        self.replay_summary_text.delete("1.0", "end")
+        self.replay_summary_text.insert("end", "\n".join(lines))
+        self.replay_summary_text.configure(state="disabled")
+        for item in self.replay_tree.get_children():
+            self.replay_tree.delete(item)
+        for event in (result.get("events") or [])[:5000]:
+            event_type = str(event.get("event_type") or "")
+            tag = "failed" if event.get("state") == "FAILED_BREAKOUT" else (
+                "breakout" if "BREAKOUT_DETECTED" in event_type else
+                "watch" if ("WATCH" in event_type or "PRE_ALERT" in event_type) else ""
+            )
+            time_text = str(event.get("time_utc") or "").replace("T", " ")[:19]
+            self.replay_tree.insert(
+                "", "end",
+                values=(
+                    time_text, event.get("price", "—"), event_type,
+                    event.get("direction", "—"), event.get("state", "—"),
+                    event.get("details", ""),
+                ),
+                tags=(tag,) if tag else (),
+            )
+        self.replay_progress_text_var.set(
+            f"Hoàn tất · {summary.get('replay_bars_15m', 0):,} nến 15M · "
+            f"{summary.get('event_count', 0)} sự kiện · báo cáo đã lưu."
+        )
+        self.status.set("Historical Replay hoàn tất · Live Engine không bị thay đổi.")
+
+    def _handle_historical_replay_error(self, payload):
+        self._finish_historical_replay_ui()
+        message = str(payload.get("message") or "Không rõ lỗi")
+        self.replay_progress_text_var.set("Replay lỗi · " + message[:240])
+        self.status.set("Historical Replay lỗi · " + message[:220])
+        messagebox.showerror("HISTORICAL REPLAY", message)
+
     def _build_ui(self):
         top = ttk.Frame(self.root, padding=(6, 4))
         top.pack(fill="x")
@@ -13098,6 +13313,10 @@ class App:
         analysis_page = ttk.Frame(self.main_notebook, padding=6)
         self.analysis_page = analysis_page
         self.main_notebook.add(analysis_page, text="BTC ANALYSIS")
+        replay_page = ttk.Frame(self.main_notebook, padding=6)
+        self.replay_page = replay_page
+        self.main_notebook.add(replay_page, text="HISTORICAL REPLAY")
+        self._build_replay_ui(replay_page)
         analysis_top = ttk.Frame(analysis_page)
         analysis_top.pack(fill="x", pady=(0, 5))
         self.analysis_button = ttk.Button(analysis_top, text="ANALYZE", command=self.capture_both_and_analyze)
