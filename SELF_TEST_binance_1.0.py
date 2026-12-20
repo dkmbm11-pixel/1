@@ -45,6 +45,71 @@ class BinanceMetricProviderTests(unittest.TestCase):
                 now_ms=100000,
             )
 
+
+    def test_taker_ratio_31_minute_start_timestamp_uses_15m_period_end(self):
+        now_ms = 2_000_000_000_000
+        period_start = now_ms - 31 * 60 * 1000
+        result = APP.BinanceMetricDataProvider.taker_delta_from_ratio_rows(
+            [{"symbol": "BTCUSDT", "timestamp": period_start,
+              "buyVol": "120.0", "sellVol": "100.0"}],
+            now_ms=now_ms,
+        )
+        self.assertEqual(result["source"], "BINANCE FUT")
+        self.assertEqual(result["period_start_ms"], period_start)
+        self.assertEqual(result["period_end_ms"], period_start + 15 * 60 * 1000)
+        self.assertEqual(result["timestamp_ms"], period_start + 15 * 60 * 1000)
+        self.assertEqual(result["age_from_period_end_ms"], 16 * 60 * 1000)
+        self.assertAlmostEqual(result["value"], 20.0)
+        self.assertIn("period START", result["basis"])
+
+    def test_stale_taker_ratio_falls_back_to_15_closed_1m_futures_klines(self):
+        now_ms = 2_000_000_000_000
+        stale_start = now_ms - 46 * 60 * 1000
+        ratio_rows = [{
+            "symbol": "BTCUSDT", "timestamp": stale_start,
+            "buyVol": "120.0", "sellVol": "100.0",
+        }]
+        klines = []
+        for index in range(15):
+            open_ms = now_ms - (15 - index) * 60 * 1000
+            close_ms = open_ms + 59_999
+            # Binance kline fields: base volume index 5, quote volume index 7,
+            # taker buy base volume index 9, taker buy quote volume index 10.
+            klines.append([
+                open_ms, "1", "1", "1", "1", "10", close_ms,
+                "1000", 10, "7", "700", "0"
+            ])
+        result = APP.BinanceMetricDataProvider.taker_delta_with_fallback(
+            ratio_rows, klines, now_ms=now_ms
+        )
+        self.assertEqual(result["source"], "BINANCE_USDM_FUTURES_1M_KLINE_FALLBACK")
+        self.assertEqual(result["bars"], 15)
+        self.assertAlmostEqual(result["value"], 60.0)
+        self.assertIn("Taker Ratio stale", result["fallback_reason"])
+        self.assertIn("fallback for Taker Delta", result["basis"])
+
+    def test_stale_taker_ratio_without_15_closed_klines_fails_closed(self):
+        now_ms = 2_000_000_000_000
+        ratio_rows = [{
+            "symbol": "BTCUSDT", "timestamp": now_ms - 46 * 60 * 1000,
+            "buyVol": "120.0", "sellVol": "100.0",
+        }]
+        with self.assertRaisesRegex(RuntimeError, "1m Kline fallback failed"):
+            APP.BinanceMetricDataProvider.taker_delta_with_fallback(
+                ratio_rows, [], now_ms=now_ms
+            )
+
+    def test_taker_ratio_invalid_symbol_and_future_timestamp_are_not_used(self):
+        now_ms = 2_000_000_000_000
+        rows = [
+            {"symbol": "ETHUSDT", "timestamp": now_ms - 60_000,
+             "buyVol": "10", "sellVol": "5"},
+            {"symbol": "BTCUSDT", "timestamp": now_ms + 120_000,
+             "buyVol": "10", "sellVol": "5"},
+        ]
+        with self.assertRaisesRegex(ValueError, "Không có bản ghi Taker Ratio hợp lệ"):
+            APP.BinanceMetricDataProvider.taker_delta_from_ratio_rows(rows, now_ms=now_ms)
+
     def test_provider_rows_cover_every_engine_metric(self):
         now_ms = int(time.time() * 1000)
         values = {}
