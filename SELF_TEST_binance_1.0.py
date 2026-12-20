@@ -525,8 +525,8 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertIn("new_background_page_async(context)", worker_source)
         self.assertIn("page.goto(LIQUIDATION_URL, wait_until=\"domcontentloaded\"", worker_source)
         run_start = worker_source.index("async def _run_async(self):")
-        capture_start = worker_source.index("async def _capture_ranges_concurrently", run_start)
-        startup_body = worker_source[run_start:capture_start]
+        next_method = worker_source.index("\n    async def _set_window_marker_async", run_start)
+        startup_body = worker_source[run_start:next_method]
         self.assertNotIn("_validate_manual_range_pages_for_analysis(", startup_body)
 
     def test_background_tab_helper_never_falls_back_to_foreground_new_page(self):
