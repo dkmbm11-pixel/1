@@ -2206,7 +2206,7 @@ class EntryDecisionOrchestratorTests(unittest.TestCase):
     def test_resolver_selects_only_one_same_direction_entry(self):
         early = self._plan("LONG", entry=100, stop=95, target=112, rr=2.4, score=80)
         confirmed = dict(early, status="CONFIRMED_ENTRY_READY", entry=103, entry_min=103,
-                         entry_max=103, take_profit_1=112, risk_reward_1=1.8, score=40)
+                         entry_max=103, take_profit_1=114, risk_reward_1=1.3, score=40)
         decision = APP.resolve_trade_entry_candidates(
             {},
             {"LONG": {
