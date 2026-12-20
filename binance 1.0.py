@@ -16849,11 +16849,17 @@ class App:
             if not rows:
                 self.trade_history_note_var.set("Chưa có setup đủ điều kiện. Các trạng thái WAIT không được ghi vào lịch sử.")
             else:
-                engine_count = sum(1 for item in rows if item.get("source") == "ENGINE")
+                engine_sources = {
+                    "ENGINE", "ENGINE_SIGNAL", "REVERSAL_ENGINE", "BREAKOUT_ENGINE",
+                }
+                engine_count = sum(1 for item in rows if item.get("source") in engine_sources)
                 filled_count = sum(1 for item in rows if item.get("source") == "FILLED")
+                breakout_count = sum(1 for item in rows if item.get("source") == "BREAKOUT_ENGINE")
+                reversal_count = sum(1 for item in rows if item.get("source") == "REVERSAL_ENGINE")
                 self.trade_history_note_var.set(
-                    f"ENGINE/REVERSAL: {engine_count} tín hiệu setup · FILLED: {filled_count} nhật ký khớp lệnh cũ. "
-                    "Engine không gửi lệnh lên sàn."
+                    f"ENGINE SIGNALS: {engine_count} · REVERSAL: {reversal_count} · "
+                    f"BREAKOUT: {breakout_count} · FILLED (legacy): {filled_count}. "
+                    "Engine chỉ lưu kế hoạch/tín hiệu, không gửi lệnh lên sàn."
                 )
         except (tk.TclError, AttributeError, TypeError, ValueError) as exc:
             try:
