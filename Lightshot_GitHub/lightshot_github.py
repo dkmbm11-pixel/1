@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import sys
 import threading
 import webbrowser
 from datetime import datetime
@@ -66,11 +67,22 @@ def reserve_image_number():
 
 
 def read_config():
-    cfg = {"repository": DEFAULT_REPO, "branch": DEFAULT_BRANCH, "upload_dir": DEFAULT_DIR}
+    cfg = {
+        "repository": DEFAULT_REPO,
+        "branch": DEFAULT_BRANCH,
+        "upload_dir": DEFAULT_DIR,
+        "run_in_tray": False,
+        "start_with_windows": False,
+    }
     try:
         data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict):
-            cfg.update({k: str(data.get(k, v)) for k, v in cfg.items()})
+            for key in ("repository", "branch", "upload_dir"):
+                if key in data:
+                    cfg[key] = str(data[key])
+            for key in ("run_in_tray", "start_with_windows"):
+                if key in data:
+                    cfg[key] = bool(data[key])
     except (OSError, ValueError):
         pass
     return cfg
@@ -78,6 +90,30 @@ def read_config():
 
 def write_config(cfg):
     CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def set_windows_startup(enabled):
+    """Add or remove the per-user Windows Run registry entry."""
+    if not IS_WINDOWS:
+        if enabled:
+            raise RuntimeError("Tùy chọn khởi động cùng Windows chỉ hỗ trợ Windows.")
+        return
+
+    import winreg
+
+    run_path = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_path) as key:
+        if enabled:
+            if getattr(sys, "frozen", False):
+                command = f'"{Path(sys.executable).resolve()}"'
+            else:
+                command = f'"{Path(sys.executable).resolve()}" "{Path(__file__).resolve()}"'
+            winreg.SetValueEx(key, "LightshotGitHub", 0, winreg.REG_SZ, command)
+        else:
+            try:
+                winreg.DeleteValue(key, "LightshotGitHub")
+            except FileNotFoundError:
+                pass
 
 
 def get_token():
@@ -195,6 +231,8 @@ class Settings(tk.Toplevel):
         self.branch = tk.StringVar(value=cfg["branch"])
         self.folder = tk.StringVar(value=cfg["upload_dir"])
         self.token = tk.StringVar()
+        self.run_in_tray = tk.BooleanVar(value=bool(cfg.get("run_in_tray", False)))
+        self.start_with_windows = tk.BooleanVar(value=bool(cfg.get("start_with_windows", False)))
         fields = [
             ("Repository (owner/name)", self.repo),
             ("Branch", self.branch),
@@ -206,9 +244,25 @@ class Settings(tk.Toplevel):
         ttk.Label(frame, text="GitHub token").grid(row=3, column=0, sticky="w", padx=(0, 12), pady=5)
         ttk.Entry(frame, textvariable=self.token, show="•", width=38).grid(row=3, column=1, sticky="ew", pady=5)
         ttk.Label(frame, text="Token được lưu trong Windows Credential Manager, không ghi vào source code.",
-                  foreground="#555", wraplength=420).grid(row=4, column=0, columnspan=2, sticky="w", pady=(3, 12))
+                  foreground="#555", wraplength=420).grid(row=4, column=0, columnspan=2, sticky="w", pady=(3, 8))
+        ttk.Checkbutton(
+            frame,
+            text="Chạy ẩn dưới System Tray (đóng cửa sổ chính để ẩn)",
+            variable=self.run_in_tray,
+        ).grid(row=5, column=0, columnspan=2, sticky="w", pady=3)
+        ttk.Checkbutton(
+            frame,
+            text="Khởi động cùng Windows",
+            variable=self.start_with_windows,
+        ).grid(row=6, column=0, columnspan=2, sticky="w", pady=3)
+        ttk.Label(
+            frame,
+            text="Khi chạy ẩn, dùng biểu tượng khay hệ thống để mở lại, chụp vùng hoặc thoát.",
+            foreground="#555",
+            wraplength=420,
+        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(2, 10))
         buttons = ttk.Frame(frame)
-        buttons.grid(row=5, column=0, columnspan=2, sticky="e")
+        buttons.grid(row=8, column=0, columnspan=2, sticky="e")
         ttk.Button(buttons, text="Xoá token", command=self.clear_token).pack(side="left", padx=4)
         ttk.Button(buttons, text="Huỷ", command=self.destroy).pack(side="left", padx=4)
         ttk.Button(buttons, text="Lưu", command=self.save).pack(side="left", padx=4)
@@ -225,12 +279,21 @@ class Settings(tk.Toplevel):
         try:
             if self.token.get().strip():
                 set_token(self.token.get().strip())
-            self.app.cfg = {
+            new_cfg = {
                 "repository": repo,
                 "branch": self.branch.get().strip() or DEFAULT_BRANCH,
                 "upload_dir": folder,
+                "run_in_tray": bool(self.run_in_tray.get()),
+                "start_with_windows": bool(self.start_with_windows.get()),
             }
-            write_config(self.app.cfg)
+            if new_cfg["run_in_tray"]:
+                self.app.ensure_tray_icon()
+            set_windows_startup(new_cfg["start_with_windows"])
+            write_config(new_cfg)
+            self.app.cfg = new_cfg
+            if not new_cfg["run_in_tray"]:
+                self.app.stop_tray_icon()
+                self.app.hidden_to_tray = False
             self.app.refresh_status()
             self.destroy()
         except Exception as exc:
@@ -546,12 +609,14 @@ class LightshotApp:
         self.root = tk.Tk()
         self.root.title(APP)
         self.root.resizable(False, False)
-        self.root.protocol("WM_DELETE_WINDOW", self.quit)
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.cfg = read_config()
         self.overlay = None
         self.editor = None
         self.listener = None
         self.pressed = set()
+        self.tray_icon = None
+        self.hidden_to_tray = False
         box = ttk.Frame(self.root, padding=18)
         box.pack(fill="both", expand=True)
         ttk.Label(box, text="LIGHTSHOT  ×  GITHUB", font=("Segoe UI", 15, "bold")).pack(anchor="w")
@@ -570,6 +635,8 @@ class LightshotApp:
         self.root.geometry("430x230")
         self.refresh_status()
         self.start_hotkeys()
+        if self.cfg.get("run_in_tray"):
+            self.root.after(300, self.start_hidden_in_tray)
 
     def refresh_status(self):
         self.status.set(f"Repository: {self.cfg['repository']}\nGitHub token: {'đã lưu' if get_token() else 'chưa cấu hình'}")
@@ -582,10 +649,94 @@ class LightshotApp:
         else:
             webbrowser.open(folder.as_uri())
 
-    def show_main(self):
+    def ensure_tray_icon(self):
+        if self.tray_icon is not None:
+            return
+        if not IS_WINDOWS:
+            raise RuntimeError("System Tray hiện chỉ được hỗ trợ trên Windows.")
+        try:
+            import pystray
+        except ImportError as exc:
+            raise RuntimeError("Thiếu pystray. Hãy cập nhật bản portable mới nhất hoặc cài thư viện pystray.") from exc
+
+        icon_image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(icon_image)
+        draw.rounded_rectangle((5, 5, 59, 59), radius=13, fill="#252a34", outline="#ffffff", width=2)
+        draw.rectangle((17, 17, 47, 47), outline="#ff4545", width=4)
+        draw.line((19, 42, 29, 31, 36, 37, 46, 23), fill="#ffffff", width=3)
+
+        menu = pystray.Menu(
+            pystray.MenuItem("Mở Lightshot", self._tray_open, default=True),
+            pystray.MenuItem("Chụp vùng (Ctrl + Q)", self._tray_capture),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Thoát", self._tray_quit),
+        )
+        self.tray_icon = pystray.Icon("LightshotGitHub", icon_image, APP, menu)
+        try:
+            self.tray_icon.run_detached()
+        except Exception:
+            self.tray_icon = None
+            raise
+
+    def stop_tray_icon(self):
+        if self.tray_icon is not None:
+            try:
+                self.tray_icon.stop()
+            except Exception:
+                pass
+            self.tray_icon = None
+
+    def _tray_open(self, _icon, _item):
+        try:
+            self.root.after(0, lambda: self.show_main(force=True))
+        except tk.TclError:
+            pass
+
+    def _tray_capture(self, _icon, _item):
+        try:
+            self.root.after(0, self.capture)
+        except tk.TclError:
+            pass
+
+    def _tray_quit(self, _icon, _item):
+        try:
+            self.root.after(0, self.quit)
+        except tk.TclError:
+            pass
+
+    def start_hidden_in_tray(self):
+        try:
+            self.ensure_tray_icon()
+            self.hidden_to_tray = True
+            self.root.withdraw()
+        except Exception as exc:
+            self.hidden_to_tray = False
+            messagebox.showwarning(
+                "Không thể chạy ẩn dưới System Tray",
+                f"{exc}\\nỨng dụng sẽ mở cửa sổ chính thay thế.",
+                parent=self.root,
+            )
+
+    def on_close(self):
+        if self.cfg.get("run_in_tray"):
+            try:
+                self.ensure_tray_icon()
+                self.hidden_to_tray = True
+                self.root.withdraw()
+            except Exception as exc:
+                messagebox.showerror("System Tray", str(exc), parent=self.root)
+        else:
+            self.quit()
+
+    def show_main(self, force=False):
         if self.root.winfo_exists() and self.overlay is None and self.editor is None:
+            if self.hidden_to_tray and self.cfg.get("run_in_tray") and not force:
+                self.root.withdraw()
+                return
+            self.hidden_to_tray = False
             self.root.deiconify()
             self.root.lift()
+            self.root.focus_force()
 
     def capture(self):
         if self.overlay is not None or self.editor is not None:
@@ -635,6 +786,7 @@ class LightshotApp:
         try:
             if self.listener:
                 self.listener.stop()
+            self.stop_tray_icon()
             self.root.destroy()
         except Exception:
             pass
