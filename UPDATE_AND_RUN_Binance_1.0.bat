@@ -1,10 +1,10 @@
 @echo off
 setlocal
-title Binance 1.0 - Update and Launch
+title Binance 1.0 - Update Only
 cd /d "%~dp0"
 
 echo ==========================================
-echo   BINANCE 1.0 - UPDATE AND LAUNCH
+echo   BINANCE 1.0 - UPDATE ONLY
 echo ==========================================
 echo.
 echo Folder: %~dp0
