@@ -880,6 +880,8 @@ class PredictionRadarTests(unittest.TestCase):
         for _ in range(48):
             c1h.append({"open": 101.0, "high": 102.0, "low": 90.0,
                         "close": 101.0, "volume": 100.0})
+        c1h[-1] = {"open": 101.0, "high": 102.0, "low": 90.0,
+                    "close": 90.0, "volume": 100.0}
         for i in range(12):
             opn = 90.0 + i
             c1h.append({"open": opn, "high": opn+1.0, "low": opn,
@@ -908,6 +910,8 @@ class PredictionRadarTests(unittest.TestCase):
         for i in range(-12, -1):
             c1h[i] = {"open": 98.7, "high": 99.3, "low": 98.0,
                       "close": 98.3, "volume": 100.0}
+        c1h[-1] = {"open": 98.7, "high": 99.3, "low": 98.0,
+                   "close": 98.3, "volume": 100.0}
         c4h = self.flat_candles(40, wide=False)
         bearish_flow = {
             "spot": {
