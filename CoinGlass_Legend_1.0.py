@@ -10941,6 +10941,9 @@ def run_historical_daily_swing_replay(candles_1d, *, horizons_days=(1, 3, 7, 14,
     )
     if len(rows) < 40:
         raise ValueError(f"Historical Replay cần tối thiểu 40 nến 1D hợp lệ; hiện có {len(rows)}.")
+    # The production Daily swing map itself is bounded to the latest 365 closed candles.
+    # Keep replay indices in the same coordinate system so confirmation is never mis-timestamped.
+    rows = rows[-365:]
     horizons = tuple(sorted({max(1, int(day)) for day in horizons_days}))
     events = []
     seen = set()
@@ -11090,6 +11093,8 @@ def build_forward_snapshot_record(report, ohlc_data):
     """Create one compact point-in-time snapshot per closed 15M candle."""
     report = report if isinstance(report, dict) else {}
     ohlc_data = ohlc_data if isinstance(ohlc_data, dict) else {}
+    if str(ohlc_data.get("status") or "").upper() != "READY":
+        return None
     timeframes = ohlc_data.get("timeframes") if isinstance(ohlc_data.get("timeframes"), dict) else {}
     frame_15m = timeframes.get("15m") if isinstance(timeframes.get("15m"), dict) else {}
     candles_15m = frame_15m.get("candles") if isinstance(frame_15m.get("candles"), list) else []
@@ -11153,6 +11158,7 @@ def build_forward_snapshot_record(report, ohlc_data):
             "level": reversal_risk.get("score"),
             "state": reversal_risk.get("state", "UNKNOWN"),
         },
+        "major_reversal_best_side": major.get("best_side", "UNRESOLVED"),
         "major_reversal": {
             side: {
                 "state": (major.get(side) or {}).get("state", "UNKNOWN"),
@@ -11261,6 +11267,8 @@ def evaluate_forward_snapshots(snapshots, candles_15m, *, now_ms=None,
                 "btc_price": snapshot.get("btc_price"),
                 "flow_bias": (snapshot.get("flow") or {}).get("bias", "UNRESOLVED"),
                 "daily_bias": (snapshot.get("daily") or {}).get("bias", "UNAVAILABLE"),
+                "reversal_risk_direction": (snapshot.get("reversal_risk") or {}).get("direction", "UNRESOLVED"),
+                "major_reversal_best_side": snapshot.get("major_reversal_best_side", "UNRESOLVED"),
                 "horizons": {},
             }
         captured_ms = _audit_number(snapshot.get("captured_at_ms"))
@@ -11278,7 +11286,9 @@ def evaluate_forward_snapshots(snapshots, candles_15m, *, now_ms=None,
             if old and old.get("state") not in ("PENDING", "DATA_GAP"):
                 continue
             if len(future) < bar_count:
-                expected_end_ms = int(captured_ms) + bar_count * 15 * 60 * 1000
+                interval_ms = 15 * 60 * 1000
+                first_full_bar_open_ms = (int(captured_ms) // interval_ms + 1) * interval_ms
+                expected_end_ms = first_full_bar_open_ms + bar_count * interval_ms
                 is_matured = now_ms > expected_end_ms + 15 * 60 * 1000
                 outcomes[horizon] = {
                     "state": "DATA_GAP" if is_matured else "PENDING",
@@ -11314,6 +11324,8 @@ def evaluate_forward_snapshots(snapshots, candles_15m, *, now_ms=None,
                 "max_down_excursion_pct": round(max(0.0, (price - min(lows)) / price * 100.0), 3),
                 "flow_signal": classify(current.get("flow_bias"), threshold),
                 "daily_signal": classify(current.get("daily_bias"), threshold),
+                "reversal_risk_signal": classify(current.get("reversal_risk_direction"), threshold),
+                "major_reversal_signal": classify(current.get("major_reversal_best_side"), threshold),
             }
         current["record_state"] = (
             "COMPLETE" if all((outcomes.get(h) or {}).get("state") not in ("PENDING", "DATA_GAP")
@@ -11323,7 +11335,7 @@ def evaluate_forward_snapshots(snapshots, candles_15m, *, now_ms=None,
     summary = {}
     for horizon in horizons:
         horizon_summary = {}
-        for lane in ("flow_signal", "daily_signal"):
+        for lane in ("flow_signal", "daily_signal", "reversal_risk_signal", "major_reversal_signal"):
             counts = {state: 0 for state in ("FOLLOW_THROUGH", "AGAINST", "FLAT", "NO_DIRECTIONAL_BIAS")}
             for item in results:
                 outcome = (item.get("horizons") or {}).get(horizon) or {}
@@ -11369,7 +11381,10 @@ def format_forward_snapshot_audit(result):
     ]
     for horizon, stats in (data.get("summary") or {}).items():
         lines.append(f"{horizon} · evaluated {stats.get('evaluated', 0)} · pending/data gap {stats.get('pending_or_gap', 0)}")
-        for lane, label in (("flow_signal", "Flow"), ("daily_signal", "Daily")):
+        for lane, label in (
+            ("flow_signal", "Flow"), ("daily_signal", "Daily"),
+            ("reversal_risk_signal", "Reversal Risk"), ("major_reversal_signal", "Major Reversal Radar"),
+        ):
             item = stats.get(lane) or {}
             rate = item.get("directional_follow_through_pct")
             lines.append(
@@ -11384,6 +11399,7 @@ def format_forward_snapshot_audit(result):
         lines.append(
             f"{item.get('captured_at_local')} · BTC {item.get('btc_price')} · "
             f"Flow {item.get('flow_bias')} · Daily {item.get('daily_bias')} · "
+            f"Reversal Risk {item.get('reversal_risk_direction', '—')} · Radar {item.get('major_reversal_best_side', '—')} · "
             + " · ".join(
                 f"{h}: {((horizons.get(h) or {}).get('flow_signal') or {}).get('state', (horizons.get(h) or {}).get('state', '—'))}"
                 for h in ("1H", "4H", "24H")
