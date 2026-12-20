@@ -17188,10 +17188,23 @@ class App:
                         self._maybe_finish_capture_both()
                 elif kind == "liquidation_browser_ready":
                     self._refresh_browser_toggle_labels()
-                    self.status.set(
-                        "Đã mở 3 tab CoinGlass Heatmap ở nền; tool vẫn ở phía trước. Chọn Range theo thứ tự tab: "
-                        "24H = 24 hour · 3D = 3 day · 7D = 1 week. ANALYZE refresh và capture 3 tab song song; CoinGlass không cấp metric."
-                    )
+                    tabs = payload.get("tabs") or []
+                    verified = [item for item in tabs if item.get("range_verified")]
+                    failed = [item for item in tabs if not item.get("range_verified")]
+                    if len(verified) == 3 and not failed:
+                        self.status.set(
+                            "Đã mở 3 tab Heatmap ở nền và tự chọn/xác minh Range: "
+                            "24H · 3D · 7D. ANALYZE kiểm tra lại Range trước capture; tool vẫn ở phía trước."
+                        )
+                    else:
+                        details = "; ".join(
+                            f"{item.get('range_code', '?').upper()}: {item.get('range_error') or 'chưa xác minh'}"
+                            for item in failed
+                        )
+                        self.status.set(
+                            f"Heatmap đã mở · Range xác minh {len(verified)}/3. "
+                            f"ANALYZE sẽ thử chọn/xác minh lại trước capture. {details}"
+                        )
                 elif kind == "liquidation_browser_error":
                     self.status.set("Liquidation Chromium: " + str(payload))
                     if getattr(self, "_capture_both_active", False):
