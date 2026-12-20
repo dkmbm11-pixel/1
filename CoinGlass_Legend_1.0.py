@@ -175,6 +175,119 @@ def compose_full_report_text(summary_text, engine_report_text) -> str:
 GITHUB_REPORT_REPOSITORY = "dkmbm11-pixel/1"
 GITHUB_REPORT_BRANCH = "main"
 GITHUB_REPORT_PATH = "report"
+GITHUB_TOKEN_CREDENTIAL_TARGET = "CoinGlassLegend1.0/GitHubReportToken"
+CRED_TYPE_GENERIC = 1
+CRED_PERSIST_LOCAL_MACHINE = 2
+WINDOWS_ERROR_NOT_FOUND = 1168
+
+
+def _windows_credential_manager_api():
+    """Return the Windows Credential Manager API and its CREDENTIALW structure."""
+    if os.name != "nt":
+        raise OSError("Windows Credential Manager chỉ khả dụng trên Windows.")
+    advapi = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
+
+    class FILETIME(ctypes.Structure):
+        _fields_ = [
+            ("dwLowDateTime", ctypes.c_uint32),
+            ("dwHighDateTime", ctypes.c_uint32),
+        ]
+
+    class CREDENTIALW(ctypes.Structure):
+        _fields_ = [
+            ("Flags", ctypes.c_uint32),
+            ("Type", ctypes.c_uint32),
+            ("TargetName", ctypes.c_wchar_p),
+            ("Comment", ctypes.c_wchar_p),
+            ("LastWritten", FILETIME),
+            ("CredentialBlobSize", ctypes.c_uint32),
+            ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+            ("Persist", ctypes.c_uint32),
+            ("AttributeCount", ctypes.c_uint32),
+            ("Attributes", ctypes.c_void_p),
+            ("TargetAlias", ctypes.c_wchar_p),
+            ("UserName", ctypes.c_wchar_p),
+        ]
+
+    credential_pointer = ctypes.POINTER(CREDENTIALW)
+    advapi.CredWriteW.argtypes = [credential_pointer, ctypes.c_uint32]
+    advapi.CredWriteW.restype = ctypes.c_int
+    advapi.CredReadW.argtypes = [
+        ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.POINTER(credential_pointer),
+    ]
+    advapi.CredReadW.restype = ctypes.c_int
+    advapi.CredFree.argtypes = [ctypes.c_void_p]
+    advapi.CredFree.restype = None
+    advapi.CredDeleteW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32]
+    advapi.CredDeleteW.restype = ctypes.c_int
+    return advapi, CREDENTIALW
+
+
+def save_github_token_to_credential_manager(token):
+    """Persist a GitHub PAT in the current Windows user's encrypted credential vault."""
+    token = str(token or "").strip()
+    if not token:
+        raise ValueError("GitHub token đang trống.")
+    advapi, credential_type = _windows_credential_manager_api()
+    encoded = token.encode("utf-8")
+    blob = ctypes.create_string_buffer(encoded)
+    credential = credential_type()
+    credential.Flags = 0
+    credential.Type = CRED_TYPE_GENERIC
+    credential.TargetName = GITHUB_TOKEN_CREDENTIAL_TARGET
+    credential.Comment = "CoinGlass Legend 1.0 GitHub report upload token"
+    credential.CredentialBlobSize = len(encoded)
+    credential.CredentialBlob = ctypes.cast(blob, ctypes.POINTER(ctypes.c_ubyte))
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE
+    credential.AttributeCount = 0
+    credential.Attributes = None
+    credential.TargetAlias = None
+    credential.UserName = "GitHub Personal Access Token"
+    if not advapi.CredWriteW(ctypes.byref(credential), 0):
+        error_code = ctypes.get_last_error()
+        raise ctypes.WinError(error_code, "Không lưu được GitHub token vào Windows Credential Manager.")
+    return True
+
+
+def load_github_token_from_credential_manager():
+    """Load the saved GitHub PAT; return None when no credential exists."""
+    if os.name != "nt":
+        return None
+    advapi, credential_type = _windows_credential_manager_api()
+    credential_pointer = ctypes.POINTER(credential_type)()
+    found = advapi.CredReadW(
+        GITHUB_TOKEN_CREDENTIAL_TARGET, CRED_TYPE_GENERIC, 0,
+        ctypes.byref(credential_pointer),
+    )
+    if not found:
+        error_code = ctypes.get_last_error()
+        if error_code == WINDOWS_ERROR_NOT_FOUND:
+            return None
+        raise ctypes.WinError(error_code, "Không đọc được GitHub token từ Windows Credential Manager.")
+    try:
+        credential = credential_pointer.contents
+        if not credential.CredentialBlob or not credential.CredentialBlobSize:
+            return None
+        raw = ctypes.string_at(credential.CredentialBlob, credential.CredentialBlobSize)
+        try:
+            return raw.decode("utf-8").strip() or None
+        except UnicodeDecodeError:
+            raise RuntimeError("GitHub token đã lưu không có định dạng UTF-8 hợp lệ.") from None
+    finally:
+        advapi.CredFree(ctypes.cast(credential_pointer, ctypes.c_void_p))
+
+
+def delete_github_token_from_credential_manager():
+    """Delete the saved token from the current Windows user's credential vault."""
+    advapi, _credential_type = _windows_credential_manager_api()
+    deleted = advapi.CredDeleteW(GITHUB_TOKEN_CREDENTIAL_TARGET, CRED_TYPE_GENERIC, 0)
+    if not deleted:
+        error_code = ctypes.get_last_error()
+        if error_code == WINDOWS_ERROR_NOT_FOUND:
+            return False
+        raise ctypes.WinError(error_code, "Không xóa được GitHub token khỏi Windows Credential Manager.")
+    return True
 
 
 class GitHubAPIError(RuntimeError):
@@ -10715,7 +10828,11 @@ class App:
         self.session_dir: Path | None = None
         self.analysis_last_report = None
         self.analysis_report_paths = {}
-        self._github_token = None  # Session-memory only; never write the credential to app settings.
+        try:
+            self._github_token = load_github_token_from_credential_manager()
+        except Exception:
+            # The upload flow can still request a token if Credential Manager is unavailable.
+            self._github_token = None
         self._github_upload_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
@@ -11755,7 +11872,8 @@ class App:
                 "GitHub authentication",
                 "Nhập Fine-grained Personal Access Token.\n"
                 "Giới hạn token vào repo dkmbm11-pixel/1 và cấp Contents: Read and write.\n\n"
-                "Token chỉ giữ trong RAM khi ứng dụng đang chạy; không lưu vào file cấu hình.",
+                "Token sẽ được lưu trong Windows Credential Manager của tài khoản Windows hiện tại "
+                "để tự nạp ở lần mở ứng dụng sau. Token không được ghi vào file cấu hình, mã nguồn hoặc report.",
                 parent=self.root, show="*",
             )
             if token is None:
@@ -11764,6 +11882,16 @@ class App:
             if not token:
                 messagebox.showwarning("GitHub authentication", "Token đang trống.")
                 return False
+            try:
+                save_github_token_to_credential_manager(token)
+            except Exception as storage_exc:
+                messagebox.showwarning(
+                    "GitHub token",
+                    "Không lưu được token vào Windows Credential Manager. "
+                    "Ứng dụng vẫn tiếp tục upload nhưng token chỉ còn trong RAM đến khi đóng ứng dụng.\\n\\n"
+                    f"{type(storage_exc).__name__}: {storage_exc}",
+                    parent=self.root,
+                )
             self._github_token = token
         self._github_upload_active = True
         self._refresh_github_upload_buttons()
