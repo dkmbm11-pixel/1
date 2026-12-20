@@ -13136,6 +13136,28 @@ class App:
         try:
             report = BTCAnalysisEngine.analyze(self.indicators, self.liquidation_results,
                                                ohlc_data=getattr(self, "_capture_both_ohlc_data", None))
+            source_audit = []
+            audit_lines = ["BINANCE METRIC SOURCE AUDIT"]
+            for metric_row in self.indicators:
+                item = {
+                    "id": metric_row.get("id"),
+                    "name": metric_row.get("name"),
+                    "source": metric_row.get("metric_source") or "BINANCE",
+                    "basis": metric_row.get("source_basis") or "Binance REST market data",
+                    "status": metric_row.get("source_status") or "UNKNOWN",
+                    "as_of": metric_row.get("last_test_at"),
+                    "error": metric_row.get("source_error"),
+                }
+                source_audit.append(item)
+                audit_lines.append(
+                    str(item["id"]) + " | " + str(item["source"]) + " | " +
+                    str(item["status"]) + " | " + str(item["as_of"] or "NO_TIMESTAMP") +
+                    " | " + str(item["basis"])
+                )
+            audit_lines.append("HEATMAP SOURCE | COINGLASS | 24H / 3D / 7D")
+            audit_lines.append("FLOW NOTE | CVD is a period-flow proxy from closed 1m klines; not anchored cumulative CVD.")
+            report["metric_source_audit"] = source_audit
+            report["report_text"] = str(report.get("report_text") or "") + "\n\n" + "\n".join(audit_lines)
             ANALYSIS_REPORT_DIR.mkdir(parents=True, exist_ok=True)
             stamp = now_stamp()
             json_path = ANALYSIS_REPORT_DIR / f"btc_analysis_{stamp}.json"
@@ -15138,11 +15160,11 @@ class App:
         if len(failures) > 12:
             lines.append(f"… và {len(failures) - 12} indicator khác")
         detail = "\n".join(lines)
-        message = (f"ANALYZE đã dừng vì có {len(failures)} indicator chưa vượt qua CHECK. "
-                   "Hãy kiểm tra ROI/ảnh chụp và chạy TEST lại các dòng được đánh dấu.\n\n" + detail)
-        self.status.set(f"ANALYZE DỪNG · {len(failures)} indicator CHECK · dòng đầu: {first.get('name')} ({first_reason})")
+        message = (f"ANALYZE đã dừng vì có {len(failures)} Binance metric chưa vượt qua CHECK. "
+                   "Kiểm tra API Key, endpoint, đơn vị và timestamp; metric thiếu/quá hạn không được đưa vào phân tích.\n\n" + detail)
+        self.status.set(f"ANALYZE DỪNG · {len(failures)} Binance metric CHECK · dòng đầu: {first.get('name')} ({first_reason})")
         if hasattr(self, "analysis_status_var"):
-            self.analysis_status_var.set(f"ĐÃ DỪNG · {len(failures)} metric cần kiểm tra ở tab {EXPECTED_INDICATOR_COUNT} INDICATORS")
+            self.analysis_status_var.set(f"ĐÃ DỪNG · {len(failures)} Binance metric cần kiểm tra ở tab BINANCE METRICS")
         if hasattr(self, "_analysis_run_active") and self._analysis_run_active:
             self._set_analysis_button_idle("Đã dừng · sửa các dòng CHECK rồi chạy ANALYZE lại.")
         try:
@@ -15245,16 +15267,13 @@ class App:
             self.liquidation_toggle_btn.configure(text="CLOSE COINGLASS HEATMAP" if running else "OPEN COINGLASS HEATMAP")
 
     def _auto_prerequisite_error(self):
-        missing = [row for row in self.indicators if not (row.get("mapped") and row.get("box"))]
-        if missing:
-            return f"Còn thiếu {len(missing)}/{EXPECTED_INDICATOR_COUNT} ROI. Hãy map đủ 15 metric trước khi bật Auto."
-        if not self.browser or not self.browser.is_alive():
-            return "Chart Chromium chưa sẵn sàng. Hãy mở OPEN CHART và đợi CoinGlass tải xong."
+        if not self._binance_api_key:
+            return "Chưa cấu hình Binance API Key cho hai metric Top Trader. Hãy bấm BINANCE API KEY."
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            return "Liquidation Chromium chưa sẵn sàng. Hãy mở OPEN LIQUIDATION và đợi đủ ba tab."
+            return "CoinGlass Heatmap Chromium chưa sẵn sàng. Hãy mở OPEN COINGLASS HEATMAP."
         region = self.key_levels_region
         if not region or not region.get("box"):
-            return "Chưa MAP KEY LEVELS REGION. Hãy quét toàn bộ bảng Short + Long trước."
+            return "Chưa MAP KEY LEVELS REGION. Hãy quét toàn bộ bảng Short + Long trên CoinGlass."
         expected = region.get("screen_size")
         actual = [self.root.winfo_screenwidth(), self.root.winfo_screenheight()]
         if expected and list(expected) != actual:
@@ -15340,41 +15359,17 @@ class App:
         self.capture_both_and_analyze(silent=True, auto_trigger=True)
 
     def capture_both_and_analyze(self, silent=False, auto_trigger=False):
-        """Run the complete workflow; Auto mode uses the same capture/OCR/analysis pipeline."""
+        """Fetch 15 Binance metrics + Binance OHLC, and capture CoinGlass Heatmap only."""
         if self._analysis_run_active or getattr(self, "_capture_both_active", False):
-            self.status.set("ANALYZE đang chạy · đợi lượt chụp/đọc/phân tích hiện tại hoàn tất.")
-            return
-
-        missing = [r for r in self.indicators if not (r.get("mapped") and r.get("box"))]
-        if missing:
-            self.main_notebook.select(self.indicator_page)
-            first = missing[0]
-            self.selected_id = first["id"]
-            if self.tree.exists(first["id"]):
-                self.tree.selection_set(first["id"])
-                self.tree.focus(first["id"])
-                self.tree.see(first["id"])
-            names = "\n".join(f"• {r['name']} [{r['tf']}]" for r in missing[:8])
-            suffix = f"\n… và {len(missing)-8} indicator khác" if len(missing) > 8 else ""
-            if not silent:
-                messagebox.showwarning(
-                    "ANALYZE · THIẾU TỌA ĐỘ",
-                    f"Cần map đủ {EXPECTED_INDICATOR_COUNT}/{EXPECTED_INDICATOR_COUNT} metric trước khi chạy phân tích toàn bộ.\n\nChưa map {len(missing)} metric:\n{names}{suffix}\n\nDòng đầu tiên đã được chọn trong tab {EXPECTED_INDICATOR_COUNT} INDICATORS."
-                )
-            self.status.set(f"Chưa chạy ANALYZE · còn thiếu {len(missing)}/{EXPECTED_INDICATOR_COUNT} tọa độ.")
-            return
-
-        if not self.browser or not self.browser.is_alive():
-            if not silent:
-                messagebox.showwarning("ANALYZE", "Chart Chromium chưa sẵn sàng. Mở OPEN CHART và đợi trang CoinGlass tải xong rồi thử lại.")
-            self.status.set("ANALYZE chưa chạy · Chart Chromium chưa sẵn sàng.")
-            if auto_trigger:
-                self.stop_auto_analysis()
+            self.status.set("ANALYZE đang chạy · đợi lượt Binance + Heatmap hiện tại hoàn tất.")
             return
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             if not silent:
-                messagebox.showwarning("ANALYZE", "Liquidation Chromium chưa sẵn sàng. Mở OPEN LIQUIDATION và đợi đủ 3 tab 24H/3D/7D rồi thử lại.")
-            self.status.set("ANALYZE chưa chạy · Liquidation Chromium chưa sẵn sàng.")
+                messagebox.showwarning(
+                    "ANALYZE",
+                    "CoinGlass Heatmap Chromium chưa sẵn sàng. Mở OPEN COINGLASS HEATMAP và đợi đủ 3 tab 24H/3D/7D."
+                )
+            self.status.set("ANALYZE chưa chạy · CoinGlass Heatmap Chromium chưa sẵn sàng.")
             if auto_trigger:
                 self.stop_auto_analysis()
             return
@@ -15384,14 +15379,15 @@ class App:
             if auto_trigger:
                 self.stop_auto_analysis()
             return
-
         if self._auto_enabled and self._auto_after_id is not None:
             try:
                 self.root.after_cancel(self._auto_after_id)
             except Exception:
                 pass
             self._auto_after_id = None
-        session = self._new_session()
+
+        self.session_dir = CAPTURE_DIR / ("session_" + now_stamp())
+        self.session_dir.mkdir(parents=True, exist_ok=True)
         self._analysis_run_active = True
         self._capture_both_active = True
         self._capture_both_indicators_done = False
@@ -15401,13 +15397,13 @@ class App:
         self._capture_both_liquidation_success_count = None
         self._capture_both_ohlc_done = False
         self._capture_both_ohlc_data = None
-        self.analysis_button.configure(state="disabled", text="ĐANG CHỤP + ĐỌC…")
+        self._binance_metrics_payload = None
+        self.analysis_button.configure(state="disabled", text="FETCH BINANCE + HEATMAP…")
         self.clear_data_button.configure(state="disabled")
-        self.analysis_status_var.set(f"Đang chụp {EXPECTED_INDICATOR_COUNT} metric + Key Levels 24H/3D/7D đồng thời…")
-        self.status.set("ANALYZE: đang capture Chart và Liquidation song song; sau OCR mới chạy BTC Analysis.")
+        self.analysis_status_var.set("Đang lấy Binance metrics/OHLC và refresh CoinGlass Heatmap 24H/3D/7D…")
+        self.status.set("ANALYZE: Binance Spot + USD-M Futures + CoinGlass Heatmap song song; không chụp/OCR metric.")
         self.main_notebook.select(self.analysis_page)
 
-        # A fresh run must never silently reuse older Key Levels if a range fails.
         for code in self.liquidation_results:
             self.liquidation_results[code] = None
             tree = self.liquidation_result_trees.get(code)
@@ -15417,19 +15413,35 @@ class App:
 
         liq_session = LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())
         liq_session.mkdir(parents=True, exist_ok=True)
-        # Queue both independent workers before returning to Tk; the two windows operate concurrently.
         self.liquidation_browser.send("capture_all_ranges", {
-            "session_dir": str(liq_session), "region_box": region["box"],
-            "screen_size": region.get("screen_size")
+            "session_dir": str(liq_session),
+            "region_box": region["box"],
+            "screen_size": region.get("screen_size"),
         })
-        self.pending_capture = []
-        self.capture_mode = "capture_batch"
-        self.browser.send("capture_all_indicators", {
-            "rows": [{"id": r["id"], "box": r["box"], "scroll_state": r.get("scroll_state") or {}} for r in self.indicators],
-            "session_dir": str(session), "mode": "capture",
-        })
-        # OHLC network retrieval runs concurrently with both browser capture pipelines.
-        threading.Thread(target=self._fetch_ohlc_for_analysis, name="OHLCFetchCoordinator", daemon=True).start()
+        api_key = self._binance_api_key
+        threading.Thread(
+            target=self._fetch_binance_metrics_for_analysis,
+            args=(api_key,),
+            name="BinanceMetricsCoordinator",
+            daemon=True,
+        ).start()
+        threading.Thread(
+            target=self._fetch_ohlc_for_analysis,
+            name="OHLCFetchCoordinator",
+            daemon=True,
+        ).start()
+
+    def _fetch_binance_metrics_for_analysis(self, api_key):
+        try:
+            result = BinanceMetricDataProvider.fetch_all(api_key=api_key)
+        except Exception as exc:
+            result = {
+                "status": "UNAVAILABLE",
+                "source": "Binance Spot + USD-M Futures REST API",
+                "rows": BinanceMetricDataProvider.build_rows({}),
+                "errors": [type(exc).__name__ + ": " + str(exc)],
+            }
+        self.events.put(("binance_metrics_done", result))
 
     def _fetch_ohlc_for_analysis(self):
         try:
@@ -15462,13 +15474,13 @@ class App:
                 return
             count = self._capture_both_liquidation_success_count
             count_text = f"Key Levels {count}/3 range" if count is not None else "Key Levels đã capture"
-            self.status.set(f"Capture {EXPECTED_INDICATOR_COUNT} metric + {count_text} hoàn tất · đang kiểm tra dữ liệu…")
+            self.status.set(f"Binance metrics + {count_text} hoàn tất · đang kiểm tra dữ liệu…")
             if self._block_analysis_for_indicator_checks(silent=self._auto_enabled):
                 self._capture_both_active = False
                 self._schedule_auto_next_cycle()
                 return
             ohlc_status = (getattr(self, "_capture_both_ohlc_data", None) or {}).get("status", "UNAVAILABLE")
-            self.analysis_status_var.set(f"CHECK PASS · OCR hoàn tất · OHLC {ohlc_status} · đang chạy BTC Analysis…")
+            self.analysis_status_var.set(f"CHECK PASS · Binance metrics · OHLC {ohlc_status} · đang chạy BTC Analysis…")
             self.root.after(250, self._finish_full_analysis_run)
 
     def _finish_full_analysis_run(self):
@@ -15480,7 +15492,7 @@ class App:
             if count is not None and count < 3:
                 warnings.insert(0, f"chỉ capture được {count}/3 khung Liquidation")
             suffix = (" · CẢNH BÁO: " + "; ".join(warnings)) if warnings else ""
-            self._set_analysis_button_idle(f"Hoàn tất · {EXPECTED_INDICATOR_COUNT}/{EXPECTED_INDICATOR_COUNT} ROI đã OCR · {count_text}{suffix}")
+            self._set_analysis_button_idle(f"Hoàn tất · {EXPECTED_INDICATOR_COUNT}/{EXPECTED_INDICATOR_COUNT} Binance metrics · {count_text}{suffix}")
             self.status.set(f"ANALYZE hoàn tất · báo cáo đã lưu · {count_text}{suffix}")
         else:
             self._set_analysis_button_idle("Phân tích lỗi · xem thông báo ở thanh trạng thái.")
@@ -16634,6 +16646,17 @@ class App:
                     )
                     if self.liquidation_result_status is not None:
                         self.liquidation_result_status.set(self.status.get())
+                elif kind == "binance_metrics_done":
+                    self._binance_metrics_payload = payload
+                    self.indicators = payload.get("rows") or BinanceMetricDataProvider.build_rows({})
+                    self._refresh_table()
+                    self._capture_both_indicators_done = True
+                    self.status.set(
+                        "Binance metrics: " + str(payload.get("available_metrics", 0)) + "/" +
+                        str(payload.get("expected_metrics", EXPECTED_INDICATOR_COUNT)) + " READY · " +
+                        str(payload.get("fetch_duration_ms", "—")) + " ms"
+                    )
+                    self._maybe_finish_capture_both()
                 elif kind == "ohlc_fetch_done":
                     self._capture_both_ohlc_data = payload
                     self._capture_both_ohlc_done = True
