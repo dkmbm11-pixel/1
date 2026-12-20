@@ -18336,17 +18336,39 @@ class App:
             f"DATA {quality['status']} · {quality.get('fresh_metrics', quality.get('fresh_parsed_indicators', 0))}/"
             f"{quality.get('expected_metrics', EXPECTED_INDICATOR_COUNT)} · LEVELS {quality['verified_liquidation_ranges']}/3"
         )
-        setup = report.get("trade_setup") or {}
-        self.trade_setup_vars["status"].set("SETUP: " + str(setup.get("status", "WAIT")))
-        self.trade_setup_vars["direction"].set("Direction: " + str(setup.get("direction") or "—"))
+        v2 = report.get("decision_engine_v2") or {}
+        entry_decision_v2 = report.get("entry_decision") or {}
+        selected_v2 = entry_decision_v2.get("selected") or {}
+        trend_v2 = v2.get("trend") or {}
+        display_plan_v2 = selected_v2.get("plan") or trend_v2.get("plan") or {}
+        selected_source_v2 = str(selected_v2.get("source_code") or "—")
+        decision_state_v2 = str(entry_decision_v2.get("state") or v2.get("status") or "WAIT")
+        self.trade_setup_vars["status"].set(
+            "V2 DECISION: " + decision_state_v2 +
+            (f" · {selected_source_v2}" if selected_v2 else "")
+        )
+        self.trade_setup_vars["direction"].set(
+            "Direction: " + str(selected_v2.get("side") or trend_v2.get("direction") or "—")
+        )
         fmt_setup = lambda value: BTCAnalysisEngine._fmt_price(value) if value is not None else "—"
-        self.trade_setup_vars["entry"].set("Entry: " + fmt_setup(setup.get("entry")))
-        self.trade_setup_vars["stop"].set("SL: " + fmt_setup(setup.get("stop_loss")))
-        self.trade_setup_vars["tp1"].set("TP1: " + fmt_setup(setup.get("take_profit_1")))
-        self.trade_setup_vars["tp2"].set("TP2: " + fmt_setup(setup.get("take_profit_2")))
-        self.trade_setup_vars["rr"].set("RR1: " + (str(setup.get("risk_reward_1")) if setup.get("risk_reward_1") is not None else "—"))
-        self.trade_setup_vars["structure"].set("Structure: " + str(setup.get("structure_status", "—")))
-        self.trade_setup_vars["reason"].set("Lifecycle: " + str(setup.get("lifecycle", "WAIT_SETUP")) + " · " + str(setup.get("reason", "—")))
+        self.trade_setup_vars["entry"].set("Entry: " + fmt_setup(display_plan_v2.get("entry")))
+        self.trade_setup_vars["stop"].set("SL: " + fmt_setup(display_plan_v2.get("stop_loss")))
+        self.trade_setup_vars["tp1"].set("TP1: " + fmt_setup(display_plan_v2.get("take_profit_1")))
+        self.trade_setup_vars["tp2"].set("TP2: " + fmt_setup(display_plan_v2.get("take_profit_2")))
+        self.trade_setup_vars["rr"].set(
+            "RR1: " + (str(display_plan_v2.get("risk_reward_1"))
+                       if display_plan_v2.get("risk_reward_1") is not None else "—")
+        )
+        v2_structures_display = (v2.get("market_location") or {}).get("structures") or {}
+        self.trade_setup_vars["structure"].set(
+            "V2 Structure: " + " · ".join(
+                f"{tf.upper()} {(v2_structures_display.get(tf) or {}).get('state', 'UNKNOWN')}"
+                for tf in ("1d", "4h", "1h", "15m")
+            )
+        )
+        self.trade_setup_vars["reason"].set(
+            "V2: " + str(entry_decision_v2.get("reason") or trend_v2.get("state") or "No active setup")
+        )
         watch = report.get("near_liquidity_watch") or {}
         if hasattr(self, "near_liquidity_watch_var"):
             self.near_liquidity_watch_var.set(
@@ -18356,124 +18378,82 @@ class App:
             if hasattr(self, "near_liquidity_watch_label"):
                 color = "#b45309" if watch.get("state") == "NEAR_LIQUIDITY" else "#8a5a16"
                 self.near_liquidity_watch_label.configure(foreground=color)
-        reversal = report.get("reversal_setups") or {}
-        reversal_radar = reversal.get("prediction_radar") or {}
-        daily_swing = reversal_radar.get("daily_swing_cycle") or {}
-        daily_alerts = App._dashboard_daily_alert_snapshot(daily_swing, reversal_radar)
+        v2_reversals_display = v2.get("reversal") or {}
+        daily_bias_v2 = (v2.get("market_location") or {}).get("daily_bias", "UNKNOWN")
+
         def reversal_text(side, label):
-            """Render each setup over short rows so Entry/SL/TP remain easy to scan."""
-            item = reversal.get(side) or {}
-            if not item.get("signal"):
-                return (f"REVERSAL {label}: WAIT\n"
-                        f"  Lý do: {item.get('reason') or reversal.get('reason') or 'chưa có sweep/reclaim hoặc CHoCH 15M'}")
-            early = item.get("early") or {}
-            confirmed = item.get("confirmed") or {}
-            continuation = item.get("continuation") or {}
-            expiry = item.get("expiry") or {}
-            max_age = expiry.get('max_age_15m_bars', BTCAnalysisEngine.MAX_REVERSAL_EVENT_LIFETIME_BARS)
-            age = expiry.get('event_age_15m_bars', item.get('event_age_15m_bars', 0))
-            remaining = expiry.get('bars_remaining', 0)
-            early_rr = early.get('risk_reward_1')
-            confirmed_rr = confirmed.get('risk_reward_1')
-            daily_gate = (
-                item.get("daily_gate_reason")
-                if item.get("daily_entry_permission") is False else None
+            lane = v2_reversals_display.get(side) or {}
+            state = str(lane.get("state") or "WAIT_SWEEP")
+            if state in ("WAIT_SWEEP", "INSUFFICIENT_OHLC"):
+                return (
+                    f"V2 REVERSAL {label}: {state}\n"
+                    f"  Lý do: chưa có sweep/reclaim + rejection 15M đạt điều kiện."
+                )
+            early = lane.get("early") or {}
+            confirmed = lane.get("confirmed") or {}
+            flow_v2 = lane.get("flow") or {}
+            early_levels = (
+                f"Entry {fmt_setup(early.get('entry_min'))}–{fmt_setup(early.get('entry_max'))} · "
+                f"SL {fmt_setup(early.get('stop_loss'))} · TP1 {fmt_setup(early.get('take_profit_1'))} · "
+                f"RR {early.get('risk_reward_1') if early.get('risk_reward_1') is not None else '—'}"
             )
-            audit_prefix = f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW " if daily_gate else ""
+            confirmed_levels = (
+                f"Entry {fmt_setup(confirmed.get('entry_min'))}–{fmt_setup(confirmed.get('entry_max'))} · "
+                f"SL {fmt_setup(confirmed.get('stop_loss'))} · TP1 {fmt_setup(confirmed.get('take_profit_1'))} · "
+                f"RR {confirmed.get('risk_reward_1') if confirmed.get('risk_reward_1') is not None else '—'}"
+            )
             return "\n".join([
-                f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} @ {fmt_setup(item.get('level'))} ({item.get('level_source')})",
-                f"  Ưu tiên: {('AUDIT ONLY · NOT ACTIVE' if daily_gate else '#' + str(item.get('priority_rank') or '—') + ' ' + str(item.get('priority_role', 'INACTIVE')))} · Event window: {expiry.get('display_state', expiry.get('state', item.get('lifecycle', 'UNKNOWN')))} · chưa đồng nghĩa SETUP_ARMED · event age {age}/{max_age} nến đóng sau event · eligible closes còn {remaining} (event candle = age 0)",
-                f"  PLAN QUALITY: {('AUDIT ONLY · raw ' if daily_gate else '')}{item.get('plan_quality', item.get('execution_eligibility', 'UNASSESSED'))} · {reversal_plan_quality_note(item)}",
-                f"  ENTRY READINESS: {('SUPPRESSED · NOT ACTIVE / NOT ENTRY · ' + daily_gate) if daily_gate else item.get('entry_readiness', 'UNASSESSED')}",
-                f"  EARLY: {early.get('status', '—')} · plan {early.get('plan_quality', early.get('execution_status', '—'))} · readiness {early.get('entry_readiness', '—')} · Entry {fmt_setup(early.get('entry_min'))}–{fmt_setup(early.get('entry_max'))} · SL {fmt_setup(early.get('stop_loss'))}",
-                f"    TP1 {fmt_setup(early.get('take_profit_1'))} · TP2 {fmt_setup(early.get('take_profit_2'))} · RR {early_rr if early_rr is not None else '—'}",
-                f"    Điều kiện: {early.get('trigger') or 'Chưa có điều kiện retest.'}",
-                f"  CONFIRMED: {confirmed.get('status', '—')} · plan {confirmed.get('plan_quality', confirmed.get('execution_status', '—'))} · readiness {confirmed.get('entry_readiness', '—')} · Trigger {fmt_setup(confirmed.get('entry'))} · Retest {fmt_setup(confirmed.get('retest_min'))}–{fmt_setup(confirmed.get('retest_max'))}",
-                f"    SL {fmt_setup(confirmed.get('stop_loss'))} · TP1 {fmt_setup(confirmed.get('take_profit_1'))} · TP2 {fmt_setup(confirmed.get('take_profit_2'))} · RR {confirmed_rr if confirmed_rr is not None else '—'}",
-                f"    Điều kiện: {confirmed.get('trigger') or 'Chưa có điều kiện xác nhận.'}",
-                f"    TRIGGER AUDIT: {confirmed.get('trigger_confirmation_state', 'UNKNOWN')} · last 15M close {fmt_setup(confirmed.get('latest_closed_15m_close'))} · live ref {fmt_setup(confirmed.get('live_execution_reference'))} · break close {fmt_setup(confirmed.get('trigger_confirmation_candle_close'))}",
-                f"  CONTINUATION: {continuation.get('status', 'NOT_AVAILABLE')} · Entry {fmt_setup(continuation.get('entry'))} · SL {fmt_setup(continuation.get('stop_loss'))} · TP1 {fmt_setup(continuation.get('take_profit_1'))} · RR live {continuation.get('risk_reward_1') if continuation.get('risk_reward_1') is not None else '—'}",
-                f"    Điều kiện: {continuation.get('execution_reason') or 'Chỉ dùng khi trigger đã đóng xác nhận nhưng chưa có retest hợp lệ.'}",
-                f"  Vô hiệu: {item.get('invalidation_reason') or item.get('reason') or '—'}",
+                f"V2 REVERSAL {label} · {state} · {lane.get('signal') or '—'}",
+                f"  Sweep/reference {fmt_setup(lane.get('level'))} · trigger {fmt_setup(lane.get('trigger'))} · invalidation {fmt_setup(lane.get('invalidation'))}",
+                f"  EARLY: {early.get('status', 'WAIT')} · {early_levels}",
+                f"  CONFIRMED: {confirmed.get('status', 'WAIT')} · {confirmed_levels}",
+                f"  Flow {flow_v2.get('state', 'UNKNOWN')} · Daily {lane.get('daily_context', daily_bias_v2)}",
+                "  Evidence: " + " · ".join(lane.get("evidence") or []),
             ])
-        management = reversal.get("setup_management") or {}
-        priority = management.get("active_setup_priority") or {}
-        priority_distance = (f"{priority['distance_to_next_action_pct']:.2f}%"
-                             if priority.get("distance_to_next_action_pct") is not None else "—")
-        ranking_text = " → ".join(
-            f"{item.get('rank')}.{item.get('side')} {item.get('role')} ({item.get('distance_to_next_action_pct') if item.get('distance_to_next_action_pct') is not None else '—'}%)"
-            for item in (management.get("ranking") or [])
-        ) or "Không có setup Armed"
-        expiry_rows = []
-        for side in ("LONG", "SHORT"):
-            item = reversal.get(side) or {}
-            if not item.get("signal"):
-                continue
-            expiry = item.get("expiry") or {}
-            daily_gate = (
-                item.get("daily_gate_reason")
-                if item.get("daily_entry_permission") is False else None
-            )
-            expiry_state = expiry.get("display_state", expiry.get("state", "WAIT"))
-            bars_left = expiry.get("bars_remaining", 0)
-            expiry_rows.append(
-                f"{side} AUDIT ONLY · SUPPRESSED BY {daily_gate} · EVENT WINDOW {expiry_state} ({bars_left} bars left)"
-                if daily_gate else f"{side} EVENT WINDOW {expiry_state} ({bars_left} bars left)"
-            )
-        expiry_summary = " · ".join(expiry_rows) or "No reversal event in its monitoring window"
-        nearest = management.get("nearest_pre_alert") or {}
-        nearest_label = BTCAnalysisEngine._pre_alert_display_label(nearest)
-        nearest_text = (f"NEAREST {nearest_label}: {nearest.get('side')} {nearest.get('state')} · "
-                        f"{fmt_setup(nearest.get('level'))} · {nearest.get('distance_pct'):.2f}%"
-                        if nearest.get("side") and nearest.get("distance_pct") is not None else
-                        "NEAREST OBSERVATION / PRE-REVERSAL ZONE: NONE")
-        watch_only_text = ("WATCH-ONLY: " + ", ".join(x.get("side", "—") for x in (management.get("watch_only") or [])) +
-                           " · no valid TP/RR" if management.get("watch_only") else "WATCH-ONLY: NONE")
-        overlap_text = "OPPOSING PRE-ALERT OVERLAP: " + (" | ".join(
-            f"{x.get('setup_side')} setup {fmt_setup(x.get('setup_level'))} ↔ {x.get('alert_side')} alert {fmt_setup(x.get('alert_level'))} · gap {x.get('gap_pct'):.3f}% · ZONE CONFLICT ONLY"
-            for x in (management.get("opposing_pre_alert_overlaps") or [])) or "NONE")
-        candidate_summary = []
-        candidates_by_side = reversal.get("early_reversal_candidates") or {}
-        for side in ("LONG", "SHORT"):
-            pre_item = (reversal.get("pre_alerts") or {}).get(side) or {}
-            cand_item = candidates_by_side.get(side) or {}
-            if str(pre_item.get("state", "")).upper() == "PRE_REVERSAL_ALERT":
-                candidate_summary.append(
-                    f"{side}: " + BTCAnalysisEngine._pre_alert_candidate_explanation(pre_item, cand_item))
+
+        reversal_texts_v2 = {
+            "LONG": reversal_text("LONG", "LONG"),
+            "SHORT": reversal_text("SHORT", "SHORT"),
+        }
+        v2_long = v2_reversals_display.get("LONG") or {}
+        v2_short = v2_reversals_display.get("SHORT") or {}
+        v2_market = v2.get("market_location") or {}
+        v2_breakout = v2.get("breakout") or {}
+        v2_trend_display = v2.get("trend") or {}
         manager_text = (
-            f"ACTIVE SETUP PRIORITY: {priority.get('urgency_state', 'NORMAL')} · "
-            f"{priority.get('side') or 'NONE'} · {priority.get('role', 'NONE')} · "
-            f"next {priority.get('next_action', 'WAIT_NEW_EVENT')} · cách {priority_distance} · "
-            f"rank {priority.get('score', 0)} · expiry penalty -{priority.get('expiry_priority_penalty', 0)}\n"
-            f"CONFLICTING SETUPS: {'YES' if management.get('conflicting_setups') else 'NO'} · {ranking_text}\n"
-            f"{nearest_text}\n{overlap_text}\n{watch_only_text}\nREVERSAL EVENT WINDOW (không đồng nghĩa setup Armed): {expiry_summary}"
-            + (("\nPRE-ALERT ≠ ENTRY: " + " | ".join(candidate_summary)) if candidate_summary else "")
+            f"AUTHORITATIVE ENGINE: {v2.get('engine_id', DECISION_ENGINE_ID)} · "
+            f"{v2.get('engine_version', DECISION_ENGINE_VERSION)} · {v2.get('status', 'UNKNOWN')}\n"
+            f"DAILY CONTEXT: {daily_bias_v2} · REGIME: {v2_market.get('trend_regime', 'UNKNOWN')}\n"
+            f"V2 REVERSAL: LONG {v2_long.get('state', 'UNKNOWN')} · SHORT {v2_short.get('state', 'UNKNOWN')}\n"
+            f"V2 BREAKOUT: {v2_breakout.get('state', 'UNKNOWN')} · {v2_breakout.get('direction', 'UNRESOLVED')}\n"
+            f"V2 TREND: {v2_trend_display.get('state', 'UNKNOWN')} · "
+            "Legacy Radar/Setup Priority is baseline-only and cannot authorize Entry."
         )
+        if hasattr(self, "setup_management_var"):
+            self.setup_management_var.set(manager_text)
+        pre_alerts = {}
         if hasattr(self, "setup_management_var"):
             self.setup_management_var.set(manager_text)
         pre_alerts = reversal.get("pre_alerts") or {}
         def pre_alert_text(side):
-            pre = pre_alerts.get(side) or {}
-            level = fmt_setup(pre.get("level"))
-            distance = f"{pre['distance_pct']:.2f}%" if pre.get("distance_pct") is not None else "—"
-            evidence = "; ".join(pre.get("evidence") or [])
-            candle_evidence = ("N/A (thiếu/không hợp lệ OHLC)" if pre.get("candle_evidence_available") is False else
-                               f"absorption {pre.get('absorption', False)} · exhaustion {pre.get('exhaustion', False)}")
-            display_label = BTCAnalysisEngine._pre_alert_display_label(pre)
-            audit_tag = daily_observation_zone_audit_label(side, daily_alerts)
-            return (f"{display_label} {side}{audit_tag}: {pre.get('state', 'WAIT')} · vùng {level} · cách {distance} · "
-                    f"total {pre.get('score', 0)}/100 · approach {pre.get('approach_score', '—')} · "
-                    f"candle evidence {pre.get('reversal_evidence_score', '—')} · flow {pre.get('flow_context_score', '—')} · "
-                    f"{candle_evidence} · {evidence}")
+            lane = v2_reversals_display.get(side) or {}
+            flow_v2 = lane.get("flow") or {}
+            return (
+                f"V2 REVERSAL WATCH {side}: {lane.get('state', 'WAIT_SWEEP')} · "
+                f"level {fmt_setup(lane.get('level'))} · trigger {fmt_setup(lane.get('trigger'))} · "
+                f"score {lane.get('score', 0)}/100 · flow {flow_v2.get('state', 'UNKNOWN')} · "
+                f"Daily {lane.get('daily_context', daily_bias_v2)} · "
+                + " · ".join(lane.get("evidence") or ["Chưa có sweep/reclaim hợp lệ."])
+            )
         if hasattr(self, "pre_reversal_vars"):
             self.pre_reversal_vars["long"].set(pre_alert_text("LONG"))
             self.pre_reversal_vars["short"].set(pre_alert_text("SHORT"))
         if hasattr(self, "reversal_alert_vars"):
-            self.reversal_alert_vars["long"].set(reversal_text("LONG", "LONG"))
-            self.reversal_alert_vars["short"].set(reversal_text("SHORT", "SHORT"))
-        if setup.get("status") != "READY_CONDITIONAL_ENTRY":
+            self.reversal_alert_vars["long"].set(reversal_texts_v2["LONG"])
+            self.reversal_alert_vars["short"].set(reversal_texts_v2["SHORT"])
+        if not selected_v2:
             self.trade_history_note_var.set(
-                f"Lượt mới nhất: {setup.get('status', 'WAIT')} · không ghi lệnh. Chỉ lưu khi Engine đạt READY_CONDITIONAL_ENTRY."
+                f"V2 {decision_state_v2} · {entry_decision_v2.get('reason') or 'Chưa có Entry đủ điều kiện; legacy baseline không được phép cấp Entry.'}"
             )
         self._clear_analysis_metric_rows()
         for metric in report["metrics"]:
