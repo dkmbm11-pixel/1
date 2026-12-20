@@ -169,6 +169,101 @@ class HistoricalReplayTests(unittest.TestCase):
             self.assertLessEqual(latest4h, replay_stamp)
 
 
+class GitHubReplayUploadTests(unittest.TestCase):
+    def test_replay_upload_requires_both_matching_saved_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            json_path = root / "replay_20261201_20261210_20261220_120000Z.json"
+            csv_path = root / "replay_20261201_20261210_20261220_120000Z.csv"
+            json_path.write_text('{"summary": {}}', encoding="utf-8")
+            csv_path.write_text("time,event\\n", encoding="utf-8")
+            result = {"files": {"json_path": str(json_path), "csv_path": str(csv_path)}}
+            self.assertTrue(APP.replay_report_uploadable(result))
+            self.assertFalse(APP.replay_report_uploadable(result, upload_active=True))
+            self.assertFalse(APP.replay_report_uploadable({"files": {"json_path": str(json_path)}}))
+            other_csv = root / "different.csv"
+            other_csv.write_text("time,event\\n", encoding="utf-8")
+            mismatched = {"files": {"json_path": str(json_path), "csv_path": str(other_csv)}}
+            self.assertFalse(APP.replay_report_uploadable(mismatched))
+
+    def test_replay_upload_creates_json_and_csv_in_separate_github_folder(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            stem = "replay_20261201_20261210_20261220_120000Z"
+            json_path = root / (stem + ".json")
+            csv_path = root / (stem + ".csv")
+            json_content = '{"metadata": {"symbol": "BTCUSDT"}, "events": []}'
+            csv_content = "time_utc,event_type\\n2026-12-20T12:00:00Z,BREAKOUT\\n"
+            json_path.write_text(json_content, encoding="utf-8")
+            csv_path.write_text(csv_content, encoding="utf-8")
+            calls = []
+            original_request = APP._github_api_json_request
+
+            def fake_request(method, url, token, payload=None, **kwargs):
+                calls.append({
+                    "method": method,
+                    "url": url,
+                    "token": token,
+                    "payload": payload,
+                    "kwargs": kwargs,
+                })
+                if method == "GET":
+                    return None
+                index = sum(1 for item in calls if item["method"] == "PUT")
+                return {
+                    "commit": {"sha": f"commit-{index}"},
+                    "content": {"sha": f"blob-{index}"},
+                }
+
+            APP._github_api_json_request = fake_request
+            try:
+                result = APP.upload_replay_reports_to_github(
+                    "test-token",
+                    {"json_path": str(json_path), "csv_path": str(csv_path)},
+                )
+            finally:
+                APP._github_api_json_request = original_request
+
+            self.assertEqual(len(result["files"]), 2)
+            self.assertEqual([call["method"] for call in calls], ["GET", "PUT", "GET", "PUT"])
+            self.assertIn("/contents/binance_replay_reports/", calls[0]["url"])
+            self.assertTrue(all(item["path"].startswith("binance_replay_reports/") for item in result["files"]))
+            import base64
+            put_calls = [call for call in calls if call["method"] == "PUT"]
+            self.assertEqual(base64.b64decode(put_calls[0]["payload"]["content"]).decode("utf-8"), json_content)
+            self.assertEqual(base64.b64decode(put_calls[1]["payload"]["content"]).decode("utf-8"), csv_content)
+            self.assertTrue(all(item["url"].startswith("https://github.com/dkmbm11-pixel/1/blob/main/") for item in result["files"]))
+
+    def test_replay_upload_button_tracks_completed_result_and_shared_upload_lock(self):
+        class FakeButton:
+            def __init__(self):
+                self.state = None
+
+            def configure(self, **kwargs):
+                self.state = kwargs.get("state", self.state)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            json_path = root / "replay.json"
+            csv_path = root / "replay.csv"
+            json_path.write_text('{"events": []}', encoding="utf-8")
+            csv_path.write_text("time,event\\n", encoding="utf-8")
+            app = object.__new__(APP.App)
+            app.upload_replay_button = FakeButton()
+            app._replay_result = None
+            app._github_upload_active = False
+            APP.App._refresh_replay_upload_button(app)
+            self.assertEqual(app.upload_replay_button.state, "disabled")
+
+            app._replay_result = {"files": {"json_path": str(json_path), "csv_path": str(csv_path)}}
+            APP.App._refresh_replay_upload_button(app)
+            self.assertEqual(app.upload_replay_button.state, "normal")
+
+            app._github_upload_active = True
+            APP.App._refresh_replay_upload_button(app)
+            self.assertEqual(app.upload_replay_button.state, "disabled")
+
+
 class BinanceMetricProviderTests(unittest.TestCase):
     def test_ohlc_provider_accepts_contiguous_closed_candles(self):
         interval = "15m"
