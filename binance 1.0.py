@@ -205,7 +205,7 @@ def heatmap_range_validation_message(failures):
         elif error:
             detail = error
         else:
-            detail = "không đọc được nhãn Range"
+            detail = f"đang là {detected or 'không đọc được'}"
         lines.append(f"• {code}: {detail} · yêu cầu {expected}")
     lines += [
         "",
