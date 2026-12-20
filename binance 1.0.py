@@ -13301,6 +13301,12 @@ class HistoricalReplayEngine:
         return abs(new_level - old_level) / max(abs(old_level), abs(new_level)) > tolerance
 
     @staticmethod
+    def _reversal_setup_terminal_event_already_recorded(setup_id, was_closed,
+                                                        identity_changed, terminal_outcome):
+        """A closed setup keeps its first terminal event until its identity changes."""
+        return bool(setup_id and was_closed and not identity_changed and terminal_outcome)
+
+    @staticmethod
     def _reversal_setup_retirement_event(side, setup_id, was_closed, identity_changed,
                                          prior_lanes, previous_signal, previous_level, row):
         """Emit SUPERSEDED only for a still-live setup; a terminal setup is already logged."""
@@ -13638,33 +13644,38 @@ class HistoricalReplayEngine:
                             active_setup_signals[side] = fingerprint
                             active_setup_levels[side] = level
 
-                        setup_state = "SETUP_CLOSED" if terminal_outcome else "SETUP_ACTIVE"
-                        events.append({
-                            "event_type": "REVERSAL_SETUP",
-                            "time_utc": row["time_utc"], "price": row["price"],
-                            "direction": side, "setup_id": setup_id,
-                            "state": setup_state,
-                            "early_state": early_state,
-                            "confirmed_state": confirmed_state,
-                            "early_terminal": early_terminal,
-                            "confirmed_terminal": confirmed_terminal,
-                            "terminal_outcome": terminal_outcome,
-                            "signal": signal,
-                            "level": level,
-                            "details": (
-                                f"signal {signal or '—'} · level {level or '—'} · "
-                                f"early {early_state} · confirmed {confirmed_state} · "
-                                f"early_terminal {early_terminal} · confirmed_terminal {confirmed_terminal}"
-                            ),
-                        })
-                        active_setup_lanes[side] = {
-                            "early_state": early_state,
-                            "confirmed_state": confirmed_state,
-                            "early_terminal": early_terminal,
-                            "confirmed_terminal": confirmed_terminal,
-                        }
-                        active_setup_terminal[side] = bool(terminal_outcome)
-                        active_setup_levels[side] = level
+                        terminal_already_recorded = cls._reversal_setup_terminal_event_already_recorded(
+                            setup_id, active_setup_terminal.get(side, False),
+                            identity_changed, terminal_outcome,
+                        )
+                        if not terminal_already_recorded:
+                            setup_state = "SETUP_CLOSED" if terminal_outcome else "SETUP_ACTIVE"
+                            events.append({
+                                "event_type": "REVERSAL_SETUP",
+                                "time_utc": row["time_utc"], "price": row["price"],
+                                "direction": side, "setup_id": setup_id,
+                                "state": setup_state,
+                                "early_state": early_state,
+                                "confirmed_state": confirmed_state,
+                                "early_terminal": early_terminal,
+                                "confirmed_terminal": confirmed_terminal,
+                                "terminal_outcome": terminal_outcome,
+                                "signal": signal,
+                                "level": level,
+                                "details": (
+                                    f"signal {signal or '—'} · level {level or '—'} · "
+                                    f"early {early_state} · confirmed {confirmed_state} · "
+                                    f"early_terminal {early_terminal} · confirmed_terminal {confirmed_terminal}"
+                                ),
+                            })
+                            active_setup_lanes[side] = {
+                                "early_state": early_state,
+                                "confirmed_state": confirmed_state,
+                                "early_terminal": early_terminal,
+                                "confirmed_terminal": confirmed_terminal,
+                            }
+                            active_setup_terminal[side] = bool(terminal_outcome)
+                            active_setup_levels[side] = level
                     elif setup_id and not active_setup_terminal.get(side, False):
                         events.append({
                             "event_type": "REVERSAL_SETUP",
