@@ -6,7 +6,8 @@ on:
     branches:
       - main
     paths:
-      - "Lightshot_GitHub/**"
+      - "Lightshot_GitHub/lightshot_github.py"
+      - "Lightshot_GitHub/requirements.txt"
       - ".github/workflows/build-lightshot-portable.yml"
 
 permissions:
@@ -36,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           Push-Location Lightshot_GitHub
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --name LightshotGitHub --collect-all pynput --collect-all keyring --collect-all mss --hidden-import=win32timezone --hidden-import=win32clipboard --hidden-import=win32con --hidden-import=win32api --hidden-import=keyring.backends.Windows lightshot_github.py
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name LightshotGitHub --collect-all pynput --collect-all keyring --collect-all mss --collect-all pystray --hidden-import=pystray._win32 --hidden-import=win32timezone --hidden-import=win32clipboard --hidden-import=win32con --hidden-import=win32api --hidden-import=win32gui --hidden-import=win32event --hidden-import=keyring.backends.Windows lightshot_github.py
           Pop-Location
           if (!(Test-Path "Lightshot_GitHub/dist/LightshotGitHub/LightshotGitHub.exe")) {
             throw "PyInstaller did not produce LightshotGitHub.exe"
