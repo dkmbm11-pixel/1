@@ -124,10 +124,49 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertIn(long_lane["state"], {
             "EARLY_TRIGGERED", "CONFIRMED_REVERSAL",
         })
-        self.assertEqual(long_lane["signal"], "BULLISH_SPRING_RECLAIM_CHOCH")
+        self.assertEqual(long_lane["signal"], "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH")
         self.assertTrue(long_lane["early"].get("structural_ready"))
         self.assertTrue(long_lane["early"].get("executable"))
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
+
+    def test_v2_pre_breakout_directional_pressure_is_watch_not_breakout(self):
+        interval = 60 * 60 * 1000
+        candles1h = []
+        for index in range(30):
+            candles1h.append({
+                "open": 101.2, "high": 102.0, "low": 100.0,
+                "close": 101.7, "volume": 100.0,
+                "close_time_ms": (index + 1) * interval,
+            })
+        candles15 = [{
+            "open": 101.2, "high": 101.9, "low": 101.0, "close": 101.7,
+            "volume": 100.0, "close_time_ms": (index + 1) * 15 * 60 * 1000,
+        } for index in range(30)]
+        flow = {
+            "spot_cvd_15m": "BULLISH", "spot_cvd_1h": "BULLISH",
+            "futures_cvd_15m": "BULLISH", "futures_cvd_1h": "BULLISH",
+        }
+        result = V2_CORE._breakout_analysis(
+            candles15, candles1h,
+            {"1h": {"atr": 1.0}, "15m": {"atr": 1.0},
+             "4h": {"state": "MIXED"}},
+            flow, {}, 101.7, True,
+        )
+        self.assertEqual(result["state"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(result["direction"], "BULLISH")
+        self.assertEqual(result["watch_tier"], "EARLY")
+        self.assertIsNone(result["early"])
+
+    def test_v2_market_context_keeps_missing_replay_inputs_unknown(self):
+        result = V2_CORE._market_context([
+            {"id": "spot_cvd_15m", "direction": "BULLISH", "value": 10,
+             "status": "PARSED", "freshness": "FRESH"},
+        ])
+        self.assertIsNone(result["funding"]["value"])
+        self.assertIsNone(result["top_trader"]["positions_ratio"])
+        self.assertTrue(all(value is None for value in result["open_interest_delta"].values()))
+        self.assertEqual(result["crowding_risk"], "UNKNOWN")
+        self.assertIn("RISK_CONTEXT_ONLY", result["role"])
 
     def test_v2_replay_candidate_never_claims_live_entry_or_fill(self):
         snapshot = self._reversal_snapshot(live_quote_valid=False)
