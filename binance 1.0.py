@@ -517,7 +517,7 @@ def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPO
     if current is not None and not current_sha:
         raise RuntimeError("GitHub tìm thấy report nhưng không trả về blob SHA để cập nhật an toàn.")
     payload = {
-        "message": "Upload Binance Decision Summary + Full Analysis Engine report 
+        "message": "Upload Binance Decision Summary + Full Analysis Engine report "
                    + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z"),
         "content": __import__("base64").b64encode(content.encode("utf-8")).decode("ascii"),
         "branch": branch,
