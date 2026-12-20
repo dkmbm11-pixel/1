@@ -10138,9 +10138,19 @@ class LiquidationWorker(threading.Thread):
                 pass
 
     async def _async_select_range(self, page, target_label, range_code):
-        """Select and positively verify the requested Range on one persistent Heatmap tab."""
+        """Select and positively verify the requested Range on one persistent Heatmap tab.
+
+        CoinGlass renders part of this control with an interactive canvas/custom menu on some
+        builds. Activate the target tab before sending mouse input; background-tab clicks can
+        otherwise be lost or delivered while another page owns the shared Chromium window.
+        """
         if target_label not in {"24 hour", "3 day", "1 week"}:
             raise ValueError(f"Range không hỗ trợ: {target_label}")
+        try:
+            await page.bring_to_front()
+        except Exception:
+            pass
+        await page.wait_for_timeout(250)
         current = await self._async_read_display_range(page)
         menu = await self._async_range_menu_snapshot(page)
         if current == target_label:
@@ -10206,6 +10216,72 @@ class LiquidationWorker(threading.Thread):
             f"chip={current_after or 'UNKNOWN'}; menu={menu_after}"
         )
 
+    async def _async_save_range_diagnostic(self, page, range_label, range_code, error):
+        """Persist local UI evidence when Range cannot be selected; do not upload it."""
+        folder = LIQUIDATION_CAPTURE_DIR / "range_diagnostics"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = now_stamp()
+        payload = {
+            "created_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+            "range_label": range_label,
+            "range_code": range_code,
+            "error": f"{type(error).__name__}: {error}",
+            "url": "",
+            "title": "",
+            "display_range": None,
+            "menu_options": [],
+            "visible_controls": [],
+        }
+        try:
+            payload["url"] = page.url
+            payload["title"] = await page.title()
+            payload["display_range"] = await self._async_read_display_range(page)
+            payload["menu_options"] = await self._async_range_menu_snapshot(page)
+            payload["visible_controls"] = await page.evaluate(r"""() => {
+              const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+                return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
+                  s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
+              return [...document.querySelectorAll('button,[role=button],[role=menuitem],[role=option],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i]')]
+                .filter(visible).map(el=>{
+                  const r=el.getBoundingClientRect();
+                  return {tag:el.tagName.toLowerCase(),role:el.getAttribute('role')||'',
+                    text:(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim().slice(0,120),
+                    aria:el.getAttribute('aria-label')||'',title:el.getAttribute('title')||'',
+                    cls:String(el.className||'').slice(0,100),
+                    x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)};
+                }).slice(0,100);
+            }""")
+        except Exception as diagnostic_error:
+            payload["diagnostic_error"] = f"{type(diagnostic_error).__name__}: {diagnostic_error}"
+        screenshot = folder / f"range_{range_code}_{stamp}.png"
+        try:
+            await page.screenshot(path=str(screenshot), full_page=False, animations="disabled", timeout=15000)
+            payload["screenshot"] = str(screenshot)
+        except Exception as screenshot_error:
+            payload["screenshot_error"] = f"{type(screenshot_error).__name__}: {screenshot_error}"
+        path = folder / f"range_{range_code}_{stamp}.json"
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        return path
+
+    async def _async_select_ranges_sequential(self, selected):
+        """Select ranges sequentially because all pages share one visible Chromium window."""
+        results = []
+        for label, code, page in selected:
+            try:
+                results.append(await self._async_select_range(page, label, code))
+            except Exception as exc:
+                try:
+                    diagnostic_path = await self._async_save_range_diagnostic(page, label, code, exc)
+                    wrapped = RuntimeError(f"{type(exc).__name__}: {exc} · chẩn đoán: {diagnostic_path}")
+                except Exception as diagnostic_error:
+                    wrapped = RuntimeError(
+                        f"{type(exc).__name__}: {exc} · không lưu được diagnostic: {diagnostic_error}"
+                    )
+                results.append(wrapped)
+        # Restore the user's tool to the foreground after page activation and mouse selection.
+        keep_chromium_window_background(LIQUIDATION_WINDOW_MARKER)
+        return results
+
     async def _run_async(self):
         """Own an async Playwright context so 24H/3D/7D can refresh and screenshot concurrently."""
         self.loop = asyncio.get_running_loop()
@@ -10261,10 +10337,7 @@ class LiquidationWorker(threading.Thread):
                                    for _label, code, page in pages), return_exceptions=True)
             # Each new page starts on CoinGlass' default Range. Set and verify the
             # correct Range after navigation instead of assuming the URL encodes it.
-            range_results = await asyncio.gather(
-                *(self._async_select_range(page, label, code) for label, code, page in pages),
-                return_exceptions=True,
-            )
+            range_results = await self._async_select_ranges_sequential(pages)
             for (label, code, page), result in zip(pages, range_results):
                 if isinstance(result, Exception):
                     self.range_selection_status[code] = {
@@ -10683,10 +10756,7 @@ class LiquidationWorker(threading.Thread):
             raise RuntimeError("Thiếu tab Liquidation: " + ", ".join(missing))
         # Re-select/verify the assigned Range immediately before reading data. This catches
         # accidental manual changes and prevents a 24H tab from being parsed as 3D/7D.
-        range_results = await asyncio.gather(
-            *(self._async_select_range(page, label, code) for label, code, page in selected),
-            return_exceptions=True,
-        )
+        range_results = await self._async_select_ranges_sequential(selected)
         range_ready, range_failures = [], []
         for (label, code, page), result in zip(selected, range_results):
             if isinstance(result, Exception):
