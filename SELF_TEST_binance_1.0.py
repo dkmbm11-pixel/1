@@ -212,6 +212,83 @@ class HistoricalReplayTests(unittest.TestCase):
         })
 
 
+    def test_pre_breakout_watch_to_touch_is_counted_before_warning_end_event(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:29:59+00:00", "direction": "BEARISH", "price": 47078.5},
+            {"event_type": "PRE_BREAKOUT_WATCH_ENDED", "time_utc": "2026-12-14T08:44:59+00:00", "direction": "BEARISH", "state": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"},
+            {"event_type": "BREAKOUT_RADAR_STATE", "time_utc": "2026-12-14T08:44:59+00:00", "direction": "BEARISH", "state": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE", "price": 46960.3},
+        ]
+        touches = APP.HistoricalReplayEngine._calculate_pre_breakout_touch_lead_times(events)
+        self.assertEqual(len(touches), 1)
+        self.assertEqual(touches[0]["direction"], "BEARISH")
+        self.assertEqual(touches[0]["lead_hours"], 0.25)
+        self.assertEqual(touches[0]["touch_price"], 46960.3)
+
+    def test_pre_breakout_touch_consumes_warning_before_later_breakout_detection(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:29:59+00:00", "direction": "BEARISH"},
+            {"event_type": "PRE_BREAKOUT_WATCH_ENDED", "time_utc": "2026-12-14T08:44:59+00:00", "direction": "BEARISH", "state": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"},
+            {"event_type": "BREAKOUT_RADAR_STATE", "time_utc": "2026-12-14T08:44:59+00:00", "direction": "BEARISH", "state": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-14T22:44:59+00:00", "direction": "BEARISH"},
+        ]
+        self.assertEqual(APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events), [])
+
+    def test_reversal_early_terminal_does_not_close_confirmed_lane(self):
+        events = [
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "SHORT-0001",
+                "state": "SETUP_ACTIVE", "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                "confirmed_state": "CONFIRMED_ENTRY_WAIT_RETEST",
+                "early_terminal": True, "confirmed_terminal": False,
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        self.assertEqual(summary["instances"], 1)
+        self.assertEqual(summary["active_instances"], 1)
+        self.assertEqual(summary["terminal_outcomes"], {})
+        self.assertEqual(summary["early_lane_terminal_outcomes"], {
+            "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 1,
+        })
+        self.assertEqual(summary["confirmed_lane_terminal_outcomes"], {})
+
+    def test_reversal_setup_identity_changes_when_reference_level_moves_materially(self):
+        self.assertTrue(APP.HistoricalReplayEngine._reversal_setup_identity_changed(
+            "BEARISH_RESISTANCE_REJECTION", 46519.9,
+            "BEARISH_RESISTANCE_REJECTION", 46677.7,
+        ))
+        self.assertFalse(APP.HistoricalReplayEngine._reversal_setup_identity_changed(
+            "BEARISH_RESISTANCE_REJECTION", 46519.9,
+            "BEARISH_RESISTANCE_REJECTION", 46540.0,
+        ))
+        self.assertTrue(APP.HistoricalReplayEngine._reversal_setup_identity_changed(
+            "BEARISH_RESISTANCE_REJECTION", 46519.9,
+            "BEARISH_UTAD_CANDIDATE", 46519.9,
+        ))
+
+    def test_reversal_setup_summary_requires_both_lanes_to_finish(self):
+        events = [
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "SHORT-0001",
+                "state": "SETUP_ACTIVE", "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                "confirmed_state": "CONFIRMED_ENTRY_WAIT_RETEST",
+                "early_terminal": True, "confirmed_terminal": False,
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "setup_id": "SHORT-0001",
+                "state": "SETUP_CLOSED", "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                "confirmed_state": "CONFIRMED_ENTRY_EXPIRED",
+                "early_terminal": True, "confirmed_terminal": True,
+                "terminal_outcome": "BOTH_LANES_TERMINAL",
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        self.assertEqual(summary["active_instances"], 0)
+        self.assertEqual(summary["terminal_outcomes"], {"BOTH_LANES_TERMINAL": 1})
+        self.assertEqual(summary["confirmed_lane_terminal_outcomes"], {
+            "CONFIRMED_ENTRY_EXPIRED": 1,
+        })
+
+
 class GitHubReplayUploadTests(unittest.TestCase):
     def test_replay_upload_requires_both_matching_saved_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
