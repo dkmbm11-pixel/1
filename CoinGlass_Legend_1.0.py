@@ -4057,6 +4057,10 @@ class BTCAnalysisEngine:
                     if isinstance(plan, dict):
                         plan["daily_entry_permission"] = False
                         plan["daily_gate_reason"] = suppression_reason
+                        if phase_name == "continuation" and plan.get("status") == "CONTINUATION_ENTRY_READY":
+                            plan["status"] = "BLOCKED_DAILY_PERMISSION"
+                            plan["entry_readiness"] = "BLOCKED_DAILY_PERMISSION"
+                            plan["execution_reason"] = "Daily gate chặn Continuation Entry: " + suppression_reason
                 item["raw_entry_readiness"] = item.get("entry_readiness")
                 item["raw_execution_eligibility"] = item.get("execution_eligibility")
                 item["raw_plan_quality"] = item.get("plan_quality")
