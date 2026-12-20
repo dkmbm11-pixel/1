@@ -10059,6 +10059,60 @@ class LiquidationWorker(threading.Thread):
                            int(item.get("y") or 999), int(item.get("x") or 999), label))
         return sorted(scored)[0][-1] if scored else None
 
+    async def _async_wait_heatmap_ready(self, page, range_label, range_code,
+                                          timeout_ms=60000, stable_samples=3):
+        """Wait for full page load and a stable, visible Range toolbar chip before clicking it."""
+        try:
+            await page.wait_for_load_state("load", timeout=timeout_ms)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Trang Heatmap {range_code.upper()} chưa phát sự kiện load hoàn tất "
+                f"sau {timeout_ms} ms: {type(exc).__name__}: {exc}"
+            ) from exc
+
+        try:
+            ready_state = await page.evaluate("() => document.readyState")
+        except Exception:
+            ready_state = "unknown"
+        if ready_state not in ("complete", "unknown"):
+            raise RuntimeError(
+                f"Trang Heatmap {range_code.upper()} chưa ở readyState=complete "
+                f"(readyState={ready_state})."
+            )
+
+        last_label = None
+        stable_count = 0
+        attempts = max(1, int(timeout_ms // 500))
+        for _attempt in range(attempts):
+            current = await self._async_read_display_range(page)
+            if current in {"24 hour", "3 day", "1 week"}:
+                if current == last_label:
+                    stable_count += 1
+                else:
+                    last_label = current
+                    stable_count = 1
+                if stable_count >= stable_samples:
+                    # Let CoinGlass finish the final toolbar/chart hydration after the chip appears.
+                    await page.wait_for_timeout(1800)
+                    return {
+                        "range_code": range_code,
+                        "expected_range": range_label,
+                        "display_range_before_selection": current,
+                        "document_ready_state": ready_state,
+                        "load_event": "FIRED",
+                        "toolbar_stable_samples": stable_count,
+                    }
+            else:
+                last_label = None
+                stable_count = 0
+            await page.wait_for_timeout(500)
+
+        raise RuntimeError(
+            f"Trang Heatmap {range_code.upper()} đã load nhưng chưa thấy chip Range ổn định "
+            f"trong {timeout_ms} ms; label cuối={last_label or 'NOT_VISIBLE'}. "
+            "Không thực hiện click Range khi toolbar chưa sẵn sàng."
+        )
+
     async def _async_click_range_control(self, page):
         """Open the Range dropdown with a real mouse click; use viewport OCR only as fallback."""
         menu = await self._async_range_menu_snapshot(page)
@@ -10460,17 +10514,37 @@ class LiquidationWorker(threading.Thread):
                     self.events.put(("liquidation_browser_error", f"Không mở được tab {range_code.upper()}: {nav_result}"))
                     continue
                 await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-            # Wait for each page to finish rendering concurrently without bringing Chromium forward.
-            async def settle_page(page, delay_ms):
+            # Wait for the real page load event and a stable visible Range chip before selection.
+            # CoinGlass hydrates the toolbar after DOMContentLoaded; selecting earlier can miss the control.
+            ready_results = []
+            for range_label, range_code, page in pages:
                 try:
-                    await page.wait_for_load_state("networkidle", timeout=9000)
-                except Exception:
-                    pass
-                await page.wait_for_timeout(delay_ms)
-            await asyncio.gather(*(settle_page(page, 3500 if code == "24h" else 1800)
-                                   for _label, code, page in pages), return_exceptions=True)
-            # Each new page starts on CoinGlass' default Range. Set and verify the
-            # correct Range after navigation instead of assuming the URL encodes it.
+                    await page.bring_to_front()
+                    ready = await self._async_wait_heatmap_ready(page, range_label, range_code)
+                    ready_results.append(ready)
+                    self.events.put(("liquidation_range_page_ready", ready))
+                except Exception as exc:
+                    diagnostic_path = None
+                    try:
+                        diagnostic_path = await self._async_save_range_diagnostic(
+                            page, range_label, range_code, exc
+                        )
+                    except Exception:
+                        pass
+                    detail = f"{type(exc).__name__}: {exc}"
+                    if diagnostic_path:
+                        detail += f" · chẩn đoán: {diagnostic_path}"
+                    self.range_selection_status[range_code] = {
+                        "verified": False, "target": range_label, "error": detail,
+                    }
+                    self.events.put(("liquidation_browser_error",
+                                     f"Heatmap {range_code.upper()} chưa tải xong, Range chưa được click: {detail}"))
+                    raise RuntimeError(
+                        f"Không chọn Range {range_code.upper()} vì trang chưa sẵn sàng: {detail}"
+                    ) from exc
+
+            # Each new page starts on CoinGlass' default Range. Only after full load and
+            # stable toolbar visibility do we set and verify the requested Range.
             range_results = await self._async_select_ranges_sequential(pages)
             for (label, code, page), result in zip(pages, range_results):
                 if isinstance(result, Exception):
