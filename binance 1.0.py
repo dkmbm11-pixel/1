@@ -4365,24 +4365,29 @@ class BTCAnalysisEngine:
                 daily_alignment = "COUNTER_TREND_REVERSAL"
             reversal_item["daily_bias"] = daily_bias
             reversal_item["daily_alignment"] = daily_alignment
-            if daily_bias not in ("BULLISH", "BEARISH"):
-                reversal_item["daily_entry_permission"] = False
-                reversal_item["daily_gate_reason"] = "DAILY_BIAS_MIXED" if daily_bias == "MIXED" else "DAILY_BIAS_UNAVAILABLE"
-            reversal_item["execution_lane"] = (
-                "DAILY_GATE_BLOCKED" if reversal_item.get("daily_entry_permission") is False
-                else "COUNTER_TREND_REVERSAL_ONLY" if daily_alignment == "COUNTER_TREND_REVERSAL"
-                else "REVERSAL_WITH_DAILY_TREND" if daily_alignment == "WITH_DAILY_TREND"
-                else "REVERSAL_DAILY_CONTEXT_UNAVAILABLE"
+            # Preserve Daily as market context. The executable permission is assigned
+            # later per Early/Confirmed/Continuation plan from its own event evidence.
+            reversal_item["daily_entry_permission"] = True
+            reversal_item["daily_gate_reason"] = None
+            reversal_item["daily_context_warning_reason"] = (
+                "DAILY_BIAS_MIXED" if daily_bias == "MIXED" else
+                "DAILY_BIAS_UNAVAILABLE" if daily_bias not in ("BULLISH", "BEARISH") else
+                "COUNTER_DAILY_TREND" if daily_alignment == "COUNTER_TREND_REVERSAL" else None
             )
-            for phase in ("early", "confirmed"):
+            reversal_item["execution_lane"] = (
+                "COUNTER_TREND_REVERSAL_EVIDENCE_REQUIRED"
+                if daily_alignment == "COUNTER_TREND_REVERSAL" else
+                "REVERSAL_WITH_DAILY_TREND" if daily_alignment == "WITH_DAILY_TREND" else
+                "REVERSAL_DAILY_CONTEXT_MIXED" if daily_bias == "MIXED" else
+                "REVERSAL_DAILY_CONTEXT_UNAVAILABLE"
+            )
+            for phase in ("early", "confirmed", "continuation"):
                 plan = reversal_item.get(phase)
                 if isinstance(plan, dict):
                     plan["daily_bias"] = daily_bias
                     plan["daily_alignment"] = daily_alignment
-                    plan["daily_entry_permission"] = plan.get(
-                        "daily_entry_permission", reversal_item.get("daily_entry_permission", True)
-                    )
-                    plan["daily_gate_reason"] = plan.get("daily_gate_reason") or reversal_item.get("daily_gate_reason")
+                    plan.setdefault("daily_entry_permission", True)
+                    plan["daily_gate_reason"] = None
                     plan["execution_lane"] = reversal_item["execution_lane"]
         trade_setup = cls._build_trade_setup(
             candidate=candidate, bias=bias, price=price, ohlc_data=ohlc_context,
