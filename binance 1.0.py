@@ -4093,7 +4093,7 @@ class BTCAnalysisEngine:
                     "flow_confirmation_label":flow_confirmation_label,
                     "signal_score":score,"signal_score_display":score_display,
                     "signal_score_label":score_label,"score_components":score_components,
-                    "score_note":"Directional score 0–100; not a probability. Spot flow 45 + Futures flow 45 + Top Trader positioning 10. OI expansion/contraction remains participation/risk context and contributes zero directional points. Passive Order Book is excluded.",
+                    "score_note":"Directional score 0–100; not a probability. Spot/Futures multi-timeframe CVD vote 45+45 + Top Trader positioning 10. Taker Delta remains execution-pressure/timing context and is not counted as a second independent CVD vote. OI expansion/contraction remains participation/risk context and contributes zero directional points. Passive Order Book is excluded.",
                     "score_method":"Spot/Futures CVD flow 45+45 + Top Trader positioning 10; Taker Delta is retained as execution-pressure context, not a second independent CVD vote; OI is context-only and contributes 0 directional points.",
                     "oi_participation_context":{"15m":oi_15m_state,"1h":oi_state or "UNKNOWN","4h":oi_4h_state,
                                                 "directional_score_contribution":0,"interpretation":oi_read}},
@@ -8760,11 +8760,11 @@ class BTCAnalysisEngine:
             "Futures: "+group_text(flow["futures"], flow.get("futures_weighted_bias_share_pct")),
             "OI directional score contribution: 0 · OI is participation/risk context only; " +
             str((flow.get("oi_participation_context") or {}).get("interpretation") or pos.get("open_interest_interpretation") or "Chưa đủ dữ liệu OI."),
-            (f"Scenario gate: N/A · FLOW CONFLICT · Spot Bull {flow['spot']['bullish_count']}/4 Bear {flow['spot']['bearish_count']}/4 · "
-             f"Futures Bull {flow['futures']['bullish_count']}/3 Bear {flow['futures']['bearish_count']}/3"
+            (f"Scenario gate: N/A · FLOW CONFLICT · Spot Bull {flow['spot']['bullish_count']}/{flow['spot']['total_count']} Bear {flow['spot']['bearish_count']}/{flow['spot']['total_count']} · "
+             f"Futures Bull {flow['futures']['bullish_count']}/{flow['futures']['total_count']} Bear {flow['futures']['bearish_count']}/{flow['futures']['total_count']}"
              if flow.get("scenario_gate_status") == "N/A_FLOW_CONFLICT" else
-             f"Scenario gate: Spot {flow.get('spot_scenario_match_count') if flow.get('spot_scenario_match_count') is not None else 'N/A'}/4 · "
-             f"Futures {flow.get('futures_scenario_match_count') if flow.get('futures_scenario_match_count') is not None else 'N/A'}/3 · "
+             f"Scenario gate: Spot {flow.get('spot_scenario_match_count') if flow.get('spot_scenario_match_count') is not None else 'N/A'}/{flow['spot']['total_count']} · "
+             f"Futures {flow.get('futures_scenario_match_count') if flow.get('futures_scenario_match_count') is not None else 'N/A'}/{flow['futures']['total_count']} · "
              f"Status {flow.get('flow_confirmation_label', 'NOT_CONFIRMED')} · Spot scenario {flow.get('spot_scenario_confirmed', False)} · Futures scenario {flow.get('futures_scenario_confirmed', False)} · Full alignment {flow.get('full_flow_alignment', False)}"),
             "",
             "2) DERIVATIVES / POSITIONING / RISK",
@@ -8787,7 +8787,12 @@ class BTCAnalysisEngine:
         lines[audit_insert_at:audit_insert_at] = raw_audit_lines
         for code in ("24h","3d","7d"):
             r=liq["per_range"][code]
-            lines.append(f"{r['label']} [{r['freshness']} · {r['validation_status']} · refresh {r['refresh_confirmed']} · coordinate audit {r['coordinate_status']} {r['coordinate_matched_rows']}/{r['coordinate_dom_rows']}]")
+            lines.append(
+                f"{r['label']} [{r['freshness']} · {r['validation_status']} · "
+                f"Range label {r.get('range_label_validation') or 'UNVERIFIED'} · "
+                f"refresh {r['refresh_confirmed']} · coordinate audit "
+                f"{r['coordinate_status']} {r['coordinate_matched_rows']}/{r['coordinate_dom_rows']}]"
+            )
             lines.append(f"  Nearest SHORT: {level_text(r['nearest_short'])} | Nearest LONG: {level_text(r['nearest_long'])}")
             lines.append(f"  Strongest shown SHORT: {level_text(r['strongest_short'])} | LONG: {level_text(r['strongest_long'])}")
             if r.get("side_price_mismatch_rows"):
