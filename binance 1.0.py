@@ -29,7 +29,66 @@ from pathlib import Path
 # Historical replay classes are embedded below so the main script runs standalone.
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
-from binance_decision_engine import DecisionEngineV2, ENGINE_ID as DECISION_ENGINE_ID, ENGINE_VERSION as DECISION_ENGINE_VERSION
+
+# Recover the companion V2 module when the main script is launched directly.
+# This handles the common case where only "binance 1.0.py" was copied/updated.
+DECISION_ENGINE_MODULE = "binance_decision_engine.py"
+DECISION_ENGINE_MODULE_URL = (
+    "https://raw.githubusercontent.com/dkmbm11-pixel/1/main/"
+    "binance_decision_engine.py"
+)
+
+
+def _bootstrap_decision_engine_module():
+    module_path = Path(__file__).resolve().with_name(DECISION_ENGINE_MODULE)
+    if module_path.is_file():
+        return module_path
+
+    temp_path = module_path.with_name(module_path.name + ".download.tmp")
+    request = Request(
+        DECISION_ENGINE_MODULE_URL,
+        headers={"User-Agent": "Binance-1.0-V2-Bootstrap"},
+    )
+    try:
+        with urlopen(request, timeout=25) as response:
+            payload = response.read()
+        required_markers = (
+            b'ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"',
+            b"class DecisionEngineV2",
+        )
+        if not payload or any(marker not in payload for marker in required_markers):
+            raise RuntimeError("Downloaded file is not a valid Binance Decision Engine V2 module.")
+        temp_path.write_bytes(payload)
+        os.replace(temp_path, module_path)
+        return module_path
+    except Exception as exc:
+        try:
+            if temp_path.exists():
+                temp_path.unlink()
+        except OSError:
+            pass
+        raise RuntimeError(
+            "Missing binance_decision_engine.py and automatic recovery failed. "
+            "Run UPDATE_AND_RUN_Binance_1.0.bat in this folder while connected to the Internet. "
+            f"Recovery detail: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+try:
+    from binance_decision_engine import (
+        DecisionEngineV2,
+        ENGINE_ID as DECISION_ENGINE_ID,
+        ENGINE_VERSION as DECISION_ENGINE_VERSION,
+    )
+except ModuleNotFoundError as import_error:
+    if import_error.name != "binance_decision_engine":
+        raise
+    _bootstrap_decision_engine_module()
+    from binance_decision_engine import (
+        DecisionEngineV2,
+        ENGINE_ID as DECISION_ENGINE_ID,
+        ENGINE_VERSION as DECISION_ENGINE_VERSION,
+    )
 
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
