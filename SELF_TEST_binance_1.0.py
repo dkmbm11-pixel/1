@@ -169,6 +169,49 @@ class HistoricalReplayTests(unittest.TestCase):
             self.assertLessEqual(latest4h, replay_stamp)
 
 
+    def test_pre_breakout_lead_times_require_active_same_direction_alert_within_24h(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-01T00:00:00+00:00", "direction": "BEARISH"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-02T01:00:00+00:00", "direction": "BEARISH"},
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-03T00:00:00+00:00", "direction": "BULLISH"},
+            {"event_type": "PRE_BREAKOUT_WATCH_ENDED", "time_utc": "2026-12-03T02:00:00+00:00", "direction": "BULLISH"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-03T04:00:00+00:00", "direction": "BULLISH"},
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-04T00:00:00+00:00", "direction": "BEARISH"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-04T09:30:00+00:00", "direction": "BEARISH"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-04T10:00:00+00:00", "direction": "BULLISH"},
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events)
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["direction"], "BEARISH")
+        self.assertEqual(leads[0]["pre_alert_time_utc"], "2026-12-04T00:00:00+00:00")
+        self.assertEqual(leads[0]["lead_hours"], 9.5)
+
+    def test_pre_breakout_lead_time_is_closed_when_radar_leaves_watch_state(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-10T00:00:00+00:00", "direction": "BEARISH"},
+            {"event_type": "BREAKOUT_RADAR_STATE", "time_utc": "2026-12-10T01:00:00+00:00", "direction": "UNRESOLVED"},
+            {"event_type": "BREAKOUT_DETECTED", "time_utc": "2026-12-10T02:00:00+00:00", "direction": "BEARISH"},
+        ]
+        self.assertEqual(APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events), [])
+
+    def test_reversal_setup_summary_counts_instances_separately_from_state_events(self):
+        events = [
+            {"event_type": "REVERSAL_SETUP", "setup_id": "LONG-0001", "state": "SETUP_ARMED"},
+            {"event_type": "REVERSAL_SETUP", "setup_id": "LONG-0001", "state": "TRIGGERED_WAIT_RETEST"},
+            {"event_type": "REVERSAL_SETUP", "setup_id": "LONG-0001", "state": "TARGET_REACHED_BEFORE_ENTRY"},
+            {"event_type": "REVERSAL_SETUP", "setup_id": "SHORT-0001", "state": "INVALIDATED"},
+            {"event_type": "REVERSAL_SETUP", "setup_id": "LONG-0002", "state": "SETUP_ARMED"},
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        self.assertEqual(summary["lifecycle_events"], 5)
+        self.assertEqual(summary["instances"], 3)
+        self.assertEqual(summary["active_instances"], 1)
+        self.assertEqual(summary["terminal_outcomes"], {
+            "INVALIDATED": 1,
+            "TARGET_REACHED_BEFORE_ENTRY": 1,
+        })
+
+
 class GitHubReplayUploadTests(unittest.TestCase):
     def test_replay_upload_requires_both_matching_saved_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
