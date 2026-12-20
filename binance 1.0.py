@@ -18431,10 +18431,6 @@ class App:
         )
         if hasattr(self, "setup_management_var"):
             self.setup_management_var.set(manager_text)
-        pre_alerts = {}
-        if hasattr(self, "setup_management_var"):
-            self.setup_management_var.set(manager_text)
-        pre_alerts = reversal.get("pre_alerts") or {}
         def pre_alert_text(side):
             lane = v2_reversals_display.get(side) or {}
             flow_v2 = lane.get("flow") or {}
