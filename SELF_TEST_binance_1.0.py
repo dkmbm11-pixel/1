@@ -289,7 +289,52 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertFalse(plan["executable"])
         self.assertTrue(plan["structural_ready"])
         self.assertEqual(plan["execution_status"], "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL")
-        self.assertEqual(plan["setup_event_time_ms"], candles15[-1]["close_time_ms"])
+        expected_anchor_time, expected_anchor_price, expected_anchor_type = V2_CORE._trend_pullback_anchor(
+            candles15, "LONG", lookback=8,
+        )
+        self.assertEqual(plan["setup_event_time_ms"], expected_anchor_time)
+        self.assertEqual(plan["setup_anchor_timeframe"], "15m")
+        self.assertEqual(plan["setup_anchor_type"], expected_anchor_type)
+        self.assertEqual(plan["setup_anchor_price"], round(expected_anchor_price, 8))
+
+    def test_trend_pullback_anchor_is_stable_until_a_new_pullback_extreme(self):
+        interval = 15 * 60 * 1000
+        candles = self._trend_candles(25, interval)
+        anchor_time, anchor_price, anchor_type = V2_CORE._trend_pullback_anchor(candles, "LONG", 8)
+        self.assertEqual(anchor_type, "PULLBACK_LOW")
+        self.assertIsNotNone(anchor_time)
+        self.assertIsNotNone(anchor_price)
+
+        # Later response candles remain above the active pullback low, so the
+        # same pullback keeps its setup identity over successive 15M bars.
+        continued = [dict(item) for item in candles]
+        for offset in (1, 2):
+            continued.append({
+                "open": anchor_price + 0.35,
+                "high": anchor_price + 1.10,
+                "low": anchor_price + 0.15,
+                "close": anchor_price + 0.80,
+                "volume": 100.0,
+                "close_time_ms": candles[-1]["close_time_ms"] + offset * interval,
+            })
+            next_time, _next_price, _next_type = V2_CORE._trend_pullback_anchor(
+                continued, "LONG", 8,
+            )
+            self.assertEqual(next_time, anchor_time)
+
+        # A fresh lower low is a new pullback episode and must receive a new ID.
+        continued.append({
+            "open": anchor_price + 0.10,
+            "high": anchor_price + 0.70,
+            "low": anchor_price - 0.50,
+            "close": anchor_price + 0.30,
+            "volume": 120.0,
+            "close_time_ms": continued[-1]["close_time_ms"] + interval,
+        })
+        new_time, new_price, new_type = V2_CORE._trend_pullback_anchor(continued, "LONG", 8)
+        self.assertGreater(new_time, anchor_time)
+        self.assertLess(new_price, anchor_price)
+        self.assertEqual(new_type, "PULLBACK_LOW")
 
     def test_v2_replay_candidate_never_claims_live_entry_or_fill(self):
         snapshot = self._reversal_snapshot(live_quote_valid=False)
@@ -723,9 +768,10 @@ class HistoricalReplayTests(unittest.TestCase):
                 "volume": 100.0,
             }
 
-        c15 = [candle(base + i * interval_15m, interval_15m) for i in range(42)]
+        c15 = [candle(base + i * interval_15m, interval_15m) for i in range(43)]
         first_stamp = c15[40]["close_time_ms"]
         second_stamp = c15[41]["close_time_ms"]
+        third_stamp = c15[42]["close_time_ms"]
         first_1h_open = first_stamp - interval_1h + 1 - 40 * interval_1h
         first_4h_open = first_stamp - interval_4h + 1 - 40 * interval_4h
         c1h = [candle(first_1h_open + i * interval_1h, interval_1h) for i in range(42)]
@@ -761,12 +807,49 @@ class HistoricalReplayTests(unittest.TestCase):
         dataset = {
             # Replay date filtering uses candle open_time_ms; the analysis cursor
             # itself advances only once each selected 15M candle is fully closed.
-            "start_ms": c15[40]["open_time_ms"], "end_ms": second_stamp,
+            "start_ms": c15[40]["open_time_ms"], "end_ms": third_stamp,
             "frames": {"15m": c15, "1h": c1h, "4h": c4h, "1d": []},
             "flow_5m": {"spot": [], "futures": []},
             "warnings": [], "flow_source": "TEST",
         }
-        replay = APP.HistoricalReplayEngine.run(dataset, StubEngine)
+        original_v2_analyze = APP.DecisionEngineV2.analyze
+
+        def fake_v2_analyze(snapshot):
+            current_stamp = snapshot.get("as_of_ms")
+            if current_stamp == first_stamp:
+                v2_state, v2_direction = "PRE_BREAKOUT_WATCH", "BEARISH"
+            elif current_stamp == second_stamp:
+                v2_state, v2_direction = "PRE_BREAKOUT_WATCH", "UNRESOLVED"
+            else:
+                v2_state, v2_direction = "EARLY_BREAKOUT", "BEARISH"
+            breakout_result = {
+                "state": v2_state, "direction": v2_direction,
+                "watch_tier": "EARLY" if v2_direction == "BEARISH" else "OBSERVATION",
+                "watch_score": 60, "lookback_hours": 24,
+                "range_high": 100.0, "range_low": 90.0,
+                "breakout_level": 90.0,
+                "setup_event_time_ms": third_stamp if current_stamp == third_stamp else None,
+            }
+            return {
+                "engine_id": "BINANCE_DECISION_ENGINE_V2",
+                "engine_version": "2.0.0",
+                "market_location": {"daily_bias": "MIXED_OR_UNAVAILABLE", "trend_regime": "UNKNOWN"},
+                "reversal": {"LONG": {}, "SHORT": {}},
+                "breakout": breakout_result,
+                "trend": {"state": "WAIT_ALIGNMENT"},
+                "entry_decision": {
+                    "state": "WAIT_NO_VALID_ENTRY", "side": None, "selected": None,
+                    "structural_candidates": [], "candidate_audit": [],
+                    "candidate_count": 0, "selection_mode": "NONE",
+                    "live_execution_authorized": False, "reason": "test fixture",
+                },
+            }
+
+        APP.DecisionEngineV2.analyze = staticmethod(fake_v2_analyze)
+        try:
+            replay = APP.HistoricalReplayEngine.run(dataset, StubEngine)
+        finally:
+            APP.DecisionEngineV2.analyze = staticmethod(original_v2_analyze)
         summary = replay["summary"]
         self.assertEqual(summary["pre_breakout_watch_instances"], 1)
         self.assertEqual(summary["pre_breakout_watch_events"], 1)
@@ -774,6 +857,14 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(summary["pre_breakout_watch_end_reason_counts"], {
             "REPLAY_END_WITH_WATCH_ACTIVE": 1,
         })
+        self.assertEqual(summary["decision_engine_v2_pre_breakout_watch_instances"], 1)
+        self.assertEqual(summary["decision_engine_v2_pre_breakout_watch_softened_periods"], 1)
+        self.assertEqual(summary["decision_engine_v2_breakout_detection_events"], 1)
+        self.assertEqual(summary["decision_engine_v2_pre_breakout_matched_breakouts"], 1)
+        self.assertEqual(summary["decision_engine_v2_pre_breakout_unmatched_breakouts"], 0)
+        self.assertEqual(
+            summary["decision_engine_v2_pre_breakout_lead_times"][0]["lead_hours"], 0.5,
+        )
 
     def test_pre_breakout_watch_hysteresis_survives_temporary_direction_loss_and_recovers(self):
         def row(time_text, status, direction, high=100.0, low=90.0):
@@ -856,6 +947,97 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertIsNone(active)
         self.assertEqual(state, "ENDED")
         self.assertEqual(events[0]["state"], "NO_CLEAR_COMPRESSION")
+
+    def test_pre_breakout_bullish_watch_survives_a_rising_support_edge(self):
+        initial = {
+            "time_utc": "2026-12-20T10:00:00+00:00", "price": 95.0,
+            "radar_status": "PRE_BREAKOUT_WATCH", "radar_direction": "BULLISH",
+            "radar_lookback_bars": 24, "radar_score": 67,
+            "range_high": 100.0, "range_low": 90.0,
+        }
+        active, _events, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            None, initial, 0,
+        )
+        tightened = dict(initial)
+        tightened.update({
+            "time_utc": "2026-12-20T10:15:00+00:00",
+            "radar_status": "PRE_BREAKOUT_EARLY_WATCH",
+            "range_low": 96.0,
+        })
+        active, events, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, tightened, generation,
+        )
+        self.assertEqual(state, "ACTIVE")
+        self.assertIsNotNone(active)
+        self.assertEqual(active["latest_range_low"], 96.0)
+        self.assertFalse(any(event["event_type"] == "PRE_BREAKOUT_WATCH_ENDED" for event in events))
+
+    def test_pre_breakout_bearish_watch_survives_a_falling_resistance_edge(self):
+        initial = {
+            "time_utc": "2026-12-20T10:00:00+00:00", "price": 95.0,
+            "radar_status": "PRE_BREAKOUT_WATCH", "radar_direction": "BEARISH",
+            "radar_lookback_bars": 24, "radar_score": 67,
+            "range_high": 100.0, "range_low": 90.0,
+        }
+        active, _events, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            None, initial, 0,
+        )
+        tightened = dict(initial)
+        tightened.update({
+            "time_utc": "2026-12-20T10:15:00+00:00",
+            "radar_status": "PRE_BREAKOUT_EARLY_WATCH",
+            "range_high": 94.0,
+        })
+        active, events, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, tightened, generation,
+        )
+        self.assertEqual(state, "ACTIVE")
+        self.assertIsNotNone(active)
+        self.assertEqual(active["latest_range_high"], 94.0)
+        self.assertFalse(any(event["event_type"] == "PRE_BREAKOUT_WATCH_ENDED" for event in events))
+
+    def test_pre_breakout_v2_lead_matching_uses_only_v2_watch_and_detection_events(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-20T10:00:00+00:00",
+                "direction": "BULLISH", "watch_id": "V2-WATCH-1",
+                "watch_tier": "EARLY", "price": 100.0,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BULLISH", "watch_id": "V2-WATCH-1",
+                "state": "BREAKOUT_ALREADY_MOVED",
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+                "source": "DECISION_ENGINE_V2",
+            },
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T11:00:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T11:00:00+00:00",
+                "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+                "source": "LEGACY_BASELINE",
+            },
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(
+            events,
+            watch_event_prefix="V2_",
+            detection_event_types={"V2_BREAKOUT_DETECTED"},
+        )
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["lead_hours"], 0.5)
+        self.assertEqual(leads[0]["breakout_detected_time_utc"], "2026-12-20T10:30:00+00:00")
+        summary = APP.HistoricalReplayEngine._summarize_pre_breakout_watch_events(
+            events, event_prefix="V2_",
+        )
+        self.assertEqual(summary["instances"], 1)
+        self.assertEqual(summary["end_reason_counts"], {"BREAKOUT_ALREADY_MOVED": 1})
 
     def test_pre_breakout_watch_ends_when_range_is_materially_redefined(self):
         initial = {
