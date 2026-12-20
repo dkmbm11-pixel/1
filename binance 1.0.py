@@ -18739,7 +18739,7 @@ class App:
                     self._refresh_github_upload_buttons()
                     self._refresh_replay_upload_button()
                     uploaded_files = payload.get("files") or []
-                    links = "\\n".join(
+                    links = "\n".join(
                         f"{item.get('name', 'Replay file')}: {item.get('url', '')}"
                         for item in uploaded_files
                     )
@@ -18749,8 +18749,8 @@ class App:
                     self.status.set("Đã upload Historical Replay JSON + CSV lên GitHub.")
                     messagebox.showinfo(
                         "UPLOAD REPLAY REPORT · SUCCESS",
-                        f"Upload thành công {len(uploaded_files)}/2 file.\\n\\n"
-                        f"Commit: {commits}\\n\\n{links}",
+                        f"Upload thành công {len(uploaded_files)}/2 file.\n\n"
+                        f"Commit: {commits}\n\n{links}",
                     )
                 elif kind == "github_replay_upload_error":
                     self._github_upload_active = False
@@ -18763,7 +18763,7 @@ class App:
                     uploaded_files = payload.get("uploaded_files") or []
                     partial = ""
                     if uploaded_files:
-                        partial = "\\n\\nĐã upload trước đó:\\n" + "\\n".join(
+                        partial = "\n\nĐã upload trước đó:\n" + "\n".join(
                             str(item.get("url") or item.get("name") or "Replay file")
                             for item in uploaded_files
                         )
