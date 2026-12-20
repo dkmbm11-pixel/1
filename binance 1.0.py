@@ -14764,6 +14764,15 @@ class HistoricalReplayEngine:
             return {
                 "state": "TARGET_REACHED_BEFORE_ENTRY",
                 "terminal": True,
+                "target_before_entry_audit": {
+                    "target_touched_before_entry": True,
+                    "state": "TARGET_REACHED_BEFORE_ENTRY",
+                    "classification": "TARGET_DURING_SIGNAL_GAP_BEFORE_ENTRY",
+                    "target": round(target, 2),
+                    "source": "CLOSED_15M_HIGH_LOW_DURING_SIGNAL_GAP",
+                    "observed_price": round(high if side == "LONG" else low, 2),
+                    "candle_close_time_ms": candle.get("close_time_ms"),
+                },
                 "reason": f"OHLC 15M chạm TP1 {target:.2f} trước khi xác nhận được Entry/fill.",
             }
         return None
@@ -14789,6 +14798,9 @@ class HistoricalReplayEngine:
             if outcome.get("terminal"):
                 lanes[state_key] = outcome["state"]
                 lanes[terminal_key] = True
+                if outcome.get("target_before_entry_audit"):
+                    audit_key = "early_target_before_entry_audit" if lane == "early" else "confirmed_target_before_entry_audit"
+                    lanes[audit_key] = dict(outcome["target_before_entry_audit"])
             else:
                 ambiguous_reasons.append(outcome.get("reason"))
 
@@ -15546,6 +15558,8 @@ class HistoricalReplayEngine:
                                 "early_terminal": early_terminal,
                                 "confirmed_terminal": confirmed_terminal,
                                 "terminal_outcome": terminal_outcome,
+                                "early_target_before_entry_audit": dict(early.get("target_before_entry_audit") or prior_lanes.get("early_target_before_entry_audit") or {}),
+                                "confirmed_target_before_entry_audit": dict(confirmed.get("target_before_entry_audit") or prior_lanes.get("confirmed_target_before_entry_audit") or {}),
                                 "signal": signal,
                                 "level": level,
                                 "details": (
@@ -15561,6 +15575,8 @@ class HistoricalReplayEngine:
                                 "confirmed_structural_state": str(confirmed.get("structural_status") or confirmed_state),
                                 "early_terminal": early_terminal,
                                 "confirmed_terminal": confirmed_terminal,
+                                "early_target_before_entry_audit": dict(early.get("target_before_entry_audit") or prior_lanes.get("early_target_before_entry_audit") or {}),
+                                "confirmed_target_before_entry_audit": dict(confirmed.get("target_before_entry_audit") or prior_lanes.get("confirmed_target_before_entry_audit") or {}),
                             }
                             active_setup_plan_levels[side] = {
                                 "early": {
@@ -15599,6 +15615,8 @@ class HistoricalReplayEngine:
                             "early_terminal": bool(gap_lanes.get("early_terminal", False)),
                             "confirmed_terminal": bool(gap_lanes.get("confirmed_terminal", False)),
                             "terminal_outcome": gap_result.get("terminal_outcome"),
+                            "early_target_before_entry_audit": dict(gap_lanes.get("early_target_before_entry_audit") or {}),
+                            "confirmed_target_before_entry_audit": dict(gap_lanes.get("confirmed_target_before_entry_audit") or {}),
                             "signal": active_setup_signals.get(side),
                             "level": active_setup_levels.get(side),
                             "signal_gap_bars": gap_result["missing_bars"],
