@@ -14940,6 +14940,8 @@ class HistoricalReplayEngine:
             "early_terminal": bool(prior.get("early_terminal")),
             "confirmed_terminal": bool(prior.get("confirmed_terminal")),
             "terminal_outcome": "SUPERSEDED",
+            "early_target_before_entry_audit": dict(prior.get("early_target_before_entry_audit") or {}),
+            "confirmed_target_before_entry_audit": dict(prior.get("confirmed_target_before_entry_audit") or {}),
             "signal": previous_signal,
             "level": previous_level,
             "details": (
