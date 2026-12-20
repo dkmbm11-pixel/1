@@ -6966,6 +6966,26 @@ class BTCAnalysisEngine:
             "evidence":evidence,
         }
 
+    @staticmethod
+    def _select_latest_breakout_event(events):
+        """Choose the newest source-candle breakout; timeframe priority breaks timestamp ties."""
+        def sort_key(item):
+            try:
+                source_close = int(item.get("close_time_ms") or 0)
+            except (TypeError, ValueError, OverflowError):
+                source_close = 0
+            try:
+                priority = int(item.get("priority") or 0)
+            except (TypeError, ValueError, OverflowError):
+                priority = 0
+            try:
+                age = int(item.get("age") or 0)
+            except (TypeError, ValueError, OverflowError):
+                age = 0
+            return source_close, priority, -age
+
+        return max(events or [], key=sort_key) if events else None
+
     @classmethod
     def _build_breakout_lifecycle(cls, candles_15m, candles_1h, candles_4h, candles_1d,
                                   price, flow_snapshot=None, oi_snapshot=None):
@@ -7055,7 +7075,9 @@ class BTCAnalysisEngine:
         else:
             daily_evidence.append("1D OHLC chưa sẵn sàng; 4H/1H/15m vẫn hoạt động, không khóa radar.")
 
-        # Higher timeframe events take precedence; within each lane use the newest valid event.
+        # Scan each timeframe independently. The selected event is the newest source
+        # candle across all timeframes; higher timeframe priority is only a tie-breaker.
+        # A stale 4H/1D event must not hide a newer 15M/1H break.
         specs = (
             ("1d", c1d, 20, 7, 1.12, 4),
             ("4h", c4h, 20, 8, 1.18, 3),
@@ -7124,7 +7146,7 @@ class BTCAnalysisEngine:
                 "evidence": daily_evidence + ["Không có breakout event hợp lệ trong cửa sổ quét."],
             }
 
-        event = max(events, key=lambda x: (x["priority"], -x["age"]))
+        event = cls._select_latest_breakout_event(events)
         direction, level = event["direction"], float(event["level"])
         candles = event["candles"]
         after = candles[event["index"]+1:]
@@ -8447,10 +8469,12 @@ class BTCAnalysisEngine:
                 early_status = "EARLY_ENTRY_WAIT_RETEST"
             else:
                 early_status = "EARLY_ENTRY_ARMED"
+            early_structural_status = early_status
             if early_status == "EARLY_ENTRY_READY" and not (ohlc_data or {}).get("price_sync", {}).get("live_quote_valid", False):
                 early_status = "EARLY_ENTRY_WAIT_LIVE_PRICE"
             early = {
-                "status": early_status, "phase": "EARLY", "direction": direction,
+                "status": early_status, "structural_status": early_structural_status,
+                "phase": "EARLY", "direction": direction,
                 "target_before_entry_audit": early_target_audit,
                 "entry_min": round(early_min, 2), "entry_max": round(early_max, 2),
                 "entry": round(early_entry, 2), "stop_loss": round(stop, 2),
@@ -8477,10 +8501,12 @@ class BTCAnalysisEngine:
                 confirmed_status = "CONFIRMED_ENTRY_WAIT_RETEST"
             else:
                 confirmed_status = "CONFIRMED_ENTRY_READY"
+            confirmed_structural_status = confirmed_status
             if confirmed_status == "CONFIRMED_ENTRY_READY" and not (ohlc_data or {}).get("price_sync", {}).get("live_quote_valid", False):
                 confirmed_status = "CONFIRMED_ENTRY_WAIT_LIVE_PRICE"
             confirmed_plan = {
-                "status": confirmed_status, "phase": "CONFIRMED", "direction": direction,
+                "status": confirmed_status, "structural_status": confirmed_structural_status,
+                "phase": "CONFIRMED", "direction": direction,
                 "target_before_entry_audit": confirmed_target_audit,
                 "entry": round(trigger_entry, 2),
                 "retest_min": round(trigger_entry - retest_tolerance, 2),
@@ -13564,6 +13590,11 @@ class HistoricalReplayEngine:
                 continue
 
             if event_type == "BREAKOUT_RADAR_STATE":
+                # An event carrying the active watch_id is an interim weakened/grace
+                # observation, not a termination. Older reports lack watch_id and
+                # retain legacy close-on-state-change behavior.
+                if event.get("watch_id"):
+                    continue
                 directions_to_close = (
                     list(active) if direction == "UNRESOLVED"
                     else [direction] if direction in ("BULLISH", "BEARISH")
@@ -13658,6 +13689,10 @@ class HistoricalReplayEngine:
                     active.pop(direction, None)
                 continue
             if event_type == "BREAKOUT_RADAR_STATE":
+                # Interim states emitted while a latched watch is weakened must not
+                # erase the watch-to-touch measurement.
+                if event.get("watch_id"):
+                    continue
                 if state == "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE" and direction in ("BULLISH", "BEARISH"):
                     warning = active.pop(direction, None)
                     if warning is not None:
@@ -13778,6 +13813,27 @@ class HistoricalReplayEngine:
             if setup_id:
                 last_by_id[setup_id] = event
 
+        structural_ready = {"EARLY": set(), "CONFIRMED": set()}
+        structurally_ready_wait_live = {"EARLY": set(), "CONFIRMED": set()}
+        for event in events or []:
+            if not isinstance(event, dict) or event.get("event_type") != "REVERSAL_SETUP":
+                continue
+            setup_id = str(event.get("setup_id") or "").strip()
+            if not setup_id:
+                continue
+            for lane, structural_key, execution_key in (
+                ("EARLY", "early_structural_state", "early_state"),
+                ("CONFIRMED", "confirmed_structural_state", "confirmed_state"),
+            ):
+                structural_state = str(event.get(structural_key) or event.get(execution_key) or "").upper()
+                execution_state = str(event.get(execution_key) or "").upper()
+                ready_state = "EARLY_ENTRY_READY" if lane == "EARLY" else "CONFIRMED_ENTRY_READY"
+                wait_live_state = "EARLY_ENTRY_WAIT_LIVE_PRICE" if lane == "EARLY" else "CONFIRMED_ENTRY_WAIT_LIVE_PRICE"
+                if structural_state == ready_state:
+                    structural_ready[lane].add(setup_id)
+                    if execution_state == wait_live_state:
+                        structurally_ready_wait_live[lane].add(setup_id)
+
         parent_terminal = {"SETUP_CLOSED", "SUPERSEDED", "SETUP_DISAPPEARED"}
         outcomes = {}
         lane_outcomes = {"EARLY": {}, "CONFIRMED": {}}
@@ -13815,6 +13871,10 @@ class HistoricalReplayEngine:
             "terminal_outcomes": dict(sorted(outcomes.items())),
             "early_lane_terminal_outcomes": dict(sorted(lane_outcomes["EARLY"].items())),
             "confirmed_lane_terminal_outcomes": dict(sorted(lane_outcomes["CONFIRMED"].items())),
+            "early_structurally_ready_instances": len(structural_ready["EARLY"]),
+            "confirmed_structurally_ready_instances": len(structural_ready["CONFIRMED"]),
+            "early_ready_wait_live_instances": len(structurally_ready_wait_live["EARLY"]),
+            "confirmed_ready_wait_live_instances": len(structurally_ready_wait_live["CONFIRMED"]),
         }
 
     @classmethod
@@ -13891,6 +13951,10 @@ class HistoricalReplayEngine:
             daily = radar.get("daily_swing_cycle") or {}
             long_side = reversal.get("LONG") or {}
             short_side = reversal.get("SHORT") or {}
+            long_early = long_side.get("early") or {}
+            short_early = short_side.get("early") or {}
+            long_confirmed = long_side.get("confirmed") or {}
+            short_confirmed = short_side.get("confirmed") or {}
             pre_alerts = reversal.get("pre_alerts") or {}
             long_pre = pre_alerts.get("LONG") or {}
             short_pre = pre_alerts.get("SHORT") or {}
@@ -13927,9 +13991,13 @@ class HistoricalReplayEngine:
                 "long_signal": long_side.get("signal") or "—",
                 "short_signal": short_side.get("signal") or "—",
                 "long_early_status": cls._status(long_side.get("early")),
+                "long_early_structural_status": str(long_early.get("structural_status") or cls._status(long_side.get("early"))),
                 "long_confirmed_status": cls._status(long_side.get("confirmed")),
+                "long_confirmed_structural_status": str(long_confirmed.get("structural_status") or cls._status(long_side.get("confirmed"))),
                 "short_early_status": cls._status(short_side.get("early")),
+                "short_early_structural_status": str(short_early.get("structural_status") or cls._status(short_side.get("early"))),
                 "short_confirmed_status": cls._status(short_side.get("confirmed")),
+                "short_confirmed_structural_status": str(short_confirmed.get("structural_status") or cls._status(short_side.get("confirmed"))),
                 "long_setup_id": "—", "long_setup_state": "—",
                 "long_early_terminal": False, "long_confirmed_terminal": False,
                 "short_setup_id": "—", "short_setup_state": "—",
@@ -13944,38 +14012,22 @@ class HistoricalReplayEngine:
                 "pre_breakout_degraded_bars": 0,
             }
 
-            radar_signature = (row["radar_status"], row["radar_direction"], row["radar_lookback_bars"])
-            previous_radar_signature = previous_signatures.get("radar")
-            if radar_signature != previous_radar_signature:
-                if (
-                    previous_radar_signature
-                    and previous_radar_signature[0] == "PRE_BREAKOUT_WATCH"
-                    and (
-                        row["radar_status"] != "PRE_BREAKOUT_WATCH"
-                        or row["radar_direction"] != previous_radar_signature[1]
-                    )
-                ):
-                    events.append({
-                        "event_type": "PRE_BREAKOUT_WATCH_ENDED",
-                        "time_utc": row["time_utc"], "price": row["price"],
-                        "direction": previous_radar_signature[1],
-                        "state": row["radar_status"],
-                        "details": "Pre-breakout warning retired because the Radar state/direction changed.",
-                    })
-                if row["radar_status"] in (
-                    "PRE_BREAKOUT_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE",
-                    "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED", "COMPRESSION_DIRECTION_UNRESOLVED",
-                ):
-                    events.append({
-                        "event_type": "PRE_BREAKOUT_WATCH" if row["radar_status"] == "PRE_BREAKOUT_WATCH" else "BREAKOUT_RADAR_STATE",
-                        "time_utc": row["time_utc"], "price": row["price"],
-                        "direction": row["radar_direction"], "state": row["radar_status"],
-                        "details": (
-                            f"Lookback {row['radar_lookback_bars']}H · range "
-                            f"{row['range_low']}–{row['range_high']} · score {row['radar_score']}"
-                        ),
-                    })
-                previous_signatures["radar"] = radar_signature
+            # Use the same bounded hysteresis state machine in Replay: temporary loss
+            # of directional pressure can weaken, but not instantly erase, a same-range watch.
+            (active_pre_breakout_watch, watch_events,
+             pre_breakout_watch_generation, watch_state) = cls._advance_pre_breakout_watch(
+                active_pre_breakout_watch, row, pre_breakout_watch_generation
+            )
+            events.extend(watch_events)
+            row["pre_breakout_watch_state"] = watch_state
+            row["pre_breakout_watch_id"] = (
+                active_pre_breakout_watch.get("watch_id")
+                if active_pre_breakout_watch else "—"
+            )
+            row["pre_breakout_degraded_bars"] = (
+                int(active_pre_breakout_watch.get("degraded_bars", 0))
+                if active_pre_breakout_watch else 0
+            )
 
             breakout_time = row["breakout_time_ms"]
             breakout_state = str(row.get("breakout_state") or "").strip().upper()
@@ -14106,6 +14158,8 @@ class HistoricalReplayEngine:
                                 "state": setup_state,
                                 "early_state": early_state,
                                 "confirmed_state": confirmed_state,
+                                "early_structural_state": str(early.get("structural_status") or early_state),
+                                "confirmed_structural_state": str(confirmed.get("structural_status") or confirmed_state),
                                 "early_terminal": early_terminal,
                                 "confirmed_terminal": confirmed_terminal,
                                 "terminal_outcome": terminal_outcome,
@@ -14133,6 +14187,8 @@ class HistoricalReplayEngine:
                             "state": "SETUP_DISAPPEARED",
                             "early_state": "SETUP_DISAPPEARED",
                             "confirmed_state": "SETUP_DISAPPEARED",
+                            "early_structural_state": "SETUP_DISAPPEARED",
+                            "confirmed_structural_state": "SETUP_DISAPPEARED",
                             "early_terminal": True,
                             "confirmed_terminal": True,
                             "terminal_outcome": "SETUP_DISAPPEARED",
@@ -14146,6 +14202,8 @@ class HistoricalReplayEngine:
                         active_setup_lanes[side] = {
                             "early_state": "SETUP_DISAPPEARED",
                             "confirmed_state": "SETUP_DISAPPEARED",
+                            "early_structural_state": "SETUP_DISAPPEARED",
+                            "confirmed_structural_state": "SETUP_DISAPPEARED",
                             "early_terminal": True,
                             "confirmed_terminal": True,
                         }
@@ -14222,6 +14280,10 @@ class HistoricalReplayEngine:
             "reversal_setup_terminal_outcomes": setup_summary["terminal_outcomes"],
             "reversal_setup_early_lane_terminal_outcomes": setup_summary["early_lane_terminal_outcomes"],
             "reversal_setup_confirmed_lane_terminal_outcomes": setup_summary["confirmed_lane_terminal_outcomes"],
+            "reversal_setup_early_structurally_ready_instances": setup_summary["early_structurally_ready_instances"],
+            "reversal_setup_confirmed_structurally_ready_instances": setup_summary["confirmed_structurally_ready_instances"],
+            "reversal_setup_early_ready_wait_live_instances": setup_summary["early_ready_wait_live_instances"],
+            "reversal_setup_confirmed_ready_wait_live_instances": setup_summary["confirmed_ready_wait_live_instances"],
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
