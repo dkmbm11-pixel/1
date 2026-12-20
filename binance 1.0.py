@@ -12046,8 +12046,14 @@ class App:
         self.main_notebook.add(levels_page, text="KEY LIQUIDATION LEVELS")
         levels_actions = ttk.Frame(levels_page)
         levels_actions.pack(fill="x", pady=(0, 5))
-        ttk.Button(levels_actions, text="MAP KEY LEVELS REGION", command=self.map_key_levels_region).pack(side="left", padx=(0, 4))
-        self.key_levels_region_status = tk.StringVar(value=self._key_levels_region_label())
+        ttk.Label(
+            levels_actions,
+            text="DOM ONLY · Refresh + đọc trực tiếp Key Liquidation Levels · Không cần MAP, screenshot hoặc OCR.",
+            foreground="#315b85",
+        ).pack(side="left", padx=(2, 4))
+        self.key_levels_region_status = tk.StringVar(
+            value="Nguồn: CoinGlass Key Liquidation Levels DOM · kiểm tra đủ SHORT/LONG, Price, Value và Distance."
+        )
         ttk.Label(levels_page, textvariable=self.key_levels_region_status, foreground="#315b85").pack(anchor="w", pady=(0, 5))
         self.key_levels_notebook = ttk.Notebook(levels_page)
         self.key_levels_notebook.pack(fill="both", expand=True)
@@ -12060,29 +12066,10 @@ class App:
         for range_label, range_code in LIQUIDATION_RANGES:
             frame = ttk.Frame(self.key_levels_notebook, padding=5)
             self.key_levels_notebook.add(frame, text=range_code.upper())
-            frame.columnconfigure(1, weight=1)
+            frame.columnconfigure(0, weight=1)
             frame.rowconfigure(0, weight=1)
-
-            # A persistent thumbnail lane sits beside the table, analogous to the
-            # screenshot column in the active-indicator table. It updates after TEST/CAPTURE.
-            image_card = ttk.LabelFrame(frame, text="ẢNH CHỤP · ROI", padding=5)
-            image_card.grid(row=0, column=0, sticky="nsw", padx=(0, 7))
-            image_card.columnconfigure(0, weight=1)
-            image_label = ttk.Label(image_card, text="Chưa có ảnh\nChạy ANALYZE", anchor="center", justify="center",
-                                    width=28, padding=6)
-            image_label.grid(row=0, column=0, sticky="nsew")
-            info_var = tk.StringVar(value="Ảnh phiên được giữ để đối chiếu")
-            ttk.Label(image_card, textvariable=info_var, wraplength=230, justify="left",
-                      foreground="#555555").grid(row=1, column=0, sticky="ew", pady=(5, 3))
-            full_btn = ttk.Button(image_card, text="OPEN ROI IMAGE", state="disabled",
-                                  command=lambda code=range_code: self._open_key_levels_inline_preview(code))
-            full_btn.grid(row=2, column=0, sticky="ew")
-            self.key_levels_preview_labels[range_code] = image_label
-            self.key_levels_preview_info[range_code] = info_var
-            self.key_levels_full_image_buttons[range_code] = full_btn
-
             table_card = ttk.LabelFrame(frame, text=f"KEY LIQUIDATION LEVELS · {range_code.upper()}", padding=4)
-            table_card.grid(row=0, column=1, sticky="nsew")
+            table_card.grid(row=0, column=0, sticky="nsew")
             table_card.rowconfigure(0, weight=1)
             table_card.columnconfigure(0, weight=1)
             columns = ("side", "price", "value", "distance", "coordinate")
@@ -15636,12 +15623,9 @@ class App:
         self._refresh_browser_toggle_labels()
 
     def test_selected_liquidation_range(self):
-        """Test the currently selected 24H/3D/7D tab and open image evidence."""
+        """Refresh and validate the selected Key Levels range from DOM text only."""
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             messagebox.showwarning("KEY LEVELS TEST", "Hãy mở cửa sổ Liquidation và đợi bảng Key Liquidation Levels tải xong.")
-            return
-        region = self._validated_key_levels_region()
-        if not region:
             return
         try:
             tab_index = self.key_levels_notebook.index(self.key_levels_notebook.select())
@@ -15653,9 +15637,9 @@ class App:
         session.mkdir(parents=True, exist_ok=True)
         self.liquidation_browser.send("test_one_range", {
             "range_label": range_label, "session_dir": str(session),
-            "region_box": region["box"], "screen_size": region.get("screen_size")
+            "region_box": None, "screen_size": None
         })
-        self.status.set(f"Đang REFRESH tab {range_code.upper()} rồi TEST Key Liquidation Levels…")
+        self.status.set(f"Đang REFRESH tab {range_code.upper()} và validate Key Levels bằng DOM…")
 
     def _show_key_levels_test_preview(self, result):
         """Open a compact evidence window with the full viewport and exact OCR crop side by side."""
@@ -15751,20 +15735,17 @@ class App:
             filedialog.askdirectory(initialdir=str(path), title="Chọn thư mục phiên")
 
     def capture_liquidation_all(self):
-        """Capture 24h → 3d → 1 week from the independent liquidation browser."""
+        """Refresh 24H/3D/7D and read Key Liquidation Levels directly from DOM."""
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             self.open_liquidation_browser()
-            self.status.set("Đã mở cửa sổ Liquidation riêng. Đăng nhập CoinGlass, sau đó vào tab KEY LIQUIDATION LEVELS để quét vùng bảng.")
-            return
-        region = self._validated_key_levels_region()
-        if not region:
+            self.status.set("Đã mở CoinGlass Heatmap. Đăng nhập và mở Key Liquidation Levels; tool đọc DOM, không cần MAP/chụp ảnh.")
             return
         session = LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())
         session.mkdir(parents=True, exist_ok=True)
         self.liquidation_browser.send("capture_all_ranges", {
-            "session_dir": str(session), "region_box": region["box"], "screen_size": region.get("screen_size")
+            "session_dir": str(session), "region_box": None, "screen_size": None
         })
-        self.status.set("Đang click Refresh nội bộ và đối chiếu từng hàng Key Liquidation Levels: 24H → 3D → 7D…")
+        self.status.set("Đang refresh và validate DOM Key Liquidation Levels: 24H → 3D → 7D…")
 
     def open_liquidation_folder(self):
         LIQUIDATION_CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -15777,16 +15758,13 @@ class App:
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             messagebox.showwarning("LIQUIDATION", "Hãy mở cửa sổ Liquidation trước.")
             return
-        region = self._validated_key_levels_region()
-        if not region:
-            return
         session = LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())
         session.mkdir(parents=True, exist_ok=True)
         self.liquidation_browser.send("capture_one_range", {
             "range_label": range_label, "session_dir": str(session),
-            "region_box": region["box"], "screen_size": region.get("screen_size")
+            "region_box": None, "screen_size": None
         })
-        self.status.set(f"Đang đọc Key Liquidation Levels {range_label}…")
+        self.status.set(f"Đang đọc Key Liquidation Levels {range_label} từ DOM…")
 
     def show_liquidation_results(self):
         """Select the integrated Key Liquidation Levels page in the main tool."""
