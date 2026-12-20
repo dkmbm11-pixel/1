@@ -29,6 +29,7 @@ from pathlib import Path
 # Historical replay classes are embedded below so the main script runs standalone.
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
+from binance_decision_engine import DecisionEngineV2, ENGINE_ID as DECISION_ENGINE_ID, ENGINE_VERSION as DECISION_ENGINE_VERSION
 
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
@@ -4931,9 +4932,55 @@ class BTCAnalysisEngine:
                 "Prediction Radar levels are observation triggers and hypothesis invalidations only; the structural Entry/SL/TP gates remain unchanged.",
                 "Liquidity levels are targets only; a conditional Entry is not an executed order and must be revalidated at trigger time.",
             ]}
-        result["entry_decision"] = resolve_trade_entry_candidates(
+        legacy_entry_decision = resolve_trade_entry_candidates(
             result.get("trade_setup"), result.get("reversal_setups")
         )
+        result["legacy_entry_decision"] = legacy_entry_decision
+        try:
+            live_quote_valid_v2 = bool((ohlc_context.get("price_sync") or {}).get("live_quote_valid"))
+            execution_price_v2 = (
+                (ohlc_context.get("price_sync") or {}).get("execution_price")
+                if live_quote_valid_v2 else price
+            )
+            v2_frames = {
+                tf: ((ohlc_context.get("timeframes") or {}).get(tf) or {}).get("candles") or []
+                for tf in ("15m", "1h", "4h", "1d")
+            }
+            v2_stamp = max(
+                (int(item.get("close_time_ms") or 0) for item in v2_frames["15m"]),
+                default=None,
+            )
+            v2_result = DecisionEngineV2.analyze({
+                "as_of_ms": v2_stamp,
+                "price": execution_price_v2,
+                "live_quote_valid": live_quote_valid_v2,
+                "candles": v2_frames,
+                "flow": {"spot": spot_direction_map, "futures": futures_direction_map},
+                "metrics": metrics,
+                "liquidation": {
+                    "long_zones": liq.get("long_zones") or liq.get("nearest_long_zones") or [],
+                    "short_zones": liq.get("short_zones") or liq.get("nearest_short_zones") or [],
+                },
+            })
+            result["decision_engine_v2"] = v2_result
+            result["decision_engine_authority"] = "V2"
+            result["entry_decision"] = v2_result.get("entry_decision") or {
+                "state": "DECISION_ENGINE_V2_NO_OUTPUT", "selected": None,
+                "side": None, "reason": "Decision Engine V2 không trả kết quả hợp lệ.",
+            }
+        except Exception as exc:
+            result["decision_engine_v2"] = {
+                "engine_id": DECISION_ENGINE_ID,
+                "engine_version": DECISION_ENGINE_VERSION,
+                "status": "ENGINE_ERROR_FAIL_CLOSED",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+            result["decision_engine_authority"] = "V2_FAIL_CLOSED"
+            result["entry_decision"] = {
+                "state": "DECISION_ENGINE_V2_ERROR",
+                "selected": None, "side": None,
+                "reason": f"V2 engine error; legacy engine is not promoted to authority: {type(exc).__name__}: {exc}",
+            }
         result["report_text"]=cls.format_report(result)
         return result
 
@@ -10536,30 +10583,66 @@ class BTCAnalysisEngine:
             "Order Book Depth/Bid-Ask panels are excluded from the active reversal engine because passive liquidity can be cancelled and overlaps with executed flow.",
             "OHLC chỉ dùng nến đã đóng từ Binance USD-M Futures BTCUSDT. Khi OHLC thiếu/không hợp lệ, PRE-ALERT vẫn chạy riêng từ chart price/Heatmap/fresh metrics; candle pattern và Entry chính thức bị khóa. Nếu chart snapshot và ticker mới đều stale/không có timestamp hợp lệ, Entry giữ WAIT_LIVE_PRICE_REVALIDATION.",
         ]
-        entry_decision = report.get("entry_decision") or resolve_trade_entry_candidates(
-            report.get("trade_setup"), report.get("reversal_setups")
-        )
+        legacy_decision = report.get("legacy_entry_decision") or {}
         lines.append("")
-        lines.append("9) SINGLE ENTRY DECISION ORCHESTRATOR")
+        lines.append("9) LEGACY ENGINE BASELINE · NOT AUTHORIZED TO ISSUE ENTRY")
+        lines.append(
+            f"LEGACY BASELINE · {legacy_decision.get('state', 'NOT_AVAILABLE')} · "
+            f"{legacy_decision.get('reason', 'Chỉ dùng đối chiếu; không quyết định Entry.')}"
+        )
+        v2 = report.get("decision_engine_v2") or {}
+        entry_decision = report.get("entry_decision") or {}
+        lines.append("")
+        lines.append(f"10) {DECISION_ENGINE_ID} · AUTHORITATIVE · VERSION {DECISION_ENGINE_VERSION}")
+        location = v2.get("market_location") or {}
+        structures = location.get("structures") or {}
+        lines.append(
+            f"REGIME · {location.get('trend_regime', 'UNKNOWN')} · "
+            f"DAILY {location.get('daily_bias', 'UNKNOWN')} (context/risk modifier for Reversal)"
+        )
+        lines.append(
+            "STRUCTURE · " + " | ".join(
+                f"{tf.upper()} {((structures.get(tf) or {}).get('state') or 'UNKNOWN')}"
+                for tf in ("1d", "4h", "1h", "15m")
+            )
+        )
+        reversals_v2 = v2.get("reversal") or {}
+        lines.append(
+            "REVERSAL · " + " | ".join(
+                f"{side} {(reversals_v2.get(side) or {}).get('state', 'UNKNOWN')} "
+                f"({(reversals_v2.get(side) or {}).get('signal') or '—'})"
+                for side in ("LONG", "SHORT")
+            )
+        )
+        breakout_v2 = v2.get("breakout") or {}
+        trend_v2 = v2.get("trend") or {}
+        lines.append(
+            f"BREAKOUT · {breakout_v2.get('state', 'UNKNOWN')} · "
+            f"{breakout_v2.get('direction', 'UNRESOLVED')} · "
+            f"range {breakout_v2.get('range_low', '—')}–{breakout_v2.get('range_high', '—')}"
+        )
+        lines.append(f"TREND · {trend_v2.get('state', 'UNKNOWN')} · {trend_v2.get('direction') or '—'}")
         selected = entry_decision.get("selected") or {}
         if selected:
             plan = selected.get("plan") or {}
             lines.append(
-                f"DECISION · {entry_decision.get('state')} · {selected.get('side')} · "
-                f"{selected.get('source_code')} · effective RR {selected.get('effective_rr')}R"
+                f"V2 DECISION · {entry_decision.get('state')} · {selected.get('side')} · "
+                f"{selected.get('source_code')} · RR {selected.get('effective_rr')}R"
             )
             lines.append(
-                f"ENTRY {cls._fmt_price(plan.get('entry') if plan.get('entry') is not None else selected.get('effective_entry_for_rr'))} · "
-                f"SL {cls._fmt_price(plan.get('stop_loss'))} · TP1 {cls._fmt_price(plan.get('take_profit_1'))} · "
+                f"ENTRY {cls._fmt_price(plan.get('entry'))} · "
+                f"SL {cls._fmt_price(plan.get('stop_loss'))} · "
+                f"TP1 {cls._fmt_price(plan.get('take_profit_1'))} · "
                 f"TP2 {cls._fmt_price(plan.get('take_profit_2'))}"
             )
         else:
-            lines.append(f"DECISION · {entry_decision.get('state')} · {entry_decision.get('reason')}")
-            if entry_decision.get("rejected"):
-                lines.append("Rejected candidates: " + " | ".join(
-                    f"{item.get('source')} {item.get('side') or '—'}: {item.get('reason')}"
-                    for item in entry_decision.get("rejected", [])[:8]
-                ))
+            lines.append(f"V2 DECISION · {entry_decision.get('state', v2.get('status', 'UNKNOWN'))} · "
+                         f"{entry_decision.get('reason') or v2.get('error') or 'No qualified entry.'}")
+        lines.append(
+            f"AUDIT · closed OHLC only={bool((v2.get('audit') or {}).get('closed_ohlc_only', True))} · "
+            f"live quote={bool((v2.get('audit') or {}).get('live_quote_valid'))} · "
+            f"historical fill simulated=False · min RR={DECISION_ENGINE_VERSION} / 1.50R"
+        )
         return "\n".join(lines)
 
 class BrowserWorker(threading.Thread):
@@ -15244,6 +15327,17 @@ class HistoricalReplayEngine:
                     "1d": {"candles": c1d, "count": len(c1d), "status": "READY"},
                 },
             }
+            # The same V2 decision engine used by live analysis owns the Replay decision.
+            # Legacy engine outputs below remain baseline diagnostics only.
+            decision_v2 = DecisionEngineV2.analyze({
+                "as_of_ms": stamp,
+                "price": price,
+                "live_quote_valid": False,
+                "candles": {"15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
+                "flow": flow_snapshot,
+                "metrics": metrics,
+                "liquidation": {"long_zones": [], "short_zones": []},
+            })
             reversal = engine_cls._detect_reversal_setups(
                 price, ohlc_data, {"long_zones": [], "short_zones": []}, metrics
             ) if min(len(c15), len(c1h), len(c4h)) >= 40 else {}
@@ -15650,33 +15744,65 @@ class HistoricalReplayEngine:
             # reversal lifecycle fields have been attached to this row.
             timeline.append(row)
 
-            entry_decision = resolve_trade_entry_candidates(trend_setup, reversal)
-            structural_candidate_count = cls._replay_structural_candidate_count(
-                trend_setup, reversal, breakout_entry_plans
-            )
-            resolver_state = str(entry_decision.get("state") or "UNKNOWN")
-            if resolver_state == "WAIT_NO_VALID_ENTRY":
-                resolver_state = (
-                    "STRUCTURAL_CANDIDATE_WAITING_HISTORICAL_INPUTS"
-                    if structural_candidate_count else "NO_STRUCTURAL_ENTRY_CANDIDATE"
-                )
-            elif resolver_state == "ENTRY_READY":
-                # Resolver readiness is not a historical fill. This Replay has no
-                # executable quote/heatmap snapshots or intrabar order model.
-                resolver_state = "HISTORICAL_CANDIDATE_REQUIRES_FILL_AUDIT"
+            legacy_entry_decision = resolve_trade_entry_candidates(trend_setup, reversal)
+            entry_decision = decision_v2.get("entry_decision") or {}
+            structural_candidates_v2 = entry_decision.get("structural_candidates") or []
+            structural_candidate_count = len(structural_candidates_v2)
+            resolver_state = str(entry_decision.get("state") or "WAIT_NO_VALID_ENTRY")
+            row["legacy_entry_decision_state"] = str(legacy_entry_decision.get("state") or "UNKNOWN")
+            row["legacy_entry_decision_side"] = legacy_entry_decision.get("side") or "—"
+            row["legacy_entry_decision_candidate_count"] = legacy_entry_decision.get("candidate_count", 0)
             row["entry_decision_state"] = resolver_state
             row["entry_decision_side"] = entry_decision.get("side") or "—"
             row["entry_decision_source"] = (
                 (entry_decision.get("selected") or {}).get("source_code") or "—"
             )
-            row["entry_decision_candidate_count"] = entry_decision.get("candidate_count", 0)
+            row["entry_decision_candidate_count"] = structural_candidate_count
             row["entry_decision_structural_candidate_count"] = structural_candidate_count
             row["entry_decision_fill_status"] = "NOT_SIMULATED_NO_HISTORICAL_FILL_MODEL"
             row["entry_decision_missing_inputs"] = "HISTORICAL_EXECUTION_PRICE;COINGLASS_LIQUIDATION_SNAPSHOTS;INTRABAR_FILL_ORDER"
             row["entry_decision_reason"] = (
                 (entry_decision.get("reason") or "") +
-                " · Replay không xác nhận fill/PnL: thiếu historical executable quote, CoinGlass heatmap snapshots và intrabar fill model."
+                " · V2 structural decision only; Replay does not claim historical fills or PnL."
             )
+            row["decision_engine_v2_id"] = decision_v2.get("engine_id", DECISION_ENGINE_ID)
+            row["decision_engine_v2_version"] = decision_v2.get("engine_version", DECISION_ENGINE_VERSION)
+            row["decision_engine_v2_state"] = decision_v2.get("status", "UNKNOWN")
+            row["decision_engine_v2_daily_bias"] = (decision_v2.get("market_location") or {}).get("daily_bias", "UNKNOWN")
+            row["decision_engine_v2_trend_regime"] = (decision_v2.get("market_location") or {}).get("trend_regime", "UNKNOWN")
+            row["decision_engine_v2_reversal_long_state"] = (decision_v2.get("reversal", {}).get("LONG") or {}).get("state", "UNKNOWN")
+            row["decision_engine_v2_reversal_short_state"] = (decision_v2.get("reversal", {}).get("SHORT") or {}).get("state", "UNKNOWN")
+            row["decision_engine_v2_breakout_state"] = (decision_v2.get("breakout") or {}).get("state", "UNKNOWN")
+            row["decision_engine_v2_breakout_direction"] = (decision_v2.get("breakout") or {}).get("direction", "UNRESOLVED")
+            row["decision_engine_v2_trend_state"] = (decision_v2.get("trend") or {}).get("state", "UNKNOWN")
+            row["decision_engine_v2_entry_state"] = resolver_state
+            row["decision_engine_v2_candidate_count"] = structural_candidate_count
+            row["decision_engine_v2_entry_side"] = entry_decision.get("side") or "—"
+            row["decision_engine_v2_entry_source"] = (
+                (entry_decision.get("selected") or {}).get("source_code") or "—"
+            )
+            v2_signature = (
+                row["decision_engine_v2_state"],
+                row["decision_engine_v2_reversal_long_state"],
+                row["decision_engine_v2_reversal_short_state"],
+                row["decision_engine_v2_breakout_state"],
+                resolver_state,
+            )
+            if v2_signature != previous_signatures.get("decision_engine_v2"):
+                events.append({
+                    "event_type": "DECISION_ENGINE_V2_STATE",
+                    "time_utc": row["time_utc"], "price": row["price"],
+                    "direction": entry_decision.get("side") or "UNRESOLVED",
+                    "state": resolver_state,
+                    "decision_engine": DECISION_ENGINE_ID,
+                    "candidate_count": structural_candidate_count,
+                    "reversal_long_state": row["decision_engine_v2_reversal_long_state"],
+                    "reversal_short_state": row["decision_engine_v2_reversal_short_state"],
+                    "breakout_state": row["decision_engine_v2_breakout_state"],
+                    "trend_state": row["decision_engine_v2_trend_state"],
+                    "details": entry_decision.get("reason") or "V2 state changed.",
+                })
+                previous_signatures["decision_engine_v2"] = v2_signature
 
             processed += 1
             if progress and (processed == total or processed % 20 == 0):
@@ -15850,6 +15976,10 @@ class HistoricalReplayEngine:
             "selected_start_utc": datetime.fromtimestamp(start_ms / 1000, timezone.utc).isoformat(),
             "selected_end_utc": datetime.fromtimestamp(end_ms / 1000, timezone.utc).isoformat(),
             "flow_source": dataset.get("flow_source"),
+            "decision_engine": DECISION_ENGINE_ID,
+            "decision_engine_version": DECISION_ENGINE_VERSION,
+            "decision_engine_authority": "V2_SHARED_LIVE_AND_REPLAY",
+            "legacy_engine_role": "BASELINE_ONLY_NOT_ENTRY_AUTHORITY",
             "warnings": list(dict.fromkeys(source_warnings)),
             "data_quality": "PARTIAL_MARKET_CONTEXT",
             "binance_ohlc_flow_quality": dataset.get("data_quality", "UNKNOWN"),
@@ -15868,10 +15998,12 @@ class HistoricalReplayEngine:
             "source_fingerprints": {
                 "binance_1_0_py_sha256": file_sha256(Path(__file__)),
                 "binance_replay_py_sha256": replay_helper_sha256,
+                "binance_decision_engine_py_sha256": file_sha256(Path(__file__).with_name("binance_decision_engine.py")),
             },
             "source_fingerprint_paths": {
                 "binance_1_0_py": str(Path(__file__).resolve()),
                 "binance_replay_py": str(Path(replay_module_path).resolve()),
+                "binance_decision_engine_py": str((Path(__file__).with_name("binance_decision_engine.py")).resolve()),
             },
             "replay_engine_coverage": [
                 "Reversal lifecycle with 4-bar signal-gap hysteresis and OHLC hard-boundary checks.",
