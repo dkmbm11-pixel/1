@@ -2053,6 +2053,332 @@ class OHLCDataProvider:
                 "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1)}
 
 
+class BinanceMetricDataProvider:
+    """Fetch the 15 analysis metrics directly from Binance Spot and USD-M Futures.
+
+    CVD metric values are explicitly period-flow proxies calculated from closed 1m
+    klines, not CoinGlass's anchored cumulative CVD series. The formula is
+    2 * taker-buy quote volume - total quote volume, summed over the target window.
+    """
+
+    SYMBOL = "BTCUSDT"
+    SPOT_BASES = ("https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com")
+    FUTURES_BASES = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
+
+    @classmethod
+    def _get_json(cls, bases, path, params=None, api_key=None):
+        query = urlencode(params or {})
+        headers = {"User-Agent": "Binance-Local-BTC-Analyzer/1.0", "Accept": "application/json"}
+        if api_key:
+            headers["X-MBX-APIKEY"] = str(api_key).strip()
+        errors = []
+        for base in bases:
+            url = base + path + (("?" + query) if query else "")
+            try:
+                request = Request(url, headers=headers)
+                with urlopen(request, timeout=6.0) as response:
+                    if int(getattr(response, "status", 200)) != 200:
+                        raise RuntimeError("HTTP " + str(getattr(response, "status", "unknown")))
+                    return json.loads(response.read().decode("utf-8"))
+            except Exception as exc:
+                errors.append(base + ": " + type(exc).__name__ + ": " + str(exc))
+        raise RuntimeError(" | ".join(errors) or "Không có Binance endpoint khả dụng.")
+
+    @classmethod
+    def _fetch_klines(cls, market):
+        if market == "SPOT":
+            bases, path = cls.SPOT_BASES, "/api/v3/klines"
+        else:
+            bases, path = cls.FUTURES_BASES, "/fapi/v1/klines"
+        return cls._get_json(bases, path, {"symbol": cls.SYMBOL, "interval": "1m", "limit": 260})
+
+    @staticmethod
+    def flow_delta_from_klines(raw_rows, window_bars, now_ms=None):
+        """Compute a signed quote-volume delta from fully closed 1m klines."""
+        now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        closed, seen = [], set()
+        for row in raw_rows if isinstance(raw_rows, list) else []:
+            if not isinstance(row, (list, tuple)) or len(row) < 11:
+                continue
+            try:
+                open_ms, close_ms = int(row[0]), int(row[6])
+                quote_volume, taker_buy_quote = float(row[7]), float(row[10])
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if open_ms in seen or close_ms >= now_ms:
+                continue
+            if not all(math.isfinite(v) for v in (quote_volume, taker_buy_quote)):
+                continue
+            if quote_volume < 0 or taker_buy_quote < 0 or taker_buy_quote > quote_volume * 1.000001:
+                continue
+            seen.add(open_ms)
+            closed.append((close_ms, quote_volume, taker_buy_quote))
+        closed.sort(key=lambda item: item[0])
+        count = int(window_bars)
+        if count <= 0 or len(closed) < count:
+            raise ValueError("Kline 1m thiếu nến đóng: có " + str(len(closed)) + ", cần " + str(count) + ".")
+        sample = closed[-count:]
+        delta = sum(2.0 * buy_quote - quote_volume for _stamp, quote_volume, buy_quote in sample)
+        if not math.isfinite(delta):
+            raise ValueError("Flow delta không hữu hạn.")
+        return {
+            "value": float(delta),
+            "timestamp_ms": int(sample[-1][0]),
+            "bars": len(sample),
+            "basis": "SUM(2*takerBuyQuoteVolume - quoteAssetVolume), closed 1m klines",
+        }
+
+    @staticmethod
+    def _timestamp_iso(timestamp_ms):
+        return datetime.fromtimestamp(
+            float(timestamp_ms) / 1000.0, tz=timezone.utc
+        ).astimezone().isoformat(timespec="milliseconds")
+
+    @staticmethod
+    def _latest_hist_value(rows, field, require_two=False):
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("Binance không trả histogram.")
+        normalized = []
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            try:
+                value = float(item[field])
+                stamp = int(item["timestamp"])
+            except (TypeError, ValueError, KeyError, OverflowError):
+                continue
+            if math.isfinite(value) and value > 0:
+                normalized.append((stamp, value))
+        normalized.sort(key=lambda item: item[0])
+        if require_two:
+            if len(normalized) < 2:
+                raise ValueError("Cần ít nhất 2 snapshot OI để tính Delta.")
+            old_stamp, old_value = normalized[-2]
+            new_stamp, new_value = normalized[-1]
+            return {
+                "value": new_value - old_value,
+                "timestamp_ms": new_stamp,
+                "basis": "Delta sumOpenInterestValue giữa hai snapshot " + str(old_stamp) + " -> " + str(new_stamp),
+            }
+        if not normalized:
+            raise ValueError("Không có OI value hợp lệ.")
+        stamp, value = normalized[-1]
+        return {"value": value, "timestamp_ms": stamp, "basis": "Latest sumOpenInterestValue snapshot"}
+
+    @classmethod
+    def _make_row(cls, spec, result):
+        result = result if isinstance(result, dict) else {}
+        value, stamp = result.get("value"), result.get("timestamp_ms")
+        raw, captured = "UNAVAILABLE", None
+        if value is not None and stamp is not None:
+            try:
+                value = float(value)
+                if math.isfinite(value):
+                    if spec["id"] == "btc_price":
+                        raw = f"{value:.2f}"
+                    elif spec["id"] in ("top_trader_1h", "top_trader_accounts_1h", "open_interest_4h"):
+                        raw = f"{value:.8f}"
+                    else:
+                        raw = f"{value:+.8f}"
+                    captured = cls._timestamp_iso(stamp)
+            except (TypeError, ValueError, OverflowError, OSError):
+                raw, captured = "UNAVAILABLE", None
+        row = dict(spec)
+        row.update({
+            "mapped": True,
+            "box": None,
+            "scroll_state": None,
+            "indicator_value": raw,
+            "last_test_value": raw,
+            "last_test_at": captured,
+            "preview_captured_at": captured,
+            "last_test_path": None,
+            "preview_path": None,
+            "metric_source": result.get("source") or "BINANCE",
+            "source_basis": result.get("basis") or "Binance REST market data",
+            "source_status": "FRESH_CANDIDATE" if captured else "UNAVAILABLE",
+            "source_error": result.get("error"),
+        })
+        return row
+
+    @classmethod
+    def build_rows(cls, values):
+        values = values or {}
+        return [cls._make_row(spec, values.get(spec["id"])) for spec in DEFAULT_INDICATORS]
+
+    @classmethod
+    def fetch_all(cls, api_key=None):
+        started = time.perf_counter()
+        jobs, results, errors = {}, {}, []
+        with ThreadPoolExecutor(max_workers=10, thread_name_prefix="BinanceMetric") as pool:
+            jobs["spot_1m"] = pool.submit(cls._fetch_klines, "SPOT")
+            jobs["futures_1m"] = pool.submit(cls._fetch_klines, "FUTURES")
+            for period in ("15m", "1h", "4h"):
+                jobs["oi_" + period] = pool.submit(
+                    cls._get_json, cls.FUTURES_BASES, "/futures/data/openInterestHist",
+                    {"symbol": cls.SYMBOL, "period": period, "limit": 2},
+                )
+            jobs["funding"] = pool.submit(
+                cls._get_json, cls.FUTURES_BASES, "/fapi/v1/premiumIndex", {"symbol": cls.SYMBOL}
+            )
+            jobs["price"] = pool.submit(
+                cls._get_json, cls.FUTURES_BASES, "/fapi/v2/ticker/price", {"symbol": cls.SYMBOL}
+            )
+            jobs["taker_15m"] = pool.submit(
+                cls._get_json, cls.FUTURES_BASES, "/futures/data/takerlongshortRatio",
+                {"symbol": cls.SYMBOL, "period": "15m", "limit": 2},
+            )
+            if api_key:
+                jobs["top_positions"] = pool.submit(
+                    cls._get_json, cls.FUTURES_BASES, "/futures/data/topLongShortPositionRatio",
+                    {"symbol": cls.SYMBOL, "period": "1h", "limit": 2}, api_key,
+                )
+                jobs["top_accounts"] = pool.submit(
+                    cls._get_json, cls.FUTURES_BASES, "/futures/data/topLongShortAccountRatio",
+                    {"symbol": cls.SYMBOL, "period": "1h", "limit": 2}, api_key,
+                )
+            else:
+                errors.append("Top Trader Positions/Accounts: cần Binance API Key header X-MBX-APIKEY.")
+            for name, future in jobs.items():
+                try:
+                    results[name] = future.result(timeout=20)
+                except Exception as exc:
+                    results[name] = None
+                    errors.append(name + ": " + type(exc).__name__ + ": " + str(exc))
+
+        now_ms = int(time.time() * 1000)
+        values = {}
+
+        def set_value(metric_id, data, source):
+            if isinstance(data, dict):
+                item = dict(data)
+                item.setdefault("source", source)
+                values[metric_id] = item
+
+        for market, raw_rows, mapping in (
+            ("BINANCE_SPOT", results.get("spot_1m"), (
+                ("spot_cvd_15m", 15), ("spot_cvd_1h", 60),
+                ("spot_cvd_4h", 240), ("spot_taker_delta_15m", 15),
+            )),
+            ("BINANCE_USDM_FUTURES", results.get("futures_1m"), (
+                ("futures_cvd_15m", 15), ("futures_cvd_1h", 60),
+            )),
+        ):
+            for metric_id, bars in mapping:
+                try:
+                    set_value(metric_id, cls.flow_delta_from_klines(raw_rows, bars, now_ms), market)
+                except Exception as exc:
+                    values[metric_id] = {"error": str(exc), "source": market}
+
+        try:
+            taker_rows = results.get("taker_15m")
+            if not isinstance(taker_rows, list) or not taker_rows:
+                raise ValueError("Endpoint không trả buyVol/sellVol.")
+            latest = max(taker_rows, key=lambda item: int(item.get("timestamp", 0)))
+            buy, sell = float(latest["buyVol"]), float(latest["sellVol"])
+            stamp = int(latest["timestamp"])
+            if not all(math.isfinite(v) and v >= 0 for v in (buy, sell)):
+                raise ValueError("Taker Buy/Sell không hợp lệ.")
+            values["futures_taker_delta_15m"] = {
+                "value": buy - sell, "timestamp_ms": stamp, "source": "BINANCE_USDM_FUTURES",
+                "basis": "buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC",
+            }
+        except Exception as exc:
+            try:
+                fallback = cls.flow_delta_from_klines(results.get("futures_1m"), 15, now_ms)
+                fallback["source"] = "BINANCE_USDM_FUTURES"
+                fallback["basis"] += " · fallback for Taker Delta"
+                values["futures_taker_delta_15m"] = fallback
+            except Exception as fallback_exc:
+                values["futures_taker_delta_15m"] = {
+                    "error": str(exc) + "; fallback: " + str(fallback_exc),
+                    "source": "BINANCE_USDM_FUTURES",
+                }
+
+        for period, metric_id in (
+            ("15m", "open_interest_delta_15m"),
+            ("1h", "open_interest_delta_1h"),
+            ("4h", "open_interest_delta_4h"),
+        ):
+            try:
+                set_value(metric_id, cls._latest_hist_value(results.get("oi_" + period), "sumOpenInterestValue", True),
+                          "BINANCE_USDM_FUTURES")
+            except Exception as exc:
+                values[metric_id] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+
+        try:
+            set_value("open_interest_4h",
+                      cls._latest_hist_value(results.get("oi_4h"), "sumOpenInterestValue", False),
+                      "BINANCE_USDM_FUTURES")
+        except Exception as exc:
+            values["open_interest_4h"] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+
+        try:
+            item = results.get("funding")
+            rate = float(item["lastFundingRate"])
+            stamp = int(item.get("time") or now_ms)
+            if not math.isfinite(rate):
+                raise ValueError("Funding không hữu hạn.")
+            values["funding_4h"] = {
+                "value": rate * 100.0, "timestamp_ms": stamp, "source": "BINANCE_USDM_FUTURES",
+                "basis": "lastFundingRate * 100 to retain engine percent units",
+            }
+        except Exception as exc:
+            values["funding_4h"] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+
+        try:
+            item = results.get("price")
+            price = float(item["price"])
+            if item.get("symbol") != cls.SYMBOL or not math.isfinite(price) or price <= 0:
+                raise ValueError("BTCUSDT ticker price không hợp lệ.")
+            values["btc_price"] = {
+                "value": price, "timestamp_ms": now_ms, "source": "BINANCE_USDM_FUTURES",
+                "basis": "GET /fapi/v2/ticker/price · BTCUSDT LAST_PRICE",
+            }
+        except Exception as exc:
+            values["btc_price"] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+
+        for key, metric_id in (
+            ("top_positions", "top_trader_1h"),
+            ("top_accounts", "top_trader_accounts_1h"),
+        ):
+            try:
+                rows = results.get(key)
+                if not isinstance(rows, list) or not rows:
+                    raise ValueError("Endpoint Top Trader không trả dữ liệu.")
+                latest = max(rows, key=lambda item: int(item.get("timestamp", 0)))
+                ratio, stamp = float(latest["longShortRatio"]), int(latest["timestamp"])
+                if not math.isfinite(ratio) or ratio <= 0:
+                    raise ValueError("Top Trader ratio không hợp lệ.")
+                values[metric_id] = {
+                    "value": ratio, "timestamp_ms": stamp, "source": "BINANCE_USDM_FUTURES",
+                    "basis": "Binance Top Trader " +
+                             ("Position" if key == "top_positions" else "Account") + " Long/Short Ratio 1h",
+                }
+            except Exception as exc:
+                values[metric_id] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+
+        rows = cls.build_rows(values)
+        available = sum(1 for row in rows if row.get("source_status") == "FRESH_CANDIDATE")
+        return {
+            "status": "READY" if available == len(DEFAULT_INDICATORS) else "PARTIAL",
+            "source": "Binance Spot + Binance USD-M Futures REST API",
+            "symbol": cls.SYMBOL,
+            "started_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+            "fetched_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+            "available_metrics": available,
+            "expected_metrics": len(DEFAULT_INDICATORS),
+            "rows": rows,
+            "values": values,
+            "errors": errors,
+            "flow_calculation_note": (
+                "CVD là period-flow proxy từ các nến 1m đã đóng, không phải anchored cumulative CVD của CoinGlass. "
+                "Futures Taker Delta dùng buyVol-sellVol (BTC); Spot Taker Delta dùng quote-volume delta (USDT)."
+            ),
+            "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        }
+
+
 class BTCAnalysisEngine:
     """Rule-based BTC analysis for 15 active CoinGlass metrics + 24H/3D/7D Key Levels.
 
