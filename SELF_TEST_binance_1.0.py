@@ -225,6 +225,53 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertEqual(result["crowding_risk"], "UNKNOWN")
         self.assertIn("RISK_CONTEXT_ONLY", result["role"])
 
+    def test_v2_tp2_is_always_beyond_tp1_for_long_and_short(self):
+        long_plan = V2_CORE._make_plan(
+            "LONG", "TEST", "TEST_READY", 100.0, 90.0,
+            {"1h": {"swing_highs": [{"price": 200.0}], "swing_lows": []}},
+            {}, 1.0, 80, "1h",
+        )
+        short_plan = V2_CORE._make_plan(
+            "SHORT", "TEST", "TEST_READY", 100.0, 110.0,
+            {"1h": {"swing_highs": [], "swing_lows": [{"price": 75.0}]}},
+            {}, 1.0, 80, "1h",
+        )
+        self.assertIsNotNone(long_plan)
+        self.assertIsNotNone(short_plan)
+        self.assertGreater(long_plan["take_profit_2"], long_plan["take_profit_1"])
+        self.assertLess(short_plan["take_profit_2"], short_plan["take_profit_1"])
+
+    def test_v2_trend_candidate_has_replay_execution_status_and_setup_time(self):
+        interval = 15 * 60 * 1000
+        candles15 = self._trend_candles(25, interval)
+        candles15[-2].update({
+            "open": 100.4, "high": 101.1, "low": 100.0, "close": 100.8,
+        })
+        candles15[-1].update({
+            "open": 100.7, "high": 101.4, "low": 100.0, "close": 101.0,
+        })
+        structures = {
+            "15m": {"state": "BULLISH_HH_HL", "atr": 1.0},
+            "1h": {"state": "BULLISH_HH_HL", "atr": 1.0},
+            "4h": {"state": "BULLISH_HH_HL", "atr": 1.0},
+            "1d": {"state": "BULLISH_HH_HL", "atr": 1.0},
+        }
+        flow = {
+            "spot_cvd_15m": "BULLISH",
+            "spot_cvd_1h": "BULLISH",
+            "futures_cvd_15m": "BULLISH",
+            "futures_cvd_1h": "BULLISH",
+        }
+        result = V2_CORE._trend_analysis(
+            structures, candles15, flow, {}, 101.0, False, "BULLISH",
+        )
+        self.assertEqual(result["state"], "ENTRY_CANDIDATE")
+        plan = result["plan"]
+        self.assertFalse(plan["executable"])
+        self.assertTrue(plan["structural_ready"])
+        self.assertEqual(plan["execution_status"], "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL")
+        self.assertEqual(plan["setup_event_time_ms"], candles15[-1]["close_time_ms"])
+
     def test_v2_replay_candidate_never_claims_live_entry_or_fill(self):
         snapshot = self._reversal_snapshot(live_quote_valid=False)
         result = DecisionEngineV2.analyze(snapshot)
@@ -237,8 +284,14 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertIsInstance(decision["selected"], dict)
         self.assertEqual(decision["selected"]["source_code"], "REVERSAL_EARLY")
         selected_plan = decision["selected"]["plan"]
-        for field in ("entry", "stop_loss", "take_profit_1", "risk_reward_1"):
+        for field in ("entry", "stop_loss", "take_profit_1", "take_profit_2", "risk_reward_1"):
             self.assertIsNotNone(selected_plan.get(field), field)
+        self.assertGreater(selected_plan["take_profit_2"], selected_plan["take_profit_1"])
+        self.assertEqual(
+            selected_plan["setup_event_time_ms"],
+            snapshot["candles"]["15m"][-2]["close_time_ms"],
+        )
+        self.assertTrue(selected_plan["setup_id"].startswith("REVERSAL:LONG:"))
         selected_audit = [
             item for item in decision["candidate_audit"] if item.get("selected")
         ]
@@ -263,6 +316,27 @@ class DecisionEngineV2Tests(unittest.TestCase):
 
 
 class HistoricalReplayTests(unittest.TestCase):
+    def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
+        registry = {}
+        first, first_bars = HistoricalReplayEngine._record_candidate_setup(
+            registry, "REVERSAL:LONG:12345", "LONG", "REVERSAL_EARLY",
+            "2026-11-20T00:00:00+00:00", 100.0,
+        )
+        second, second_bars = HistoricalReplayEngine._record_candidate_setup(
+            registry, "REVERSAL:LONG:12345", "LONG", "REVERSAL_CONFIRMED",
+            "2026-11-20T00:15:00+00:00", 101.0,
+        )
+        self.assertTrue(first)
+        self.assertEqual(first_bars, 1)
+        self.assertFalse(second)
+        self.assertEqual(second_bars, 2)
+        self.assertEqual(len(registry), 1)
+        self.assertEqual(registry["REVERSAL:LONG:12345"]["bars"], 2)
+        self.assertEqual(
+            registry["REVERSAL:LONG:12345"]["source_counts"],
+            {"REVERSAL_EARLY": 1, "REVERSAL_CONFIRMED": 1},
+        )
+
     @staticmethod
     def _kline(open_ms, interval_ms, delta_quote=10.0):
         close_ms = open_ms + interval_ms - 1
