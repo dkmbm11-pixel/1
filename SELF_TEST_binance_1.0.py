@@ -108,8 +108,12 @@ class HistoricalReplayTests(unittest.TestCase):
             }
 
         c15 = [candle(base + i * interval_15m, interval_15m) for i in range(42)]
-        c1h = [candle(base + i * interval_1h, interval_1h) for i in range(42)]
-        c4h = [candle(base + i * interval_4h, interval_4h) for i in range(42)]
+        last_closed_1h_open = current_close - interval_1h + 1
+        last_closed_4h_open = current_close - interval_4h + 1
+        first_1h_open = last_closed_1h_open - 40 * interval_1h
+        first_4h_open = last_closed_4h_open - 40 * interval_4h
+        c1h = [candle(first_1h_open + i * interval_1h, interval_1h) for i in range(42)]
+        c4h = [candle(first_4h_open + i * interval_4h, interval_4h) for i in range(42)]
         # Keep one future candle in each source array. It must not reach the engine.
         start_ms = current_close
         end_ms = current_close
