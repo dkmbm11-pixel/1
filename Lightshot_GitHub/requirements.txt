@@ -4,3 +4,4 @@ pynput>=1.7.7,<2.0
 requests>=2.31,<3.0
 keyring>=25.0,<27.0
 pywin32>=306; platform_system == "Windows"
+pystray>=0.19.5,<0.20
