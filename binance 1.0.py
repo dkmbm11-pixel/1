@@ -14330,7 +14330,7 @@ class HistoricalReplayEngine:
 
     @staticmethod
     def _pre_breakout_watch_range_compatible(active_watch, row):
-        """Keep a watch through small rolling-range updates, never across a material redefinition."""
+        """Keep the breakout edge anchored while allowing the opposite range edge to tighten."""
         try:
             start_high = float(active_watch.get("range_high"))
             start_low = float(active_watch.get("range_low"))
@@ -14345,16 +14345,33 @@ class HistoricalReplayEngine:
         if start_width <= 0 or current_width <= 0:
             return False
         center = abs((start_high + start_low) / 2.0)
-        edge_tolerance = max(
+        tolerance = max(
             start_width * HistoricalReplayEngine.PRE_BREAKOUT_RANGE_DRIFT_FRACTION,
             center * 0.001,
         )
-        width_tolerance = max(start_width * 0.20, center * 0.002)
-        return bool(
-            abs(current_high - start_high) <= edge_tolerance
-            and abs(current_low - start_low) <= edge_tolerance
-            and abs(current_width - start_width) <= width_tolerance
-        )
+        direction = str(active_watch.get("direction") or "").strip().upper()
+        if direction == "BULLISH":
+            # The upper edge is the bullish trigger. A rising lower edge is a
+            # constructive tightening, not a new range; a materially lower low is.
+            trigger_edge_compatible = abs(current_high - start_high) <= tolerance
+            opposite_edge_not_adverse = current_low >= start_low - tolerance
+        elif direction == "BEARISH":
+            # The lower edge is the bearish trigger. A falling upper edge is
+            # constructive tightening; a materially higher high is adverse.
+            trigger_edge_compatible = abs(current_low - start_low) <= tolerance
+            opposite_edge_not_adverse = current_high <= start_high + tolerance
+        else:
+            trigger_edge_compatible = (
+                abs(current_high - start_high) <= tolerance
+                and abs(current_low - start_low) <= tolerance
+            )
+            opposite_edge_not_adverse = True
+        compatible = bool(trigger_edge_compatible and opposite_edge_not_adverse)
+        if compatible:
+            active_watch["latest_range_high"] = current_high
+            active_watch["latest_range_low"] = current_low
+            active_watch["latest_lookback_bars"] = row.get("radar_lookback_bars")
+        return compatible
 
     @classmethod
     def _advance_pre_breakout_watch(cls, active_watch, row, generation):
@@ -14383,6 +14400,9 @@ class HistoricalReplayEngine:
                 event["watch_id"] = watch.get("watch_id")
                 event["watch_started_at_utc"] = watch.get("start_time_utc")
                 event["watch_tier"] = watch.get("watch_tier")
+                event["range_high"] = watch.get("range_high")
+                event["range_low"] = watch.get("range_low")
+                event["lookback_bars"] = watch.get("lookback_bars")
             return event
 
         def add_radar_state():
@@ -14540,7 +14560,10 @@ class HistoricalReplayEngine:
                 return None, generated, generation, "ENDED"
 
             elif status == "BREAKOUT_ALREADY_MOVED":
-                finish("BREAKOUT_ALREADY_MOVED", "The closed 1H candle already broke the range with expansion")
+                finish(
+                    "BREAKOUT_ALREADY_MOVED",
+                    "A closed 15M candle already broke the selected compressed range; this is detection, not an Entry",
+                )
                 add_radar_state()
                 return None, generated, generation, "ENDED"
 
@@ -14560,7 +14583,10 @@ class HistoricalReplayEngine:
                 "start_price": row.get("price"),
                 "range_high": row.get("range_high"),
                 "range_low": row.get("range_low"),
+                "latest_range_high": row.get("range_high"),
+                "latest_range_low": row.get("range_low"),
                 "lookback_bars": row.get("radar_lookback_bars"),
+                "latest_lookback_bars": row.get("radar_lookback_bars"),
                 "start_score": row.get("radar_score"),
                 "degraded_bars": 0,
                 "max_degraded_bars": 0,
@@ -14594,8 +14620,9 @@ class HistoricalReplayEngine:
         return active_watch, generated, generation, "ACTIVE"
 
     @staticmethod
-    def _summarize_pre_breakout_watch_events(events):
+    def _summarize_pre_breakout_watch_events(events, event_prefix=""):
         """Summarize latched warning episodes, weakened periods and explicit end reasons."""
+        event_prefix = str(event_prefix or "").upper()
         active = {}
         episodes = []
         softened_count = 0
@@ -14605,7 +14632,7 @@ class HistoricalReplayEngine:
             direction = str(event.get("direction") or "").upper()
             watch_id = event.get("watch_id")
             key = watch_id or direction
-            if event_type == "PRE_BREAKOUT_WATCH":
+            if event_type == f"{event_prefix}PRE_BREAKOUT_WATCH":
                 active[key] = {
                     "watch_id": watch_id,
                     "direction": direction,
@@ -14618,19 +14645,19 @@ class HistoricalReplayEngine:
                     "upgraded_periods": 0,
                     "watch_tier": event.get("watch_tier") or "CORE",
                 }
-            elif event_type == "PRE_BREAKOUT_WATCH_UPGRADED":
+            elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_UPGRADED":
                 if key in active:
                     active[key]["upgraded_periods"] += 1
                     active[key]["watch_tier"] = "CORE"
-            elif event_type == "PRE_BREAKOUT_WATCH_WEAKENED":
+            elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_WEAKENED":
                 softened_count += 1
                 if key in active:
                     active[key]["softened_periods"] += 1
-            elif event_type == "PRE_BREAKOUT_WATCH_RESTORED":
+            elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_RESTORED":
                 restored_count += 1
                 if key in active:
                     active[key]["restored_periods"] += 1
-            elif event_type == "PRE_BREAKOUT_WATCH_ENDED":
+            elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_ENDED":
                 if key not in active:
                     fallback = next((k for k, value in active.items() if value.get("direction") == direction), None)
                     key = fallback
@@ -14744,7 +14771,10 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
-    def _calculate_pre_breakout_lead_times(events, max_lead_hours=24, include_timeframe_events=False):
+    def _calculate_pre_breakout_lead_times(
+        events, max_lead_hours=24, include_timeframe_events=False,
+        watch_event_prefix="", detection_event_types=None,
+    ):
         """Match warnings to the source breakout candle while respecting watch lifetimes.
 
         BREAKOUT_DETECTED.time_utc is the Replay detection timestamp. The source
@@ -14761,13 +14791,18 @@ class HistoricalReplayEngine:
         active = {}
         intervals = []
         breakout_events = []
+        watch_event_prefix = str(watch_event_prefix or "").upper()
+        main_detection_types = (
+            {str(item).upper() for item in detection_event_types}
+            if detection_event_types is not None else {"BREAKOUT_DETECTED"}
+        )
 
         for stamp, index, event in HistoricalReplayEngine._ordered_replay_events(events):
             event_type = str(event.get("event_type") or "").upper()
             direction = str(event.get("direction") or "").upper()
             state = str(event.get("state") or "").upper()
 
-            if event_type == "PRE_BREAKOUT_WATCH":
+            if event_type == f"{watch_event_prefix}PRE_BREAKOUT_WATCH":
                 if direction in ("BULLISH", "BEARISH"):
                     previous = active.pop(direction, None)
                     if previous is not None:
@@ -14775,7 +14810,7 @@ class HistoricalReplayEngine:
                     active[direction] = (stamp, index, event)
                 continue
 
-            if event_type == "PRE_BREAKOUT_WATCH_UPGRADED":
+            if event_type == f"{watch_event_prefix}PRE_BREAKOUT_WATCH_UPGRADED":
                 previous = active.get(direction)
                 if previous is not None:
                     upgraded_event = dict(previous[2])
@@ -14783,13 +14818,13 @@ class HistoricalReplayEngine:
                     active[direction] = (previous[0], previous[1], upgraded_event)
                 continue
 
-            if event_type == "PRE_BREAKOUT_WATCH_ENDED":
+            if event_type == f"{watch_event_prefix}PRE_BREAKOUT_WATCH_ENDED":
                 previous = active.pop(direction, None)
                 if previous is not None:
                     intervals.append((previous[0], stamp, direction, previous[2], previous[1]))
                 continue
 
-            if event_type == "BREAKOUT_RADAR_STATE":
+            if event_type == f"{watch_event_prefix}BREAKOUT_RADAR_STATE":
                 # An event carrying the active watch_id is an interim weakened/grace
                 # observation, not a termination. Older reports lack watch_id and
                 # retain legacy close-on-state-change behavior.
@@ -14806,7 +14841,7 @@ class HistoricalReplayEngine:
                         intervals.append((previous[0], stamp, side, previous[2], previous[1]))
                 continue
 
-            is_main_detection = event_type == "BREAKOUT_DETECTED"
+            is_main_detection = event_type in main_detection_types
             is_timeframe_detection = include_timeframe_events and event_type == "BREAKOUT_TIMEFRAME_DETECTED"
             if not (is_main_detection or is_timeframe_detection) or direction not in ("BULLISH", "BEARISH"):
                 continue
