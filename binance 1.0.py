@@ -10151,13 +10151,14 @@ class LiquidationWorker(threading.Thread):
 
         refresh_done = time.perf_counter()
 
-        # Phase 2: fire DOM snapshots and viewport screenshot requests for every ready tab together.
-        screenshot_started = time.perf_counter()
+        # Phase 2: read visible DOM snapshots for every refreshed tab. With region_box=None,
+        # _capture_range_viewport_async returns before requesting any screenshot.
+        dom_started = time.perf_counter()
         screenshot_results = await asyncio.gather(
             *(self._capture_range_viewport_async(item, session, region_box, screen_size, client) for item in prepared),
             return_exceptions=True,
         )
-        screenshot_done = time.perf_counter()
+        dom_done = time.perf_counter()
         captures_by_code = {}
         for item, captured in zip(prepared, screenshot_results):
             if isinstance(captured, Exception):
@@ -10191,8 +10192,8 @@ class LiquidationWorker(threading.Thread):
         # Phase 4: assemble/write the independent reports concurrently (OCR is already done).
         timings = {
             "refresh_and_stability": round((refresh_done - batch_started_perf) * 1000, 1),
-            "screenshots_and_dom": round((screenshot_done - screenshot_started) * 1000, 1),
-            "roi_ocr_parallel": round((ocr_done - ocr_started) * 1000, 1),
+            "dom_snapshot_and_optional_image": round((dom_done - dom_started) * 1000, 1),
+            "roi_ocr_optional": round((ocr_done - ocr_started) * 1000, 1),
         }
         build_started = time.perf_counter()
         async def build_one(item):
@@ -10238,10 +10239,10 @@ class LiquidationWorker(threading.Thread):
         bundle = {
             "schema_version": "1.1",
             "created_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-            "symbol": "BTC", "capture_mode": "PARALLEL_REFRESH_CAPTURE_AND_OCR",
+            "symbol": "BTC", "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
             "ranges": [item["payload"] for item in successes], "failures": failures,
             "batch_timings_ms": dict(self._last_capture_timings_ms),
-            "note": "24H/3D/7D refresh, viewport capture, and mapped Key Levels ROI OCR are executed concurrently. Liquidation fixed refresh wait is 2,000 ms. Key Liquidation Levels only; no Market Overview.",
+            "note": "24H/3D/7D refresh and visible DOM extraction are executed concurrently. Production capture does not take screenshots or run OCR. Liquidation fixed refresh wait is 2,000 ms. Key Liquidation Levels only; no Market Overview.",
         }
         bundle_path = session / "key_levels_bundle.json"
         bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -15844,14 +15845,17 @@ class App:
         self.liquidation_results[code] = payload
         self._populate_liquidation_tree(code)
         self._set_key_levels_thumbnail(code, payload.get("_roi_path"), payload.get("captured_at_local", ""))
-        coord = payload.get("coordinate_match", {})
-        coord_text = f" · tọa độ {coord.get('matched_rows', 0)}/{coord.get('dom_rows', 0)} MATCH ({coord.get('status', 'CHECK')})"
+        dom = payload.get("dom_validation", {})
+        dom_text = f" · DOM {dom.get('valid_row_count', 0)}/{dom.get('row_count', payload.get('row_count', 0))} {dom.get('status', 'DOM_CHECK')}"
         if self.liquidation_result_status is not None:
             self.liquidation_result_status.set(
-                f"{payload.get('range_label')} · {payload.get('row_count')} dòng{coord_text} · "
+                f"{payload.get('range_label')} · {payload.get('row_count')} dòng{dom_text} · "
                 f"{payload.get('captured_at_local')} · {result.get('session_dir')}"
             )
-        self.status.set(f"Đã đọc Key Liquidation Levels {payload.get('range_label')}: {payload.get('row_count')} dòng{coord_text} · ảnh giữ tại {payload.get('_session_dir', '')}.")
+        self.status.set(
+            f"Đã đọc Key Liquidation Levels {payload.get('range_label')}: "
+            f"{payload.get('row_count')} dòng{dom_text} · DOM-only, không screenshot/OCR."
+        )
 
     def overlay_title(self):
         target_id = self._mapping_target_id or self.selected_id
