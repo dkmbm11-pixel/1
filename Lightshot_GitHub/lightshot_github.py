@@ -29,6 +29,36 @@ IS_WINDOWS = os.name == "nt"
 DATA_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA_DIR / "settings.json"
+NUMBER_FILE = DATA_DIR / "next_image_number.txt"
+NUMBER_LOCK = threading.Lock()
+
+
+def reserve_image_number():
+    """Return a persistent, increasing screenshot number shared by save/upload."""
+    output_dir = Path.home() / "Pictures" / APP
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    with NUMBER_LOCK:
+        try:
+            next_number = int(NUMBER_FILE.read_text(encoding="utf-8").strip())
+            if next_number < 1:
+                raise ValueError("Invalid image counter")
+        except (OSError, ValueError):
+            existing = []
+            for item in output_dir.iterdir():
+                if item.is_file() and item.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                    if item.stem.isdigit():
+                        existing.append(int(item.stem))
+            next_number = max(existing, default=0) + 1
+
+        while any((output_dir / f"{next_number}{ext}").exists()
+                  for ext in (".png", ".jpg", ".jpeg")):
+            next_number += 1
+
+        temporary = NUMBER_FILE.with_suffix(".tmp")
+        temporary.write_text(str(next_number + 1), encoding="utf-8")
+        temporary.replace(NUMBER_FILE)
+        return next_number
 
 
 def read_config():
@@ -64,7 +94,7 @@ def delete_token():
         pass
 
 
-def upload_image(image, cfg):
+def upload_image(image, cfg, image_number):
     token = get_token()
     if not token:
         raise RuntimeError("Chưa lưu GitHub token. Mở Cài đặt GitHub trước.")
@@ -76,7 +106,7 @@ def upload_image(image, cfg):
     if ".." in folder.split("/"):
         raise RuntimeError("Thư mục upload không hợp lệ.")
     stamp = datetime.now()
-    filename = f"lightshot_{stamp:%Y%m%d_%H%M%S}_{stamp.microsecond // 1000:03d}.png"
+    filename = f"{image_number}.png"
     path = f"{folder}/{stamp:%Y/%m}/{filename}" if folder else filename
     url = f"https://api.github.com/repos/{owner}/{name}/contents/{quote(path, safe='/')}"
     buf = io.BytesIO()
@@ -294,6 +324,7 @@ class Editor:
     def __init__(self, app, image):
         self.app = app
         self.image = image.convert("RGB")
+        self.image_number = reserve_image_number()
         self.tool = tk.StringVar(value="pen")
         self.color = "#ff3030"
         self.undo_stack = []
@@ -307,7 +338,14 @@ class Editor:
         self.win.minsize(650, 430)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
-        bar = ttk.Frame(self.win, padding=8)
+        actions = ttk.Frame(self.win, padding=(8, 8, 8, 2))
+        actions.pack(fill="x")
+        ttk.Button(actions, text="Chụp lại", command=self.capture_again).pack(side="right", padx=3)
+        ttk.Button(actions, text="Upload GitHub", command=self.upload).pack(side="right", padx=3)
+        ttk.Button(actions, text="Copy ảnh", command=self.copy).pack(side="right", padx=3)
+        ttk.Button(actions, text="Lưu ảnh", command=self.save).pack(side="right", padx=3)
+
+        bar = ttk.Frame(self.win, padding=(8, 2, 8, 8))
         bar.pack(fill="x")
         for label, value in (("Bút", "pen"), ("Mũi tên", "arrow"), ("Khung", "rect"),
                              ("Elip", "ellipse"), ("Chữ", "text")):
@@ -324,12 +362,8 @@ class Editor:
 
         bottom = ttk.Frame(self.win, padding=8)
         bottom.pack(fill="x")
-        self.status = tk.StringVar(value=f"{image.width} × {image.height} px")
+        self.status = tk.StringVar(value=f"Ảnh {self.image_number} · {image.width} × {image.height} px")
         ttk.Label(bottom, textvariable=self.status).pack(side="left", fill="x", expand=True)
-        ttk.Button(bottom, text="Chụp lại", command=self.capture_again).pack(side="right", padx=3)
-        ttk.Button(bottom, text="Upload GitHub", command=self.upload).pack(side="right", padx=3)
-        ttk.Button(bottom, text="Copy ảnh", command=self.copy).pack(side="right", padx=3)
-        ttk.Button(bottom, text="Lưu ảnh", command=self.save).pack(side="right", padx=3)
         self.win.bind("<Control-s>", lambda _e: self.save())
         self.win.bind("<Control-c>", lambda _e: self.copy())
         self.win.bind("<Control-z>", lambda _e: self.undo())
@@ -445,14 +479,14 @@ class Editor:
     def save(self):
         folder = Path.home() / "Pictures" / APP
         folder.mkdir(parents=True, exist_ok=True)
-        default = f"Screenshot_{datetime.now():%Y%m%d_%H%M%S}.png"
+        default = f"{self.image_number}.png"
         path = filedialog.asksaveasfilename(parent=self.win, initialdir=str(folder), initialfile=default,
                                             defaultextension=".png",
                                             filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg;*.jpeg")])
         if path:
             try:
                 self.image.save(path)
-                self.status.set(f"Đã lưu: {path}")
+                self.status.set(f"Đã lưu ảnh {self.image_number}: {path}")
             except OSError as exc:
                 messagebox.showerror("Lỗi lưu ảnh", str(exc), parent=self.win)
 
@@ -470,7 +504,7 @@ class Editor:
         self.status.set("Đang upload lên GitHub…")
         def work():
             try:
-                link = upload_image(self.image.copy(), self.app.cfg)
+                link = upload_image(self.image.copy(), self.app.cfg, self.image_number)
                 self.win.after(0, lambda: self.upload_done(link, None))
             except Exception as exc:
                 self.win.after(0, lambda msg=str(exc): self.upload_done("", msg))
@@ -506,7 +540,7 @@ class LightshotApp:
         ttk.Label(box, text="LIGHTSHOT  ×  GITHUB", font=("Segoe UI", 15, "bold")).pack(anchor="w")
         ttk.Label(box, text="Chụp vùng · chú thích · copy · upload GitHub",
                   foreground="#555").pack(anchor="w", pady=(3, 14))
-        ttk.Button(box, text="Chụp vùng màn hình  (PrtSc)", command=self.capture).pack(fill="x", ipady=8)
+        ttk.Button(box, text="Chụp vùng màn hình  (Ctrl + Q)", command=self.capture).pack(fill="x", ipady=8)
         row = ttk.Frame(box)
         row.pack(fill="x", pady=8)
         ttk.Button(row, text="Cài đặt GitHub", command=lambda: Settings(self)).pack(side="left", expand=True, fill="x", padx=(0, 4))
@@ -514,7 +548,7 @@ class LightshotApp:
         ttk.Separator(box).pack(fill="x", pady=(5, 8))
         self.status = tk.StringVar()
         ttk.Label(box, textvariable=self.status, wraplength=390, justify="left").pack(anchor="w")
-        ttk.Label(box, text="Phím tắt: PrtSc hoặc Ctrl + Shift + S  ·  ESC huỷ chọn",
+        ttk.Label(box, text="Phím tắt: Ctrl + Q chụp vùng  ·  ESC huỷ chọn",
                   foreground="#666").pack(anchor="w", pady=(10, 0))
         self.root.geometry("430x230")
         self.refresh_status()
@@ -558,16 +592,11 @@ class LightshotApp:
                     self.pressed.add("ctrl")
                 elif key in (keyboard.Key.shift, keyboard.Key.shift_l, keyboard.Key.shift_r):
                     self.pressed.add("shift")
-                elif key == keyboard.Key.print_screen or (
-                    isinstance(key, keyboard.KeyCode) and getattr(key, "vk", None) == 0x2C
-                ):
-                    self.root.after(0, self.capture)
                 elif isinstance(key, keyboard.KeyCode):
-                    # Windows may report Ctrl+S as a control character (for example \\x13),
-                    # so check the virtual-key code as well as the printable character.
+                    # Ctrl+Q opens the region-capture overlay.
                     char = (key.char or "").lower()
                     virtual_key = getattr(key, "vk", None)
-                    if {"ctrl", "shift"}.issubset(self.pressed) and (char == "s" or virtual_key == 0x53):
+                    if "ctrl" in self.pressed and (char == "q" or virtual_key == 0x51):
                         self.root.after(0, self.capture)
             except (tk.TclError, AttributeError):
                 pass
