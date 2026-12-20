@@ -9896,7 +9896,7 @@ class LiquidationWorker(threading.Thread):
             self.ocr_executor.shutdown(wait=True, cancel_futures=True)
 
     async def _async_range_menu_snapshot(self, page):
-        """Read visible 24H/3D/7D dropdown options and selected state from the active page."""
+        """Read the exact CoinGlass menu labels: 24 hour, 3 day and 1 week."""
         return await page.evaluate(r"""() => {
           const aliases = new Map([
             ['24 hour','24 hour'],['24 hours','24 hour'],['24h','24 hour'],['1 day','24 hour'],['1d','24 hour'],
@@ -10360,7 +10360,7 @@ class LiquidationWorker(threading.Thread):
                 page = first_page if index == 0 else await new_background_page_async(context)
                 self.range_pages[range_code] = page
                 pages.append((range_label, range_code, page))
-            # Navigate all persistent Range tabs concurrently. Range is selected manually only once.
+            # Open all persistent Range tabs, then select and verify each exact CoinGlass Range label.
             nav_results = await asyncio.gather(
                 *(page.goto(LIQUIDATION_URL, wait_until="domcontentloaded", timeout=90000) for _label, _code, page in pages),
                 return_exceptions=True,
@@ -10403,7 +10403,7 @@ class LiquidationWorker(threading.Thread):
                           "range_method": self.range_selection_status.get(code, {}).get("method"),
                           "range_error": self.range_selection_status.get(code, {}).get("error")}
                          for label, code, page in pages],
-                "setup_note": "Ba tab Heatmap đã được tự chọn và xác minh Range 24H/3D/7D sau khi mở. Tool kiểm tra lại Range trước mỗi lần capture.",
+                "setup_note": "Ba tab Heatmap đã được tự chọn và xác minh đúng Range 24 hour, 3 day và 1 week sau khi mở. Tool kiểm tra lại Range trước mỗi lần capture.",
             }))
 
             while not self.stop_event.is_set():
