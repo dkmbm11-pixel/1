@@ -306,6 +306,12 @@ def _make_plan(side, source, status, entry, stop, structures, liquidation,
     rr = effective_reward / effective_risk if effective_risk > 0 else 0.0
     if effective_risk <= 0 or effective_reward <= 0 or rr < MIN_EXECUTABLE_RR:
         return None
+    # TP2 must always be farther from Entry than TP1. A distant structural TP1
+    # must not leave the fixed 3R TP2 behind it.
+    if side == "LONG":
+        take_profit_2 = max(entry + risk * 3.0, target + risk)
+    else:
+        take_profit_2 = min(entry - risk * 3.0, target - risk)
     return {
         "status": status,
         "structural_status": status,
@@ -318,7 +324,7 @@ def _make_plan(side, source, status, entry, stop, structures, liquidation,
         "entry_max": round(entry + zone_half, 2),
         "stop_loss": round(stop, 2),
         "take_profit_1": round(target, 2),
-        "take_profit_2": round(entry + risk * 3.0 if side == "LONG" else entry - risk * 3.0, 2),
+        "take_profit_2": round(take_profit_2, 2),
         "risk_reward_1": round(rr, 3),
         "risk_pct": round(risk / entry * 100.0, 3),
         "target_source": target_source,
@@ -466,6 +472,9 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
             early_plan["flow_state"] = flow_result["state"]
             early_plan["executable"] = bool(live_quote_valid)
             early_plan["structural_ready"] = True
+            event_time_ms = _num(event["candle"].get("close_time_ms"))
+            if event_time_ms is not None:
+                early_plan["setup_event_time_ms"] = int(event_time_ms)
             if not live_quote_valid:
                 early_plan["execution_status"] = "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["early"] = early_plan
@@ -487,6 +496,9 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
             confirmed_plan["flow_state"] = flow_result["state"]
             confirmed_plan["executable"] = bool(live_quote_valid)
             confirmed_plan["structural_ready"] = True
+            event_time_ms = _num(event["candle"].get("close_time_ms"))
+            if event_time_ms is not None:
+                confirmed_plan["setup_event_time_ms"] = int(event_time_ms)
             if not live_quote_valid:
                 confirmed_plan["execution_status"] = "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["confirmed"] = confirmed_plan
@@ -584,6 +596,25 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         if (candle["close"] > breakout_level + buffer if side == "LONG"
             else candle["close"] < breakout_level - buffer)
     ]
+    # Track the most recent closed 15M candle that crossed out of the range.
+    # Early and retest candidates from that move will share one setup identity.
+    setup_event_time_ms = None
+    for index, candle in enumerate(candles15):
+        previous_close = candles15[index - 1]["close"] if index else None
+        crossed = (
+            candle["close"] > breakout_level + buffer
+            if side == "LONG" else candle["close"] < breakout_level - buffer
+        )
+        was_inside = (
+            previous_close is None or previous_close <= breakout_level + buffer
+            if side == "LONG" else
+            previous_close is None or previous_close >= breakout_level - buffer
+        )
+        if crossed and was_inside:
+            setup_event_time_ms = _num(candle.get("close_time_ms"))
+    if setup_event_time_ms is None and breakout_indices:
+        fallback_index = max(0, len(candles15) - 8) + breakout_indices[0]
+        setup_event_time_ms = _num(candles15[fallback_index].get("close_time_ms"))
     retest_found = False
     if breakout_indices:
         first_break = max(0, len(candles15) - 8) + breakout_indices[0]
@@ -644,6 +675,8 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         if early_plan:
             early_plan["executable"] = bool(live_quote_valid)
             early_plan["structural_ready"] = True
+            if setup_event_time_ms is not None:
+                early_plan["setup_event_time_ms"] = int(setup_event_time_ms)
             early_plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["early"] = early_plan
     if retest_found and continuation_extension_ok and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
@@ -656,6 +689,8 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         if plan:
             plan["executable"] = bool(live_quote_valid)
             plan["structural_ready"] = True
+            if setup_event_time_ms is not None:
+                plan["setup_event_time_ms"] = int(setup_event_time_ms)
             plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["retest"] = plan
     if continuation and no_retest_extension_ok and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
@@ -668,6 +703,8 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         if plan:
             plan["executable"] = bool(live_quote_valid)
             plan["structural_ready"] = True
+            if setup_event_time_ms is not None:
+                plan["setup_event_time_ms"] = int(setup_event_time_ms)
             plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
             result["no_retest"] = plan
     return result
@@ -721,6 +758,10 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
     if plan:
         plan["executable"] = bool(live_quote_valid)
         plan["structural_ready"] = True
+        plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+        setup_event_time_ms = _num(latest.get("close_time_ms"))
+        if setup_event_time_ms is not None:
+            plan["setup_event_time_ms"] = int(setup_event_time_ms)
         plan["daily_alignment_status"] = "ALIGNED"
     return result
 
@@ -843,9 +884,22 @@ class DecisionEngineV2:
 
             score = _num(plan.get("score"), 0.0)
             rank = round(priority + score * 0.12 + rr * 2, 3)
+            event_time_ms = _num(plan.get("setup_event_time_ms"))
+            setup_family = (
+                "REVERSAL" if source.startswith("REVERSAL_") else
+                "BREAKOUT" if source.startswith("BREAKOUT_") else
+                source
+            )
+            setup_id = (
+                f"{setup_family}:{side}:{int(event_time_ms)}"
+                if event_time_ms is not None else None
+            )
+            if setup_id:
+                plan["setup_id"] = setup_id
             candidate = {
                 "side": side,
                 "source_code": source,
+                "setup_id": setup_id,
                 "status": plan.get("status"),
                 "plan": dict(plan),
                 "effective_rr": rr,
@@ -854,6 +908,7 @@ class DecisionEngineV2:
             }
             audit.update({
                 "side": side,
+                "setup_id": setup_id,
                 "eligible": True,
                 "risk_reward_1": round(rr, 3),
                 "priority_score": rank,
