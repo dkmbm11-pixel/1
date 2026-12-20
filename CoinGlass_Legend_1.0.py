@@ -11484,6 +11484,7 @@ class App:
             # The upload flow can still request a token if Credential Manager is unavailable.
             self._github_token = None
         self._github_upload_active = False
+        self._audit_worker_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
         self.auto_status_var = tk.StringVar(value="AUTO: TẮT")
@@ -11811,6 +11812,23 @@ class App:
         self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE sẽ chụp + OCR {EXPECTED_INDICATOR_COUNT} metric và 3 khung Key Levels trước khi phân tích")
         ttk.Label(analysis_top, textvariable=self.analysis_status_var, foreground="#315b85").pack(side="left", padx=8)
 
+        audit_actions = ttk.Frame(analysis_page)
+        audit_actions.pack(fill="x", pady=(0, 5))
+        self.historical_replay_button = ttk.Button(
+            audit_actions, text="HISTORICAL REPLAY · 365D",
+            command=self.run_historical_replay,
+        )
+        self.historical_replay_button.pack(side="left", padx=(0, 6))
+        self.forward_audit_button = ttk.Button(
+            audit_actions, text="FORWARD SNAPSHOT AUDIT",
+            command=self.run_forward_snapshot_audit,
+        )
+        self.forward_audit_button.pack(side="left", padx=(0, 8))
+        self.audit_status_var = tk.StringVar(
+            value=f"Forward Audit · {len(read_forward_snapshot_rows(FORWARD_SNAPSHOT_FILE))} snapshots · ghi 1 snapshot / nến 15M khi ANALYZE hoàn tất"
+        )
+        ttk.Label(audit_actions, textvariable=self.audit_status_var, foreground="#315b85").pack(side="left", padx=6)
+
         # Legacy summary variables are still populated for compatibility, but the
         # duplicate summary strip is intentionally not packed; Dashboard owns this view.
         summary_box = ttk.LabelFrame(analysis_page, text="BTC BIAS / DATA QUALITY", padding=6)
@@ -11846,6 +11864,36 @@ class App:
         self.analysis_views.add(self.dashboard_page, text="DASHBOARD")
         self.analysis_views.add(self.market_analysis_page, text="METRICS")
         self.analysis_views.add(self.full_report_page, text="FULL TECHNICAL REPORT")
+        self.replay_audit_page = ttk.Frame(self.analysis_views, padding=6)
+        self.analysis_views.add(self.replay_audit_page, text="REPLAY & FORWARD AUDIT")
+        replay_toolbar = ttk.Frame(self.replay_audit_page)
+        replay_toolbar.pack(fill="x", pady=(0, 5))
+        ttk.Label(
+            replay_toolbar,
+            text="Historical Replay = Daily ZigZag xác nhận bằng OHLC 1D · Forward Audit = kết quả sau snapshot bằng OHLC 15M.",
+            foreground="#555555",
+        ).pack(side="left", padx=4)
+        audit_text_frame = ttk.Frame(self.replay_audit_page)
+        audit_text_frame.pack(fill="both", expand=True)
+        self.replay_audit_text = tk.Text(
+            audit_text_frame, wrap="word", font=("Consolas", 9),
+            padx=8, pady=8, undo=False,
+        )
+        audit_text_scroll = ttk.Scrollbar(
+            audit_text_frame, orient="vertical", command=self.replay_audit_text.yview,
+        )
+        self.replay_audit_text.configure(yscrollcommand=audit_text_scroll.set)
+        audit_text_scroll.pack(side="right", fill="y")
+        self.replay_audit_text.pack(side="left", fill="both", expand=True)
+        self.replay_audit_text.insert(
+            "1.0",
+            "REPLAY & FORWARD AUDIT\n\n"
+            "Historical Replay tải tối đa 365 nến Daily để kiểm tra thời điểm xác nhận swing High/Low.\n"
+            "Forward Snapshot được lưu tự động khi ANALYZE hoàn tất, tối đa một snapshot cho mỗi nến 15M đã đóng.\n"
+            "Không cần chạy tool 24/24. Khoảng thời gian tool tắt sẽ không có snapshot mới.\n"
+            "CVD, Taker, OI, Funding, Top Trader và Heatmap lịch sử không được giả lập từ OHLC.\n",
+        )
+        self.replay_audit_text.configure(state="disabled")
 
         dash_header = ttk.Frame(self.dashboard_content)
         dash_header.pack(fill="x", pady=(0, 8))
@@ -12838,6 +12886,103 @@ class App:
             except Exception:
                 pass
 
+    def run_historical_replay(self):
+        """Start an on-demand 365-day OHLC-only Daily swing replay."""
+        if getattr(self, "_audit_worker_active", False):
+            self.status.set("Replay/Audit đang chạy; hãy đợi lượt hiện tại hoàn tất.")
+            return False
+        self._audit_worker_active = True
+        for name in ("historical_replay_button", "forward_audit_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.configure(state="disabled")
+        self.audit_status_var.set("Historical Replay · đang tải OHLC 1D Binance và replay 365 ngày…")
+        self.analysis_views.select(self.replay_audit_page)
+        self._set_replay_audit_text("Historical Replay đang chạy…")
+        threading.Thread(
+            target=self._historical_replay_worker,
+            name="HistoricalDailyReplay",
+            daemon=True,
+        ).start()
+        return True
+
+    def _historical_replay_worker(self):
+        try:
+            end_ms = int(time.time() * 1000)
+            start_ms = end_ms - 365 * 24 * 60 * 60 * 1000
+            history = OHLCDataProvider.fetch_historical_range(
+                "1d", start_ms, end_ms, max_candles=380,
+            )
+            result = run_historical_daily_swing_replay(history.get("candles") or [])
+            result["fetch_pages"] = history.get("pages", 0)
+            result["fetch_truncated"] = bool(history.get("truncated"))
+            text_payload = format_historical_daily_swing_replay(result)
+            HISTORICAL_REPLAY_DIR.mkdir(parents=True, exist_ok=True)
+            temp = HISTORICAL_REPLAY_JSON.with_name(HISTORICAL_REPLAY_JSON.name + ".tmp")
+            temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(temp, HISTORICAL_REPLAY_JSON)
+            HISTORICAL_REPLAY_TEXT.write_text(text_payload, encoding="utf-8")
+            self.events.put(("historical_replay_done", {
+                "result": result, "text": text_payload,
+            }))
+        except Exception as exc:
+            self.events.put(("historical_replay_error", {
+                "message": f"{type(exc).__name__}: {exc}",
+            }))
+
+    def run_forward_snapshot_audit(self):
+        """Resolve saved snapshots against future closed 15M Binance candles on demand."""
+        if getattr(self, "_audit_worker_active", False):
+            self.status.set("Replay/Audit đang chạy; hãy đợi lượt hiện tại hoàn tất.")
+            return False
+        self._audit_worker_active = True
+        for name in ("historical_replay_button", "forward_audit_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.configure(state="disabled")
+        snapshots = read_forward_snapshot_rows(FORWARD_SNAPSHOT_FILE)
+        self.audit_status_var.set(
+            f"Forward Audit · đang xử lý {len(snapshots)} snapshots · tải OHLC 15M khi cần…"
+        )
+        self.analysis_views.select(self.replay_audit_page)
+        self._set_replay_audit_text("Forward Snapshot Audit đang chạy…")
+        threading.Thread(
+            target=self._forward_snapshot_audit_worker,
+            name="ForwardSnapshotAudit",
+            daemon=True,
+        ).start()
+        return True
+
+    def _forward_snapshot_audit_worker(self):
+        try:
+            result = perform_forward_snapshot_audit(
+                FORWARD_SNAPSHOT_FILE, FORWARD_AUDIT_JSON, FORWARD_AUDIT_TEXT,
+            )
+            self.events.put(("forward_audit_done", {
+                "result": result, "text": format_forward_snapshot_audit(result),
+            }))
+        except Exception as exc:
+            self.events.put(("forward_audit_error", {
+                "message": f"{type(exc).__name__}: {exc}",
+            }))
+
+    def _set_replay_audit_text(self, value):
+        widget = getattr(self, "replay_audit_text", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("1.0", str(value or ""))
+        widget.configure(state="disabled")
+        widget.yview_moveto(0)
+
+    def _finish_audit_worker(self):
+        self._audit_worker_active = False
+        for name in ("historical_replay_button", "forward_audit_button"):
+            button = getattr(self, name, None)
+            if button is not None and button.winfo_exists():
+                button.configure(state="normal")
+
     def analyze_btc_now(self, silent=False):
         """Run the local rule engine only after all active metrics pass the QC gate."""
         if self._block_analysis_for_indicator_checks(silent=silent):
@@ -12854,6 +12999,19 @@ class App:
             txt_path.write_text(report["report_text"], encoding="utf-8")
             self.analysis_last_report = report
             self.analysis_report_paths = {"json": str(json_path), "txt": str(txt_path)}
+            try:
+                snapshot = build_forward_snapshot_record(
+                    report, getattr(self, "_capture_both_ohlc_data", None),
+                )
+                if snapshot and append_forward_snapshot(FORWARD_SNAPSHOT_FILE, snapshot):
+                    snapshot_count = len(read_forward_snapshot_rows(FORWARD_SNAPSHOT_FILE))
+                    self.audit_status_var.set(
+                        f"Forward Audit · {snapshot_count} snapshots · mới lưu {snapshot.get('captured_at_local')} · OHLC 15M"
+                    )
+            except Exception as snapshot_exc:
+                self.audit_status_var.set(
+                    f"Forward Snapshot lỗi lưu · {type(snapshot_exc).__name__}: {snapshot_exc}"
+                )
             self._render_analysis_report(report)
             self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
@@ -16323,6 +16481,36 @@ class App:
                     )
                     if self.liquidation_result_status is not None:
                         self.liquidation_result_status.set(self.status.get())
+                elif kind == "historical_replay_done":
+                    self._finish_audit_worker()
+                    replay = payload.get("result") or {}
+                    count = replay.get("event_count", 0)
+                    self.audit_status_var.set(
+                        f"Historical Replay · {replay.get('candle_count', 0)} nến 1D · {count} confirmed turns · OHLC only"
+                    )
+                    self._set_replay_audit_text(payload.get("text", ""))
+                    self.status.set("Historical Replay hoàn tất · kết quả đã lưu trong btc_historical_replay.")
+                elif kind == "historical_replay_error":
+                    self._finish_audit_worker()
+                    error_text = str(payload.get("message") or "Không rõ lỗi")
+                    self.audit_status_var.set("Historical Replay lỗi · " + error_text[:180])
+                    self._set_replay_audit_text("HISTORICAL REPLAY FAILED\n" + error_text)
+                    self.status.set("Historical Replay lỗi · " + error_text[:220])
+                elif kind == "forward_audit_done":
+                    self._finish_audit_worker()
+                    result = payload.get("result") or {}
+                    count = result.get("snapshot_count", 0)
+                    self.audit_status_var.set(
+                        f"Forward Audit · {count} snapshots · kết quả 1H/4H/24H đã cập nhật · OHLC 15M"
+                    )
+                    self._set_replay_audit_text(payload.get("text", ""))
+                    self.status.set("Forward Snapshot Audit hoàn tất · kết quả đã lưu trong btc_forward_snapshot_audit.")
+                elif kind == "forward_audit_error":
+                    self._finish_audit_worker()
+                    error_text = str(payload.get("message") or "Không rõ lỗi")
+                    self.audit_status_var.set("Forward Audit lỗi · " + error_text[:180])
+                    self._set_replay_audit_text("FORWARD SNAPSHOT AUDIT FAILED\n" + error_text)
+                    self.status.set("Forward Snapshot Audit lỗi · " + error_text[:220])
                 elif kind == "ohlc_fetch_done":
                     self._capture_both_ohlc_data = payload
                     self._capture_both_ohlc_done = True
