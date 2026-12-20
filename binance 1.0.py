@@ -13155,49 +13155,110 @@ class HistoricalReplayEngine:
 
     @staticmethod
     def _calculate_pre_breakout_lead_times(events, max_lead_hours=24):
-        """Match a warning to breakout detection only while the warning remains active."""
+        """Match warnings to the source breakout candle while respecting watch lifetimes.
+
+        BREAKOUT_DETECTED.time_utc is the Replay detection timestamp. The source
+        candle close is stored separately in breakout_candle_time_utc so a late
+        higher-timeframe detection cannot create a false warning lead.
+        """
         try:
             max_age = float(max_lead_hours)
         except (TypeError, ValueError, OverflowError):
             max_age = 24.0
         if not math.isfinite(max_age) or max_age <= 0:
             max_age = 24.0
+
         active = {}
-        leads = []
-        for stamp, _index, event in HistoricalReplayEngine._ordered_replay_events(events):
+        intervals = []
+        breakout_events = []
+
+        for stamp, index, event in HistoricalReplayEngine._ordered_replay_events(events):
             event_type = str(event.get("event_type") or "").upper()
             direction = str(event.get("direction") or "").upper()
             state = str(event.get("state") or "").upper()
+
             if event_type == "PRE_BREAKOUT_WATCH":
                 if direction in ("BULLISH", "BEARISH"):
-                    active[direction] = (stamp, event)
+                    previous = active.pop(direction, None)
+                    if previous is not None:
+                        intervals.append((previous[0], stamp, direction, previous[2], previous[1]))
+                    active[direction] = (stamp, index, event)
                 continue
+
             if event_type == "PRE_BREAKOUT_WATCH_ENDED":
-                if state != "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE":
-                    active.pop(direction, None)
+                previous = active.pop(direction, None)
+                if previous is not None:
+                    intervals.append((previous[0], stamp, direction, previous[2], previous[1]))
                 continue
+
             if event_type == "BREAKOUT_RADAR_STATE":
-                if state == "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE":
-                    active.pop(direction, None)
-                elif direction in ("BULLISH", "BEARISH"):
-                    active.pop(direction, None)
-                elif direction == "UNRESOLVED":
-                    active.clear()
+                directions_to_close = (
+                    list(active) if direction == "UNRESOLVED"
+                    else [direction] if direction in ("BULLISH", "BEARISH")
+                    else []
+                )
+                for side in directions_to_close:
+                    previous = active.pop(side, None)
+                    if previous is not None:
+                        intervals.append((previous[0], stamp, side, previous[2], previous[1]))
                 continue
+
             if event_type != "BREAKOUT_DETECTED" or direction not in ("BULLISH", "BEARISH"):
                 continue
-            warning = active.pop(direction, None)
-            if warning is None:
+
+            source_time = event.get("breakout_candle_time_utc") or event.get("time_utc")
+            try:
+                source_stamp = datetime.fromisoformat(
+                    str(source_time or "").replace("Z", "+00:00")
+                )
+                if source_stamp.tzinfo is None:
+                    source_stamp = source_stamp.replace(tzinfo=timezone.utc)
+                source_stamp = source_stamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
                 continue
-            warning_time, warning_event = warning
-            lead_hours = (stamp - warning_time).total_seconds() / 3600.0
-            if 0 < lead_hours <= max_age:
-                leads.append({
-                    "direction": direction,
-                    "breakout_time_utc": event.get("time_utc"),
-                    "pre_alert_time_utc": warning_event.get("time_utc"),
-                    "lead_hours": round(lead_hours, 2),
-                })
+            detected_time = event.get("time_utc")
+            breakout_events.append((source_stamp, index, detected_time, direction, event))
+
+        for side, previous in active.items():
+            intervals.append((previous[0], None, side, previous[2], previous[1]))
+
+        intervals_by_direction = {
+            side: [item for item in intervals if item[2] == side]
+            for side in ("BULLISH", "BEARISH")
+        }
+        used_intervals = set()
+        leads = []
+
+        # Match chronologically by the source candle close, not by the later
+        # timestamp at which a higher-timeframe event became visible to Replay.
+        breakout_events.sort(key=lambda item: (item[0], item[1]))
+        for source_stamp, _index, detected_time, direction, event in breakout_events:
+            candidates = []
+            for interval_index, interval in enumerate(intervals_by_direction[direction]):
+                if interval_index in used_intervals:
+                    continue
+                warning_stamp, end_stamp, _side, warning_event, _warning_index = interval
+                lead_hours = (source_stamp - warning_stamp).total_seconds() / 3600.0
+                if (
+                    0 < lead_hours <= max_age
+                    and source_stamp <= end_stamp if end_stamp is not None
+                    else 0 < lead_hours <= max_age
+                ):
+                    candidates.append((warning_stamp, interval_index, interval, lead_hours))
+            if not candidates:
+                continue
+
+            _warning_stamp, interval_index, interval, lead_hours = max(
+                candidates, key=lambda item: (item[0], item[1])
+            )
+            used_intervals.add(interval_index)
+            leads.append({
+                "direction": direction,
+                "breakout_time_utc": event.get("breakout_candle_time_utc") or event.get("time_utc"),
+                "breakout_detected_time_utc": detected_time,
+                "pre_alert_time_utc": interval[3].get("time_utc"),
+                "lead_hours": round(lead_hours, 2),
+            })
         return leads
 
     @staticmethod
@@ -13547,12 +13608,19 @@ class HistoricalReplayEngine:
                 )
                 if breakout_key not in breakout_ids:
                     breakout_ids.add(breakout_key)
+                    source_candle_time = datetime.fromtimestamp(
+                        int(breakout_time) / 1000, timezone.utc
+                    ).isoformat()
                     events.append({
                         "event_type": "BREAKOUT_DETECTED",
-                        "time_utc": datetime.fromtimestamp(int(breakout_time) / 1000, timezone.utc).isoformat(),
+                        # Keep the event stream chronological at the Replay observation time.
+                        "time_utc": row["time_utc"],
+                        # Preserve the actual source candle close for lead-time analysis.
+                        "breakout_candle_time_utc": source_candle_time,
                         "price": row["price"], "direction": row["breakout_direction"],
                         "state": row["breakout_state"],
                         "details": (
+                            f"Detected {row['time_utc']} · source candle close {source_candle_time} · "
                             f"TF {row['breakout_timeframe']} · level {row['breakout_level']} · "
                             f"trigger {row['breakout_trigger']} · score {lifecycle.get('score')}"
                         ),
