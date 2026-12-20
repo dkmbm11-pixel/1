@@ -1486,7 +1486,7 @@ def swing_position_display_text(position, management=None):
     return (
         f"SWING POSITION · {side} · Entry {fmt(entry)} · Hard SL {fmt(hard_stop)} · "
         f"Trailing SL {fmt(trailing)} · Last {fmt(price)} · {prefix} · "
-        f"{position.get('last_management_reason') or (management or {}).get('reason') or 'Chờ nến 1H/4H và giá live mới.'}"
+        f"{(management or {}).get('reason') or position.get('last_management_reason') or 'Chờ nến 1H/4H và giá live mới.'}"
     )
 
 def daily_observation_zone_audit_label(side, daily_alerts):
