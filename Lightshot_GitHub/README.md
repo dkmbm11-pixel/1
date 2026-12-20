@@ -8,7 +8,7 @@ Tiện ích chụp màn hình kiểu Lightshot. Ứng dụng chạy độc lập
 - Kéo chuột để chọn vùng; nhấn **Esc** để huỷ hoặc **Ctrl + A** để chọn toàn màn hình.
 - Chú thích ảnh bằng bút tự do, mũi tên, khung chữ nhật, elip và chữ; có hoàn tác.
 - Lưu PNG/JPEG vào máy, copy ảnh vào clipboard Windows hoặc upload trực tiếp lên GitHub.
-- Tên ảnh đánh số tăng dần `1.png`, `2.png`, `3.png`...; số được dùng chung khi lưu máy và upload GitHub, và được ghi nhớ sau khi đóng ứng dụng.
+- Tên ảnh đánh số tăng dần `1.png`, `2.png`, `3.png`...; số được dùng chung khi lưu máy và upload GitHub, và được ghi nhớ sau khi đóng ứng dụng. Ảnh upload nằm trực tiếp trong thư mục đã cấu hình, không tự tạo thư mục ngày/tháng/năm.
 - Các nút **Lưu ảnh / Copy ảnh / Upload GitHub / Chụp lại** nằm ở thanh trên cùng cửa sổ chỉnh sửa.
 - GitHub token được lưu trong **Windows Credential Manager** thông qua `keyring`; không ghi token vào source code hay file cấu hình.
 
