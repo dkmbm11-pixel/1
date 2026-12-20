@@ -19975,12 +19975,20 @@ class App:
         price = report.get("btc_price")
         flow = report.get("flow") or {}
         quality = report.get("data_quality") or {}
-        structures = (report.get("trade_setup") or {}).get("structure_status") or "—"
+        v2 = report.get("decision_engine_v2") or {}
+        v2_decision = report.get("entry_decision") or {}
+        v2_market = v2.get("market_location") or {}
+        v2_structures = v2_market.get("structures") or {}
+        structures = " · ".join(
+            f"{tf.upper()} {(v2_structures.get(tf) or {}).get('state', 'UNKNOWN')}"
+            for tf in ("1d", "4h", "1h", "15m")
+        )
         self.dashboard_price_var.set(f"BTC {fmt(price) if price is not None else '—'}")
         self.dashboard_market_var.set(
-            f"FLOW {flow.get('bias', '—')} · {flow.get('stage', '—')}"
+            f"{v2.get('engine_id', DECISION_ENGINE_ID)} · {v2_market.get('trend_regime', 'UNKNOWN')} · "
+            f"FLOW CONTEXT {flow.get('bias', '—')}"
         )
-        self.dashboard_structure_var.set(f"STRUCTURE · {structures}")
+        self.dashboard_structure_var.set(f"V2 STRUCTURE · {structures}")
         price_sync = ((report.get("ohlc_data_status") or {}).get("price_sync") or
                       (report.get("reversal_setups") or {}).get("price_sync") or {})
         ohlc_sync_status = str(price_sync.get("status") or "TIME_UNKNOWN")
@@ -20012,7 +20020,7 @@ class App:
         self.dashboard_daily_cycle_progress_var.set("")
         self.dashboard_daily_cycle_context_var.set("")
         self.dashboard_daily_cycle_next_var.set("")
-        self.dashboard_structure_var.set(cycle_snapshot["structure"])
+        self.dashboard_structure_var.set(f"V2 STRUCTURE · {structures}")
         swing_snapshot = self._dashboard_swing_progress_snapshot(daily_swing)
         turn_map = daily_swing.get("turning_points") or {}
         current_leg = str(turn_map.get("current_leg") or "UNRESOLVED").upper()
@@ -20060,13 +20068,24 @@ class App:
             self.dashboard_entry_levels_var.set("")
             self.dashboard_entry_levels_label.pack_forget()
 
-        preparation_snapshot = self._dashboard_trade_preparation_snapshot(report)
-        # Daily alert snapshots are rendered below and also included in the copied summary.
-        # Keep this local assignment independent from the removed Intraday Pre-Alert card.
+        # Daily alert snapshots remain context-only; V2 owns all directional Entry decisions.
         daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
-        self.dashboard_prepare_title_var.set("PREPARE · HIGHEST PRIORITY")
+        v2_reversal = v2.get("reversal") or {}
+        v2_breakout = v2.get("breakout") or {}
+        v2_trend = v2.get("trend") or {}
+        self.dashboard_prepare_title_var.set("V2 PREPARE · REVERSAL / BREAKOUT / TREND")
         self.dashboard_prepare_text_var.set(
-            self._dashboard_compact_preparation_text(preparation_snapshot)
+            self._dashboard_compact_preparation_text({
+                "title": "V2 DECISION WATCH",
+                "state": v2_decision.get("state") or v2.get("status", "WAIT"),
+                "items": [
+                    f"REVERSAL LONG {((v2_reversal.get('LONG') or {}).get('state')) or 'WAIT_SWEEP'}",
+                    f"REVERSAL SHORT {((v2_reversal.get('SHORT') or {}).get('state')) or 'WAIT_SWEEP'}",
+                    f"BREAKOUT {v2_breakout.get('state', 'UNKNOWN')} · {v2_breakout.get('direction', 'UNRESOLVED')}",
+                    f"TREND {v2_trend.get('state', 'UNKNOWN')} · {v2_trend.get('direction') or '—'}",
+                    str(v2_decision.get("reason") or "V2 chưa phát hiện Entry structural-ready."),
+                ],
+            })
         )
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
@@ -20106,8 +20125,47 @@ class App:
             else:
                 empty_label.pack(anchor="w")
 
-        management = reversal.get("setup_management") or {}
-        active_setup_snapshot = self._dashboard_active_setup_snapshot(report)
+        selected_v2 = v2_decision.get("selected") or {}
+        selected_plan_v2 = selected_v2.get("plan") or {}
+        long_v2 = v2_reversal.get("LONG") or {}
+        short_v2 = v2_reversal.get("SHORT") or {}
+        breakout_v2 = v2.get("breakout") or {}
+        has_v2_watch = any(
+            str((v2_reversal.get(side) or {}).get("state") or "") not in
+            ("", "WAIT_SWEEP", "INSUFFICIENT_OHLC")
+            for side in ("LONG", "SHORT")
+        ) or str(breakout_v2.get("state") or "") not in ("", "NO_COMPRESSION", "INSUFFICIENT_OHLC")
+        if selected_v2:
+            active_setup_snapshot = {
+                "show": True,
+                "title": f"V2 ACTIVE ENTRY CANDIDATE · {selected_v2.get('side')} · {selected_v2.get('source_code')}",
+                "state": f"{v2_decision.get('state')} · STRUCTURAL READY · NOT AN EXECUTED ORDER",
+                "levels": (
+                    f"ENTRY {fmt(selected_plan_v2.get('entry'))} · SL {fmt(selected_plan_v2.get('stop_loss'))} · "
+                    f"TP1 {fmt(selected_plan_v2.get('take_profit_1'))} · RR {selected_plan_v2.get('risk_reward_1', '—')}"
+                ),
+                "expiry": "Revalidate live quote/Entry zone before execution.",
+                "note": str(v2_decision.get("reason") or ""),
+                "expiry_urgent": False,
+            }
+        elif has_v2_watch:
+            active_setup_snapshot = {
+                "show": True,
+                "title": f"V2 WATCH · LONG {long_v2.get('state', 'WAIT_SWEEP')} · SHORT {short_v2.get('state', 'WAIT_SWEEP')}",
+                "state": f"BREAKOUT {breakout_v2.get('state', 'UNKNOWN')} · {breakout_v2.get('direction', 'UNRESOLVED')}",
+                "levels": (
+                    f"BREAKOUT RANGE {fmt(breakout_v2.get('range_low'))}–{fmt(breakout_v2.get('range_high'))} · "
+                    f"LONG REVERSAL {fmt(long_v2.get('level'))} · SHORT REVERSAL {fmt(short_v2.get('level'))}"
+                ),
+                "expiry": "Watch state is not an Entry. Wait for V2 trigger, flow and RR gates.",
+                "note": str(v2_decision.get("reason") or "Chờ setup đạt Structural Ready."),
+                "expiry_urgent": False,
+            }
+        else:
+            active_setup_snapshot = {
+                "show": False, "title": "V2 NO ACTIVE SETUP", "state": "WAIT",
+                "levels": "", "expiry": "", "note": "", "expiry_urgent": False,
+            }
         self.dashboard_setup_title_var.set(active_setup_snapshot["title"])
         self.dashboard_setup_state_var.set(active_setup_snapshot["state"])
         self.dashboard_setup_levels_var.set(active_setup_snapshot["levels"])
@@ -20125,39 +20183,48 @@ class App:
                 foreground="#b91c1c" if active_setup_snapshot["expiry_urgent"] else "#b45309"
             )
 
-        nearest = management.get("nearest_pre_alert") or {}
-        pre_alerts = reversal.get("pre_alerts") or {}
-        alert_side = str(nearest.get("side") or "").upper()
-        alert = pre_alerts.get(alert_side) if alert_side in ("LONG", "SHORT") else None
-        if not alert:
-            candidates = [pre_alerts.get(side) or {} for side in ("LONG", "SHORT")]
-            alert = max(candidates, key=lambda item: item.get("score", 0), default={})
-            alert_side = next((side for side in ("LONG", "SHORT") if (pre_alerts.get(side) or {}) is alert), "—")
-        alert = alert or {}
+        pre_alerts = {}
+        alert_side = max(
+            ("LONG", "SHORT"),
+            key=lambda side: int((v2_reversal.get(side) or {}).get("score") or 0),
+        )
+        alert = v2_reversal.get(alert_side) or {}
         alert_level = alert.get("level")
-        alert_distance = alert.get("distance_pct")
         alert_score = alert.get("score", 0)
         self.dashboard_alert_title_var.set(
-            f"{alert_side} · {fmt(alert_level) if alert_level is not None else '—'}"
-            if alert_side != "—" and alert_level is not None else "Không có cảnh báo nổi bật"
+            f"V2 {alert_side} · {fmt(alert_level) if alert_level is not None else '—'}"
+            if alert_level is not None else "V2 chưa có reversal watch"
         )
-        alert_display_label = BTCAnalysisEngine._pre_alert_display_label(alert)
         self.dashboard_alert_state_var.set(
-            f"{alert_display_label} · total {alert_score}/100 · "
-            f"approach {alert.get('approach_score', '—')} · candle {alert.get('reversal_evidence_score', '—')} · "
-            f"flow {alert.get('flow_context_score', '—')} · "
-            f"distance {f'{alert_distance:.2f}%' if alert_distance is not None else '—'} · NOT AN ENTRY"
+            f"V2 REVERSAL · {alert.get('state', 'WAIT_SWEEP')} · score {alert_score}/100 · "
+            f"flow {((alert.get('flow') or {}).get('state')) or 'UNKNOWN'} · "
+            f"Daily {alert.get('daily_context', daily_bias_v2)} · NOT AN ENTRY"
         )
         evidence = alert.get("evidence") or []
-        self.dashboard_alert_evidence_var.set(" · ".join(str(item) for item in evidence[:1]) or
-                                              "Chưa có bằng chứng Daily đáng kể.")
+        self.dashboard_alert_evidence_var.set(
+            " · ".join(str(item) for item in evidence[:2]) or
+            "Chưa có sweep/reclaim và rejection 15M đủ điều kiện."
+        )
 
-        candidates = reversal.get("early_reversal_candidates") or {}
         for side in ("LONG", "SHORT"):
-            lane_snapshot = self._dashboard_side_lane_snapshot(
-                side, reversal.get(side) or {}, candidates.get(side) or {}, pre_alerts.get(side) or {},
-                daily_alerts=daily_alerts,
-            )
+            lane = v2_reversal.get(side) or {}
+            early = lane.get("early") or {}
+            confirmed = lane.get("confirmed") or {}
+            plan = confirmed if confirmed.get("structural_ready") else early
+            lane_snapshot = {
+                "title": f"V2 {side} · {lane.get('signal') or 'NO_SWEEP'}",
+                "state": f"{lane.get('state', 'WAIT_SWEEP')} · ENTRY {plan.get('status', 'WAIT')}",
+                "levels": (
+                    f"ENTRY {fmt(plan.get('entry_min'))}–{fmt(plan.get('entry_max'))} · "
+                    f"SL {fmt(plan.get('stop_loss'))} · TP1 {fmt(plan.get('take_profit_1'))} · "
+                    f"RR {plan.get('risk_reward_1', '—')}"
+                ),
+                "alert": (
+                    f"Flow {(lane.get('flow') or {}).get('state', 'UNKNOWN')} · "
+                    f"Daily {lane.get('daily_context', daily_bias_v2)}"
+                ),
+                "next": " · ".join(lane.get("evidence") or ["Chờ sweep/reclaim, 15M follow-through và các Entry gates."]),
+            }
             for key, value in lane_snapshot.items():
                 self.dashboard_lane_vars[side][key].set(value)
 
