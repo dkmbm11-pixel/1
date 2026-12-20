@@ -256,6 +256,12 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 class HeatmapRangeSelectionTests(unittest.TestCase):
+    def test_chromium_windows_start_maximized_not_minimized(self):
+        args = APP.chromium_window_launch_args()
+        self.assertIn("--start-maximized", args)
+        self.assertNotIn("--start-minimized", args)
+        self.assertIn("--window-position=0,0", args)
+
     def test_coinGlass_range_labels_match_exact_menu_text(self):
         expected = (
             ("24 hour", "24h"),
