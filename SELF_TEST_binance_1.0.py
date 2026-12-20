@@ -323,6 +323,158 @@ class HistoricalReplayTests(unittest.TestCase):
         })
 
 
+    def test_pre_breakout_watch_hysteresis_survives_temporary_direction_loss_and_recovers(self):
+        def row(time_text, status, direction, high=100.0, low=90.0):
+            return {
+                "time_utc": time_text, "price": 95.0,
+                "radar_status": status, "radar_direction": direction,
+                "radar_lookback_bars": 24, "radar_score": 67,
+                "range_high": high, "range_low": low,
+            }
+
+        active, first, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            None, row("2026-12-20T10:00:00+00:00", "PRE_BREAKOUT_WATCH", "BEARISH"), 0,
+        )
+        self.assertEqual(state, "ACTIVE")
+        self.assertEqual(len([e for e in first if e["event_type"] == "PRE_BREAKOUT_WATCH"]), 1)
+        active, faded, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, row("2026-12-20T10:15:00+00:00", "COMPRESSION_DIRECTION_UNRESOLVED", "UNRESOLVED"), generation,
+        )
+        self.assertEqual(state, "WEAKENED")
+        self.assertIsNotNone(active)
+        self.assertEqual(active["degraded_bars"], 1)
+        self.assertEqual(faded[0]["event_type"], "PRE_BREAKOUT_WATCH_WEAKENED")
+        active, recovered, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, row("2026-12-20T10:30:00+00:00", "PRE_BREAKOUT_WATCH", "BEARISH"), generation,
+        )
+        self.assertEqual(state, "ACTIVE")
+        self.assertIsNotNone(active)
+        self.assertEqual(active["degraded_bars"], 0)
+        self.assertEqual(recovered[0]["event_type"], "PRE_BREAKOUT_WATCH_RESTORED")
+
+    def test_pre_breakout_watch_hysteresis_expires_after_four_consecutive_unresolved_bars(self):
+        def row(minute, status):
+            return {
+                "time_utc": f"2026-12-20T10:{minute:02d}:00+00:00", "price": 95.0,
+                "radar_status": status, "radar_direction": "UNRESOLVED",
+                "radar_lookback_bars": 24, "radar_score": 41,
+                "range_high": 100.0, "range_low": 90.0,
+            }
+
+        active, _events, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            None, row(0, "PRE_BREAKOUT_WATCH") | {"radar_direction": "BEARISH"}, 0,
+        )
+        all_events = []
+        for minute in (15, 30, 45, 0):
+            if minute == 0:
+                current = {
+                    "time_utc": "2026-12-20T11:00:00+00:00", "price": 95.0,
+                    "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED", "radar_direction": "UNRESOLVED",
+                    "radar_lookback_bars": 24, "radar_score": 41,
+                    "range_high": 100.0, "range_low": 90.0,
+                }
+            else:
+                current = row(minute, "COMPRESSION_DIRECTION_UNRESOLVED")
+            active, events, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+                active, current, generation,
+            )
+            all_events.extend(events)
+        self.assertIsNone(active)
+        ended = [e for e in all_events if e["event_type"] == "PRE_BREAKOUT_WATCH_ENDED"]
+        self.assertEqual(len(ended), 1)
+        self.assertEqual(ended[0]["state"], "DIRECTION_PRESSURE_LOST_TIMEOUT")
+
+    def test_pre_breakout_watch_ends_immediately_when_compression_disappears(self):
+        initial = {
+            "time_utc": "2026-12-20T10:00:00+00:00", "price": 95.0,
+            "radar_status": "PRE_BREAKOUT_WATCH", "radar_direction": "BEARISH",
+            "radar_lookback_bars": 24, "radar_score": 67,
+            "range_high": 100.0, "range_low": 90.0,
+        }
+        active, _events, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(None, initial, 0)
+        no_compression = dict(initial)
+        no_compression.update({
+            "time_utc": "2026-12-20T10:15:00+00:00",
+            "radar_status": "NO_CLEAR_COMPRESSION",
+            "radar_direction": "UNRESOLVED",
+        })
+        active, events, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, no_compression, generation,
+        )
+        self.assertIsNone(active)
+        self.assertEqual(state, "ENDED")
+        self.assertEqual(events[0]["state"], "NO_CLEAR_COMPRESSION")
+
+    def test_pre_breakout_watch_ends_when_range_is_materially_redefined(self):
+        initial = {
+            "time_utc": "2026-12-20T10:00:00+00:00", "price": 95.0,
+            "radar_status": "PRE_BREAKOUT_WATCH", "radar_direction": "BEARISH",
+            "radar_lookback_bars": 24, "radar_score": 67,
+            "range_high": 100.0, "range_low": 90.0,
+        }
+        active, _events, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(None, initial, 0)
+        redefined = dict(initial)
+        redefined.update({
+            "time_utc": "2026-12-20T10:15:00+00:00",
+            "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED",
+            "radar_direction": "UNRESOLVED",
+            "range_high": 102.0,
+        })
+        active, events, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, redefined, generation,
+        )
+        self.assertIsNone(active)
+        self.assertEqual(state, "ENDED")
+        self.assertEqual(events[0]["state"], "RANGE_REDEFINED")
+
+    def test_pre_breakout_watch_softened_episode_still_matches_live_touch(self):
+        rows = [
+            {
+                "time_utc": "2026-12-20T10:00:00+00:00", "price": 95.0,
+                "radar_status": "PRE_BREAKOUT_WATCH", "radar_direction": "BEARISH",
+                "radar_lookback_bars": 24, "radar_score": 67,
+                "range_high": 100.0, "range_low": 90.0,
+            },
+            {
+                "time_utc": "2026-12-20T10:15:00+00:00", "price": 94.5,
+                "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED", "radar_direction": "UNRESOLVED",
+                "radar_lookback_bars": 24, "radar_score": 41,
+                "range_high": 100.0, "range_low": 90.0,
+            },
+            {
+                "time_utc": "2026-12-20T10:30:00+00:00", "price": 89.0,
+                "radar_status": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE", "radar_direction": "BEARISH",
+                "radar_lookback_bars": 24, "radar_score": 67,
+                "range_high": 100.0, "range_low": 90.0,
+            },
+        ]
+        active = None
+        generation = 0
+        events = []
+        for item in rows:
+            active, generated, generation, _state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+                active, item, generation,
+            )
+            events.extend(generated)
+        touches = APP.HistoricalReplayEngine._calculate_pre_breakout_touch_lead_times(events)
+        self.assertEqual(len(touches), 1)
+        self.assertEqual(touches[0]["lead_hours"], 0.5)
+        self.assertEqual(touches[0]["pre_alert_time_utc"], rows[0]["time_utc"])
+
+    def test_pre_breakout_watch_summary_reports_soften_restore_and_end_reason(self):
+        events = [
+            {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-20T10:00:00+00:00", "direction": "BEARISH", "watch_id": "PRE-BREAKOUT-0001", "price": 95},
+            {"event_type": "PRE_BREAKOUT_WATCH_WEAKENED", "time_utc": "2026-12-20T10:15:00+00:00", "direction": "BEARISH", "watch_id": "PRE-BREAKOUT-0001"},
+            {"event_type": "PRE_BREAKOUT_WATCH_RESTORED", "time_utc": "2026-12-20T10:30:00+00:00", "direction": "BEARISH", "watch_id": "PRE-BREAKOUT-0001"},
+            {"event_type": "PRE_BREAKOUT_WATCH_ENDED", "time_utc": "2026-12-20T10:45:00+00:00", "direction": "BEARISH", "watch_id": "PRE-BREAKOUT-0001", "state": "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE", "price": 89},
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_pre_breakout_watch_events(events)
+        self.assertEqual(summary["instances"], 1)
+        self.assertEqual(summary["softened_periods"], 1)
+        self.assertEqual(summary["restored_periods"], 1)
+        self.assertEqual(summary["end_reason_counts"]["LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE"], 1)
+        self.assertEqual(summary["episodes"][0]["duration_minutes"], 45.0)
+
     def test_pre_breakout_watch_to_touch_is_counted_before_warning_end_event(self):
         events = [
             {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:29:59+00:00", "direction": "BEARISH", "price": 47078.5},
