@@ -1888,11 +1888,14 @@ def chromium_window_launch_args():
 
 
 async def new_background_page_async(context):
-    """Create a background tab when supported by Playwright >= 1.66; remain compatible with older builds."""
+    """Create a tab without activating it; require Playwright background-tab support."""
     try:
         return await context.new_page(background=True)
-    except TypeError:
-        return await context.new_page()
+    except TypeError as exc:
+        raise RuntimeError(
+            "Playwright hiện tại chưa hỗ trợ tạo tab nền (background=True). "
+            "Hãy chạy: python -m pip install --upgrade playwright rồi khởi động lại Binance 1.0."
+        ) from exc
 
 
 def new_background_page_sync(context):
