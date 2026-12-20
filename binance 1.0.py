@@ -616,6 +616,124 @@ def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPO
     }
 
 
+class GitHubReplayUploadError(RuntimeError):
+    """Replay upload failure, optionally carrying files that already committed."""
+
+    def __init__(self, message, uploaded_files=None, status_code=None):
+        super().__init__(message)
+        self.uploaded_files = list(uploaded_files or [])
+        self.status_code = status_code
+
+
+def replay_report_uploadable(replay_result, upload_active=False):
+    """Only enable Replay upload after both saved report artefacts exist."""
+    if upload_active or not isinstance(replay_result, dict):
+        return False
+    files = replay_result.get("files") if isinstance(replay_result.get("files"), dict) else {}
+    json_value, csv_value = files.get("json_path"), files.get("csv_path")
+    if not json_value or not csv_value:
+        return False
+    try:
+        json_path, csv_path = Path(str(json_value)), Path(str(csv_value))
+        return (
+            json_path.is_file() and json_path.stat().st_size > 0
+            and csv_path.is_file()
+            and json_path.suffix.lower() == ".json"
+            and csv_path.suffix.lower() == ".csv"
+            and json_path.stem == csv_path.stem
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def upload_replay_reports_to_github(token, files, *,
+                                    repository=GITHUB_REPORT_REPOSITORY,
+                                    branch=GITHUB_REPORT_BRANCH,
+                                    folder="binance_replay_reports", opener=None):
+    """Upload one Replay JSON + CSV pair into a dedicated repository folder."""
+    token = str(token or "").strip()
+    files = files if isinstance(files, dict) else {}
+    if not token:
+        raise ValueError("GitHub token đang trống.")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(repository)):
+        raise ValueError("Tên GitHub repository không hợp lệ.")
+    folder = str(folder or "").strip().strip("/")
+    if not folder or folder.startswith("/") or ".." in Path(folder).parts:
+        raise ValueError("Đường dẫn thư mục Replay trên GitHub không hợp lệ.")
+
+    local_files = []
+    for key, expected_suffix in (("json_path", ".json"), ("csv_path", ".csv")):
+        value = files.get(key)
+        if not value:
+            raise ValueError(f"Thiếu Replay {expected_suffix.upper()} report.")
+        local_path = Path(str(value))
+        if not local_path.is_file() or local_path.suffix.lower() != expected_suffix:
+            raise ValueError(f"File Replay không tồn tại hoặc sai định dạng: {local_path.name}")
+        if key == "json_path" and local_path.stat().st_size <= 0:
+            raise ValueError("Replay JSON report đang trống.")
+        if len(local_files) == 1 and local_path.stem != local_files[0][0].stem:
+            raise ValueError("Replay JSON và CSV không cùng một lượt Replay.")
+        if local_path.stat().st_size > 95 * 1024 * 1024:
+            raise ValueError(f"File {local_path.name} vượt giới hạn an toàn 95 MB cho GitHub Contents API.")
+        local_files.append((local_path, expected_suffix))
+    if local_files[0][0].stem != local_files[1][0].stem:
+        raise ValueError("Replay JSON và CSV không cùng một lượt Replay.")
+
+    uploaded = []
+    for local_path, _suffix in local_files:
+        remote_path = f"{folder}/{local_path.name}"
+        if remote_path.startswith("/") or ".." in Path(remote_path).parts:
+            raise ValueError("Đường dẫn Replay trên GitHub không hợp lệ.")
+        api_url = (
+            f"https://api.github.com/repos/{repository}/contents/"
+            f"{quote(remote_path, safe='/')}"
+        )
+        try:
+            current = _github_api_json_request(
+                "GET", api_url + "?" + urlencode({"ref": branch}), token,
+                opener=opener, allow_not_found=True,
+            )
+            current_sha = current.get("sha") if isinstance(current, dict) else None
+            if current is not None and not current_sha:
+                raise RuntimeError(f"GitHub không trả về blob SHA khi cập nhật {local_path.name}.")
+            payload = {
+                "message": (
+                    f"Upload Binance Historical Replay {local_path.name} "
+                    + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+                ),
+                "content": __import__("base64").b64encode(local_path.read_bytes()).decode("ascii"),
+                "branch": branch,
+            }
+            if current_sha:
+                payload["sha"] = current_sha
+            updated = _github_api_json_request("PUT", api_url, token, payload, opener=opener)
+            commit_sha = (updated.get("commit") or {}).get("sha")
+            if not commit_sha:
+                raise RuntimeError(f"GitHub không xác nhận commit cho {local_path.name}.")
+            uploaded.append({
+                "name": local_path.name,
+                "path": remote_path,
+                "commit_sha": commit_sha,
+                "content_sha": (updated.get("content") or {}).get("sha"),
+                "created": not bool(current_sha),
+                "url": (
+                    f"https://github.com/{repository}/blob/"
+                    f"{quote(str(branch), safe='')}/{quote(remote_path, safe='/')}"
+                ),
+            })
+        except GitHubAPIError as exc:
+            raise GitHubReplayUploadError(
+                f"GitHub từ chối upload {local_path.name}: {exc}",
+                uploaded_files=uploaded, status_code=exc.status_code,
+            ) from exc
+        except Exception as exc:
+            raise GitHubReplayUploadError(
+                f"Upload Replay report dở dang ({len(uploaded)}/2 file). "
+                f"Lỗi tại {local_path.name}: {type(exc).__name__}: {exc}",
+                uploaded_files=uploaded,
+            ) from exc
+    return {"files": uploaded, "commit_sha": uploaded[-1]["commit_sha"]}
+
 
 def pre_reversal_candle_evidence_score(rejection, absorption, exhaustion):
     """Cap overlapping 15M candle observations to one evidence family.
@@ -13642,6 +13760,11 @@ class App:
             controls, text="STOP", command=self.stop_historical_replay, state="disabled"
         )
         self.replay_stop_button.pack(side="left", padx=5)
+        self.upload_replay_button = ttk.Button(
+            controls, text="UPLOAD REPLAY REPORT", command=self.upload_replay_report_to_github,
+            state="disabled",
+        )
+        self.upload_replay_button.pack(side="right", padx=4)
         ttk.Button(
             controls, text="OPEN REPLAY REPORTS", command=self.open_replay_reports
         ).pack(side="right", padx=4)
@@ -13718,6 +13841,7 @@ class App:
         self._replay_cancel_event = threading.Event()
         self._replay_active = True
         self._replay_result = None
+        self._refresh_replay_upload_button()
         self.replay_start_button.configure(state="disabled")
         self.replay_stop_button.configure(state="normal")
         self.replay_progress_var.set(0)
@@ -13769,6 +13893,105 @@ class App:
         REPLAY_REPORT_DIR.mkdir(parents=True, exist_ok=True)
         self._open_specific_folder(REPLAY_REPORT_DIR)
 
+    def _refresh_replay_upload_button(self):
+        button = getattr(self, "upload_replay_button", None)
+        if button is None:
+            return
+        enabled = replay_report_uploadable(
+            getattr(self, "_replay_result", None),
+            upload_active=getattr(self, "_github_upload_active", False),
+        )
+        try:
+            button.configure(state="normal" if enabled else "disabled")
+        except tk.TclError:
+            pass
+
+    def upload_replay_report_to_github(self):
+        """Manually upload the latest completed Replay JSON + CSV to GitHub."""
+        if getattr(self, "_github_upload_active", False):
+            return False
+        replay_result = getattr(self, "_replay_result", None)
+        if not replay_report_uploadable(replay_result):
+            messagebox.showwarning(
+                "UPLOAD REPLAY REPORT",
+                "Chưa có đủ Replay JSON + CSV đã lưu. Hãy chạy Historical Replay hoàn tất trước."
+            )
+            self._refresh_replay_upload_button()
+            return False
+        files = replay_result.get("files") or {}
+        json_name = Path(str(files["json_path"])).name
+        csv_name = Path(str(files["csv_path"])).name
+        confirmed = messagebox.askyesno(
+            "UPLOAD REPLAY REPORT TO GITHUB",
+            "Sẽ upload cả hai file JSON + CSV timeline của lượt Replay gần nhất:
+
+"
+            f"JSON: {json_name}\nCSV: {csv_name}\n\n"
+            "Repository: dkmbm11-pixel/1\nBranch: main\n"
+            "Folder: binance_replay_reports/\n\n"
+            "GitHub sẽ lưu lịch sử commit. Tiếp tục upload?"
+        )
+        if not confirmed:
+            return False
+        token = getattr(self, "_github_token", None)
+        if not token:
+            token = simpledialog.askstring(
+                "GitHub authentication",
+                "Nhập Fine-grained Personal Access Token.\n"
+                "Giới hạn token vào repo dkmbm11-pixel/1 và cấp Contents: Read and write.\n\n"
+                "Token được lưu riêng bằng Windows DPAPI trong github_token.dpapi; "
+                "không đưa token lên GitHub, file cấu hình hoặc report.",
+                parent=self.root, show="*",
+            )
+            if token is None:
+                return False
+            token = str(token).strip()
+            if not token:
+                messagebox.showwarning("GitHub authentication", "Token đang trống.")
+                return False
+            try:
+                save_github_token_to_file(token)
+            except Exception as storage_exc:
+                messagebox.showwarning(
+                    "GitHub token",
+                    "Không lưu được token bằng DPAPI; ứng dụng chỉ giữ token trong RAM đến khi đóng.\n\n"
+                    f"{type(storage_exc).__name__}: {storage_exc}",
+                    parent=self.root,
+                )
+            self._github_token = token
+        self._github_upload_active = True
+        self._refresh_github_upload_buttons()
+        self._refresh_replay_upload_button()
+        self.status.set("GitHub: đang upload JSON + CSV Historical Replay lên binance_replay_reports/…")
+        threading.Thread(
+            target=self._github_replay_upload_worker,
+            args=(token, dict(files)),
+            name="GitHubReplayReportUpload",
+            daemon=True,
+        ).start()
+        return True
+
+    def _github_replay_upload_worker(self, token, files):
+        """Upload Replay files off the Tk thread and report any partial success."""
+        try:
+            result = upload_replay_reports_to_github(token, files)
+            self.events.put(("github_replay_upload_done", result))
+        except GitHubReplayUploadError as exc:
+            self.events.put(("github_replay_upload_error", {
+                "message": str(exc), "status_code": exc.status_code,
+                "uploaded_files": exc.uploaded_files,
+            }))
+        except GitHubAPIError as exc:
+            self.events.put(("github_replay_upload_error", {
+                "message": str(exc), "status_code": exc.status_code,
+                "uploaded_files": [],
+            }))
+        except Exception as exc:
+            self.events.put(("github_replay_upload_error", {
+                "message": f"{type(exc).__name__}: {exc}", "status_code": None,
+                "uploaded_files": [],
+            }))
+
     def _finish_historical_replay_ui(self):
         self._replay_active = False
         self._replay_cancel_event = None
@@ -13779,6 +14002,7 @@ class App:
     def _handle_historical_replay_done(self, result):
         self._finish_historical_replay_ui()
         self._replay_result = result
+        self._refresh_replay_upload_button()
         self.replay_progress_var.set(100)
         summary = result.get("summary") or {}
         metadata = result.get("metadata") or {}
@@ -14701,6 +14925,7 @@ class App:
                     button.configure(state=state)
                 except tk.TclError:
                     pass
+        self._refresh_replay_upload_button()
 
     def upload_analysis_report_to_github(self, automatic=False):
         """Upload the same complete Summary + Engine payload used by COPY FULL REPORT."""
@@ -18511,7 +18736,42 @@ class App:
         try:
             while True:
                 kind, payload = self.events.get_nowait()
-                if kind == "github_upload_done":
+                if kind == "github_replay_upload_done":
+                    self._github_upload_active = False
+                    self._refresh_github_upload_buttons()
+                    self._refresh_replay_upload_button()
+                    uploaded_files = payload.get("files") or []
+                    links = "\\n".join(
+                        f"{item.get('name', 'Replay file')}: {item.get('url', '')}"
+                        for item in uploaded_files
+                    )
+                    commits = ", ".join(
+                        str(item.get("commit_sha") or "")[:12] for item in uploaded_files
+                    )
+                    self.status.set("Đã upload Historical Replay JSON + CSV lên GitHub.")
+                    messagebox.showinfo(
+                        "UPLOAD REPLAY REPORT · SUCCESS",
+                        f"Upload thành công {len(uploaded_files)}/2 file.\\n\\n"
+                        f"Commit: {commits}\\n\\n{links}",
+                    )
+                elif kind == "github_replay_upload_error":
+                    self._github_upload_active = False
+                    status_code = payload.get("status_code")
+                    if status_code in (401, 403):
+                        self._github_token = None
+                    self._refresh_github_upload_buttons()
+                    self._refresh_replay_upload_button()
+                    error_text = str(payload.get("message") or "Không rõ lỗi")
+                    uploaded_files = payload.get("uploaded_files") or []
+                    partial = ""
+                    if uploaded_files:
+                        partial = "\\n\\nĐã upload trước đó:\\n" + "\\n".join(
+                            str(item.get("url") or item.get("name") or "Replay file")
+                            for item in uploaded_files
+                        )
+                    self.status.set("GitHub Replay upload thất bại · " + error_text[:220])
+                    messagebox.showerror("UPLOAD REPLAY REPORT · FAILED", error_text + partial)
+                elif kind == "github_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()
                     commit_sha = str(payload.get("commit_sha") or "")
