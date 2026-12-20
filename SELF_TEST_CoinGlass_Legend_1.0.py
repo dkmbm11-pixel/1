@@ -857,6 +857,78 @@ class PredictionRadarTests(unittest.TestCase):
         self.assertEqual(result["breakout"]["direction"], "UNRESOLVED")
         self.assertEqual(result["breakout"]["status"], "COMPRESSION_DIRECTION_UNRESOLVED")
 
+    def test_radar_exposes_24_48_72_closed_1h_windows(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(80, wide=True)
+        c4h = self.flat_candles(40, wide=True)
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 100.8, [], [],
+            self.aligned_bullish_flow(),
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"},
+            [],
+        )
+        breakout = result["breakout"]
+        self.assertEqual(set(breakout["lookback_windows"]), {"24", "48", "72"})
+        self.assertEqual(breakout["available_lookbacks"], [24, 48, 72])
+        self.assertEqual(breakout["lookback_bars"], 24)
+        self.assertEqual(breakout["status"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(breakout["entry_permission"], "NEVER_FROM_RADAR")
+
+    def test_longer_1h_sideway_window_is_selected_when_24_bar_window_is_not_compressed(self):
+        c1h = []
+        # A repeated broad range precedes the recent directional move and compression.
+        for _ in range(48):
+            c1h.append({"open": 101.0, "high": 102.0, "low": 90.0,
+                        "close": 101.0, "volume": 100.0})
+        for i in range(12):
+            opn = 90.0 + i
+            c1h.append({"open": opn, "high": opn+1.0, "low": opn,
+                        "close": opn+1.0, "volume": 100.0})
+        for _ in range(13):
+            c1h.append({"open": 101.4, "high": 102.0, "low": 101.15,
+                        "close": 101.8, "volume": 100.0})
+        c15 = self.flat_candles(40, wide=False)
+        c4h = self.flat_candles(40, wide=False)
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 101.8, [], [],
+            self.aligned_bullish_flow(),
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"},
+            [],
+        )
+        breakout = result["breakout"]
+        self.assertEqual(breakout["lookback_windows"]["24"]["status"], "NO_CLEAR_COMPRESSION")
+        self.assertEqual(breakout["lookback_windows"]["48"]["status"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(breakout["lookback_bars"], 48)
+        self.assertEqual(breakout["direction"], "BULLISH")
+        self.assertEqual(breakout["status"], "PRE_BREAKOUT_WATCH")
+
+    def test_bearish_edge_pressure_creates_short_prebreakout_watch(self):
+        c15 = self.flat_candles(40, wide=False)
+        c1h = self.flat_candles(40, wide=True)
+        for i in range(-12, -1):
+            c1h[i] = {"open": 98.7, "high": 99.3, "low": 98.0,
+                      "close": 98.3, "volume": 100.0}
+        c4h = self.flat_candles(40, wide=False)
+        bearish_flow = {
+            "spot": {
+                "spot_cvd_15m": "BEARISH", "spot_cvd_1h": "BEARISH",
+                "spot_cvd_4h": "BEARISH", "spot_taker_delta_15m": "BEARISH",
+            },
+            "futures": {
+                "futures_cvd_15m": "BEARISH", "futures_cvd_1h": "BEARISH",
+                "futures_taker_delta_15m": "BEARISH",
+            },
+        }
+        result = ENGINE._build_prediction_radar(
+            c15, c1h, c4h, 98.3, [], [], bearish_flow,
+            {"15m": "UNKNOWN", "1h": "UNKNOWN"}, [],
+        )
+        breakout = result["breakout"]
+        self.assertEqual(breakout["status"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(breakout["direction"], "BEARISH")
+        self.assertTrue(breakout["lower_pressure"])
+        self.assertEqual(breakout["entry_permission"], "NEVER_FROM_RADAR")
+
     def test_major_reversal_radar_marks_location_without_entry_permission(self):
         c15 = self.flat_candles(40, wide=False)
         c15[-4] = {"open": 101.4, "high": 101.6, "low": 100.8, "close": 101.0}
