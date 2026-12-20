@@ -1990,7 +1990,7 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
         self.assertNotIn('"COINGLASS LEGEND "+APP_VERSION+" · BTC ANALYSIS ENGINE"', source)
         self.assertIn('REVERSAL EVENT WINDOW {side}', source)
         self.assertNotIn('SETUP EXPIRY {side}', source)
-        self.assertIn("Chưa qua đủ trigger, retest, flow và Daily gate; live price được kiểm tra riêng.", source)
+        self.assertIn("V2 chưa có setup đạt đủ trigger, flow, MTF và RR; Daily chỉ là context cho Reversal, live quote được kiểm tra riêng.", source)
 
 
 class CoinGlassDOMValidationTests(unittest.TestCase):
