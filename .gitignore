@@ -1,0 +1,4 @@
+# Local GitHub Personal Access Token (DPAPI-encrypted for the current Windows user)
+/github_token.dpapi
+/github_token.dpapi.tmp
+.github_token_test_*.dpapi
