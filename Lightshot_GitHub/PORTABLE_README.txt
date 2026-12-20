@@ -20,3 +20,10 @@ PHIM TAT VA TEN FILE
 - Ctrl + Q: chụp khoanh vùng màn hình.
 - Tên ảnh tự tăng dần 1.png, 2.png, 3.png... khi lưu hoặc upload.
 - Các nút Lưu ảnh, Copy ảnh, Upload GitHub, Chụp lại nằm ở thanh trên cùng cửa sổ chỉnh sửa.
+
+TUY CHON TRAY / KHOI DONG WINDOWS
+- Trong Cài đặt GitHub, bật "Chạy ẩn dưới System Tray" để ứng dụng khởi động ẩn.
+- Khi bật, nút X của cửa sổ chính sẽ đưa ứng dụng xuống khay hệ thống.
+- Nhấn phải biểu tượng khay hệ thống để Mở Lightshot, Chụp vùng (Ctrl + Q), hoặc Thoát.
+- Bật "Khởi động cùng Windows" để tự mở theo tài khoản Windows hiện tại.
+- Nếu di chuyển thư mục portable sau khi bật tự khởi động, hãy tắt rồi bật lại tuỳ chọn đó.
