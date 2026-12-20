@@ -341,30 +341,101 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
             self.assertEqual(pages[code].front_count, 1)
 
     def test_heatmap_range_pages_are_activated_and_selected_sequentially(self):
+        class FakePage:
+            def __init__(self):
+                self.current = None
+
+            async def bring_to_front(self):
+                return None
+
+            async def wait_for_timeout(self, _milliseconds):
+                return None
+
         async def run_checks():
             worker = object.__new__(APP.LiquidationWorker)
+            worker.range_pages = {}
+            worker.range_selection_status = {}
+            worker.range_tabs_shared = False
             order = []
 
             async def fake_select(page, label, code):
                 order.append(code)
+                page.current = label
                 await asyncio.sleep(0)
                 return {"range_code": code, "target": label, "verified": True}
 
+            async def fake_read(page):
+                return page.current
+
             worker._async_select_range = fake_select
+            worker._async_read_display_range = fake_read
             selected = [
-                ("24 hour", "24h", object()),
-                ("3 day", "3d", object()),
-                ("1 week", "7d", object()),
+                ("24 hour", "24h", FakePage()),
+                ("3 day", "3d", FakePage()),
+                ("1 week", "7d", FakePage()),
             ]
             results = await worker._async_select_ranges_sequential(selected)
-            return order, results
+            return order, results, worker
 
-        order, results = asyncio.run(run_checks())
+        order, results, worker = asyncio.run(run_checks())
         self.assertEqual(order, ["24h", "3d", "7d"])
         self.assertEqual(len(results), 3)
         self.assertTrue(all(item["verified"] for item in results))
+        self.assertFalse(worker.range_tabs_shared)
 
+    def test_detects_coinGlass_range_state_shared_across_tabs(self):
+        class FakePage:
+            def __init__(self, current):
+                self.current = current
 
+            async def bring_to_front(self):
+                return None
+
+            async def wait_for_timeout(self, _milliseconds):
+                return None
+
+        async def run_checks():
+            worker = object.__new__(APP.LiquidationWorker)
+
+            async def fake_read(page):
+                return page.current
+
+            worker._async_read_display_range = fake_read
+            selected = [
+                ("24 hour", "24h", FakePage("1 week")),
+                ("3 day", "3d", FakePage("1 week")),
+                ("1 week", "7d", FakePage("1 week")),
+            ]
+            return await worker._async_detect_shared_range_state(selected)
+
+        state = asyncio.run(run_checks())
+        self.assertTrue(state["shared"])
+        self.assertEqual(set(state["observed"].values()), {"1 week"})
+
+    def test_shared_range_mode_captures_one_period_at_a_time_on_same_tab(self):
+        async def run_checks(temp_dir):
+            worker = object.__new__(APP.LiquidationWorker)
+            page = object()
+            worker.range_pages = {"24h": page, "3d": page, "7d": page}
+            worker.range_tabs_shared = True
+            calls = []
+
+            async def fake_capture(range_codes, data):
+                calls.append((range_codes[0], data["session_dir"]))
+                return ([{"range_code": range_codes[0]}], [], Path(data["session_dir"]))
+
+            worker._capture_ranges_concurrently = fake_capture
+            result = await worker._capture_ranges_shared_tab_sequential(
+                ["24h", "3d", "7d"], {"session_dir": temp_dir}
+            )
+            return calls, result
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            calls, (successes, failures, session) = asyncio.run(run_checks(temp_dir))
+        self.assertEqual([code for code, _path in calls], ["24h", "3d", "7d"])
+        self.assertEqual(len(successes), 3)
+        self.assertEqual(failures, [])
+        self.assertEqual(session, Path(temp_dir))
 class CoinGlassDOMValidationTests(unittest.TestCase):
     def test_key_levels_dom_requires_complete_short_and_long_rows(self):
         rows = [
