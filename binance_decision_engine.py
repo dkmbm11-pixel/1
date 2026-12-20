@@ -557,14 +557,43 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
         direction = "BEARISH"
     if direction is None or not (break_up or break_down):
         watch_direction = direction or "UNRESOLVED"
+        directional_flow = (
+            flow_bull if direction == "BULLISH" else
+            flow_bear if direction == "BEARISH" else None
+        )
+        edge_touches = (
+            top_touches if direction == "BULLISH" else
+            bottom_touches if direction == "BEARISH" else 0
+        )
         watch_score = min(75, 35 + 5 * max(top_touches, bottom_touches)
-                          + (flow_bull["points"] if direction == "BULLISH" else
-                             flow_bear["points"] if direction == "BEARISH" else 0))
+                          + (directional_flow["points"] if directional_flow else 0))
+        # CORE is deliberately selective: require repeated tests of the active
+        # breakout edge plus simultaneous Spot and Futures confirmation. A
+        # directional hint with only partial flow remains EARLY, not CORE.
+        core_watch = bool(
+            direction in ("BULLISH", "BEARISH")
+            and edge_touches >= 3
+            and watch_score >= 60
+            and directional_flow
+            and directional_flow["confirmed"]
+        )
+        watch_tier = (
+            "CORE" if core_watch else
+            "EARLY" if direction in ("BULLISH", "BEARISH") else "OBSERVATION"
+        )
         result.update({
             "state": "PRE_BREAKOUT_WATCH",
             "direction": watch_direction,
-            "watch_tier": "EARLY" if direction in ("BULLISH", "BEARISH") else "OBSERVATION",
+            "watch_tier": watch_tier,
+            "watch_tier_reason": (
+                "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS"
+                if core_watch else
+                "DIRECTIONAL_COMPRESSION_WITH_PARTIAL_EVIDENCE"
+                if direction in ("BULLISH", "BEARISH") else
+                "NO_RESOLVED_DIRECTIONAL_PRESSURE"
+            ),
             "watch_score": watch_score,
+            "edge_touches": edge_touches,
             "range_high": round(high, 2), "range_low": round(low, 2),
             "lookback_hours": lookback,
             "top_touches": top_touches, "bottom_touches": bottom_touches,
