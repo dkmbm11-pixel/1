@@ -5269,7 +5269,8 @@ class BTCAnalysisEngine:
 
     @classmethod
     def _build_early_reversal_candidates(cls, candles, atr, live_price, long_zones, short_zones,
-                                         swing_levels, flow_snapshot, oi_snapshot, max_age_bars=2):
+                                         swing_levels, flow_snapshot, oi_snapshot, max_age_bars=2,
+                                         live_quote_valid=False):
         """Find pre-CHoCH reversal candidates from a liquidity reaction + micro trigger.
 
         This lane is independent of global Directional Flow Score and formal Sweep/CHoCH
@@ -5493,7 +5494,7 @@ class BTCAnalysisEngine:
                 target_before_entry_audit = audit_target_before_entry(
                     side, tp1, candles[idx + 1:],
                     entry_ready=False, live_price=live_price,
-                    live_quote_valid=live_price is not None,
+                    live_quote_valid=bool(live_quote_valid),
                 )
                 target_reached_before_entry = bool(
                     target_before_entry_audit.get("target_touched_before_entry")
@@ -8179,7 +8180,8 @@ class BTCAnalysisEngine:
             c15, atr, live_reference_price, long_zones, short_zones,
             {"LONG": list(s1h_low) + list(s15_low),
              "SHORT": list(s1h_high) + list(s15_high)},
-            flow_snapshot, oi_snapshot, max_age_bars=2)
+            flow_snapshot, oi_snapshot, max_age_bars=2,
+            live_quote_valid=bool(price_sync.get("live_quote_valid", False)))
 
         def build_plan(direction, signal_type, level, source, sweep_extreme, flow, confirmed,
                        event_candle=None, event_index=None):
