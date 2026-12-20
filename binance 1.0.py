@@ -15237,14 +15237,14 @@ class App:
         if self._closing or not self._startup_auto_open or self._auto_liquidation_scheduled:
             return
         self._auto_liquidation_scheduled = True
-        self.status.set("Chart window đã được tạo · Liquidation sẽ mở sau 3 giây…")
+        self.status.set("Đang mở CoinGlass Heatmap 24H/3D/7D…")
         self.root.after(STARTUP_AUTO_OPEN_DELAY_MS, self._startup_open_liquidation)
 
     def _startup_open_liquidation(self):
         if self._closing or not self._startup_auto_open:
             return
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            self.status.set("Đang mở Liquidation Chromium sau độ trễ 3 giây…")
+            self.status.set("Đang mở CoinGlass Heatmap Chromium…")
             self.open_liquidation_browser()
 
     def open_browser(self):
@@ -15467,8 +15467,8 @@ class App:
             self._capture_both_active = False
             if self._capture_both_errors:
                 detail = " · ".join(self._capture_both_errors)
-                self.status.set("ANALYZE dừng vì lỗi capture/OCR: " + detail)
-                self._set_analysis_button_idle("Capture/OCR thất bại · chưa chạy phân tích trên dữ liệu cũ.")
+                self.status.set("ANALYZE dừng vì lỗi CoinGlass Heatmap capture: " + detail)
+                self._set_analysis_button_idle("Heatmap capture thất bại · chưa chạy phân tích trên dữ liệu cũ.")
                 self.main_notebook.select(self.analysis_page)
                 self._schedule_auto_next_cycle()
                 return
@@ -16554,7 +16554,7 @@ class App:
                         ("Auto upload thành công · " if payload.get("automatic") else "GitHub upload thành công · ")
                         + commit_sha[:12]
                     )
-                    self.status.set("Đã upload BTC Full Report lên GitHub · main/report.")
+                    self.status.set("Đã upload Binance Full Report lên GitHub · main/binance_report.")
                     if not payload.get("automatic"):
                         messagebox.showinfo("UPLOAD REPORT · SUCCESS", message)
                 elif kind == "github_upload_error":
