@@ -17,6 +17,39 @@ SPEC.loader.exec_module(APP)
 
 
 class BinanceMetricProviderTests(unittest.TestCase):
+    def test_ohlc_provider_accepts_contiguous_closed_candles(self):
+        interval = "15m"
+        cfg = APP.OHLCDataProvider.CONFIG[interval]
+        interval_ms = cfg["interval_ms"]
+        start_ms = 1_700_000_000_000
+        rows = []
+        for index in range(cfg["minimum"]):
+            open_ms = start_ms + index * interval_ms
+            close_ms = open_ms + interval_ms - 1
+            rows.append([open_ms, "100", "102", "99", "101", "12", close_ms])
+        parsed, lag_ms = APP.OHLCDataProvider._parse_rows(
+            rows, interval, now_ms=rows[-1][6] + 2
+        )
+        self.assertEqual(len(parsed), cfg["minimum"])
+        self.assertEqual(parsed[-1]["close_time_ms"], rows[-1][6])
+        self.assertEqual(lag_ms, 2)
+
+    def test_ohlc_provider_fails_closed_when_an_internal_candle_is_missing(self):
+        interval = "15m"
+        cfg = APP.OHLCDataProvider.CONFIG[interval]
+        interval_ms = cfg["interval_ms"]
+        start_ms = 1_700_000_000_000
+        indices = [i for i in range(cfg["minimum"] + 1) if i != 4]
+        rows = []
+        for index in indices:
+            open_ms = start_ms + index * interval_ms
+            close_ms = open_ms + interval_ms - 1
+            rows.append([open_ms, "100", "102", "99", "101", "12", close_ms])
+        with self.assertRaisesRegex(ValueError, "chuỗi OHLC bị thiếu/lệch nến"):
+            APP.OHLCDataProvider._parse_rows(
+                rows, interval, now_ms=rows[-1][6] + 2
+            )
+
     def test_flow_delta_uses_only_closed_1m_candles_and_supports_both_units(self):
         rows = [
             [0, "0", "0", "0", "0", "10", 59999, "1000", 1, "6", "600", "0"],
@@ -255,6 +288,72 @@ class BinanceMetricProviderTests(unittest.TestCase):
 
 
 
+class AnalysisEngineRegressionTests(unittest.TestCase):
+    def test_directional_flow_uses_cvd_votes_without_double_counting_taker_delta(self):
+        engine = APP.BTCAnalysisEngine
+        self.assertEqual(
+            engine.SPOT_FLOW_METRIC_IDS,
+            ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h"),
+        )
+        self.assertEqual(
+            engine.FUTURES_FLOW_METRIC_IDS,
+            ("futures_cvd_15m", "futures_cvd_1h"),
+        )
+        self.assertNotIn("spot_taker_delta_15m", engine.SPOT_FLOW_METRIC_IDS)
+        self.assertNotIn("futures_taker_delta_15m", engine.FUTURES_FLOW_METRIC_IDS)
+        self.assertNotIn("spot_taker_delta_15m", engine.FLOW_WEIGHTS)
+        self.assertNotIn("futures_taker_delta_15m", engine.FLOW_WEIGHTS)
+
+    def test_daily_mixed_gate_blocks_trend_and_countertrend_reversal_entries(self):
+        gate = APP.daily_reversal_entry_gate_reason
+        self.assertEqual(gate("LONG", "MIXED"), "DAILY_BIAS_MIXED")
+        self.assertEqual(gate("SHORT", "MIXED"), "DAILY_BIAS_MIXED")
+        self.assertEqual(
+            gate("LONG", "BEARISH", daily_alerts={}, phase="early"),
+            "DAILY_COUNTER_TREND_NO_TURN_PERMISSION",
+        )
+
+    def test_major_reversal_context_is_not_counted_as_actual_zone_rejection(self):
+        components = {
+            "proximity": 10,
+            "liquidity_confluence": 20,
+            "pressure_exhaustion": 10,
+            "spot_futures_context": 5,
+            "oi_context": 0,
+            "crowding_context": 0,
+            "4h_swing_overlap": 0,
+            "closed_15m_rejection": 0,
+        }
+        context_only = APP.major_reversal_score_breakdown(
+            components, pressure_exhaustion_zone_specific=False
+        )
+        at_zone = APP.major_reversal_score_breakdown(
+            components, pressure_exhaustion_zone_specific=True
+        )
+        self.assertEqual(context_only["actual_reversal_evidence_points"], 0)
+        self.assertEqual(context_only["precursor_context_points"], 45)
+        self.assertEqual(at_zone["actual_reversal_evidence_points"], 10)
+        self.assertEqual(at_zone["total_points"], context_only["total_points"])
+
+    def test_latest_funding_is_not_mislabeled_as_a_four_hour_metric(self):
+        row = next(x for x in APP.DEFAULT_INDICATORS if x["id"] == "funding_4h")
+        self.assertEqual(row["name"], "Latest Funding Rate")
+        self.assertEqual(row["tf"], "LATEST")
+        self.assertEqual(APP.BTCAnalysisEngine.METRIC_NAMES["funding_4h"], "Latest Funding Rate")
+        self.assertEqual(APP.BTCAnalysisEngine.METRIC_MAX_AGE_MIN["funding_4h"], 15)
+
+    def test_heatmap_levels_require_range_label_verification_for_the_correct_slot(self):
+        audit = APP.BTCAnalysisEngine._range_label_audit_passed
+        correct = {
+            "range_label_validation": "VERIFIED_AT_ANALYSIS",
+            "expected_range_label": "24 hour",
+            "detected_range_label": "24 hour",
+        }
+        self.assertTrue(audit(correct, "24h"))
+        self.assertFalse(audit({}, "24h"))
+        self.assertFalse(audit(dict(correct, detected_range_label="3 day"), "24h"))
+        self.assertFalse(audit(dict(correct, expected_range_label="3 day"), "24h"))
+
 class HeatmapRangeSelectionTests(unittest.TestCase):
     def test_waits_for_full_page_load_without_reading_range_label(self):
         class FakePage:
@@ -335,6 +434,69 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Thiếu tab Liquidation: 3d"):
             worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
 
+    def test_visible_range_labels_are_verified_when_analysis_starts(self):
+        class FakePage:
+            def __init__(self, code):
+                self.code = code
+
+            def is_closed(self):
+                return False
+
+        worker = object.__new__(APP.LiquidationWorker)
+        worker.range_pages = {
+            "24h": FakePage("24h"),
+            "3d": FakePage("3d"),
+            "7d": FakePage("7d"),
+        }
+        worker.range_selection_status = {}
+        reads = []
+
+        async def read_range(page):
+            reads.append(page.code)
+            return {"24h": "24 hour", "3d": "3 day", "7d": "1 week"}[page.code]
+
+        worker._async_read_display_range = read_range
+        selected = worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
+        inspected = asyncio.run(worker._validate_manual_range_pages_for_analysis(selected))
+        self.assertEqual(len(inspected), 3)
+        self.assertEqual(set(reads), {"24h", "3d", "7d"})
+        for code, label in (("24h", "24 hour"), ("3d", "3 day"), ("7d", "1 week")):
+            status = worker.range_selection_status[code]
+            self.assertTrue(status["verified"])
+            self.assertEqual(status["detected_label"], label)
+            self.assertEqual(status["range_label_check"], "VERIFIED_AT_ANALYSIS")
+            self.assertEqual(status["method"], "VISIBLE_RANGE_LABEL_AT_ANALYSIS")
+
+    def test_analysis_range_mismatch_blocks_before_refresh(self):
+        class FakePage:
+            def is_closed(self):
+                return False
+
+        worker = object.__new__(APP.LiquidationWorker)
+        worker.range_pages = {"24h": FakePage()}
+        worker.range_selection_status = {}
+        refreshed = []
+
+        async def wrong_range(_page):
+            return "3 day"
+
+        async def refresh(_page, _label, _code):
+            refreshed.append(True)
+            return {}
+
+        worker._async_read_display_range = wrong_range
+        worker._async_refresh_and_wait = refresh
+        with tempfile.TemporaryDirectory() as temp_dir:
+            successes, failures, _session = asyncio.run(
+                worker._capture_ranges_concurrently(
+                    ["24h"], {"session_dir": temp_dir}
+                )
+            )
+        self.assertEqual(successes, [])
+        self.assertEqual(len(failures), 1)
+        self.assertIn("cần 24 hour", failures[0]["error"])
+        self.assertEqual(refreshed, [])
+
     def test_chromium_windows_are_not_sent_to_background(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertNotIn("keep_chromium_window_background(", source)
@@ -362,6 +524,10 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertNotIn("bring_to_front(", worker_source)
         self.assertIn("new_background_page_async(context)", worker_source)
         self.assertIn("page.goto(LIQUIDATION_URL, wait_until=\"domcontentloaded\"", worker_source)
+        run_start = worker_source.index("async def _run_async(self):")
+        capture_start = worker_source.index("async def _capture_ranges_concurrently", run_start)
+        startup_body = worker_source[run_start:capture_start]
+        self.assertNotIn("_validate_manual_range_pages_for_analysis(", startup_body)
 
     def test_background_tab_helper_never_falls_back_to_foreground_new_page(self):
         class ModernContext:
