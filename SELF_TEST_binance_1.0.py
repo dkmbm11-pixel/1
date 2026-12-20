@@ -412,6 +412,46 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertTrue(state["shared"])
         self.assertEqual(set(state["observed"].values()), {"1 week"})
 
+    def test_range_selector_switches_to_shared_tab_mode_when_tabs_sync(self):
+        class FakePage:
+            async def bring_to_front(self):
+                return None
+
+            async def wait_for_timeout(self, _milliseconds):
+                return None
+
+        async def run_checks():
+            worker = object.__new__(APP.LiquidationWorker)
+            shared = {"current": "24 hour"}
+            pages = [FakePage(), FakePage(), FakePage()]
+            selected = [
+                ("24 hour", "24h", pages[0]),
+                ("3 day", "3d", pages[1]),
+                ("1 week", "7d", pages[2]),
+            ]
+            worker.range_pages = {code: page for _label, code, page in selected}
+            worker.range_selection_status = {}
+            worker.range_tabs_shared = False
+
+            async def fake_select(_page, label, code):
+                shared["current"] = label
+                return {"range_code": code, "target": label, "verified": True}
+
+            async def fake_read(_page):
+                return shared["current"]
+
+            worker._async_select_range = fake_select
+            worker._async_read_display_range = fake_read
+            results = await worker._async_select_ranges_sequential(selected)
+            return worker, pages, results
+
+        worker, pages, results = asyncio.run(run_checks())
+        self.assertTrue(worker.range_tabs_shared)
+        self.assertEqual(len({id(page) for page in worker.range_pages.values()}), 1)
+        self.assertTrue(all(item["method"] == "SHARED_TAB_SEQUENTIAL" for item in results))
+        self.assertEqual(set(worker.range_selection_status), {"24h", "3d", "7d"})
+
+
     def test_shared_range_mode_captures_one_period_at_a_time_on_same_tab(self):
         async def run_checks(temp_dir):
             worker = object.__new__(APP.LiquidationWorker)
