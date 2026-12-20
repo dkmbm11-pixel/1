@@ -12677,7 +12677,8 @@ class App:
             "• Các báo cáo BTC Analysis (JSON/TXT).\n"
             "• Lịch sử tín hiệu Engine: engine_entry_history.csv.\n"
             "• Lịch sử khớp lệnh cũ: trade_entries.csv.\n\n"
-            "GIỮ NGUYÊN: ảnh chụp, dữ liệu OCR/indicator, Key Levels/Heatmap, tọa độ ROI, cấu hình và browser profiles.\n\n"
+            "GIỮ NGUYÊN: Historical Replay, Forward Snapshot Audit + snapshot JSONL, ảnh chụp, "
+            "dữ liệu OCR/indicator, Key Levels/Heatmap, tọa độ ROI, cấu hình và browser profiles.\n\n"
             "Thao tác này không thể hoàn tác."
         )
         if not confirmed:
