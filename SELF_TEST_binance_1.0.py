@@ -424,7 +424,9 @@ class HistoricalReplayTests(unittest.TestCase):
                 return {}
 
         dataset = {
-            "start_ms": first_stamp, "end_ms": second_stamp,
+            # Replay date filtering uses candle open_time_ms; the analysis cursor
+            # itself advances only once each selected 15M candle is fully closed.
+            "start_ms": c15[40]["open_time_ms"], "end_ms": second_stamp,
             "frames": {"15m": c15, "1h": c1h, "4h": c4h, "1d": []},
             "flow_5m": {"spot": [], "futures": []},
             "warnings": [], "flow_source": "TEST",
