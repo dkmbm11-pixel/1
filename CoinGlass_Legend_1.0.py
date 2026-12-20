@@ -11888,7 +11888,7 @@ class App:
                 messagebox.showwarning(
                     "GitHub token",
                     "Không lưu được token vào Windows Credential Manager. "
-                    "Ứng dụng vẫn tiếp tục upload nhưng token chỉ còn trong RAM đến khi đóng ứng dụng.\\n\\n"
+                    "Ứng dụng vẫn tiếp tục upload nhưng token chỉ còn trong RAM đến khi đóng ứng dụng.\n\n"
                     f"{type(storage_exc).__name__}: {storage_exc}",
                     parent=self.root,
                 )
