@@ -224,18 +224,21 @@ def _windows_credential_manager_api():
     return advapi, CREDENTIALW
 
 
-def save_github_token_to_credential_manager(token):
+def save_github_token_to_credential_manager(token, *, target=GITHUB_TOKEN_CREDENTIAL_TARGET):
     """Persist a GitHub PAT in the current Windows user's encrypted credential vault."""
     token = str(token or "").strip()
     if not token:
         raise ValueError("GitHub token đang trống.")
+    target = str(target or "").strip()
+    if not target:
+        raise ValueError("Windows Credential Manager target đang trống.")
     advapi, credential_type = _windows_credential_manager_api()
     encoded = token.encode("utf-8")
     blob = ctypes.create_string_buffer(encoded)
     credential = credential_type()
     credential.Flags = 0
     credential.Type = CRED_TYPE_GENERIC
-    credential.TargetName = GITHUB_TOKEN_CREDENTIAL_TARGET
+    credential.TargetName = target
     credential.Comment = "CoinGlass Legend 1.0 GitHub report upload token"
     credential.CredentialBlobSize = len(encoded)
     credential.CredentialBlob = ctypes.cast(blob, ctypes.POINTER(ctypes.c_ubyte))
@@ -250,14 +253,17 @@ def save_github_token_to_credential_manager(token):
     return True
 
 
-def load_github_token_from_credential_manager():
+def load_github_token_from_credential_manager(*, target=GITHUB_TOKEN_CREDENTIAL_TARGET):
     """Load the saved GitHub PAT; return None when no credential exists."""
     if os.name != "nt":
         return None
+    target = str(target or "").strip()
+    if not target:
+        raise ValueError("Windows Credential Manager target đang trống.")
     advapi, credential_type = _windows_credential_manager_api()
     credential_pointer = ctypes.POINTER(credential_type)()
     found = advapi.CredReadW(
-        GITHUB_TOKEN_CREDENTIAL_TARGET, CRED_TYPE_GENERIC, 0,
+        target, CRED_TYPE_GENERIC, 0,
         ctypes.byref(credential_pointer),
     )
     if not found:
@@ -278,10 +284,13 @@ def load_github_token_from_credential_manager():
         advapi.CredFree(ctypes.cast(credential_pointer, ctypes.c_void_p))
 
 
-def delete_github_token_from_credential_manager():
+def delete_github_token_from_credential_manager(*, target=GITHUB_TOKEN_CREDENTIAL_TARGET):
     """Delete the saved token from the current Windows user's credential vault."""
+    target = str(target or "").strip()
+    if not target:
+        raise ValueError("Windows Credential Manager target đang trống.")
     advapi, _credential_type = _windows_credential_manager_api()
-    deleted = advapi.CredDeleteW(GITHUB_TOKEN_CREDENTIAL_TARGET, CRED_TYPE_GENERIC, 0)
+    deleted = advapi.CredDeleteW(target, CRED_TYPE_GENERIC, 0)
     if not deleted:
         error_code = ctypes.get_last_error()
         if error_code == WINDOWS_ERROR_NOT_FOUND:
