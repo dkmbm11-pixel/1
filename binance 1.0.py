@@ -9710,6 +9710,23 @@ class BTCAnalysisEngine:
             )
         if continuation.get("evidence"):
             lines.append("  Evidence: " + "; ".join(str(x) for x in continuation.get("evidence")[:6]))
+        breakout_entry_plans = reversal.get("breakout_entry_plans") or {}
+        for route, route_label in (
+            ("early", "EARLY BREAKOUT"),
+            ("confirmed", "BREAKOUT RETEST"),
+            ("no_retest", "NO-RETEST CONTINUATION"),
+        ):
+            plan = breakout_entry_plans.get(route) or {}
+            lines.append(
+                f"  {route_label}: {plan.get('status', 'WAIT_BREAKOUT')} · "
+                f"{plan.get('direction', '—')} · TF {str(plan.get('timeframe') or '—').upper()} · "
+                f"Entry {px(plan.get('entry'))} · SL {px(plan.get('stop_loss'))} · "
+                f"TP1 {px(plan.get('take_profit_1'))} · TP2 {px(plan.get('take_profit_2'))} · "
+                f"RR {plan.get('risk_reward_1') if plan.get('risk_reward_1') is not None else '—'} · "
+                f"Daily penalty {plan.get('daily_priority_penalty', 0)}"
+            )
+            if plan.get("reason"):
+                lines.append("    Reason: " + str(plan.get("reason")))
         breakout_conflict = breakout_direction_conflict_note(breakout_radar, continuation)
         if breakout_conflict:
             lines.append(breakout_conflict)
@@ -16720,6 +16737,17 @@ class App:
         if (primary.get("status") == "READY_CONDITIONAL_ENTRY" and primary_side and
                 not daily_setup_suppression_reason(primary_side, daily_alerts)):
             candidates.append((primary, "TREND"))
+        breakout_plans = reversals.get("breakout_entry_plans") or {}
+        for route, ready_status in (
+            ("early", "EARLY_BREAKOUT_ENTRY_READY"),
+            ("confirmed", "CONFIRMED_BREAKOUT_ENTRY_READY"),
+            ("no_retest", "NO_RETEST_CONTINUATION_ENTRY_READY"),
+        ):
+            plan = breakout_plans.get(route) or {}
+            if (plan.get("status") == ready_status
+                    and plan.get("daily_entry_permission") is True):
+                candidates.append((plan, "BREAKOUT_" + route.upper()))
+
         for side in ("LONG", "SHORT"):
             item = reversals.get(side) or {}
             if item.get("daily_entry_permission") is False:
@@ -16756,11 +16784,16 @@ class App:
                 entry_text_type = str(setup.get("entry"))
             row_setup = dict(setup)
             row_setup["direction"] = "BULLISH" if is_long else "BEARISH"
-            row_setup["setup_type"] = f"{setup.get('signal') or setup.get('setup_type') or 'REVERSAL'}_{phase}_{entry_text_type}"
+            base_setup_type = setup.get("setup_type") or setup.get("signal") or "REVERSAL"
+            row_setup["setup_type"] = f"{base_setup_type}_{phase}_{entry_text_type}"
             signature = engine_setup_signature(row_setup)
             row = {
                 "recorded_at_local": recorded_at,
-                "source": "REVERSAL_ENGINE" if phase != "TREND" else "ENGINE_SIGNAL",
+                "source": (
+                    "ENGINE_SIGNAL" if phase == "TREND" else
+                    "BREAKOUT_ENGINE" if phase.startswith("BREAKOUT_") else
+                    "REVERSAL_ENGINE"
+                ),
                 "direction": normalized_direction,
                 "entry": setup.get("entry"),
                 "stop_loss": setup.get("stop_loss"),
@@ -17445,6 +17478,32 @@ class App:
                     "entry_max": trend.get("entry_max"), "stop": trend.get("stop_loss"),
                     "tp1": trend.get("take_profit_1"), "tp2": trend.get("take_profit_2"),
                     "rr": trend.get("risk_reward_1"), "note": trend.get("reason") or "Flow, cấu trúc và RR đã qua cổng setup.",
+                })
+
+        breakout_plans = reversals.get("breakout_entry_plans") or {}
+        for route, ready_status in (
+            ("early", "EARLY_BREAKOUT_ENTRY_READY"),
+            ("confirmed", "CONFIRMED_BREAKOUT_ENTRY_READY"),
+            ("no_retest", "NO_RETEST_CONTINUATION_ENTRY_READY"),
+        ):
+            plan = breakout_plans.get(route) or {}
+            if (plan.get("status") == ready_status
+                    and plan.get("daily_entry_permission") is True
+                    and all(plan.get(key) is not None for key in ("entry", "stop_loss", "take_profit_1"))):
+                side = str(plan.get("side") or ("LONG" if plan.get("direction") == "BULLISH" else "SHORT")).upper()
+                route_label = {
+                    "early": "EARLY BREAKOUT",
+                    "confirmed": "BREAKOUT RETEST",
+                    "no_retest": "NO-RETEST CONTINUATION",
+                }[route]
+                entries.append({
+                    "title": f"{side} · {route_label} · {str(plan.get('timeframe') or '—').upper()}",
+                    "state": f"{ready_status} · ENTRY PERMISSION CONFIRMED · LIVE RR RECHECKED · NOT AN ORDER",
+                    "entry": plan.get("entry"), "entry_min": plan.get("entry_min"),
+                    "entry_max": plan.get("entry_max"), "stop": plan.get("stop_loss"),
+                    "tp1": plan.get("take_profit_1"), "tp2": plan.get("take_profit_2"),
+                    "rr": plan.get("risk_reward_1"),
+                    "note": str(plan.get("reason") or "Breakout Entry đã qua trigger/MTF/Flow/TP/RR gates."),
                 })
 
         for side in ("LONG", "SHORT"):
