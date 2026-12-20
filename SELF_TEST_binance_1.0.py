@@ -415,7 +415,12 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
     def test_shared_range_mode_captures_one_period_at_a_time_on_same_tab(self):
         async def run_checks(temp_dir):
             worker = object.__new__(APP.LiquidationWorker)
-            page = object()
+
+            class FakePage:
+                def is_closed(self):
+                    return False
+
+            page = FakePage()
             worker.range_pages = {"24h": page, "3d": page, "7d": page}
             worker.range_tabs_shared = True
             calls = []
