@@ -31,6 +31,74 @@ class PreReversalEvidenceScoringTests(unittest.TestCase):
         self.assertEqual(MODULE.pre_reversal_candle_evidence_score(False, False, False), 0)
 
 
+class TargetBeforeEntryAuditTests(unittest.TestCase):
+    def test_short_tp_touch_after_event_invalidates_unentered_plan(self):
+        audit = MODULE.audit_target_before_entry(
+            "SHORT", 98.0,
+            [{"high": 101.0, "low": 97.5, "close_time_ms": 15}],
+        )
+        self.assertTrue(audit["target_touched_before_entry"])
+        self.assertEqual(audit["state"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertEqual(audit["source"], "CLOSED_15M_HIGH_LOW")
+        self.assertEqual(audit["observed_price"], 97.5)
+
+    def test_long_tp_touch_after_event_invalidates_unentered_plan(self):
+        audit = MODULE.audit_target_before_entry(
+            "LONG", 103.0,
+            [{"high": 104.0, "low": 99.0, "close_time_ms": 30}],
+        )
+        self.assertTrue(audit["target_touched_before_entry"])
+        self.assertEqual(audit["observed_price"], 104.0)
+
+    def test_fresh_live_ticker_can_detect_target_before_entry_when_ohlc_did_not(self):
+        audit = MODULE.audit_target_before_entry(
+            "SHORT", 98.0, [{"high": 101.0, "low": 99.0}],
+            live_price=97.7, live_quote_valid=True,
+        )
+        self.assertTrue(audit["target_touched_before_entry"])
+        self.assertEqual(audit["source"], "FRESH_LIVE_TICKER")
+
+    def test_target_touch_after_entry_ready_candle_is_not_counted_as_pre_entry(self):
+        audit = MODULE.audit_target_before_entry(
+            "SHORT", 98.0,
+            [
+                {"high": 101.0, "low": 99.0},
+                {"high": 100.0, "low": 96.0},
+            ],
+            entry_ready=True, entry_candle_offset=0,
+            live_price=96.0, live_quote_valid=True,
+        )
+        self.assertFalse(audit["target_touched_before_entry"])
+        self.assertEqual(audit["state"], "NOT_REACHED_BEFORE_ENTRY")
+
+    def test_tp_touch_on_entry_confirmation_candle_is_conservatively_pre_entry(self):
+        audit = MODULE.audit_target_before_entry(
+            "SHORT", 98.0,
+            [{"high": 100.0, "low": 97.0}],
+            entry_ready=True, entry_candle_offset=0,
+        )
+        self.assertTrue(audit["target_touched_before_entry"])
+        self.assertEqual(audit["source"], "CLOSED_15M_HIGH_LOW")
+
+    def test_target_reached_setup_is_removed_from_active_priority(self):
+        result = {
+            "LONG": {},
+            "SHORT": {
+                "signal": "BEARISH_CHOCH_RETEST",
+                "lifecycle": "TARGET_REACHED_BEFORE_ENTRY",
+                "expiry": {"state": "TARGET_REACHED_BEFORE_ENTRY"},
+                "early": {"status": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY"},
+                "confirmed": {"status": "WAIT_CONFIRMATION"},
+            },
+            "pre_alerts": {},
+        }
+        result = ENGINE._apply_setup_priority(result, 100.0, {})
+        self.assertEqual(result["SHORT"]["priority_role"], "INACTIVE")
+        self.assertEqual(result["SHORT"]["entry_readiness"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertEqual(result["setup_management"]["status"], "NO_ACTIVE_SETUP")
+        self.assertIsNone(result["setup_management"]["active_setup_priority"]["side"])
+
+
 class FlowConfirmationLabelTests(unittest.TestCase):
     def test_partial_scenario_confirmation_is_not_full_alignment(self):
         self.assertEqual(
@@ -2521,6 +2589,42 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertIn("chờ tín hiệu mới", snapshot["note"])
         self.assertTrue(snapshot["expiry_urgent"])
         self.assertTrue(snapshot["show"])
+
+    def test_target_reached_before_entry_is_historical_and_inactive_in_dashboard(self):
+        snapshot = MODULE.App._dashboard_active_setup_snapshot({
+            "reversal_setups": {
+                "setup_management": {"active_setup_priority": {"side": "SHORT"}},
+                "SHORT": {
+                    "signal": "BEARISH_CHOCH_RETEST",
+                    "lifecycle": "TARGET_REACHED_BEFORE_ENTRY",
+                    "entry_readiness": "TARGET_REACHED_BEFORE_ENTRY",
+                    "expiry": {
+                        "state": "TARGET_REACHED_BEFORE_ENTRY",
+                        "display_state": "TARGET_REACHED_BEFORE_ENTRY",
+                        "reason": "TP1 đã chạm trước Entry.",
+                    },
+                    "early": {
+                        "status": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                        "entry_min": 47100.0, "entry_max": 47130.0,
+                        "stop_loss": 47230.0, "take_profit_1": 46838.0,
+                    },
+                    "confirmed": {"status": "WAIT_CONFIRMATION"},
+                },
+            },
+        })
+        self.assertIn("LAST SETUP · HISTORICAL · SHORT", snapshot["title"])
+        self.assertIn("TARGET_REACHED_BEFORE_ENTRY", snapshot["title"])
+        self.assertIn("TP1 REACHED BEFORE ENTRY", snapshot["state"])
+        self.assertIn("MISSED MOVE", snapshot["expiry"])
+        self.assertIn("HISTORICAL / INACTIVE PLAN", snapshot["levels"])
+        self.assertIn("không đuổi giá", snapshot["note"])
+        self.assertTrue(snapshot["expiry_urgent"])
+        self.assertTrue(snapshot["show"])
+
+    def test_historical_summary_does_not_get_active_setup_prefix(self):
+        source = inspect.getsource(MODULE.App)
+        self.assertIn('startswith("LAST SETUP · HISTORICAL")', source)
+
 
     def test_no_active_setup_snapshot_is_hidden_from_dashboard(self):
         snapshot = MODULE.App._dashboard_active_setup_snapshot({
