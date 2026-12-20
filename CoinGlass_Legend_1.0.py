@@ -20,7 +20,6 @@ import traceback
 import re
 import csv
 import math
-import bisect
 import shutil
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
@@ -45,14 +44,6 @@ ANALYSIS_REPORT_DIR = ROOT_DIR / "btc_analysis_reports"
 TRADE_LOG_DIR = ROOT_DIR / "btc_trade_entry_logs"
 ENGINE_HISTORY_FILE = TRADE_LOG_DIR / "engine_entry_history.csv"
 LEGACY_FILLED_ENTRIES_FILE = TRADE_LOG_DIR / "trade_entries.csv"
-HISTORICAL_REPLAY_DIR = ROOT_DIR / "btc_historical_replay"
-HISTORICAL_REPLAY_JSON = HISTORICAL_REPLAY_DIR / "latest_replay.json"
-HISTORICAL_REPLAY_TEXT = HISTORICAL_REPLAY_DIR / "latest_replay.txt"
-FORWARD_AUDIT_DIR = ROOT_DIR / "btc_forward_snapshot_audit"
-FORWARD_SNAPSHOT_FILE = FORWARD_AUDIT_DIR / "snapshots.jsonl"
-FORWARD_AUDIT_JSON = FORWARD_AUDIT_DIR / "latest_audit.json"
-FORWARD_AUDIT_TEXT = FORWARD_AUDIT_DIR / "latest_audit.txt"
-MAX_FORWARD_SNAPSHOT_ROWS = 10000
 APP_SETTINGS_FILE = ROOT_DIR / "coinglass_app_settings.json"
 DEFAULT_AUTO_INTERVAL_MINUTES = 5
 MIN_AUTO_INTERVAL_MINUTES = 1
@@ -185,6 +176,8 @@ GITHUB_REPORT_REPOSITORY = "dkmbm11-pixel/1"
 GITHUB_REPORT_BRANCH = "main"
 GITHUB_REPORT_PATH = "report"
 GITHUB_TOKEN_CREDENTIAL_TARGET = "CoinGlassLegend1.0/GitHubReportToken"
+GITHUB_TOKEN_FILE = ROOT_DIR / "github_token.dpapi"
+GITHUB_TOKEN_FILE_MAGIC = b"CGL1-GITHUB-TOKEN-DPAPI\\x01"
 CRED_TYPE_GENERIC = 1
 CRED_PERSIST_LOCAL_MACHINE = 2
 WINDOWS_ERROR_NOT_FOUND = 1168
@@ -306,6 +299,151 @@ def delete_github_token_from_credential_manager(*, target=GITHUB_TOKEN_CREDENTIA
             return False
         raise ctypes.WinError(error_code, "Không xóa được GitHub token khỏi Windows Credential Manager.")
     return True
+
+
+
+def _windows_dpapi_api():
+    """Return Windows DPAPI functions and DATA_BLOB for current-user encryption."""
+    if os.name != "nt":
+        raise OSError("Mã hóa GitHub token bằng DPAPI chỉ khả dụng trên Windows.")
+    crypt32 = ctypes.WinDLL("Crypt32.dll", use_last_error=True)
+    kernel32 = ctypes.WinDLL("Kernel32.dll", use_last_error=True)
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", ctypes.c_uint32),
+            ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
+        ]
+
+    blob_pointer = ctypes.POINTER(DATA_BLOB)
+    crypt32.CryptProtectData.argtypes = [
+        blob_pointer, ctypes.c_wchar_p, blob_pointer, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, blob_pointer,
+    ]
+    crypt32.CryptProtectData.restype = ctypes.c_int
+    crypt32.CryptUnprotectData.argtypes = [
+        blob_pointer, ctypes.POINTER(ctypes.c_wchar_p), blob_pointer,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, blob_pointer,
+    ]
+    crypt32.CryptUnprotectData.restype = ctypes.c_int
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    return crypt32, kernel32, DATA_BLOB
+
+
+def _github_token_dpapi_transform(data, *, protect):
+    """Encrypt/decrypt bytes using Windows DPAPI, scoped to the current Windows user."""
+    crypt32, kernel32, DATA_BLOB = _windows_dpapi_api()
+    payload = bytes(data)
+    if not payload:
+        raise ValueError("Dữ liệu token rỗng.")
+    input_buffer = ctypes.create_string_buffer(payload)
+    input_blob = DATA_BLOB(
+        len(payload),
+        ctypes.cast(input_buffer, ctypes.POINTER(ctypes.c_ubyte)),
+    )
+    output_blob = DATA_BLOB()
+    description = ctypes.c_wchar_p()
+    flags = 0x1  # CRYPTPROTECT_UI_FORBIDDEN
+    if protect:
+        ok = crypt32.CryptProtectData(
+            ctypes.byref(input_blob),
+            "CoinGlass Legend 1.0 GitHub token",
+            None, None, None, flags, ctypes.byref(output_blob),
+        )
+    else:
+        ok = crypt32.CryptUnprotectData(
+            ctypes.byref(input_blob),
+            ctypes.byref(description),
+            None, None, None, flags, ctypes.byref(output_blob),
+        )
+    if not ok:
+        error_code = ctypes.get_last_error()
+        raise ctypes.WinError(error_code, "DPAPI không thể mã hóa/giải mã GitHub token.")
+    try:
+        if not output_blob.pbData or not output_blob.cbData:
+            raise RuntimeError("DPAPI trả về dữ liệu token rỗng.")
+        return ctypes.string_at(output_blob.pbData, output_blob.cbData)
+    finally:
+        if output_blob.pbData:
+            kernel32.LocalFree(ctypes.cast(output_blob.pbData, ctypes.c_void_p))
+        if description:
+            kernel32.LocalFree(ctypes.cast(description, ctypes.c_void_p))
+
+
+def save_github_token_to_file(token, *, path=GITHUB_TOKEN_FILE):
+    """Save a GitHub PAT to a separate DPAPI-encrypted local file, never plaintext."""
+    token = str(token or "").strip()
+    if not token:
+        raise ValueError("GitHub token đang trống.")
+    encrypted = _github_token_dpapi_transform(token.encode("utf-8"), protect=True)
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(GITHUB_TOKEN_FILE_MAGIC + encrypted)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    finally:
+        try:
+            if temporary.exists():
+                temporary.unlink()
+        except OSError:
+            pass
+    return True
+
+
+def load_github_token_from_file(*, path=GITHUB_TOKEN_FILE):
+    """Load a DPAPI-encrypted GitHub PAT; return None when the file does not exist."""
+    target = Path(path)
+    if not target.exists():
+        return None
+    raw = target.read_bytes()
+    if not raw.startswith(GITHUB_TOKEN_FILE_MAGIC):
+        raise RuntimeError("File GitHub token không đúng định dạng DPAPI.")
+    decrypted = _github_token_dpapi_transform(
+        raw[len(GITHUB_TOKEN_FILE_MAGIC):], protect=False,
+    )
+    try:
+        return decrypted.decode("utf-8").strip() or None
+    except UnicodeDecodeError:
+        raise RuntimeError("GitHub token trong file không có định dạng UTF-8 hợp lệ.") from None
+
+
+def delete_github_token_file(*, path=GITHUB_TOKEN_FILE):
+    """Delete the separate encrypted GitHub token file."""
+    target = Path(path)
+    try:
+        target.unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def load_github_token():
+    """Load the encrypted file first and migrate an older Credential Manager token once."""
+    try:
+        token = load_github_token_from_file()
+        if token:
+            return token
+    except Exception:
+        # Continue to the legacy vault in case an older saved token is still available.
+        pass
+    try:
+        legacy_token = load_github_token_from_credential_manager()
+    except Exception:
+        return None
+    if not legacy_token:
+        return None
+    try:
+        save_github_token_to_file(legacy_token)
+        delete_github_token_from_credential_manager()
+    except Exception:
+        # Preserve the usable token in memory if migration cannot be completed.
+        pass
+    return legacy_token
 
 
 class GitHubAPIError(RuntimeError):
@@ -1912,101 +2050,6 @@ class OHLCDataProvider:
                 "price_quote_warning": None if latest_price.get("status") == "READY" else "Không lấy được ticker mới; Entry cần dùng giá snapshot còn fresh hoặc chờ refresh.",
                 "errors": errors,
                 "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1)}
-
-    @classmethod
-    def fetch_historical_range(cls, interval, start_ms, end_ms, *, max_candles=10000):
-        """Fetch a bounded, paginated range of CLOSED Binance USD-M futures candles."""
-        interval = str(interval or "").lower()
-        if interval not in cls.CONFIG:
-            raise ValueError(f"OHLC interval không hỗ trợ: {interval}")
-        try:
-            start_ms = max(0, int(start_ms))
-            end_ms = min(int(end_ms), int(time.time() * 1000))
-            max_candles = max(1, min(20000, int(max_candles)))
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError("Khoảng thời gian OHLC không hợp lệ.") from None
-        if end_ms <= start_ms:
-            raise ValueError("Thời điểm kết thúc phải sau thời điểm bắt đầu.")
-        interval_ms = int(cls.CONFIG[interval]["interval_ms"])
-        cursor = (start_ms // interval_ms) * interval_ms
-        now_ms = int(time.time() * 1000)
-        candles_by_open = {}
-        endpoints = []
-        pages = 0
-        errors = []
-        while cursor <= end_ms and len(candles_by_open) < max_candles:
-            page_limit = min(1000, max_candles - len(candles_by_open))
-            params = urlencode({
-                "symbol": cls.SYMBOL, "interval": interval,
-                "startTime": cursor, "endTime": end_ms, "limit": page_limit,
-            })
-            raw_rows = None
-            page_endpoint = None
-            for base in cls.BASE_URLS:
-                url = f"{base}/fapi/v1/klines?{params}"
-                try:
-                    request = Request(
-                        url,
-                        headers={"User-Agent": "CoinGlass-Legend-Historical-Audit/1.0",
-                                 "Accept": "application/json"},
-                    )
-                    with urlopen(request, timeout=10) as response:
-                        if int(getattr(response, "status", 200)) != 200:
-                            raise RuntimeError(f"HTTP {getattr(response, 'status', 'unknown')}")
-                        raw_rows = json.loads(response.read().decode("utf-8"))
-                    page_endpoint = base
-                    break
-                except Exception as exc:
-                    errors.append(f"{base}: {type(exc).__name__}: {exc}")
-            if raw_rows is None:
-                raise RuntimeError(
-                    f"Không lấy được OHLC lịch sử {interval} từ Binance. " + " | ".join(errors[-6:])
-                )
-            pages += 1
-            page_count = 0
-            last_open = None
-            for raw in raw_rows if isinstance(raw_rows, list) else []:
-                if not isinstance(raw, (list, tuple)) or len(raw) < 7:
-                    continue
-                try:
-                    open_time = int(raw[0])
-                    close_time = int(raw[6])
-                    opn, high, low, close = (float(raw[i]) for i in (1, 2, 3, 4))
-                    volume = float(raw[5]) if len(raw) > 5 else 0.0
-                except (TypeError, ValueError, OverflowError):
-                    continue
-                if open_time < start_ms or open_time > end_ms or close_time >= now_ms:
-                    continue
-                if not all(math.isfinite(v) for v in (opn, high, low, close, volume)):
-                    continue
-                if min(opn, high, low, close) <= 0 or high < max(opn, close, low) or low > min(opn, close):
-                    continue
-                candles_by_open[open_time] = {
-                    "open_time_ms": open_time, "close_time_ms": close_time,
-                    "open": opn, "high": high, "low": low, "close": close, "volume": volume,
-                }
-                page_count += 1
-                last_open = open_time if last_open is None else max(last_open, open_time)
-            if not raw_rows or last_open is None or page_count == 0:
-                break
-            next_cursor = last_open + interval_ms
-            if next_cursor <= cursor:
-                raise RuntimeError(f"Binance OHLC {interval} không tiến cursor; dừng để tránh lặp vô hạn.")
-            cursor = next_cursor
-            if len(raw_rows) < page_limit:
-                break
-            time.sleep(0.04)
-        candles = [candles_by_open[k] for k in sorted(candles_by_open)]
-        if not candles:
-            raise ValueError(f"Binance không trả nến {interval} đã đóng trong khoảng yêu cầu.")
-        return {
-            "status": "READY", "interval": interval, "symbol": cls.SYMBOL,
-            "source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · OHLC only",
-            "candles": candles, "count": len(candles), "pages": pages,
-            "start_time_ms": candles[0]["open_time_ms"],
-            "end_time_ms": candles[-1]["close_time_ms"],
-            "endpoint": page_endpoint, "truncated": cursor <= end_ms and len(candles) >= max_candles,
-        }
 
 
 class BTCAnalysisEngine:
@@ -10905,559 +10948,6 @@ class IndicatorTable(ttk.Frame):
             self._tag_colors[str(tag)] = kwargs["foreground"]
 
 
-
-
-def _audit_number(value, default=None):
-    try:
-        number = float(value)
-        return number if math.isfinite(number) else default
-    except (TypeError, ValueError, OverflowError):
-        return default
-
-
-def _audit_timestamp_ms(value):
-    try:
-        parsed = datetime.fromisoformat(str(value))
-        return int(parsed.timestamp() * 1000)
-    except Exception:
-        return None
-
-
-def _audit_time_label(timestamp_ms):
-    try:
-        return datetime.fromtimestamp(int(timestamp_ms) / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
-    except Exception:
-        return "—"
-
-
-def run_historical_daily_swing_replay(candles_1d, *, horizons_days=(1, 3, 7, 14, 30),
-                                      follow_through_threshold_pct=0.35):
-    """Replay the production Daily ZigZag on sequential closed-1D prefixes, without future bars."""
-    rows = sorted(
-        [dict(row) for row in (candles_1d or [])
-         if isinstance(row, dict) and _audit_number(row.get("close")) is not None
-         and _audit_number(row.get("high")) is not None and _audit_number(row.get("low")) is not None],
-        key=lambda row: int(row.get("open_time_ms", 0)),
-    )
-    if len(rows) < 40:
-        raise ValueError(f"Historical Replay cần tối thiểu 40 nến 1D hợp lệ; hiện có {len(rows)}.")
-    # The production Daily swing map itself is bounded to the latest 365 closed candles.
-    # Keep replay indices in the same coordinate system so confirmation is never mis-timestamped.
-    rows = rows[-365:]
-    horizons = tuple(sorted({max(1, int(day)) for day in horizons_days}))
-    events = []
-    seen = set()
-    for end_index in range(39, len(rows)):
-        prefix = rows[:end_index + 1]
-        turn_map = BTCAnalysisEngine._build_daily_swing_turn_map(
-            prefix, price=prefix[-1].get("close"),
-        )
-        for turn in turn_map.get("confirmed_turns", []):
-            try:
-                confirmation_index = int(turn.get("confirmation_index"))
-                pivot_index = int(turn.get("index"))
-            except (TypeError, ValueError):
-                continue
-            # A turn is actionable for this OHLC-only replay only on the prefix
-            # where the production method first confirms it (the current closed bar).
-            if confirmation_index != end_index or not (0 <= pivot_index <= end_index):
-                continue
-            turn_type = str(turn.get("type") or "").upper()
-            if turn_type not in ("HIGH", "LOW"):
-                continue
-            key = (turn_type, pivot_index, confirmation_index)
-            if key in seen:
-                continue
-            seen.add(key)
-            side = "SHORT" if turn_type == "HIGH" else "LONG"
-            signal_price = _audit_number(rows[end_index].get("close"))
-            pivot_price = _audit_number(turn.get("price"))
-            if signal_price is None or signal_price <= 0 or pivot_price is None:
-                continue
-            events.append({
-                "event_id": f"{turn_type}_{int(rows[pivot_index].get('open_time_ms', 0))}_{int(rows[end_index].get('open_time_ms', 0))}",
-                "turn_type": turn_type,
-                "expected_side": side,
-                "pivot_index": pivot_index,
-                "first_seen_index": end_index,
-                "pivot_at_ms": int(rows[pivot_index].get("close_time_ms") or rows[pivot_index].get("open_time_ms") or 0),
-                "confirmed_at_ms": int(rows[end_index].get("close_time_ms") or rows[end_index].get("open_time_ms") or 0),
-                "pivot_price": round(pivot_price, 2),
-                "confirmation_close": round(signal_price, 2),
-                "confirmation_delay_days": max(0, end_index - pivot_index),
-                "zigzag_reported_delay_days": int(turn.get("confirmation_delay_bars") or 0),
-                "reversal_pct_at_confirmation": round(_audit_number(turn.get("reversal_pct_at_confirmation"), 0.0), 2),
-                "outcomes": {},
-            })
-    for event in events:
-        start_index = event["first_seen_index"] + 1
-        signal_price = event["confirmation_close"]
-        is_long = event["expected_side"] == "LONG"
-        for horizon in horizons:
-            future = rows[start_index:start_index + horizon]
-            if len(future) < horizon:
-                event["outcomes"][f"{horizon}D"] = {"state": "PENDING", "bars_available": len(future)}
-                continue
-            final_close = _audit_number(future[-1].get("close"))
-            highs = [_audit_number(bar.get("high")) for bar in future]
-            lows = [_audit_number(bar.get("low")) for bar in future]
-            if final_close is None or any(value is None for value in highs + lows):
-                event["outcomes"][f"{horizon}D"] = {"state": "INVALID_OHLC"}
-                continue
-            close_return = (final_close / signal_price - 1.0) * 100.0
-            directional_return = close_return if is_long else -close_return
-            mfe = ((max(highs) / signal_price - 1.0) * 100.0 if is_long
-                   else (signal_price - min(lows)) / signal_price * 100.0)
-            mae = ((signal_price - min(lows)) / signal_price * 100.0 if is_long
-                   else (max(highs) / signal_price - 1.0) * 100.0)
-            threshold = float(follow_through_threshold_pct)
-            state = ("FOLLOW_THROUGH" if directional_return >= threshold else
-                     "AGAINST" if directional_return <= -threshold else "FLAT")
-            event["outcomes"][f"{horizon}D"] = {
-                "state": state, "bars_available": len(future),
-                "close_return_pct": round(close_return, 3),
-                "directional_close_return_pct": round(directional_return, 3),
-                "max_favorable_excursion_pct": round(max(0.0, mfe), 3),
-                "max_adverse_excursion_pct": round(max(0.0, mae), 3),
-            }
-    summary = {}
-    for horizon in horizons:
-        outcomes = [event["outcomes"].get(f"{horizon}D", {}) for event in events]
-        counts = {state: sum(1 for item in outcomes if item.get("state") == state)
-                  for state in ("FOLLOW_THROUGH", "AGAINST", "FLAT", "PENDING")}
-        scored = counts["FOLLOW_THROUGH"] + counts["AGAINST"]
-        summary[f"{horizon}D"] = {
-            **counts, "scored": scored,
-            "directional_follow_through_pct": round(counts["FOLLOW_THROUGH"] / scored * 100.0, 1)
-                if scored else None,
-        }
-    return {
-        "schema_version": "1", "mode": "OHLC_ONLY_DAILY_TURN_REPLAY",
-        "source": "Binance USDⓈ-M Futures public Klines · BTCUSDT",
-        "created_at_local": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "candle_count": len(rows),
-        "start_time_ms": int(rows[0].get("open_time_ms") or 0),
-        "end_time_ms": int(rows[-1].get("close_time_ms") or rows[-1].get("open_time_ms") or 0),
-        "method": "BTCAnalysisEngine._build_daily_swing_turn_map · sequential closed-1D prefixes",
-        "lookahead_policy": "Signal timestamp is the first closed-1D prefix that confirms the turn; outcome bars begin after that close.",
-        "limitations": [
-            "OHLC ONLY: historical CVD, Taker Delta, OI, Funding, Top Trader and CoinGlass liquidation heatmap were not stored and are not reconstructed.",
-            "This replay audits confirmed Daily ZigZag turns and post-confirmation price follow-through; it is not a replay of the full live Entry engine.",
-            "A confirmed ZigZag pivot is delayed by the reversal threshold; it must not be presented as an early top/bottom alert or a trade Entry.",
-            "Outcome horizons overlap and are descriptive samples, not independent observations or probabilities.",
-        ],
-        "event_count": len(events), "events": events, "summary": summary,
-    }
-
-
-def format_historical_daily_swing_replay(result):
-    data = result if isinstance(result, dict) else {}
-    lines = [
-        "COINGLASS LEGEND 1.0 · HISTORICAL REPLAY",
-        "MODE: OHLC ONLY · CONFIRMED DAILY SWING TURN REPLAY",
-        f"Source: {data.get('source', '—')}",
-        f"Candles: {data.get('candle_count', 0)} · Events: {data.get('event_count', 0)}",
-        f"Period: {_audit_time_label(data.get('start_time_ms'))} → {_audit_time_label(data.get('end_time_ms'))}",
-        "Method: " + str(data.get("method") or "—"),
-        "Signal timestamp: first closed 1D prefix that confirms each turn; outcome bars start after confirmation.",
-        "",
-        "OUTCOME SUMMARY · CLOSE AFTER CONFIRMATION",
-    ]
-    for horizon, stats in (data.get("summary") or {}).items():
-        lines.append(
-            f"{horizon}: follow-through {stats.get('FOLLOW_THROUGH', 0)} · "
-            f"against {stats.get('AGAINST', 0)} · flat {stats.get('FLAT', 0)} · "
-            f"pending {stats.get('PENDING', 0)} · scored {stats.get('scored', 0)} · "
-            f"follow-through rate {stats.get('directional_follow_through_pct') if stats.get('directional_follow_through_pct') is not None else '—'}%"
-        )
-    lines.extend(["", "CONFIRMED TURN EVENTS (latest first)"])
-    for event in reversed(data.get("events") or []):
-        outcomes = event.get("outcomes") or {}
-        detail = " · ".join(
-            f"{h}: {outcomes.get(h, {}).get('state', '—')}"
-            + (f" / MFE {outcomes[h].get('max_favorable_excursion_pct')}% / MAE {outcomes[h].get('max_adverse_excursion_pct')}%"
-               if outcomes.get(h, {}).get("state") not in ("PENDING", "INVALID_OHLC", None) else "")
-            for h in ("1D", "3D", "7D", "14D", "30D")
-        )
-        lines.append(
-            f"{event.get('turn_type')} · {event.get('expected_side')} · pivot { _audit_time_label(event.get('pivot_at_ms')) } "
-            f"{event.get('pivot_price')} · first confirmed {_audit_time_label(event.get('confirmed_at_ms'))} "
-            f"at {event.get('confirmation_close')} · delay {event.get('confirmation_delay_days')}D · {detail}"
-        )
-    lines.extend(["", "LIMITATIONS"])
-    lines.extend("· " + str(item) for item in data.get("limitations") or [])
-    return "\n".join(lines)
-
-
-def build_forward_snapshot_record(report, ohlc_data):
-    """Create one compact point-in-time snapshot per closed 15M candle."""
-    report = report if isinstance(report, dict) else {}
-    ohlc_data = ohlc_data if isinstance(ohlc_data, dict) else {}
-    if str(ohlc_data.get("status") or "").upper() != "READY":
-        return None
-    timeframes = ohlc_data.get("timeframes") if isinstance(ohlc_data.get("timeframes"), dict) else {}
-    frame_15m = timeframes.get("15m") if isinstance(timeframes.get("15m"), dict) else {}
-    candles_15m = frame_15m.get("candles") if isinstance(frame_15m.get("candles"), list) else []
-    if not candles_15m:
-        return None
-    last_closed = candles_15m[-1]
-    close_time_ms = _audit_number(last_closed.get("close_time_ms"))
-    captured_at = str(report.get("created_at_local") or "")
-    captured_at_ms = _audit_timestamp_ms(captured_at)
-    price = _audit_number(report.get("btc_price"))
-    if close_time_ms is None or captured_at_ms is None or price is None or price <= 0:
-        return None
-    flow = report.get("flow") if isinstance(report.get("flow"), dict) else {}
-    reversals = report.get("reversal_setups") if isinstance(report.get("reversal_setups"), dict) else {}
-    radar = reversals.get("prediction_radar") if isinstance(reversals.get("prediction_radar"), dict) else {}
-    daily = radar.get("daily_swing_cycle") if isinstance(radar.get("daily_swing_cycle"), dict) else {}
-    assessment = report.get("market_assessment") if isinstance(report.get("market_assessment"), dict) else {}
-    reversal_risk = assessment.get("reversal_risk") if isinstance(assessment.get("reversal_risk"), dict) else {}
-    major = radar.get("major_reversal") if isinstance(radar.get("major_reversal"), dict) else {}
-    def compact_plan(plan):
-        plan = plan if isinstance(plan, dict) else {}
-        keys = ("status", "direction", "entry", "entry_min", "entry_max", "trigger",
-                "invalidation", "stop_loss", "take_profit_1", "take_profit_2",
-                "risk_reward_1", "readiness", "eligibility")
-        return {key: plan.get(key) for key in keys if plan.get(key) is not None}
-    metrics = {}
-    for metric in report.get("metrics") or []:
-        if not isinstance(metric, dict) or not metric.get("id"):
-            continue
-        metrics[str(metric["id"])] = {
-            key: metric.get(key) for key in
-            ("raw", "parsed", "value", "direction", "status", "freshness", "captured_at")
-            if metric.get(key) is not None
-        }
-    return {
-        "schema_version": "1",
-        "snapshot_key": str(int(close_time_ms)),
-        "captured_at_local": captured_at,
-        "captured_at_ms": captured_at_ms,
-        "last_closed_15m_close_time_ms": int(close_time_ms),
-        "btc_price": price,
-        "data_quality": (report.get("data_quality") or {}).get("status", "UNKNOWN"),
-        "ohlc_status": ohlc_data.get("status", "UNKNOWN"),
-        "flow": {
-            "bias": flow.get("bias", "UNRESOLVED"),
-            "stage": flow.get("stage", "UNKNOWN"),
-            "signal_score": flow.get("signal_score"),
-            "spot_state": (flow.get("spot") or {}).get("state") if isinstance(flow.get("spot"), dict) else None,
-            "futures_state": (flow.get("futures") or {}).get("state") if isinstance(flow.get("futures"), dict) else None,
-            "full_alignment": bool(flow.get("full_alignment")),
-        },
-        "daily": {
-            "bias": daily.get("daily_bias", "UNAVAILABLE"),
-            "structure_bias": daily.get("daily_structure_bias", "MIXED"),
-            "current_leg": (daily.get("turning_points") or {}).get("current_leg", "UNRESOLVED")
-                if isinstance(daily.get("turning_points"), dict) else "UNRESOLVED",
-            "structure": daily.get("structure") or {},
-        },
-        "reversal_risk": {
-            "direction": reversal_risk.get("direction", "UNRESOLVED"),
-            "level": reversal_risk.get("score"),
-            "state": reversal_risk.get("state", "UNKNOWN"),
-        },
-        "major_reversal_best_side": major.get("best_side", "UNRESOLVED"),
-        "major_reversal": {
-            side: {
-                "state": (major.get(side) or {}).get("state", "UNKNOWN"),
-                "score": (major.get(side) or {}).get("score"),
-                "level": (major.get(side) or {}).get("level"),
-                "zone_interaction_state": (major.get(side) or {}).get("zone_interaction_state"),
-            } for side in ("LONG", "SHORT")
-        },
-        "setups": {
-            side: {
-                phase: compact_plan(((reversals.get(side) or {}).get(phase) or {}))
-                for phase in ("early", "confirmed")
-            } for side in ("LONG", "SHORT")
-        },
-        "metrics": metrics,
-    }
-
-
-def read_forward_snapshot_rows(path, limit=MAX_FORWARD_SNAPSHOT_ROWS):
-    target = Path(path)
-    if not target.exists() or not target.is_file():
-        return []
-    rows = []
-    try:
-        with target.open("r", encoding="utf-8", newline="") as handle:
-            for line in handle:
-                try:
-                    item = json.loads(line)
-                    if isinstance(item, dict) and item.get("snapshot_key"):
-                        rows.append(item)
-                except json.JSONDecodeError:
-                    continue
-    except OSError:
-        return []
-    return rows[-max(1, int(limit)):]
-
-
-def append_forward_snapshot(path, snapshot, *, max_rows=MAX_FORWARD_SNAPSHOT_ROWS):
-    """Append compact JSONL snapshots; deduplicate repeated analyses of the same closed 15M bar."""
-    if not isinstance(snapshot, dict) or not snapshot.get("snapshot_key"):
-        return False
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    last_key = None
-    if target.exists() and target.is_file():
-        try:
-            with target.open("rb") as handle:
-                handle.seek(0, os.SEEK_END)
-                size = handle.tell()
-                if size:
-                    offset = min(size, 4096)
-                    handle.seek(-offset, os.SEEK_END)
-                    tail = handle.read().decode("utf-8", errors="ignore").splitlines()
-                    for line in reversed(tail):
-                        try:
-                            last_key = json.loads(line).get("snapshot_key")
-                            break
-                        except Exception:
-                            continue
-        except OSError:
-            pass
-    if last_key == snapshot.get("snapshot_key"):
-        return False
-    line = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n"
-    with target.open("a", encoding="utf-8", newline="") as handle:
-        handle.write(line)
-    rows = read_forward_snapshot_rows(target, max_rows + 1)
-    if len(rows) > max_rows:
-        temp = target.with_name(target.name + ".tmp")
-        with temp.open("w", encoding="utf-8", newline="") as handle:
-            for row in rows[-max_rows:]:
-                handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-        os.replace(temp, target)
-    return True
-
-
-def evaluate_forward_snapshots(snapshots, candles_15m, *, now_ms=None,
-                               previous_audit=None, horizons=None):
-    """Evaluate forward price outcomes for saved snapshots; no historical flow is fabricated."""
-    now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
-    horizons = horizons or {"1H": 4, "4H": 16, "24H": 96}
-    bars = sorted(
-        [dict(row) for row in (candles_15m or [])
-         if isinstance(row, dict) and _audit_number(row.get("open_time_ms")) is not None],
-        key=lambda row: int(row["open_time_ms"]),
-    )
-    open_times = [int(row["open_time_ms"]) for row in bars]
-    prior_rows = (previous_audit or {}).get("snapshots", []) if isinstance(previous_audit, dict) else []
-    audit_by_key = {
-        str(item.get("snapshot_key")): item for item in prior_rows
-        if isinstance(item, dict) and item.get("snapshot_key")
-    }
-    results = []
-    for snapshot in snapshots or []:
-        if not isinstance(snapshot, dict):
-            continue
-        key = str(snapshot.get("snapshot_key") or "")
-        if not key:
-            continue
-        current = audit_by_key.get(key)
-        if current is None:
-            current = {
-                "snapshot_key": key,
-                "captured_at_local": snapshot.get("captured_at_local"),
-                "captured_at_ms": snapshot.get("captured_at_ms"),
-                "btc_price": snapshot.get("btc_price"),
-                "flow_bias": (snapshot.get("flow") or {}).get("bias", "UNRESOLVED"),
-                "daily_bias": (snapshot.get("daily") or {}).get("bias", "UNAVAILABLE"),
-                "reversal_risk_direction": (snapshot.get("reversal_risk") or {}).get("direction", "UNRESOLVED"),
-                "major_reversal_best_side": snapshot.get("major_reversal_best_side", "UNRESOLVED"),
-                "horizons": {},
-            }
-        captured_ms = _audit_number(snapshot.get("captured_at_ms"))
-        price = _audit_number(snapshot.get("btc_price"))
-        if captured_ms is None or price is None or price <= 0:
-            current["record_state"] = "INVALID_SNAPSHOT"
-            results.append(current)
-            continue
-        first_future_index = bisect.bisect_right(open_times, int(captured_ms))
-        future = bars[first_future_index:]
-        outcomes = current.setdefault("horizons", {})
-        for horizon, bar_count_raw in horizons.items():
-            bar_count = max(1, int(bar_count_raw))
-            old = outcomes.get(horizon)
-            if old and old.get("state") not in ("PENDING", "DATA_GAP"):
-                continue
-            if len(future) < bar_count:
-                interval_ms = 15 * 60 * 1000
-                first_full_bar_open_ms = (int(captured_ms) // interval_ms + 1) * interval_ms
-                expected_end_ms = first_full_bar_open_ms + bar_count * interval_ms
-                is_matured = now_ms > expected_end_ms + 15 * 60 * 1000
-                outcomes[horizon] = {
-                    "state": "DATA_GAP" if is_matured else "PENDING",
-                    "bars_available": len(future), "bars_required": bar_count,
-                }
-                continue
-            window = future[:bar_count]
-            highs = [_audit_number(row.get("high")) for row in window]
-            lows = [_audit_number(row.get("low")) for row in window]
-            close = _audit_number(window[-1].get("close"))
-            if close is None or any(value is None for value in highs + lows):
-                outcomes[horizon] = {"state": "INVALID_OHLC"}
-                continue
-            close_return = (close / price - 1.0) * 100.0
-            def classify(direction, threshold):
-                direction = str(direction or "").upper()
-                if direction in ("BULLISH", "LONG"):
-                    directional = close_return
-                elif direction in ("BEARISH", "SHORT"):
-                    directional = -close_return
-                else:
-                    return {"state": "NO_DIRECTIONAL_BIAS", "directional_return_pct": None}
-                state = ("FOLLOW_THROUGH" if directional >= threshold else
-                         "AGAINST" if directional <= -threshold else "FLAT")
-                return {"state": state, "directional_return_pct": round(directional, 3)}
-            threshold = {"1H": 0.10, "4H": 0.20, "24H": 0.35}.get(horizon, 0.20)
-            outcomes[horizon] = {
-                "state": "EVALUATED",
-                "bars_available": bar_count,
-                "close_at_ms": int(window[-1].get("close_time_ms") or window[-1].get("open_time_ms") or 0),
-                "close_return_pct": round(close_return, 3),
-                "max_up_excursion_pct": round(max(0.0, (max(highs) / price - 1.0) * 100.0), 3),
-                "max_down_excursion_pct": round(max(0.0, (price - min(lows)) / price * 100.0), 3),
-                "flow_signal": classify(current.get("flow_bias"), threshold),
-                "daily_signal": classify(current.get("daily_bias"), threshold),
-                "reversal_risk_signal": classify(current.get("reversal_risk_direction"), threshold),
-                "major_reversal_signal": classify(current.get("major_reversal_best_side"), threshold),
-            }
-        current["record_state"] = (
-            "COMPLETE" if all((outcomes.get(h) or {}).get("state") not in ("PENDING", "DATA_GAP")
-                              for h in horizons) else "PENDING"
-        )
-        results.append(current)
-    summary = {}
-    for horizon in horizons:
-        horizon_summary = {}
-        for lane in ("flow_signal", "daily_signal", "reversal_risk_signal", "major_reversal_signal"):
-            counts = {state: 0 for state in ("FOLLOW_THROUGH", "AGAINST", "FLAT", "NO_DIRECTIONAL_BIAS")}
-            for item in results:
-                outcome = (item.get("horizons") or {}).get(horizon) or {}
-                signal = outcome.get(lane) or {}
-                state = signal.get("state")
-                if state in counts:
-                    counts[state] += 1
-            scored = counts["FOLLOW_THROUGH"] + counts["AGAINST"]
-            horizon_summary[lane] = {
-                **counts, "scored": scored,
-                "directional_follow_through_pct": round(counts["FOLLOW_THROUGH"] / scored * 100.0, 1)
-                    if scored else None,
-            }
-        horizon_summary["evaluated"] = sum(
-            1 for item in results
-            if ((item.get("horizons") or {}).get(horizon) or {}).get("state") == "EVALUATED"
-        )
-        horizon_summary["pending_or_gap"] = len(results) - horizon_summary["evaluated"]
-        summary[horizon] = horizon_summary
-    return {
-        "schema_version": "1", "mode": "FORWARD_SNAPSHOT_OHLC_AUDIT",
-        "updated_at_local": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "snapshot_count": len(results), "evaluated_candle_count": len(bars),
-        "summary": summary, "snapshots": results,
-        "limitations": [
-            "Chỉ audit giá OHLC Binance sau snapshot; CVD/Taker/OI/Funding/Top Trader/Heatmap không được tái tạo sau thời điểm snapshot.",
-            "Flow bias và Daily bias được chấm riêng; không suy luận lại flow trong tương lai.",
-            "Snapshots có cửa sổ kết quả chồng lấn nên không độc lập; follow-through rate không phải xác suất dự báo.",
-            "Snapshot chỉ được ghi khi ANALYZE hoàn tất và tool đang chạy; không cần chạy 24/24, nhưng khoảng thời gian tool tắt sẽ không có snapshot mới.",
-        ],
-    }
-
-
-def format_forward_snapshot_audit(result):
-    data = result if isinstance(result, dict) else {}
-    lines = [
-        "COINGLASS LEGEND 1.0 · FORWARD SNAPSHOT AUDIT",
-        "MODE: SAVED POINT-IN-TIME DECISIONS + FUTURE BINANCE OHLC",
-        f"Updated: {data.get('updated_at_local', '—')}",
-        f"Snapshots: {data.get('snapshot_count', 0)} · evaluated OHLC bars: {data.get('evaluated_candle_count', 0)}",
-        "",
-        "DIRECTIONAL FOLLOW-THROUGH · FLOW BIAS vs DAILY BIAS ARE SEPARATE",
-    ]
-    for horizon, stats in (data.get("summary") or {}).items():
-        lines.append(f"{horizon} · evaluated {stats.get('evaluated', 0)} · pending/data gap {stats.get('pending_or_gap', 0)}")
-        for lane, label in (
-            ("flow_signal", "Flow"), ("daily_signal", "Daily"),
-            ("reversal_risk_signal", "Reversal Risk"), ("major_reversal_signal", "Major Reversal Radar"),
-        ):
-            item = stats.get(lane) or {}
-            rate = item.get("directional_follow_through_pct")
-            lines.append(
-                f"  {label}: follow-through {item.get('FOLLOW_THROUGH', 0)} · "
-                f"against {item.get('AGAINST', 0)} · flat {item.get('FLAT', 0)} · "
-                f"no directional bias {item.get('NO_DIRECTIONAL_BIAS', 0)} · "
-                f"scored {item.get('scored', 0)} · follow-through rate {rate if rate is not None else '—'}%"
-            )
-    lines.extend(["", "RECENT SNAPSHOTS"])
-    for item in reversed(data.get("snapshots") or []):
-        horizons = item.get("horizons") or {}
-        lines.append(
-            f"{item.get('captured_at_local')} · BTC {item.get('btc_price')} · "
-            f"Flow {item.get('flow_bias')} · Daily {item.get('daily_bias')} · "
-            f"Reversal Risk {item.get('reversal_risk_direction', '—')} · Radar {item.get('major_reversal_best_side', '—')} · "
-            + " · ".join(
-                f"{h}: {((horizons.get(h) or {}).get('flow_signal') or {}).get('state', (horizons.get(h) or {}).get('state', '—'))}"
-                for h in ("1H", "4H", "24H")
-            )
-        )
-        if len(data.get("snapshots") or []) - (data.get("snapshots") or []).index(item) >= 12:
-            break
-    lines.extend(["", "LIMITATIONS"])
-    lines.extend("· " + str(item) for item in data.get("limitations") or [])
-    return "\n".join(lines)
-
-
-def perform_forward_snapshot_audit(snapshot_path, audit_json_path, audit_text_path):
-    """Fetch only missing forward OHLC, merge previous outcomes, and persist the audit ledger."""
-    snapshots = read_forward_snapshot_rows(snapshot_path)
-    if not snapshots:
-        raise ValueError("Chưa có Forward Snapshot. Hãy chạy ANALYZE để lưu snapshot đầu tiên.")
-    previous = {}
-    audit_path = Path(audit_json_path)
-    if audit_path.exists():
-        try:
-            loaded = json.loads(audit_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                previous = loaded
-        except Exception:
-            previous = {}
-    previous_rows = previous.get("snapshots") if isinstance(previous.get("snapshots"), list) else []
-    previous_by_key = {str(x.get("snapshot_key")): x for x in previous_rows if isinstance(x, dict)}
-    pending = []
-    for snapshot in snapshots:
-        old = previous_by_key.get(str(snapshot.get("snapshot_key")))
-        horizons = (old or {}).get("horizons") or {}
-        if not all((horizons.get(h) or {}).get("state") not in ("PENDING", "DATA_GAP")
-                   for h in ("1H", "4H", "24H")):
-            pending.append(snapshot)
-    now_ms = int(time.time() * 1000)
-    candles = []
-    if pending:
-        oldest = min(int(x.get("captured_at_ms") or now_ms) for x in pending)
-        history = OHLCDataProvider.fetch_historical_range(
-            "15m", oldest + 1, now_ms, max_candles=12000,
-        )
-        candles = history.get("candles") or []
-    result = evaluate_forward_snapshots(
-        snapshots, candles, now_ms=now_ms,
-        previous_audit=previous,
-    )
-    result["audit_ohlc_source"] = "Binance USDⓈ-M Futures public Klines · BTCUSDT · 15m"
-    result["audit_ohlc_pages_note"] = "15m future bars fetched on demand; raw OHLC is not duplicated into every snapshot."
-    audit_path.parent.mkdir(parents=True, exist_ok=True)
-    temp = audit_path.with_name(audit_path.name + ".tmp")
-    temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temp, audit_path)
-    text_path = Path(audit_text_path)
-    text_path.parent.mkdir(parents=True, exist_ok=True)
-    text_path.write_text(format_forward_snapshot_audit(result), encoding="utf-8")
-    return result
-
 class App:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -11495,12 +10985,11 @@ class App:
         self.analysis_last_report = None
         self.analysis_report_paths = {}
         try:
-            self._github_token = load_github_token_from_credential_manager()
+            self._github_token = load_github_token()
         except Exception:
-            # The upload flow can still request a token if Credential Manager is unavailable.
+            # The upload flow can still request a token if encrypted file storage is unavailable.
             self._github_token = None
         self._github_upload_active = False
-        self._audit_worker_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
         self.auto_status_var = tk.StringVar(value="AUTO: TẮT")
@@ -11828,23 +11317,6 @@ class App:
         self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE sẽ chụp + OCR {EXPECTED_INDICATOR_COUNT} metric và 3 khung Key Levels trước khi phân tích")
         ttk.Label(analysis_top, textvariable=self.analysis_status_var, foreground="#315b85").pack(side="left", padx=8)
 
-        audit_actions = ttk.Frame(analysis_page)
-        audit_actions.pack(fill="x", pady=(0, 5))
-        self.historical_replay_button = ttk.Button(
-            audit_actions, text="HISTORICAL REPLAY · 365D",
-            command=self.run_historical_replay,
-        )
-        self.historical_replay_button.pack(side="left", padx=(0, 6))
-        self.forward_audit_button = ttk.Button(
-            audit_actions, text="FORWARD SNAPSHOT AUDIT",
-            command=self.run_forward_snapshot_audit,
-        )
-        self.forward_audit_button.pack(side="left", padx=(0, 8))
-        self.audit_status_var = tk.StringVar(
-            value=f"Forward Audit · {len(read_forward_snapshot_rows(FORWARD_SNAPSHOT_FILE))} snapshots · ghi 1 snapshot / nến 15M khi ANALYZE hoàn tất"
-        )
-        ttk.Label(audit_actions, textvariable=self.audit_status_var, foreground="#315b85").pack(side="left", padx=6)
-
         # Legacy summary variables are still populated for compatibility, but the
         # duplicate summary strip is intentionally not packed; Dashboard owns this view.
         summary_box = ttk.LabelFrame(analysis_page, text="BTC BIAS / DATA QUALITY", padding=6)
@@ -11880,36 +11352,6 @@ class App:
         self.analysis_views.add(self.dashboard_page, text="DASHBOARD")
         self.analysis_views.add(self.market_analysis_page, text="METRICS")
         self.analysis_views.add(self.full_report_page, text="FULL TECHNICAL REPORT")
-        self.replay_audit_page = ttk.Frame(self.analysis_views, padding=6)
-        self.analysis_views.add(self.replay_audit_page, text="REPLAY & FORWARD AUDIT")
-        replay_toolbar = ttk.Frame(self.replay_audit_page)
-        replay_toolbar.pack(fill="x", pady=(0, 5))
-        ttk.Label(
-            replay_toolbar,
-            text="Historical Replay = Daily ZigZag xác nhận bằng OHLC 1D · Forward Audit = kết quả sau snapshot bằng OHLC 15M.",
-            foreground="#555555",
-        ).pack(side="left", padx=4)
-        audit_text_frame = ttk.Frame(self.replay_audit_page)
-        audit_text_frame.pack(fill="both", expand=True)
-        self.replay_audit_text = tk.Text(
-            audit_text_frame, wrap="word", font=("Consolas", 9),
-            padx=8, pady=8, undo=False,
-        )
-        audit_text_scroll = ttk.Scrollbar(
-            audit_text_frame, orient="vertical", command=self.replay_audit_text.yview,
-        )
-        self.replay_audit_text.configure(yscrollcommand=audit_text_scroll.set)
-        audit_text_scroll.pack(side="right", fill="y")
-        self.replay_audit_text.pack(side="left", fill="both", expand=True)
-        self.replay_audit_text.insert(
-            "1.0",
-            "REPLAY & FORWARD AUDIT\n\n"
-            "Historical Replay tải tối đa 365 nến Daily để kiểm tra thời điểm xác nhận swing High/Low.\n"
-            "Forward Snapshot được lưu tự động khi ANALYZE hoàn tất, tối đa một snapshot cho mỗi nến 15M đã đóng.\n"
-            "Không cần chạy tool 24/24. Khoảng thời gian tool tắt sẽ không có snapshot mới.\n"
-            "CVD, Taker, OI, Funding, Top Trader và Heatmap lịch sử không được giả lập từ OHLC.\n",
-        )
-        self.replay_audit_text.configure(state="disabled")
 
         dash_header = ttk.Frame(self.dashboard_content)
         dash_header.pack(fill="x", pady=(0, 8))
@@ -12586,8 +12028,8 @@ class App:
                 "GitHub authentication",
                 "Nhập Fine-grained Personal Access Token.\n"
                 "Giới hạn token vào repo dkmbm11-pixel/1 và cấp Contents: Read and write.\n\n"
-                "Token sẽ được lưu trong Windows Credential Manager của tài khoản Windows hiện tại "
-                "để tự nạp ở lần mở ứng dụng sau. Token không được ghi vào file cấu hình, mã nguồn hoặc report.",
+                "Token sẽ được lưu trong file riêng github_token.dpapi, mã hóa bằng Windows DPAPI theo tài khoản hiện tại, "
+                "để tự nạp ở lần mở ứng dụng sau. File này không được đưa lên GitHub; token không nằm trong file cấu hình, mã nguồn hoặc report.",
                 parent=self.root, show="*",
             )
             if token is None:
@@ -12597,11 +12039,11 @@ class App:
                 messagebox.showwarning("GitHub authentication", "Token đang trống.")
                 return False
             try:
-                save_github_token_to_credential_manager(token)
+                save_github_token_to_file(token)
             except Exception as storage_exc:
                 messagebox.showwarning(
                     "GitHub token",
-                    "Không lưu được token vào Windows Credential Manager. "
+                    "Không lưu được token vào file DPAPI riêng. "
                     "Ứng dụng vẫn tiếp tục upload nhưng token chỉ còn trong RAM đến khi đóng ứng dụng.\n\n"
                     f"{type(storage_exc).__name__}: {storage_exc}",
                     parent=self.root,
@@ -12677,8 +12119,7 @@ class App:
             "• Các báo cáo BTC Analysis (JSON/TXT).\n"
             "• Lịch sử tín hiệu Engine: engine_entry_history.csv.\n"
             "• Lịch sử khớp lệnh cũ: trade_entries.csv.\n\n"
-            "GIỮ NGUYÊN: Historical Replay, Forward Snapshot Audit + snapshot JSONL, ảnh chụp, "
-            "dữ liệu OCR/indicator, Key Levels/Heatmap, tọa độ ROI, cấu hình và browser profiles.\n\n"
+            "GIỮ NGUYÊN: ảnh chụp, dữ liệu OCR/indicator, Key Levels/Heatmap, tọa độ ROI, cấu hình và browser profiles.\n\n"
             "Thao tác này không thể hoàn tác."
         )
         if not confirmed:
@@ -12903,103 +12344,6 @@ class App:
             except Exception:
                 pass
 
-    def run_historical_replay(self):
-        """Start an on-demand 365-day OHLC-only Daily swing replay."""
-        if getattr(self, "_audit_worker_active", False):
-            self.status.set("Replay/Audit đang chạy; hãy đợi lượt hiện tại hoàn tất.")
-            return False
-        self._audit_worker_active = True
-        for name in ("historical_replay_button", "forward_audit_button"):
-            button = getattr(self, name, None)
-            if button is not None:
-                button.configure(state="disabled")
-        self.audit_status_var.set("Historical Replay · đang tải OHLC 1D Binance và replay 365 ngày…")
-        self.analysis_views.select(self.replay_audit_page)
-        self._set_replay_audit_text("Historical Replay đang chạy…")
-        threading.Thread(
-            target=self._historical_replay_worker,
-            name="HistoricalDailyReplay",
-            daemon=True,
-        ).start()
-        return True
-
-    def _historical_replay_worker(self):
-        try:
-            end_ms = int(time.time() * 1000)
-            start_ms = end_ms - 365 * 24 * 60 * 60 * 1000
-            history = OHLCDataProvider.fetch_historical_range(
-                "1d", start_ms, end_ms, max_candles=380,
-            )
-            result = run_historical_daily_swing_replay(history.get("candles") or [])
-            result["fetch_pages"] = history.get("pages", 0)
-            result["fetch_truncated"] = bool(history.get("truncated"))
-            text_payload = format_historical_daily_swing_replay(result)
-            HISTORICAL_REPLAY_DIR.mkdir(parents=True, exist_ok=True)
-            temp = HISTORICAL_REPLAY_JSON.with_name(HISTORICAL_REPLAY_JSON.name + ".tmp")
-            temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(temp, HISTORICAL_REPLAY_JSON)
-            HISTORICAL_REPLAY_TEXT.write_text(text_payload, encoding="utf-8")
-            self.events.put(("historical_replay_done", {
-                "result": result, "text": text_payload,
-            }))
-        except Exception as exc:
-            self.events.put(("historical_replay_error", {
-                "message": f"{type(exc).__name__}: {exc}",
-            }))
-
-    def run_forward_snapshot_audit(self):
-        """Resolve saved snapshots against future closed 15M Binance candles on demand."""
-        if getattr(self, "_audit_worker_active", False):
-            self.status.set("Replay/Audit đang chạy; hãy đợi lượt hiện tại hoàn tất.")
-            return False
-        self._audit_worker_active = True
-        for name in ("historical_replay_button", "forward_audit_button"):
-            button = getattr(self, name, None)
-            if button is not None:
-                button.configure(state="disabled")
-        snapshots = read_forward_snapshot_rows(FORWARD_SNAPSHOT_FILE)
-        self.audit_status_var.set(
-            f"Forward Audit · đang xử lý {len(snapshots)} snapshots · tải OHLC 15M khi cần…"
-        )
-        self.analysis_views.select(self.replay_audit_page)
-        self._set_replay_audit_text("Forward Snapshot Audit đang chạy…")
-        threading.Thread(
-            target=self._forward_snapshot_audit_worker,
-            name="ForwardSnapshotAudit",
-            daemon=True,
-        ).start()
-        return True
-
-    def _forward_snapshot_audit_worker(self):
-        try:
-            result = perform_forward_snapshot_audit(
-                FORWARD_SNAPSHOT_FILE, FORWARD_AUDIT_JSON, FORWARD_AUDIT_TEXT,
-            )
-            self.events.put(("forward_audit_done", {
-                "result": result, "text": format_forward_snapshot_audit(result),
-            }))
-        except Exception as exc:
-            self.events.put(("forward_audit_error", {
-                "message": f"{type(exc).__name__}: {exc}",
-            }))
-
-    def _set_replay_audit_text(self, value):
-        widget = getattr(self, "replay_audit_text", None)
-        if widget is None or not widget.winfo_exists():
-            return
-        widget.configure(state="normal")
-        widget.delete("1.0", "end")
-        widget.insert("1.0", str(value or ""))
-        widget.configure(state="disabled")
-        widget.yview_moveto(0)
-
-    def _finish_audit_worker(self):
-        self._audit_worker_active = False
-        for name in ("historical_replay_button", "forward_audit_button"):
-            button = getattr(self, name, None)
-            if button is not None and button.winfo_exists():
-                button.configure(state="normal")
-
     def analyze_btc_now(self, silent=False):
         """Run the local rule engine only after all active metrics pass the QC gate."""
         if self._block_analysis_for_indicator_checks(silent=silent):
@@ -13016,19 +12360,6 @@ class App:
             txt_path.write_text(report["report_text"], encoding="utf-8")
             self.analysis_last_report = report
             self.analysis_report_paths = {"json": str(json_path), "txt": str(txt_path)}
-            try:
-                snapshot = build_forward_snapshot_record(
-                    report, getattr(self, "_capture_both_ohlc_data", None),
-                )
-                if snapshot and append_forward_snapshot(FORWARD_SNAPSHOT_FILE, snapshot):
-                    snapshot_count = len(read_forward_snapshot_rows(FORWARD_SNAPSHOT_FILE))
-                    self.audit_status_var.set(
-                        f"Forward Audit · {snapshot_count} snapshots · mới lưu {snapshot.get('captured_at_local')} · OHLC 15M"
-                    )
-            except Exception as snapshot_exc:
-                self.audit_status_var.set(
-                    f"Forward Snapshot lỗi lưu · {type(snapshot_exc).__name__}: {snapshot_exc}"
-                )
             self._render_analysis_report(report)
             self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
@@ -16498,36 +15829,6 @@ class App:
                     )
                     if self.liquidation_result_status is not None:
                         self.liquidation_result_status.set(self.status.get())
-                elif kind == "historical_replay_done":
-                    self._finish_audit_worker()
-                    replay = payload.get("result") or {}
-                    count = replay.get("event_count", 0)
-                    self.audit_status_var.set(
-                        f"Historical Replay · {replay.get('candle_count', 0)} nến 1D · {count} confirmed turns · OHLC only"
-                    )
-                    self._set_replay_audit_text(payload.get("text", ""))
-                    self.status.set("Historical Replay hoàn tất · kết quả đã lưu trong btc_historical_replay.")
-                elif kind == "historical_replay_error":
-                    self._finish_audit_worker()
-                    error_text = str(payload.get("message") or "Không rõ lỗi")
-                    self.audit_status_var.set("Historical Replay lỗi · " + error_text[:180])
-                    self._set_replay_audit_text("HISTORICAL REPLAY FAILED\n" + error_text)
-                    self.status.set("Historical Replay lỗi · " + error_text[:220])
-                elif kind == "forward_audit_done":
-                    self._finish_audit_worker()
-                    result = payload.get("result") or {}
-                    count = result.get("snapshot_count", 0)
-                    self.audit_status_var.set(
-                        f"Forward Audit · {count} snapshots · kết quả 1H/4H/24H đã cập nhật · OHLC 15M"
-                    )
-                    self._set_replay_audit_text(payload.get("text", ""))
-                    self.status.set("Forward Snapshot Audit hoàn tất · kết quả đã lưu trong btc_forward_snapshot_audit.")
-                elif kind == "forward_audit_error":
-                    self._finish_audit_worker()
-                    error_text = str(payload.get("message") or "Không rõ lỗi")
-                    self.audit_status_var.set("Forward Audit lỗi · " + error_text[:180])
-                    self._set_replay_audit_text("FORWARD SNAPSHOT AUDIT FAILED\n" + error_text)
-                    self.status.set("Forward Snapshot Audit lỗi · " + error_text[:220])
                 elif kind == "ohlc_fetch_done":
                     self._capture_both_ohlc_data = payload
                     self._capture_both_ohlc_done = True
