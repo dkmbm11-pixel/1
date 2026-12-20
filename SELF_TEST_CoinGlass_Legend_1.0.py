@@ -13,6 +13,7 @@ import unittest
 import base64
 import io
 import json
+from datetime import datetime, timedelta
 from urllib.error import HTTPError
 from pathlib import Path
 
@@ -262,6 +263,144 @@ class SetupPriorityExpiryTests(unittest.TestCase):
         short_rank = next(x for x in management["ranking"] if x["side"] == "SHORT")
         self.assertEqual(short_rank["urgency_state"], "EXPIRY_IMMINENT")
         self.assertEqual(short_rank["bars_remaining"], 0)
+
+
+class MetricFreshnessByTimeframeTests(unittest.TestCase):
+    def _metric(self, metric_id, age_minutes):
+        stamp = (datetime.now().astimezone() - timedelta(minutes=age_minutes)).isoformat()
+        return {"id": metric_id, "indicator_value": "125.50", "last_test_at": stamp}
+
+    def test_15m_flow_is_stale_after_30_minutes(self):
+        parsed = ENGINE._parse_metric_base(self._metric("spot_cvd_15m", 31))
+        self.assertEqual(parsed["freshness"], "STALE")
+        self.assertEqual(parsed["status"], "STALE")
+        self.assertEqual(parsed["max_age_minutes"], 30)
+
+    def test_1h_flow_remains_fresh_inside_90_minute_window(self):
+        parsed = ENGINE._parse_metric_base(self._metric("futures_cvd_1h", 80))
+        self.assertEqual(parsed["freshness"], "FRESH")
+        self.assertEqual(parsed["max_age_minutes"], 90)
+
+    def test_4h_context_uses_its_own_five_hour_window(self):
+        fresh = ENGINE._parse_metric_base(self._metric("funding_4h", 290))
+        stale = ENGINE._parse_metric_base(self._metric("open_interest_delta_4h", 301))
+        self.assertEqual(fresh["freshness"], "FRESH")
+        self.assertEqual(stale["freshness"], "STALE")
+        self.assertEqual(stale["max_age_minutes"], 300)
+
+    def test_btc_price_uses_short_chart_snapshot_freshness(self):
+        parsed = ENGINE._parse_metric_base(self._metric("btc_price", 4))
+        self.assertEqual(parsed["freshness"], "STALE")
+        self.assertEqual(parsed["max_age_minutes"], 3)
+
+
+class DailyReversalEntryGateTests(unittest.TestCase):
+    @staticmethod
+    def alert(key, gate_reason, state):
+        return {key: {"active": True, "gate_reason": gate_reason, "state": state}}
+
+    def test_mixed_daily_locks_both_entry_directions(self):
+        for side in ("LONG", "SHORT"):
+            with self.subTest(side=side):
+                self.assertEqual(MODULE.daily_reversal_entry_gate_reason(side, "MIXED", {}), "DAILY_BIAS_MIXED")
+
+    def test_unavailable_daily_locks_entry(self):
+        self.assertEqual(MODULE.daily_reversal_entry_gate_reason("LONG", "UNAVAILABLE", {}), "DAILY_BIAS_UNAVAILABLE")
+
+    def test_daily_aligned_entry_can_pass_without_countertrend_turn_alert(self):
+        self.assertEqual(MODULE.daily_reversal_entry_gate_reason("LONG", "BULLISH", {}), "")
+        self.assertEqual(MODULE.daily_reversal_entry_gate_reason("SHORT", "BEARISH", {}), "")
+
+    def test_countertrend_entry_needs_actual_daily_turn_candidate(self):
+        self.assertEqual(
+            MODULE.daily_reversal_entry_gate_reason("SHORT", "BULLISH", {}),
+            "DAILY_COUNTER_TREND_NO_TURN_PERMISSION",
+        )
+
+    def test_daily_precursor_without_at_zone_candidate_does_not_grant_countertrend_entry(self):
+        alerts = self.alert("top", "1D TOP PRECURSOR", "PRECURSOR WATCH · TOP · CHƯA CHẠM ZONE")
+        self.assertEqual(
+            MODULE.daily_reversal_entry_gate_reason("SHORT", "BULLISH", alerts, "early"),
+            "DAILY_COUNTER_TREND_NO_TURN_PERMISSION",
+        )
+
+    def test_at_zone_daily_early_candidate_allows_early_but_not_confirmed_path(self):
+        alerts = self.alert("top", "1D TOP", "EARLY TOP CANDIDATE · 15M EFFORT/RESULT PROXY AT LIQUIDITY")
+        self.assertEqual(MODULE.daily_reversal_entry_gate_reason("SHORT", "BULLISH", alerts, "early"), "")
+        self.assertEqual(
+            MODULE.daily_reversal_entry_gate_reason("SHORT", "BULLISH", alerts, "confirmed"),
+            "DAILY_TURN_NOT_CONFIRMED_FOR_CONFIRMED_ENTRY",
+        )
+
+    def test_daily_reversal_setup_allows_confirmed_countertrend_path(self):
+        alerts = self.alert("bottom", "1D BOTTOM", "BOTTOM REVERSAL SETUP · 4H/1H + FLOW")
+        self.assertEqual(MODULE.daily_reversal_entry_gate_reason("LONG", "BEARISH", alerts, "confirmed"), "")
+
+    def test_daily_top_suppresses_long_even_when_long_matches_daily_bias(self):
+        alerts = self.alert("top", "1D TOP", "EARLY TOP CANDIDATE")
+        self.assertEqual(MODULE.daily_reversal_entry_gate_reason("LONG", "BULLISH", alerts), "1D TOP")
+
+    def test_setup_priority_keeps_mixed_daily_event_audit_only(self):
+        def plan(status):
+            return {
+                "status": status, "entry": 100.0, "stop_loss": 101.0,
+                "take_profit_1": 97.0, "risk_reward_1": 1.5,
+                "entry_min": 99.9, "entry_max": 100.1,
+            }
+        result = {
+            "LONG": {
+                "signal": "BULLISH_CHOCH_RETEST", "lifecycle": "ENTRY_READY",
+                "early": plan("EARLY_ENTRY_READY"), "confirmed": plan("CONFIRMED_ENTRY_READY"),
+            },
+            "SHORT": {}, "pre_alerts": {},
+        }
+        result = ENGINE._apply_setup_priority(result, 100.0, {}, daily_bias="MIXED")
+        self.assertFalse(result["LONG"]["daily_entry_permission"])
+        self.assertEqual(result["LONG"]["priority_role"], "AUDIT_ONLY_SUPPRESSED")
+        self.assertEqual(result["LONG"]["entry_readiness"], "SUPPRESSED_BY_DAILY_BIAS_MIXED")
+        self.assertEqual(result["setup_management"]["status"], "DAILY_DIRECTION_SUPPRESSED")
+
+    def test_countertrend_early_candidate_keeps_only_early_path_permitted(self):
+        def plan(status):
+            return {
+                "status": status, "entry": 100.0, "stop_loss": 101.0,
+                "take_profit_1": 97.0, "risk_reward_1": 1.5,
+                "entry_min": 99.9, "entry_max": 100.1,
+            }
+        result = {
+            "LONG": {},
+            "SHORT": {
+                "signal": "BEARISH_UTAD_CANDIDATE", "lifecycle": "ENTRY_READY",
+                "early": plan("EARLY_ENTRY_READY"), "confirmed": plan("CONFIRMED_ENTRY_READY"),
+            },
+            "pre_alerts": {},
+        }
+        alerts = self.alert("top", "1D TOP", "EARLY TOP CANDIDATE · 15M EFFORT/RESULT PROXY AT LIQUIDITY")
+        result = ENGINE._apply_setup_priority(result, 100.0, alerts, daily_bias="BULLISH")
+        self.assertTrue(result["SHORT"]["daily_entry_permission"])
+        self.assertTrue(result["SHORT"]["early"]["daily_entry_permission"])
+        self.assertFalse(result["SHORT"]["confirmed"]["daily_entry_permission"])
+        self.assertEqual(result["setup_management"]["active_setup_priority"]["path"], "EARLY")
+
+    def test_dashboard_never_displays_daily_gate_blocked_reversal_entry(self):
+        snapshot = MODULE.App._dashboard_entry_trade_snapshot({
+            "trade_setup": {"status": "WAIT_DAILY_BIAS"},
+            "reversal_setups": {
+                "LONG": {
+                    "signal": "BULLISH_CHOCH_RETEST", "entry_readiness": "ENTRY_READY",
+                    "daily_bias": "MIXED", "daily_entry_permission": False,
+                    "daily_gate_reason": "DAILY_BIAS_MIXED",
+                    "early": {
+                        "status": "EARLY_ENTRY_READY", "daily_entry_permission": False,
+                        "entry": 100.0, "stop_loss": 99.0,
+                        "take_profit_1": 102.0, "risk_reward_1": 2.0,
+                    },
+                }
+            },
+        })
+        self.assertFalse(snapshot["has_entry"])
+        self.assertEqual(snapshot["title"], "NO ACTIVE ENTRY")
+        self.assertIn("DAILY_BIAS_MIXED", snapshot["note"])
 
 
 class ReversalFlowClassificationTests(unittest.TestCase):
@@ -1517,6 +1656,8 @@ class DailyLiquidityTurnRadarTests(unittest.TestCase):
         self.assertTrue(result["TOP"]["absorption"])
         self.assertTrue(result["TOP"]["effort_result"]["buy_exhaustion"])
         self.assertTrue(result["TOP"]["effort_result"]["sell_absorption"])
+        self.assertEqual(result["TOP"]["effort_result"]["evidence_quality"], "DIRECTIONAL_PROXY_ONLY")
+        self.assertFalse(result["TOP"]["effort_result"]["historical_taker_baseline_available"])
         self.assertEqual(result["TOP"]["daily_reaction"], "NONE")
         self.assertEqual(result["TOP"]["effort_location"], "ACTUAL_ZONE_TOUCH")
         self.assertTrue(result["TOP"]["effort_at_zone"])
@@ -3468,6 +3609,12 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("compose_full_report_text(summary_text, engine_text)", source)
         self.assertIn("self._github_token = None", source)
         self.assertIn("self._github_token = token", source)
+        upload_start = source.index("def upload_analysis_report_to_github")
+        upload_end = source.index("def _github_upload_worker", upload_start)
+        upload_method = source[upload_start:upload_end]
+        self.assertNotIn(r"\\n", upload_method)
+        self.assertIn("daily_entry_permission", source)
+        self.assertIn("daily_reversal_entry_gate_reason", source)
 
 
 if __name__ == "__main__":
@@ -3493,6 +3640,8 @@ if __name__ == "__main__":
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RadarTriggerGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyTrendEntryGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DashboardSnapshotTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricFreshnessByTimeframeTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DailyReversalEntryGateTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(GitHubReportUploadTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
