@@ -288,6 +288,8 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
                 self.keyboard = FakeKeyboard(self)
 
             async def evaluate(self, script, *args):
+                if "const rangeText=s=>" in script:
+                    return {"x": 20, "y": 20, "method": "DOM_RANGE_CONTROL"}
                 if "const aliases = new Map" in script:
                     if not self.menu_open:
                         return []
@@ -296,13 +298,11 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
                         "label": label, "selected": self.current == label,
                         "x": 100, "y": y, "w": 100, "h": 30,
                     } for label, y in labels]
-                if "const selector='button,[role=button]" in script:
+                if "const selector='button,[role=combobox]" in script:
                     return [{
                         "text": "Range " + self.current, "aria": "", "title": "",
                         "area": 100, "y": 20, "x": 20,
                     }]
-                if "const rangeText=s=>" in script:
-                    return {"x": 20, "y": 20, "method": "DOM_RANGE_CONTROL"}
                 return None
 
             async def wait_for_timeout(self, milliseconds):
