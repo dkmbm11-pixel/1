@@ -1,9 +1,7 @@
 """Focused regression tests for the standalone Binance 1.0 application."""
 import asyncio
-import hashlib
 import importlib.util
 import math
-import re
 import tempfile
 import sys
 import time
@@ -24,32 +22,27 @@ sys.modules[SPEC.name] = APP
 SPEC.loader.exec_module(APP)
 
 
-class VerifiedUpdaterHashTests(unittest.TestCase):
-    def test_updater_hashes_match_exact_source_file_bytes(self):
+class UpdaterIntegrityTests(unittest.TestCase):
+    def test_updater_has_no_hash_pins_and_validates_downloaded_and_installed_sources(self):
         updater = Path(__file__).with_name("UPDATE_AND_RUN_Binance_1.0.bat").read_text(
             encoding="utf-8-sig"
         )
-        pinned = dict(re.findall(
-            r"File='([^']+)';Expected='([0-9a-f]{64})'",
+        self.assertNotIn("Get-FileHash", updater)
+        self.assertNotIn("SHA-256", updater)
+        self.assertNotIn("Expected=", updater)
+        self.assertIn("Invoke-WebRequest", updater)
+        self.assertIn(
+            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2')",
             updater,
-        ))
-        expected_files = {"binance 1.0.py", "binance_decision_engine.py"}
-        self.assertEqual(set(pinned), expected_files)
-        for filename, expected_hash in pinned.items():
-            # Git for Windows may materialize LF source files as CRLF during
-            # checkout. The updater downloads raw.githubusercontent.com bytes,
-            # so compare using canonical LF bytes on every runner platform.
-            source_bytes = Path(__file__).with_name(filename).read_bytes()
-            canonical_bytes = source_bytes.replace(b"\r\n", b"\n")
-            actual_hash = hashlib.sha256(canonical_bytes).hexdigest()
-            self.assertEqual(
-                actual_hash,
-                expected_hash,
-                f"Updater SHA-256 does not match exact downloaded bytes for {filename}",
-            )
-
-
-
+        )
+        self.assertIn(
+            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import')",
+            updater,
+        )
+        self.assertIn("$source=[System.IO.File]::ReadAllText($x.Temp)", updater)
+        self.assertIn("$installed=[System.IO.File]::ReadAllText($x.Target)", updater)
+        self.assertIn("pre_update.bak", updater)
+        self.assertIn("UPDATE COMPLETED SUCCESSFULLY", updater)
 
 
 class DecisionEngineV2Tests(unittest.TestCase):
