@@ -17406,7 +17406,10 @@ class App:
             remaining = expiry.get('bars_remaining', 0)
             early_rr = early.get('risk_reward_1')
             confirmed_rr = confirmed.get('risk_reward_1')
-            daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+            daily_gate = (
+                item.get("daily_gate_reason")
+                if item.get("daily_entry_permission") is False else None
+            )
             audit_prefix = f"AUDIT ONLY · SUPPRESSED BY {daily_gate} · RAW " if daily_gate else ""
             return "\n".join([
                 f"REVERSAL {label} · {audit_prefix}{item.get('lifecycle', 'WAIT_SETUP')} · {item.get('signal')} @ {fmt_setup(item.get('level'))} ({item.get('level_source')})",
@@ -17438,7 +17441,10 @@ class App:
             if not item.get("signal"):
                 continue
             expiry = item.get("expiry") or {}
-            daily_gate = item.get("daily_turn_gate") or daily_setup_suppression_reason(side, daily_alerts)
+            daily_gate = (
+                item.get("daily_gate_reason")
+                if item.get("daily_entry_permission") is False else None
+            )
             expiry_state = expiry.get("display_state", expiry.get("state", "WAIT"))
             bars_left = expiry.get("bars_remaining", 0)
             expiry_rows.append(
@@ -18017,7 +18023,10 @@ class App:
         for side in ("LONG", "SHORT"):
             gate_reason = daily_setup_suppression_reason(side, daily_alerts)
             if gate_reason:
-                daily_gate_notes.append(f"{side} · AUDIT ONLY · SUPPRESSED BY {gate_reason}")
+                daily_gate_notes.append(
+                    f"{side} · DAILY CONTEXT WARNING · {gate_reason} · "
+                    "priority/risk modifier; plan-specific Reversal Entry gates still apply"
+                )
         trend_direction = str(trend.get("direction") or "").upper()
         trend_side = ("LONG" if trend_direction in ("LONG", "BULLISH") else
                       "SHORT" if trend_direction in ("SHORT", "BEARISH") else None)
