@@ -5,6 +5,7 @@ import tempfile
 import sys
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine
@@ -2367,6 +2368,150 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
             },
         )
         self.assertEqual(count, 4)
+
+    def test_target_before_entry_same_15m_bar_is_ambiguous(self):
+        same_bar = APP.audit_target_before_entry(
+            "LONG", 110.0,
+            [{"high": 111.0, "low": 99.0, "close_time_ms": 900}],
+            entry_ready=True, entry_candle_offset=0,
+        )
+        self.assertFalse(same_bar["target_touched_before_entry"])
+        self.assertEqual(same_bar["state"], "AMBIGUOUS_TARGET_AND_ENTRY_SAME_15M_CANDLE")
+        self.assertEqual(same_bar["classification"], "SAME_CANDLE_ORDER_UNKNOWN")
+
+        prior_bar = APP.audit_target_before_entry(
+            "LONG", 110.0,
+            [
+                {"high": 111.0, "low": 100.0, "close_time_ms": 899},
+                {"high": 109.0, "low": 100.0, "close_time_ms": 900},
+            ],
+            entry_ready=True, entry_candle_offset=1,
+        )
+        self.assertTrue(prior_bar["target_touched_before_entry"])
+        self.assertEqual(prior_bar["classification"], "TARGET_BEFORE_ENTRY_CONFIRMED")
+        self.assertEqual(prior_bar["candle_offset"], 0)
+
+    def test_ready_lane_target_is_counted_even_when_setup_terminal_is_mixed(self):
+        audit = {
+            "target_touched_before_entry": True,
+            "state": "TARGET_REACHED_BEFORE_ENTRY",
+            "classification": "TARGET_DURING_SIGNAL_GAP_BEFORE_ENTRY",
+            "target": 110.0,
+            "source": "CLOSED_15M_HIGH_LOW_DURING_SIGNAL_GAP",
+            "observed_price": 111.0,
+            "candle_close_time_ms": 900,
+        }
+        events = [
+            {
+                "event_type": "REVERSAL_SETUP", "time_utc": "2026-12-01T10:00:00+00:00",
+                "price": 105.0, "direction": "LONG", "setup_id": "LONG-TEST-1",
+                "state": "SETUP_ACTIVE",
+                "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "confirmed_state": "WAIT_CONFIRMATION",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "confirmed_structural_state": "WAIT_CONFIRMATION",
+                "early_terminal": False, "confirmed_terminal": False,
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "time_utc": "2026-12-01T10:30:00+00:00",
+                "price": 111.0, "direction": "LONG", "setup_id": "LONG-TEST-1",
+                "state": "SETUP_CLOSED",
+                "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                "confirmed_state": "CONFIRMED_ENTRY_EXPIRED",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "confirmed_structural_state": "CONFIRMED_ENTRY_EXPIRED",
+                "early_terminal": True, "confirmed_terminal": True,
+                "terminal_outcome": "BOTH_LANES_TERMINAL",
+                "early_target_before_entry_audit": audit,
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        self.assertEqual(summary["terminal_outcomes"], {"BOTH_LANES_TERMINAL": 1})
+        self.assertEqual(summary["early_ready_target_before_entry_instances"], 1)
+        self.assertEqual(summary["confirmed_ready_target_before_entry_instances"], 0)
+        case = summary["early_ready_target_before_entry_cases"][0]
+        self.assertEqual(case["interpretation"], "OHLC_CONFIRMS_TARGET_BEFORE_ENTRY")
+        self.assertEqual(case["target_before_entry_audit"]["candle_close_time_ms"], 900)
+
+    def test_reversal_gap_persists_target_before_entry_ohlc_evidence(self):
+        prior_lanes = {
+            "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+            "confirmed_state": "CONFIRMED_ENTRY_WAIT_LIVE_PRICE",
+            "early_terminal": False,
+            "confirmed_terminal": False,
+        }
+        prior_plans = {
+            "early": {"stop_loss": 95.0, "take_profit_1": 110.0},
+            "confirmed": {"stop_loss": 94.0, "take_profit_1": 120.0},
+        }
+        result = APP.HistoricalReplayEngine._advance_reversal_setup_signal_gap(
+            "LONG", 0, prior_lanes, prior_plans,
+            {"high": 111.0, "low": 100.0, "close_time_ms": 901},
+        )
+        self.assertEqual(result["state"], "SETUP_ACTIVE")
+        self.assertEqual(result["lanes"]["early_state"], "TARGET_REACHED_BEFORE_ENTRY")
+        self.assertTrue(result["lanes"]["early_target_before_entry_audit"]["target_touched_before_entry"])
+        self.assertEqual(result["lanes"]["early_target_before_entry_audit"]["candle_close_time_ms"], 901)
+        self.assertFalse(result["lanes"]["confirmed_terminal"])
+
+    def test_pre_breakout_early_watch_can_upgrade_to_core_without_new_episode(self):
+        def row(minute, status):
+            return {
+                "time_utc": f"2026-12-20T10:{minute:02d}:00+00:00",
+                "price": 95.0, "radar_status": status, "radar_direction": "BEARISH",
+                "radar_lookback_bars": 24, "radar_score": 42,
+                "range_high": 100.0, "range_low": 90.0,
+            }
+
+        active, first, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            None, row(0, "PRE_BREAKOUT_EARLY_WATCH"), 0,
+        )
+        self.assertEqual(state, "ACTIVE")
+        self.assertEqual(active["watch_tier"], "EARLY")
+        self.assertEqual(first[0]["watch_tier"], "EARLY")
+
+        active, upgraded, generation, state = APP.HistoricalReplayEngine._advance_pre_breakout_watch(
+            active, row(15, "PRE_BREAKOUT_WATCH"), generation,
+        )
+        self.assertEqual(state, "ACTIVE")
+        self.assertEqual(active["watch_tier"], "CORE")
+        self.assertEqual(len([e for e in upgraded if e["event_type"] == "PRE_BREAKOUT_WATCH_UPGRADED"]), 1)
+
+        summary = APP.HistoricalReplayEngine._summarize_pre_breakout_watch_events(first + upgraded)
+        self.assertEqual(summary["instances"], 1)
+        self.assertEqual(summary["upgraded_periods"], 1)
+        self.assertEqual(summary["watch_tier_counts"], {"CORE": 1})
+
+    def test_pre_breakout_timeframe_leads_match_independently_per_timeframe(self):
+        source_ms = int(datetime(2026, 12, 1, 11, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        events = [
+            {
+                "event_type": "PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-01T10:00:00+00:00",
+                "direction": "BEARISH", "watch_id": "PRE-BREAKOUT-1",
+                "watch_tier": "EARLY",
+            },
+            {
+                "event_type": "BREAKOUT_TIMEFRAME_DETECTED",
+                "time_utc": "2026-12-01T12:00:00+00:00",
+                "direction": "BEARISH", "state": "EARLY_BREAKOUT",
+                "timeframe": "15m", "breakout_time_ms": source_ms,
+            },
+            {
+                "event_type": "BREAKOUT_TIMEFRAME_DETECTED",
+                "time_utc": "2026-12-01T12:00:00+00:00",
+                "direction": "BEARISH", "state": "EARLY_BREAKOUT",
+                "timeframe": "1h", "breakout_time_ms": source_ms,
+            },
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(
+            events, include_timeframe_events=True,
+        )
+        self.assertEqual(len(leads), 2)
+        self.assertEqual({x["breakout_timeframe"] for x in leads}, {"15m", "1h"})
+        self.assertEqual({x["lead_hours"] for x in leads}, {1.0})
+        self.assertEqual({x["watch_tier"] for x in leads}, {"EARLY"})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
