@@ -35,17 +35,12 @@ if errorlevel 1 (
 )
 
 echo.
-echo Launching: %~dp0binance 1.0.py
-echo If another error appears, this window will remain open.
+echo ==========================================
+echo   UPDATE COMPLETED SUCCESSFULLY
+echo ==========================================
 echo.
-
-where py >nul 2>&1
-if not errorlevel 1 (
-  py -3 "binance 1.0.py"
-) else (
-  python "binance 1.0.py"
-)
-
+echo Updated file: %~dp0binance 1.0.py
 echo.
-echo App closed. Exit code: %errorlevel%
-pause
+echo Press any key to exit...
+pause >nul
+exit /b 0
