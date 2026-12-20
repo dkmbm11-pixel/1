@@ -14644,17 +14644,29 @@ class HistoricalReplayEngine:
         try:
             high = float(candle.get("high"))
             low = float(candle.get("low"))
-            stop = float(plan.get("stop_loss"))
-            target = float(plan.get("take_profit_1"))
         except (TypeError, ValueError, OverflowError):
             return None
-        if not all(math.isfinite(value) and value > 0 for value in (high, low, stop, target)):
+        if not all(math.isfinite(value) and value > 0 for value in (high, low)):
+            return None
+
+        def optional_level(key):
+            try:
+                value = float(plan.get(key))
+                return value if math.isfinite(value) and value > 0 else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        stop = optional_level("stop_loss")
+        target = optional_level("take_profit_1")
+        if stop is None and target is None:
             return None
         side = str(side or "").upper()
         if side == "LONG":
-            stop_hit, target_hit = low <= stop, high >= target
+            stop_hit = stop is not None and low <= stop
+            target_hit = target is not None and high >= target
         elif side == "SHORT":
-            stop_hit, target_hit = high >= stop, low <= target
+            stop_hit = stop is not None and high >= stop
+            target_hit = target is not None and low <= target
         else:
             return None
         if stop_hit and target_hit:
