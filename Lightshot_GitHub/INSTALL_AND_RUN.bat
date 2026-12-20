@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 set PYTHONUTF8=1
 set PYTHONUNBUFFERED=1
+set PYTHONFAULTHANDLER=1
 
 echo ==========================================
 echo   LIGHTSHOT GITHUB - INSTALL AND RUN
@@ -39,13 +40,21 @@ if not exist ".venv\Scripts\python.exe" (
 
 echo [3/3] Cai thu vien...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip
+if errorlevel 1 goto :error
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 goto :error
 
 echo.
 echo Dang khoi dong Lightshot GitHub...
-".venv\Scripts\python.exe" -u lightshot_github.py
-if errorlevel 1 goto :error
+".venv\Scripts\python.exe" -X faulthandler -u lightshot_github.py
+set "APP_EXIT=%ERRORLEVEL%"
+if not "%APP_EXIT%"=="0" goto :error
+
+echo.
+echo [INFO] Ung dung da ket thuc ma khong bao loi (exit code 0).
+echo CMD se duoc giu mo de ban co the xem ket qua.
+echo Neu cua so Lightshot khong xuat hien, hay chup anh man hinh CMD va gui lai.
+pause
 exit /b 0
 
 :error
@@ -53,7 +62,6 @@ echo.
 echo ==========================================
 echo   KHOI DONG THAT BAI
 echo ==========================================
-echo Hay chup anh man hinh loi o tren hoac gui noi dung loi cho ChatGPT.
-echo Neu khong co loi Python cu the, chay CHECK_ENV.bat va gui file diagnostic.txt.
+echo Hay chup anh man hinh loi o tren va gui noi dung loi cho ChatGPT.
 pause
 exit /b 1
