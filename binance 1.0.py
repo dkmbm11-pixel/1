@@ -20074,18 +20074,45 @@ class App:
         v2_breakout = v2.get("breakout") or {}
         v2_trend = v2.get("trend") or {}
         self.dashboard_prepare_title_var.set("V2 PREPARE · REVERSAL / BREAKOUT / TREND")
+        def v2_prepare_item(side):
+            lane = v2_reversal.get(side) or {}
+            if str(lane.get("state") or "") in ("WAIT_SWEEP", "INSUFFICIENT_OHLC", "INVALIDATED", "STALE_REVERSAL_EVENT"):
+                return None
+            early = lane.get("early") or {}
+            confirmed = lane.get("confirmed") or {}
+            plan = confirmed if confirmed.get("structural_ready") else early
+            return {
+                "priority_rank": 0 if confirmed.get("structural_ready") else 1,
+                "zone": fmt(lane.get("level")) if lane.get("level") is not None else "—",
+                "trigger": (
+                    f"V2 {lane.get('state')} · trigger close {fmt(lane.get('trigger'))} · "
+                    f"flow {(lane.get('flow') or {}).get('state', 'UNKNOWN')}"
+                ),
+                "invalidation": f"Invalidation {fmt(lane.get('invalidation'))}",
+                "score": lane.get("score"),
+                "source": "V2 MAJOR REVERSAL",
+            }
+        prepare_snapshot_v2 = {
+            "long": {"items": [item for item in [v2_prepare_item("LONG")] if item]},
+            "short": {"items": [item for item in [v2_prepare_item("SHORT")] if item]},
+        }
+        if v2_breakout.get("state") == "PRE_BREAKOUT_WATCH":
+            direction = str(v2_breakout.get("direction") or "").upper()
+            side_key = "long" if direction == "BULLISH" else "short" if direction == "BEARISH" else None
+            if side_key:
+                prepare_snapshot_v2[side_key]["items"].append({
+                    "priority_rank": 1,
+                    "zone": fmt(v2_breakout.get("range_high" if direction == "BULLISH" else "range_low")),
+                    "trigger": (
+                        f"Wait closed 15M beyond "
+                        f"{fmt(v2_breakout.get('trigger_up' if direction == 'BULLISH' else 'trigger_down'))}"
+                    ),
+                    "invalidation": f"Range invalidation {fmt(v2_breakout.get('invalidation'))}",
+                    "score": v2_breakout.get("watch_score"),
+                    "source": "V2 PRE-BREAKOUT WATCH",
+                })
         self.dashboard_prepare_text_var.set(
-            self._dashboard_compact_preparation_text({
-                "title": "V2 DECISION WATCH",
-                "state": v2_decision.get("state") or v2.get("status", "WAIT"),
-                "items": [
-                    f"REVERSAL LONG {((v2_reversal.get('LONG') or {}).get('state')) or 'WAIT_SWEEP'}",
-                    f"REVERSAL SHORT {((v2_reversal.get('SHORT') or {}).get('state')) or 'WAIT_SWEEP'}",
-                    f"BREAKOUT {v2_breakout.get('state', 'UNKNOWN')} · {v2_breakout.get('direction', 'UNRESOLVED')}",
-                    f"TREND {v2_trend.get('state', 'UNKNOWN')} · {v2_trend.get('direction') or '—'}",
-                    str(v2_decision.get("reason") or "V2 chưa phát hiện Entry structural-ready."),
-                ],
-            })
+            self._dashboard_compact_preparation_text(prepare_snapshot_v2)
         )
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
@@ -20244,54 +20271,43 @@ class App:
         )
 
         bias = str(flow.get("bias", "UNKNOWN")).upper()
-        if active_setup_snapshot["side"] in ("LONG", "SHORT") and "INACTIVE" not in active_setup_snapshot["state"]:
-            next_action = active_setup_snapshot["note"]
+        if selected_v2 and selected_v2.get("side") in ("LONG", "SHORT"):
+            next_action = str(v2_decision.get("reason") or active_setup_snapshot["note"])
         elif "CONFLICT" in bias or "XUNG ĐỘT" in bias:
             assessment = daily_swing.get("market_assessment") or {}
             next_action = str(assessment.get("next_action") or daily_swing.get("next_action") or
                               "Chờ phản ứng tại vùng thanh khoản gần nhất và xác nhận 15M.")
             next_action += " · FLOW CONFLICT: chưa nâng cấp Entry khi Spot/Futures chưa đồng thuận."
         else:
-            assessment = daily_swing.get("market_assessment") or {}
             next_action = str(
-                assessment.get("next_action")
-                or daily_swing.get("next_action")
-                or (report.get("trade_setup") or {}).get("reason")
-                or "Chờ tín hiệu cấu trúc 15M/1H."
+                v2_decision.get("reason")
+                or breakout_v2.get("evidence", ["Chờ V2 sweep/reclaim hoặc breakout đóng nến."])[0]
             )
         self.dashboard_action_var.set(self._compact_dashboard_text(next_action, 175))
 
-        major_radar = radar.get("major_reversal") or {}
-        breakout_radar = radar.get("breakout") or {}
-        best_reversal = major_radar.get(major_radar.get("best_side") or "") or {}
-        best_reversal_breakdown = best_reversal.get("score_breakdown") or {}
+        v2_long_state = v2_reversal.get("LONG") or {}
+        v2_short_state = v2_reversal.get("SHORT") or {}
         radar_summary = (
-            f"MAJOR REVERSAL RADAR · {major_radar.get('status', 'UNKNOWN')} · "
-            f"{best_reversal.get('side') or '—'} "
-            f"{fmt(best_reversal.get('level')) if best_reversal.get('level') is not None else '—'} · "
-            f"PRECURSOR CONTEXT {best_reversal_breakdown.get('precursor_context_points', 0)} · "
-            f"ZONE-REACTION EVIDENCE {best_reversal_breakdown.get('actual_reversal_evidence_points', 0)} · "
-            f"RADAR RANK {best_reversal.get('score', 0)}/100"
+            f"V2 MAJOR REVERSAL · LONG {v2_long_state.get('state', 'WAIT_SWEEP')} "
+            f"({v2_long_state.get('score', 0)}/100) · "
+            f"SHORT {v2_short_state.get('state', 'WAIT_SWEEP')} "
+            f"({v2_short_state.get('score', 0)}/100)"
         )
         breakout_summary = (
-            f"BREAKOUT RADAR · {breakout_radar.get('status', 'UNKNOWN')} · "
-            f"{breakout_radar.get('direction', 'UNRESOLVED')} · selected {breakout_radar.get('lookback_bars', '—')}x1H · "
-            f"{breakout_radar.get('score', 0)}/100"
+            f"V2 BREAKOUT · {v2_breakout.get('state', 'UNKNOWN')} · "
+            f"{v2_breakout.get('direction', 'UNRESOLVED')} · "
+            f"range {fmt(v2_breakout.get('range_low'))}–{fmt(v2_breakout.get('range_high'))} · "
+            f"extension {v2_breakout.get('breakout_extension_atr', '—')} ATR"
         )
-        continuation = radar.get("breakout_lifecycle") or {}
         continuation_summary = (
-            f"BREAKOUT LIFECYCLE · {continuation.get('state', 'UNKNOWN')} · "
-            f"{continuation.get('direction', 'UNRESOLVED')} · TF {continuation.get('timeframe') or '—'} · "
-            f"{continuation.get('score', 0)}/100"
+            f"V2 TREND · {v2_trend.get('state', 'UNKNOWN')} · "
+            f"{v2_trend.get('direction') or '—'} · "
+            f"Daily {v2_market.get('daily_bias', 'UNKNOWN')}"
         )
-        assessment = daily_swing.get("market_assessment") or {}
         daily_swing_summary = (
-            f"DAILY SWING · {daily_swing.get('state', 'UNKNOWN')} · "
-            f"{daily_swing.get('direction', 'UNRESOLVED')} · bias {daily_swing.get('daily_bias', 'UNKNOWN')} · "
-            f"{daily_swing.get('score', 0)}/100 · {daily_swing.get('entry_lane', 'UNKNOWN')} · "
-            f"TREND {assessment.get('trend_strength', 'UNRESOLVED')} {assessment.get('trend_direction', 'UNRESOLVED')} {assessment.get('trend_strength_score', 0)}/100 · "
-            f"DAILY BIAS {assessment.get('daily_bias', 'UNKNOWN')} · "
-            f"REVERSAL {assessment.get('reversal_risk', 'UNAVAILABLE')} {assessment.get('reversal_risk_score', 0)}/100"
+            f"V2 MARKET LOCATION · {v2_market.get('trend_regime', 'UNKNOWN')} · "
+            f"1D {v2_market.get('daily_bias', 'UNKNOWN')} · "
+            "Daily is context/risk modifier for Reversal, not a standalone Entry veto."
         )
         previous_alert_evidence = self.dashboard_alert_evidence_var.get()
         self.dashboard_alert_evidence_var.set(
@@ -20317,7 +20333,7 @@ class App:
             self.dashboard_market_var.get(),
             self.dashboard_execution_var.get(),
             "",
-            "MARKET · " + self.dashboard_daily_cycle_title_var.get(),
+            "MARKET · " + daily_swing_summary,
             self.dashboard_swing_progress_var.get(),
             self.dashboard_swing_detail_var.get(),
             self.dashboard_swing_next_var.get(),
