@@ -10021,8 +10021,8 @@ class LiquidationWorker(threading.Thread):
         return sorted(scored)[0][-1] if scored else None
 
     async def _async_wait_heatmap_ready(self, page, range_label, range_code,
-                                          timeout_ms=60000, stable_samples=3):
-        """Wait for full page load and a stable, visible Range toolbar chip before clicking it."""
+                                          timeout_ms=60000):
+        """Wait for the Heatmap page load; Range labels are intentionally not inspected."""
         try:
             await page.wait_for_load_state("load", timeout=timeout_ms)
         except Exception as exc:
@@ -10041,38 +10041,18 @@ class LiquidationWorker(threading.Thread):
                 f"(readyState={ready_state})."
             )
 
-        last_label = None
-        stable_count = 0
-        attempts = max(1, int(timeout_ms // 500))
-        for _attempt in range(attempts):
-            current = await self._async_read_display_range(page)
-            if current in {"24 hour", "3 day", "1 week"}:
-                if current == last_label:
-                    stable_count += 1
-                else:
-                    last_label = current
-                    stable_count = 1
-                if stable_count >= stable_samples:
-                    # Let CoinGlass finish the final toolbar/chart hydration after the chip appears.
-                    await page.wait_for_timeout(1800)
-                    return {
-                        "range_code": range_code,
-                        "expected_range": range_label,
-                        "display_range_before_selection": current,
-                        "document_ready_state": ready_state,
-                        "load_event": "FIRED",
-                        "toolbar_stable_samples": stable_count,
-                    }
-            else:
-                last_label = None
-                stable_count = 0
-            await page.wait_for_timeout(500)
-
-        raise RuntimeError(
-            f"Trang Heatmap {range_code.upper()} đã load nhưng chưa thấy chip Range ổn định "
-            f"trong {timeout_ms} ms; label cuối={last_label or 'NOT_VISIBLE'}. "
-            "Không thực hiện click Range khi toolbar chưa sẵn sàng."
-        )
+        # The page load event alone may precede CoinGlass chart hydration.
+        # Keep this post-load settling delay, but do not read or validate the Range chip.
+        post_load_wait_ms = 1800
+        await page.wait_for_timeout(post_load_wait_ms)
+        return {
+            "range_code": range_code,
+            "manual_range_label_hint": range_label,
+            "document_ready_state": ready_state,
+            "load_event": "FIRED",
+            "post_load_wait_ms": post_load_wait_ms,
+            "range_label_checked": False,
+        }
 
     async def _async_click_range_control(self, page):
         """Open the Range dropdown with a real mouse click; use viewport OCR only as fallback."""
@@ -10402,8 +10382,8 @@ class LiquidationWorker(threading.Thread):
                     self.events.put(("liquidation_browser_error", f"Không mở được tab {range_code.upper()}: {nav_result}"))
                     continue
                 await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-            # Wait for the real page load event and a stable visible Range chip before selection.
-            # CoinGlass hydrates the toolbar after DOMContentLoaded; selecting earlier can miss the control.
+            # Wait for full page load and a short chart-hydration delay only.
+            # Range selection is manual; no visible Range label is read or checked.
             ready_results = []
             for range_label, range_code, page in pages:
                 try:
@@ -10423,22 +10403,24 @@ class LiquidationWorker(threading.Thread):
                     if diagnostic_path:
                         detail += f" · chẩn đoán: {diagnostic_path}"
                     self.range_selection_status[range_code] = {
-                        "verified": False, "target": range_label, "error": detail,
+                        "page_loaded": False, "manual_required": True,
+                        "range_label_check": "DISABLED", "error": detail,
                     }
                     self.events.put(("liquidation_browser_error",
-                                     f"Heatmap {range_code.upper()} chưa tải xong, Range chưa được click: {detail}"))
+                                     f"Heatmap {range_code.upper()} chưa tải xong: {detail}"))
                     raise RuntimeError(
-                        f"Không chọn Range {range_code.upper()} vì trang chưa sẵn sàng: {detail}"
+                        f"Heatmap {range_code.upper()} chưa tải xong: {detail}"
                     ) from exc
 
-            # Range selection is intentionally manual. Keep all three loaded tabs visible
-            # and let the user choose the exact CoinGlass period on each tab.
+            # Keep the three visible tabs assigned to the user's manual 24H/3D/7D selection.
             self.range_selection_status = {
                 code: {
-                    "verified": False,
+                    "verified": None,
+                    "page_loaded": True,
                     "manual_required": True,
                     "target": label,
-                    "loaded_display_range": ready.get("display_range_before_selection"),
+                    "range_label_check": "DISABLED",
+                    "post_load_wait_ms": ready.get("post_load_wait_ms"),
                 }
                 for (label, code, _page), ready in zip(pages, ready_results)
             }
@@ -10452,13 +10434,14 @@ class LiquidationWorker(threading.Thread):
                 "manual_range_required": True,
                 "tabs": [{
                     "range_code": code, "range_label": label, "url": page.url,
-                    "range_verified": False,
+                    "range_verified": None,
                     "range_manual_required": True,
-                    "range_current": self.range_selection_status.get(code, {}).get("loaded_display_range"),
+                    "range_label_check": "DISABLED",
                 } for label, code, page in pages],
                 "setup_note": (
                     "Hãy tự chọn Range trên từng tab: tab 24h = 24 hour, tab 3d = 3 day, "
-                    "tab 7d = 1 week. ANALYZE chỉ kiểm tra nhãn, không tự đổi Range."
+                    "tab 7d = 1 week. Tool không đọc hoặc kiểm tra nhãn Range; ANALYZE capture "
+                    "theo tab đã gán, nên hãy chọn đúng Range trước khi chạy."
                 ),
             }))
 
@@ -10847,56 +10830,39 @@ class LiquidationWorker(threading.Thread):
                 "roi_path": (roi_capture or {}).get("roi_path"),
                 "viewport_path": (roi_capture or {}).get("viewport_path")}
 
-    async def _async_verify_manual_range(self, page, expected_label, range_code):
-        """Verify a user-selected CoinGlass Range without clicking or changing the page."""
-        current = await self._async_read_display_range(page)
-        if current != expected_label:
-            shown = current or "NOT_VISIBLE"
-            raise RuntimeError(
-                f"Tab {range_code.upper()} đang hiển thị Range '{shown}', "
-                f"cần chọn thủ công '{expected_label}'. Không tự động đổi Range."
-            )
-        return {
-            "range_code": range_code,
-            "target": expected_label,
-            "display_range": current,
-            "verified": True,
-            "method": "MANUAL_USER_SELECTION",
-        }
+    def _manual_range_pages_for_capture(self, range_codes):
+        """Assign user-managed tabs to 24H/3D/7D without inspecting visible Range labels."""
+        requested = set(range_codes or [])
+        selected = [
+            (label, code, self.range_pages.get(code))
+            for label, code in LIQUIDATION_RANGES
+            if code in requested
+        ]
+        missing = [
+            code for _label, code, page in selected
+            if page is None or page.is_closed()
+        ]
+        if missing:
+            raise RuntimeError("Thiếu tab Liquidation: " + ", ".join(missing))
+
+        # Range selection remains manual. The app trusts the user's tab assignment and
+        # deliberately does not read, compare, or validate any visible Range label.
+        for label, code, _page in selected:
+            self.range_selection_status[code] = {
+                "verified": None,
+                "manual_required": True,
+                "target": label,
+                "range_label_check": "DISABLED",
+                "method": "MANUAL_TAB_ASSIGNMENT",
+            }
+        return selected
 
     async def _capture_ranges_concurrently(self, range_codes, data):
         session = Path(data.get("session_dir") or (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
         session.mkdir(parents=True, exist_ok=True)
         region_box, screen_size = data.get("region_box"), data.get("screen_size")
-        selected = [(label, code, self.range_pages.get(code)) for label, code in LIQUIDATION_RANGES if code in range_codes]
-        missing = [code for _label, code, page in selected if page is None or page.is_closed()]
-        if missing:
-            raise RuntimeError("Thiếu tab Liquidation: " + ", ".join(missing))
-        # Manual mode: read the visible Range labels only; never click or switch periods.
-        range_results = await asyncio.gather(
-            *(self._async_verify_manual_range(page, label, code) for label, code, page in selected),
-            return_exceptions=True,
-        )
-        range_ready, range_failures = [], []
-        for (label, code, page), result in zip(selected, range_results):
-            if isinstance(result, Exception):
-                range_failures.append({
-                    "range_label": label,
-                    "range_code": code,
-                    "error": f"Manual Range verification failed: {type(result).__name__}: {result}",
-                })
-                self.range_selection_status[code] = {
-                    "verified": False,
-                    "manual_required": True,
-                    "target": label,
-                    "error": str(result),
-                }
-            else:
-                self.range_selection_status[code] = dict(result)
-                range_ready.append((label, code, page))
-        selected = range_ready
-        if not selected:
-            return [], range_failures, session
+        selected = self._manual_range_pages_for_capture(range_codes)
+        range_failures = []
         batch_started_perf = time.perf_counter()
         batch_id = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
         batch_started = datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -11018,7 +10984,8 @@ class LiquidationWorker(threading.Thread):
             "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
             "ranges": [item["payload"] for item in successes], "failures": failures,
             "batch_timings_ms": dict(self._last_capture_timings_ms),
-            "note": "The user selects 24 hour / 3 day / 1 week manually in the three visible tabs. The app verifies each visible Range label before capture. Refresh and visible DOM extraction are executed concurrently. Production Key Levels capture does not use screenshot/OCR. Fixed refresh wait: 2,000 ms.",
+            "range_label_validation": "DISABLED_MANUAL_TAB_ASSIGNMENT",
+            "note": "The user selects 24 hour / 3 day / 1 week manually in the three visible tabs. Visible Range labels are not read or verified; each tab is trusted by its assigned 24H/3D/7D slot. Refresh and visible DOM extraction are executed concurrently. Production Key Levels capture does not use screenshot/OCR. Fixed refresh wait: 2,000 ms.",
         }
         bundle_path = session / "key_levels_bundle.json"
         bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
