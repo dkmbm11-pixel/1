@@ -3661,6 +3661,7 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("load_github_token_from_file()", source)
         self.assertIn("save_github_token_to_file(token)", source)
         self.assertIn("/github_token.dpapi", ignore)
+        self.assertIn(".github_token_test_*.dpapi", ignore)
         self.assertNotIn('"github_token":', source)
 
     def test_dpapi_token_file_round_trip_uses_an_isolated_temporary_file(self):
