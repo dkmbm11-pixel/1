@@ -3819,6 +3819,9 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("auto_upload_report=enabled", source)
         self.assertIn("upload_analysis_report_to_github(automatic=True)", source)
         self.assertIn("args=(token, payload, bool(automatic))", source)
+        self.assertIn("continuation_tp1, continuation_tp2, continuation_target_source = targets_for(", source)
+        self.assertIn("continuation_target_audit = audit_target_before_entry(", source)
+        self.assertIn("target_reached_before_entry=bool(confirmed_target_missed or continuation_target_missed)", source)
 
 
     def test_github_token_is_persisted_in_separate_dpapi_file_not_plaintext_config(self):
