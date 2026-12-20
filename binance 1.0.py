@@ -13127,11 +13127,116 @@ class HistoricalReplayEngine:
             })
         return snapshot, metrics
 
+    PRE_BREAKOUT_MAX_LEAD_HOURS = 24
+
     @staticmethod
     def _status(value, default="—"):
         if isinstance(value, dict):
             return str(value.get("state") or value.get("status") or default)
         return default if value in (None, "") else str(value)
+
+    @staticmethod
+    def _calculate_pre_breakout_lead_times(events, max_lead_hours=24):
+        """Match breakouts only to a same-direction, still-active 24H warning."""
+        try:
+            max_age = float(max_lead_hours)
+        except (TypeError, ValueError, OverflowError):
+            max_age = 24.0
+        if not math.isfinite(max_age) or max_age <= 0:
+            max_age = 24.0
+
+        ordered = []
+        for index, event in enumerate(events or []):
+            if not isinstance(event, dict):
+                continue
+            try:
+                stamp = datetime.fromisoformat(
+                    str(event.get("time_utc") or "").replace("Z", "+00:00")
+                )
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                ordered.append((stamp.astimezone(timezone.utc), index, event))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        ordered.sort(key=lambda item: (item[0], item[1]))
+
+        active = {}
+        leads = []
+        for stamp, _index, event in ordered:
+            event_type = str(event.get("event_type") or "").upper()
+            direction = str(event.get("direction") or "").upper()
+            if event_type == "PRE_BREAKOUT_WATCH":
+                if direction in ("BULLISH", "BEARISH"):
+                    active[direction] = (stamp, event)
+                continue
+            if event_type == "PRE_BREAKOUT_WATCH_ENDED":
+                active.pop(direction, None)
+                continue
+            if event_type == "BREAKOUT_RADAR_STATE":
+                if direction in ("BULLISH", "BEARISH"):
+                    active.pop(direction, None)
+                elif direction == "UNRESOLVED":
+                    active.clear()
+                continue
+            if event_type != "BREAKOUT_DETECTED" or direction not in ("BULLISH", "BEARISH"):
+                continue
+
+            warning = active.pop(direction, None)
+            if warning is None:
+                continue
+            warning_time, warning_event = warning
+            lead_hours = (stamp - warning_time).total_seconds() / 3600.0
+            if 0 < lead_hours <= max_age:
+                leads.append({
+                    "direction": direction,
+                    "breakout_time_utc": event.get("time_utc"),
+                    "pre_alert_time_utc": warning_event.get("time_utc"),
+                    "lead_hours": round(lead_hours, 2),
+                })
+        return leads
+
+    @staticmethod
+    def _terminal_reversal_setup_outcome(*states):
+        """Return a terminal outcome when either the Early or Confirmed lane retires."""
+        joined = " ".join(str(value or "").upper() for value in states)
+        if "TARGET_REACHED_BEFORE_ENTRY" in joined:
+            return "TARGET_REACHED_BEFORE_ENTRY"
+        for marker in ("INVALIDATED", "EXPIRED", "CANCELLED", "FAILED"):
+            if marker in joined:
+                return marker
+        return None
+
+    @staticmethod
+    def _summarize_reversal_setup_events(events):
+        """Separate unique setup episodes from their lifecycle state-change events."""
+        last_by_id = {}
+        lifecycle_events = 0
+        for event in events or []:
+            if not isinstance(event, dict) or event.get("event_type") != "REVERSAL_SETUP":
+                continue
+            lifecycle_events += 1
+            setup_id = str(event.get("setup_id") or "").strip()
+            if setup_id:
+                last_by_id[setup_id] = event
+
+        terminal_states = {
+            "TARGET_REACHED_BEFORE_ENTRY", "INVALIDATED", "EXPIRED",
+            "CANCELLED", "FAILED", "SUPERSEDED", "SETUP_DISAPPEARED",
+        }
+        outcomes = {}
+        active_instances = 0
+        for event in last_by_id.values():
+            state = str(event.get("state") or "ACTIVE").upper()
+            if state in terminal_states:
+                outcomes[state] = outcomes.get(state, 0) + 1
+            else:
+                active_instances += 1
+        return {
+            "lifecycle_events": lifecycle_events,
+            "instances": len(last_by_id),
+            "active_instances": active_instances,
+            "terminal_outcomes": dict(sorted(outcomes.items())),
+        }
 
     @classmethod
     def run(cls, dataset, engine_cls, cancel_event=None, progress=None):
@@ -13148,6 +13253,10 @@ class HistoricalReplayEngine:
         positions = {"1h": 0, "4h": 0, "1d": 0, "spot": 0, "futures": 0}
         previous_signatures = {}
         breakout_ids = set()
+        setup_generations = {"LONG": 0, "SHORT": 0}
+        active_setup_ids = {}
+        active_setup_signals = {}
+        active_setup_terminal = {}
         total = sum(start_ms <= int(c.get("close_time_ms", 0)) <= end_ms for c in c15_all)
         processed = 0
         last_progress = 0
@@ -13247,7 +13356,23 @@ class HistoricalReplayEngine:
             timeline.append(row)
 
             radar_signature = (row["radar_status"], row["radar_direction"], row["radar_lookback_bars"])
-            if radar_signature != previous_signatures.get("radar"):
+            previous_radar_signature = previous_signatures.get("radar")
+            if radar_signature != previous_radar_signature:
+                if (
+                    previous_radar_signature
+                    and previous_radar_signature[0] == "PRE_BREAKOUT_WATCH"
+                    and (
+                        row["radar_status"] != "PRE_BREAKOUT_WATCH"
+                        or row["radar_direction"] != previous_radar_signature[1]
+                    )
+                ):
+                    events.append({
+                        "event_type": "PRE_BREAKOUT_WATCH_ENDED",
+                        "time_utc": row["time_utc"], "price": row["price"],
+                        "direction": previous_radar_signature[1],
+                        "state": row["radar_status"],
+                        "details": "Pre-breakout warning retired because the Radar state/direction changed.",
+                    })
                 if row["radar_status"] in (
                     "PRE_BREAKOUT_WATCH", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE",
                     "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED", "COMPRESSION_DIRECTION_UNRESOLVED",
@@ -13312,9 +13437,11 @@ class HistoricalReplayEngine:
             for side, side_data in (("LONG", long_side), ("SHORT", short_side)):
                 early = side_data.get("early") or {}
                 confirmed = side_data.get("confirmed") or {}
+                early_state = cls._status(early)
+                confirmed_state = cls._status(confirmed)
                 setup_signature = (
                     side_data.get("status"), side_data.get("lifecycle"), side_data.get("signal"),
-                    cls._status(early), cls._status(confirmed), side_data.get("level"),
+                    early_state, confirmed_state, side_data.get("level"),
                 )
                 setup_key = "setup_" + side.lower()
                 if setup_signature != previous_signatures.get(setup_key):
@@ -13324,18 +13451,62 @@ class HistoricalReplayEngine:
                         lifecycle_state not in ("", "WAIT", "WAIT_SETUP", "NO_SETUP")
                         or status_state not in ("", "WAIT", "WAIT_PRICE_ACTION", "WAIT_OHLC")
                     )
+                    setup_id = active_setup_ids.get(side)
+                    fingerprint = str(side_data.get("signal") or "__NO_SIGNAL__").strip().upper()
+                    terminal_outcome = cls._terminal_reversal_setup_outcome(
+                        lifecycle_state, status_state, early_state, confirmed_state,
+                    )
+
                     if meaningful:
+                        if setup_id and active_setup_signals.get(side) != fingerprint:
+                            if not active_setup_terminal.get(side, False):
+                                events.append({
+                                    "event_type": "REVERSAL_SETUP",
+                                    "time_utc": row["time_utc"], "price": row["price"],
+                                    "direction": side, "setup_id": setup_id,
+                                    "state": "SUPERSEDED",
+                                    "details": f"Previous setup superseded by signal {side_data.get('signal') or '—'}.",
+                                })
+                            active_setup_ids.pop(side, None)
+                            active_setup_signals.pop(side, None)
+                            active_setup_terminal.pop(side, None)
+                            setup_id = None
+                        elif setup_id and active_setup_terminal.get(side, False) and not terminal_outcome:
+                            # A signal re-armed after a terminal state: start a new setup episode.
+                            active_setup_ids.pop(side, None)
+                            active_setup_signals.pop(side, None)
+                            active_setup_terminal.pop(side, None)
+                            setup_id = None
+
+                        if not setup_id:
+                            setup_generations[side] += 1
+                            setup_id = f"{side}-{setup_generations[side]:04d}"
+                            active_setup_ids[side] = setup_id
+                            active_setup_signals[side] = fingerprint
+
+                        event_state = terminal_outcome or lifecycle_state or status_state
                         events.append({
                             "event_type": "REVERSAL_SETUP",
                             "time_utc": row["time_utc"], "price": row["price"],
-                            "direction": side,
-                            "state": lifecycle_state or status_state,
+                            "direction": side, "setup_id": setup_id,
+                            "state": event_state,
                             "details": (
                                 f"signal {side_data.get('signal') or '—'} · "
                                 f"level {side_data.get('level') or '—'} · "
-                                f"early {cls._status(early)} · confirmed {cls._status(confirmed)}"
+                                f"early {early_state} · confirmed {confirmed_state}"
                             ),
                         })
+                        active_setup_terminal[side] = bool(terminal_outcome)
+                    elif setup_id and not active_setup_terminal.get(side, False):
+                        events.append({
+                            "event_type": "REVERSAL_SETUP",
+                            "time_utc": row["time_utc"], "price": row["price"],
+                            "direction": side, "setup_id": setup_id,
+                            "state": "SETUP_DISAPPEARED",
+                            "details": "Setup signal/lifecycle disappeared without an explicit terminal state.",
+                        })
+                        active_setup_terminal[side] = True
+
                     previous_signatures[setup_key] = setup_signature
 
             processed += 1
@@ -13349,30 +13520,24 @@ class HistoricalReplayEngine:
             raise ValueError("Không có nến 15M đã đóng trong khoảng Replay đã chọn.")
         pre_events = [event for event in events if event["event_type"] == "PRE_BREAKOUT_WATCH"]
         breakout_events = [event for event in events if event["event_type"] == "BREAKOUT_DETECTED"]
-        leads = []
-        for breakout_event in breakout_events:
-            prior = [
-                event for event in pre_events
-                if event.get("direction") == breakout_event.get("direction")
-                and event.get("time_utc", "") < breakout_event.get("time_utc", "")
-            ]
-            if prior:
-                latest_pre = prior[-1]
-                before = datetime.fromisoformat(latest_pre["time_utc"])
-                after = datetime.fromisoformat(breakout_event["time_utc"])
-                leads.append({
-                    "direction": breakout_event["direction"],
-                    "breakout_time_utc": breakout_event["time_utc"],
-                    "pre_alert_time_utc": latest_pre["time_utc"],
-                    "lead_hours": round((after - before).total_seconds() / 3600.0, 2),
-                })
+        leads = cls._calculate_pre_breakout_lead_times(
+            events, max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
+        )
+        setup_summary = cls._summarize_reversal_setup_events(events)
         summary = {
             "replay_bars_15m": len(timeline),
             "pre_breakout_watch_events": len(pre_events),
             "breakout_events": len(breakout_events),
+            "pre_breakout_max_valid_lead_hours": cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
+            "pre_breakout_matched_breakouts": len(leads),
+            "pre_breakout_unmatched_breakouts": max(0, len(breakout_events) - len(leads)),
             "failed_breakout_state_events": sum(event["event_type"] == "BREAKOUT_LIFECYCLE" and event["state"] == "FAILED_BREAKOUT" for event in events),
             "reversal_pre_alert_events": sum(event["event_type"] == "REVERSAL_PRE_ALERT" for event in events),
-            "reversal_setup_events": sum(event["event_type"] == "REVERSAL_SETUP" for event in events),
+            "reversal_setup_events": setup_summary["lifecycle_events"],
+            "reversal_setup_lifecycle_events": setup_summary["lifecycle_events"],
+            "reversal_setup_instances": setup_summary["instances"],
+            "reversal_setup_active_instances": setup_summary["active_instances"],
+            "reversal_setup_terminal_outcomes": setup_summary["terminal_outcomes"],
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
