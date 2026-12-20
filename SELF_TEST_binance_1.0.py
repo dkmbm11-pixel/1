@@ -501,6 +501,162 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertEqual(failures[0]["range_label_check"], "FAILED_AT_ANALYSIS")
         self.assertEqual(refreshed, [])
 
+    def test_missing_heatmap_tab_blocks_all_refreshes(self):
+        class FakePage:
+            def __init__(self, code):
+                self.code = code
+
+            def is_closed(self):
+                return False
+
+        worker = object.__new__(APP.LiquidationWorker)
+        worker.range_pages = {
+            "24h": FakePage("24h"),
+            "3d": FakePage("3d"),
+            # 7d is deliberately missing.
+        }
+        worker.range_selection_status = {}
+        refreshed = []
+
+        async def read_range(page):
+            return {"24h": "24 hour", "3d": "3 day"}[page.code]
+
+        async def refresh(_page, _label, code):
+            refreshed.append(code)
+            return {}
+
+        worker._async_read_display_range = read_range
+        worker._async_refresh_and_wait = refresh
+        with tempfile.TemporaryDirectory() as temp_dir:
+            successes, failures, _session = asyncio.run(
+                worker._capture_ranges_concurrently(
+                    ["24h", "3d", "7d"], {"session_dir": temp_dir}
+                )
+            )
+        self.assertEqual(successes, [])
+        self.assertEqual(refreshed, [])
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["range_code"], "7d")
+        self.assertEqual(failures[0]["failure_type"], "RANGE_TAB_MISSING")
+        self.assertIn("thiếu hoặc đã đóng", failures[0]["error"])
+        self.assertEqual(worker.range_selection_status["7d"]["range_label_check"], "FAILED_AT_ANALYSIS")
+
+    def test_closed_heatmap_tab_blocks_all_refreshes(self):
+        class FakePage:
+            def __init__(self, code, closed=False):
+                self.code = code
+                self.closed = closed
+
+            def is_closed(self):
+                return self.closed
+
+        worker = object.__new__(APP.LiquidationWorker)
+        worker.range_pages = {
+            "24h": FakePage("24h"),
+            "3d": FakePage("3d"),
+            "7d": FakePage("7d", closed=True),
+        }
+        worker.range_selection_status = {}
+        refreshed = []
+
+        async def read_range(page):
+            return {"24h": "24 hour", "3d": "3 day"}[page.code]
+
+        async def refresh(_page, _label, code):
+            refreshed.append(code)
+            return {}
+
+        worker._async_read_display_range = read_range
+        worker._async_refresh_and_wait = refresh
+        with tempfile.TemporaryDirectory() as temp_dir:
+            successes, failures, _session = asyncio.run(
+                worker._capture_ranges_concurrently(
+                    ["24h", "3d", "7d"], {"session_dir": temp_dir}
+                )
+            )
+        self.assertEqual(successes, [])
+        self.assertEqual(refreshed, [])
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["range_code"], "7d")
+        self.assertEqual(failures[0]["failure_type"], "RANGE_TAB_MISSING")
+
+    def test_missing_heatmap_tab_popup_is_explicit(self):
+        message = APP.heatmap_range_validation_message([{
+            "range_code": "7d",
+            "failure_type": "RANGE_TAB_MISSING",
+            "expected_range_label": "1 week",
+        }])
+        self.assertIn("tab bị thiếu hoặc đã đóng", message)
+        self.assertIn("7D", message)
+        self.assertIn("1 week", message)
+        self.assertIn("không tạo báo cáo mới", message)
+
+    def test_stale_report_is_retained_but_upload_buttons_are_disabled(self):
+        class FakeVar:
+            def __init__(self):
+                self.value = None
+
+            def set(self, value):
+                self.value = value
+
+        class FakeButton:
+            def __init__(self):
+                self.state = None
+
+            def configure(self, **kwargs):
+                self.state = kwargs.get("state", self.state)
+
+        app = object.__new__(APP.App)
+        app.analysis_last_report = {"report_text": "old engine report"}
+        app.analysis_summary_text = "old decision summary"
+        app._analysis_report_stale = False
+        app._analysis_report_stale_reason = None
+        app._analysis_last_success_at = "2026-12-20 15:00:00 +0700"
+        app._github_upload_active = False
+        app.report_freshness_var = FakeVar()
+        app.report_freshness_label = None
+        app.upload_report_button = FakeButton()
+        app.upload_report_page_button = FakeButton()
+
+        APP.App._mark_analysis_report_stale(app, "Range Heatmap sai")
+        self.assertIsNotNone(app.analysis_last_report)
+        self.assertEqual(app.analysis_last_report["report_text"], "old engine report")
+        self.assertTrue(app._analysis_report_stale)
+        self.assertIn("STALE", app.report_freshness_var.value)
+        self.assertIn("2026-12-20 15:00:00 +0700", app.report_freshness_var.value)
+        self.assertEqual(app.upload_report_button.state, "disabled")
+        self.assertEqual(app.upload_report_page_button.state, "disabled")
+
+    def test_stale_report_direct_upload_is_rejected(self):
+        app = object.__new__(APP.App)
+        app._github_upload_active = False
+        app._analysis_report_stale = True
+        app._analysis_last_success_at = "2026-12-20 15:00:00 +0700"
+        warnings = []
+        original = APP.messagebox.showwarning
+        APP.messagebox.showwarning = lambda title, message: warnings.append((title, message))
+        try:
+            result = APP.App.upload_analysis_report_to_github(app)
+        finally:
+            APP.messagebox.showwarning = original
+        self.assertFalse(result)
+        self.assertEqual(warnings[0][0], "UPLOAD REPORT · STALE")
+        self.assertIn("không được upload", warnings[0][1])
+
+    def test_report_freshness_helpers_require_fresh_success_for_upload(self):
+        report = {"report_text": "engine"}
+        summary = "decision"
+        self.assertTrue(APP.analysis_report_uploadable(report, summary))
+        self.assertFalse(APP.analysis_report_uploadable(report, summary, stale=True))
+        self.assertFalse(APP.analysis_report_uploadable(report, summary, upload_active=True))
+        stale_text = APP.analysis_report_freshness_text(
+            report, summary, stale=True,
+            last_success_at="2026-12-20 15:00:00 +0700",
+        )
+        self.assertIn("STALE", stale_text)
+        self.assertIn("2026-12-20 15:00:00 +0700", stale_text)
+        self.assertIn("UPLOAD ĐÃ KHÓA", stale_text)
+
     def test_chromium_windows_are_not_sent_to_background(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertNotIn("keep_chromium_window_background(", source)
@@ -668,6 +824,8 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
 
     def test_heatmap_range_failure_is_dispatched_as_fatal_event_and_blocks_completion(self):
         source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn('"RANGE_TAB_MISSING"', source)
+        self.assertIn('("liquidation_range_validation_failed"', source)
         worker_start = source.index("async def _capture_all_ranges_parallel")
         worker_end = source.index("\n    async def _capture_single_range_parallel", worker_start)
         worker_body = source[worker_start:worker_end]
