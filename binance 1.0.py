@@ -17076,6 +17076,48 @@ class App:
                 f"{item.get('duration_minutes') if item.get('duration_minutes') is not None else '—'}m · "
                 f"{item.get('end_reason') or '—'}"
             )
+
+        # Display the authoritative V2 watch/breakout metrics separately from
+        # the legacy baseline so users cannot mistake one engine's warning for another.
+        if "decision_engine_v2_pre_breakout_watch_instances" in summary:
+            v2_watch_episodes = summary.get("decision_engine_v2_pre_breakout_watch_episodes") or []
+            v2_watch_end_reasons = summary.get("decision_engine_v2_pre_breakout_watch_end_reason_counts") or {}
+            lines.append(
+                "V2 PRE-BREAKOUT WATCH: "
+                f"{summary.get('decision_engine_v2_pre_breakout_watch_events', 0)} alerts · "
+                f"{summary.get('decision_engine_v2_pre_breakout_watch_instances', 0)} episodes · "
+                f"weakened {summary.get('decision_engine_v2_pre_breakout_watch_softened_periods', 0)} · "
+                f"restored {summary.get('decision_engine_v2_pre_breakout_watch_restored_periods', 0)} · "
+                f"end reasons {v2_watch_end_reasons or '—'}"
+            )
+            for item in v2_watch_episodes[:12]:
+                lines.append(
+                    f"  V2 WATCH {item.get('watch_id') or '—'} {item.get('direction')} · "
+                    f"{item.get('start_time_utc')} → {item.get('end_time_utc') or 'ACTIVE'} · "
+                    f"{item.get('duration_minutes') if item.get('duration_minutes') is not None else '—'}m · "
+                    f"{item.get('end_reason') or '—'}"
+                )
+            v2_leads = summary.get("decision_engine_v2_pre_breakout_lead_times") or []
+            lines.append(
+                "V2 PRE-BREAKOUT → V2 BREAKOUT: "
+                f"{summary.get('decision_engine_v2_breakout_detection_events', 0)} detections · "
+                f"{summary.get('decision_engine_v2_pre_breakout_matched_breakouts', 0)} matched · "
+                f"{summary.get('decision_engine_v2_pre_breakout_unmatched_breakouts', 0)} unmatched"
+            )
+            if v2_leads:
+                lines.append("V2 PRE-BREAKOUT LEAD TIME: " + " | ".join(
+                    f"{item.get('direction')} {item.get('lead_hours')}h trước breakout {item.get('breakout_time_utc')}"
+                    for item in v2_leads[:12]
+                ))
+            else:
+                lines.append("V2 PRE-BREAKOUT → V2 BREAKOUT: chưa ghép được cảnh báo V2 cùng hướng với breakout V2.")
+
+        lines.append(
+            "UNIQUE ENTRY SETUPS: "
+            f"{summary.get('entry_decision_unique_candidate_setup_count', 0)} setups · "
+            f"{summary.get('entry_decision_candidate_setup_repeat_bars', 0)} repeat bars · "
+            f"sources {summary.get('entry_decision_unique_candidate_setup_source_counts', {}) or '—'}"
+        )
         leads = summary.get("pre_breakout_lead_times") or []
         if leads:
             lines.append("PRE-BREAKOUT LEAD TIME: " + " | ".join(
