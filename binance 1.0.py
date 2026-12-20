@@ -1568,11 +1568,15 @@ def resolve_trade_entry_candidates(trend_setup=None, reversal_setups=None, min_r
 
         score = number(plan.get("score")) or 0.0
         rank = float(priority) + min(100.0, max(0.0, score)) * 0.15 + min(5.0, effective_rr) * 2.0
+        normalized_plan = dict(plan)
+        normalized_plan.setdefault("side", side)
+        normalized_plan.setdefault("direction", "BULLISH" if side == "LONG" else "BEARISH")
+        normalized_plan.setdefault("risk_reward_1", round(effective_rr, 3))
         candidates.append({
             "side": side,
             "source_code": source_code,
             "status": status,
-            "plan": dict(plan),
+            "plan": normalized_plan,
             "effective_entry_for_rr": round(effective_entry, 2),
             "calculated_rr": round(calculated_rr, 3),
             "effective_rr": round(effective_rr, 3),
