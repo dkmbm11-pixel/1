@@ -14297,6 +14297,21 @@ class HistoricalReplayEngine:
                         or cls._is_new_breakout_detection_state(tf_state)
                     )
                     if meaningful_tf_state:
+                        if cls._is_new_breakout_detection_state(tf_state) and tf_time:
+                            events.append({
+                                "event_type": "BREAKOUT_TIMEFRAME_DETECTED",
+                                "time_utc": row["time_utc"], "price": row["price"],
+                                "direction": tf_direction, "state": tf_state,
+                                "timeframe": timeframe, "breakout_time_ms": tf_time,
+                                "breakout_level": tf_lifecycle.get("breakout_level"),
+                                "trigger": tf_lifecycle.get("trigger"),
+                                "invalidation": tf_lifecycle.get("invalidation"),
+                                "details": (
+                                    f"Independent {timeframe} breakout detection · "
+                                    f"source close {tf_time} · level {tf_lifecycle.get('breakout_level')} · "
+                                    f"age {tf_lifecycle.get('event_age_bars')}"
+                                ),
+                            })
                         events.append({
                             "event_type": "BREAKOUT_TIMEFRAME_LIFECYCLE",
                             "time_utc": row["time_utc"], "price": row["price"],
@@ -14508,6 +14523,18 @@ class HistoricalReplayEngine:
             "breakout_events": breakout_summary["detected_events"],
             "breakout_detected_events": breakout_summary["detected_events"],
             "breakout_lifecycle_events": breakout_summary["lifecycle_events"],
+            "breakout_timeframe_detected_events": sum(
+                1 for event in events if event.get("event_type") == "BREAKOUT_TIMEFRAME_DETECTED"
+            ),
+            "breakout_timeframe_detection_state_counts": {
+                f"{event.get('timeframe')}:{event.get('state')}": sum(
+                    1 for item in events
+                    if item.get("event_type") == "BREAKOUT_TIMEFRAME_DETECTED"
+                    and item.get("timeframe") == event.get("timeframe")
+                    and item.get("state") == event.get("state")
+                )
+                for event in events if event.get("event_type") == "BREAKOUT_TIMEFRAME_DETECTED"
+            },
             "breakout_timeframe_lifecycle_events": sum(
                 1 for event in events if event.get("event_type") == "BREAKOUT_TIMEFRAME_LIFECYCLE"
             ),
