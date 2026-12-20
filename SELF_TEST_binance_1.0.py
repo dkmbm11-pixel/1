@@ -485,6 +485,7 @@ class AnalysisEngineRegressionTests(unittest.TestCase):
             },
             "oi_snapshot": {"15m": None},
             "max_age_bars": 2,
+            "live_quote_valid": True,
         }
         engine = APP.BTCAnalysisEngine
         missed = engine._build_early_reversal_candidates(
