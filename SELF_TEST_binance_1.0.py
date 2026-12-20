@@ -1975,5 +1975,126 @@ class SwingDecisionCoreTests(unittest.TestCase):
         self.assertEqual(result_1h["state"], "EARLY_BREAKOUT")
 
 
+
+class BreakoutEntryEngineTests(unittest.TestCase):
+    @staticmethod
+    def _ohlc_context(price=103.0, live_valid=True):
+        candle = {
+            "open": 102.0, "high": 103.5, "low": 101.5, "close": 103.0,
+            "volume": 100.0, "close_time_ms": 900000,
+        }
+        candles = [dict(candle) for _ in range(60)]
+        return {
+            "status": "READY",
+            "price_sync": {
+                "execution_price": price,
+                "live_quote_valid": live_valid,
+                "execution_price_source": "BINANCE_USDM_TICKER",
+            },
+            "timeframes": {
+                "15m": {"candles": candles},
+                "1h": {"candles": candles},
+                "4h": {"candles": candles},
+            },
+        }
+
+    @staticmethod
+    def _lifecycle(state, *, retest=False, age=0, spot=True, futures=False):
+        return {
+            "state": state, "direction": "BULLISH", "timeframe": "15m",
+            "event_age_bars": age, "breakout_time_ms": 900000,
+            "score": 78, "volume_ratio": 1.55,
+            "breakout_level": 100.0, "trigger": 101.0,
+            "invalidation": 99.0, "event_extreme": 102.0,
+            "retest_detected": retest, "live_retest_hold": retest,
+            "flow_support": {
+                "spot": spot, "futures": futures,
+                "spot_aligned_votes": 2 if spot else 0,
+                "futures_aligned_votes": 2 if futures else 0,
+                "spot_opposed_votes": 0, "futures_opposed_votes": 0,
+            },
+        }
+
+    def _run_engine(self, lifecycle, *, price=103.0, live_valid=True, daily="BEARISH"):
+        engine = APP.BTCAnalysisEngine
+        original_structure = engine.__dict__["_market_structure"]
+        original_atr = engine.__dict__["_atr"]
+        engine._market_structure = staticmethod(
+            lambda _candles: {"state": "BULLISH_HH_HL", "atr": 10.0}
+        )
+        engine._atr = staticmethod(lambda _candles: 10.0)
+        try:
+            return engine._build_breakout_entry_plans(
+                {"15m": lifecycle}, self._ohlc_context(price, live_valid),
+                {
+                    "nearest_short_zones": [
+                        {"min_price": 110.0, "max_price": 111.0},
+                        {"min_price": 120.0, "max_price": 121.0},
+                    ],
+                    "nearest_long_zones": [],
+                },
+                daily_bias=daily,
+            )
+        finally:
+            engine._market_structure = original_structure
+            engine._atr = original_atr
+
+    def test_early_breakout_entry_requires_closed_breakout_flow_volume_and_live_rr(self):
+        result = self._run_engine(self._lifecycle("EARLY_BREAKOUT"))
+        plan = result["early"]
+        self.assertEqual(plan["status"], "EARLY_BREAKOUT_ENTRY_READY")
+        self.assertEqual(plan["entry"], 103.0)
+        self.assertEqual(plan["stop_loss"], 99.0)
+        self.assertGreaterEqual(plan["risk_reward_1"], 1.5)
+        self.assertEqual(plan["daily_priority_penalty"], 8)
+        self.assertTrue(plan["daily_entry_permission"])
+
+    def test_confirmed_breakout_requires_retest_both_flows_and_mtf(self):
+        result = self._run_engine(
+            self._lifecycle("RETEST_HOLD_CONTINUATION", retest=True, age=1, spot=True, futures=True)
+        )
+        self.assertEqual(result["confirmed"]["status"], "CONFIRMED_BREAKOUT_ENTRY_READY")
+        self.assertTrue(result["confirmed"]["structure_flow_permission"])
+
+    def test_no_retest_continuation_requires_follow_through_and_both_flows(self):
+        result = self._run_engine(
+            self._lifecycle("BREAKOUT_CONTINUATION", retest=False, age=1, spot=True, futures=True)
+        )
+        self.assertEqual(
+            result["no_retest"]["status"],
+            "NO_RETEST_CONTINUATION_ENTRY_READY",
+        )
+
+    def test_breakout_engine_does_not_chase_overextended_price(self):
+        result = self._run_engine(self._lifecycle("EARLY_BREAKOUT"), price=110.0)
+        self.assertNotEqual(result["early"]["status"], "EARLY_BREAKOUT_ENTRY_READY")
+        self.assertIn("WAIT", result["early"]["entry_readiness"])
+
+    def test_breakout_entry_waits_for_fresh_binance_ticker(self):
+        result = self._run_engine(
+            self._lifecycle("EARLY_BREAKOUT"), price=103.0, live_valid=False
+        )
+        self.assertEqual(result["early"]["status"], "WAIT_LIVE_PRICE")
+
+    def test_breakout_ready_plans_are_rendered_in_entry_dashboard(self):
+        report = {
+            "reversal_setups": {
+                "breakout_entry_plans": {
+                    "early": {
+                        "status": "EARLY_BREAKOUT_ENTRY_READY",
+                        "daily_entry_permission": True,
+                        "side": "LONG", "direction": "BULLISH",
+                        "timeframe": "15m", "entry": 103.0,
+                        "stop_loss": 99.0, "take_profit_1": 110.0,
+                        "take_profit_2": 120.0, "risk_reward_1": 1.75,
+                        "reason": "test breakout plan",
+                    },
+                },
+            },
+        }
+        entries = APP.App._dashboard_entry_trade_snapshot(report)
+        self.assertTrue(any("EARLY BREAKOUT" in item["title"] for item in entries))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
