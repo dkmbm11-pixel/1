@@ -14317,7 +14317,20 @@ class HistoricalReplayEngine:
         source_counts[source_code] = int(source_counts.get(source_code) or 0) + 1
         return is_new, record["bars"]
 
+    @staticmethod
+    def _v2_breakout_detection_key(event_time_ms, direction):
+        """Stable identity for one V2 breakout attempt, independent of a drifting range level."""
+        try:
+            event_time_ms = int(event_time_ms)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        direction = str(direction or "").strip().upper()
+        if event_time_ms <= 0 or direction not in ("BULLISH", "BEARISH"):
+            return None
+        return event_time_ms, direction
+
     PRE_BREAKOUT_MAX_LEAD_HOURS = 24
+    V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS = 2.0
     PRE_BREAKOUT_DIRECTION_GRACE_BARS = 4  # 4 consecutive 15M bars = 60 minutes.
     REVERSAL_SETUP_SIGNAL_GRACE_BARS = 4  # Keep a setup through one hour of temporary scanner gaps.
     PRE_BREAKOUT_MAX_WATCH_HOURS = 4
@@ -14911,6 +14924,141 @@ class HistoricalReplayEngine:
         return leads
 
     @staticmethod
+    def _summarize_v2_pre_breakout_near_misses(events, matched_leads=None, max_gap_hours=2.0):
+        """Audit same-range breakouts that occurred shortly after a V2 watch ended.
+
+        Near misses are post-Replay diagnostics only. They do not reopen a watch,
+        count as a valid lead, or authorize an Entry.
+        """
+        try:
+            max_gap = float(max_gap_hours)
+        except (TypeError, ValueError, OverflowError):
+            max_gap = 2.0
+        if not math.isfinite(max_gap) or max_gap <= 0:
+            max_gap = 2.0
+
+        def parse_time(value):
+            try:
+                stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        matched_keys = set()
+        for item in matched_leads or []:
+            stamp = parse_time(item.get("breakout_time_utc"))
+            direction = str(item.get("direction") or "").strip().upper()
+            if stamp is not None and direction in ("BULLISH", "BEARISH"):
+                matched_keys.add((direction, stamp.isoformat()))
+
+        eligible_end_reasons = {
+            "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            "RANGE_REDEFINED",
+            "MAX_WATCH_AGE_EXPIRED",
+        }
+        ended_watches = []
+        detection_groups = {}
+        for event in events or []:
+            event_type = str(event.get("event_type") or "").upper()
+            direction = str(event.get("direction") or "").strip().upper()
+            if event_type == "V2_PRE_BREAKOUT_WATCH_ENDED":
+                reason = str(event.get("state") or "").upper()
+                stamp = parse_time(event.get("time_utc"))
+                if (
+                    direction in ("BULLISH", "BEARISH")
+                    and stamp is not None
+                    and reason in eligible_end_reasons
+                    and event.get("watch_id")
+                ):
+                    ended_watches.append((stamp, event))
+            elif event_type == "V2_BREAKOUT_DETECTED":
+                if direction not in ("BULLISH", "BEARISH"):
+                    continue
+                stamp = parse_time(event.get("breakout_candle_time_utc") or event.get("time_utc"))
+                if stamp is None:
+                    continue
+                key = (direction, stamp.isoformat())
+                detection_groups.setdefault(key, []).append((stamp, event))
+
+        used_watch_ids = set()
+        episodes = []
+        for (direction, source_time), detections in sorted(
+            detection_groups.items(), key=lambda item: (item[0][1], item[0][0])
+        ):
+            if (direction, source_time) in matched_keys:
+                continue
+            source_stamp = detections[0][0]
+            candidates = []
+            for watch_end_stamp, watch in ended_watches:
+                watch_id = str(watch.get("watch_id") or "")
+                if watch_id in used_watch_ids or str(watch.get("direction") or "").upper() != direction:
+                    continue
+                gap_minutes = (source_stamp - watch_end_stamp).total_seconds() / 60.0
+                if gap_minutes <= 0 or gap_minutes > max_gap * 60.0:
+                    continue
+                try:
+                    range_high = float(watch.get("range_high"))
+                    range_low = float(watch.get("range_low"))
+                    width = range_high - range_low
+                    if width <= 0:
+                        continue
+                    edge = range_high if direction == "BULLISH" else range_low
+                    center = abs((range_high + range_low) / 2.0)
+                    tolerance = max(
+                        width * HistoricalReplayEngine.PRE_BREAKOUT_RANGE_DRIFT_FRACTION,
+                        center * 0.001,
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                for _detection_stamp, detection in detections:
+                    try:
+                        breakout_level = float(detection.get("breakout_level"))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    edge_distance = abs(breakout_level - edge)
+                    if edge_distance <= tolerance:
+                        candidates.append((
+                            gap_minutes, edge_distance, watch_end_stamp, watch, detection, edge
+                        ))
+            if not candidates:
+                continue
+            gap_minutes, edge_distance, watch_end_stamp, watch, detection, watch_edge = min(
+                candidates, key=lambda item: (item[0], item[1])
+            )
+            watch_id = str(watch.get("watch_id") or "")
+            used_watch_ids.add(watch_id)
+            level = float(detection.get("breakout_level"))
+            episodes.append({
+                "watch_id": watch_id,
+                "direction": direction,
+                "watch_end_time_utc": watch_end_stamp.isoformat(),
+                "watch_end_reason": str(watch.get("state") or "UNKNOWN"),
+                "breakout_time_utc": source_time,
+                "breakout_state": str(detection.get("state") or "UNKNOWN"),
+                "watch_range_edge": round(watch_edge, 4),
+                "breakout_level": round(level, 4),
+                "edge_distance": round(edge_distance, 4),
+                "edge_distance_pct": round(edge_distance / max(abs(watch_edge), 1e-9) * 100.0, 4),
+                "lead_after_end_minutes": round(gap_minutes, 1),
+                "classification": "SAME_RANGE_BREAKOUT_AFTER_WATCH_END",
+            })
+
+        by_reason = {}
+        for item in episodes:
+            reason = item["watch_end_reason"]
+            by_reason[reason] = by_reason.get(reason, 0) + 1
+        gaps = [item["lead_after_end_minutes"] for item in episodes]
+        return {
+            "count": len(episodes),
+            "end_reason_counts": dict(sorted(by_reason.items())),
+            "average_gap_minutes": round(sum(gaps) / len(gaps), 1) if gaps else None,
+            "max_gap_hours": max(gaps) / 60.0 if gaps else None,
+            "episodes": episodes,
+        }
+
+    @staticmethod
     def _calculate_pre_breakout_touch_lead_times(events, max_lead_hours=24):
         """Measure Pre-breakout warning -> first live breakout touch, separately."""
         try:
@@ -15433,7 +15581,9 @@ class HistoricalReplayEngine:
         active_v2_pre_breakout_watch = None
         v2_pre_breakout_watch_generation = 0
         breakout_ids = set()
-        v2_breakout_ids = set()
+        v2_breakout_ids = {}
+        v2_breakout_level_variation_keys = set()
+        v2_breakout_same_candle_level_variations_suppressed = 0
         setup_generations = {"LONG": 0, "SHORT": 0}
         active_setup_ids = {}
         active_setup_signals = {}
@@ -15599,6 +15749,7 @@ class HistoricalReplayEngine:
                 "pre_breakout_degraded_bars": 0,
                 "decision_engine_v2_pre_breakout_watch_state": "OFF",
                 "decision_engine_v2_pre_breakout_watch_id": "—",
+                "decision_engine_v2_pre_breakout_watch_tier": "—",
                 "decision_engine_v2_pre_breakout_degraded_bars": 0,
                 "decision_engine_v2_breakout_setup_event_time_ms": v2_breakout.get("setup_event_time_ms"),
                 "decision_engine_v2_breakout_level": v2_breakout.get("breakout_level"),
@@ -15660,6 +15811,10 @@ class HistoricalReplayEngine:
                 active_v2_pre_breakout_watch.get("watch_id")
                 if active_v2_pre_breakout_watch else "—"
             )
+            row["decision_engine_v2_pre_breakout_watch_tier"] = (
+                active_v2_pre_breakout_watch.get("watch_tier")
+                if active_v2_pre_breakout_watch else "—"
+            )
             row["decision_engine_v2_pre_breakout_degraded_bars"] = (
                 int(active_v2_pre_breakout_watch.get("degraded_bars", 0))
                 if active_v2_pre_breakout_watch else 0
@@ -15677,39 +15832,55 @@ class HistoricalReplayEngine:
                     v2_event_time_ms = int(v2_event_time_ms)
                 except (TypeError, ValueError, OverflowError):
                     v2_event_time_ms = None
-                v2_event_key = (
+                v2_event_key = cls._v2_breakout_detection_key(
                     v2_event_time_ms, v2_breakout_direction,
-                    v2_breakout.get("breakout_level"),
                 )
                 if (
                     v2_event_time_ms is not None
                     and start_ms <= v2_event_time_ms <= end_ms
-                    and v2_event_key not in v2_breakout_ids
+                    and v2_event_key is not None
                 ):
-                    v2_breakout_ids.add(v2_event_key)
-                    v2_source_time = datetime.fromtimestamp(
-                        v2_event_time_ms / 1000.0, timezone.utc
-                    ).isoformat()
-                    v2_event_state = (
-                        "EARLY_BREAKOUT" if v2_breakout_state == "EARLY_BREAKOUT"
-                        else "CONFIRMED_BREAKOUT"
-                    )
-                    events.append({
-                        "event_type": "V2_BREAKOUT_DETECTED",
-                        "time_utc": row["time_utc"],
-                        "breakout_candle_time_utc": v2_source_time,
-                        "breakout_time_ms": v2_event_time_ms,
-                        "timeframe": "15m",
-                        "price": row["price"],
-                        "direction": v2_breakout_direction,
-                        "state": v2_event_state,
-                        "breakout_level": v2_breakout.get("breakout_level"),
-                        "source": "DECISION_ENGINE_V2",
-                        "details": (
-                            f"V2 {v2_breakout_state} · source 15M close {v2_source_time} · "
-                            f"range level {v2_breakout.get('breakout_level')}"
-                        ),
-                    })
+                    v2_event_level = v2_breakout.get("breakout_level")
+                    if v2_event_key not in v2_breakout_ids:
+                        v2_breakout_ids[v2_event_key] = v2_event_level
+                        v2_source_time = datetime.fromtimestamp(
+                            v2_event_time_ms / 1000.0, timezone.utc
+                        ).isoformat()
+                        v2_event_state = (
+                            "EARLY_BREAKOUT" if v2_breakout_state == "EARLY_BREAKOUT"
+                            else "CONFIRMED_BREAKOUT"
+                        )
+                        events.append({
+                            "event_type": "V2_BREAKOUT_DETECTED",
+                            "time_utc": row["time_utc"],
+                            "breakout_candle_time_utc": v2_source_time,
+                            "breakout_time_ms": v2_event_time_ms,
+                            "timeframe": "15m",
+                            "price": row["price"],
+                            "direction": v2_breakout_direction,
+                            "state": v2_event_state,
+                            "breakout_level": v2_event_level,
+                            "source": "DECISION_ENGINE_V2",
+                            "details": (
+                                f"V2 {v2_breakout_state} · source 15M close {v2_source_time} · "
+                                f"range level {v2_event_level}"
+                            ),
+                        })
+                    else:
+                        # One source candle + direction is one breakout setup.
+                        # Recomputed range levels must not create duplicate events.
+                        first_level = v2_breakout_ids.get(v2_event_key)
+                        try:
+                            level_changed = (
+                                first_level is not None and v2_event_level is not None
+                                and abs(float(v2_event_level) - float(first_level))
+                                    > max(abs(float(first_level)) * 1e-8, 0.01)
+                            )
+                        except (TypeError, ValueError, OverflowError):
+                            level_changed = False
+                        if level_changed and v2_event_key not in v2_breakout_level_variation_keys:
+                            v2_breakout_level_variation_keys.add(v2_event_key)
+                            v2_breakout_same_candle_level_variations_suppressed += 1
 
             breakout_time = row["breakout_time_ms"]
             breakout_state = str(row.get("breakout_state") or "").strip().upper()
@@ -16156,6 +16327,11 @@ class HistoricalReplayEngine:
             watch_event_prefix="V2_",
             detection_event_types={"V2_BREAKOUT_DETECTED"},
         )
+        v2_near_miss_summary = cls._summarize_v2_pre_breakout_near_misses(
+            events,
+            matched_leads=v2_pre_breakout_leads,
+            max_gap_hours=cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS,
+        )
         setup_summary = cls._summarize_reversal_setup_events(events)
         watch_summary = cls._summarize_pre_breakout_watch_events(events)
         v2_watch_summary = cls._summarize_pre_breakout_watch_events(
@@ -16206,9 +16382,17 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_watch_instances": v2_watch_summary["instances"],
             "decision_engine_v2_pre_breakout_watch_softened_periods": v2_watch_summary["softened_periods"],
             "decision_engine_v2_pre_breakout_watch_restored_periods": v2_watch_summary["restored_periods"],
+            "decision_engine_v2_pre_breakout_watch_upgraded_periods": v2_watch_summary["upgraded_periods"],
+            "decision_engine_v2_pre_breakout_watch_tier_counts": v2_watch_summary["watch_tier_counts"],
             "decision_engine_v2_pre_breakout_watch_end_reason_counts": v2_watch_summary["end_reason_counts"],
             "decision_engine_v2_pre_breakout_watch_episodes": v2_watch_summary["episodes"],
+            "decision_engine_v2_breakout_setup_count": len(v2_breakout_ids),
+            "decision_engine_v2_breakout_same_candle_level_variations_suppressed": v2_breakout_same_candle_level_variations_suppressed,
             "decision_engine_v2_breakout_detection_events": len(v2_breakout_detection_events),
+            "decision_engine_v2_pre_breakout_near_miss_count": v2_near_miss_summary["count"],
+            "decision_engine_v2_pre_breakout_near_miss_end_reason_counts": v2_near_miss_summary["end_reason_counts"],
+            "decision_engine_v2_pre_breakout_near_miss_average_gap_minutes": v2_near_miss_summary["average_gap_minutes"],
+            "decision_engine_v2_pre_breakout_near_miss_episodes": v2_near_miss_summary["episodes"],
             "decision_engine_v2_pre_breakout_matched_breakouts": len(v2_pre_breakout_leads),
             "decision_engine_v2_pre_breakout_unmatched_breakouts": max(
                 0, len(v2_breakout_detection_events) - len(v2_pre_breakout_leads)
@@ -17088,6 +17272,8 @@ class App:
                 f"{summary.get('decision_engine_v2_pre_breakout_watch_instances', 0)} episodes · "
                 f"weakened {summary.get('decision_engine_v2_pre_breakout_watch_softened_periods', 0)} · "
                 f"restored {summary.get('decision_engine_v2_pre_breakout_watch_restored_periods', 0)} · "
+                f"upgraded {summary.get('decision_engine_v2_pre_breakout_watch_upgraded_periods', 0)} · "
+                f"tiers {summary.get('decision_engine_v2_pre_breakout_watch_tier_counts', {}) or '—'} · "
                 f"end reasons {v2_watch_end_reasons or '—'}"
             )
             for item in v2_watch_episodes[:12]:
@@ -17111,6 +17297,25 @@ class App:
                 ))
             else:
                 lines.append("V2 PRE-BREAKOUT → V2 BREAKOUT: chưa ghép được cảnh báo V2 cùng hướng với breakout V2.")
+            lines.append(
+                "V2 BREAKOUT EPISODES: "
+                f"{summary.get('decision_engine_v2_breakout_setup_count', 0)} unique source-candle setups · "
+                f"{summary.get('decision_engine_v2_breakout_same_candle_level_variations_suppressed', 0)} same-candle level variations suppressed"
+            )
+            near_misses = summary.get("decision_engine_v2_pre_breakout_near_miss_episodes") or []
+            lines.append(
+                "V2 NEAR-MISS AUDIT (not a valid alert/Entry): "
+                f"{summary.get('decision_engine_v2_pre_breakout_near_miss_count', 0)} same-range breakouts within "
+                f"{cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS:g}h after watch end · "
+                f"end reasons {summary.get('decision_engine_v2_pre_breakout_near_miss_end_reason_counts', {}) or '—'}"
+            )
+            for item in near_misses[:12]:
+                lines.append(
+                    f"  V2 NEAR MISS {item.get('watch_id')} {item.get('direction')} · "
+                    f"{item.get('watch_end_reason')} → breakout {item.get('breakout_time_utc')} · "
+                    f"{item.get('lead_after_end_minutes')}m after watch end · "
+                    f"edge delta {item.get('edge_distance_pct')}%"
+                )
 
         lines.append(
             "UNIQUE ENTRY SETUPS: "
