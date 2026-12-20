@@ -14,10 +14,9 @@ Tiện ích chụp màn hình kiểu Lightshot, viết bằng Python/Tkinter. Ch
 ## Cài đặt và chạy
 
 1. Cài Python 3.10 trở lên trên Windows, bật Python Launcher (`py`).
-2. Nhấp đúp `INSTALL_AND_RUN.bat`. Script ưu tiên Python 3.13 nếu đã cài, tự tạo môi trường ảo `.venv`, cài thư viện và chạy ứng dụng. Giữ cửa sổ đen mở để xem lỗi nếu có.
-3. Nhấn **Cài đặt GitHub** trong ứng dụng.
-
-Sau khi cài lần đầu, có thể chạy `RUN.bat` để mở nhanh mà không cài lại thư viện. Nếu ứng dụng không mở, chạy `CHECK_ENV.bat`; file `diagnostic.txt` sẽ ghi kết quả kiểm tra Python, Tkinter, thư viện, chụp màn hình và clipboard.
+2. Nhấp đúp `INSTALL_AND_RUN.bat`. Script ưu tiên Python 3.13 nếu đã cài, tự tạo môi trường ảo `.venv`, cài thư viện và chạy ứng dụng.
+3. Giữ cửa sổ CMD mở trong lúc dùng ứng dụng. Khi ứng dụng đóng, CMD sẽ dừng lại để hiển thị kết quả. Nếu ứng dụng không xuất hiện, chụp ảnh cửa sổ CMD và gửi để kiểm tra.
+4. Nhấn **Cài đặt GitHub** trong ứng dụng.
 
 ## Cấu hình GitHub lần đầu
 
@@ -52,5 +51,5 @@ Repository mặc định `dkmbm11-pixel/1` hiện là **public**. Vì vậy, ả
 - **403**: token chưa có quyền `Contents: Read and write`, hoặc GitHub giới hạn request.
 - **404**: sai repository/branch hoặc token không được cấp quyền truy cập.
 - **Không nhận PrtSc**: thử `Ctrl + Shift + S` hoặc nút **Chụp vùng màn hình**. Trên Windows, có thể cần tắt tuỳ chọn dùng phím Print Screen để mở Snipping Tool.
-- **Ứng dụng không mở**: không chạy file `.py` bằng cách nhấp đúp. Hãy chạy `INSTALL_AND_RUN.bat`; nếu vẫn lỗi, chạy `CHECK_ENV.bat` và gửi nội dung `diagnostic.txt`.
+- **Cửa sổ CMD đóng ngay**: bản launcher hiện tại giữ CMD mở sau khi chương trình kết thúc. Hãy cập nhật file `INSTALL_AND_RUN.bat` mới nhất từ GitHub.
 - **Copy ảnh không hoạt động**: chạy lại `INSTALL_AND_RUN.bat` để cài `pywin32`.
