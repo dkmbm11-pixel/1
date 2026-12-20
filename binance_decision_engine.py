@@ -659,6 +659,15 @@ class DecisionEngineV2:
                 "entry_decision": {
                     "state": "WAIT_NO_VALID_ENTRY", "side": None, "selected": None,
                     "structural_candidates": [], "reason": "Thiếu OHLC đóng hợp lệ 15M/1H.",
+                    "candidate_count": 0, "live_execution_authorized": False,
+                },
+                "audit": {
+                    "closed_ohlc_only": True,
+                    "daily_is_context_not_reversal_veto": True,
+                    "min_executable_rr": MIN_EXECUTABLE_RR,
+                    "liquidation_context_available": False,
+                    "live_quote_valid": live_quote_valid,
+                    "historical_fill_simulated": False,
                 },
             }
 
