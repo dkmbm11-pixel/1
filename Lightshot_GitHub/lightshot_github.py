@@ -145,9 +145,8 @@ def upload_image(image, cfg, image_number):
     folder = cfg.get("upload_dir", DEFAULT_DIR).replace("\\", "/").strip("/")
     if ".." in folder.split("/"):
         raise RuntimeError("Thư mục upload không hợp lệ.")
-    stamp = datetime.now()
     filename = f"{image_number}.png"
-    path = f"{folder}/{stamp:%Y/%m}/{filename}" if folder else filename
+    path = f"{folder}/{filename}" if folder else filename
     url = f"https://api.github.com/repos/{owner}/{name}/contents/{quote(path, safe='/')}"
     buf = io.BytesIO()
     image.convert("RGB").save(buf, format="PNG", optimize=True)
