@@ -18032,6 +18032,17 @@ class App:
                         errors = "; ".join(payload.get("errors") or [])
                         self.status.set("OHLC không khả dụng · Entry/SL sẽ giữ WAIT · " + errors[:240])
                     self._maybe_finish_capture_both()
+                elif kind == "historical_replay_progress":
+                    self.replay_progress_var.set(float(payload.get("percent", 0.0)))
+                    self.replay_progress_text_var.set(str(payload.get("message") or "Replay đang chạy…"))
+                elif kind == "historical_replay_done":
+                    self._handle_historical_replay_done(payload)
+                elif kind == "historical_replay_error":
+                    self._handle_historical_replay_error(payload)
+                elif kind == "historical_replay_cancelled":
+                    self._finish_historical_replay_ui()
+                    self.replay_progress_text_var.set(str(payload.get("message") or "Replay đã dừng."))
+                    self.status.set("Historical Replay đã dừng theo yêu cầu.")
                 elif kind == "scroll_snapshot":
                     row = self._find(payload.get("indicator_id"))
                     if row:
@@ -18095,6 +18106,8 @@ class App:
         if self._closing:
             return
         self._closing = True
+        if self._replay_cancel_event is not None:
+            self._replay_cancel_event.set()
         self._github_token = None
         self._auto_enabled = False
         if self._auto_after_id is not None:
