@@ -10611,6 +10611,21 @@ class BTCAnalysisEngine:
                 for tf in ("1d", "4h", "1h", "15m")
             )
         )
+        market_context_v2 = v2.get("market_context") or {}
+        oi_context_v2 = market_context_v2.get("open_interest_delta") or {}
+        funding_context_v2 = market_context_v2.get("funding") or {}
+        trader_context_v2 = market_context_v2.get("top_trader") or {}
+        lines.append(
+            "RISK CONTEXT · OI 15m/1h/4h "
+            f"{oi_context_v2.get('15m') if oi_context_v2.get('15m') is not None else 'UNKNOWN'}/"
+            f"{oi_context_v2.get('1h') if oi_context_v2.get('1h') is not None else 'UNKNOWN'}/"
+            f"{oi_context_v2.get('4h') if oi_context_v2.get('4h') is not None else 'UNKNOWN'} · "
+            f"Funding {funding_context_v2.get('value') if funding_context_v2.get('value') is not None else 'UNKNOWN'} · "
+            f"Top Trader Pos/Accounts {trader_context_v2.get('positions_ratio') if trader_context_v2.get('positions_ratio') is not None else 'UNKNOWN'}/"
+            f"{trader_context_v2.get('accounts_ratio') if trader_context_v2.get('accounts_ratio') is not None else 'UNKNOWN'} · "
+            f"Crowding {market_context_v2.get('crowding_risk', 'UNKNOWN')} · "
+            "context only, never a standalone signal"
+        )
         reversals_v2 = v2.get("reversal") or {}
         lines.append(
             "REVERSAL · " + " | ".join(
@@ -10646,7 +10661,7 @@ class BTCAnalysisEngine:
         lines.append(
             f"AUDIT · closed OHLC only={bool((v2.get('audit') or {}).get('closed_ohlc_only', True))} · "
             f"live quote={bool((v2.get('audit') or {}).get('live_quote_valid'))} · "
-            f"historical fill simulated=False · min RR={DECISION_ENGINE_VERSION} / 1.50R"
+            f"historical fill simulated=False · min executable RR=1.50R · engine={DECISION_ENGINE_VERSION}"
         )
         return "\n".join(lines)
 
