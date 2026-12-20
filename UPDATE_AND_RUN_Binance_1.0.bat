@@ -20,7 +20,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Verifying the exact file to be launched...
+echo Verifying the updated file...
 findstr /c:"from binance_replay import" "binance 1.0.py" >nul
 if not errorlevel 1 (
   echo ERROR: obsolete replay import is still present.
