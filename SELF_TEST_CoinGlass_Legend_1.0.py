@@ -3637,8 +3637,10 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn('text="UPLOAD REPORT"', source)
         self.assertIn('text="UPLOAD TO GITHUB"', source)
         self.assertIn("compose_full_report_text(summary_text, engine_text)", source)
-        self.assertIn("self._github_token = None", source)
+        self.assertIn("self._github_token = load_github_token_from_credential_manager()", source)
         self.assertIn("self._github_token = token", source)
+        self.assertIn("save_github_token_to_credential_manager(token)", source)
+        self.assertIn("Windows Credential Manager", source)
         upload_start = source.index("def upload_analysis_report_to_github")
         upload_end = source.index("def _github_upload_worker", upload_start)
         upload_method = source[upload_start:upload_end]
@@ -3647,6 +3649,28 @@ class GitHubReportUploadTests(unittest.TestCase):
         self.assertIn("daily_reversal_entry_gate_reason", source)
         self.assertIn("BLOCKED BY ", source)
         self.assertIn("DAILY GATE BLOCKED · ", source)
+
+
+    def test_github_token_is_persisted_in_windows_credential_manager_not_plaintext_config(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn('GITHUB_TOKEN_CREDENTIAL_TARGET = "CoinGlassLegend1.0/GitHubReportToken"', source)
+        self.assertIn("CRED_PERSIST_LOCAL_MACHINE = 2", source)
+        self.assertIn("CredWriteW", source)
+        self.assertIn("CredReadW", source)
+        self.assertIn("CredDeleteW", source)
+        self.assertIn("load_github_token_from_credential_manager()", source)
+        self.assertIn("save_github_token_to_credential_manager(token)", source)
+        self.assertNotIn("Session-memory only; never write the credential", source)
+        self.assertNotIn('"github_token":', source)
+
+    def test_credential_manager_helpers_fail_closed_off_windows(self):
+        if MODULE.os.name == "nt":
+            self.skipTest("This regression check targets the non-Windows CI runner.")
+        self.assertIsNone(MODULE.load_github_token_from_credential_manager())
+        with self.assertRaises(OSError):
+            MODULE.save_github_token_to_credential_manager("test-token")
+        with self.assertRaises(OSError):
+            MODULE.delete_github_token_from_credential_manager()
 
 
 if __name__ == "__main__":
