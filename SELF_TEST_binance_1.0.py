@@ -205,6 +205,65 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(leads[0]["pre_alert_time_utc"], "2026-12-14T08:29:59+00:00")
         self.assertEqual(leads[0]["lead_hours"], 0.25)
 
+    def test_breakout_detection_classifier_excludes_lifecycle_states(self):
+        classifier = APP.HistoricalReplayEngine._is_new_breakout_detection_state
+        self.assertTrue(classifier("EARLY_BREAKOUT"))
+        self.assertTrue(classifier("CONFIRMED_BREAKOUT"))
+        for state in (
+            "FAILED_BREAKOUT", "RETEST_IN_PROGRESS", "RETEST_HOLD_CONTINUATION",
+            "BREAKOUT_HOLDING", "SECOND_LEG", "BREAKOUT_CONTINUATION",
+        ):
+            with self.subTest(state=state):
+                self.assertFalse(classifier(state))
+
+    def test_breakout_summary_separates_detection_from_lifecycle_events(self):
+        events = [
+            {"event_type": "BREAKOUT_DETECTED", "state": "EARLY_BREAKOUT"},
+            {"event_type": "BREAKOUT_DETECTED", "state": "CONFIRMED_BREAKOUT"},
+            {"event_type": "BREAKOUT_LIFECYCLE", "state": "RETEST_IN_PROGRESS"},
+            {"event_type": "BREAKOUT_LIFECYCLE", "state": "FAILED_BREAKOUT"},
+            {"event_type": "BREAKOUT_LIFECYCLE", "state": "BREAKOUT_HOLDING"},
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_breakout_events(events)
+        self.assertEqual(summary["detected_events"], 2)
+        self.assertEqual(summary["lifecycle_events"], 3)
+        self.assertEqual(summary["detection_state_counts"], {
+            "CONFIRMED_BREAKOUT": 1,
+            "EARLY_BREAKOUT": 1,
+        })
+        self.assertEqual(summary["lifecycle_state_counts"], {
+            "BREAKOUT_HOLDING": 1,
+            "FAILED_BREAKOUT": 1,
+            "RETEST_IN_PROGRESS": 1,
+        })
+
+    def test_pre_breakout_matching_ignores_legacy_lifecycle_mislabeled_as_detection(self):
+        events = [
+            {
+                "event_type": "PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-14T08:00:00+00:00",
+                "direction": "BEARISH",
+            },
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-14T09:30:00+00:00",
+                "breakout_candle_time_utc": "2026-12-14T08:15:00+00:00",
+                "direction": "BEARISH",
+                "state": "RETEST_IN_PROGRESS",
+            },
+            {
+                "event_type": "BREAKOUT_DETECTED",
+                "time_utc": "2026-12-14T10:00:00+00:00",
+                "breakout_candle_time_utc": "2026-12-14T09:00:00+00:00",
+                "direction": "BEARISH",
+                "state": "CONFIRMED_BREAKOUT",
+            },
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(events)
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["breakout_time_utc"], "2026-12-14T09:00:00+00:00")
+        self.assertEqual(leads[0]["lead_hours"], 1.0)
+
     def test_pre_breakout_lead_does_not_use_late_detection_to_create_false_warning(self):
         events = [
             {"event_type": "PRE_BREAKOUT_WATCH", "time_utc": "2026-12-14T08:29:59+00:00", "direction": "BEARISH"},
