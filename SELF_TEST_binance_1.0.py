@@ -2097,6 +2097,36 @@ class BreakoutEntryEngineTests(unittest.TestCase):
         self.assertIn("EARLY BREAKOUT", snapshot["title"])
         self.assertIn("103.0", snapshot["levels"])
 
+    def test_breakout_entry_prefers_15m_when_qualified_timeframes_share_close_time(self):
+        engine = APP.BTCAnalysisEngine
+        original_structure = engine.__dict__["_market_structure"]
+        original_atr = engine.__dict__["_atr"]
+        engine._market_structure = staticmethod(
+            lambda _candles: {"state": "BULLISH_HH_HL", "atr": 10.0}
+        )
+        engine._atr = staticmethod(lambda _candles: 10.0)
+        try:
+            lifecycle_15m = self._lifecycle("EARLY_BREAKOUT")
+            lifecycle_1h = self._lifecycle("EARLY_BREAKOUT")
+            lifecycle_15m["breakout_time_ms"] = 900000
+            lifecycle_1h["breakout_time_ms"] = 900000
+            result = engine._build_breakout_entry_plans(
+                {"15m": lifecycle_15m, "1h": lifecycle_1h},
+                self._ohlc_context(),
+                {
+                    "nearest_short_zones": [
+                        {"min_price": 110.0, "max_price": 111.0},
+                        {"min_price": 120.0, "max_price": 121.0},
+                    ],
+                    "nearest_long_zones": [],
+                },
+                daily_bias="BULLISH",
+            )
+        finally:
+            engine._market_structure = original_structure
+            engine._atr = original_atr
+        self.assertEqual(result["selected_timeframe"], "15m")
+        self.assertEqual(result["early"]["timeframe"], "15m")
 
 
 class SwingPositionPersistenceTests(unittest.TestCase):
