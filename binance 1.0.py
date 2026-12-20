@@ -9865,6 +9865,7 @@ class LiquidationWorker(threading.Thread):
         self.context = None
         self.loop = None
         self.range_pages = {}  # one persistent tab per Range: 24H / 3D / 7D
+        self.range_selection_status = {}
         self.ocr_engine = None  # sequential UI/menu OCR on the Playwright owner thread
         self.ocr_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="LiquidationOCR")
         self._last_capture_timings_ms = {}
@@ -9893,6 +9894,317 @@ class LiquidationWorker(threading.Thread):
             self.loop = None
             self.context = None
             self.ocr_executor.shutdown(wait=True, cancel_futures=True)
+
+    async def _async_range_menu_snapshot(self, page):
+        """Read visible 24H/3D/7D dropdown options and selected state from the active page."""
+        return await page.evaluate(r"""() => {
+          const aliases = new Map([
+            ['24 hour','24 hour'],['24 hours','24 hour'],['24h','24 hour'],['1 day','24 hour'],['1d','24 hour'],
+            ['3 day','3 day'],['3 days','3 day'],['3d','3 day'],
+            ['1 week','1 week'],['7 day','1 week'],['7 days','1 week'],['7d','1 week'],['1w','1 week']
+          ]);
+          const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
+          const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+            return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
+              s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
+          const matches=[];
+          for(const el of document.querySelectorAll('body *')){
+            if(!visible(el))continue;
+            const label=aliases.get(norm(el.innerText||el.textContent||''));
+            if(!label)continue;
+            let row=el;
+            for(let i=0;i<5&&row.parentElement;i++){
+              const r=row.getBoundingClientRect();
+              if(r.height>=22&&r.height<=64&&r.width>=65&&r.width<=460)break;
+              row=row.parentElement;
+            }
+            const r=row.getBoundingClientRect();
+            if(r.width<65||r.width>460||r.height<20||r.height>68)continue;
+            let selected=false,reason='';
+            for(let a=row,depth=0;a&&depth<5;a=a.parentElement,depth++){
+              const cls=String(a.className||'').toLowerCase();
+              const state=[a.getAttribute('aria-selected'),a.getAttribute('aria-checked'),a.getAttribute('data-state'),a.getAttribute('aria-current')]
+                .filter(Boolean).join(' ').toLowerCase();
+              if(/selected|active|checked|current|true/.test(state)||/selected|active|checked|is-current/.test(cls)){
+                selected=true;reason='attribute/class';break;
+              }
+            }
+            if(!selected){
+              const icons=[...row.querySelectorAll('svg,[data-icon],[class*=check],[aria-label*=check i]')];
+              if(icons.length){selected=true;reason='check-icon';}
+            }
+            if(!selected&&/[✓✔☑]/.test(row.innerText||row.textContent||'')){selected=true;reason='check-glyph';}
+            matches.push({label,selected,reason,text:norm(row.innerText||row.textContent||''),
+              x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),
+              role:row.getAttribute('role')||'',cls:String(row.className||'').slice(0,100)});
+          }
+          const unique=new Map();
+          for(const item of matches){
+            const key=item.label,prev=unique.get(key);
+            const popup=/menu|listbox|popover|dropdown/i.test(item.role+' '+item.cls);
+            const prevPopup=prev&&/menu|listbox|popover|dropdown/i.test((prev.role||'')+' '+(prev.cls||''));
+            const area=item.w*item.h,prevArea=prev?prev.w*prev.h:Infinity;
+            if(!prev||(popup&&!prevPopup)||(popup===prevPopup&&area<prevArea)||(item.selected&&!prev.selected))unique.set(key,item);
+          }
+          return [...unique.values()].sort((a,b)=>a.y-b.y||a.x-b.x);
+        }""");
+
+    async def _async_read_display_range(self, page):
+        """Read the currently active Range chip from visible controls across the whole viewport."""
+        candidates = await page.evaluate(r"""() => {
+          const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
+          const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+            return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
+              s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
+          const selector='button,[role=button],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i],[class*=dropdown i]';
+          const out=[];
+          for(const el of document.querySelectorAll(selector)){
+            if(!visible(el))continue;
+            const r=el.getBoundingClientRect();
+            const text=norm(el.innerText||el.textContent||'');
+            const aria=norm(el.getAttribute('aria-label')||'');
+            const title=norm(el.getAttribute('title')||'');
+            const cls=String(el.className||'').toLowerCase();
+            const combined=[text,aria,title].join(' ');
+            if(!/\brange\b|24\s*(?:hours?|h)\b|3\s*days?\b|1\s*week\b|7\s*days?\b/.test(combined) &&
+               !/range|dropdown|select/.test(cls))continue;
+            out.push({text,aria,title,cls,x:Math.round(r.x),y:Math.round(r.y),
+              w:Math.round(r.width),h:Math.round(r.height),area:Math.round(r.width*r.height)});
+          }
+          return out;
+        }""");
+        scored = []
+        for item in candidates or []:
+            raw = " ".join(str(item.get(key) or "") for key in ("text", "aria", "title"))
+            label = self._canonical_range_text(raw)
+            if not label:
+                continue
+            explicit = 0 if re.search(r"\brange\b", raw, re.I) else 1
+            scored.append((explicit, int(item.get("area") or 999999),
+                           int(item.get("y") or 999), int(item.get("x") or 999), label))
+        return sorted(scored)[0][-1] if scored else None
+
+    async def _async_click_range_control(self, page):
+        """Open the Range dropdown with a real mouse click; use viewport OCR only as fallback."""
+        menu = await self._async_range_menu_snapshot(page)
+        if len({item.get("label") for item in menu}) >= 2:
+            return True
+        clicked = await page.evaluate(r"""() => {
+          const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
+          const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+            return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
+              s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
+          const rangeText=s=>/^(?:range(?:\s*[:：-]\s*)?)?(?:24\s*(?:hours?|h)|1\s*day|1d|3\s*days?|3d|1\s*week|7\s*days?|7d|12\s*hours?|12h|48\s*hours?|48h)$/.test(norm(s));
+          const selector='button,[role=button],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i],[class*=dropdown i]';
+          const candidates=[];
+          for(const el of document.querySelectorAll(selector)){
+            if(!visible(el))continue;
+            const r=el.getBoundingClientRect();
+            const text=norm(el.innerText||el.textContent||'');
+            const aria=norm(el.getAttribute('aria-label')||'');
+            const title=norm(el.getAttribute('title')||'');
+            const cls=String(el.className||'').toLowerCase();
+            const combined=[text,aria,title].join(' ');
+            const exact=rangeText(text)||rangeText(aria)||rangeText(title);
+            const explicit=/\brange\b/.test(combined)||/range/.test(cls);
+            if(!exact&&!explicit)continue;
+            if(r.height>110||r.width>620)continue;
+            const score=(explicit?0:20)+(exact?0:8)+(r.width*r.height)/10000+(r.top>420?30:0);
+            candidates.push({el,score});
+          }
+          candidates.sort((a,b)=>a.score-b.score);
+          if(candidates.length){
+            let target=candidates[0].el;
+            let clickable=target;
+            for(let n=0;n<4&&clickable.parentElement;n++){
+              const role=clickable.getAttribute('role'),tag=clickable.tagName.toLowerCase(),cs=getComputedStyle(clickable);
+              if(tag==='button'||role==='button'||role==='combobox'||clickable.hasAttribute('aria-haspopup')||cs.cursor==='pointer')break;
+              clickable=clickable.parentElement;
+            }
+            const r=clickable.getBoundingClientRect();
+            return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),method:'DOM_RANGE_CONTROL'};
+          }
+          for(const el of document.querySelectorAll('body *')){
+            if(!visible(el)||norm(el.textContent||'')!=='range')continue;
+            let target=el;
+            for(let n=0;n<5&&target.parentElement;n++){
+              const cs=getComputedStyle(target);
+              if(target.tagName==='BUTTON'||target.getAttribute('role')==='button'||cs.cursor==='pointer')break;
+              target=target.parentElement;
+            }
+            const r=target.getBoundingClientRect();
+            return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),method:'DOM_RANGE_LABEL'};
+          }
+          return null;
+        }""");
+        if clicked:
+            await page.mouse.click(clicked["x"], clicked["y"])
+            await page.wait_for_timeout(300)
+            menu = await self._async_range_menu_snapshot(page)
+            if len({item.get("label") for item in menu}) >= 2:
+                return True
+
+        # CoinGlass can render the Range trigger as canvas/custom graphics; OCR is a last resort.
+        try:
+            lines, debug = await self._async_ocr_viewport_lines(page, "range_trigger")
+            candidates = []
+            for line in lines:
+                text_value = re.sub(r"\s+", " ", str(line.get("text", ""))).strip()
+                low = text_value.casefold()
+                canonical = self._canonical_range_text(text_value)
+                exact_range = low == "range" or low.startswith("range ") or low.startswith("range:")
+                if (not exact_range and canonical is None) or line.get("cy", 9999) > 420:
+                    continue
+                score = (0 if exact_range else 10) + abs(line.get("cy", 0) - 180) / 50
+                candidates.append((score, line))
+            if candidates:
+                candidates.sort(key=lambda item: item[0])
+                target = candidates[0][1]
+                vw, vh = await page.evaluate("() => [window.innerWidth,window.innerHeight]")
+                iw, ih = debug.get("image_size") or [vw, vh]
+                await page.mouse.click(target["cx"] * vw / max(1, iw), target["cy"] * vh / max(1, ih))
+                await page.wait_for_timeout(350)
+                menu = await self._async_range_menu_snapshot(page)
+                if len({item.get("label") for item in menu}) >= 2:
+                    return True
+        except Exception:
+            pass
+        return False
+
+    async def _async_ocr_viewport_lines(self, page, debug_tag="range_scan"):
+        """OCR a temporary viewport only for the Range selector fallback, then delete it."""
+        session = LIQUIDATION_CAPTURE_DIR / "range_diagnostics"
+        session.mkdir(parents=True, exist_ok=True)
+        shot = session / f"{debug_tag}_{now_stamp()}_{threading.get_ident()}.png"
+        try:
+            await page.screenshot(path=str(shot), full_page=False, animations="disabled", timeout=30000)
+            if self.ocr_engine is None:
+                from rapidocr import RapidOCR
+                self.ocr_engine = RapidOCR()
+            output = self.ocr_engine(str(shot))
+            txts = getattr(output, "txts", None)
+            boxes = getattr(output, "boxes", None)
+            if txts is None or boxes is None:
+                raise RuntimeError("RapidOCR không trả text/boxes cho Range selector.")
+            from PIL import Image
+            with Image.open(shot) as im:
+                image_w, image_h = im.size
+            tokens = []
+            for index, raw in enumerate(txts):
+                text_value = self._text_from_rapid_item(raw)
+                if not text_value or index >= len(boxes):
+                    continue
+                coords = self._flatten_numeric(boxes[index])
+                if len(coords) < 4:
+                    continue
+                xs, ys = coords[0::2], coords[1::2]
+                if not xs or not ys:
+                    continue
+                tokens.append({
+                    "text": text_value, "x1": min(xs), "y1": min(ys),
+                    "x2": max(xs), "y2": max(ys),
+                    "cx": (min(xs)+max(xs))/2, "cy": (min(ys)+max(ys))/2,
+                    "h": max(1.0, max(ys)-min(ys)),
+                })
+            tokens.sort(key=lambda item: (item["cy"], item["cx"]))
+            groups = []
+            for token in tokens:
+                group = None
+                for candidate in reversed(groups[-3:]):
+                    cy = sum(item["cy"] for item in candidate) / len(candidate)
+                    tolerance = max(7.0, min(22.0, (candidate[0]["h"]+token["h"])*0.75))
+                    if abs(token["cy"]-cy) <= tolerance:
+                        group = candidate
+                        break
+                if group is None:
+                    groups.append([token])
+                else:
+                    group.append(token)
+            lines = []
+            for group in groups:
+                group.sort(key=lambda item: item["cx"])
+                lines.append({
+                    "text": " ".join(item["text"] for item in group).strip(),
+                    "x1": min(item["x1"] for item in group), "y1": min(item["y1"] for item in group),
+                    "x2": max(item["x2"] for item in group), "y2": max(item["y2"] for item in group),
+                    "cx": sum(item["cx"] for item in group)/len(group),
+                    "cy": sum(item["cy"] for item in group)/len(group),
+                })
+            return lines, {"image_size": [image_w, image_h]}
+        finally:
+            try:
+                shot.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    async def _async_select_range(self, page, target_label, range_code):
+        """Select and positively verify the requested Range on one persistent Heatmap tab."""
+        if target_label not in {"24 hour", "3 day", "1 week"}:
+            raise ValueError(f"Range không hỗ trợ: {target_label}")
+        current = await self._async_read_display_range(page)
+        menu = await self._async_range_menu_snapshot(page)
+        if current == target_label:
+            if len({item.get("label") for item in menu}) >= 2:
+                await page.keyboard.press("Escape")
+                await page.wait_for_timeout(120)
+            await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
+            return {"range_code": range_code, "target": target_label, "verified": True, "method": "ALREADY_SELECTED"}
+
+        if len({item.get("label") for item in menu}) < 2:
+            if not await self._async_click_range_control(page):
+                raise RuntimeError(f"Không mở được dropdown Range cho tab {range_code.upper()}.")
+            menu = await self._async_range_menu_snapshot(page)
+        selected = [item for item in menu if item.get("label") == target_label and item.get("selected")]
+        if selected:
+            await page.keyboard.press("Escape")
+            await page.wait_for_timeout(150)
+            current_after = await self._async_read_display_range(page)
+            if current_after not in (None, target_label):
+                raise RuntimeError(f"Dropdown đánh dấu {target_label} nhưng chip đang hiển thị {current_after}.")
+            await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
+            return {"range_code": range_code, "target": target_label, "verified": True, "method": "MENU_CHECKED"}
+
+        option = next((item for item in menu if item.get("label") == target_label), None)
+        method = "DOM_MENU_ROW"
+        if option:
+            await page.mouse.click(option["x"] + option["w"]/2, option["y"] + option["h"]/2)
+        else:
+            lines, debug = await self._async_ocr_viewport_lines(page, "range_options")
+            visual = next((line for line in lines
+                           if self._canonical_range_text(line.get("text")) == target_label
+                           and line.get("cy", 9999) < 900), None)
+            if not visual:
+                raise RuntimeError(
+                    f"Menu Range đã mở nhưng không tìm thấy lựa chọn {target_label}. "
+                    f"DOM options={menu}; OCR lines={lines[:40]}"
+                )
+            vw, vh = await page.evaluate("() => [window.innerWidth,window.innerHeight]")
+            iw, ih = debug.get("image_size") or [vw, vh]
+            await page.mouse.click(visual["cx"]*vw/max(1,iw), visual["cy"]*vh/max(1,ih))
+            method = "VIEWPORT_OCR"
+        await page.wait_for_timeout(900)
+
+        # Verify the selected checkmark first, then the active toolbar chip. Retry observation,
+        # not the click, to avoid accidentally toggling the already-selected menu item.
+        for _attempt in range(7):
+            menu_after = await self._async_range_menu_snapshot(page)
+            checked = [item for item in menu_after if item.get("label") == target_label and item.get("selected")]
+            current_after = await self._async_read_display_range(page)
+            if checked or current_after == target_label:
+                if len({item.get("label") for item in menu_after}) >= 2:
+                    await page.keyboard.press("Escape")
+                    await page.wait_for_timeout(150)
+                await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
+                return {
+                    "range_code": range_code, "target": target_label, "verified": True,
+                    "method": method, "display_range": current_after,
+                    "menu_checked": bool(checked),
+                }
+            await page.wait_for_timeout(350)
+        raise RuntimeError(
+            f"Không xác minh được Range {target_label} cho tab {range_code.upper()}; "
+            f"chip={current_after or 'UNKNOWN'}; menu={menu_after}"
+        )
 
     async def _run_async(self):
         """Own an async Playwright context so 24H/3D/7D can refresh and screenshot concurrently."""
@@ -9947,15 +10259,34 @@ class LiquidationWorker(threading.Thread):
                 await page.wait_for_timeout(delay_ms)
             await asyncio.gather(*(settle_page(page, 3500 if code == "24h" else 1800)
                                    for _label, code, page in pages), return_exceptions=True)
+            # Each new page starts on CoinGlass' default Range. Set and verify the
+            # correct Range after navigation instead of assuming the URL encodes it.
+            range_results = await asyncio.gather(
+                *(self._async_select_range(page, label, code) for label, code, page in pages),
+                return_exceptions=True,
+            )
+            for (label, code, page), result in zip(pages, range_results):
+                if isinstance(result, Exception):
+                    self.range_selection_status[code] = {
+                        "verified": False, "target": label,
+                        "error": f"{type(result).__name__}: {result}",
+                    }
+                    self.events.put(("liquidation_browser_error",
+                                     f"Không chọn/xác minh được Range {code.upper()}: {result}"))
+                else:
+                    self.range_selection_status[code] = dict(result)
             self.page = self.range_pages.get("24h")
             keep_chromium_window_background(LIQUIDATION_WINDOW_MARKER)
             self.events.put(("liquidation_browser_ready", {
                 "url": self.page.url if self.page else LIQUIDATION_URL,
                 "title": await self.page.title() if self.page else "",
                 "profile": str(LIQUIDATION_PROFILE_DIR),
-                "tabs": [{"range_code": code, "range_label": label, "url": page.url}
+                "tabs": [{"range_code": code, "range_label": label, "url": page.url,
+                          "range_verified": bool(self.range_selection_status.get(code, {}).get("verified")),
+                          "range_method": self.range_selection_status.get(code, {}).get("method"),
+                          "range_error": self.range_selection_status.get(code, {}).get("error")}
                          for label, code, page in pages],
-                "setup_note": "Ba tab Liquidation 24H/3D/7D đã mở. Chọn Range thủ công một lần trên từng tab. Khi ANALYZE, cả ba tab được refresh, chờ ổn định và chụp viewport song song.",
+                "setup_note": "Ba tab Heatmap đã được tự chọn và xác minh Range 24H/3D/7D sau khi mở. Tool kiểm tra lại Range trước mỗi lần capture.",
             }))
 
             while not self.stop_event.is_set():
@@ -10350,6 +10681,25 @@ class LiquidationWorker(threading.Thread):
         missing = [code for _label, code, page in selected if page is None or page.is_closed()]
         if missing:
             raise RuntimeError("Thiếu tab Liquidation: " + ", ".join(missing))
+        # Re-select/verify the assigned Range immediately before reading data. This catches
+        # accidental manual changes and prevents a 24H tab from being parsed as 3D/7D.
+        range_results = await asyncio.gather(
+            *(self._async_select_range(page, label, code) for label, code, page in selected),
+            return_exceptions=True,
+        )
+        range_ready, range_failures = [], []
+        for (label, code, page), result in zip(selected, range_results):
+            if isinstance(result, Exception):
+                range_failures.append({
+                    "range_label": label, "range_code": code,
+                    "error": f"Range selection/verification failed: {type(result).__name__}: {result}",
+                })
+            else:
+                self.range_selection_status[code] = dict(result)
+                range_ready.append((label, code, page))
+        selected = range_ready
+        if not selected:
+            return [], range_failures, session
         batch_started_perf = time.perf_counter()
         batch_id = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
         batch_started = datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -10358,7 +10708,7 @@ class LiquidationWorker(threading.Thread):
             *(self._async_refresh_and_wait(page, label, code) for label, code, page in selected),
             return_exceptions=True,
         )
-        prepared, failures = [], []
+        prepared, failures = [], list(range_failures)
         for (label, code, page), result in zip(selected, prepared_results):
             if isinstance(result, Exception):
                 failures.append({"range_label": label, "range_code": code, "error": f"{type(result).__name__}: {result}"})
