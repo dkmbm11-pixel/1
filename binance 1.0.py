@@ -2092,39 +2092,43 @@ class BinanceMetricDataProvider:
         return cls._get_json(bases, path, {"symbol": cls.SYMBOL, "interval": "1m", "limit": 260})
 
     @staticmethod
-    def flow_delta_from_klines(raw_rows, window_bars, now_ms=None):
-        """Compute a signed quote-volume delta from fully closed 1m klines."""
+    def flow_delta_from_klines(raw_rows, window_bars, now_ms=None, volume_unit="base"):
+        """Compute signed base-asset or quote-asset delta from fully closed 1m klines."""
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        if volume_unit not in ("base", "quote"):
+            raise ValueError("volume_unit phải là 'base' hoặc 'quote'.")
+        total_index, taker_index = (5, 9) if volume_unit == "base" else (7, 10)
+        unit_name = "baseAssetVolume" if volume_unit == "base" else "quoteAssetVolume"
         closed, seen = [], set()
         for row in raw_rows if isinstance(raw_rows, list) else []:
             if not isinstance(row, (list, tuple)) or len(row) < 11:
                 continue
             try:
                 open_ms, close_ms = int(row[0]), int(row[6])
-                quote_volume, taker_buy_quote = float(row[7]), float(row[10])
+                total_volume, taker_buy_volume = float(row[total_index]), float(row[taker_index])
             except (TypeError, ValueError, OverflowError):
                 continue
             if open_ms in seen or close_ms >= now_ms:
                 continue
-            if not all(math.isfinite(v) for v in (quote_volume, taker_buy_quote)):
+            if not all(math.isfinite(v) for v in (total_volume, taker_buy_volume)):
                 continue
-            if quote_volume < 0 or taker_buy_quote < 0 or taker_buy_quote > quote_volume * 1.000001:
+            if total_volume < 0 or taker_buy_volume < 0 or taker_buy_volume > total_volume * 1.000001:
                 continue
             seen.add(open_ms)
-            closed.append((close_ms, quote_volume, taker_buy_quote))
+            closed.append((close_ms, total_volume, taker_buy_volume))
         closed.sort(key=lambda item: item[0])
         count = int(window_bars)
         if count <= 0 or len(closed) < count:
             raise ValueError("Kline 1m thiếu nến đóng: có " + str(len(closed)) + ", cần " + str(count) + ".")
         sample = closed[-count:]
-        delta = sum(2.0 * buy_quote - quote_volume for _stamp, quote_volume, buy_quote in sample)
+        delta = sum(2.0 * buy_volume - total_volume for _stamp, total_volume, buy_volume in sample)
         if not math.isfinite(delta):
             raise ValueError("Flow delta không hữu hạn.")
         return {
             "value": float(delta),
             "timestamp_ms": int(sample[-1][0]),
             "bars": len(sample),
-            "basis": "SUM(2*takerBuyQuoteVolume - quoteAssetVolume), closed 1m klines",
+            "basis": "SUM(2*takerBuy" + unit_name + " - " + unit_name + "), closed 1m klines",
         }
 
     @staticmethod
@@ -2255,17 +2259,17 @@ class BinanceMetricDataProvider:
                 values[metric_id] = item
 
         for market, raw_rows, mapping in (
-            ("BINANCE_SPOT", results.get("spot_1m"), (
-                ("spot_cvd_15m", 15), ("spot_cvd_1h", 60),
-                ("spot_cvd_4h", 240), ("spot_taker_delta_15m", 15),
+            ("BINANCE SPOT", results.get("spot_1m"), (
+                ("spot_cvd_15m", 15, "base"), ("spot_cvd_1h", 60, "base"),
+                ("spot_cvd_4h", 240, "base"), ("spot_taker_delta_15m", 15, "quote"),
             )),
-            ("BINANCE_USDM_FUTURES", results.get("futures_1m"), (
-                ("futures_cvd_15m", 15), ("futures_cvd_1h", 60),
+            ("BINANCE FUT", results.get("futures_1m"), (
+                ("futures_cvd_15m", 15, "base"), ("futures_cvd_1h", 60, "base"),
             )),
         ):
-            for metric_id, bars in mapping:
+            for metric_id, bars, unit in mapping:
                 try:
-                    set_value(metric_id, cls.flow_delta_from_klines(raw_rows, bars, now_ms), market)
+                    set_value(metric_id, cls.flow_delta_from_klines(raw_rows, bars, now_ms, volume_unit=unit), market)
                 except Exception as exc:
                     values[metric_id] = {"error": str(exc), "source": market}
 
@@ -2279,19 +2283,19 @@ class BinanceMetricDataProvider:
             if not all(math.isfinite(v) and v >= 0 for v in (buy, sell)):
                 raise ValueError("Taker Buy/Sell không hợp lệ.")
             values["futures_taker_delta_15m"] = {
-                "value": buy - sell, "timestamp_ms": stamp, "source": "BINANCE_USDM_FUTURES",
+                "value": buy - sell, "timestamp_ms": stamp, "source": "BINANCE FUT",
                 "basis": "buyVol - sellVol from /futures/data/takerlongshortRatio; units BTC",
             }
         except Exception as exc:
             try:
-                fallback = cls.flow_delta_from_klines(results.get("futures_1m"), 15, now_ms)
+                fallback = cls.flow_delta_from_klines(results.get("futures_1m"), 15, now_ms, volume_unit="base")
                 fallback["source"] = "BINANCE_USDM_FUTURES"
                 fallback["basis"] += " · fallback for Taker Delta"
                 values["futures_taker_delta_15m"] = fallback
             except Exception as fallback_exc:
                 values["futures_taker_delta_15m"] = {
                     "error": str(exc) + "; fallback: " + str(fallback_exc),
-                    "source": "BINANCE_USDM_FUTURES",
+                    "source": "BINANCE FUT",
                 }
 
         for period, metric_id in (
@@ -2303,14 +2307,14 @@ class BinanceMetricDataProvider:
                 set_value(metric_id, cls._latest_hist_value(results.get("oi_" + period), "sumOpenInterestValue", True),
                           "BINANCE_USDM_FUTURES")
             except Exception as exc:
-                values[metric_id] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+                values[metric_id] = {"error": str(exc), "source": "BINANCE FUT"}
 
         try:
             set_value("open_interest_4h",
                       cls._latest_hist_value(results.get("oi_4h"), "sumOpenInterestValue", False),
                       "BINANCE_USDM_FUTURES")
         except Exception as exc:
-            values["open_interest_4h"] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+            values["open_interest_4h"] = {"error": str(exc), "source": "BINANCE FUT"}
 
         try:
             item = results.get("funding")
@@ -2319,11 +2323,11 @@ class BinanceMetricDataProvider:
             if not math.isfinite(rate):
                 raise ValueError("Funding không hữu hạn.")
             values["funding_4h"] = {
-                "value": rate * 100.0, "timestamp_ms": stamp, "source": "BINANCE_USDM_FUTURES",
+                "value": rate * 100.0, "timestamp_ms": stamp, "source": "BINANCE FUT",
                 "basis": "lastFundingRate * 100 to retain engine percent units",
             }
         except Exception as exc:
-            values["funding_4h"] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+            values["funding_4h"] = {"error": str(exc), "source": "BINANCE FUT"}
 
         try:
             item = results.get("price")
@@ -2331,11 +2335,11 @@ class BinanceMetricDataProvider:
             if item.get("symbol") != cls.SYMBOL or not math.isfinite(price) or price <= 0:
                 raise ValueError("BTCUSDT ticker price không hợp lệ.")
             values["btc_price"] = {
-                "value": price, "timestamp_ms": now_ms, "source": "BINANCE_USDM_FUTURES",
+                "value": price, "timestamp_ms": now_ms, "source": "BINANCE FUT",
                 "basis": "GET /fapi/v2/ticker/price · BTCUSDT LAST_PRICE",
             }
         except Exception as exc:
-            values["btc_price"] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+            values["btc_price"] = {"error": str(exc), "source": "BINANCE FUT"}
 
         for key, metric_id in (
             ("top_positions", "top_trader_1h"),
@@ -2350,12 +2354,12 @@ class BinanceMetricDataProvider:
                 if not math.isfinite(ratio) or ratio <= 0:
                     raise ValueError("Top Trader ratio không hợp lệ.")
                 values[metric_id] = {
-                    "value": ratio, "timestamp_ms": stamp, "source": "BINANCE_USDM_FUTURES",
+                    "value": ratio, "timestamp_ms": stamp, "source": "BINANCE FUT",
                     "basis": "Binance Top Trader " +
                              ("Position" if key == "top_positions" else "Account") + " Long/Short Ratio 1h",
                 }
             except Exception as exc:
-                values[metric_id] = {"error": str(exc), "source": "BINANCE_USDM_FUTURES"}
+                values[metric_id] = {"error": str(exc), "source": "BINANCE FUT"}
 
         rows = cls.build_rows(values)
         available = sum(1 for row in rows if row.get("source_status") == "FRESH_CANDIDATE")
@@ -2371,8 +2375,8 @@ class BinanceMetricDataProvider:
             "values": values,
             "errors": errors,
             "flow_calculation_note": (
-                "CVD là period-flow proxy từ các nến 1m đã đóng, không phải anchored cumulative CVD của CoinGlass. "
-                "Futures Taker Delta dùng buyVol-sellVol (BTC); Spot Taker Delta dùng quote-volume delta (USDT)."
+                "CVD là period-flow proxy theo base asset từ nến 1m đã đóng, không phải anchored cumulative CVD của CoinGlass. "
+                "Spot Taker Delta dùng quote asset (USDT); Futures Taker Delta dùng buyVol-sellVol (BTC)."
             ),
             "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1),
         }
@@ -13155,7 +13159,7 @@ class App:
                     " | " + str(item["basis"])
                 )
             audit_lines.append("HEATMAP SOURCE | COINGLASS | 24H / 3D / 7D")
-            audit_lines.append("FLOW NOTE | CVD is a period-flow proxy from closed 1m klines; not anchored cumulative CVD.")
+            audit_lines.append("FLOW NOTE | CVD is base-asset period delta from closed 1m klines; Spot Taker Delta is quote-asset delta; not anchored cumulative CVD.")
             report["metric_source_audit"] = source_audit
             report["report_text"] = str(report.get("report_text") or "") + "\n\n" + "\n".join(audit_lines)
             ANALYSIS_REPORT_DIR.mkdir(parents=True, exist_ok=True)
