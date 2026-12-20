@@ -13923,9 +13923,7 @@ class App:
         csv_name = Path(str(files["csv_path"])).name
         confirmed = messagebox.askyesno(
             "UPLOAD REPLAY REPORT TO GITHUB",
-            "Sẽ upload cả hai file JSON + CSV timeline của lượt Replay gần nhất:
-
-"
+            "Sẽ upload cả hai file JSON + CSV timeline của lượt Replay gần nhất:\n\n"
             f"JSON: {json_name}\nCSV: {csv_name}\n\n"
             "Repository: dkmbm11-pixel/1\nBranch: main\n"
             "Folder: binance_replay_reports/\n\n"
