@@ -44,6 +44,14 @@ ANALYSIS_REPORT_DIR = ROOT_DIR / "btc_analysis_reports"
 TRADE_LOG_DIR = ROOT_DIR / "btc_trade_entry_logs"
 ENGINE_HISTORY_FILE = TRADE_LOG_DIR / "engine_entry_history.csv"
 LEGACY_FILLED_ENTRIES_FILE = TRADE_LOG_DIR / "trade_entries.csv"
+HISTORICAL_REPLAY_DIR = ROOT_DIR / "btc_historical_replay"
+HISTORICAL_REPLAY_JSON = HISTORICAL_REPLAY_DIR / "latest_replay.json"
+HISTORICAL_REPLAY_TEXT = HISTORICAL_REPLAY_DIR / "latest_replay.txt"
+FORWARD_AUDIT_DIR = ROOT_DIR / "btc_forward_snapshot_audit"
+FORWARD_SNAPSHOT_FILE = FORWARD_AUDIT_DIR / "snapshots.jsonl"
+FORWARD_AUDIT_JSON = FORWARD_AUDIT_DIR / "latest_audit.json"
+FORWARD_AUDIT_TEXT = FORWARD_AUDIT_DIR / "latest_audit.txt"
+MAX_FORWARD_SNAPSHOT_ROWS = 10000
 APP_SETTINGS_FILE = ROOT_DIR / "coinglass_app_settings.json"
 DEFAULT_AUTO_INTERVAL_MINUTES = 5
 MIN_AUTO_INTERVAL_MINUTES = 1
@@ -1903,6 +1911,101 @@ class OHLCDataProvider:
                 "price_quote_warning": None if latest_price.get("status") == "READY" else "Không lấy được ticker mới; Entry cần dùng giá snapshot còn fresh hoặc chờ refresh.",
                 "errors": errors,
                 "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1)}
+
+    @classmethod
+    def fetch_historical_range(cls, interval, start_ms, end_ms, *, max_candles=10000):
+        """Fetch a bounded, paginated range of CLOSED Binance USD-M futures candles."""
+        interval = str(interval or "").lower()
+        if interval not in cls.CONFIG:
+            raise ValueError(f"OHLC interval không hỗ trợ: {interval}")
+        try:
+            start_ms = max(0, int(start_ms))
+            end_ms = min(int(end_ms), int(time.time() * 1000))
+            max_candles = max(1, min(20000, int(max_candles)))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Khoảng thời gian OHLC không hợp lệ.") from None
+        if end_ms <= start_ms:
+            raise ValueError("Thời điểm kết thúc phải sau thời điểm bắt đầu.")
+        interval_ms = int(cls.CONFIG[interval]["interval_ms"])
+        cursor = (start_ms // interval_ms) * interval_ms
+        now_ms = int(time.time() * 1000)
+        candles_by_open = {}
+        endpoints = []
+        pages = 0
+        errors = []
+        while cursor <= end_ms and len(candles_by_open) < max_candles:
+            page_limit = min(1000, max_candles - len(candles_by_open))
+            params = urlencode({
+                "symbol": cls.SYMBOL, "interval": interval,
+                "startTime": cursor, "endTime": end_ms, "limit": page_limit,
+            })
+            raw_rows = None
+            page_endpoint = None
+            for base in cls.BASE_URLS:
+                url = f"{base}/fapi/v1/klines?{params}"
+                try:
+                    request = Request(
+                        url,
+                        headers={"User-Agent": "CoinGlass-Legend-Historical-Audit/1.0",
+                                 "Accept": "application/json"},
+                    )
+                    with urlopen(request, timeout=10) as response:
+                        if int(getattr(response, "status", 200)) != 200:
+                            raise RuntimeError(f"HTTP {getattr(response, 'status', 'unknown')}")
+                        raw_rows = json.loads(response.read().decode("utf-8"))
+                    page_endpoint = base
+                    break
+                except Exception as exc:
+                    errors.append(f"{base}: {type(exc).__name__}: {exc}")
+            if raw_rows is None:
+                raise RuntimeError(
+                    f"Không lấy được OHLC lịch sử {interval} từ Binance. " + " | ".join(errors[-6:])
+                )
+            pages += 1
+            page_count = 0
+            last_open = None
+            for raw in raw_rows if isinstance(raw_rows, list) else []:
+                if not isinstance(raw, (list, tuple)) or len(raw) < 7:
+                    continue
+                try:
+                    open_time = int(raw[0])
+                    close_time = int(raw[6])
+                    opn, high, low, close = (float(raw[i]) for i in (1, 2, 3, 4))
+                    volume = float(raw[5]) if len(raw) > 5 else 0.0
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if open_time < start_ms or open_time > end_ms or close_time >= now_ms:
+                    continue
+                if not all(math.isfinite(v) for v in (opn, high, low, close, volume)):
+                    continue
+                if min(opn, high, low, close) <= 0 or high < max(opn, close, low) or low > min(opn, close):
+                    continue
+                candles_by_open[open_time] = {
+                    "open_time_ms": open_time, "close_time_ms": close_time,
+                    "open": opn, "high": high, "low": low, "close": close, "volume": volume,
+                }
+                page_count += 1
+                last_open = open_time if last_open is None else max(last_open, open_time)
+            if not raw_rows or last_open is None or page_count == 0:
+                break
+            next_cursor = last_open + interval_ms
+            if next_cursor <= cursor:
+                raise RuntimeError(f"Binance OHLC {interval} không tiến cursor; dừng để tránh lặp vô hạn.")
+            cursor = next_cursor
+            if len(raw_rows) < page_limit:
+                break
+            time.sleep(0.04)
+        candles = [candles_by_open[k] for k in sorted(candles_by_open)]
+        if not candles:
+            raise ValueError(f"Binance không trả nến {interval} đã đóng trong khoảng yêu cầu.")
+        return {
+            "status": "READY", "interval": interval, "symbol": cls.SYMBOL,
+            "source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · OHLC only",
+            "candles": candles, "count": len(candles), "pages": pages,
+            "start_time_ms": candles[0]["open_time_ms"],
+            "end_time_ms": candles[-1]["close_time_ms"],
+            "endpoint": page_endpoint, "truncated": cursor <= end_ms and len(candles) >= max_candles,
+        }
 
 
 class BTCAnalysisEngine:
