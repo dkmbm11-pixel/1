@@ -14219,6 +14219,10 @@ class HistoricalReplayEngine:
                     row[f"{side.lower()}_confirmed_terminal"] = bool(current_lanes.get("confirmed_terminal", False))
                     previous_signatures[setup_key] = setup_signature
 
+            # Persist the completed 15M snapshot only after all radar, watch and
+            # reversal lifecycle fields have been attached to this row.
+            timeline.append(row)
+
             processed += 1
             if progress and (processed == total or processed % 20 == 0):
                 percent = 0.50 + 0.49 * (processed / max(1, total))
