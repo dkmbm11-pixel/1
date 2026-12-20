@@ -3674,7 +3674,7 @@ class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
         interval = 15 * 60 * 1000
         candles = []
         for i in range(110):
-            close = 100.0 + (i * 0.02)
+            close = 100.0 + (i * 0.05)
             candles.append({
                 "open_time_ms": i * interval,
                 "close_time_ms": (i + 1) * interval - 1,
@@ -3702,7 +3702,7 @@ class HistoricalReplayAndForwardAuditTests(unittest.TestCase):
         interval = 15 * 60 * 1000
         candles = []
         for i in range(110):
-            close = 100.0 + (i * 0.02)
+            close = 100.0 + (i * 0.05)
             candles.append({
                 "open_time_ms": i * interval,
                 "close_time_ms": (i + 1) * interval - 1,
