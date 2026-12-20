@@ -10829,7 +10829,8 @@ class LiquidationWorker(threading.Thread):
             "notes": [
                 "Only Key liquidation levels section is collected; Market overview is excluded.",
                 "Displayed value is preserved as shown and is not assumed to be an executed liquidation amount or USD amount.",
-                "Range views were captured sequentially on one tab because CoinGlass synchronizes the selector across tabs." if self.range_tabs_shared else "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
+                "The user selected the Range manually on each of the three tabs; tool verified the visible label before refreshing and parsing Key Levels.",
+                "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
                 "Liquidation refresh retains the fixed 2,000 ms wait before stability polling.",
             ],
         }
@@ -11010,20 +11011,14 @@ class LiquidationWorker(threading.Thread):
             self.events.put(("liquidation_range_done", result))
         for failure in failures:
             self.events.put(("liquidation_range_error", failure))
-        shared_mode = bool(getattr(self, "range_tabs_shared", False))
         bundle = {
             "schema_version": "1.1",
             "created_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
             "symbol": "BTC",
-            "capture_mode": "SEQUENTIAL_SHARED_TAB_DOM_ONLY" if shared_mode else "PARALLEL_REFRESH_DOM_ONLY",
+            "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
             "ranges": [item["payload"] for item in successes], "failures": failures,
             "batch_timings_ms": dict(self._last_capture_timings_ms),
-            "note": (
-                "CoinGlass đồng bộ Range giữa các tab; tool đổi 24 hour / 3 day / 1 week và capture tuần tự trên cùng một tab. "
-                "Production capture chỉ đọc DOM, không dùng screenshot/OCR cho Key Levels. Liquidation refresh wait 2,000 ms."
-                if shared_mode else
-                "24H/3D/7D refresh and visible DOM extraction are executed concurrently. Production capture does not take screenshots or run OCR. Liquidation fixed refresh wait is 2,000 ms. Key Liquidation Levels only; no Market Overview."
-            ),
+            "note": "The user selects 24 hour / 3 day / 1 week manually in the three visible tabs. The app verifies each visible Range label before capture. Refresh and visible DOM extraction are executed concurrently. Production Key Levels capture does not use screenshot/OCR. Fixed refresh wait: 2,000 ms.",
         }
         bundle_path = session / "key_levels_bundle.json"
         bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
