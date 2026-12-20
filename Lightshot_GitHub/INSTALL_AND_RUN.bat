@@ -87,4 +87,4 @@ echo ==========================================
 echo   DA KET THUC - CMD SE TIEP TUC MO
 echo   Dong cua so nay bang nut X khi xong.
 echo ==========================================
-cmd /k
+exit /b 0
