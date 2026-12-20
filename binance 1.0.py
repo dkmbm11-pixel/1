@@ -1903,35 +1903,6 @@ def new_background_page_sync(context):
         return context.new_page()
 
 
-def keep_chromium_window_background(title_marker: str) -> bool:
-    """Show a Chromium window without activating it, then place it at the bottom of z-order."""
-    if os.name != "nt":
-        return False
-    try:
-        user32 = ctypes.windll.user32
-        found = []
-        callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-        def enum_callback(hwnd, _):
-            length = user32.GetWindowTextLengthW(hwnd)
-            if length <= 0:
-                return True
-            title = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(hwnd, title, length + 1)
-            if str(title_marker).casefold() in title.value.casefold():
-                found.append(hwnd)
-            return True
-        user32.EnumWindows(callback_type(enum_callback), 0)
-        if not found:
-            return False
-        hwnd = found[0]
-        # SW_SHOWNOACTIVATE + SWP_NOACTIVATE prevent the browser from stealing focus.
-        user32.ShowWindow(hwnd, 4)
-        flags = 0x0001 | 0x0002 | 0x0010 | 0x0040  # NOSIZE | NOMOVE | NOACTIVATE | SHOWWINDOW
-        return bool(user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, flags))  # HWND_BOTTOM
-    except Exception:
-        return False
-
-
 class OHLCDataProvider:
     """Fetch closed BTCUSDT USD-M futures candles from Binance public market data."""
     SYMBOL = "BTCUSDT"
@@ -9349,13 +9320,10 @@ class BrowserWorker(threading.Thread):
                 await context.close()
                 return
             self.events.put(("browser_window_created", {"window": "chart"}))
-            self.events.put(("keep_tool_front", "chart"))
             self.page = context.pages[0] if context.pages else await context.new_page()
             await self.page.goto(CHART_URL, wait_until="domcontentloaded", timeout=90000)
             await self._set_window_marker(CHART_WINDOW_MARKER)
-            keep_chromium_window_background(CHART_WINDOW_MARKER)
             await self.page.wait_for_timeout(3500)
-            keep_chromium_window_background(CHART_WINDOW_MARKER)
             self.events.put(("browser_ready", self.page.url))
 
             while not self.stop_event.is_set():
@@ -9374,21 +9342,18 @@ class BrowserWorker(threading.Thread):
                         await self._restore_scroll_state(data.get("state") or {})
                         await self.page.wait_for_timeout(INDICATOR_SCROLL_SETTLE_MS)
                         await self.page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-                        keep_chromium_window_background(CHART_WINDOW_MARKER)
                         self.events.put(("restore_done", data.get("indicator_id")))
                     except Exception as exc:
                         self.events.put(("restore_error", {"indicator_id": data.get("indicator_id"), "error": str(exc)}))
                 elif command == "capture_viewport":
                     try:
                         result = await self._capture_viewport(data)
-                        keep_chromium_window_background(CHART_WINDOW_MARKER)
                         self.events.put(("capture_done", result))
                     except Exception as exc:
                         self.events.put(("capture_error", {"indicator_id": data.get("indicator_id"), "mode": data.get("mode"), "error": f"{type(exc).__name__}: {exc}"}))
                 elif command == "capture_all_indicators":
                     try:
                         result = await self._capture_all_indicators(data)
-                        keep_chromium_window_background(CHART_WINDOW_MARKER)
                         self.events.put(("capture_batch_done", result))
                     except Exception as exc:
                         self.events.put(("capture_batch_error", {"error": f"{type(exc).__name__}: {exc}"}))
@@ -9396,7 +9361,6 @@ class BrowserWorker(threading.Thread):
                     await self.page.reload(wait_until="domcontentloaded", timeout=90000)
                     await self.page.wait_for_timeout(1800)
                     await self._set_window_marker(CHART_WINDOW_MARKER)
-                    keep_chromium_window_background(CHART_WINDOW_MARKER)
                     self.events.put(("browser_reloaded", True))
             await context.close()
             self.events.put(("browser_closed", {"window": "chart"}))
@@ -9719,7 +9683,6 @@ class BrowserWorker(threading.Thread):
             if state:
                 await self._restore_scroll_state(state)
                 await page.wait_for_timeout(INDICATOR_SCROLL_SETTLE_MS)
-                keep_chromium_window_background(CHART_WINDOW_MARKER)
             await page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
 
             metrics = await page.evaluate("""() => ({
@@ -9816,7 +9779,6 @@ class BrowserWorker(threading.Thread):
                 "annotated_path": str(annotated_path),
             })
 
-        keep_chromium_window_background(CHART_WINDOW_MARKER)
         frame_count = len(frame_records)
         return {
             "captures": captures,
@@ -9877,7 +9839,6 @@ class LiquidationWorker(threading.Thread):
         self.loop = None
         self.range_pages = {}  # one persistent tab per Range: 24H / 3D / 7D
         self.range_selection_status = {}
-        self.range_tabs_shared = False  # CoinGlass may synchronize Range state across same-origin tabs.
         self.ocr_engine = None  # sequential UI/menu OCR on the Playwright owner thread
         self.ocr_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="LiquidationOCR")
         self._last_capture_timings_ms = {}
@@ -10399,78 +10360,6 @@ class LiquidationWorker(threading.Thread):
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
 
-    async def _async_detect_shared_range_state(self, selected):
-        """Detect whether selecting a Range in one tab changes the displayed Range in every tab."""
-        expected = {code: label for label, code, _page in selected}
-        observed = {}
-        for label, code, page in selected:
-            try:
-                await page.bring_to_front()
-                await page.wait_for_timeout(140)
-                observed[code] = await self._async_read_display_range(page)
-            except Exception:
-                observed[code] = None
-        known = [value for value in observed.values() if value]
-        shared = (
-            len(selected) > 1
-            and len(known) == len(selected)
-            and len(set(known)) == 1
-            and any(observed.get(code) != label for code, label in expected.items())
-        )
-        return {"shared": shared, "expected": expected, "observed": observed}
-
-    async def _async_select_ranges_sequential(self, selected):
-        """Select ranges, then detect cross-tab state synchronization before trusting three tabs."""
-        results = []
-        for label, code, page in selected:
-            try:
-                results.append(await self._async_select_range(page, label, code))
-            except Exception as exc:
-                try:
-                    diagnostic_path = await self._async_save_range_diagnostic(page, label, code, exc)
-                    wrapped = RuntimeError(f"{type(exc).__name__}: {exc} · chẩn đoán: {diagnostic_path}")
-                except Exception as diagnostic_error:
-                    wrapped = RuntimeError(
-                        f"{type(exc).__name__}: {exc} · không lưu được diagnostic: {diagnostic_error}"
-                    )
-                results.append(wrapped)
-
-        # Some websites persist the Range selector in shared localStorage/cross-tab state.
-        # In that case three same-origin tabs cannot retain different periods simultaneously.
-        # Detect this explicitly and switch to one-tab, sequential capture instead of silently
-        # assigning the final selected period to all three result sets.
-        if len(selected) > 1:
-            state = await self._async_detect_shared_range_state(selected)
-            if state.get("shared"):
-                primary_page = selected[0][2]
-                self.range_tabs_shared = True
-                self.range_pages = {code: primary_page for _label, code, _page in selected}
-                self.range_selection_status = {
-                    code: {
-                        "verified": True,
-                        "target": label,
-                        "method": "SHARED_TAB_SEQUENTIAL",
-                        "observed_after_setup": state["observed"].get(code),
-                    }
-                    for label, code, _page in selected
-                }
-                results = [
-                    {
-                        "range_code": code,
-                        "target": label,
-                        "verified": True,
-                        "method": "SHARED_TAB_SEQUENTIAL",
-                        "observed_after_setup": state["observed"].get(code),
-                    }
-                    for label, code, _page in selected
-                ]
-            else:
-                self.range_tabs_shared = False
-
-        # Restore the user's tool to the foreground after page activation and mouse selection.
-        keep_chromium_window_background(LIQUIDATION_WINDOW_MARKER)
-        return results
-
     async def _run_async(self):
         """Own an async Playwright context so 24H/3D/7D can refresh and screenshot concurrently."""
         self.loop = asyncio.get_running_loop()
@@ -10490,7 +10379,6 @@ class LiquidationWorker(threading.Thread):
                 await context.close()
                 return
             self.events.put(("liquidation_window_created", {"window": "liquidation"}))
-            self.events.put(("keep_tool_front", "liquidation"))
             existing_pages = list(context.pages)
             first_page = existing_pages[0] if existing_pages else await context.new_page()
             for extra_page in existing_pages[1:]:
@@ -10543,31 +10431,35 @@ class LiquidationWorker(threading.Thread):
                         f"Không chọn Range {range_code.upper()} vì trang chưa sẵn sàng: {detail}"
                     ) from exc
 
-            # Each new page starts on CoinGlass' default Range. Only after full load and
-            # stable toolbar visibility do we set and verify the requested Range.
-            range_results = await self._async_select_ranges_sequential(pages)
-            for (label, code, page), result in zip(pages, range_results):
-                if isinstance(result, Exception):
-                    self.range_selection_status[code] = {
-                        "verified": False, "target": label,
-                        "error": f"{type(result).__name__}: {result}",
-                    }
-                    self.events.put(("liquidation_browser_error",
-                                     f"Không chọn/xác minh được Range {code.upper()}: {result}"))
-                else:
-                    self.range_selection_status[code] = dict(result)
+            # Range selection is intentionally manual. Keep all three loaded tabs visible
+            # and let the user choose the exact CoinGlass period on each tab.
+            self.range_selection_status = {
+                code: {
+                    "verified": False,
+                    "manual_required": True,
+                    "target": label,
+                    "loaded_display_range": ready.get("display_range_before_selection"),
+                }
+                for (label, code, _page), ready in zip(pages, ready_results)
+            }
             self.page = self.range_pages.get("24h")
-            keep_chromium_window_background(LIQUIDATION_WINDOW_MARKER)
+            if self.page is not None:
+                await self.page.bring_to_front()
             self.events.put(("liquidation_browser_ready", {
                 "url": self.page.url if self.page else LIQUIDATION_URL,
                 "title": await self.page.title() if self.page else "",
                 "profile": str(LIQUIDATION_PROFILE_DIR),
-                "tabs": [{"range_code": code, "range_label": label, "url": page.url,
-                          "range_verified": bool(self.range_selection_status.get(code, {}).get("verified")),
-                          "range_method": self.range_selection_status.get(code, {}).get("method"),
-                          "range_error": self.range_selection_status.get(code, {}).get("error")}
-                         for label, code, page in pages],
-                "setup_note": ("CoinGlass đồng bộ Range giữa các tab; tool sẽ đổi Range và capture tuần tự trên cùng một tab." if self.range_tabs_shared else "Ba tab Heatmap đã được tự chọn và xác minh đúng Range 24 hour, 3 day và 1 week sau khi mở. Tool kiểm tra lại Range trước mỗi lần capture."),
+                "manual_range_required": True,
+                "tabs": [{
+                    "range_code": code, "range_label": label, "url": page.url,
+                    "range_verified": False,
+                    "range_manual_required": True,
+                    "range_current": self.range_selection_status.get(code, {}).get("loaded_display_range"),
+                } for label, code, page in pages],
+                "setup_note": (
+                    "Hãy tự chọn Range trên từng tab: tab 24h = 24 hour, tab 3d = 3 day, "
+                    "tab 7d = 1 week. ANALYZE chỉ kiểm tra nhãn, không tự đổi Range."
+                ),
             }))
 
             while not self.stop_event.is_set():
@@ -10954,45 +10846,24 @@ class LiquidationWorker(threading.Thread):
                 "roi_path": (roi_capture or {}).get("roi_path"),
                 "viewport_path": (roi_capture or {}).get("viewport_path")}
 
-    async def _capture_ranges_shared_tab_sequential(self, range_codes, data):
-        """Capture each period in turn when CoinGlass synchronizes Range across browser tabs."""
-        ordered_codes = [code for _label, code in LIQUIDATION_RANGES if code in set(range_codes)]
-        shared_page = next(
-            (page for page in self.range_pages.values() if page is not None and not page.is_closed()),
-            None,
-        )
-        if shared_page is None:
-            raise RuntimeError("Không có tab CoinGlass hợp lệ cho chế độ Range tuần tự.")
-
-        session = Path((data or {}).get("session_dir") or
-                       (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
-        session.mkdir(parents=True, exist_ok=True)
-        sequential_data = dict(data or {})
-        sequential_data["session_dir"] = str(session)
-        successes, failures = [], []
-        for code in ordered_codes:
-            self.range_pages[code] = shared_page
-            try:
-                one_successes, one_failures, _one_session = await self._capture_ranges_concurrently(
-                    [code], sequential_data
-                )
-                successes.extend(one_successes)
-                failures.extend(one_failures)
-            except Exception as exc:
-                label = next((label for label, item_code in LIQUIDATION_RANGES if item_code == code), code)
-                failures.append({
-                    "range_label": label,
-                    "range_code": code,
-                    "error": f"{type(exc).__name__}: {exc}",
-                })
-
-        # All logical Range keys deliberately point to the same tab in this fallback mode.
-        self.range_pages = {code: shared_page for _label, code in LIQUIDATION_RANGES}
-        return successes, failures, session
+    async def _async_verify_manual_range(self, page, expected_label, range_code):
+        """Verify a user-selected CoinGlass Range without clicking or changing the page."""
+        current = await self._async_read_display_range(page)
+        if current != expected_label:
+            shown = current or "NOT_VISIBLE"
+            raise RuntimeError(
+                f"Tab {range_code.upper()} đang hiển thị Range '{shown}', "
+                f"cần chọn thủ công '{expected_label}'. Không tự động đổi Range."
+            )
+        return {
+            "range_code": range_code,
+            "target": expected_label,
+            "display_range": current,
+            "verified": True,
+            "method": "MANUAL_USER_SELECTION",
+        }
 
     async def _capture_ranges_concurrently(self, range_codes, data):
-        if getattr(self, "range_tabs_shared", False) and len(set(range_codes)) > 1:
-            return await self._capture_ranges_shared_tab_sequential(range_codes, data)
         session = Path(data.get("session_dir") or (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
         session.mkdir(parents=True, exist_ok=True)
         region_box, screen_size = data.get("region_box"), data.get("screen_size")
@@ -11000,16 +10871,25 @@ class LiquidationWorker(threading.Thread):
         missing = [code for _label, code, page in selected if page is None or page.is_closed()]
         if missing:
             raise RuntimeError("Thiếu tab Liquidation: " + ", ".join(missing))
-        # Re-select/verify the assigned Range immediately before reading data. This catches
-        # accidental manual changes and prevents a 24H tab from being parsed as 3D/7D.
-        range_results = await self._async_select_ranges_sequential(selected)
+        # Manual mode: read the visible Range labels only; never click or switch periods.
+        range_results = await asyncio.gather(
+            *(self._async_verify_manual_range(page, label, code) for label, code, page in selected),
+            return_exceptions=True,
+        )
         range_ready, range_failures = [], []
         for (label, code, page), result in zip(selected, range_results):
             if isinstance(result, Exception):
                 range_failures.append({
-                    "range_label": label, "range_code": code,
-                    "error": f"Range selection/verification failed: {type(result).__name__}: {result}",
+                    "range_label": label,
+                    "range_code": code,
+                    "error": f"Manual Range verification failed: {type(result).__name__}: {result}",
                 })
+                self.range_selection_status[code] = {
+                    "verified": False,
+                    "manual_required": True,
+                    "target": label,
+                    "error": str(result),
+                }
             else:
                 self.range_selection_status[code] = dict(result)
                 range_ready.append((label, code, page))
@@ -17496,12 +17376,9 @@ class App:
                 elif kind == "liquidation_window_created":
                     # Keep the current desktop focus; Chromium is opened independently.
                     pass
-                elif kind == "keep_tool_front":
-                    # Intentionally ignore: background browser startup must not steal focus.
-                    pass
                 elif kind == "browser_ready":
                     self._refresh_browser_toggle_labels()
-                    self.status.set("Chart Monitor đã sẵn sàng ở nền.")
+                    self.status.set("Chart Monitor đã mở trong cửa sổ Chromium hiển thị.")
                 elif kind == "browser_error":
                     self.status.set("Chart Chromium: " + str(payload))
                     self._schedule_startup_liquidation()
@@ -17511,23 +17388,10 @@ class App:
                         self._maybe_finish_capture_both()
                 elif kind == "liquidation_browser_ready":
                     self._refresh_browser_toggle_labels()
-                    tabs = payload.get("tabs") or []
-                    verified = [item for item in tabs if item.get("range_verified")]
-                    failed = [item for item in tabs if not item.get("range_verified")]
-                    if len(verified) == 3 and not failed:
-                        self.status.set(
-                            "Đã mở 3 tab Heatmap ở nền và tự chọn/xác minh Range: "
-                            "24H · 3D · 7D. ANALYZE kiểm tra lại Range trước capture; tool vẫn ở phía trước."
-                        )
-                    else:
-                        details = "; ".join(
-                            f"{item.get('range_code', '?').upper()}: {item.get('range_error') or 'chưa xác minh'}"
-                            for item in failed
-                        )
-                        self.status.set(
-                            f"Heatmap đã mở · Range xác minh {len(verified)}/3. "
-                            f"ANALYZE sẽ thử chọn/xác minh lại trước capture. {details}"
-                        )
+                    self.status.set(
+                        "CoinGlass Heatmap đã mở và hiển thị. Hãy tự chọn Range từng tab: "
+                        "24h = 24 hour · 3d = 3 day · 7d = 1 week. ANALYZE chỉ kiểm tra, không tự đổi."
+                    )
                 elif kind == "liquidation_browser_error":
                     self.status.set("Liquidation Chromium: " + str(payload))
                     if getattr(self, "_capture_both_active", False):
