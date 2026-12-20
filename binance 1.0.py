@@ -7839,7 +7839,8 @@ class BTCAnalysisEngine:
             return result
 
         candidates = []
-        tf_priority = {"15m": 1, "1h": 2, "4h": 3, "1d": 4}
+        # When source candle close times tie, prefer the earliest actionable timeframe.
+        tf_priority = {"15m": 4, "1h": 3, "4h": 2, "1d": 1}
         for timeframe, item in (lifecycle_by_timeframe or {}).items():
             if not isinstance(item, dict):
                 continue
@@ -15921,6 +15922,7 @@ class App:
         self.replay_progress_var.set(100)
         summary = result.get("summary") or {}
         metadata = result.get("metadata") or {}
+        decision_counts = summary.get("entry_decision_state_counts") or {}
         lines = [
             f"REPLAY COMPLETE · {metadata.get('selected_start_utc')} → {metadata.get('selected_end_utc')}",
             f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
@@ -15932,6 +15934,13 @@ class App:
             f"(Failed: {summary.get('failed_breakout_state_events', 0)}) · "
             f"Reversal pre-alerts: {summary.get('reversal_pre_alert_events', 0)} · "
             f"Reversal setup changes: {summary.get('reversal_setup_events', 0)}",
+            (
+                "ENTRY DECISION AUDIT: "
+                f"states {decision_counts or '—'} · "
+                f"opposing conflicts {summary.get('entry_decision_opposing_conflict_bars', 0)} · "
+                f"selected sides {summary.get('entry_decision_selected_side_counts', {}) or '—'} · "
+                f"selected sources {summary.get('entry_decision_selected_source_counts', {}) or '—'}"
+            ),
         ]
         watch_episodes = summary.get("pre_breakout_watch_episodes") or []
         watch_end_reasons = summary.get("pre_breakout_watch_end_reason_counts") or {}
