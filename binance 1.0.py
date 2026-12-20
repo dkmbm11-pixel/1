@@ -13226,7 +13226,7 @@ class HistoricalReplayEngine:
             side: [item for item in intervals if item[2] == side]
             for side in ("BULLISH", "BEARISH")
         }
-        used_intervals = set()
+        used_intervals = {"BULLISH": set(), "BEARISH": set()}
         leads = []
 
         # Match chronologically by the source candle close, not by the later
@@ -13235,15 +13235,12 @@ class HistoricalReplayEngine:
         for source_stamp, _index, detected_time, direction, event in breakout_events:
             candidates = []
             for interval_index, interval in enumerate(intervals_by_direction[direction]):
-                if interval_index in used_intervals:
+                if interval_index in used_intervals[direction]:
                     continue
                 warning_stamp, end_stamp, _side, warning_event, _warning_index = interval
                 lead_hours = (source_stamp - warning_stamp).total_seconds() / 3600.0
-                if (
-                    0 < lead_hours <= max_age
-                    and source_stamp <= end_stamp if end_stamp is not None
-                    else 0 < lead_hours <= max_age
-                ):
+                warning_still_active = end_stamp is None or source_stamp <= end_stamp
+                if 0 < lead_hours <= max_age and warning_still_active:
                     candidates.append((warning_stamp, interval_index, interval, lead_hours))
             if not candidates:
                 continue
@@ -13251,7 +13248,7 @@ class HistoricalReplayEngine:
             _warning_stamp, interval_index, interval, lead_hours = max(
                 candidates, key=lambda item: (item[0], item[1])
             )
-            used_intervals.add(interval_index)
+            used_intervals[direction].add(interval_index)
             leads.append({
                 "direction": direction,
                 "breakout_time_utc": event.get("breakout_candle_time_utc") or event.get("time_utc"),
