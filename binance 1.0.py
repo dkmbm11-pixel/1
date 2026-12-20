@@ -1469,7 +1469,7 @@ def advance_active_swing_position(position, *, current_price, atr_1h,
 
 def swing_position_display_text(position, management=None):
     """Build the visible open-position / hold / exit-review status."""
-    if not isinstance(position, dict):
+    if not isinstance(position, dict) or not position or position.get("status", "OPEN") != "OPEN":
         return "NO REGISTERED SWING POSITION · ghi nhận Entry khớp thực tế và Hard SL tại tab SWING POSITION."
     side = str(position.get("side") or "—").upper()
     entry = position.get("entry_price")
