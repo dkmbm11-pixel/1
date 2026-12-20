@@ -300,6 +300,7 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
                     labels = [("24 hour", 45), ("3 day", 95), ("1 week", 145)]
                     return [{
                         "label": label, "selected": self.current == label,
+                        "role": "menuitem", "cls": "dropdown-option",
                         "x": 100, "y": y, "w": 100, "h": 30,
                     } for label, y in labels]
                 if "const selector='button,[role=button]" in script:
