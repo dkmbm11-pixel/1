@@ -210,8 +210,26 @@ class DecisionEngineV2Tests(unittest.TestCase):
         )
         self.assertEqual(result["state"], "PRE_BREAKOUT_WATCH")
         self.assertEqual(result["direction"], "BULLISH")
-        self.assertEqual(result["watch_tier"], "EARLY")
+        self.assertEqual(result["watch_tier"], "CORE")
+        self.assertEqual(
+            result["watch_tier_reason"],
+            "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
+        )
         self.assertIsNone(result["early"])
+
+        partial_flow = {"spot_cvd_15m": "BULLISH"}
+        partial = V2_CORE._breakout_analysis(
+            candles15, candles1h,
+            {"1h": {"atr": 1.0}, "15m": {"atr": 1.0},
+             "4h": {"state": "MIXED"}},
+            partial_flow, {}, 101.7, True,
+        )
+        self.assertEqual(partial["state"], "PRE_BREAKOUT_WATCH")
+        self.assertEqual(partial["watch_tier"], "EARLY")
+        self.assertNotEqual(
+            partial["watch_tier_reason"],
+            "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
+        )
 
     def test_v2_closed_breakout_can_create_early_plan_near_range_edge(self):
         result = self._breakout_fixture(102.2, breakout_bars=1)
@@ -996,6 +1014,21 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(active["latest_range_high"], 94.0)
         self.assertFalse(any(event["event_type"] == "PRE_BREAKOUT_WATCH_ENDED" for event in events))
 
+    def test_v2_breakout_setup_key_ignores_recomputed_range_level(self):
+        first = APP.HistoricalReplayEngine._v2_breakout_detection_key(
+            1795442399999, "BULLISH",
+        )
+        recomputed_level = APP.HistoricalReplayEngine._v2_breakout_detection_key(
+            1795442399999, "BULLISH",
+        )
+        self.assertEqual(first, (1795442399999, "BULLISH"))
+        self.assertEqual(first, recomputed_level)
+        self.assertIsNone(
+            APP.HistoricalReplayEngine._v2_breakout_detection_key(
+                1795442399999, "UNRESOLVED",
+            )
+        )
+
     def test_pre_breakout_v2_lead_matching_uses_only_v2_watch_and_detection_events(self):
         events = [
             {
@@ -1038,6 +1071,85 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(summary["instances"], 1)
         self.assertEqual(summary["end_reason_counts"], {"BREAKOUT_ALREADY_MOVED": 1})
+
+    def test_v2_near_miss_audit_flags_same_range_breakout_after_timeout_only(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-WATCH-1",
+                "state": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+                "range_high": 100.0,
+                "range_low": 90.0,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T11:00:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T11:00:00+00:00",
+                "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+                "breakout_level": 100.5,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T14:00:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T14:00:00+00:00",
+                "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+                "breakout_level": 100.5,
+            },
+        ]
+        result = APP.HistoricalReplayEngine._summarize_v2_pre_breakout_near_misses(
+            events, max_gap_hours=2.0,
+        )
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["end_reason_counts"], {"DIRECTION_PRESSURE_LOST_TIMEOUT": 1})
+        self.assertEqual(result["episodes"][0]["watch_id"], "V2-WATCH-1")
+        self.assertEqual(result["episodes"][0]["lead_after_end_minutes"], 30.0)
+        self.assertEqual(
+            result["episodes"][0]["classification"],
+            "SAME_RANGE_BREAKOUT_AFTER_WATCH_END",
+        )
+
+        matched = APP.HistoricalReplayEngine._summarize_v2_pre_breakout_near_misses(
+            events,
+            matched_leads=[{
+                "direction": "BULLISH",
+                "breakout_time_utc": "2026-12-20T11:00:00+00:00",
+            }],
+            max_gap_hours=2.0,
+        )
+        self.assertEqual(matched["count"], 0)
+
+    def test_v2_near_miss_audit_ignores_different_range_edge_and_wrong_direction(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-WATCH-1",
+                "state": "RANGE_REDEFINED",
+                "range_high": 100.0,
+                "range_low": 90.0,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T11:00:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T11:00:00+00:00",
+                "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+                "breakout_level": 105.0,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T11:15:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T11:15:00+00:00",
+                "direction": "BEARISH", "state": "EARLY_BREAKOUT",
+                "breakout_level": 90.0,
+            },
+        ]
+        result = APP.HistoricalReplayEngine._summarize_v2_pre_breakout_near_misses(
+            events, max_gap_hours=2.0,
+        )
+        self.assertEqual(result["count"], 0)
 
     def test_pre_breakout_watch_ends_when_range_is_materially_redefined(self):
         initial = {
