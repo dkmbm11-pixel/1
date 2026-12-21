@@ -648,6 +648,49 @@ class ExecutionReplayAuditTests(unittest.TestCase):
 
 
 
+    def test_cohort_breakdowns_separate_source_side_and_exclude_ambiguous_outcomes_from_rates(self):
+        long_plan_1 = {**self.long_plan(), "source_code": "REVERSAL_EARLY"}
+        long_plan_2 = {
+            **self.long_plan(), "setup_id": "SETUP-LONG-2",
+            "source_code": "REVERSAL_EARLY",
+        }
+        short_plan = {
+            "setup_id": "SETUP-SHORT-3", "side": "SHORT",
+            "source_code": "REVERSAL_CONFIRMED",
+            "entry_authority": "V2_ENTRY_CANDIDATE", "structural_ready": True,
+            "entry_min": 99.0, "entry_max": 101.0, "stop_loss": 105.0,
+            "take_profit_1": 90.0, "take_profit_2": 85.0,
+        }
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=long_plan_1, setup_id="SETUP-LONG-1"),
+            self.row("2026-12-20T10:15:00+00:00", open_=102, high=103, low=100, close=101),
+            self.row("2026-12-20T10:30:00+00:00", open_=110, high=116, low=109, close=115),
+            self.row("2026-12-20T11:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=long_plan_2, setup_id="SETUP-LONG-2"),
+            self.row("2026-12-20T11:15:00+00:00", open_=102, high=103, low=100, close=101),
+            self.row("2026-12-20T11:30:00+00:00", open_=101, high=105, low=94, close=96),
+            self.row("2026-12-20T12:00:00+00:00", open_=100, high=102, low=99, close=101,
+                     plan=short_plan, setup_id="SETUP-SHORT-3"),
+            self.row("2026-12-20T12:15:00+00:00", open_=100, high=106, low=99, close=101),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 8)
+        cohorts = result["cohort_breakdowns"]
+        early = cohorts["by_source"]["REVERSAL_EARLY"]
+        self.assertEqual(early["case_count"], 2)
+        self.assertEqual(early["resolved_directional_outcome_count"], 2)
+        self.assertEqual(early["tp1_reached_count"], 1)
+        self.assertEqual(early["stop_before_tp1_count"], 1)
+        self.assertEqual(early["rates_pct"]["tp1_reached_rate_of_resolved_outcomes"], 50.0)
+        self.assertEqual(early["rates_pct"]["stop_before_tp1_rate_of_resolved_outcomes"], 50.0)
+        confirmed = cohorts["by_source"]["REVERSAL_CONFIRMED"]
+        self.assertEqual(confirmed["ambiguous_count"], 1)
+        self.assertEqual(confirmed["resolved_directional_outcome_count"], 0)
+        self.assertIsNone(confirmed["rates_pct"]["tp1_reached_rate_of_resolved_outcomes"])
+        self.assertEqual(cohorts["by_source_side"]["REVERSAL_EARLY|LONG"]["case_count"], 2)
+        self.assertEqual(cohorts["by_side"]["SHORT"]["ambiguous_count"], 1)
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}
