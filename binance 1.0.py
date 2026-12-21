@@ -17416,6 +17416,14 @@ class HistoricalReplayEngine:
             event for event in events
             if event.get("event_type") == "V2_PRE_BREAKOUT_WATCH_REARMED"
         ]
+        v2_rearm_mode_counts = {}
+        for event in v2_rearm_events:
+            mode = str(event.get("rearm_mode") or "LEGACY_OR_UNKNOWN")
+            v2_rearm_mode_counts[mode] = v2_rearm_mode_counts.get(mode, 0) + 1
+        v2_post_watch_continuation_rearm_events = [
+            event for event in v2_rearm_events
+            if event.get("rearm_mode") == "POST_TIMEOUT_FULL_FLOW_CONTINUATION"
+        ]
         setup_summary = cls._summarize_reversal_setup_events(events)
         watch_summary = cls._summarize_pre_breakout_watch_events(events)
         v2_watch_summary = cls._summarize_pre_breakout_watch_events(
@@ -17487,6 +17495,10 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_near_miss_max_gap_hours": cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS,
             "decision_engine_v2_pre_breakout_near_miss_episodes": v2_near_miss_summary["episodes"],
             "decision_engine_v2_pre_breakout_rearm_count": len(v2_rearm_events),
+            "decision_engine_v2_pre_breakout_rearm_mode_counts": dict(sorted(v2_rearm_mode_counts.items())),
+            "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_count": len(v2_post_watch_continuation_rearm_events),
+            "decision_engine_v2_pre_breakout_post_watch_continuation_score_threshold": cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE,
+            "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": v2_post_watch_continuation_rearm_events,
             "decision_engine_v2_pre_breakout_rearm_score_override_count": sum(
                 1 for event in v2_rearm_events if event.get("score_gate_override")
             ),
@@ -18480,19 +18492,29 @@ class App:
                     f"matched watch {item.get('matched_watch_id') or '—'}"
                 )
             rearm_events = summary.get("decision_engine_v2_pre_breakout_rearm_events") or []
+            rearm_modes = summary.get("decision_engine_v2_pre_breakout_rearm_mode_counts") or {}
             lines.append(
-                "V2 SAME-RANGE RE-ARM (watch only, never Entry): "
-                f"{summary.get('decision_engine_v2_pre_breakout_rearm_count', 0)} re-armed episodes · "
-                f"within {summary.get('decision_engine_v2_pre_breakout_rearm_max_gap_hours', 2.0):g}h · "
-                f"edge distance ≤ {summary.get('decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction', 0.25):g} range width · "
-                "Spot/Futures 15M+1H aligned · low-score override only with all four flow lanes aligned · "
-                f"{summary.get('decision_engine_v2_pre_breakout_rearm_score_override_count', 0)} score overrides"
+                "V2 SAME-RANGE RE-ARM (EARLY watch only, never Entry): "
+                f"{summary.get('decision_engine_v2_pre_breakout_rearm_count', 0)} total · "
+                f"{rearm_modes.get('STRICT_NEAR_EDGE', 0)} strict near-edge (≤ "
+                f"{summary.get('decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction', 0.25):g} range width) · "
+                f"{summary.get('decision_engine_v2_pre_breakout_post_watch_continuation_rearm_count', 0)} post-timeout full-flow continuation "
+                f"(4/4 Spot/Futures 15M+1H, score ≥ "
+                f"{summary.get('decision_engine_v2_pre_breakout_post_watch_continuation_score_threshold', 55.0):g}, price inside same range) · "
+                f"window ≤ {summary.get('decision_engine_v2_pre_breakout_rearm_max_gap_hours', 2.0):g}h · "
+                f"{summary.get('decision_engine_v2_pre_breakout_rearm_score_override_count', 0)} strict-route score overrides"
             )
             for item in rearm_events[:12]:
+                mode = str(item.get("rearm_mode") or "LEGACY_OR_UNKNOWN")
+                edge_label = (
+                    "edge distance (not a gate)"
+                    if mode == "POST_TIMEOUT_FULL_FLOW_CONTINUATION"
+                    else "edge distance"
+                )
                 lines.append(
-                    f"  V2 RE-ARM {item.get('prior_watch_id')} → {item.get('watch_id')} "
+                    f"  V2 RE-ARM [{mode}] {item.get('prior_watch_id')} → {item.get('watch_id')} "
                     f"{item.get('direction')} · {item.get('time_utc')} · "
-                    f"edge distance {item.get('edge_distance_fraction')} · EARLY only"
+                    f"{edge_label} {item.get('edge_distance_fraction')} · EARLY only"
                 )
             for item in near_misses[:12]:
                 lines.append(
