@@ -35,10 +35,22 @@ window because the Binance USD-M historical endpoints expose only the latest mon
 Top Trader history requires an optional repository Actions secret named
 BINANCE_API_KEY, restricted to read-only market-data permissions.
 
-If an API endpoint is unavailable, the collector records the source as unavailable;
-it does not synthesize missing market data. The Binance historical OI and Top Trader
-endpoints have limited history/access, so long outages can create unrecoverable gaps.
-Spot/Futures flow proxies can be recalculated from stored 1m klines.
+If an API endpoint is unavailable, the collector records the source as unavailable
+and continues attempting the other datasets; the run is marked `COLLECTOR_PARTIAL`
+rather than silently terminating. It does not synthesize missing market data.
+
+Environment matters: a 2026-12-21 GitHub-hosted Actions run received HTTP 451 from
+the Binance Spot and USD-M Futures API hosts (with the alternate Futures hosts returning
+HTTP 202), so that runner could not add new Binance market observations. A successful
+GitHub workflow execution therefore does not by itself mean market data was collected.
+For continuous Binance history, the collector needs to run from a network/runner that
+Binance permits, such as a suitable self-hosted runner. The scheduled Top Trader
+datasets also require the optional `BINANCE_API_KEY` Actions secret with read-only
+market-data permissions; without it they are explicitly marked `MISSING_API_KEY`.
+
+The Binance historical OI and Top Trader endpoints have limited history/access, so
+long outages can create unrecoverable gaps. Spot/Futures flow proxies can be
+recalculated from stored 1m klines.
 
 ## Local desktop synchronization
 
