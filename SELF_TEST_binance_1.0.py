@@ -1838,6 +1838,58 @@ class HistoricalReplayTests(unittest.TestCase):
         })
 
 
+class HistoricalReplayLocalRetentionTests(unittest.TestCase):
+    def test_save_report_overwrites_one_latest_pair_and_removes_legacy_replay_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "replay_20261201_20261210_20261220_120000Z.json").write_text(
+                '{"old": true}', encoding="utf-8"
+            )
+            (root / "replay_20261201_20261210_20261220_120000Z.csv").write_text(
+                "old\\n", encoding="utf-8"
+            )
+            (root / "replay_20261211_20261220_20261221_080000Z.json").write_text(
+                '{"older": true}', encoding="utf-8"
+            )
+            (root / "keep_this_note.txt").write_text("unrelated", encoding="utf-8")
+
+            first_result = {
+                "metadata": {"symbol": "BTCUSDT", "selected_start_utc": "2026-12-01T00:00:00Z"},
+                "summary": {"revision": 1},
+                "events": [{"event_type": "BREAKOUT"}],
+                "timeline": [{"time_utc": "2026-12-20T12:00:00Z", "event_type": "BREAKOUT"}],
+            }
+            first_files = APP.HistoricalReplayEngine.save_report(first_result, root)
+            self.assertEqual(Path(first_files["json_path"]).name, "BTCUSDT_LATEST_REPLAY.json")
+            self.assertEqual(Path(first_files["csv_path"]).name, "BTCUSDT_LATEST_REPLAY.csv")
+            self.assertEqual(
+                {path.name for path in root.iterdir() if path.is_file()},
+                {
+                    "BTCUSDT_LATEST_REPLAY.json",
+                    "BTCUSDT_LATEST_REPLAY.csv",
+                    "keep_this_note.txt",
+                },
+            )
+
+            second_result = {
+                **first_result,
+                "summary": {"revision": 2},
+                "events": [{"event_type": "REVERSAL"}],
+                "timeline": [{"time_utc": "2026-12-21T08:00:00Z", "event_type": "REVERSAL"}],
+            }
+            second_files = APP.HistoricalReplayEngine.save_report(second_result, root)
+            self.assertEqual(first_files, second_files)
+            payload = __import__("json").loads(
+                Path(second_files["json_path"]).read_text(encoding="utf-8")
+            )
+            self.assertEqual(payload["summary"]["revision"], 2)
+            self.assertEqual(payload["events"][0]["event_type"], "REVERSAL")
+            self.assertIn("REVERSAL", Path(second_files["csv_path"]).read_text(encoding="utf-8-sig"))
+            self.assertFalse(list(root.glob("replay_*.json")))
+            self.assertFalse(list(root.glob("replay_*.csv")))
+            self.assertEqual((root / "keep_this_note.txt").read_text(encoding="utf-8"), "unrelated")
+
+
 class GitHubReplayUploadTests(unittest.TestCase):
     def test_replay_upload_requires_both_matching_saved_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
