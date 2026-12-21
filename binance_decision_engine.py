@@ -310,7 +310,9 @@ def _make_plan(side, source, status, entry, stop, structures, liquidation,
     effective_risk = adverse_entry - stop if side == "LONG" else stop - adverse_entry
     effective_reward = target - adverse_entry if side == "LONG" else adverse_entry - target
     rr = effective_reward / effective_risk if effective_risk > 0 else 0.0
-    if effective_risk <= 0 or effective_reward <= 0 or rr < MIN_EXECUTABLE_RR:
+    if effective_risk <= 0 or effective_reward <= 0:
+        return None
+    if target_quality_pass and rr < MIN_EXECUTABLE_RR:
         return None
     # TP2 must always be farther from Entry than TP1. A distant structural TP1
     # must not leave the fixed 3R TP2 behind it.
@@ -487,11 +489,11 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
             event_time_ms = _num(event["candle"].get("close_time_ms"))
             if event_time_ms is not None:
                 early_plan["setup_event_time_ms"] = int(event_time_ms)
-            if not live_quote_valid:
-                early_plan["execution_status"] = (
-                    "WAIT_MARKET_VALIDATED_TARGET" if not early_plan.get("structural_ready")
-                    else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
-                )
+            early_plan["execution_status"] = (
+                "WAIT_MARKET_VALIDATED_TARGET" if not early_plan.get("structural_ready") else
+                "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else
+                "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            )
             result["early"] = early_plan
         else:
             result["early"] = {
@@ -514,11 +516,11 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
             event_time_ms = _num(event["candle"].get("close_time_ms"))
             if event_time_ms is not None:
                 confirmed_plan["setup_event_time_ms"] = int(event_time_ms)
-            if not live_quote_valid:
-                confirmed_plan["execution_status"] = (
-                    "WAIT_MARKET_VALIDATED_TARGET" if not confirmed_plan.get("structural_ready")
-                    else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
-                )
+            confirmed_plan["execution_status"] = (
+                "WAIT_MARKET_VALIDATED_TARGET" if not confirmed_plan.get("structural_ready") else
+                "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else
+                "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            )
             result["confirmed"] = confirmed_plan
     return result
 
