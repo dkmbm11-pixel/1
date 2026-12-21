@@ -14862,9 +14862,10 @@ class HistoricalReplayEngine:
                     "start_edge_touches": event.get("start_edge_touches"),
                     "peak_edge_touches": event.get("peak_edge_touches"),
                     "watch_tier_reason": event.get("watch_tier_reason"),
-                    "core_promotion_time_utc": event.get("core_promotion_time_utc"),
-                    "core_promotion_score": event.get("core_promotion_score"),
-                    "core_promotion_edge_touches": event.get("core_promotion_edge_touches"),
+                    # Promotion evidence is attached only by an explicit UPGRADED event.
+                    "core_promotion_time_utc": None,
+                    "core_promotion_score": None,
+                    "core_promotion_edge_touches": None,
                 }
             elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_UPGRADED":
                 if key in active:
