@@ -13,6 +13,7 @@ from typing import Any
 ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
 ENGINE_VERSION = "2.0.0"
 MIN_EXECUTABLE_RR = 1.50
+TARGET_POLICY = "STRUCTURE_OR_LIQUIDITY_ONLY_NO_FIXED_R_MULTIPLE_FALLBACK"
 TIMEFRAMES = ("15m", "1h", "4h", "1d")
 
 
@@ -281,8 +282,10 @@ def _target_for(side, entry, stop, structures, liquidation):
     ]
     if eligible:
         return eligible[0], "STRUCTURE_OR_LIQUIDITY"
-    fallback = entry + risk * 2.0 if side == "LONG" else entry - risk * 2.0
-    return fallback, "RISK_MULTIPLE_FALLBACK"
+    # Do not fabricate a TP1 from a fixed R multiple. A plan is only structurally
+    # valid when a real swing level or verified liquidation zone supports its
+    # minimum R:R. If no such target exists, the caller must remain WAIT_RR_QUALITY.
+    return None, "NO_QUALIFYING_STRUCTURAL_OR_LIQUIDITY_TARGET"
 
 
 def _make_plan(side, source, status, entry, stop, structures, liquidation,
@@ -877,6 +880,7 @@ class DecisionEngineV2:
                     "closed_ohlc_only": True,
                     "daily_is_context_not_reversal_veto": True,
                     "min_executable_rr": MIN_EXECUTABLE_RR,
+                "tp1_target_policy": TARGET_POLICY,
                     "liquidation_context_available": False,
                     "live_quote_valid": live_quote_valid,
                     "historical_fill_simulated": False,
@@ -1110,6 +1114,7 @@ class DecisionEngineV2:
                 "closed_ohlc_only": True,
                 "daily_is_context_not_reversal_veto": True,
                 "min_executable_rr": MIN_EXECUTABLE_RR,
+                "tp1_target_policy": TARGET_POLICY,
                 "liquidation_context_available": bool(
                     (liquidation.get("long_zones") or liquidation.get("short_zones"))
                 ),
