@@ -19559,7 +19559,10 @@ class HistoricalReplayEngine:
             "historical_metric_coverage": historical_metric_coverage,
             "market_database": {
                 "restore_status": (dataset.get("market_database_restore") or {}).get("status", "LOCAL_DATABASE_OR_API_ONLY"),
+                "months_requested": (dataset.get("market_database_restore") or {}).get("months_requested", []),
                 "restored_months": (dataset.get("market_database_restore") or {}).get("months_restored", []),
+                "missing_months": (dataset.get("market_database_restore") or {}).get("months_missing", []),
+                "restore_errors": (dataset.get("market_database_restore") or {}).get("errors", []),
                 "heatmap_storage": "DISABLED_EPHEMERAL_ANALYSIS_ONLY",
                 "ohlc_source": "MONTHLY_SQLITE_MERGED_WITH_BINANCE_API",
             },
@@ -20142,9 +20145,13 @@ class App:
                 api_key=api_key,
             )
             dataset["market_database_restore"] = database_restore
-            if database_restore.get("errors"):
+            if (
+                database_restore.get("errors")
+                or database_restore.get("months_missing")
+                or database_restore.get("status") == "SKIPPED_NO_GITHUB_TOKEN"
+            ):
                 dataset.setdefault("warnings", []).append(
-                    "Monthly GitHub database restore was partial; Replay continued with local database/API fallback."
+                    "Monthly GitHub database restore was partial or skipped; Replay continued with local database/API fallback."
                 )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(
