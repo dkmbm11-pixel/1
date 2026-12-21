@@ -537,7 +537,7 @@ class HistoricalReplayTests(unittest.TestCase):
             {"timestamp": as_of - 15 * 60 * 1000, "longShortRatio": "1.3"},
             {"timestamp": as_of + 60_000, "longShortRatio": "8.0"},
         ]
-        metrics = HistoricalReplayProvider._historical_context_metrics({
+        metrics = APP.HistoricalReplayProvider._historical_context_metrics({
             "open_interest_15m": oi_rows,
             "funding": funding_rows,
             "top_trader_positions_1h": positions,
@@ -560,7 +560,7 @@ class HistoricalReplayTests(unittest.TestCase):
         step = 15 * 60 * 1000
         start = 1_800_000_000_000
         as_of = start + 3 * step
-        metrics = HistoricalReplayProvider._historical_context_metrics({
+        metrics = APP.HistoricalReplayProvider._historical_context_metrics({
             "open_interest_15m": [
                 {"timestamp": start, "sumOpenInterestValue": "1000"},
                 {"timestamp": start + step, "sumOpenInterestValue": "1010"},
@@ -578,7 +578,7 @@ class HistoricalReplayTests(unittest.TestCase):
 
     def test_replay_historical_top_trader_and_funding_do_not_carry_stale_values(self):
         as_of = 1_800_000_000_000
-        metrics = HistoricalReplayProvider._historical_context_metrics({
+        metrics = APP.HistoricalReplayProvider._historical_context_metrics({
             "funding": [{
                 "fundingTime": as_of - 13 * 60 * 60 * 1000,
                 "fundingRate": "0.0001",
