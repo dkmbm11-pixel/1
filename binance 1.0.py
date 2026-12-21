@@ -3545,17 +3545,16 @@ class BinanceMetricDataProvider:
                 cls._get_json, cls.FUTURES_BASES, "/futures/data/takerlongshortRatio",
                 {"symbol": cls.SYMBOL, "period": "15m", "limit": 2},
             )
-            if api_key:
-                jobs["top_positions"] = pool.submit(
-                    cls._get_json, cls.FUTURES_BASES, "/futures/data/topLongShortPositionRatio",
-                    {"symbol": cls.SYMBOL, "period": "1h", "limit": 2}, api_key,
-                )
-                jobs["top_accounts"] = pool.submit(
-                    cls._get_json, cls.FUTURES_BASES, "/futures/data/topLongShortAccountRatio",
-                    {"symbol": cls.SYMBOL, "period": "1h", "limit": 2}, api_key,
-                )
-            else:
-                errors.append("Top Trader Positions/Accounts: cần Binance API Key header X-MBX-APIKEY.")
+            # Binance Top Trader statistics are public market-data endpoints.
+            # An API key is optional; send it only when the user has configured one.
+            jobs["top_positions"] = pool.submit(
+                cls._get_json, cls.FUTURES_BASES, "/futures/data/topLongShortPositionRatio",
+                {"symbol": cls.SYMBOL, "period": "1h", "limit": 2}, api_key,
+            )
+            jobs["top_accounts"] = pool.submit(
+                cls._get_json, cls.FUTURES_BASES, "/futures/data/topLongShortAccountRatio",
+                {"symbol": cls.SYMBOL, "period": "1h", "limit": 2}, api_key,
+            )
             for name, future in jobs.items():
                 try:
                     results[name] = future.result(timeout=20)
@@ -14726,46 +14725,7 @@ class HistoricalReplayProvider:
                 }
             warnings.append("Binance historical Funding API unavailable: " + type(exc).__name__ + ": " + str(exc))
 
-        if not api_key:
-            position_rows = context["top_trader_positions_1h"]
-            account_rows = context["top_trader_accounts_1h"]
-            if position_rows or account_rows:
-                top_coverage = {
-                    "top_trader_positions_1h": cls._metric_series_coverage(
-                        position_rows, "timestamp", start_ms, end_ms,
-                        cadence_ms=60 * 60 * 1000,
-                    ),
-                    "top_trader_accounts_1h": cls._metric_series_coverage(
-                        account_rows, "timestamp", start_ms, end_ms,
-                        cadence_ms=60 * 60 * 1000,
-                    ),
-                }
-                statuses = [item.get("status") for item in top_coverage.values()]
-                if len(statuses) == 2 and all(x == "READY" for x in statuses):
-                    top_status = "READY"
-                elif any(x in ("READY", "PARTIAL", "PARTIAL_WINDOW", "PARTIAL_DATA_GAPS") for x in statuses):
-                    top_status = "PARTIAL"
-                else:
-                    top_status = "UNAVAILABLE"
-                coverage["historical_top_trader_positioning"] = {
-                    "status": top_status,
-                    "positions": top_coverage.get("top_trader_positions_1h"),
-                    "accounts": top_coverage.get("top_trader_accounts_1h"),
-                    "source_window_start_ms": None,
-                    "database_records_used": True,
-                    "note": "Đang sử dụng Top Trader history đã tích lũy trong monthly database.",
-                }
-            else:
-                coverage["historical_top_trader_positioning"] = {
-                    "status": "NOT_REQUESTED_NO_API_KEY",
-                    "record_count": 0,
-                    "source_window_start_ms": api_history_start_ms,
-                    "note": "Binance yêu cầu X-MBX-APIKEY cho hai endpoint Top Trader.",
-                }
-                warnings.append(
-                    "Binance historical Top Trader chưa tải: chưa cấu hình Binance API Key đọc dữ liệu."
-                )
-        elif limited_end < limited_start:
+        if limited_end < limited_start:
             position_rows = context["top_trader_positions_1h"]
             account_rows = context["top_trader_accounts_1h"]
             if position_rows or account_rows:
@@ -20054,7 +20014,7 @@ class HistoricalReplayEngine:
             ),
             (
                 "Binance historical Top Trader coverage: " + str(top_trader_coverage.get("status") or "MISSING")
-                + "; the API requires a read-only X-MBX-APIKEY header and exposes only its latest 30d."
+                + "; public endpoints are queried without requiring an API key and expose only the latest 30d."
             ),
             "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
             "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
@@ -20144,7 +20104,7 @@ class HistoricalReplayEngine:
                 "Decision Engine V2 is the authoritative source for Reversal, Breakout, Trend and the single Entry decision.",
                 "Historical Binance USD-M OI/Funding/Top Trader are consumed only as as-of risk context; unavailable history remains UNKNOWN and is never synthesized.",
                 "OI deltas are calculated only from exact timestamp-matched historical snapshots; the USD-M OI/Top Trader endpoint limit is approximately the latest 30 days.",
-                "Top Trader history requires the locally stored read-only Binance API Key; the key is sent only as X-MBX-APIKEY and is never written to Replay reports.",
+                "Top Trader history is requested from public Binance endpoints without requiring an API key; an optional key is sent only as X-MBX-APIKEY and is never written to Replay reports.",
                 "The same DecisionEngineV2.analyze snapshot function is called by live ANALYZE and walk-forward Replay.",
                 "All 15M/1H/4H/1D OHLC inputs are filtered to close_time_ms <= the current Replay timestamp.",
                 "Legacy Radar/Reversal/Trend/Breakout output is retained only as a baseline comparison and is not allowed to select the Entry.",

@@ -1042,6 +1042,56 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(captured["api_key_header"], "LOCAL_READ_ONLY_KEY")
         self.assertNotIn("LOCAL_READ_ONLY_KEY", captured["url"])
 
+    def test_replay_requests_public_top_trader_history_without_api_key(self):
+        now_ms = 1_800_000_000_000
+        start_ms = now_ms - 6 * 60 * 60 * 1000
+        end_ms = now_ms - 1
+        stamps = list(range(start_ms, start_ms + 6 * 60 * 60 * 1000, 60 * 60 * 1000))
+        calls = []
+
+        def fetch_metric(path, _start, _end, *, period, timestamp_field,
+                         api_key=None, cancel_event=None, limit=500):
+            calls.append({"path": path, "api_key": api_key, "period": period,
+                          "timestamp_field": timestamp_field, "limit": limit})
+            if path.endswith("topLongShortPositionRatio"):
+                return [{"timestamp": stamp, "longShortRatio": "1.6"} for stamp in stamps]
+            if path.endswith("topLongShortAccountRatio"):
+                return [{"timestamp": stamp, "longShortRatio": "1.3"} for stamp in stamps]
+            return []
+
+        empty_database_context = {
+            "open_interest_15m": [],
+            "funding": [],
+            "top_trader_positions_1h": [],
+            "top_trader_accounts_1h": [],
+        }
+        with patch.object(APP, "read_historical_metric_context",
+                          return_value=empty_database_context), \\
+             patch.object(APP.HistoricalReplayProvider, "_fetch_metric_series",
+                          side_effect=fetch_metric), \\
+             patch.object(APP.time, "sleep", return_value=None):
+            context = APP.HistoricalReplayProvider._fetch_historical_context(
+                start_ms, end_ms, api_key=None, now_ms=now_ms,
+            )
+
+        top_calls = [item for item in calls if "topLongShort" in item["path"]]
+        self.assertEqual(
+            {item["path"] for item in top_calls},
+            {
+                "/futures/data/topLongShortPositionRatio",
+                "/futures/data/topLongShortAccountRatio",
+            },
+        )
+        self.assertTrue(all(item["api_key"] is None for item in top_calls))
+        self.assertEqual(len(context["top_trader_positions_1h"]), len(stamps))
+        self.assertEqual(len(context["top_trader_accounts_1h"]), len(stamps))
+        self.assertEqual(
+            context["coverage"]["historical_top_trader_positioning"]["status"],
+            "READY",
+        )
+        self.assertFalse(context["api_key_used_for_top_trader"])
+        self.assertFalse(any("NO_API_KEY" in str(value) for value in context["coverage"].values()))
+
     def test_replay_historical_metrics_are_as_of_and_use_exact_oi_horizons(self):
         step = 15 * 60 * 1000
         start = 1_800_000_000_000
