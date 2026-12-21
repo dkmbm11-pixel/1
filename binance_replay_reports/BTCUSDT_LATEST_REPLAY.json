@@ -34,8 +34,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "864f03fbcdeb38e55062afac55ecbd51c801a64cef1a557834a301f63608e44e",
-      "embedded_replay_engine_sha256": "4257d42b5c6242322c2ffeda071231c8478bded783cedb2aa22a0702e20ca0c6",
+      "binance_1_0_py_sha256": "b0559177346d152fb959b784bb88ba79f3175604f354fab40b3266550a2bb3b0",
+      "embedded_replay_engine_sha256": "87c70a637c39b5a8c8e6b2980156ccc064dae6d47351ea12beb9841c0807ec04",
       "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
     },
     "source_fingerprint_paths": {
@@ -1087,6 +1087,12 @@
       }
     ],
     "decision_engine_v2_pre_breakout_rearm_count": 1,
+    "decision_engine_v2_pre_breakout_rearm_mode_counts": {
+      "STRICT_NEAR_EDGE": 1
+    },
+    "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_count": 0,
+    "decision_engine_v2_pre_breakout_post_watch_continuation_score_threshold": 55.0,
+    "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
       "NOT_EVALUATED": 2941,
@@ -1109,6 +1115,7 @@
         "state": "REARMED_SAME_RANGE_AFTER_TIMEOUT",
         "watch_id": "PRE-BREAKOUT-0027",
         "prior_watch_id": "PRE-BREAKOUT-0026",
+        "rearm_mode": "STRICT_NEAR_EDGE",
         "watch_tier": "EARLY",
         "range_high": 48293.0,
         "range_low": 47364.6,
@@ -1124,7 +1131,7 @@
           "futures_flow_15m": "BULLISH",
           "futures_flow_1h": "BULLISH"
         },
-        "details": "Same compressed range and active breakout edge remained valid; price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. Low watch score was overridden only by full four-lane flow confirmation. Re-armed as EARLY watch only; this is not an Entry."
+        "details": "Strict near-edge route: the same compressed range and active breakout edge remained valid; price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. Low watch score was overridden only by full four-lane flow confirmation. Re-armed as EARLY watch only; this is not an Entry."
       }
     ],
     "decision_engine_v2_pre_breakout_matched_breakouts": 15,
@@ -144921,6 +144928,7 @@
       "state": "REARMED_SAME_RANGE_AFTER_TIMEOUT",
       "watch_id": "PRE-BREAKOUT-0027",
       "prior_watch_id": "PRE-BREAKOUT-0026",
+      "rearm_mode": "STRICT_NEAR_EDGE",
       "watch_tier": "EARLY",
       "range_high": 48293.0,
       "range_low": 47364.6,
@@ -144936,7 +144944,7 @@
         "futures_flow_15m": "BULLISH",
         "futures_flow_1h": "BULLISH"
       },
-      "details": "Same compressed range and active breakout edge remained valid; price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. Low watch score was overridden only by full four-lane flow confirmation. Re-armed as EARLY watch only; this is not an Entry."
+      "details": "Strict near-edge route: the same compressed range and active breakout edge remained valid; price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. Low watch score was overridden only by full four-lane flow confirmation. Re-armed as EARLY watch only; this is not an Entry."
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
