@@ -14830,6 +14830,245 @@ class HistoricalReplayEngine:
         return is_new, record["bars"]
 
     @staticmethod
+    def _simulate_v2_candidate_execution_audit(timeline, max_forward_bars=32):
+        """Audit candidate Entry-zone/SL/TP touches from subsequent closed 15M OHLC.
+
+        This is deliberately a touch-based research proxy, not a verified order fill:
+        the candidate candle is excluded, the adverse Entry-zone edge is used as a
+        conservative reference, and same-candle event ordering stays AMBIGUOUS.
+        """
+        try:
+            horizon = max(1, min(96, int(max_forward_bars)))
+        except (TypeError, ValueError, OverflowError):
+            horizon = 32
+
+        rows = list(timeline or [])
+        candidates = {}
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            setup_id = str(row.get("entry_decision_candidate_setup_id") or "").strip()
+            if not setup_id or setup_id == "—" or setup_id in candidates:
+                continue
+            try:
+                plan = json.loads(row.get("entry_decision_selected_plan_json") or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                plan = {}
+            if not isinstance(plan, dict):
+                continue
+            if plan.get("entry_authority") != "V2_ENTRY_CANDIDATE" or not plan.get("structural_ready"):
+                continue
+            candidates[setup_id] = (index, row, plan)
+
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def valid_candle(row):
+            values = {
+                key: number(row.get("replay_" + key))
+                for key in ("open", "high", "low", "close")
+            }
+            o, high, low, close = (
+                values["open"], values["high"], values["low"], values["close"]
+            )
+            if None in (o, high, low, close):
+                return None
+            if low <= 0 or high < max(o, close, low) or low > min(o, close):
+                return None
+            return values
+
+        def touched(side, candle, level, kind):
+            if level is None:
+                return False
+            if side == "LONG":
+                return candle["low"] <= level if kind == "STOP" else candle["high"] >= level
+            return candle["high"] >= level if kind == "STOP" else candle["low"] <= level
+
+        outcome_counts = {}
+        cases = []
+        valid_plan_count = 0
+        invalid_plan_count = 0
+
+        for setup_id, (origin_index, origin, plan) in candidates.items():
+            side = str(plan.get("side") or "").strip().upper()
+            entry_min = number(plan.get("entry_min"))
+            entry_max = number(plan.get("entry_max"))
+            stop = number(plan.get("stop_loss"))
+            target1 = number(plan.get("take_profit_1"))
+            target2 = number(plan.get("take_profit_2"))
+            geometry_ok = (
+                side in ("LONG", "SHORT")
+                and None not in (entry_min, entry_max, stop, target1)
+                and entry_min > 0 and entry_max >= entry_min and stop > 0 and target1 > 0
+            )
+            if geometry_ok and side == "LONG":
+                geometry_ok = stop < entry_min and target1 > entry_max
+                if target2 is not None:
+                    geometry_ok = geometry_ok and target2 > target1
+                fill_reference = entry_max
+            elif geometry_ok and side == "SHORT":
+                geometry_ok = target1 < entry_min and stop > entry_max
+                if target2 is not None:
+                    geometry_ok = geometry_ok and target2 < target1
+                fill_reference = entry_min
+            else:
+                fill_reference = None
+
+            case = {
+                "setup_id": setup_id,
+                "side": side or "UNKNOWN",
+                "source": str(plan.get("source_code") or origin.get("entry_decision_source") or "UNKNOWN"),
+                "candidate_time_utc": origin.get("time_utc"),
+                "candidate_price": number(origin.get("price")),
+                "entry_min": entry_min,
+                "entry_max": entry_max,
+                "stop_loss": stop,
+                "take_profit_1": target1,
+                "take_profit_2": target2,
+                "estimated_fill_price": None,
+                "entry_time_utc": None,
+                "outcome_time_utc": None,
+                "bars_to_entry": None,
+                "bars_to_outcome": None,
+                "observation_bars": 0,
+                "outcome": None,
+                "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
+                "verified_fill": False,
+            }
+            if not geometry_ok:
+                case["outcome"] = "INVALID_OR_INCOMPLETE_ENTRY_PLAN"
+                invalid_plan_count += 1
+            else:
+                valid_plan_count += 1
+                end_index = min(len(rows) - 1, origin_index + horizon)
+                horizon_complete = origin_index + horizon < len(rows)
+                fill_index = None
+                fill_candle = None
+                fill_status = None
+
+                # The signal is created at the candidate candle close. Never use
+                # its own high/low to claim an executable Entry.
+                for bar_index in range(origin_index + 1, end_index + 1):
+                    candle = valid_candle(rows[bar_index])
+                    if candle is None:
+                        continue
+                    case["observation_bars"] += 1
+                    zone_touched = (
+                        candle["low"] <= entry_max and candle["high"] >= entry_min
+                    )
+                    if not zone_touched:
+                        continue
+                    fill_index, fill_candle = bar_index, candle
+                    stop_touch = touched(side, candle, stop, "STOP")
+                    tp1_touch = touched(side, candle, target1, "TARGET")
+                    tp2_touch = touched(side, candle, target2, "TARGET")
+                    if stop_touch and tp1_touch:
+                        fill_status = "ENTRY_STOP_TP1_SAME_CANDLE_AMBIGUOUS"
+                    elif stop_touch:
+                        fill_status = "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS"
+                    elif tp1_touch:
+                        fill_status = "ENTRY_AND_TARGET_SAME_CANDLE_AMBIGUOUS"
+                    else:
+                        fill_status = "ENTRY_ZONE_TOUCHED_ESTIMATED_FILL"
+                    case["estimated_fill_price"] = round(fill_reference, 2)
+                    case["entry_time_utc"] = rows[bar_index].get("time_utc")
+                    case["bars_to_entry"] = bar_index - origin_index
+                    break
+
+                if fill_index is None:
+                    case["outcome"] = (
+                        "ENTRY_ZONE_NOT_TOUCHED_WITHIN_HORIZON"
+                        if horizon_complete else "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END"
+                    )
+                elif fill_status != "ENTRY_ZONE_TOUCHED_ESTIMATED_FILL":
+                    case["outcome"] = fill_status
+                    case["outcome_time_utc"] = rows[fill_index].get("time_utc")
+                    case["bars_to_outcome"] = fill_index - origin_index
+                else:
+                    target1_seen = False
+                    terminal = None
+                    terminal_index = None
+                    for bar_index in range(fill_index + 1, end_index + 1):
+                        candle = valid_candle(rows[bar_index])
+                        if candle is None:
+                            continue
+                        case["observation_bars"] += 1
+                        stop_touch = touched(side, candle, stop, "STOP")
+                        tp1_touch = touched(side, candle, target1, "TARGET")
+                        tp2_touch = touched(side, candle, target2, "TARGET")
+
+                        if not target1_seen:
+                            if stop_touch and tp1_touch:
+                                terminal = "STOP_AND_TP1_SAME_CANDLE_AMBIGUOUS"
+                            elif stop_touch:
+                                terminal = "STOP_BEFORE_TP1"
+                            elif tp1_touch:
+                                target1_seen = True
+                                if tp2_touch:
+                                    terminal = "TP2_REACHED_AFTER_TP1"
+                        else:
+                            if stop_touch and tp2_touch:
+                                terminal = "STOP_AND_TP2_SAME_CANDLE_AMBIGUOUS_AFTER_TP1"
+                            elif tp2_touch:
+                                terminal = "TP2_REACHED_AFTER_TP1"
+                            elif stop_touch:
+                                terminal = "TP1_THEN_STOP_BEFORE_TP2"
+                        if terminal:
+                            terminal_index = bar_index
+                            break
+
+                    if terminal:
+                        case["outcome"] = terminal
+                        case["outcome_time_utc"] = rows[terminal_index].get("time_utc")
+                        case["bars_to_outcome"] = terminal_index - origin_index
+                    elif target1_seen:
+                        case["outcome"] = (
+                            "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"
+                            if horizon_complete else "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END"
+                        )
+                    else:
+                        case["outcome"] = (
+                            "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON"
+                            if horizon_complete else "ENTRY_FILLED_OPEN_AT_REPLAY_END"
+                        )
+
+            outcome = str(case.get("outcome") or "UNKNOWN")
+            outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
+            origin["entry_decision_execution_audit_status"] = outcome
+            origin["entry_decision_execution_audit_entry_time_utc"] = case.get("entry_time_utc") or ""
+            origin["entry_decision_execution_audit_fill_reference"] = case.get("estimated_fill_price")
+            origin["entry_decision_execution_audit_outcome_time_utc"] = case.get("outcome_time_utc") or ""
+            origin["entry_decision_execution_audit_bars_to_entry"] = case.get("bars_to_entry")
+            origin["entry_decision_execution_audit_bars_to_outcome"] = case.get("bars_to_outcome")
+            cases.append(case)
+
+        return {
+            "model": "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+            "max_forward_bars": horizon,
+            "candidate_setups": len(candidates),
+            "valid_plan_count": valid_plan_count,
+            "invalid_plan_count": invalid_plan_count,
+            "estimated_entry_zone_touched_count": sum(
+                1 for item in cases if item.get("estimated_fill_price") is not None
+            ),
+            "verified_fill_count": 0,
+            "outcome_counts": dict(sorted(outcome_counts.items())),
+            "cases": cases,
+            "limitations": [
+                "Only closed 15M OHLC is used; the candidate signal candle is excluded.",
+                "Entry touch is an estimated zone interaction, not a verified exchange fill.",
+                "The adverse Entry-zone edge is used as the conservative reference price.",
+                "If Entry and SL/TP are touched in the same 15M candle, order is AMBIGUOUS.",
+                "No queue position, spread, slippage, fees, partial fills or PnL are simulated.",
+                "SL is not moved after TP1; no trade-management assumptions are imposed.",
+            ],
+        }
+
+    @staticmethod
     def _v2_breakout_detection_key(event_time_ms, direction):
         """Stable identity for one V2 breakout attempt, independent of a drifting range level."""
         try:
@@ -17764,6 +18003,16 @@ class HistoricalReplayEngine:
                 "time_utc": datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(),
                 "close_time_ms": stamp,
                 "price": round(price, 2),
+                "replay_open": round(float(current15["open"]), 2),
+                "replay_high": round(float(current15["high"]), 2),
+                "replay_low": round(float(current15["low"]), 2),
+                "replay_close": round(float(current15["close"]), 2),
+                "entry_decision_execution_audit_status": "NOT_A_STRUCTURAL_CANDIDATE",
+                "entry_decision_execution_audit_entry_time_utc": "",
+                "entry_decision_execution_audit_fill_reference": None,
+                "entry_decision_execution_audit_outcome_time_utc": "",
+                "entry_decision_execution_audit_bars_to_entry": None,
+                "entry_decision_execution_audit_bars_to_outcome": None,
                 "structure_15m": engine_cls._market_structure(c15).get("state", "—") if len(c15) >= 40 else "—",
                 "structure_1h": engine_cls._market_structure(c1h).get("state", "—") if len(c1h) >= 40 else "—",
                 "structure_4h": engine_cls._market_structure(c4h).get("state", "—") if len(c4h) >= 40 else "—",
@@ -18668,6 +18917,9 @@ class HistoricalReplayEngine:
         cls._attach_v2_pre_breakout_audits_to_timeline(
             timeline, v2_breakout_match_audit, v2_post_watch_recovery_audit,
         )
+        execution_audit = cls._simulate_v2_candidate_execution_audit(
+            timeline, max_forward_bars=32,
+        )
 
         def timeline_state_counts(field):
             return {
@@ -18920,6 +19172,14 @@ class HistoricalReplayEngine:
                 1 for item in timeline if item.get("entry_decision_state") == "STRUCTURAL_CANDIDATE_WAITING_HISTORICAL_INPUTS"
             ),
             "entry_decision_fill_simulation_bars": 0,
+            "entry_decision_ohlc_execution_audit": execution_audit,
+            "entry_decision_ohlc_execution_audit_model": execution_audit["model"],
+            "entry_decision_ohlc_execution_audit_candidate_setups": execution_audit["candidate_setups"],
+            "entry_decision_ohlc_execution_audit_valid_plans": execution_audit["valid_plan_count"],
+            "entry_decision_ohlc_execution_audit_estimated_entry_touches": execution_audit["estimated_entry_zone_touched_count"],
+            "entry_decision_ohlc_execution_audit_verified_fills": 0,
+            "entry_decision_ohlc_execution_audit_outcome_counts": execution_audit["outcome_counts"],
+            "entry_decision_ohlc_execution_audit_cases": execution_audit["cases"],
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
@@ -19007,7 +19267,8 @@ class HistoricalReplayEngine:
                 "historical_funding": str(funding_coverage.get("status") or "MISSING"),
                 "historical_top_trader_positioning": str(top_trader_coverage.get("status") or "MISSING"),
                 "historical_executable_ticker": "MISSING",
-                "intrabar_fill_order_model": "NOT_SIMULATED",
+                "ohlc_execution_touch_audit": "ESTIMATED_TOUCH_PROXY_NOT_VERIFIED_FILL",
+                "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_15M_CANDLE",
                 "pnl_and_fees": "NOT_SIMULATED",
             },
             "source_revision": os.environ.get("GITHUB_SHA") or "NOT_EMBEDDED_BY_RUNTIME",
@@ -19041,7 +19302,9 @@ class HistoricalReplayEngine:
                 "OI/Funding/Top Trader and liquidation context are reported only where actually supplied; missing Replay history remains UNKNOWN.",
                 "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing or verified liquidation level is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
                 "The single V2 Entry resolver admits only market-validated TP1 plans with effective risk/reward of at least 1.50R; fallback target guidance remains non-executable.",
-                "All Entry decisions remain structural audits only; no historical fills, intrabar ordering, fees or PnL are simulated.",
+                "Entry execution audit scans up to 32 subsequent closed 15M candles for Entry-zone, SL and TP touches; it is a conservative OHLC touch proxy, not a verified fill.",
+                "The candidate signal candle is excluded from Entry-zone tests; any Entry/SL/TP same-candle sequence is explicitly AMBIGUOUS.",
+                "No queue position, spread, slippage, fees, partial fills, automatic stop movement or PnL are simulated.",
             ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
             "missing_historical_inputs": unavailable_historical_inputs,
