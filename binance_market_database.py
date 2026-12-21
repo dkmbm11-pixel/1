@@ -405,7 +405,7 @@ class MonthlyMarketDatabase:
         finally:
             conn.close()
 
-    def record_capture_run(self, *, captured_at_ms, candle_count, metric_count, details, status="ANALYZE_SUCCESS")
+    def record_capture_run(self, *, captured_at_ms, candle_count, metric_count, details, status="ANALYZE_SUCCESS"):
         conn = self._connect(month_key(captured_at_ms))
         run_id = uuid.uuid4().hex
         try:
