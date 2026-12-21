@@ -20326,7 +20326,8 @@ class App:
             "BINANCE USD-M FUTURES: Futures CVD/Flow 15m, 1h; Futures Taker Delta 15m; OI/OI Delta; Funding; Top Trader; BTC Price và OHLC.\n"
             "COINGLASS: chỉ capture Key Liquidation Levels / Heatmap 24H, 3D, 7D.\n\n"
             "CVD ở đây là period-flow proxy từ nến 1m đóng, không phải anchored cumulative CVD của CoinGlass.\n"
-            "Top Trader cần API Key; thiếu key hoặc metric lỗi sẽ khóa ANALYZE."
+            "Top Trader sử dụng public Binance market-data endpoints; API Key là tùy chọn. "
+            "Nếu endpoint không trả metric hợp lệ, CHECK vẫn chặn ANALYZE và dữ liệu thiếu không được tự suy diễn."
         )
 
     def _load_auto_interval_minutes(self):
@@ -25007,7 +25008,7 @@ class App:
             lines.append(f"… và {len(failures) - 12} indicator khác")
         detail = "\n".join(lines)
         message = (f"ANALYZE đã dừng vì có {len(failures)} Binance metric chưa vượt qua CHECK. "
-                   "Kiểm tra API Key, endpoint, đơn vị và timestamp; metric thiếu/quá hạn không được đưa vào phân tích.\n\n" + detail)
+                   "Kiểm tra kết nối/API Key (nếu có), endpoint, đơn vị và timestamp; metric thiếu/quá hạn không được đưa vào phân tích.\n\n" + detail)
         self._show_analysis_error(message)
         self.status.set(f"ANALYZE DỪNG · {len(failures)} Binance metric CHECK · dòng đầu: {first.get('name')} ({first_reason})")
         if hasattr(self, "analysis_status_var"):
