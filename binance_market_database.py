@@ -1321,6 +1321,160 @@ def read_key_liquidation_snapshots(project_root, start_ms, end_ms):
     return sorted(output, key=lambda item: (item["captured_at_ms"], item["range_code"]))
 
 
+
+def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
+    """Run SQLite integrity checks and report per-month row counts for Replay audit.
+
+    This inspects only local monthly partitions. Callers should restore the requested
+    GitHub Release range first, then attach this result to the Replay report.
+    """
+    root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
+    if start_ms is not None or end_ms is not None:
+        if start_ms is None or end_ms is None:
+            raise ValueError("Both start_ms and end_ms are required for a bounded inventory.")
+        start_ms, end_ms = int(start_ms), int(end_ms)
+        if start_ms <= 0 or end_ms < start_ms:
+            raise ValueError("Invalid database inventory range.")
+        start_month = month_key(start_ms)
+        end_month = month_key(end_ms)
+    else:
+        start_month = end_month = None
+
+    table_names = (
+        "ohlcv_candles", "metric_snapshots", "key_liquidation_snapshots",
+        "source_watermarks", "collection_gaps", "capture_runs",
+    )
+    months = []
+    for path in sorted(root.glob("*/*.db")):
+        if not path.is_file():
+            continue
+        month = path.stem.rsplit("_", 1)[-1]
+        if start_month is not None and (month < start_month or month > end_month):
+            continue
+        item = {
+            "month": month,
+            "file_size_bytes": int(path.stat().st_size),
+            "integrity_check": "NOT_RUN",
+            "schema_version": None,
+            "table_counts": {},
+            "ohlcv_by_market_interval": {},
+            "metrics_by_id": {},
+            "key_liquidation_by_range": {},
+            "watermark_status_counts": {},
+            "collection_gap_status_counts": {},
+            "error": None,
+        }
+        try:
+            uri = path.resolve().as_uri() + "?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, timeout=10)
+            try:
+                integrity_rows = conn.execute("PRAGMA integrity_check").fetchall()
+                integrity_values = [str(row[0]) for row in integrity_rows]
+                item["integrity_check"] = (
+                    "ok" if integrity_values == ["ok"] else "; ".join(integrity_values[:10])
+                )
+                tables = {
+                    str(row[0]) for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                for table in table_names:
+                    if table in tables:
+                        item["table_counts"][table] = int(
+                            conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                        )
+                    else:
+                        item["table_counts"][table] = 0
+                if "schema_metadata" in tables:
+                    row = conn.execute(
+                        "SELECT value FROM schema_metadata WHERE key='schema_version'"
+                    ).fetchone()
+                    item["schema_version"] = str(row[0]) if row else None
+                if "ohlcv_candles" in tables:
+                    rows = conn.execute("""
+                        SELECT market,interval,COUNT(*)
+                        FROM ohlcv_candles
+                        WHERE symbol='BTCUSDT'
+                        GROUP BY market,interval
+                        ORDER BY market,interval
+                    """).fetchall()
+                    item["ohlcv_by_market_interval"] = {
+                        str(market) + ":" + str(interval): int(count)
+                        for market, interval, count in rows
+                    }
+                if "metric_snapshots" in tables:
+                    rows = conn.execute("""
+                        SELECT metric_id,COUNT(*)
+                        FROM metric_snapshots
+                        WHERE symbol='BTCUSDT'
+                        GROUP BY metric_id
+                        ORDER BY metric_id
+                    """).fetchall()
+                    item["metrics_by_id"] = {
+                        str(metric_id): int(count) for metric_id, count in rows
+                    }
+                if "key_liquidation_snapshots" in tables:
+                    rows = conn.execute("""
+                        SELECT range_code,COUNT(*),SUM(row_count)
+                        FROM key_liquidation_snapshots
+                        WHERE symbol='BTCUSDT'
+                        GROUP BY range_code
+                        ORDER BY range_code
+                    """).fetchall()
+                    item["key_liquidation_by_range"] = {
+                        str(code): {
+                            "snapshots": int(count),
+                            "level_rows": int(row_count or 0),
+                        }
+                        for code, count, row_count in rows
+                    }
+                if "source_watermarks" in tables:
+                    rows = conn.execute("""
+                        SELECT status,COUNT(*) FROM source_watermarks
+                        GROUP BY status ORDER BY status
+                    """).fetchall()
+                    item["watermark_status_counts"] = {
+                        str(status): int(count) for status, count in rows
+                    }
+                if "collection_gaps" in tables:
+                    rows = conn.execute("""
+                        SELECT recovery_status,COUNT(*) FROM collection_gaps
+                        GROUP BY recovery_status ORDER BY recovery_status
+                    """).fetchall()
+                    item["collection_gap_status_counts"] = {
+                        str(status): int(count) for status, count in rows
+                    }
+            finally:
+                conn.close()
+        except Exception as exc:
+            item["integrity_check"] = "ERROR"
+            item["error"] = f"{type(exc).__name__}: {exc}"
+        months.append(item)
+
+    total_counts = {
+        table: sum(int(month.get("table_counts", {}).get(table) or 0) for month in months)
+        for table in table_names
+    }
+    integrity_ok = bool(months) and all(
+        month.get("integrity_check") == "ok" for month in months
+    )
+    return {
+        "status": "READY" if integrity_ok else ("NO_LOCAL_PARTITIONS" if not months else "PARTIAL"),
+        "partition_count": len(months),
+        "integrity_ok_count": sum(1 for month in months if month.get("integrity_check") == "ok"),
+        "integrity_error_count": sum(1 for month in months if month.get("integrity_check") != "ok"),
+        "total_file_size_bytes": sum(int(month.get("file_size_bytes") or 0) for month in months),
+        "total_table_counts": total_counts,
+        "months": months,
+        "scope": {
+            "start_month": start_month,
+            "end_month": end_month,
+            "integrity_method": "SQLITE_PRAGMA_INTEGRITY_CHECK",
+            "row_counts_are_local_restored_partitions": True,
+        },
+    }
+
+
 def read_historical_metric_context(project_root, start_ms, end_ms):
     """Read stored OI, funding and Top Trader history without synthesizing missing samples."""
     root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
