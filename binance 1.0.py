@@ -22079,6 +22079,9 @@ class App:
                     "key_liquidation_levels_saved": market_database_capture.get(
                         "key_liquidation_levels_saved", False
                     ),
+                    "key_liquidation_status": market_database_capture.get(
+                        "key_liquidation_status", "UNKNOWN"
+                    ),
                     "heatmap_saved": False,
                 }
             except Exception as database_exc:
