@@ -1412,6 +1412,131 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(result["edge_distance_fraction"], 0.25)
         self.assertEqual(result["age_minutes"], 15.0)
 
+    def test_v2_post_timeout_continuation_rearms_away_from_edge_only_on_strong_full_flow(self):
+        ended_watch = {
+            "watch_id": "PRE-BREAKOUT-POST-TIMEOUT",
+            "time_utc": "2026-12-13T04:44:59+00:00",
+            "state": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            "direction": "BULLISH",
+            "range_high": 100.0,
+            "range_low": 90.0,
+        }
+        row = {
+            "time_utc": "2026-12-13T05:14:59+00:00",
+            "price": 96.0,
+            "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED",
+            "compression_valid": True,
+            "range_high": 100.0,
+            "range_low": 90.0,
+            "radar_score": 60,
+            "spot_flow_15m": "BULLISH",
+            "spot_flow_1h": "BULLISH",
+            "futures_flow_15m": "BULLISH",
+            "futures_flow_1h": "BULLISH",
+        }
+
+        strict = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_rearm(
+            ended_watch, row,
+        )
+        self.assertFalse(strict["eligible"])
+        self.assertEqual(strict["reason"], "PRICE_NOT_YET_NEAR_ACTIVE_EDGE")
+        self.assertEqual(strict["edge_distance_fraction"], 0.4)
+
+        continuation = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_continuation_rearm(
+            ended_watch, row,
+        )
+        self.assertTrue(continuation["eligible"])
+        self.assertEqual(
+            continuation["reason"],
+            "SAME_RANGE_FULL_FLOW_CONTINUATION_SCORE_CONFIRMATION",
+        )
+        self.assertEqual(continuation["score_threshold"], 55.0)
+        self.assertEqual(continuation["edge_distance_fraction"], 0.4)
+        self.assertEqual(
+            continuation["rearm_mode"],
+            "POST_TIMEOUT_FULL_FLOW_CONTINUATION",
+        )
+        self.assertFalse(continuation.get("score_gate_override", False))
+
+    def test_v2_post_timeout_continuation_requires_score_55_and_all_four_flow_lanes(self):
+        ended_watch = {
+            "watch_id": "PRE-BREAKOUT-POST-TIMEOUT",
+            "time_utc": "2026-12-13T04:44:59+00:00",
+            "state": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            "direction": "BULLISH",
+            "range_high": 100.0,
+            "range_low": 90.0,
+        }
+        aligned = {
+            "time_utc": "2026-12-13T05:14:59+00:00",
+            "price": 96.0,
+            "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED",
+            "compression_valid": True,
+            "range_high": 100.0,
+            "range_low": 90.0,
+            "radar_score": 54.99,
+            "spot_flow_15m": "BULLISH",
+            "spot_flow_1h": "BULLISH",
+            "futures_flow_15m": "BULLISH",
+            "futures_flow_1h": "BULLISH",
+        }
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_continuation_rearm(
+            ended_watch, aligned,
+        )
+        self.assertFalse(result["eligible"])
+        self.assertFalse(result["terminal"])
+        self.assertEqual(result["reason"], "CONTINUATION_SCORE_BELOW_THRESHOLD")
+        self.assertEqual(result["score_gate_state"], "BLOCKED")
+        self.assertEqual(result["flow_gate_state"], "PASS")
+
+        mixed = dict(aligned, radar_score=60, futures_flow_1h="BEARISH")
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_continuation_rearm(
+            ended_watch, mixed,
+        )
+        self.assertFalse(result["eligible"])
+        self.assertFalse(result["terminal"])
+        self.assertEqual(result["reason"], "CONTINUATION_FULL_FLOW_NOT_ALIGNED")
+        self.assertEqual(result["score_gate_state"], "PASS")
+        self.assertEqual(result["flow_gate_state"], "BLOCKED")
+
+    def test_v2_post_timeout_continuation_rejects_broken_or_redefined_range(self):
+        ended_watch = {
+            "watch_id": "PRE-BREAKOUT-POST-TIMEOUT",
+            "time_utc": "2026-12-13T04:44:59+00:00",
+            "state": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            "direction": "BULLISH",
+            "range_high": 100.0,
+            "range_low": 90.0,
+        }
+        base = {
+            "time_utc": "2026-12-13T05:14:59+00:00",
+            "price": 96.0,
+            "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED",
+            "compression_valid": True,
+            "range_high": 100.0,
+            "range_low": 90.0,
+            "radar_score": 60,
+            "spot_flow_15m": "BULLISH",
+            "spot_flow_1h": "BULLISH",
+            "futures_flow_15m": "BULLISH",
+            "futures_flow_1h": "BULLISH",
+        }
+        broken = dict(base, price=101.0)
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_continuation_rearm(
+            ended_watch, broken,
+        )
+        self.assertFalse(result["eligible"])
+        self.assertTrue(result["terminal"])
+        self.assertEqual(result["reason"], "PRICE_LEFT_COMPRESSED_RANGE")
+
+        redefined = dict(base, range_high=103.0)
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_continuation_rearm(
+            ended_watch, redefined,
+        )
+        self.assertFalse(result["eligible"])
+        self.assertTrue(result["terminal"])
+        self.assertEqual(result["reason"], "SAME_RANGE_EDGE_NOT_PRESERVED")
+
     def test_v2_same_range_rearm_low_score_override_requires_all_four_flow_lanes(self):
         ended_watch = {
             "watch_id": "PRE-BREAKOUT-0026",
