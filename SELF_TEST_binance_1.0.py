@@ -16,6 +16,7 @@ from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine
 import binance_decision_engine as V2_CORE
 from binance_decision_engine import DecisionEngineV2
 import binance_market_database as MARKET_DB
+import binance_market_collector as MARKET_COLLECTOR
 
 SOURCE = Path(__file__).with_name("binance 1.0.py")
 SPEC = importlib.util.spec_from_file_location("binance_1_0_app", SOURCE)
@@ -5007,6 +5008,71 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         )
         self.assertEqual([row["timestamp"] for row in merged], [1000, 2000])
         self.assertEqual(merged[0]["longShortRatio"], 1.2)
+
+
+class BinanceMarketCollectorGapTests(unittest.TestCase):
+    @staticmethod
+    def _raw_kline(open_ms, interval_ms=15 * 60 * 1000):
+        return [
+            open_ms, "100.0", "105.0", "98.0", "103.0", "10.0",
+            open_ms + interval_ms - 1, "1000.0", 42, "5.0", "500.0",
+        ]
+
+    def test_collector_holds_watermark_at_first_gap_and_recovers_after_backfill(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            base = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            source = "BINANCE_USDM_PUBLIC_KLINES"
+            market = "BINANCE_USDM_FUTURES"
+            interval = "15m"
+            manager.update_watermark(
+                source=source, dataset="klines", market=market, interval=interval,
+                last_open_time_ms=base, fetched_at_ms=base,
+            )
+            now_ms = base + 60 * 60 * 1000
+            partial = [
+                self._raw_kline(base + 15 * 60 * 1000),
+                self._raw_kline(base + 45 * 60 * 1000),
+            ]
+            with patch.object(MARKET_COLLECTOR, "_fetch_paged", return_value=(partial, 1)):
+                first = MARKET_COLLECTOR._collect_klines(
+                    manager, "FUTURES", interval, now_ms, bootstrap_days=30,
+                )
+            self.assertEqual(first["status"], "GAP_DETECTED")
+            self.assertEqual(first["gap_count"], 1)
+            self.assertEqual(first["last_open_time_ms"], base + 15 * 60 * 1000)
+            self.assertEqual(
+                manager.latest_watermark(
+                    source=source, dataset="klines", market=market, interval=interval,
+                ),
+                base + 15 * 60 * 1000,
+            )
+
+            recovered = [
+                self._raw_kline(base + 30 * 60 * 1000),
+                self._raw_kline(base + 45 * 60 * 1000),
+            ]
+            with patch.object(MARKET_COLLECTOR, "_fetch_paged", return_value=(recovered, 1)):
+                second = MARKET_COLLECTOR._collect_klines(
+                    manager, "FUTURES", interval, now_ms, bootstrap_days=30,
+                )
+            self.assertEqual(second["status"], "READY")
+            self.assertEqual(second["last_open_time_ms"], base + 45 * 60 * 1000)
+            self.assertEqual(
+                manager.latest_watermark(
+                    source=source, dataset="klines", market=market, interval=interval,
+                ),
+                base + 45 * 60 * 1000,
+            )
+
+            conn = sqlite3.connect(manager.db_path("2026-12"))
+            try:
+                rows = conn.execute(
+                    "SELECT recovery_status FROM collection_gaps WHERE dataset='klines'"
+                ).fetchall()
+            finally:
+                conn.close()
+            self.assertEqual(rows, [("RECOVERED_BY_BACKFILL",)])
 
 
 if __name__ == "__main__":
