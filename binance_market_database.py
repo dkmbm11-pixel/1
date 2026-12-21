@@ -1362,6 +1362,8 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
             "key_liquidation_by_range": {},
             "watermark_status_counts": {},
             "collection_gap_status_counts": {},
+            "capture_run_status_counts": {},
+            "latest_capture_run": None,
             "error": None,
         }
         try:
@@ -1444,6 +1446,30 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
                     item["collection_gap_status_counts"] = {
                         str(status): int(count) for status, count in rows
                     }
+                if "capture_runs" in tables:
+                    rows = conn.execute("""
+                        SELECT status,COUNT(*) FROM capture_runs
+                        GROUP BY status ORDER BY status
+                    """).fetchall()
+                    item["capture_run_status_counts"] = {
+                        str(status): int(count) for status, count in rows
+                    }
+                    latest = conn.execute("""
+                        SELECT run_id,captured_at_ms,status,details_json
+                        FROM capture_runs
+                        ORDER BY captured_at_ms DESC LIMIT 1
+                    """).fetchone()
+                    if latest:
+                        try:
+                            details = json.loads(latest[3] or "{}")
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            details = {}
+                        item["latest_capture_run"] = {
+                            "run_id": str(latest[0]),
+                            "captured_at_ms": int(latest[1]),
+                            "status": str(latest[2]),
+                            "details": details if isinstance(details, dict) else {},
+                        }
             finally:
                 conn.close()
         except Exception as exc:
@@ -1458,6 +1484,20 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
     integrity_ok = bool(months) and all(
         month.get("integrity_check") == "ok" for month in months
     )
+    capture_run_status_counts = {}
+    latest_capture_run = None
+    for month in months:
+        for status, count in (month.get("capture_run_status_counts") or {}).items():
+            capture_run_status_counts[status] = (
+                capture_run_status_counts.get(status, 0) + int(count)
+            )
+        candidate = month.get("latest_capture_run")
+        if candidate and (
+            latest_capture_run is None
+            or int(candidate.get("captured_at_ms") or 0)
+               > int(latest_capture_run.get("captured_at_ms") or 0)
+        ):
+            latest_capture_run = candidate
     return {
         "status": "READY" if integrity_ok else ("NO_LOCAL_PARTITIONS" if not months else "PARTIAL"),
         "partition_count": len(months),
@@ -1465,6 +1505,8 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
         "integrity_error_count": sum(1 for month in months if month.get("integrity_check") != "ok"),
         "total_file_size_bytes": sum(int(month.get("file_size_bytes") or 0) for month in months),
         "total_table_counts": total_counts,
+        "capture_run_status_counts": capture_run_status_counts,
+        "latest_capture_run": latest_capture_run,
         "months": months,
         "scope": {
             "start_month": start_month,
