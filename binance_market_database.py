@@ -648,13 +648,14 @@ def merge_sqlite_databases(target_path, incoming_path):
     target_path, incoming_path = Path(target_path), Path(incoming_path)
     if not incoming_path.is_file() or target_path.resolve() == incoming_path.resolve():
         return 0
-    manager_root = target_path.parent.parent
     month_match = re.search(r"_(\d{4}-\d{2})\.db$", target_path.name)
     if not month_match:
         raise ValueError("Target monthly database name is invalid.")
-    manager = MonthlyMarketDatabase(manager_root.parent)
-    month = month_match.group(1)
-    target = manager._connect(month)
+    if not target_path.is_file():
+        raise FileNotFoundError(f"Target monthly database does not exist: {target_path}")
+    target = sqlite3.connect(str(target_path), timeout=30)
+    target.row_factory = sqlite3.Row
+    target.execute("PRAGMA busy_timeout=30000")
     inserted = 0
     try:
         target.execute("ATTACH DATABASE ? AS incoming", (str(incoming_path.resolve()),))
