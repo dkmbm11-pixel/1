@@ -5046,6 +5046,7 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertIn(("spot_cvd_15m",), metrics_saved)
             self.assertNotIn(("liquidation_heatmap_24h",), metrics_saved)
             self.assertIn("key_liquidation_snapshots", table_names)
+            self.assertIn("key_liquidation_observations", table_names)
             self.assertFalse(any("heatmap" in name.lower() for name in table_names))
 
     def test_complete_key_liquidation_snapshots_deduplicate_and_keep_every_changed_state(self):
@@ -5085,6 +5086,7 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             }
             first = manager.save_key_liquidation_levels(first_payloads, captured_at_ms=base)
             self.assertEqual(first["inserted"], 3)
+            self.assertEqual(first["observations_recorded"], 3)
             self.assertEqual(first["ranges_received"], 3)
 
             repeated_payloads = {
@@ -5095,6 +5097,7 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 repeated_payloads, captured_at_ms=base + 2 * 60 * 1000,
             )
             self.assertEqual(repeated["inserted"], 0)
+            self.assertEqual(repeated["observations_recorded"], 3)
             self.assertEqual(repeated["unchanged_skipped"], 3)
 
             changed_payloads = dict(repeated_payloads)
@@ -5103,14 +5106,23 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 changed_payloads, captured_at_ms=base + 5 * 60 * 1000,
             )
             self.assertEqual(changed["inserted"], 1)
+            self.assertEqual(changed["observations_recorded"], 3)
             self.assertEqual(changed["unchanged_skipped"], 2)
 
-            snapshots = MARKET_DB.read_key_liquidation_snapshots(
+            observations = MARKET_DB.read_key_liquidation_snapshots(
                 temp, base - 1, base + 10 * 60 * 1000,
             )
-            self.assertEqual(len(snapshots), 4)
-            changed_3d = [item for item in snapshots if item["range_code"] == "3d"]
-            self.assertEqual(len(changed_3d), 2)
+            self.assertEqual(len(observations), 9)
+            changed_3d = [item for item in observations if item["range_code"] == "3d"]
+            self.assertEqual(len(changed_3d), 3)
+            self.assertEqual(
+                [item["captured_at_ms"] for item in changed_3d],
+                [base, base + 2 * 60 * 1000, base + 5 * 60 * 1000],
+            )
+            self.assertEqual(
+                [item["snapshot_captured_at_ms"] for item in changed_3d],
+                [base, base, base + 5 * 60 * 1000],
+            )
             self.assertEqual(changed_3d[-1]["payload"]["levels"][0]["price"], 105250.0)
             self.assertEqual(changed_3d[-1]["row_count"], 2)
             self.assertEqual(changed_3d[-1]["validation_status"], "DOM_VALIDATED")
@@ -5126,6 +5138,7 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 hourly_payloads, captured_at_ms=base + 65 * 60 * 1000,
             )
             self.assertEqual(hourly["refreshed"], 3)
+            self.assertEqual(hourly["observations_recorded"], 3)
             conn = sqlite3.connect(manager.db_path("2026-12"))
             try:
                 counts = conn.execute("""
@@ -5293,9 +5306,10 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             result = manager.save_metrics(rows, captured_at_ms=stamp + 1000)
             self.assertEqual(result["inserted"], 5)
             context = MARKET_DB.read_historical_metric_context(temp, stamp - 1, stamp + 1)
-            # The desktop's raw 4h OI snapshot is stored, but not mislabelled as 5m history.
+            # Desktop latest-value metrics retain observation times. They are not
+            # relabelled as historical OI samples or Funding settlement timestamps.
             self.assertEqual(context["open_interest_15m"], [])
-            self.assertAlmostEqual(context["funding"][0]["fundingRate"], 0.000125)
+            self.assertEqual(context["funding"], [])
             conn = sqlite3.connect(manager.db_path("2026-12"))
             try:
                 oi_market = conn.execute(
@@ -5377,6 +5391,7 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(month["table_counts"]["ohlcv_candles"], 1)
             self.assertEqual(month["table_counts"]["metric_snapshots"], 1)
             self.assertEqual(month["table_counts"]["key_liquidation_snapshots"], 1)
+            self.assertEqual(month["table_counts"]["key_liquidation_observations"], 1)
             self.assertEqual(month["table_counts"]["capture_runs"], 1)
             self.assertEqual(month["capture_run_status_counts"]["COLLECTOR_SUCCESS"], 1)
             self.assertEqual(inventory["latest_capture_run"]["status"], "COLLECTOR_SUCCESS")
@@ -5393,6 +5408,7 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 month["ohlcv_by_market_interval"]["BINANCE_USDM_FUTURES:15m"], 1,
             )
             self.assertEqual(month["key_liquidation_by_range"]["24h"]["snapshots"], 1)
+            self.assertEqual(month["key_liquidation_observations_by_range"]["24h"], 1)
 
     def test_one_minute_spot_futures_data_aggregates_into_closed_five_minute_flow(self):
         with tempfile.TemporaryDirectory() as temp:
