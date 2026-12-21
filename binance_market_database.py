@@ -845,8 +845,9 @@ def _release_for_month(repository, token, month, create=False):
             "tag_name": tag,
             "name": f"Binance 1.0 Market Database · {month}",
             "body": (
-                f"Monthly SQLite partition for BTCUSDT API market history ({month} UTC). "
-                "This release stores Binance API observations and OHLC only; CoinGlass Heatmap is not stored."
+                f"Monthly SQLite partition for BTCUSDT market history ({month} UTC). "
+                "Stores Binance API observations, OHLC and sparse full CoinGlass Legend Key Liquidation Levels snapshots; "
+                "full Heatmap maps/images and other CoinGlass panels are excluded."
             ),
             "draft": False,
             "prerelease": False,
