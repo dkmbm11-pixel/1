@@ -5121,31 +5121,30 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
 
 
     def _run_early_target_1m_audit(self, minute_rows, *, side="LONG",
-                                   ready_price=95.0, target=110.0,
-                                   entry_min=100.0, entry_max=101.0,
-                                   target_close_offset=3):
-        ready_ms = 1_800_000_000_000
-        ready_utc = datetime.fromtimestamp(ready_ms / 1000.0, timezone.utc).isoformat()
+                                   target=110.0, entry_min=100.0, entry_max=101.0,
+                                   audit_snapshot_time=None):
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        target_close_utc = datetime.fromtimestamp(target_close_ms / 1000.0, timezone.utc).isoformat()
         case = {
             "setup_id": "EARLY-1M-TEST",
             "direction": side,
-            "ready_time_utc": ready_utc,
-            "ready_price": ready_price,
-            "entry_min": entry_min,
-            "entry_max": entry_max,
-            "entry_target_at_ready": target,
+            "ready_time_utc": "2026-12-01T10:00:00+00:00",
+            "target_audit_time_utc": audit_snapshot_time or target_close_utc,
+            "entry_min_at_target_audit": entry_min,
+            "entry_max_at_target_audit": entry_max,
+            "tp1_at_target_audit": target,
             "target_before_entry_audit": {
                 "classification": "SAME_CANDLE_ORDER_UNKNOWN",
-                "target": target - 1.0,
-                "candle_close_time_ms": ready_ms + target_close_offset * 60_000,
+                "target": target,
+                "candle_close_time_ms": target_close_ms,
             },
         }
-        result = APP.HistoricalReplayEngine._audit_early_reversal_target_order_1m(
+        summary = APP.HistoricalReplayEngine._audit_early_reversal_target_order_1m(
             {"early_ready_target_before_entry_cases": [case]},
             minute_rows,
-            execution_window_end_ms=ready_ms + target_close_offset * 60_000,
+            execution_window_end_ms=target_close_ms,
         )
-        return case["target_before_entry_1m_audit"], result
+        return case["target_before_entry_1m_audit"], summary, case, target_close_ms
 
     @staticmethod
     def _one_minute_candle(close_ms, *, high, low, open_price=None, close_price=None):
@@ -5157,76 +5156,136 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
             "open": open_price, "high": float(high), "low": float(low), "close": close_price,
         }
 
-    def test_early_reversal_1m_audit_confirms_target_before_entry_zone(self):
-        ready_ms = 1_800_000_000_000
-        rows = [
-            self._one_minute_candle(ready_ms + 60_000, high=111.0, low=102.0),
-            self._one_minute_candle(ready_ms + 120_000, high=105.0, low=100.5),
-            self._one_minute_candle(ready_ms + 180_000, high=106.0, low=102.0),
-        ]
-        audit, summary = self._run_early_target_1m_audit(rows)
+    def _target_bar_minutes(self, target_close_ms, touches):
+        start = target_close_ms - 14 * 60_000
+        rows = []
+        for index in range(15):
+            high, low = touches.get(index, (105.0, 102.0))
+            rows.append(self._one_minute_candle(
+                start + index * 60_000, high=high, low=low,
+            ))
+        return rows
+
+    def test_early_reversal_1m_audit_orders_target_before_entry_in_same_15m_candle(self):
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        rows = self._target_bar_minutes(target_close_ms, {
+            2: (111.0, 102.0),   # TP1 first
+            7: (105.0, 100.5),   # Entry zone later
+        })
+        audit, summary, _, _ = self._run_early_target_1m_audit(rows)
         self.assertEqual(audit["classification"], "TARGET_BEFORE_ENTRY_CONFIRMED_1M")
         self.assertEqual(summary["target_before_entry_confirmed_count"], 1)
+        self.assertEqual(summary["status"], "READY")
         self.assertFalse(audit["verified_fill"])
 
-    def test_early_reversal_1m_audit_confirms_entry_zone_before_target(self):
-        ready_ms = 1_800_000_000_000
-        rows = [
-            self._one_minute_candle(ready_ms + 60_000, high=105.0, low=100.5),
-            self._one_minute_candle(ready_ms + 120_000, high=111.0, low=100.5),
-            self._one_minute_candle(ready_ms + 180_000, high=106.0, low=102.0),
-        ]
-        audit, summary = self._run_early_target_1m_audit(rows)
+    def test_early_reversal_1m_audit_orders_entry_before_target_in_same_15m_candle(self):
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        rows = self._target_bar_minutes(target_close_ms, {
+            1: (105.0, 100.5),   # Entry zone first
+            8: (111.0, 102.0),   # TP1 later
+        })
+        audit, summary, _, _ = self._run_early_target_1m_audit(rows)
         self.assertEqual(audit["classification"], "ENTRY_BEFORE_TARGET_CONFIRMED_1M")
         self.assertEqual(summary["entry_before_target_confirmed_count"], 1)
         self.assertTrue(audit["entry_zone_touched_before_target"])
         self.assertFalse(audit["verified_fill"])
 
     def test_early_reversal_1m_audit_keeps_same_minute_order_ambiguous(self):
-        ready_ms = 1_800_000_000_000
-        rows = [
-            self._one_minute_candle(ready_ms + 60_000, high=111.0, low=100.5),
-            self._one_minute_candle(ready_ms + 120_000, high=106.0, low=102.0),
-            self._one_minute_candle(ready_ms + 180_000, high=106.0, low=102.0),
-        ]
-        audit, summary = self._run_early_target_1m_audit(rows)
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        rows = self._target_bar_minutes(target_close_ms, {
+            3: (111.0, 100.5),   # Both in the same 1m candle
+        })
+        audit, summary, _, _ = self._run_early_target_1m_audit(rows)
         self.assertEqual(audit["classification"], "SAME_1M_CANDLE_ORDER_UNKNOWN")
         self.assertEqual(summary["same_1m_candle_ambiguous_count"], 1)
+        self.assertEqual(summary["status"], "READY")
 
     def test_early_reversal_1m_audit_stops_at_first_missing_minute(self):
-        ready_ms = 1_800_000_000_000
-        rows = [
-            self._one_minute_candle(ready_ms + 60_000, high=105.0, low=100.5),
-            self._one_minute_candle(ready_ms + 180_000, high=111.0, low=100.5),
-        ]
-        audit, summary = self._run_early_target_1m_audit(rows)
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        rows = self._target_bar_minutes(target_close_ms, {
+            5: (111.0, 100.5),
+        })
+        rows = [row for row in rows if row["close_time_ms"] != target_close_ms - 8 * 60_000]
+        audit, summary, _, _ = self._run_early_target_1m_audit(rows)
         self.assertEqual(audit["classification"], "MINUTE_DATA_GAP_UNKNOWN")
         self.assertEqual(summary["unknown_or_unresolved_count"], 1)
+        self.assertEqual(summary["status"], "PARTIAL")
 
-    def test_early_reversal_1m_audit_does_not_use_minutes_after_15m_target_window(self):
-        ready_ms = 1_800_000_000_000
-        rows = [
-            self._one_minute_candle(ready_ms + 60_000, high=105.0, low=103.0),
-            self._one_minute_candle(ready_ms + 120_000, high=106.0, low=103.0),
-            self._one_minute_candle(ready_ms + 180_000, high=111.0, low=102.0),
-        ]
-        audit, summary = self._run_early_target_1m_audit(rows, target_close_offset=2)
-        self.assertEqual(audit["classification"], "TARGET_NOT_RECONFIRMED_WITHIN_1M_WINDOW")
+    def test_early_reversal_1m_audit_does_not_use_minutes_after_target_15m_candle(self):
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        rows = self._target_bar_minutes(target_close_ms, {})
+        rows.append(self._one_minute_candle(
+            target_close_ms + 60_000, high=111.0, low=100.5,
+        ))
+        audit, summary, _, _ = self._run_early_target_1m_audit(rows)
+        self.assertEqual(audit["classification"], "ONE_MINUTE_15M_TARGET_MISMATCH")
         self.assertEqual(summary["unknown_or_unresolved_count"], 1)
 
     def test_early_reversal_1m_audit_uses_short_side_entry_and_target_directions(self):
-        ready_ms = 1_800_000_000_000
-        rows = [
-            self._one_minute_candle(ready_ms + 60_000, high=100.5, low=95.0),
-            self._one_minute_candle(ready_ms + 120_000, high=99.5, low=89.0),
-            self._one_minute_candle(ready_ms + 180_000, high=99.0, low=94.0),
-        ]
-        audit, summary = self._run_early_target_1m_audit(
-            rows, side="SHORT", ready_price=105.0, target=90.0,
-            entry_min=99.0, entry_max=100.0,
+        target_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        rows = self._target_bar_minutes(target_close_ms, {
+            2: (100.5, 95.0),   # Short Entry zone first
+            6: (99.5, 89.0),    # Short TP1 later
+        })
+        audit, summary, _, _ = self._run_early_target_1m_audit(
+            rows, side="SHORT", target=90.0, entry_min=99.0, entry_max=100.0,
         )
         self.assertEqual(audit["classification"], "ENTRY_BEFORE_TARGET_CONFIRMED_1M")
         self.assertEqual(summary["entry_before_target_confirmed_count"], 1)
+
+    def test_reversal_target_audit_uses_ambiguous_event_snapshot_not_first_ready_snapshot(self):
+        ready_time = "2026-11-23T13:29:59.999+00:00"
+        ambiguous_time = "2026-11-23T13:59:59.999+00:00"
+        target_close_ms = 1795442399999
+        audit = {
+            "target_touched_before_entry": False,
+            "state": "AMBIGUOUS_TARGET_AND_ENTRY_SAME_15M_CANDLE",
+            "classification": "SAME_CANDLE_ORDER_UNKNOWN",
+            "target": 61448.8,
+            "source": "CLOSED_15M_HIGH_LOW_SAME_ENTRY_CANDLE",
+            "candle_close_time_ms": target_close_ms,
+        }
+        events = [
+            {
+                "event_type": "REVERSAL_SETUP", "time_utc": ready_time,
+                "price": 61317.3, "direction": "LONG", "setup_id": "LONG-SNAPSHOT-TEST",
+                "state": "SETUP_ACTIVE", "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "early_entry_min": 61103.23, "early_entry_max": 61133.28,
+                "early_take_profit_1": None, "early_stop_loss": 61029.26,
+                "early_terminal": False, "confirmed_terminal": False,
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "time_utc": ambiguous_time,
+                "price": 63833.3, "direction": "LONG", "setup_id": "LONG-SNAPSHOT-TEST",
+                "state": "SETUP_ACTIVE", "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "early_entry_min": 61101.2, "early_entry_max": 61165.77,
+                "early_take_profit_1": 61448.8, "early_stop_loss": 60981.55,
+                "early_target_before_entry_audit": audit,
+                "early_terminal": False, "confirmed_terminal": False,
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "time_utc": "2026-11-23T14:14:59.999+00:00",
+                "price": 63472.4, "direction": "LONG", "setup_id": "LONG-SNAPSHOT-TEST",
+                "state": "SETUP_ACTIVE", "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                "early_structural_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+                "early_target_before_entry_audit": {
+                    "target_touched_before_entry": True, "state": "TARGET_REACHED_BEFORE_ENTRY",
+                    "classification": "TARGET_BEFORE_ENTRY_CONFIRMED", "target": 61448.8,
+                    "source": "CLOSED_15M_HIGH_LOW", "candle_close_time_ms": target_close_ms,
+                },
+                "early_terminal": True, "confirmed_terminal": False,
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        case = summary["early_ready_target_before_entry_cases"][0]
+        self.assertEqual(case["ready_time_utc"], ready_time)
+        self.assertEqual(case["target_audit_time_utc"], ambiguous_time)
+        self.assertEqual(case["entry_min_at_target_audit"], 61101.2)
+        self.assertEqual(case["entry_max_at_target_audit"], 61165.77)
+        self.assertEqual(case["tp1_at_target_audit"], 61448.8)
+        self.assertEqual(case["stop_at_target_audit"], 60981.55)
 
     def test_ready_lane_target_is_counted_even_when_setup_terminal_is_mixed(self):
         audit = {
