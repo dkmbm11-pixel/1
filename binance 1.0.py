@@ -15046,6 +15046,90 @@ class HistoricalReplayEngine:
             origin["entry_decision_execution_audit_bars_to_outcome"] = case.get("bars_to_outcome")
             cases.append(case)
 
+        def cohort_breakdown(group_fields):
+            groups = {}
+            for case in cases:
+                key = "|".join(
+                    str(case.get(field) or "UNKNOWN").strip().upper()
+                    for field in group_fields
+                )
+                group = groups.setdefault(key, {
+                    "case_count": 0,
+                    "valid_plan_count": 0,
+                    "estimated_entry_zone_touched_count": 0,
+                    "outcome_counts": {},
+                    "stop_before_tp1_count": 0,
+                    "tp1_reached_count": 0,
+                    "tp2_reached_count": 0,
+                    "ambiguous_count": 0,
+                    "unresolved_after_touch_count": 0,
+                    "no_entry_touch_count": 0,
+                    "invalid_plan_count": 0,
+                })
+                group["case_count"] += 1
+                outcome = str(case.get("outcome") or "UNKNOWN")
+                counts = group["outcome_counts"]
+                counts[outcome] = counts.get(outcome, 0) + 1
+                if outcome == "INVALID_OR_INCOMPLETE_ENTRY_PLAN":
+                    group["invalid_plan_count"] += 1
+                else:
+                    group["valid_plan_count"] += 1
+                if case.get("estimated_fill_price") is not None:
+                    group["estimated_entry_zone_touched_count"] += 1
+                if outcome == "STOP_BEFORE_TP1":
+                    group["stop_before_tp1_count"] += 1
+                if outcome in (
+                    "TP2_REACHED_AFTER_TP1",
+                    "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                    "TP1_THEN_STOP_BEFORE_TP2",
+                ):
+                    group["tp1_reached_count"] += 1
+                if outcome == "TP2_REACHED_AFTER_TP1":
+                    group["tp2_reached_count"] += 1
+                if "AMBIGUOUS" in outcome:
+                    group["ambiguous_count"] += 1
+                if outcome.startswith("ENTRY_FILLED_") or outcome == "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END":
+                    group["unresolved_after_touch_count"] += 1
+                if outcome.startswith("ENTRY_ZONE_NOT_TOUCHED_"):
+                    group["no_entry_touch_count"] += 1
+
+            for group in groups.values():
+                resolved = (
+                    group["stop_before_tp1_count"]
+                    + group["tp1_reached_count"]
+                )
+                tp1_count = group["tp1_reached_count"]
+                group["resolved_directional_outcome_count"] = resolved
+                group["rates_pct"] = {
+                    "entry_touch_rate_of_valid_plans": (
+                        round(100.0 * group["estimated_entry_zone_touched_count"] / group["valid_plan_count"], 2)
+                        if group["valid_plan_count"] else None
+                    ),
+                    "tp1_reached_rate_of_resolved_outcomes": (
+                        round(100.0 * tp1_count / resolved, 2) if resolved else None
+                    ),
+                    "stop_before_tp1_rate_of_resolved_outcomes": (
+                        round(100.0 * group["stop_before_tp1_count"] / resolved, 2)
+                        if resolved else None
+                    ),
+                    "tp2_reached_rate_of_tp1_reached": (
+                        round(100.0 * group["tp2_reached_count"] / tp1_count, 2)
+                        if tp1_count else None
+                    ),
+                }
+                group["outcome_counts"] = dict(sorted(group["outcome_counts"].items()))
+            return dict(sorted(groups.items()))
+
+        cohort_breakdowns = {
+            "by_source": cohort_breakdown(("source",)),
+            "by_side": cohort_breakdown(("side",)),
+            "by_source_side": cohort_breakdown(("source", "side")),
+            "rate_denominator": (
+                "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes only; "
+                "ambiguous, unresolved, no-touch and invalid plans are excluded."
+            ),
+        }
+
         return {
             "model": "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
             "max_forward_bars": horizon,
@@ -15065,6 +15149,7 @@ class HistoricalReplayEngine:
                 "If Entry and SL/TP are touched in the same 15M candle, order is AMBIGUOUS.",
                 "No queue position, spread, slippage, fees, partial fills or PnL are simulated.",
                 "SL is not moved after TP1; no trade-management assumptions are imposed.",
+                "Cohort TP1/stop rates use only resolved directional outcomes; ambiguous, unresolved, no-touch and invalid plans are excluded.",
             ],
         }
 
@@ -19180,6 +19265,7 @@ class HistoricalReplayEngine:
             "entry_decision_ohlc_execution_audit_verified_fills": 0,
             "entry_decision_ohlc_execution_audit_outcome_counts": execution_audit["outcome_counts"],
             "entry_decision_ohlc_execution_audit_cases": execution_audit["cases"],
+            "entry_decision_ohlc_execution_audit_cohort_breakdowns": execution_audit["cohort_breakdowns"],
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
@@ -19971,6 +20057,38 @@ class App:
                 f"selected sources {summary.get('entry_decision_selected_source_counts', {}) or '—'}"
             ),
         ]
+        execution_audit = summary.get("entry_decision_ohlc_execution_audit") or {}
+        cohort_breakdowns = execution_audit.get("cohort_breakdowns") or {}
+        source_cohorts = cohort_breakdowns.get("by_source") or {}
+        side_cohorts = cohort_breakdowns.get("by_side") or {}
+        lines.append(
+            "V2 ENTRY EXECUTION AUDIT (closed 15M OHLC touch proxy, NOT verified fills): "
+            f"{execution_audit.get('candidate_setups', 0)} candidates · "
+            f"{execution_audit.get('estimated_entry_zone_touched_count', 0)} estimated zone touches · "
+            f"verified fills {execution_audit.get('verified_fill_count', 0)} · "
+            f"outcomes {execution_audit.get('outcome_counts', {}) or '—'}"
+        )
+        if source_cohorts:
+            lines.append("ENTRY QUALITY BY SOURCE (TP1/SL rates use resolved outcomes only): " + " | ".join(
+                f"{source} n={item.get('case_count', 0)} · "
+                f"TP1 {item.get('tp1_reached_count', 0)}/{item.get('resolved_directional_outcome_count', 0)} "
+                f"({(item.get('rates_pct') or {}).get('tp1_reached_rate_of_resolved_outcomes', '—')}%) · "
+                f"SL-first {item.get('stop_before_tp1_count', 0)} "
+                f"({(item.get('rates_pct') or {}).get('stop_before_tp1_rate_of_resolved_outcomes', '—')}%) · "
+                f"TP2 {item.get('tp2_reached_count', 0)} · "
+                f"ambiguous {item.get('ambiguous_count', 0)} · "
+                f"open/unresolved {item.get('unresolved_after_touch_count', 0)}"
+                for source, item in source_cohorts.items()
+            ))
+        if side_cohorts:
+            lines.append("ENTRY QUALITY BY SIDE: " + " | ".join(
+                f"{side} n={item.get('case_count', 0)} · "
+                f"TP1 {item.get('tp1_reached_count', 0)}/{item.get('resolved_directional_outcome_count', 0)} · "
+                f"SL-first {item.get('stop_before_tp1_count', 0)} · "
+                f"ambiguous {item.get('ambiguous_count', 0)} · "
+                f"open/unresolved {item.get('unresolved_after_touch_count', 0)}"
+                for side, item in side_cohorts.items()
+            ))
         watch_episodes = summary.get("pre_breakout_watch_episodes") or []
         watch_end_reasons = summary.get("pre_breakout_watch_end_reason_counts") or {}
         lines.append(
