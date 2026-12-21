@@ -14159,6 +14159,20 @@ class HistoricalReplayProvider:
                 if not isinstance(payload, list):
                     raise ValueError("Binance historical metric endpoint trả dữ liệu không phải danh sách.")
                 return payload
+            except HTTPError as exc:
+                if int(getattr(exc, "code", 0) or 0) in (418, 429):
+                    retry_after = None
+                    try:
+                        retry_after = exc.headers.get("Retry-After")
+                    except Exception:
+                        retry_after = None
+                    # Binance rate limits are IP-scoped. Switching hosts does not reset
+                    # the quota, so stop immediately instead of generating more requests.
+                    detail = f"HTTP {exc.code} (IP rate limit)"
+                    if retry_after:
+                        detail += f"; Retry-After={retry_after}s"
+                    raise RuntimeError(detail) from exc
+                errors.append(base + ": " + type(exc).__name__ + ": " + str(exc))
             except Exception as exc:
                 errors.append(base + ": " + type(exc).__name__ + ": " + str(exc))
         raise RuntimeError(" | ".join(errors) or "Không có Binance Futures metrics endpoint khả dụng.")
