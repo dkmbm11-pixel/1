@@ -766,7 +766,16 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
         "key_liquidation_ranges_received": key_levels_result["ranges_received"],
         "key_liquidation_rejected": key_levels_result["rejected"],
         "key_liquidation_levels_saved": bool(
-            key_levels_result["inserted"] or key_levels_result["refreshed"]
+            key_levels_result["inserted"]
+            or key_levels_result["refreshed"]
+            or key_levels_result["unchanged_skipped"]
+        ),
+        "key_liquidation_status": (
+            "NEW_SNAPSHOT" if key_levels_result["inserted"] else
+            "UNCHANGED_REFRESHED" if key_levels_result["refreshed"] else
+            "UNCHANGED_DEDUPLICATED" if key_levels_result["unchanged_skipped"] else
+            "NO_LEVEL_ROWS" if not key_levels_result["ranges_received"] else
+            "SAVE_ERROR"
         ),
         "rejected_candles": candle_result["rejected"],
         "rejected_metrics": metric_result["rejected"],
