@@ -775,7 +775,7 @@ def upload_replay_reports_to_github(token, files, *,
     }
     for local_path, suffix in local_files:
         remote_name = remote_names[suffix]
-        remote_path = f"{folder}/{remote_name}
+        remote_path = f"{folder}/{remote_name}"
         if remote_path.startswith("/") or ".." in Path(remote_path).parts:
             raise ValueError("Đường dẫn Replay trên GitHub không hợp lệ.")
         api_url = (
