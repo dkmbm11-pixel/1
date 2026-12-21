@@ -637,7 +637,7 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             self.row("2026-12-20T10:30:00+00:00", open_=105, high=107, low=102, close=106),
         ]
         result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 2)
-        self.assertEqual(result["cases"][0]["outcome"], "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END")
+        self.assertEqual(result["cases"][0]["outcome"], "ENTRY_ZONE_NOT_TOUCHED_WITHIN_HORIZON")
         invalid_rows = [
             self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
                      plan={**plan, "stop_loss": 100.5}),
