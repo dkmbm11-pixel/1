@@ -937,7 +937,7 @@ class HistoricalReplayTests(unittest.TestCase):
             ]
 
         with patch.object(APP.HistoricalReplayProvider, "_request_metric_json",
-                          side_effect=paged), \\
+                          side_effect=paged), \
              patch.object(APP.time, "sleep", return_value=None):
             rows = APP.HistoricalReplayProvider._fetch_metric_series(
                 "/futures/data/openInterestHist",
@@ -5630,7 +5630,7 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
                 if params["startTime"] <= row["timestamp"] <= params["endTime"]
             ]
 
-        with patch.object(MARKET_COLLECTOR, "_get_json", side_effect=paged), \\
+        with patch.object(MARKET_COLLECTOR, "_get_json", side_effect=paged), \
              patch.object(MARKET_COLLECTOR.time, "sleep", return_value=None):
             rows, pages = MARKET_COLLECTOR._fetch_paged(
                 MARKET_COLLECTOR.FUTURES_BASES,

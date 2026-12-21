@@ -298,7 +298,7 @@ def _collect_funding(manager, now_ms):
     watermark = manager.latest_watermark(
         source=source, dataset="funding_rate", market=market, interval="8h",
     )
-    start = int(watermark + 1) if watermark is not None else int(now_ms - 29 * 86_400_000)
+    start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
     if start >= now_ms:
         return {"dataset": "funding_rate", "inserted": 0, "status": "UP_TO_DATE", "months": []}
     rows, pages = _fetch_paged(
@@ -434,7 +434,7 @@ def _collect_top_trader(manager, now_ms, api_key):
         watermark = manager.latest_watermark(
             source=source, dataset=dataset, market=market, interval="1h",
         )
-        start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
+        start = int(watermark + 1) if watermark is not None else int(now_ms - 29 * 86_400_000)
         if start >= now_ms:
             results.append({"dataset": dataset, "status": "UP_TO_DATE", "inserted": 0, "months": []})
             continue
