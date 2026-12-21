@@ -14479,9 +14479,6 @@ class HistoricalReplayEngine:
         if edge_distance_fraction > cls.V2_PRE_BREAKOUT_REARM_MAX_EDGE_DISTANCE_FRACTION:
             return result(False, "PRICE_NOT_YET_NEAR_ACTIVE_EDGE", False,
                           edge_distance_fraction=round(edge_distance_fraction, 4))
-        if score < cls.V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE:
-            return result(False, "DIRECTIONAL_PRESSURE_SCORE_TOO_LOW", False, score=score)
-
         required_flows = (
             "spot_flow_15m", "spot_flow_1h",
             "futures_flow_15m", "futures_flow_1h",
@@ -14490,15 +14487,41 @@ class HistoricalReplayEngine:
             key: str(row.get(key) or "UNKNOWN").strip().upper()
             for key in required_flows
         }
-        if any(value != direction for value in flow_state.values()):
-            return result(False, "SPOT_FUTURES_15M_1H_NOT_FULLY_ALIGNED", False,
-                          flow=flow_state)
+        flow_aligned = all(value == direction for value in flow_state.values())
+        if not flow_aligned:
+            return result(
+                False, "SPOT_FUTURES_15M_1H_NOT_FULLY_ALIGNED", False,
+                direction=direction, age_minutes=round(age_minutes, 1),
+                edge_distance_fraction=round(edge_distance_fraction, 4),
+                radar_score=round(score, 2),
+                score_gate_state=(
+                    "PASS" if score >= cls.V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE
+                    else "WAITING_FOR_FULL_FLOW_OVERRIDE"
+                ),
+                flow_gate_state="BLOCKED", flow=flow_state,
+                compression_valid=True,
+            )
 
+        # A low V2 watch score may be overridden only by the stronger,
+        # independent confirmation of all four Spot/Futures 15M+1H flow lanes.
+        # Every other re-arm gate above remains mandatory and unchanged.
+        score_gate_override = score < cls.V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE
+        score_gate_state = "OVERRIDDEN_FULL_FLOW" if score_gate_override else "PASS"
         return result(
-            True, "SAME_RANGE_NEAR_EDGE_WITH_SPOT_FUTURES_15M_1H_CONFIRMATION",
+            True,
+            (
+                "SAME_RANGE_NEAR_EDGE_WITH_FULL_FLOW_SCORE_OVERRIDE"
+                if score_gate_override else
+                "SAME_RANGE_NEAR_EDGE_WITH_SPOT_FUTURES_15M_1H_CONFIRMATION"
+            ),
             False, direction=direction, age_minutes=round(age_minutes, 1),
             edge_distance_fraction=round(edge_distance_fraction, 4),
-            radar_score=round(score, 2), flow=flow_state,
+            radar_score=round(score, 2),
+            score_threshold=cls.V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE,
+            score_gate_state=score_gate_state,
+            score_gate_override=score_gate_override,
+            flow_gate_state="PASS", compression_valid=True,
+            flow=flow_state,
         )
 
     @classmethod
@@ -15870,6 +15893,14 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_pre_breakout_rearm_state": "OFF",
                 "decision_engine_v2_pre_breakout_rearm_from_watch_id": "—",
                 "decision_engine_v2_pre_breakout_rearm_reason": "NO_PENDING_TIMEOUT_WATCH",
+                "decision_engine_v2_breakout_watch_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
+                "decision_engine_v2_breakout_watch_direction": v2_breakout_direction,
+                "decision_engine_v2_breakout_compression_valid": v2_breakout_state == "PRE_BREAKOUT_WATCH",
+                "decision_engine_v2_pre_breakout_rearm_watch_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
+                "decision_engine_v2_pre_breakout_rearm_edge_distance_fraction": None,
+                "decision_engine_v2_pre_breakout_rearm_score_gate_state": "NOT_EVALUATED",
+                "decision_engine_v2_pre_breakout_rearm_flow_gate_state": "NOT_EVALUATED",
+                "decision_engine_v2_pre_breakout_rearm_score_override": False,
                 "decision_engine_v2_breakout_setup_event_time_ms": v2_breakout.get("setup_event_time_ms"),
                 "decision_engine_v2_breakout_level": v2_breakout.get("breakout_level"),
                 "trend_trade_status": trend_setup.get("status", "NOT_EVALUATED"),
@@ -15943,6 +15974,21 @@ class HistoricalReplayEngine:
                     pending_v2_pre_breakout_rearm.get("watch_id") or "—"
                 )
                 row["decision_engine_v2_pre_breakout_rearm_reason"] = rearm_evaluation.get("reason", "UNKNOWN")
+                row["decision_engine_v2_pre_breakout_rearm_watch_score"] = rearm_evaluation.get(
+                    "radar_score", v2_watch_row.get("radar_score")
+                )
+                row["decision_engine_v2_pre_breakout_rearm_edge_distance_fraction"] = rearm_evaluation.get(
+                    "edge_distance_fraction"
+                )
+                row["decision_engine_v2_pre_breakout_rearm_score_gate_state"] = rearm_evaluation.get(
+                    "score_gate_state", "NOT_REACHED"
+                )
+                row["decision_engine_v2_pre_breakout_rearm_flow_gate_state"] = rearm_evaluation.get(
+                    "flow_gate_state", "NOT_REACHED"
+                )
+                row["decision_engine_v2_pre_breakout_rearm_score_override"] = bool(
+                    rearm_evaluation.get("score_gate_override")
+                )
                 if rearm_evaluation.get("eligible"):
                     rearm_candidate_used = dict(pending_v2_pre_breakout_rearm)
                     # The V2 engine has validated compression but its directional
@@ -15981,11 +16027,20 @@ class HistoricalReplayEngine:
                     "range_high": active_v2_pre_breakout_watch.get("range_high"),
                     "range_low": active_v2_pre_breakout_watch.get("range_low"),
                     "edge_distance_fraction": rearm_evaluation.get("edge_distance_fraction"),
+                    "radar_score": rearm_evaluation.get("radar_score"),
+                    "score_threshold": rearm_evaluation.get("score_threshold", cls.V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE),
+                    "score_gate_state": rearm_evaluation.get("score_gate_state"),
+                    "flow_gate_state": rearm_evaluation.get("flow_gate_state"),
+                    "score_gate_override": bool(rearm_evaluation.get("score_gate_override")),
                     "flow": rearm_evaluation.get("flow"),
                     "details": (
                         "Same compressed range and active breakout edge remained valid; "
                         "price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. "
-                        "Re-armed as EARLY watch only; this is not an Entry."
+                        + (
+                            "Low watch score was overridden only by full four-lane flow confirmation. "
+                            if rearm_evaluation.get("score_gate_override") else ""
+                        )
+                        + "Re-armed as EARLY watch only; this is not an Entry."
                     ),
                 })
                 pending_v2_pre_breakout_rearm = None
@@ -16610,6 +16665,15 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_near_miss_max_gap_hours": cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS,
             "decision_engine_v2_pre_breakout_near_miss_episodes": v2_near_miss_summary["episodes"],
             "decision_engine_v2_pre_breakout_rearm_count": len(v2_rearm_events),
+            "decision_engine_v2_pre_breakout_rearm_score_override_count": sum(
+                1 for event in v2_rearm_events if event.get("score_gate_override")
+            ),
+            "decision_engine_v2_pre_breakout_rearm_score_gate_counts": timeline_state_counts(
+                "decision_engine_v2_pre_breakout_rearm_score_gate_state"
+            ),
+            "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": timeline_state_counts(
+                "decision_engine_v2_pre_breakout_rearm_flow_gate_state"
+            ),
             "decision_engine_v2_pre_breakout_rearm_max_gap_hours": cls.V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS,
             "decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction": cls.V2_PRE_BREAKOUT_REARM_MAX_EDGE_DISTANCE_FRACTION,
             "decision_engine_v2_pre_breakout_rearm_events": v2_rearm_events,
@@ -17538,7 +17602,8 @@ class App:
                 f"{summary.get('decision_engine_v2_pre_breakout_rearm_count', 0)} re-armed episodes · "
                 f"within {summary.get('decision_engine_v2_pre_breakout_rearm_max_gap_hours', 2.0):g}h · "
                 f"edge distance ≤ {summary.get('decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction', 0.25):g} range width · "
-                "Spot/Futures 15M+1H aligned"
+                "Spot/Futures 15M+1H aligned · low-score override only with all four flow lanes aligned · "
+                f"{summary.get('decision_engine_v2_pre_breakout_rearm_score_override_count', 0)} score overrides"
             )
             for item in rearm_events[:12]:
                 lines.append(
