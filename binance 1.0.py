@@ -15141,6 +15141,7 @@ class HistoricalReplayEngine:
             ),
             "verified_fill_count": 0,
             "outcome_counts": dict(sorted(outcome_counts.items())),
+            "cohort_breakdowns": cohort_breakdowns,
             "cases": cases,
             "limitations": [
                 "Only closed 15M OHLC is used; the candidate signal candle is excluded.",
