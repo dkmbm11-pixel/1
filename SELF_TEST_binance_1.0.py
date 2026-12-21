@@ -3748,6 +3748,17 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertIn("1 week", message)
         self.assertIn("không tạo báo cáo mới", message)
 
+    def test_decision_dashboard_defines_daily_bias_in_its_own_scope(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("    def _render_decision_dashboard(self, report):")
+        end = source.index("\n    def copy_analysis_summary(self):", start)
+        method_source = source[start:end]
+
+        assignment = 'daily_bias_v2 = str(v2_market.get("daily_bias") or "UNKNOWN")'
+        self.assertIn(assignment, method_source)
+        self.assertIn("lane.get('daily_context', daily_bias_v2)", method_source)
+        self.assertLess(method_source.index(assignment), method_source.index("daily_bias_v2"))
+
     def test_report_upload_buttons_enable_when_dashboard_summary_was_not_retained(self):
         class FakeVar:
             def __init__(self):
