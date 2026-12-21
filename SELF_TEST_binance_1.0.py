@@ -1189,6 +1189,71 @@ class HistoricalReplayTests(unittest.TestCase):
             0,
         )
 
+    def test_v2_core_watch_started_at_core_is_not_counted_as_promotion(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-20T09:00:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-CORE-START",
+                "watch_tier": "CORE",
+                "range_high": 100.0,
+                "range_low": 90.0,
+                "core_promotion_time_utc": "2026-12-20T09:00:00+00:00",
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:00:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-CORE-START",
+                "watch_tier": "CORE",
+                "state": "MAX_WATCH_AGE_EXPIRED",
+                "range_high": 100.0,
+                "range_low": 90.0,
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_pre_breakout_watch_events(
+            events, event_prefix="V2_",
+        )
+        self.assertEqual(summary["instances"], 1)
+        self.assertEqual(summary["episodes"][0]["watch_tier"], "CORE")
+        self.assertEqual(summary["episodes"][0]["upgraded_periods"], 0)
+        self.assertIsNone(summary["episodes"][0]["core_promotion_time_utc"])
+
+    def test_v2_core_start_does_not_emit_false_core_promoted_csv_event(self):
+        start = "2026-12-20T09:00:00+00:00"
+        end = "2026-12-20T10:00:00+00:00"
+        timeline = [{"time_utc": start}, {"time_utc": end}]
+        audit = {
+            "events": [],
+            "core_watch_outcomes": [{
+                "watch_id": "V2-CORE-START",
+                "direction": "BULLISH",
+                "start_time_utc": start,
+                "end_time_utc": end,
+                "end_reason": "MAX_WATCH_AGE_EXPIRED",
+                "outcome": "MAX_AGE_EXPIRED_NO_SAME_EDGE_BREAKOUT",
+                "matched_watch_id": None,
+                "core_start_watch_tier": "CORE",
+                "core_upgraded_periods": 0,
+                # Guard against stale/legacy start-time values being interpreted as promotion.
+                "core_promotion_time_utc": start,
+                "handoff_class": "CORE_NO_SAME_EDGE_BREAKOUT",
+            }],
+        }
+        rows = APP.HistoricalReplayEngine._attach_v2_pre_breakout_audits_to_timeline(
+            timeline, audit,
+        )
+        start_row = rows[0]
+        self.assertIn(
+            "CORE_WATCH_STARTED",
+            start_row["decision_engine_v2_core_watch_lifecycle_event_types"],
+        )
+        self.assertNotIn(
+            "CORE_PROMOTED",
+            start_row["decision_engine_v2_core_watch_lifecycle_event_types"],
+        )
+
     def test_v2_breakout_and_core_audits_are_attached_to_csv_timeline_rows(self):
         timeline = [
             {"time_utc": "2026-12-20T09:00:00+00:00"},
