@@ -318,6 +318,33 @@ def compose_full_report_text(summary_text, engine_report_text) -> str:
     return "\n\n".join(sections)
 
 
+def summarize_v2_tp1_quality(entry_decision) -> str:
+    """Explain why V2 requires a market-derived TP1 before granting Entry authority."""
+    decision = entry_decision if isinstance(entry_decision, dict) else {}
+    audits = decision.get("candidate_audit") or []
+    fallback_only_count = sum(
+        1 for item in audits
+        if isinstance(item, dict)
+        and item.get("reason") == "TARGET_NOT_MARKET_VALIDATED"
+    )
+    selected = decision.get("selected") or {}
+    plan = selected.get("plan") or {} if isinstance(selected, dict) else {}
+    parts = [
+        "TP1 POLICY · Entry requires a 1H/4H/1D swing or verified liquidation target; "
+        "fixed-R fallback is WATCH_ONLY and never grants Entry; minimum effective RR=1.50R."
+    ]
+    if fallback_only_count:
+        parts.append(
+            f"TP1 WATCH · {fallback_only_count} fallback-only candidate(s) blocked from Entry."
+        )
+    if plan:
+        parts.append(
+            f"TP1 SELECTED · source={plan.get('target_source', 'UNKNOWN')} · "
+            f"quality={plan.get('target_quality_state', 'UNKNOWN')}"
+        )
+    return " · ".join(parts)
+
+
 def analysis_report_uploadable(report, summary_text, stale=False, upload_active=False):
     """Only a complete, current successful report may be uploaded."""
     return bool(
@@ -10649,7 +10676,7 @@ class BTCAnalysisEngine:
                 "EARLY REVERSAL CANDIDATE độc lập Directional Flow Score và full swing CHoCH: cần vùng thanh khoản/swing được chạm, phản ứng nến 15M đã đóng, ngữ cảnh flow/OI và micro-range break; đây là candidate sớm, không phải xác nhận xu hướng lớn.",
                 "Micro trigger chỉ dùng để sàng lọc Early Candidate; thiếu OHLC 15M hợp lệ thì candidate bị khóa, Observation Zone vẫn hiển thị riêng. Total score gồm Approach + Candle Reversal Evidence + Flow Context; Early Candidate vẫn cần phản ứng nến 15M đã đóng + micro-range break + TP/RR hợp lệ, nên vùng gần thanh khoản không đồng nghĩa có Entry.",
                 "LAST_ELIGIBLE_BAR được hiển thị khi event age = 3 (ba nến 15M đã đóng sau nến sự kiện); setup hết hạn tại age = 4 nếu không có trigger/retest hợp lệ trước đó.",
-                "RR fallback dùng 1.5R/2.5R khi không có cụm liquidation/swing phù hợp; phải kiểm tra giá và spread trước khi vào.",
+                "LEGACY BASELINE ONLY: RR fallback 1.5R/2.5R chỉ là mốc tham khảo, không cấp quyền Entry; V2 bắt buộc TP1 từ swing 1H/4H/1D hoặc liquidation target đã xác thực, fallback chỉ WATCH_ONLY.",
                       "", "7) CONDITIONAL SCENARIOS", "Ưu tiên: "+report["scenarios"]["primary"], "Đối lập: "+report["scenarios"]["alternative"],
                       "Entry/SL/TP là kế hoạch có điều kiện; không phải lệnh đã khớp. Nếu trạng thái WAIT_RETEST thì không đuổi giá; chờ giá quay lại vùng Entry.",
                       "", "8) DATA QUALITY / LIMITATIONS"])
@@ -10719,6 +10746,7 @@ class BTCAnalysisEngine:
         )
         lines.append(f"TREND · {trend_v2.get('state', 'UNKNOWN')} · {trend_v2.get('direction') or '—'}")
         selected = entry_decision.get("selected") or {}
+        lines.append(summarize_v2_tp1_quality(entry_decision))
         if selected:
             plan = selected.get("plan") or {}
             lines.append(
@@ -22428,6 +22456,7 @@ class App:
             f"TP1 {fmt(selected_plan_v2.get('take_profit_1'))} · TP2 {fmt(selected_plan_v2.get('take_profit_2'))}"
             if selected_v2 else "Chưa có Entry/SL/TP được V2 lựa chọn."
         )
+        summary_tp1_quality = summarize_v2_tp1_quality(v2_decision)
         summary_breakout = (
             f"{v2_breakout.get('state', 'UNKNOWN')} · {v2_breakout.get('direction', 'UNRESOLVED')} · "
             f"TIER {v2_breakout.get('watch_tier', '—')} · score {v2_breakout.get('watch_score', '—')}/100 · "
@@ -22462,6 +22491,7 @@ class App:
             "4) ENTRY DECISION",
             summary_entry,
             summary_entry_levels,
+            summary_tp1_quality,
             "",
             "5) PREPARE / NEXT ACTION",
             self.dashboard_prepare_text_var.get(),
