@@ -14437,11 +14437,15 @@ class HistoricalReplayEngine:
         if not bool(row.get("compression_valid")):
             return result(False, "COMPRESSION_NOT_ACTIVE", True)
         status = str(row.get("radar_status") or "").strip().upper()
-        if status in {
-            "BREAKOUT_ALREADY_MOVED", "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED",
-            "NO_CLEAR_COMPRESSION", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE",
+        if status not in {
+            "COMPRESSION_DIRECTION_UNRESOLVED",
+            "PRE_BREAKOUT_EARLY_WATCH",
+            "PRE_BREAKOUT_WATCH",
         }:
             return result(False, "RANGE_OR_BREAKOUT_HYPOTHESIS_INVALID", True)
+        current_direction = str(row.get("radar_direction") or "UNRESOLVED").strip().upper()
+        if current_direction in ("BULLISH", "BEARISH") and current_direction != direction:
+            return result(False, "OPPOSITE_DIRECTION_PRESSURE", True)
 
         prior_range = {
             "direction": direction,
