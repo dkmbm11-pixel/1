@@ -91,6 +91,49 @@ except ModuleNotFoundError as import_error:
         ENGINE_VERSION as DECISION_ENGINE_VERSION,
     )
 
+try:
+    from binance_market_database import (
+        MonthlyMarketDatabase,
+        record_analysis_snapshot,
+        sync_monthly_databases,
+    )
+except ModuleNotFoundError as import_error:
+    if import_error.name != "binance_market_database":
+        raise
+    database_module_path = Path(__file__).resolve().with_name("binance_market_database.py")
+    database_temp_path = database_module_path.with_name(database_module_path.name + ".download.tmp")
+    database_request = Request(
+        "https://raw.githubusercontent.com/dkmbm11-pixel/1/main/binance_market_database.py",
+        headers={"User-Agent": "Binance-1.0-Market-Database-Bootstrap"},
+    )
+    try:
+        with urlopen(database_request, timeout=30) as response:
+            database_payload = response.read()
+        if (
+            not database_payload
+            or b"class MonthlyMarketDatabase" not in database_payload
+            or b"def record_analysis_snapshot" not in database_payload
+        ):
+            raise RuntimeError("Downloaded monthly market database module is invalid.")
+        database_temp_path.write_bytes(database_payload)
+        os.replace(database_temp_path, database_module_path)
+    except Exception as exc:
+        try:
+            if database_temp_path.exists():
+                database_temp_path.unlink()
+        except OSError:
+            pass
+        raise RuntimeError(
+            "Missing binance_market_database.py and automatic recovery failed: "
+            + type(exc).__name__ + ": " + str(exc)
+        ) from exc
+    from binance_market_database import (
+        MonthlyMarketDatabase,
+        record_analysis_snapshot,
+        sync_monthly_databases,
+    )
+
+
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
 CHART_URL = "https://www.coinglass.com/legend/qnXuVckQ"
@@ -21751,6 +21794,46 @@ class App:
             except Exception:
                 pass
 
+    def _market_database_sync_worker(self, token, months):
+        """Sync queued monthly SQLite partitions outside the Tk thread."""
+        try:
+            result = sync_monthly_databases(
+                ROOT_DIR, token, repository=GITHUB_REPORT_REPOSITORY, months=months,
+            )
+            self.events.put(("market_database_sync_done", result))
+        except Exception as exc:
+            self.events.put(("market_database_sync_error", {
+                "message": f"{type(exc).__name__}: {exc}",
+            }))
+
+    def _start_market_database_sync(self, capture_result):
+        """Queue the local monthly database for GitHub Release sync after ANALYZE."""
+        months = list((capture_result or {}).get("months") or [])
+        if not months:
+            return False
+        manager = MonthlyMarketDatabase(ROOT_DIR)
+        manager.mark_pending(months)
+        if getattr(self, "_market_database_sync_active", False):
+            return True
+        token = getattr(self, "_github_token", None)
+        if not token:
+            token = load_github_token()
+        if not token:
+            self.events.put(("market_database_sync_done", {
+                "status": "QUEUED_NO_GITHUB_TOKEN",
+                "pending_months": manager.pending_months(),
+            }))
+            return False
+        self._github_token = token
+        self._market_database_sync_active = True
+        threading.Thread(
+            target=self._market_database_sync_worker,
+            args=(token, months),
+            name="BinanceMonthlyMarketDatabaseSync",
+            daemon=True,
+        ).start()
+        return True
+
     def analyze_btc_now(self, silent=False):
         """Run the local rule engine only after all active metrics pass the QC gate."""
         if self._block_analysis_for_indicator_checks(silent=silent):
@@ -21760,6 +21843,26 @@ class App:
             report = BTCAnalysisEngine.analyze(
                 self.indicators, self.liquidation_results, ohlc_data=active_ohlc_context
             )
+            market_database_capture = None
+            try:
+                # Deliberately pass API metrics + Binance OHLC only.
+                # CoinGlass liquidation_results/Heatmap is never persisted.
+                market_database_capture = record_analysis_snapshot(
+                    ROOT_DIR, self.indicators, active_ohlc_context,
+                )
+                report["market_database"] = {
+                    "status": market_database_capture.get("status"),
+                    "months": market_database_capture.get("months", []),
+                    "candle_rows_inserted": market_database_capture.get("candle_rows_inserted", 0),
+                    "metric_rows_inserted": market_database_capture.get("metric_rows_inserted", 0),
+                    "heatmap_saved": False,
+                }
+            except Exception as database_exc:
+                report["market_database"] = {
+                    "status": "LOCAL_CAPTURE_ERROR",
+                    "error": f"{type(database_exc).__name__}: {database_exc}",
+                    "heatmap_saved": False,
+                }
             position_management = self._update_swing_position_from_report(
                 report, active_ohlc_context
             )
@@ -21818,6 +21921,8 @@ class App:
             self._update_analysis_report_freshness()
             self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
+            if market_database_capture:
+                self._start_market_database_sync(market_database_capture)
             self.analysis_status_var.set(f"Đã lưu báo cáo · {json_path.name}")
             bias = report["flow"]["bias"]
             stage = report["flow"]["stage"]
@@ -25432,7 +25537,37 @@ class App:
         try:
             while True:
                 kind, payload = self.events.get_nowait()
-                if kind == "github_replay_upload_done":
+                if kind == "market_database_sync_done":
+                    self._market_database_sync_active = False
+                    status = str(payload.get("status") or "").upper()
+                    pending = payload.get("pending_months") or MonthlyMarketDatabase(ROOT_DIR).pending_months()
+                    if status == "SYNCED":
+                        synced = [str(item.get("month")) for item in payload.get("partitions", [])]
+                        self.analysis_status_var.set(
+                            "Market database đã đồng bộ GitHub Release · " + (", ".join(synced) or "latest")
+                        )
+                        self.status.set(
+                            "BINANCE MARKET DATABASE · GitHub Release synced · " + (", ".join(synced) or "")
+                        )
+                    else:
+                        self.analysis_status_var.set(
+                            "Database đã lưu local · chờ GitHub token/kết nối · "
+                            + ", ".join(str(x) for x in pending)
+                        )
+                    # A second ANALYZE may have appended rows while the upload was running.
+                    if pending and getattr(self, "_github_token", None):
+                        self.root.after(
+                            1200,
+                            lambda p=list(pending): self._start_market_database_sync({"months": p}),
+                        )
+                elif kind == "market_database_sync_error":
+                    self._market_database_sync_active = False
+                    error_text = str(payload.get("message") or "Unknown database sync error")
+                    self.analysis_status_var.set(
+                        "Database đã lưu local · GitHub sync pending · " + error_text[:150]
+                    )
+                    self.status.set("BINANCE MARKET DATABASE · sync pending · " + error_text[:180])
+                elif kind == "github_replay_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()
                     self._refresh_replay_upload_button()
