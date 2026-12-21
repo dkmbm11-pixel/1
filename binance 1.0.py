@@ -21,6 +21,7 @@ import csv
 import math
 import hashlib
 import inspect
+import importlib
 import shutil
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
@@ -102,9 +103,24 @@ try:
         restore_database_range,
         sync_monthly_databases,
     )
-except ModuleNotFoundError as import_error:
-    if import_error.name != "binance_market_database":
+except (ModuleNotFoundError, ImportError) as import_error:
+    missing_module = (
+        isinstance(import_error, ModuleNotFoundError)
+        and import_error.name == "binance_market_database"
+    )
+    missing_new_database_api = (
+        isinstance(import_error, ImportError)
+        and any(
+            name in str(import_error)
+            for name in ("read_key_liquidation_snapshots", "inspect_database_inventory")
+        )
+    )
+    if not (missing_module or missing_new_database_api):
         raise
+
+    # Older desktop folders may contain a valid but stale companion DB module.
+    # A failed from-import is not ModuleNotFoundError, so explicitly recover it
+    # rather than allowing an ImportError to terminate application startup.
     database_module_path = Path(__file__).resolve().with_name("binance_market_database.py")
     database_temp_path = database_module_path.with_name(database_module_path.name + ".download.tmp")
     database_request = Request(
@@ -114,14 +130,45 @@ except ModuleNotFoundError as import_error:
     try:
         with urlopen(database_request, timeout=30) as response:
             database_payload = response.read()
+        required_database_markers = (
+            b"class MonthlyMarketDatabase",
+            b"def record_analysis_snapshot",
+            b"def read_key_liquidation_snapshots",
+            b"def inspect_database_inventory",
+            b"def restore_database_range",
+            b"def sync_monthly_databases",
+        )
         if (
             not database_payload
-            or b"class MonthlyMarketDatabase" not in database_payload
-            or b"def record_analysis_snapshot" not in database_payload
+            or any(marker not in database_payload for marker in required_database_markers)
         ):
-            raise RuntimeError("Downloaded monthly market database module is invalid.")
+            raise RuntimeError("Downloaded monthly market database module is missing required APIs.")
         database_temp_path.write_bytes(database_payload)
         os.replace(database_temp_path, database_module_path)
+        importlib.invalidate_caches()
+        database_module = importlib.import_module("binance_market_database")
+        database_module = importlib.reload(database_module)
+        required_database_api = (
+            "MonthlyMarketDatabase",
+            "record_analysis_snapshot",
+            "read_ohlcv_range",
+            "read_historical_metric_context",
+            "read_key_liquidation_snapshots",
+            "inspect_database_inventory",
+            "restore_database_range",
+            "sync_monthly_databases",
+        )
+        missing_api = [name for name in required_database_api if not hasattr(database_module, name)]
+        if missing_api:
+            raise RuntimeError("Recovered DB module is still missing APIs: " + ", ".join(missing_api))
+        MonthlyMarketDatabase = database_module.MonthlyMarketDatabase
+        record_analysis_snapshot = database_module.record_analysis_snapshot
+        read_ohlcv_range = database_module.read_ohlcv_range
+        read_historical_metric_context = database_module.read_historical_metric_context
+        read_key_liquidation_snapshots = database_module.read_key_liquidation_snapshots
+        inspect_database_inventory = database_module.inspect_database_inventory
+        restore_database_range = database_module.restore_database_range
+        sync_monthly_databases = database_module.sync_monthly_databases
     except Exception as exc:
         try:
             if database_temp_path.exists():
@@ -129,18 +176,9 @@ except ModuleNotFoundError as import_error:
         except OSError:
             pass
         raise RuntimeError(
-            "Missing binance_market_database.py and automatic recovery failed: "
+            "The local binance_market_database.py is outdated and automatic recovery failed: "
             + type(exc).__name__ + ": " + str(exc)
         ) from exc
-    from binance_market_database import (
-        MonthlyMarketDatabase,
-        record_analysis_snapshot,
-        read_ohlcv_range,
-        read_historical_metric_context,
-        restore_database_range,
-        sync_monthly_databases,
-    )
-
 
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
