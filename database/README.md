@@ -55,4 +55,9 @@ collector uses GitHub Actions GITHUB_TOKEN with contents: write.
 - database/manifest.json contains each partition's asset name, compressed size,
   checksum, and sync time.
 
+Before Historical Replay, the desktop app downloads and merges monthly Release
+partitions covering the selected window plus the 60-day 1D warm-up, then uses those
+records alongside Binance API recovery. Missing archive months are reported; they are
+not filled with fabricated data.
+
 The JSON/CSV Replay latest pair remains separate under binance_replay_reports/.
