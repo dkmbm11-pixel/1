@@ -1442,6 +1442,7 @@ class GitHubReplayUploadTests(unittest.TestCase):
             self.assertTrue(all(item["url"].startswith("https://github.com/dkmbm11-pixel/1/blob/main/") for item in result["files"]))
 
     def test_replay_upload_overwrites_the_existing_stable_latest_pair(self):
+        """A later Replay replaces the exact same GitHub JSON/CSV destinations."""
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             stem = "replay_20261201_20261220_20261221_080000Z"
