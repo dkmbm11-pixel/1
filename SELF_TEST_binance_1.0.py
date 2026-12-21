@@ -513,6 +513,90 @@ class HistoricalReplayTests(unittest.TestCase):
             close_ms, str(total_quote), 10, "0.5", str(taker_buy_quote), "0",
         ]
 
+    def test_replay_historical_metrics_are_as_of_and_use_exact_oi_horizons(self):
+        step = 15 * 60 * 1000
+        start = 1_800_000_000_000
+        as_of = start + 16 * step
+        oi_rows = [
+            {
+                "timestamp": start + index * step,
+                "sumOpenInterestValue": str(1000.0 + index * 10.0),
+            }
+            for index in range(18)
+        ]
+        funding_rows = [
+            {"fundingTime": as_of - 8 * 60 * 60 * 1000, "fundingRate": "0.0002"},
+            {"fundingTime": as_of - 2 * 60 * 60 * 1000, "fundingRate": "-0.0005"},
+            {"fundingTime": as_of + 60_000, "fundingRate": "0.009"},
+        ]
+        positions = [
+            {"timestamp": as_of - 15 * 60 * 1000, "longShortRatio": "1.7"},
+            {"timestamp": as_of + 60_000, "longShortRatio": "9.0"},
+        ]
+        accounts = [
+            {"timestamp": as_of - 15 * 60 * 1000, "longShortRatio": "1.3"},
+            {"timestamp": as_of + 60_000, "longShortRatio": "8.0"},
+        ]
+        metrics = HistoricalReplayProvider._historical_context_metrics({
+            "open_interest_15m": oi_rows,
+            "funding": funding_rows,
+            "top_trader_positions_1h": positions,
+            "top_trader_accounts_1h": accounts,
+        }, as_of)
+        by_id = {item["id"]: item for item in metrics}
+        self.assertAlmostEqual(by_id["open_interest_delta_15m"]["value"], 10.0)
+        self.assertAlmostEqual(by_id["open_interest_delta_1h"]["value"], 40.0)
+        self.assertAlmostEqual(by_id["open_interest_delta_4h"]["value"], 160.0)
+        self.assertAlmostEqual(by_id["funding_4h"]["value"], -0.05)
+        self.assertEqual(by_id["funding_4h"]["timestamp_ms"], as_of - 2 * 60 * 60 * 1000)
+        self.assertAlmostEqual(by_id["top_trader_1h"]["value"], 1.7)
+        self.assertAlmostEqual(by_id["top_trader_accounts_1h"]["value"], 1.3)
+        self.assertTrue(all(item["freshness"] == "FRESH" for item in metrics))
+        self.assertTrue(all(
+            item.get("timestamp_ms", as_of) <= as_of for item in metrics
+        ))
+
+    def test_replay_historical_oi_delta_stays_missing_when_exact_baseline_is_absent(self):
+        step = 15 * 60 * 1000
+        start = 1_800_000_000_000
+        as_of = start + 3 * step
+        metrics = HistoricalReplayProvider._historical_context_metrics({
+            "open_interest_15m": [
+                {"timestamp": start, "sumOpenInterestValue": "1000"},
+                {"timestamp": start + step, "sumOpenInterestValue": "1010"},
+                # Deliberately missing the 30m sample.
+                {"timestamp": start + 3 * step, "sumOpenInterestValue": "1030"},
+            ],
+        }, as_of)
+        by_id = {item["id"]: item for item in metrics}
+        self.assertEqual(by_id["open_interest_delta_15m"]["status"], "MISSING")
+        self.assertEqual(by_id["open_interest_delta_15m"]["reason"], "EXACT_HISTORICAL_BASELINE_NOT_AVAILABLE")
+        self.assertEqual(by_id["open_interest_delta_1h"]["status"], "MISSING")
+        self.assertEqual(by_id["open_interest_delta_4h"]["status"], "MISSING")
+        self.assertEqual(by_id["funding_4h"]["freshness"], "MISSING")
+        self.assertEqual(by_id["top_trader_1h"]["freshness"], "MISSING")
+
+    def test_replay_historical_top_trader_and_funding_do_not_carry_stale_values(self):
+        as_of = 1_800_000_000_000
+        metrics = HistoricalReplayProvider._historical_context_metrics({
+            "funding": [{
+                "fundingTime": as_of - 13 * 60 * 60 * 1000,
+                "fundingRate": "0.0001",
+            }],
+            "top_trader_positions_1h": [{
+                "timestamp": as_of - 2 * 60 * 60 * 1000,
+                "longShortRatio": "1.8",
+            }],
+            "top_trader_accounts_1h": [{
+                "timestamp": as_of - 2 * 60 * 60 * 1000,
+                "longShortRatio": "1.6",
+            }],
+        }, as_of)
+        by_id = {item["id"]: item for item in metrics}
+        self.assertEqual(by_id["funding_4h"]["freshness"], "MISSING")
+        self.assertEqual(by_id["top_trader_1h"]["freshness"], "MISSING")
+        self.assertEqual(by_id["top_trader_accounts_1h"]["freshness"], "MISSING")
+
     def test_historical_parser_uses_only_fully_closed_bars(self):
         interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
         rows = [
