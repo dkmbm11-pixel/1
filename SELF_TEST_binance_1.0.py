@@ -5205,7 +5205,7 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
         rows = self._target_bar_minutes(target_close_ms, {
             5: (111.0, 100.5),
         })
-        rows = [row for row in rows if row["close_time_ms"] != target_close_ms - 8 * 60_000]
+        rows = [row for row in rows if row["close_time_ms"] != target_close_ms - 10 * 60_000]
         audit, summary, _, _ = self._run_early_target_1m_audit(rows)
         self.assertEqual(audit["classification"], "MINUTE_DATA_GAP_UNKNOWN")
         self.assertEqual(summary["unknown_or_unresolved_count"], 1)
