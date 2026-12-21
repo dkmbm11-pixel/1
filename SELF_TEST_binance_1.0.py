@@ -5372,6 +5372,11 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 inventory["latest_capture_run"]["details"]["collector"],
                 "GITHUB_ACTIONS_SCHEDULED",
             )
+            self.assertEqual(inventory["latest_collector_run"]["status"], "COLLECTOR_SUCCESS")
+            self.assertEqual(
+                inventory["latest_collector_run"]["details"]["collector"],
+                "GITHUB_ACTIONS_SCHEDULED",
+            )
             self.assertEqual(
                 month["ohlcv_by_market_interval"]["BINANCE_USDM_FUTURES:15m"], 1,
             )
