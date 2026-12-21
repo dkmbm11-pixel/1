@@ -15116,9 +15116,17 @@ class HistoricalReplayProvider:
                 "Historical CoinGlass Key Levels database read failed: "
                 + type(exc).__name__ + ": " + str(exc)
             )
-        key_level_counts = {
+        key_level_observation_counts = {
             code: sum(1 for item in historical_key_liquidation
                       if str(item.get("range_code") or "").lower() == code)
+            for code in ("24h", "3d", "7d")
+        }
+        key_level_snapshot_counts = {
+            code: len({
+                int(item.get("snapshot_captured_at_ms") or item.get("captured_at_ms") or 0)
+                for item in historical_key_liquidation
+                if str(item.get("range_code") or "").lower() == code
+            })
             for code in ("24h", "3d", "7d")
         }
         return {
@@ -15133,11 +15141,14 @@ class HistoricalReplayProvider:
             "historical_key_liquidation_snapshots": historical_key_liquidation,
             "historical_key_liquidation_coverage": {
                 "status": "SPARSE_SNAPSHOTS_AVAILABLE" if historical_key_liquidation else "UNAVAILABLE",
-                "snapshot_count": len(historical_key_liquidation),
-                "snapshot_counts_by_range": key_level_counts,
+                "snapshot_count": sum(key_level_snapshot_counts.values()),
+                "observation_count": len(historical_key_liquidation),
+                "snapshot_counts_by_range": key_level_snapshot_counts,
+                "observation_counts_by_range": key_level_observation_counts,
                 "query_start_ms": key_levels_start_ms,
                 "query_end_ms": int(end_ms),
-                "as_of_policy": "CAPTURED_AT_ONLY_NO_FUTURE_LAST_SEEN",
+                "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
+                "observation_time_field": "captured_at_ms",
                 "max_age_ms": {
                     "24h": 24 * 60 * 60 * 1000,
                     "3d": 3 * 24 * 60 * 60 * 1000,
@@ -19636,14 +19647,26 @@ class HistoricalReplayEngine:
             ),
         }
         key_level_coverage = {
-            "snapshot_count_loaded": len(key_level_snapshots),
+            "snapshot_count_loaded": len({
+                (
+                    str(item.get("range_code") or "").lower(),
+                    int(item.get("snapshot_captured_at_ms") or item.get("captured_at_ms") or 0),
+                )
+                for item in key_level_snapshots
+            }),
+            "observation_count_loaded": len(key_level_snapshots),
+            "observations_by_range": {
+                code: sum(1 for item in key_level_snapshots
+                          if str(item.get("range_code") or "").lower() == code)
+                for code in ("24h", "3d", "7d")
+            },
             "bars_with_any_valid_range": key_level_bars_with_any,
             "bars_by_range": dict(key_level_bars_by_range),
             "bars_with_long_zones": key_level_zone_bars["long"],
             "bars_with_short_zones": key_level_zone_bars["short"],
             "max_age_ms_by_range": dict(cls.KEY_LEVEL_MAX_AGE_MS),
-            "as_of_policy": "CAPTURED_AT_ONLY_NO_FUTURE_LAST_SEEN",
-            "lookahead_control": "Only snapshots with captured_at_ms <= replay bar close are eligible.",
+            "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
+            "lookahead_control": "Only observations with captured_at_ms <= replay bar close are eligible.",
         }
         summary = {
             "replay_bars_15m": len(timeline),
