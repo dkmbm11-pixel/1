@@ -14312,15 +14312,21 @@ class HistoricalReplayProvider:
         if progress:
             progress(0.48, "Đang tải lịch sử Binance Funding Rate…")
         try:
-            context["funding"] = cls._fetch_metric_series(
+            raw_funding = cls._fetch_metric_series(
                 "/fapi/v1/fundingRate",
                 int(start_ms),
                 int(limited_end),
                 period="",
                 timestamp_field="fundingTime",
                 cancel_event=cancel_event,
-                limit=1000,
+                # Binance applies a much lighter request-weight tier at limit <= 200.
+                limit=200,
             ) if limited_end >= int(start_ms) else []
+            context["funding"] = [
+                item for item in raw_funding
+                if str(item.get("rateType") or "Regular").strip().upper() != "SPECIAL"
+            ]
+            excluded_special_count = len(raw_funding) - len(context["funding"])
             funding_stamps = []
             for item in context["funding"]:
                 try:
@@ -14340,6 +14346,7 @@ class HistoricalReplayProvider:
                 cadence_ms=cadence,
             )
             coverage["historical_funding"]["observed_cadence_median_ms"] = cadence
+            coverage["historical_funding"]["special_rate_records_excluded"] = excluded_special_count
         except Exception as exc:
             if isinstance(exc, ReplayCancelled):
                 raise
@@ -14500,6 +14507,8 @@ class HistoricalReplayProvider:
         funding_history = []
         for item in historical_context.get("funding") or []:
             try:
+                if str(item.get("rateType") or "Regular").strip().upper() == "SPECIAL":
+                    continue
                 stamp = int(item.get("fundingTime"))
                 if stamp <= as_of_ms:
                     funding_history.append((stamp, item))
