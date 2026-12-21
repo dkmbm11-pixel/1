@@ -18808,6 +18808,7 @@ class HistoricalReplayEngine:
         lane_outcomes = {"EARLY": {}, "CONFIRMED": {}}
         ready_final_states = {"EARLY": {}, "CONFIRMED": {}}
         ready_target_cases = {"EARLY": [], "CONFIRMED": []}
+        ready_ambiguous_target_1m_cases = []
         ready_target_audit_states = {"EARLY": {}, "CONFIRMED": {}}
         active_instances = 0
         for setup_id, event in last_by_id.items():
@@ -18839,6 +18840,23 @@ class HistoricalReplayEngine:
                     else "NO_TARGET_AUDIT_EVENT"
                 )).upper()
                 ready_target_audit_states[lane][audit_state] = ready_target_audit_states[lane].get(audit_state, 0) + 1
+                if lane == "EARLY":
+                    audit_classification = str(audit.get("classification") or "").upper()
+                    audit_event_state = str(audit.get("state") or "").upper()
+                    if (
+                        audit_classification == "SAME_CANDLE_ORDER_UNKNOWN"
+                        or audit_event_state.startswith("AMBIGUOUS_TARGET")
+                    ):
+                        ready_ambiguous_target_1m_cases.append({
+                            **(ready_first[lane].get(setup_id) or {}),
+                            **(target_audit_context[lane].get(setup_id) or {}),
+                            "final_time_utc": event.get("time_utc"),
+                            "final_price": event.get("price"),
+                            "final_lane_state": final_state,
+                            "setup_terminal_outcome": event.get("terminal_outcome"),
+                            "target_before_entry_audit": dict(audit),
+                            "candidate_scope": "SAME_15M_AMBIGUOUS_ORDER_REGARDLESS_OF_LATER_LANE_STATE",
+                        })
                 if "TARGET_REACHED_BEFORE_ENTRY" in final_state:
                     ready_target_cases[lane].append({
                         **(ready_first[lane].get(setup_id) or {}),
@@ -18863,6 +18881,7 @@ class HistoricalReplayEngine:
             "early_ready_target_before_entry_instances": len(ready_target_cases["EARLY"]),
             "confirmed_ready_target_before_entry_instances": len(ready_target_cases["CONFIRMED"]),
             "early_ready_target_before_entry_cases": ready_target_cases["EARLY"],
+            "early_ready_ambiguous_target_1m_cases": ready_ambiguous_target_1m_cases,
             "confirmed_ready_target_before_entry_cases": ready_target_cases["CONFIRMED"],
             "early_ready_target_audit_state_counts": dict(sorted(ready_target_audit_states["EARLY"].items())),
             "confirmed_ready_target_audit_state_counts": dict(sorted(ready_target_audit_states["CONFIRMED"].items())),
@@ -18879,12 +18898,20 @@ class HistoricalReplayEngine:
         15 closed 1M candles composing that same 15M candle. It never substitutes
         the earlier first-ready snapshot or any later, changed plan.
         """
-        cases = (setup_summary or {}).get("early_ready_target_before_entry_cases") or []
+        setup_summary = setup_summary if isinstance(setup_summary, dict) else {}
+        cases = setup_summary.get("early_ready_ambiguous_target_1m_cases")
+        if cases is None:
+            # Backward compatibility for direct callers and older regression fixtures.
+            cases = setup_summary.get("early_ready_target_before_entry_cases") or []
         ambiguous_cases = [
             item for item in cases
             if isinstance(item, dict)
-            and str(((item.get("target_before_entry_audit") or {}).get("classification")) or "").upper()
-                == "SAME_CANDLE_ORDER_UNKNOWN"
+            and (
+                str(((item.get("target_before_entry_audit") or {}).get("classification")) or "").upper()
+                    == "SAME_CANDLE_ORDER_UNKNOWN"
+                or str(((item.get("target_before_entry_audit") or {}).get("state")) or "").upper()
+                    .startswith("AMBIGUOUS_TARGET")
+            )
         ]
 
         def number(value):
@@ -20598,6 +20625,7 @@ class HistoricalReplayEngine:
             "reversal_setup_early_ready_target_before_entry_instances": setup_summary["early_ready_target_before_entry_instances"],
             "reversal_setup_confirmed_ready_target_before_entry_instances": setup_summary["confirmed_ready_target_before_entry_instances"],
             "reversal_setup_early_ready_target_before_entry_cases": setup_summary["early_ready_target_before_entry_cases"],
+            "reversal_setup_early_ready_ambiguous_target_1m_cases": setup_summary.get("early_ready_ambiguous_target_1m_cases") or [],
             "reversal_setup_early_ready_target_before_entry_1m_audit": setup_summary.get("early_ready_target_before_entry_1m_audit") or {},
             "reversal_setup_confirmed_ready_target_before_entry_cases": setup_summary["confirmed_ready_target_before_entry_cases"],
             "reversal_setup_early_ready_target_audit_state_counts": setup_summary["early_ready_target_audit_state_counts"],
