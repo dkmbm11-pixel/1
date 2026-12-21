@@ -636,6 +636,37 @@ class DecisionEngineV2Tests(unittest.TestCase):
         )
         self.assertRegex(fingerprint or "", r"^[0-9a-f]{64}$")
 
+    def test_source_revision_falls_back_to_exact_local_file_hash(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "binance 1.0.py"
+            source.write_text("local test source", encoding="utf-8")
+            identity = APP.source_revision_identity(source, git_sha="")
+            self.assertEqual(identity["source_revision"], "LOCAL_SHA256:" + APP.file_sha256(source))
+            self.assertEqual(identity["source_revision_kind"], "LOCAL_SOURCE_SHA256")
+
+            commit = "a" * 40
+            identity = APP.source_revision_identity(source, git_sha=commit)
+            self.assertEqual(identity["source_revision"], commit)
+            self.assertEqual(identity["source_revision_kind"], "GITHUB_COMMIT")
+
+    def test_key_liquidation_observation_timing_reports_real_capture_intervals(self):
+        rows = [
+            {"range_code": "24h", "captured_at_ms": 1000},
+            {"range_code": "24h", "captured_at_ms": 2000},
+            {"range_code": "24h", "captured_at_ms": 5000},
+            {"range_code": "24h", "captured_at_ms": 5000},
+            {"range_code": "3d", "captured_at_ms": 3000},
+            {"range_code": "3d", "captured_at_ms": 9000},
+        ]
+        result = APP.summarize_key_liquidation_observation_timing(rows)
+        self.assertEqual(result["24h"]["observation_count"], 4)
+        self.assertEqual(result["24h"]["unique_observation_times"], 3)
+        self.assertEqual(result["24h"]["median_interval_ms"], 2000)
+        self.assertEqual(result["24h"]["max_interval_ms"], 3000)
+        self.assertEqual(result["24h"]["first_observed_at_ms"], 1000)
+        self.assertEqual(result["24h"]["last_observed_at_ms"], 5000)
+        self.assertEqual(result["7d"]["status"], "NO_OBSERVATIONS")
+
     def test_v2_does_not_authorize_entry_when_ohlc_is_missing(self):
         result = DecisionEngineV2.analyze({
             "price": 100.0, "live_quote_valid": True, "candles": {},

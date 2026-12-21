@@ -297,6 +297,68 @@ def source_objects_sha256(*objects) -> str | None:
     except (OSError, TypeError, ValueError):
         return None
 
+def source_revision_identity(app_path=None, git_sha=None):
+    """Identify the exact running source even when launched outside GitHub Actions."""
+    if git_sha is None:
+        git_sha = os.environ.get("GITHUB_SHA")
+    if isinstance(git_sha, str) and re.fullmatch(r"[0-9a-fA-F]{40}", git_sha.strip()):
+        return {
+            "source_revision": git_sha.strip().lower(),
+            "source_revision_kind": "GITHUB_COMMIT",
+        }
+    local_hash = file_sha256(app_path or Path(__file__))
+    if local_hash:
+        return {
+            "source_revision": "LOCAL_SHA256:" + local_hash,
+            "source_revision_kind": "LOCAL_SOURCE_SHA256",
+        }
+    return {
+        "source_revision": "NOT_EMBEDDED_BY_RUNTIME",
+        "source_revision_kind": "UNAVAILABLE",
+    }
+
+
+def summarize_key_liquidation_observation_timing(snapshots):
+    """Describe actual capture cadence by Range without interpolating observations."""
+    result = {}
+    rows = [item for item in (snapshots or []) if isinstance(item, dict)]
+    for code in ("24h", "3d", "7d"):
+        stamps = []
+        for item in rows:
+            if str(item.get("range_code") or "").lower() != code:
+                continue
+            try:
+                stamp = int(item.get("captured_at_ms") or item.get("observed_at_ms") or 0)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if stamp > 0:
+                stamps.append(stamp)
+        unique_stamps = sorted(set(stamps))
+        intervals = sorted(
+            current - previous
+            for previous, current in zip(unique_stamps, unique_stamps[1:])
+            if current > previous
+        )
+        if intervals:
+            mid = len(intervals) // 2
+            median_interval = (
+                intervals[mid] if len(intervals) % 2
+                else (intervals[mid - 1] + intervals[mid]) // 2
+            )
+        else:
+            median_interval = None
+        result[code] = {
+            "observation_count": len(stamps),
+            "unique_observation_times": len(unique_stamps),
+            "first_observed_at_ms": unique_stamps[0] if unique_stamps else None,
+            "last_observed_at_ms": unique_stamps[-1] if unique_stamps else None,
+            "interval_count": len(intervals),
+            "median_interval_ms": median_interval,
+            "max_interval_ms": max(intervals) if intervals else None,
+            "status": "OBSERVATION_TIMING_AVAILABLE" if unique_stamps else "NO_OBSERVATIONS",
+        }
+    return result
+
 def backup_retired_indicator_mappings(saved_rows, backup_path=None):
     """Persist retired indicator mappings once, without changing the active config."""
     backup_path = Path(backup_path or LEGACY_MAPPING_BACKUP_FILE)
@@ -15171,6 +15233,9 @@ class HistoricalReplayProvider:
             })
             for code in ("24h", "3d", "7d")
         }
+        key_level_observation_timing = summarize_key_liquidation_observation_timing(
+            historical_key_liquidation
+        )
         return {
             "symbol": cls.SYMBOL,
             "market": "BINANCE_USDM_FUTURES",
@@ -15187,6 +15252,7 @@ class HistoricalReplayProvider:
                 "observation_count": len(historical_key_liquidation),
                 "snapshot_counts_by_range": key_level_snapshot_counts,
                 "observation_counts_by_range": key_level_observation_counts,
+                "observation_timing_by_range": key_level_observation_timing,
                 "query_start_ms": key_levels_start_ms,
                 "query_end_ms": int(end_ms),
                 "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
@@ -19702,6 +19768,11 @@ class HistoricalReplayEngine:
                           if str(item.get("range_code") or "").lower() == code)
                 for code in ("24h", "3d", "7d")
             },
+            "observation_timing_by_range": (
+                (dataset.get("historical_key_liquidation_coverage") or {}).get(
+                    "observation_timing_by_range"
+                ) or {}
+            ),
             "bars_with_any_valid_range": key_level_bars_with_any,
             "bars_by_range": dict(key_level_bars_by_range),
             "bars_with_long_zones": key_level_zone_bars["long"],
@@ -19998,6 +20069,10 @@ class HistoricalReplayEngine:
         )
         if replay_helper_sha256 is None:
             source_warnings.append("Replay source fingerprint unavailable; application file hash could not be read.")
+        source_revision_info = source_revision_identity(Path(__file__))
+        app_source_path = Path(__file__).resolve()
+        decision_source_path = app_source_path.with_name("binance_decision_engine.py")
+        database_source_path = app_source_path.with_name("binance_market_database.py")
         metadata = {
             "symbol": dataset.get("symbol", "BTCUSDT"),
             "market": dataset.get("market", "BINANCE_USDM_FUTURES"),
@@ -20046,21 +20121,24 @@ class HistoricalReplayEngine:
                 "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_15M_CANDLE",
                 "pnl_and_fees": "NOT_SIMULATED",
             },
-            "source_revision": os.environ.get("GITHUB_SHA") or "NOT_EMBEDDED_BY_RUNTIME",
+            "source_revision": source_revision_info["source_revision"],
+            "source_revision_kind": source_revision_info["source_revision_kind"],
             "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
             "replay_fingerprint_basis": replay_fingerprint_basis,
             "source_fingerprints": {
-                "binance_1_0_py_sha256": file_sha256(Path(__file__)),
+                "binance_1_0_py_sha256": file_sha256(app_source_path),
                 "embedded_replay_engine_sha256": replay_helper_sha256,
-                "binance_decision_engine_py_sha256": file_sha256(Path(__file__).with_name("binance_decision_engine.py")),
+                "binance_decision_engine_py_sha256": file_sha256(decision_source_path),
+                "binance_market_database_py_sha256": file_sha256(database_source_path),
             },
             "source_fingerprint_paths": {
-                "binance_1_0_py": str(Path(__file__).resolve()),
+                "binance_1_0_py": str(app_source_path),
                 "embedded_replay_engine": (
-                    str(Path(__file__).resolve()) +
+                    str(app_source_path) +
                     "::HistoricalReplayProvider+HistoricalReplayEngine"
                 ),
-                "binance_decision_engine_py": str((Path(__file__).with_name("binance_decision_engine.py")).resolve()),
+                "binance_decision_engine_py": str(decision_source_path),
+                "binance_market_database_py": str(database_source_path),
             },
             "replay_engine_coverage": [
                 "Decision Engine V2 is the authoritative source for Reversal, Breakout, Trend and the single Entry decision.",
