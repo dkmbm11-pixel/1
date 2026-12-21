@@ -957,7 +957,7 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
         if not path.is_file():
             continue
         try:
-            conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
+            conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
             try:
                 rows = conn.execute("""
                     SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
@@ -1126,7 +1126,12 @@ def restore_database_range(project_root, token, repository, start_ms, end_ms):
             })
     manager = MonthlyMarketDatabase(project_root)
     manager.write_local_manifest()
-    status = "READY" if not errors else ("PARTIAL" if restored or missing else "UNAVAILABLE")
+    if errors:
+        status = "PARTIAL" if restored or missing else "UNAVAILABLE"
+    elif missing:
+        status = "PARTIAL" if restored else "NO_REMOTE_PARTITIONS"
+    else:
+        status = "READY"
     return {
         "status": status,
         "months_requested": months,
