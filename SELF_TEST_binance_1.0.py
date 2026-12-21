@@ -549,9 +549,10 @@ class HistoricalReplayTests(unittest.TestCase):
             for index in range(18)
         ]
         funding_rows = [
-            {"fundingTime": as_of - 8 * 60 * 60 * 1000, "fundingRate": "0.0002"},
-            {"fundingTime": as_of - 2 * 60 * 60 * 1000, "fundingRate": "-0.0005"},
-            {"fundingTime": as_of + 60_000, "fundingRate": "0.009"},
+            {"fundingTime": as_of - 8 * 60 * 60 * 1000, "fundingRate": "0.0002", "rateType": "Regular"},
+            {"fundingTime": as_of - 2 * 60 * 60 * 1000, "fundingRate": "-0.0005", "rateType": "Regular"},
+            {"fundingTime": as_of - 60 * 60 * 1000, "fundingRate": "0.009", "rateType": "Special"},
+            {"fundingTime": as_of + 60_000, "fundingRate": "0.019", "rateType": "Regular"},
         ]
         positions = [
             {"timestamp": as_of - 15 * 60 * 1000, "longShortRatio": "1.7"},
@@ -599,6 +600,36 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(by_id["open_interest_delta_4h"]["status"], "MISSING")
         self.assertEqual(by_id["funding_4h"]["freshness"], "MISSING")
         self.assertEqual(by_id["top_trader_1h"]["freshness"], "MISSING")
+
+    def test_replay_funding_uses_recent_regular_cadence_and_ignores_special_rates(self):
+        as_of = 1_800_000_000_000
+        # Older samples were 8h apart. The latest regular window changed to 4h.
+        offsets_hours = [240 - 8 * index for index in range(21)]
+        offsets_hours.extend(range(76, 7, -4))
+        rows = [
+            {
+                "fundingTime": as_of - hours * 60 * 60 * 1000,
+                "fundingRate": "0.0001",
+                "rateType": "Regular",
+            }
+            for hours in offsets_hours
+        ]
+        # A more recent Special dividend record must not refresh regular Funding.
+        rows.append({
+            "fundingTime": as_of - 60 * 60 * 1000,
+            "fundingRate": "0.01",
+            "rateType": "Special",
+        })
+        rows.sort(key=lambda item: item["fundingTime"])
+        metrics = APP.HistoricalReplayProvider._historical_context_metrics({
+            "funding": rows,
+        }, as_of)
+        funding = next(item for item in metrics if item["id"] == "funding_4h")
+        self.assertEqual(funding["freshness"], "MISSING")
+        self.assertEqual(
+            funding["reason"],
+            "NO_REGULAR_FUNDING_EVENT_WITHIN_OBSERVED_CADENCE_WINDOW",
+        )
 
     def test_replay_historical_top_trader_and_funding_do_not_carry_stale_values(self):
         as_of = 1_800_000_000_000
