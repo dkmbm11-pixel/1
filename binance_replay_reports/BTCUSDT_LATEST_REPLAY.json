@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-21T00:00:00+00:00",
-    "selected_end_utc": "2026-12-21T12:08:56.221000+00:00",
+    "selected_end_utc": "2026-12-21T12:22:37.765000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -22,22 +22,22 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 500,
+        "record_count": 2784,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797854936221,
-        "first_timestamp_ms": 1797405300000,
-        "last_timestamp_ms": 1797854400000,
+        "requested_end_ms": 1797855757765,
+        "first_timestamp_ms": 1795350600000,
+        "last_timestamp_ms": 1797855300000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
-        "source_window_start_ms": 1795349336222,
+        "source_window_start_ms": 1795350157766,
         "database_records_used": false
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797854936221,
+        "requested_end_ms": 1797855757765,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -51,10 +51,10 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 500,
+          "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854936221,
-          "first_timestamp_ms": 1796058000000,
+          "requested_end_ms": 1797855757765,
+          "first_timestamp_ms": 1795352400000,
           "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
@@ -64,10 +64,10 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 500,
+          "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854936221,
-          "first_timestamp_ms": 1796058000000,
+          "requested_end_ms": 1797855757765,
+          "first_timestamp_ms": 1795352400000,
           "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
@@ -75,7 +75,7 @@
           "source_window_start_ms": null,
           "database_records_used": true
         },
-        "source_window_start_ms": 1795349336222
+        "source_window_start_ms": 1795350157766
       }
     },
     "market_database": {
@@ -99,7 +99,7 @@
         "partition_count": 4,
         "integrity_ok_count": 4,
         "integrity_error_count": 0,
-        "total_file_size_bytes": 651264,
+        "total_file_size_bytes": 659456,
         "total_table_counts": {
           "ohlcv_candles": 475,
           "metric_snapshots": 73,
@@ -107,33 +107,15 @@
           "key_liquidation_observations": 24,
           "source_watermarks": 12,
           "collection_gaps": 0,
-          "capture_runs": 9
+          "capture_runs": 11
         },
         "capture_run_status_counts": {
           "ANALYZE_SUCCESS": 8,
-          "COLLECTOR_PARTIAL": 1
+          "COLLECTOR_PARTIAL": 3
         },
         "latest_capture_run": {
-          "run_id": "158fc501b0ed4cd09ecbb621a10e9435",
-          "captured_at_ms": 1797854174795,
-          "status": "ANALYZE_SUCCESS",
-          "details": {
-            "heatmap_persisted": false,
-            "key_liquidation_levels": {
-              "observations_recorded": 3,
-              "observations_refreshed": 0,
-              "ranges_received": 3,
-              "snapshots_inserted": 3,
-              "unchanged_skipped": 0
-            },
-            "liquidation_results_received": true,
-            "ohlc_source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · no API key",
-            "ohlc_status": "READY"
-          }
-        },
-        "latest_collector_run": {
-          "run_id": "5617d0a5ad914a55b57c46a9236d1dce",
-          "captured_at_ms": 1797853990356,
+          "run_id": "cb23bce5ed2e48a186112291dd0c9022",
+          "captured_at_ms": 1797855612925,
           "status": "COLLECTOR_PARTIAL",
           "details": {
             "collector": "GITHUB_ACTIONS_SCHEDULED",
@@ -214,13 +196,120 @@
                 "status": "UNAVAILABLE"
               },
               {
-                "api_window_start_ms": 1795348390356,
+                "api_window_start_ms": 1795350012925,
                 "dataset": "open_interest",
                 "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                 "history_window_truncated": false,
                 "inserted": 0,
                 "months": [],
-                "requested_start_ms": 1795348390356,
+                "requested_start_ms": 1795350012925,
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "top_trader_positions",
+                "inserted": 0,
+                "months": [],
+                "status": "MISSING_API_KEY"
+              },
+              {
+                "dataset": "top_trader_accounts",
+                "inserted": 0,
+                "months": [],
+                "status": "MISSING_API_KEY"
+              }
+            ]
+          }
+        },
+        "latest_collector_run": {
+          "run_id": "cb23bce5ed2e48a186112291dd0c9022",
+          "captured_at_ms": 1797855612925,
+          "status": "COLLECTOR_PARTIAL",
+          "details": {
+            "collector": "GITHUB_ACTIONS_SCHEDULED",
+            "failed_datasets": [
+              "BINANCE_SPOT:1m",
+              "BINANCE_USDM_FUTURES:1m",
+              "BINANCE_USDM_FUTURES:5m",
+              "BINANCE_USDM_FUTURES:15m",
+              "BINANCE_USDM_FUTURES:1h",
+              "BINANCE_USDM_FUTURES:4h",
+              "BINANCE_USDM_FUTURES:1d",
+              "funding_rate",
+              "open_interest",
+              "top_trader_positions",
+              "top_trader_accounts"
+            ],
+            "heatmap_stored": false,
+            "partial": true,
+            "restored_months": [
+              "2026-11",
+              "2026-12"
+            ],
+            "results": [
+              {
+                "dataset": "BINANCE_SPOT:1m",
+                "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "BINANCE_USDM_FUTURES:1m",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "BINANCE_USDM_FUTURES:5m",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "BINANCE_USDM_FUTURES:15m",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "BINANCE_USDM_FUTURES:1h",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "BINANCE_USDM_FUTURES:4h",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "BINANCE_USDM_FUTURES:1d",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "dataset": "funding_rate",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_window_start_ms": 1795350012925,
+                "dataset": "open_interest",
+                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "history_window_truncated": false,
+                "inserted": 0,
+                "months": [],
+                "requested_start_ms": 1795350012925,
                 "status": "UNAVAILABLE"
               },
               {
@@ -322,7 +411,7 @@
           },
           {
             "month": "2026-12",
-            "file_size_bytes": 368640,
+            "file_size_bytes": 376832,
             "integrity_check": "ok",
             "schema_version": "3",
             "table_counts": {
@@ -332,7 +421,7 @@
               "key_liquidation_observations": 24,
               "source_watermarks": 12,
               "collection_gaps": 0,
-              "capture_runs": 9
+              "capture_runs": 11
             },
             "ohlcv_by_market_interval": {
               "BINANCE_USDM_FUTURES:15m": 155,
@@ -384,29 +473,11 @@
             "collection_gap_status_counts": {},
             "capture_run_status_counts": {
               "ANALYZE_SUCCESS": 8,
-              "COLLECTOR_PARTIAL": 1
+              "COLLECTOR_PARTIAL": 3
             },
             "latest_capture_run": {
-              "run_id": "158fc501b0ed4cd09ecbb621a10e9435",
-              "captured_at_ms": 1797854174795,
-              "status": "ANALYZE_SUCCESS",
-              "details": {
-                "heatmap_persisted": false,
-                "key_liquidation_levels": {
-                  "observations_recorded": 3,
-                  "observations_refreshed": 0,
-                  "ranges_received": 3,
-                  "snapshots_inserted": 3,
-                  "unchanged_skipped": 0
-                },
-                "liquidation_results_received": true,
-                "ohlc_source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · no API key",
-                "ohlc_status": "READY"
-              }
-            },
-            "latest_collector_run": {
-              "run_id": "5617d0a5ad914a55b57c46a9236d1dce",
-              "captured_at_ms": 1797853990356,
+              "run_id": "cb23bce5ed2e48a186112291dd0c9022",
+              "captured_at_ms": 1797855612925,
               "status": "COLLECTOR_PARTIAL",
               "details": {
                 "collector": "GITHUB_ACTIONS_SCHEDULED",
@@ -487,13 +558,120 @@
                     "status": "UNAVAILABLE"
                   },
                   {
-                    "api_window_start_ms": 1795348390356,
+                    "api_window_start_ms": 1795350012925,
                     "dataset": "open_interest",
                     "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                     "history_window_truncated": false,
                     "inserted": 0,
                     "months": [],
-                    "requested_start_ms": 1795348390356,
+                    "requested_start_ms": 1795350012925,
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "top_trader_positions",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "MISSING_API_KEY"
+                  },
+                  {
+                    "dataset": "top_trader_accounts",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "MISSING_API_KEY"
+                  }
+                ]
+              }
+            },
+            "latest_collector_run": {
+              "run_id": "cb23bce5ed2e48a186112291dd0c9022",
+              "captured_at_ms": 1797855612925,
+              "status": "COLLECTOR_PARTIAL",
+              "details": {
+                "collector": "GITHUB_ACTIONS_SCHEDULED",
+                "failed_datasets": [
+                  "BINANCE_SPOT:1m",
+                  "BINANCE_USDM_FUTURES:1m",
+                  "BINANCE_USDM_FUTURES:5m",
+                  "BINANCE_USDM_FUTURES:15m",
+                  "BINANCE_USDM_FUTURES:1h",
+                  "BINANCE_USDM_FUTURES:4h",
+                  "BINANCE_USDM_FUTURES:1d",
+                  "funding_rate",
+                  "open_interest",
+                  "top_trader_positions",
+                  "top_trader_accounts"
+                ],
+                "heatmap_stored": false,
+                "partial": true,
+                "restored_months": [
+                  "2026-11",
+                  "2026-12"
+                ],
+                "results": [
+                  {
+                    "dataset": "BINANCE_SPOT:1m",
+                    "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "BINANCE_USDM_FUTURES:1m",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "BINANCE_USDM_FUTURES:5m",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "BINANCE_USDM_FUTURES:15m",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "BINANCE_USDM_FUTURES:1h",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "BINANCE_USDM_FUTURES:4h",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "BINANCE_USDM_FUTURES:1d",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "dataset": "funding_rate",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_window_start_ms": 1795350012925,
+                    "dataset": "open_interest",
+                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "history_window_truncated": false,
+                    "inserted": 0,
+                    "months": [],
+                    "requested_start_ms": 1795350012925,
                     "status": "UNAVAILABLE"
                   },
                   {
@@ -536,7 +714,7 @@
           "7d": 8
         },
         "query_start_ms": 1794614400000,
-        "query_end_ms": 1797854936221,
+        "query_end_ms": 1797855757765,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -567,8 +745,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "5ba6f9f95b67447ab102bae94bf0264c6163472c4edf76794c215b96fbd50ab3",
-      "embedded_replay_engine_sha256": "195e66990c505f3d01816121d190cea8e327457ebca70c8a40716457b62c9301",
+      "binance_1_0_py_sha256": "89860a9fbbf280a706fe124826c865ad980422ee2f479dbbb6fc45c5db5dafc5",
+      "embedded_replay_engine_sha256": "28ba0a7f888d114a8cc3a0bab1f4f011162e424a960ae8107d199a652663776b",
       "binance_decision_engine_py_sha256": "e97bbec6f9eed690fe8c414774ef355e473c41aa4a1558b045fcc38909af2065"
     },
     "source_fingerprint_paths": {
@@ -605,14 +783,14 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2928,
+    "replay_bars_15m": 2929,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 498,
-      "open_interest_delta_1h": 495,
-      "open_interest_delta_4h": 483,
-      "funding": 2928,
-      "top_trader_positions": 1996,
-      "top_trader_accounts": 1996
+      "open_interest_delta_15m": 2782,
+      "open_interest_delta_1h": 2779,
+      "open_interest_delta_4h": 2767,
+      "funding": 2929,
+      "top_trader_positions": 2781,
+      "top_trader_accounts": 2781
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 24,
@@ -622,14 +800,14 @@
         "3d": 8,
         "7d": 8
       },
-      "bars_with_any_valid_range": 7,
+      "bars_with_any_valid_range": 8,
       "bars_by_range": {
-        "24h": 7,
-        "3d": 7,
-        "7d": 7
+        "24h": 8,
+        "3d": 8,
+        "7d": 8
       },
-      "bars_with_long_zones": 7,
-      "bars_with_short_zones": 7,
+      "bars_with_long_zones": 8,
+      "bars_with_short_zones": 8,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -641,22 +819,22 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 500,
+        "record_count": 2784,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797854936221,
-        "first_timestamp_ms": 1797405300000,
-        "last_timestamp_ms": 1797854400000,
+        "requested_end_ms": 1797855757765,
+        "first_timestamp_ms": 1795350600000,
+        "last_timestamp_ms": 1797855300000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
-        "source_window_start_ms": 1795349336222,
+        "source_window_start_ms": 1795350157766,
         "database_records_used": false
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797854936221,
+        "requested_end_ms": 1797855757765,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -670,10 +848,10 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 500,
+          "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854936221,
-          "first_timestamp_ms": 1796058000000,
+          "requested_end_ms": 1797855757765,
+          "first_timestamp_ms": 1795352400000,
           "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
@@ -683,10 +861,10 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 500,
+          "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854936221,
-          "first_timestamp_ms": 1796058000000,
+          "requested_end_ms": 1797855757765,
+          "first_timestamp_ms": 1795352400000,
           "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
@@ -694,17 +872,17 @@
           "source_window_start_ms": null,
           "database_records_used": true
         },
-        "source_window_start_ms": 1795349336222
+        "source_window_start_ms": 1795350157766
       }
     },
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
-      "STRUCTURAL_CANDIDATE": 239,
+      "STRUCTURAL_CANDIDATE": 240,
       "WAIT_SETUP": 2689
     },
     "decision_engine_v2_entry_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 239,
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
       "WAIT_NO_VALID_ENTRY": 2689
     },
     "decision_engine_v2_reversal_long_state_counts": {
@@ -712,7 +890,7 @@
       "EARLY_TRIGGERED": 93,
       "INVALIDATED": 67,
       "STALE_REVERSAL_EVENT": 549,
-      "SWEEP_RECLAIM_WATCH": 151,
+      "SWEEP_RECLAIM_WATCH": 152,
       "WAIT_SWEEP": 2062
     },
     "decision_engine_v2_reversal_short_state_counts": {
@@ -721,17 +899,17 @@
       "INVALIDATED": 42,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 2019
+      "WAIT_SWEEP": 2020
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
-      "NO_COMPRESSION": 1981,
+      "NO_COMPRESSION": 1982,
       "PRE_BREAKOUT_WATCH": 835
     },
     "decision_engine_v2_trend_state_counts": {
-      "ENTRY_CANDIDATE": 19,
+      "ENTRY_CANDIDATE": 20,
       "WAIT_15M_PULLBACK": 60,
       "WAIT_1H_4H_ALIGNMENT": 1648,
       "WAIT_DAILY_STRUCTURE": 768,
@@ -739,7 +917,7 @@
       "WAIT_SPOT_FUTURES_FLOW": 421,
       "WAIT_TARGET_CONFIRMATION": 9
     },
-    "decision_engine_v2_candidate_bars": 239,
+    "decision_engine_v2_candidate_bars": 240,
     "decision_engine_v2_pre_breakout_watch_events": 37,
     "decision_engine_v2_pre_breakout_watch_instances": 37,
     "decision_engine_v2_pre_breakout_watch_softened_periods": 46,
@@ -2885,12 +3063,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2893,
+      "NOT_EVALUATED": 2894,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2893,
+      "NOT_EVALUATED": 2894,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -4069,7 +4247,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2928
+      "WAIT_NO_VALID_ENTRY": 2929
     },
     "pre_breakout_watch_events": 45,
     "pre_breakout_watch_instances": 45,
@@ -5447,17 +5625,17 @@
       }
     ],
     "failed_breakout_state_events": 70,
-    "reversal_pre_alert_events": 3091,
-    "reversal_setup_events": 2362,
-    "reversal_setup_lifecycle_events": 2362,
-    "reversal_setup_instances": 621,
+    "reversal_pre_alert_events": 3093,
+    "reversal_setup_events": 2364,
+    "reversal_setup_lifecycle_events": 2364,
+    "reversal_setup_instances": 622,
     "reversal_setup_active_instances": 1,
     "reversal_setup_terminal_outcomes": {
       "BOTH_LANES_TERMINAL": 57,
       "EXPIRED": 141,
       "INVALIDATED": 220,
       "SIGNAL_LOST_TIMEOUT": 99,
-      "SUPERSEDED": 97,
+      "SUPERSEDED": 98,
       "TARGET_REACHED_BEFORE_ENTRY": 6
     },
     "reversal_setup_early_lane_terminal_outcomes": {
@@ -6218,7 +6396,7 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 207,
-      "WAIT_DAILY_BIAS": 1333,
+      "WAIT_DAILY_BIAS": 1334,
       "WAIT_FLOW": 1202,
       "WAIT_FLOW_CONFIRMATION": 64,
       "WAIT_LIQUIDITY_TARGET": 1
@@ -6227,7 +6405,7 @@
       "ALIGNED": 186,
       "COUNTER_DAILY_TREND": 207,
       "DAILY_BIAS_UNAVAILABLE": 1097,
-      "DAILY_STRUCTURE_MIXED": 236,
+      "DAILY_STRUCTURE_MIXED": 237,
       "NOT_CHECKED": 1202
     },
     "trend_trade_gate_reason_counts": {
@@ -6235,62 +6413,62 @@
       "Có nến rejection nhưng chưa có cụm liquidation hợp lệ nằm phía trước Entry để làm TP.": 1,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 236,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 237,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1097,
       "Directional flow chưa có một hướng trọng số rõ ràng.": 1202,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 64,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 207
     },
     "entry_decision_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 239,
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
       "WAIT_NO_VALID_ENTRY": 2689
     },
     "entry_decision_selected_side_counts": {
       "LONG": 100,
-      "SHORT": 139
+      "SHORT": 140
     },
     "entry_decision_selected_source_counts": {
       "BREAKOUT_EARLY": 43,
       "BREAKOUT_RETEST": 4,
       "REVERSAL_CONFIRMED": 15,
       "REVERSAL_EARLY": 161,
-      "TREND": 16
+      "TREND": 17
     },
-    "entry_decision_replay_audit_selection_bars": 239,
+    "entry_decision_replay_audit_selection_bars": 240,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11517,
-      "NO_PLAN_AVAILABLE": 11635,
-      "SELECTED_STRUCTURAL_CANDIDATE": 239,
+      "PLAN_NOT_STRUCTURALLY_READY": 11521,
+      "NO_PLAN_AVAILABLE": 11638,
+      "SELECTED_STRUCTURAL_CANDIDATE": 240,
       "TARGET_NOT_MARKET_VALIDATED": 9,
       "LOWER_PRIORITY_SAME_DIRECTION": 24
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5856,
-      "REVERSAL_EARLY": 5856,
-      "BREAKOUT_RETEST": 2928,
-      "BREAKOUT_EARLY": 2928,
-      "BREAKOUT_NO_RETEST": 2928,
-      "TREND": 2928
+      "REVERSAL_CONFIRMED": 5858,
+      "REVERSAL_EARLY": 5858,
+      "BREAKOUT_RETEST": 2929,
+      "BREAKOUT_EARLY": 2929,
+      "BREAKOUT_NO_RETEST": 2929,
+      "TREND": 2929
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "REVERSAL_EARLY": 180,
-      "TREND": 19,
+      "TREND": 20,
       "REVERSAL_CONFIRMED": 15,
       "BREAKOUT_EARLY": 44,
       "BREAKOUT_RETEST": 5
     },
-    "entry_decision_unique_candidate_setup_count": 124,
+    "entry_decision_unique_candidate_setup_count": 125,
     "entry_decision_candidate_setup_repeat_bars": 115,
     "entry_decision_unique_candidate_setup_side_counts": {
       "LONG": 46,
-      "SHORT": 78
+      "SHORT": 79
     },
     "entry_decision_unique_candidate_setup_source_counts": {
       "BREAKOUT_EARLY": 30,
       "BREAKOUT_RETEST": 2,
       "REVERSAL_CONFIRMED": 8,
       "REVERSAL_EARLY": 72,
-      "TREND": 12
+      "TREND": 13
     },
     "entry_decision_candidate_setup_episodes": [
       {
@@ -7912,17 +8090,30 @@
         "source_counts": {
           "TREND": 1
         }
+      },
+      {
+        "setup_id": "TREND:SHORT:1797852599999",
+        "side": "SHORT",
+        "first_source": "TREND",
+        "first_time_utc": "2026-12-21T12:14:59.999000+00:00",
+        "last_time_utc": "2026-12-21T12:14:59.999000+00:00",
+        "first_price": 45013.9,
+        "last_price": 45013.9,
+        "bars": 1,
+        "source_counts": {
+          "TREND": 1
+        }
       }
     ],
     "entry_decision_opposing_conflict_bars": 0,
-    "entry_decision_structural_candidate_bars": 239,
+    "entry_decision_structural_candidate_bars": 240,
     "entry_decision_historical_input_wait_bars": 0,
     "entry_decision_fill_simulation_bars": 0,
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "max_forward_bars": 32,
-      "candidate_setups": 124,
-      "valid_plan_count": 124,
+      "candidate_setups": 125,
+      "valid_plan_count": 125,
       "invalid_plan_count": 0,
       "estimated_entry_zone_touched_count": 124,
       "verified_fill_count": 0,
@@ -7931,6 +8122,7 @@
         "ENTRY_AND_TARGET_SAME_CANDLE_AMBIGUOUS": 1,
         "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 17,
         "ENTRY_FILLED_OPEN_AT_REPLAY_END": 2,
+        "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
         "STOP_BEFORE_TP1": 69,
         "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 9,
         "TP1_THEN_STOP_BEFORE_TP2": 4,
@@ -8043,12 +8235,13 @@
             }
           },
           "TREND": {
-            "case_count": 12,
-            "valid_plan_count": 12,
+            "case_count": 13,
+            "valid_plan_count": 13,
             "estimated_entry_zone_touched_count": 12,
             "outcome_counts": {
               "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
               "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
+              "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
               "STOP_BEFORE_TP1": 8,
               "TP1_THEN_STOP_BEFORE_TP2": 1,
               "TP2_REACHED_AFTER_TP1": 1
@@ -8058,11 +8251,11 @@
             "tp2_reached_count": 1,
             "ambiguous_count": 1,
             "unresolved_after_touch_count": 1,
-            "no_entry_touch_count": 0,
+            "no_entry_touch_count": 1,
             "invalid_plan_count": 0,
             "resolved_directional_outcome_count": 10,
             "rates_pct": {
-              "entry_touch_rate_of_valid_plans": 100.0,
+              "entry_touch_rate_of_valid_plans": 92.31,
               "tp1_reached_rate_of_resolved_outcomes": 20.0,
               "stop_before_tp1_rate_of_resolved_outcomes": 80.0,
               "tp2_reached_rate_of_tp1_reached": 50.0
@@ -8099,13 +8292,14 @@
             }
           },
           "SHORT": {
-            "case_count": 78,
-            "valid_plan_count": 78,
+            "case_count": 79,
+            "valid_plan_count": 79,
             "estimated_entry_zone_touched_count": 78,
             "outcome_counts": {
               "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 6,
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 9,
               "ENTRY_FILLED_OPEN_AT_REPLAY_END": 2,
+              "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
               "STOP_BEFORE_TP1": 45,
               "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 5,
               "TP1_THEN_STOP_BEFORE_TP2": 2,
@@ -8116,11 +8310,11 @@
             "tp2_reached_count": 9,
             "ambiguous_count": 6,
             "unresolved_after_touch_count": 11,
-            "no_entry_touch_count": 0,
+            "no_entry_touch_count": 1,
             "invalid_plan_count": 0,
             "resolved_directional_outcome_count": 61,
             "rates_pct": {
-              "entry_touch_rate_of_valid_plans": 100.0,
+              "entry_touch_rate_of_valid_plans": 98.73,
               "tp1_reached_rate_of_resolved_outcomes": 26.23,
               "stop_before_tp1_rate_of_resolved_outcomes": 73.77,
               "tp2_reached_rate_of_tp1_reached": 56.25
@@ -8326,12 +8520,13 @@
             }
           },
           "TREND|SHORT": {
-            "case_count": 12,
-            "valid_plan_count": 12,
+            "case_count": 13,
+            "valid_plan_count": 13,
             "estimated_entry_zone_touched_count": 12,
             "outcome_counts": {
               "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
               "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
+              "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
               "STOP_BEFORE_TP1": 8,
               "TP1_THEN_STOP_BEFORE_TP2": 1,
               "TP2_REACHED_AFTER_TP1": 1
@@ -8341,11 +8536,11 @@
             "tp2_reached_count": 1,
             "ambiguous_count": 1,
             "unresolved_after_touch_count": 1,
-            "no_entry_touch_count": 0,
+            "no_entry_touch_count": 1,
             "invalid_plan_count": 0,
             "resolved_directional_outcome_count": 10,
             "rates_pct": {
-              "entry_touch_rate_of_valid_plans": 100.0,
+              "entry_touch_rate_of_valid_plans": 92.31,
               "tp1_reached_rate_of_resolved_outcomes": 20.0,
               "stop_before_tp1_rate_of_resolved_outcomes": 80.0,
               "tp2_reached_rate_of_tp1_reached": 50.0
@@ -10933,7 +11128,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 15,
+          "observation_bars": 16,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -10954,8 +11149,29 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 12,
+          "observation_bars": 13,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+          "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
+          "verified_fill": false
+        },
+        {
+          "setup_id": "TREND:SHORT:1797852599999",
+          "side": "SHORT",
+          "source": "TREND",
+          "candidate_time_utc": "2026-12-21T12:14:59.999000+00:00",
+          "candidate_price": 45013.9,
+          "entry_min": 44989.76,
+          "entry_max": 45038.04,
+          "stop_loss": 45296.71,
+          "take_profit_1": 44400.0,
+          "take_profit_2": 44117.19,
+          "estimated_fill_price": null,
+          "entry_time_utc": null,
+          "outcome_time_utc": null,
+          "bars_to_entry": null,
+          "bars_to_outcome": null,
+          "observation_bars": 0,
+          "outcome": "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
         }
@@ -10971,8 +11187,8 @@
       ]
     },
     "entry_decision_ohlc_execution_audit_model": "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
-    "entry_decision_ohlc_execution_audit_candidate_setups": 124,
-    "entry_decision_ohlc_execution_audit_valid_plans": 124,
+    "entry_decision_ohlc_execution_audit_candidate_setups": 125,
+    "entry_decision_ohlc_execution_audit_valid_plans": 125,
     "entry_decision_ohlc_execution_audit_estimated_entry_touches": 124,
     "entry_decision_ohlc_execution_audit_verified_fills": 0,
     "entry_decision_ohlc_execution_audit_outcome_counts": {
@@ -10980,6 +11196,7 @@
       "ENTRY_AND_TARGET_SAME_CANDLE_AMBIGUOUS": 1,
       "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 17,
       "ENTRY_FILLED_OPEN_AT_REPLAY_END": 2,
+      "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
       "STOP_BEFORE_TP1": 69,
       "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 9,
       "TP1_THEN_STOP_BEFORE_TP2": 4,
@@ -13564,7 +13781,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 15,
+        "observation_bars": 16,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -13585,8 +13802,29 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 12,
+        "observation_bars": 13,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+        "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
+        "verified_fill": false
+      },
+      {
+        "setup_id": "TREND:SHORT:1797852599999",
+        "side": "SHORT",
+        "source": "TREND",
+        "candidate_time_utc": "2026-12-21T12:14:59.999000+00:00",
+        "candidate_price": 45013.9,
+        "entry_min": 44989.76,
+        "entry_max": 45038.04,
+        "stop_loss": 45296.71,
+        "take_profit_1": 44400.0,
+        "take_profit_2": 44117.19,
+        "estimated_fill_price": null,
+        "entry_time_utc": null,
+        "outcome_time_utc": null,
+        "bars_to_entry": null,
+        "bars_to_outcome": null,
+        "observation_bars": 0,
+        "outcome": "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
       }
@@ -13698,12 +13936,13 @@
           }
         },
         "TREND": {
-          "case_count": 12,
-          "valid_plan_count": 12,
+          "case_count": 13,
+          "valid_plan_count": 13,
           "estimated_entry_zone_touched_count": 12,
           "outcome_counts": {
             "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
             "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
+            "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
             "STOP_BEFORE_TP1": 8,
             "TP1_THEN_STOP_BEFORE_TP2": 1,
             "TP2_REACHED_AFTER_TP1": 1
@@ -13713,11 +13952,11 @@
           "tp2_reached_count": 1,
           "ambiguous_count": 1,
           "unresolved_after_touch_count": 1,
-          "no_entry_touch_count": 0,
+          "no_entry_touch_count": 1,
           "invalid_plan_count": 0,
           "resolved_directional_outcome_count": 10,
           "rates_pct": {
-            "entry_touch_rate_of_valid_plans": 100.0,
+            "entry_touch_rate_of_valid_plans": 92.31,
             "tp1_reached_rate_of_resolved_outcomes": 20.0,
             "stop_before_tp1_rate_of_resolved_outcomes": 80.0,
             "tp2_reached_rate_of_tp1_reached": 50.0
@@ -13754,13 +13993,14 @@
           }
         },
         "SHORT": {
-          "case_count": 78,
-          "valid_plan_count": 78,
+          "case_count": 79,
+          "valid_plan_count": 79,
           "estimated_entry_zone_touched_count": 78,
           "outcome_counts": {
             "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 6,
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 9,
             "ENTRY_FILLED_OPEN_AT_REPLAY_END": 2,
+            "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
             "STOP_BEFORE_TP1": 45,
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 5,
             "TP1_THEN_STOP_BEFORE_TP2": 2,
@@ -13771,11 +14011,11 @@
           "tp2_reached_count": 9,
           "ambiguous_count": 6,
           "unresolved_after_touch_count": 11,
-          "no_entry_touch_count": 0,
+          "no_entry_touch_count": 1,
           "invalid_plan_count": 0,
           "resolved_directional_outcome_count": 61,
           "rates_pct": {
-            "entry_touch_rate_of_valid_plans": 100.0,
+            "entry_touch_rate_of_valid_plans": 98.73,
             "tp1_reached_rate_of_resolved_outcomes": 26.23,
             "stop_before_tp1_rate_of_resolved_outcomes": 73.77,
             "tp2_reached_rate_of_tp1_reached": 56.25
@@ -13981,12 +14221,13 @@
           }
         },
         "TREND|SHORT": {
-          "case_count": 12,
-          "valid_plan_count": 12,
+          "case_count": 13,
+          "valid_plan_count": 13,
           "estimated_entry_zone_touched_count": 12,
           "outcome_counts": {
             "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
             "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
+            "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END": 1,
             "STOP_BEFORE_TP1": 8,
             "TP1_THEN_STOP_BEFORE_TP2": 1,
             "TP2_REACHED_AFTER_TP1": 1
@@ -13996,11 +14237,11 @@
           "tp2_reached_count": 1,
           "ambiguous_count": 1,
           "unresolved_after_touch_count": 1,
-          "no_entry_touch_count": 0,
+          "no_entry_touch_count": 1,
           "invalid_plan_count": 0,
           "resolved_directional_outcome_count": 10,
           "rates_pct": {
-            "entry_touch_rate_of_valid_plans": 100.0,
+            "entry_touch_rate_of_valid_plans": 92.31,
             "tp1_reached_rate_of_resolved_outcomes": 20.0,
             "stop_before_tp1_rate_of_resolved_outcomes": 80.0,
             "tp2_reached_rate_of_tp1_reached": 50.0
@@ -14009,11 +14250,11 @@
       },
       "rate_denominator": "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes only; ambiguous, unresolved, no-touch and invalid plans are excluded."
     },
-    "event_count": 12828,
+    "event_count": 12835,
     "first_replay_time_utc": "2026-11-21T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-21T11:59:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-21T12:14:59.999000+00:00",
     "first_price": 58970.4,
-    "last_price": 45140.2
+    "last_price": 45013.9
   },
   "events": [
     {
@@ -197120,6 +197361,122 @@
       "signal": "BULLISH_SPRING_CANDIDATE",
       "level": 45066.2,
       "details": "signal BULLISH_SPRING_CANDIDATE · level 45066.2 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 45066.2–47450.0 · score 41"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44858.0 · score 35 · OBSERVATION ZONE LONG: $44,858.0 cách giá 0.35% · approach 35/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45260.5 · score 27 · OBSERVATION ZONE SHORT: $45,260.5 cách giá 0.55% · approach 27/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "LONG",
+      "setup_id": "LONG-0301",
+      "state": "SUPERSEDED",
+      "early_state": "EARLY_ENTRY_ARMED",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": "SUPERSEDED",
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SPRING_CANDIDATE",
+      "level": 45066.2,
+      "details": "Previous setup superseded after signal/level identity changed. early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION"
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "LONG",
+      "setup_id": "LONG-0302",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 46066.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SUPPORT_REJECTION",
+      "level": 44818.0,
+      "details": "signal BULLISH_SUPPORT_REJECTION · level 44818.0 · early EARLY_ENTRY_WAIT_RETEST · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "DECISION_ENGINE_V2_STATE",
+      "time_utc": "2026-12-21T12:14:59.999000+00:00",
+      "price": 45013.9,
+      "direction": "SHORT",
+      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
+      "candidate_count": 1,
+      "reversal_long_state": "SWEEP_RECLAIM_WATCH",
+      "reversal_short_state": "WAIT_SWEEP",
+      "breakout_state": "NO_COMPRESSION",
+      "trend_state": "ENTRY_CANDIDATE",
+      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.92R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
     }
   ]
 }
