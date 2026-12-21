@@ -17,10 +17,12 @@ CoinGlass Legend Key Liquidation Levels rows for 24H/3D/7D. The full heatmap map
 heatmap image and other CoinGlass panels are not persisted.
 
 Key Levels are captured only when a successful desktop ANALYZE has fresh DOM data.
-Each stored snapshot contains the complete parsed row list and its validation/refresh
-metadata. Identical consecutive content is deduplicated; its last-seen metadata is
-refreshed no more than once per hour. A changed range creates a new full snapshot.
-There is no minute-by-minute CoinGlass poll or synthetic/interpolated observation.
+Each changed range stores one complete parsed payload. Every validated DOM read also
+writes a lightweight `key_liquidation_observations` row pointing to the stored payload.
+Unchanged consecutive content therefore remains deduplicated while its actual
+observation timestamps are preserved for as-of Replay. Replay never substitutes
+`last_seen_at_ms` for an observation time. There is no minute-by-minute CoinGlass
+poll or synthetic/interpolated observation.
 
 ## Collection while the desktop app is closed
 
@@ -28,8 +30,10 @@ The GitHub Actions workflow named Collect Binance Market Database runs every 30 
 It restores the current and previous monthly partition, backfills supported Binance
 public API datasets from per-source watermarks, then syncs changed monthly partitions.
 It collects Spot/Futures 1m klines, Futures 5m/15m/1h/4h/1d klines, funding history,
-and attempts historical OI. Top Trader history requires an optional repository Actions
-secret named BINANCE_API_KEY, restricted to read-only market-data permissions.
+and attempts historical OI. OI and Top Trader backfills stay inside a 29-day safety
+window because the Binance USD-M historical endpoints expose only the latest month.
+Top Trader history requires an optional repository Actions secret named
+BINANCE_API_KEY, restricted to read-only market-data permissions.
 
 If an API endpoint is unavailable, the collector records the source as unavailable;
 it does not synthesize missing market data. The Binance historical OI and Top Trader
@@ -52,8 +56,9 @@ collector uses GitHub Actions GITHUB_TOKEN with contents: write.
 ## Recovery and deduplication
 
 - Primary keys deduplicate candles and metric snapshots by source and observation time.
-- Key Liquidation Levels store full 24H/3D/7D snapshots only when consecutive level
-  content changes; identical reads update last-seen metadata at most hourly.
+- Key Liquidation Levels store full 24H/3D/7D payloads only when consecutive level
+  content changes; every validated read is separately recorded as a lightweight
+  timestamped observation linked to the deduplicated payload.
 - Watermarks are kept independently per source, dataset, market, and interval.
 - Backfill begins after each dataset's last successful watermark. Initial bootstrap
   uses bounded history windows (7 days for 1m klines; 30 days for higher intervals,
