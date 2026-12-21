@@ -97,6 +97,8 @@ try:
         record_analysis_snapshot,
         read_ohlcv_range,
         read_historical_metric_context,
+        read_key_liquidation_snapshots,
+        inspect_database_inventory,
         restore_database_range,
         sync_monthly_databases,
     )
@@ -15063,6 +15065,22 @@ class HistoricalReplayProvider:
             cancel_event=cancel_event, progress=progress, now_ms=now_ms,
         )
         warnings.extend(historical_context.get("warnings") or [])
+        key_levels_start_ms = max(1, int(start_ms) - 7 * 24 * 60 * 60 * 1000)
+        try:
+            historical_key_liquidation = read_key_liquidation_snapshots(
+                ROOT_DIR, key_levels_start_ms, end_ms,
+            )
+        except Exception as exc:
+            historical_key_liquidation = []
+            warnings.append(
+                "Historical CoinGlass Key Levels database read failed: "
+                + type(exc).__name__ + ": " + str(exc)
+            )
+        key_level_counts = {
+            code: sum(1 for item in historical_key_liquidation
+                      if str(item.get("range_code") or "").lower() == code)
+            for code in ("24h", "3d", "7d")
+        }
         return {
             "symbol": cls.SYMBOL,
             "market": "BINANCE_USDM_FUTURES",
@@ -15072,6 +15090,20 @@ class HistoricalReplayProvider:
             "flow_5m": flow_data,
             "historical_metrics": historical_context,
             "historical_metric_coverage": historical_context.get("coverage") or {},
+            "historical_key_liquidation_snapshots": historical_key_liquidation,
+            "historical_key_liquidation_coverage": {
+                "status": "SPARSE_SNAPSHOTS_AVAILABLE" if historical_key_liquidation else "UNAVAILABLE",
+                "snapshot_count": len(historical_key_liquidation),
+                "snapshot_counts_by_range": key_level_counts,
+                "query_start_ms": key_levels_start_ms,
+                "query_end_ms": int(end_ms),
+                "as_of_policy": "CAPTURED_AT_ONLY_NO_FUTURE_LAST_SEEN",
+                "max_age_ms": {
+                    "24h": 24 * 60 * 60 * 1000,
+                    "3d": 3 * 24 * 60 * 60 * 1000,
+                    "7d": 7 * 24 * 60 * 60 * 1000,
+                },
+            },
             "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
             "warnings": warnings,
             "data_quality": "READY" if not warnings else "PARTIAL_MARKET_CONTEXT",
@@ -15080,6 +15112,146 @@ class HistoricalReplayProvider:
 
 class HistoricalReplayEngine:
     """Walk-forward replay using only candles closed at each replay timestamp."""
+
+    KEY_LEVEL_MAX_AGE_MS = {
+        "24h": 24 * 60 * 60 * 1000,
+        "3d": 3 * 24 * 60 * 60 * 1000,
+        "7d": 7 * 24 * 60 * 60 * 1000,
+    }
+    KEY_LEVEL_EXPECTED_LABELS = {
+        "24h": "24 hour",
+        "3d": "3 day",
+        "7d": "1 week",
+    }
+
+    @classmethod
+    def _historical_liquidation_context(cls, active_snapshots, as_of_ms, price, engine_cls):
+        """Build liquidation zones only from validated snapshots already captured as-of this bar.
+
+        last_seen_at_ms is deliberately ignored: it can be refreshed by a later
+        ANALYZE and therefore cannot safely establish historical availability.
+        """
+        active_snapshots = active_snapshots if isinstance(active_snapshots, dict) else {}
+        parsed_levels = []
+        used_ranges = []
+        used_snapshots = []
+        rejected = {}
+        for code in ("24h", "3d", "7d"):
+            snapshot = active_snapshots.get(code)
+            if not isinstance(snapshot, dict):
+                continue
+            try:
+                captured_at_ms = int(snapshot.get("captured_at_ms"))
+            except (TypeError, ValueError, OverflowError):
+                rejected[code] = "INVALID_CAPTURE_TIMESTAMP"
+                continue
+            age_ms = int(as_of_ms) - captured_at_ms
+            if age_ms < 0:
+                rejected[code] = "FUTURE_SNAPSHOT_BLOCKED"
+                continue
+            if age_ms > cls.KEY_LEVEL_MAX_AGE_MS[code]:
+                rejected[code] = "SNAPSHOT_EXPIRED"
+                continue
+
+            payload = snapshot.get("payload")
+            payload = payload if isinstance(payload, dict) else {}
+            expected_label = cls.KEY_LEVEL_EXPECTED_LABELS[code]
+            dom = payload.get("dom_validation")
+            dom = dom if isinstance(dom, dict) else {}
+            if str(snapshot.get("validation_status") or "").upper() != "DOM_VALIDATED":
+                rejected[code] = "DOM_NOT_VALIDATED"
+                continue
+            if str(snapshot.get("range_label_validation") or "").upper() != "VERIFIED_AT_ANALYSIS":
+                rejected[code] = "RANGE_LABEL_NOT_VERIFIED"
+                continue
+            if (
+                str(payload.get("range_label_validation") or "").upper() != "VERIFIED_AT_ANALYSIS"
+                or str(payload.get("expected_range_label") or "").strip().casefold() != expected_label
+                or str(payload.get("detected_range_label") or "").strip().casefold() != expected_label
+            ):
+                rejected[code] = "RANGE_LABEL_MISMATCH"
+                continue
+            if str(dom.get("status") or "").upper() != "DOM_VALIDATED":
+                rejected[code] = "DOM_PAYLOAD_NOT_VALIDATED"
+                continue
+
+            rows = payload.get("levels")
+            if not isinstance(rows, list) or not rows:
+                rejected[code] = "NO_LEVEL_ROWS"
+                continue
+            try:
+                expected_rows = int(snapshot.get("row_count") or payload.get("row_count") or len(rows))
+                valid_dom_rows = int(dom.get("valid_row_count") or dom.get("row_count") or expected_rows)
+            except (TypeError, ValueError, OverflowError):
+                rejected[code] = "INVALID_ROW_COUNT"
+                continue
+            if expected_rows != len(rows) or valid_dom_rows != len(rows):
+                rejected[code] = "ROW_COUNT_MISMATCH"
+                continue
+
+            range_levels = []
+            parser = getattr(engine_cls, "_parse_level_row", None)
+            if not callable(parser):
+                rejected[code] = "LIVE_LEVEL_PARSER_UNAVAILABLE"
+                continue
+            for raw_row in rows:
+                if not isinstance(raw_row, dict):
+                    continue
+                try:
+                    parsed = parser(raw_row, code, float(price))
+                except Exception:
+                    parsed = None
+                if not isinstance(parsed, dict):
+                    continue
+                if (
+                    parsed.get("side") in ("LONG", "SHORT")
+                    and parsed.get("price") is not None
+                    and parsed.get("value_num") is not None
+                    and math.isfinite(float(parsed["price"]))
+                    and float(parsed["price"]) > 0
+                ):
+                    range_levels.append(parsed)
+            if not range_levels:
+                rejected[code] = "NO_VALID_PARSED_LEVELS"
+                continue
+            parsed_levels.extend(range_levels)
+            used_ranges.append(code)
+            used_snapshots.append({
+                "range_code": code,
+                "captured_at_ms": captured_at_ms,
+                "age_ms": age_ms,
+                "row_count": len(range_levels),
+                "snapshot_row_count": len(rows),
+                "validation_status": "DOM_VALIDATED",
+            })
+
+        clusterer = getattr(engine_cls, "_cluster_levels", None)
+        zones = clusterer(parsed_levels, float(price)) if callable(clusterer) and parsed_levels else []
+        long_zones = sorted(
+            [dict(zone) for zone in zones if str(zone.get("side") or "").upper() == "LONG"],
+            key=lambda zone: (
+                float(zone.get("distance_abs_pct"))
+                if zone.get("distance_abs_pct") is not None else float("inf")
+            ),
+        )
+        short_zones = sorted(
+            [dict(zone) for zone in zones if str(zone.get("side") or "").upper() == "SHORT"],
+            key=lambda zone: (
+                float(zone.get("distance_abs_pct"))
+                if zone.get("distance_abs_pct") is not None else float("inf")
+            ),
+        )
+        return {
+            "long_zones": long_zones,
+            "short_zones": short_zones,
+            "nearest_long_zones": long_zones,
+            "nearest_short_zones": short_zones,
+            "source": "COINGLASS_KEY_LEVELS_HISTORICAL_AS_OF",
+            "as_of_ms": int(as_of_ms),
+            "usable_ranges": used_ranges,
+            "snapshots_used": used_snapshots,
+            "rejected_ranges": rejected,
+        }
 
     @staticmethod
     def _delta_window(bars, end_index, window_bars):
@@ -18146,7 +18318,7 @@ class HistoricalReplayEngine:
 
     @classmethod
     def _build_replay_trend_setup(cls, engine_cls, metrics, flow_snapshot,
-                                  daily_bias, price, ohlc_data):
+                                  daily_bias, price, ohlc_data, liquidation=None):
         """Evaluate the existing Trend Trade lane without fabricating a live quote."""
         builder = getattr(engine_cls, "_build_trade_setup", None)
         group_builder = getattr(engine_cls, "_group_flow", None)
@@ -18183,7 +18355,7 @@ class HistoricalReplayEngine:
                 candidate in ("BULLISH", "BEARISH") and futures_matches >= 2
                 and futures_map.get("futures_cvd_1h") == candidate
             )
-            liquidation = {"long_zones": [], "short_zones": []}
+            liquidation = liquidation if isinstance(liquidation, dict) else {"long_zones": [], "short_zones": []}
             return builder(
                 candidate=candidate,
                 bias=bias,
@@ -18278,6 +18450,18 @@ class HistoricalReplayEngine:
         flow_data = dataset.get("flow_5m") or {}
         spot_all = flow_data.get("spot") or []
         futures_all = flow_data.get("futures") or []
+        key_level_snapshots = sorted(
+            [
+                item for item in (dataset.get("historical_key_liquidation_snapshots") or [])
+                if isinstance(item, dict)
+            ],
+            key=lambda item: int(item.get("captured_at_ms") or 0),
+        )
+        key_level_position = 0
+        active_key_level_snapshots = {}
+        key_level_bars_by_range = {"24h": 0, "3d": 0, "7d": 0}
+        key_level_bars_with_any = 0
+        key_level_zone_bars = {"long": 0, "short": 0}
         start_ms, end_ms = int(dataset["start_ms"]), int(dataset["end_ms"])
         timeline, events = [], []
         positions = {"1h": 0, "4h": 0, "1d": 0, "spot": 0, "futures": 0}
@@ -18333,9 +18517,35 @@ class HistoricalReplayEngine:
                 for item in historical_context_metrics if isinstance(item, dict)
             }
             oi_snapshot = {"15m": "UNKNOWN", "1h": "UNKNOWN", "4h": "UNKNOWN"}
+            while key_level_position < len(key_level_snapshots):
+                next_snapshot = key_level_snapshots[key_level_position]
+                try:
+                    next_stamp = int(next_snapshot.get("captured_at_ms") or 0)
+                except (TypeError, ValueError, OverflowError):
+                    next_stamp = 0
+                if next_stamp > stamp:
+                    break
+                code = str(next_snapshot.get("range_code") or "").lower()
+                if code in ("24h", "3d", "7d"):
+                    active_key_level_snapshots[code] = next_snapshot
+                key_level_position += 1
+            historical_liquidation = cls._historical_liquidation_context(
+                active_key_level_snapshots, stamp, price, engine_cls,
+            )
+            usable_key_ranges = list(historical_liquidation.get("usable_ranges") or [])
+            if usable_key_ranges:
+                key_level_bars_with_any += 1
+                for code in usable_key_ranges:
+                    key_level_bars_by_range[code] += 1
+            if historical_liquidation.get("long_zones"):
+                key_level_zone_bars["long"] += 1
+            if historical_liquidation.get("short_zones"):
+                key_level_zone_bars["short"] += 1
             radar = engine_cls._build_prediction_radar(
                 c15, c1h, c4h, price,
-                [], [], flow_snapshot, oi_snapshot, metrics,
+                historical_liquidation["long_zones"],
+                historical_liquidation["short_zones"],
+                flow_snapshot, oi_snapshot, metrics,
                 candles_1d=c1d,
             ) if min(len(c15), len(c1h), len(c4h)) >= 40 else {}
             ohlc_data = {
@@ -18359,20 +18569,20 @@ class HistoricalReplayEngine:
                 "candles": {"15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
                 "flow": flow_snapshot,
                 "metrics": metrics,
-                "liquidation": {"long_zones": [], "short_zones": []},
+                "liquidation": {
+                    "long_zones": historical_liquidation["long_zones"],
+                    "short_zones": historical_liquidation["short_zones"],
+                },
             })
             reversal = engine_cls._detect_reversal_setups(
-                price, ohlc_data, {"long_zones": [], "short_zones": []}, metrics
+                price, ohlc_data, historical_liquidation, metrics
             ) if min(len(c15), len(c1h), len(c4h)) >= 40 else {}
             daily = radar.get("daily_swing_cycle") or {}
             daily_bias = str(daily.get("daily_bias") or daily.get("bias") or "UNAVAILABLE").upper()
             trend_setup = cls._build_replay_trend_setup(
-                engine_cls, metrics, flow_snapshot, daily_bias, price, ohlc_data
+                engine_cls, metrics, flow_snapshot, daily_bias, price, ohlc_data,
+                liquidation=historical_liquidation,
             )
-            historical_liquidation = {
-                "long_zones": [], "short_zones": [],
-                "nearest_long_zones": [], "nearest_short_zones": [],
-            }
             breakout_entry_plans = cls._build_replay_breakout_plans(
                 engine_cls, radar.get("breakout_lifecycle_by_timeframe") or {},
                 ohlc_data, historical_liquidation, daily_bias,
@@ -18414,6 +18624,13 @@ class HistoricalReplayEngine:
                 "time_utc": datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(),
                 "close_time_ms": stamp,
                 "price": round(price, 2),
+                "key_liquidation_usable_ranges": ",".join(usable_key_ranges),
+                "key_liquidation_snapshot_times_json": json.dumps(
+                    historical_liquidation.get("snapshots_used") or [],
+                    ensure_ascii=False, separators=(",", ":"),
+                ),
+                "key_liquidation_long_zone_count": len(historical_liquidation.get("long_zones") or []),
+                "key_liquidation_short_zone_count": len(historical_liquidation.get("short_zones") or []),
                 "replay_open": round(float(current15["open"]), 2),
                 "replay_high": round(float(current15["high"]), 2),
                 "replay_low": round(float(current15["low"]), 2),
@@ -19378,9 +19595,20 @@ class HistoricalReplayEngine:
                 1 for item in timeline if item.get("decision_engine_v2_top_trader_accounts_ratio") is not None
             ),
         }
+        key_level_coverage = {
+            "snapshot_count_loaded": len(key_level_snapshots),
+            "bars_with_any_valid_range": key_level_bars_with_any,
+            "bars_by_range": dict(key_level_bars_by_range),
+            "bars_with_long_zones": key_level_zone_bars["long"],
+            "bars_with_short_zones": key_level_zone_bars["short"],
+            "max_age_ms_by_range": dict(cls.KEY_LEVEL_MAX_AGE_MS),
+            "as_of_policy": "CAPTURED_AT_ONLY_NO_FUTURE_LAST_SEEN",
+            "lookahead_control": "Only snapshots with captured_at_ms <= replay bar close are eligible.",
+        }
         summary = {
             "replay_bars_15m": len(timeline),
             "historical_context_available_bars": historical_context_available_bars,
+            "historical_key_liquidation_coverage": key_level_coverage,
             "historical_metric_coverage": dataset.get("historical_metric_coverage") or {},
             "decision_engine": DECISION_ENGINE_ID,
             "decision_engine_version": DECISION_ENGINE_VERSION,
@@ -19611,9 +19839,15 @@ class HistoricalReplayEngine:
         oi_coverage = historical_metric_coverage.get("historical_open_interest") or {"status": "MISSING"}
         funding_coverage = historical_metric_coverage.get("historical_funding") or {"status": "MISSING"}
         top_trader_coverage = historical_metric_coverage.get("historical_top_trader_positioning") or {"status": "MISSING"}
-        unavailable_historical_inputs = [
-            "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
-        ]
+        unavailable_historical_inputs = []
+        if not key_level_bars_with_any:
+            unavailable_historical_inputs.append(
+                "No validated CoinGlass Key Levels snapshots were usable within their 24H/3D/7D age limits; no liquidation zones were fabricated."
+            )
+        else:
+            unavailable_historical_inputs.append(
+                "Sparse validated CoinGlass Key Levels snapshots were applied as-of their capture times; full heatmap maps/images are not stored."
+            )
         for label, record in (
             ("Historical Open Interest", oi_coverage),
             ("Historical Funding", funding_coverage),
@@ -19629,7 +19863,11 @@ class HistoricalReplayEngine:
             "Intrabar fill order, fees and PnL were not simulated.",
         ])
         missing_context = [
-            "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
+            (
+                "Validated historical CoinGlass Key Levels coverage: "
+                + str(key_level_bars_with_any) + "/" + str(len(timeline))
+                + " Replay bars had at least one as-of 24H/3D/7D snapshot."
+            ),
             (
                 "Binance historical OI coverage: " + str(oi_coverage.get("status") or "MISSING")
                 + "; exact-window deltas are used only when both timestamps exist."
@@ -19677,14 +19915,24 @@ class HistoricalReplayEngine:
                 "restored_months": (dataset.get("market_database_restore") or {}).get("months_restored", []),
                 "missing_months": (dataset.get("market_database_restore") or {}).get("months_missing", []),
                 "restore_errors": (dataset.get("market_database_restore") or {}).get("errors", []),
-                "heatmap_storage": "DISABLED_EPHEMERAL_ANALYSIS_ONLY",
+                "inventory": dataset.get("market_database_inventory") or {
+                    "status": "NOT_AUDITED", "partition_count": 0, "months": [],
+                },
+                "key_liquidation_history": dataset.get("historical_key_liquidation_coverage") or {},
+                "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
                 "ohlc_source": "MONTHLY_SQLITE_MERGED_WITH_BINANCE_API",
             },
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
                 "binance_5m_signed_quote_delta_proxy": "READY",
-                "coinglass_liquidation_heatmap_24h_3d_7d": "MISSING",
+                "coinglass_liquidation_heatmap_24h_3d_7d": "FULL_MAPS_NOT_STORED",
+                "coinglass_key_liquidation_levels_as_of": (
+                    "SPARSE_VALIDATED_SNAPSHOTS" if key_level_bars_with_any else "UNAVAILABLE"
+                ),
                 "monthly_market_database": str((dataset.get("market_database_restore") or {}).get("status") or "LOCAL_DATABASE_OR_API_ONLY"),
+                "monthly_market_database_integrity": str(
+                    (dataset.get("market_database_inventory") or {}).get("status") or "NOT_AUDITED"
+                ),
                 "historical_open_interest": str(oi_coverage.get("status") or "MISSING"),
                 "historical_funding": str(funding_coverage.get("status") or "MISSING"),
                 "historical_top_trader_positioning": str(top_trader_coverage.get("status") or "MISSING"),
@@ -20263,6 +20511,23 @@ class App:
                 api_key=api_key,
             )
             dataset["market_database_restore"] = database_restore
+            try:
+                dataset["market_database_inventory"] = inspect_database_inventory(
+                    ROOT_DIR,
+                    max(1, int(start_ms) - 60 * 24 * 60 * 60 * 1000),
+                    int(end_ms),
+                )
+            except Exception as inventory_exc:
+                dataset["market_database_inventory"] = {
+                    "status": "AUDIT_ERROR",
+                    "partition_count": 0,
+                    "months": [],
+                    "error": f"{type(inventory_exc).__name__}: {inventory_exc}",
+                }
+                dataset.setdefault("warnings", []).append(
+                    "Monthly database integrity/row-count audit failed: "
+                    + type(inventory_exc).__name__ + ": " + str(inventory_exc)
+                )
             if (
                 database_restore.get("errors")
                 or database_restore.get("months_missing")
