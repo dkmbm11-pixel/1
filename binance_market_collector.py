@@ -24,7 +24,7 @@ from binance_market_database import (
 )
 
 SYMBOL = "BTCUSDT"
-GITHUB_TOKEN_FILE_MAGIC = b"CGL1-GITHUB-TOKEN-DPAPI\x01"
+GITHUB_TOKEN_FILE_MAGIC = b"CGL1-GITHUB-TOKEN-DPAPI\\x01"
 
 
 def _dpapi_unprotect(payload):

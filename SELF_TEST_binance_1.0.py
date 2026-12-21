@@ -5782,6 +5782,10 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
 
 class CollectorRuntimeAuditTests(unittest.TestCase):
     def test_local_collector_reads_the_apps_current_user_dpapi_token_format(self):
+        self.assertEqual(
+            MARKET_COLLECTOR.GITHUB_TOKEN_FILE_MAGIC,
+            APP.GITHUB_TOKEN_FILE_MAGIC,
+        )
         with tempfile.TemporaryDirectory() as temp:
             token_file = Path(temp) / "github_token.dpapi"
             token_file.write_bytes(
