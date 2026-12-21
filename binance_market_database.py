@@ -23,7 +23,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-DATABASE_SCHEMA_VERSION = 2
+DATABASE_SCHEMA_VERSION = 3
 DATABASE_DIRECTORY_NAME = "market_database_local"
 DATABASE_REPOSITORY = "dkmbm11-pixel/1"
 DATABASE_BRANCH = "main"
@@ -169,6 +169,16 @@ class MonthlyMarketDatabase:
             );
             CREATE INDEX IF NOT EXISTS idx_key_liquidation_time
                 ON key_liquidation_snapshots(symbol, range_code, captured_at_ms);
+            CREATE TABLE IF NOT EXISTS key_liquidation_observations (
+                symbol TEXT NOT NULL,
+                range_code TEXT NOT NULL CHECK(range_code IN ('24h','3d','7d')),
+                observed_at_ms INTEGER NOT NULL,
+                snapshot_captured_at_ms INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL,
+                PRIMARY KEY(symbol, range_code, observed_at_ms, fingerprint)
+            );
+            CREATE INDEX IF NOT EXISTS idx_key_liquidation_observation_time
+                ON key_liquidation_observations(symbol, range_code, observed_at_ms);
             CREATE TABLE IF NOT EXISTS source_watermarks (
                 source TEXT NOT NULL,
                 dataset TEXT NOT NULL,
@@ -202,6 +212,16 @@ class MonthlyMarketDatabase:
                 metric_rows_inserted INTEGER NOT NULL DEFAULT 0,
                 details_json TEXT NOT NULL DEFAULT '{}'
             );
+        """)
+        # Backfill one exact-time observation for each legacy full snapshot. This
+        # preserves old Replay coverage while future unchanged reads get their own
+        # lightweight observation row without duplicating the full payload.
+        conn.execute("""
+            INSERT OR IGNORE INTO key_liquidation_observations(
+                symbol,range_code,observed_at_ms,snapshot_captured_at_ms,fingerprint
+            )
+            SELECT symbol,range_code,captured_at_ms,captured_at_ms,fingerprint
+            FROM key_liquidation_snapshots
         """)
         conn.execute(
             "INSERT OR REPLACE INTO schema_metadata(key, value) VALUES('schema_version', ?)",
@@ -372,14 +392,16 @@ class MonthlyMarketDatabase:
 
 
     def save_key_liquidation_levels(self, liquidation_results, *, captured_at_ms=None):
-        """Store complete 24h/3d/7d Key Levels only when consecutive content changes.
+        """Persist changed full snapshots plus every validated observation timestamp.
 
-        Repeated identical observations do not add rows. Their last-seen timestamp and
-        observation count are refreshed at most hourly, keeping the archive compact.
+        Full level payloads remain deduplicated by consecutive content. Repeated
+        unchanged DOM reads create small observation rows that point to the stored
+        payload, allowing Replay to use the true observation time without relying
+        on last_seen_at_ms or fabricating/interpolating levels.
         """
         captured_at_ms = int(captured_at_ms or utc_now_ms())
         results = liquidation_results if isinstance(liquidation_results, dict) else {}
-        inserted = refreshed = unchanged = rejected = 0
+        inserted = refreshed = unchanged = observations_recorded = rejected = 0
         changed_months = []
         for range_code in ("24h", "3d", "7d"):
             source_payload = results.get(range_code)
@@ -441,22 +463,38 @@ class MonthlyMarketDatabase:
                     WHERE symbol=? AND range_code=?
                     ORDER BY captured_at_ms DESC LIMIT 1
                 """, (self.symbol, range_code)).fetchone()
+                snapshot_captured_at = captured
                 if latest and str(latest[3]) == fingerprint:
+                    snapshot_captured_at = int(latest[0])
+                    before_observation = conn.total_changes
+                    conn.execute("""
+                        INSERT OR IGNORE INTO key_liquidation_observations(
+                            symbol,range_code,observed_at_ms,snapshot_captured_at_ms,fingerprint
+                        ) VALUES(?,?,?,?,?)
+                    """, (
+                        self.symbol, range_code, captured, snapshot_captured_at, fingerprint,
+                    ))
+                    observation_added = conn.total_changes > before_observation
+                    if observation_added:
+                        observations_recorded += 1
+                        changed_months.append(month)
+
                     last_seen = int(latest[1] or latest[0])
-                    if captured - last_seen >= 60 * 60 * 1000:
+                    if captured >= last_seen + 60 * 60 * 1000:
                         conn.execute("""
                             UPDATE key_liquidation_snapshots
                             SET last_seen_at_ms=?, observation_count=observation_count+1
                             WHERE symbol=? AND range_code=? AND captured_at_ms=? AND fingerprint=?
                         """, (
-                            captured, self.symbol, range_code, int(latest[0]), fingerprint,
+                            captured, self.symbol, range_code, snapshot_captured_at, fingerprint,
                         ))
-                        conn.commit()
                         refreshed += 1
                         changed_months.append(month)
                     else:
                         unchanged += 1
+                    conn.commit()
                     continue
+
                 conn.execute("""
                     INSERT INTO key_liquidation_snapshots(
                         symbol,range_code,captured_at_ms,last_seen_at_ms,observation_count,
@@ -469,8 +507,14 @@ class MonthlyMarketDatabase:
                     str(refresh_status), _safe_json(stored_payload),
                     "COINGLASS_LEGEND_KEY_LIQUIDATION_LEVELS",
                 ))
+                conn.execute("""
+                    INSERT OR IGNORE INTO key_liquidation_observations(
+                        symbol,range_code,observed_at_ms,snapshot_captured_at_ms,fingerprint
+                    ) VALUES(?,?,?,?,?)
+                """, (self.symbol, range_code, captured, captured, fingerprint))
                 conn.commit()
                 inserted += 1
+                observations_recorded += 1
                 changed_months.append(month)
             except sqlite3.Error:
                 conn.rollback()
@@ -481,6 +525,7 @@ class MonthlyMarketDatabase:
             "inserted": inserted,
             "refreshed": refreshed,
             "unchanged_skipped": unchanged,
+            "observations_recorded": observations_recorded,
             "rejected": rejected,
             "ranges_received": sum(
                 1 for code in ("24h", "3d", "7d")
@@ -736,6 +781,7 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
         "liquidation_results_received": bool(liquidation_results),
         "key_liquidation_levels": {
             "snapshots_inserted": key_levels_result["inserted"],
+            "observations_recorded": key_levels_result["observations_recorded"],
             "observations_refreshed": key_levels_result["refreshed"],
             "unchanged_skipped": key_levels_result["unchanged_skipped"],
             "ranges_received": key_levels_result["ranges_received"],
@@ -1284,34 +1330,72 @@ def read_key_liquidation_snapshots(project_root, start_ms, end_ms):
         try:
             conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
             try:
-                table = conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                    ("key_liquidation_snapshots",),
-                ).fetchone()
-                if not table:
+                tables = {
+                    str(row[0]) for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                if "key_liquidation_snapshots" not in tables:
                     continue
-                rows = conn.execute("""
-                    SELECT range_code,captured_at_ms,last_seen_at_ms,observation_count,
-                           row_count,validation_status,range_label_validation,
-                           refresh_status,payload_json
-                    FROM key_liquidation_snapshots
-                    WHERE symbol=? AND captured_at_ms>=? AND captured_at_ms<=?
-                    ORDER BY captured_at_ms,range_code
-                """, ("BTCUSDT", start_ms, end_ms)).fetchall()
+                if "key_liquidation_observations" in tables:
+                    rows = conn.execute("""
+                        SELECT s.range_code,o.observed_at_ms,o.snapshot_captured_at_ms,
+                               s.last_seen_at_ms,s.observation_count,s.row_count,
+                               s.validation_status,s.range_label_validation,
+                               s.refresh_status,s.payload_json
+                        FROM key_liquidation_observations o
+                        JOIN key_liquidation_snapshots s
+                          ON s.symbol=o.symbol
+                         AND s.range_code=o.range_code
+                         AND s.captured_at_ms=o.snapshot_captured_at_ms
+                         AND s.fingerprint=o.fingerprint
+                        WHERE o.symbol=? AND o.observed_at_ms>=? AND o.observed_at_ms<=?
+                        ORDER BY o.observed_at_ms,o.range_code
+                    """, ("BTCUSDT", start_ms, end_ms)).fetchall()
+                    rows = list(rows)
+                    # Preserve the original capture timestamp from older partitions if
+                    # an observation row was not backfilled into that database yet.
+                    legacy_rows = conn.execute("""
+                        SELECT s.range_code,s.captured_at_ms,s.captured_at_ms,
+                               s.last_seen_at_ms,s.observation_count,s.row_count,
+                               s.validation_status,s.range_label_validation,
+                               s.refresh_status,s.payload_json
+                        FROM key_liquidation_snapshots s
+                        WHERE s.symbol=? AND s.captured_at_ms>=? AND s.captured_at_ms<=?
+                          AND NOT EXISTS (
+                              SELECT 1 FROM key_liquidation_observations o
+                              WHERE o.symbol=s.symbol AND o.range_code=s.range_code
+                                AND o.observed_at_ms=s.captured_at_ms
+                                AND o.snapshot_captured_at_ms=s.captured_at_ms
+                                AND o.fingerprint=s.fingerprint
+                          )
+                        ORDER BY s.captured_at_ms,s.range_code
+                    """, ("BTCUSDT", start_ms, end_ms)).fetchall()
+                    rows.extend(legacy_rows)
+                else:
+                    rows = conn.execute("""
+                        SELECT range_code,captured_at_ms,captured_at_ms,last_seen_at_ms,
+                               observation_count,row_count,validation_status,
+                               range_label_validation,refresh_status,payload_json
+                        FROM key_liquidation_snapshots
+                        WHERE symbol=? AND captured_at_ms>=? AND captured_at_ms<=?
+                        ORDER BY captured_at_ms,range_code
+                    """, ("BTCUSDT", start_ms, end_ms)).fetchall()
                 for row in rows:
                     try:
-                        payload = json.loads(row[8])
+                        payload = json.loads(row[9])
                     except (TypeError, ValueError):
                         payload = {}
                     output.append({
                         "range_code": row[0],
                         "captured_at_ms": int(row[1]),
-                        "last_seen_at_ms": int(row[2]),
-                        "observation_count": int(row[3]),
-                        "row_count": int(row[4]),
-                        "validation_status": row[5],
-                        "range_label_validation": row[6],
-                        "refresh_status": row[7],
+                        "snapshot_captured_at_ms": int(row[2]),
+                        "last_seen_at_ms": int(row[3]),
+                        "observation_count": int(row[4]),
+                        "row_count": int(row[5]),
+                        "validation_status": row[6],
+                        "range_label_validation": row[7],
+                        "refresh_status": row[8],
                         "payload": payload,
                     })
             finally:
@@ -1342,7 +1426,8 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
 
     table_names = (
         "ohlcv_candles", "metric_snapshots", "key_liquidation_snapshots",
-        "source_watermarks", "collection_gaps", "capture_runs",
+        "key_liquidation_observations", "source_watermarks", "collection_gaps",
+        "capture_runs",
     )
     months = []
     for path in sorted(root.glob("*/*.db")):
@@ -1360,6 +1445,7 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
             "ohlcv_by_market_interval": {},
             "metrics_by_id": {},
             "key_liquidation_by_range": {},
+            "key_liquidation_observations_by_range": {},
             "watermark_status_counts": {},
             "collection_gap_status_counts": {},
             "capture_run_status_counts": {},
@@ -1430,6 +1516,17 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
                             "level_rows": int(row_count or 0),
                         }
                         for code, count, row_count in rows
+                    }
+                if "key_liquidation_observations" in tables:
+                    rows = conn.execute("""
+                        SELECT range_code,COUNT(*)
+                        FROM key_liquidation_observations
+                        WHERE symbol='BTCUSDT'
+                        GROUP BY range_code
+                        ORDER BY range_code
+                    """).fetchall()
+                    item["key_liquidation_observations_by_range"] = {
+                        str(code): int(count) for code, count in rows
                     }
                 if "source_watermarks" in tables:
                     rows = conn.execute("""
