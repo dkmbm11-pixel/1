@@ -17541,29 +17541,59 @@ class HistoricalReplayEngine:
 
     @staticmethod
     def save_report(result, output_dir):
+        """Persist only the latest local Replay JSON/CSV pair.
+
+        Write both staged files before replacing the stable destinations. Once
+        both replacements succeed, remove timestamped reports produced by
+        older Binance 1.0 builds; unrelated files in the folder are untouched.
+        """
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        metadata = result.get("metadata") or {}
-        start = str(metadata.get("selected_start_utc", "start"))[:10].replace("-", "")
-        end = str(metadata.get("selected_end_utc", "end"))[:10].replace("-", "")
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        stem = f"replay_{start}_{end}_{stamp}Z"
-        json_path = output_dir / (stem + ".json")
-        csv_path = output_dir / (stem + ".csv")
+        json_path = output_dir / "BTCUSDT_LATEST_REPLAY.json"
+        csv_path = output_dir / "BTCUSDT_LATEST_REPLAY.csv"
+        json_tmp = output_dir / (json_path.name + ".tmp")
+        csv_tmp = output_dir / (csv_path.name + ".tmp")
         json_payload = {
-            "metadata": metadata,
+            "metadata": result.get("metadata") or {},
             "summary": result.get("summary") or {},
             "events": result.get("events") or [],
         }
-        json_path.write_text(json.dumps(json_payload, ensure_ascii=False, indent=2), encoding="utf-8")
         rows = result.get("timeline") or []
-        if rows:
-            with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
-                writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()), extrasaction="ignore")
-                writer.writeheader()
-                writer.writerows(rows)
-        else:
-            csv_path.write_text("", encoding="utf-8-sig")
+        try:
+            json_tmp.write_text(
+                json.dumps(json_payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            if rows:
+                with csv_tmp.open("w", encoding="utf-8-sig", newline="") as handle:
+                    writer = csv.DictWriter(
+                        handle, fieldnames=list(rows[0].keys()), extrasaction="ignore"
+                    )
+                    writer.writeheader()
+                    writer.writerows(rows)
+            else:
+                csv_tmp.write_text("", encoding="utf-8-sig")
+            os.replace(json_tmp, json_path)
+            os.replace(csv_tmp, csv_path)
+        finally:
+            for temporary_path in (json_tmp, csv_tmp):
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        # Remove only legacy timestamped Replay reports after the latest pair
+        # has been saved successfully. Do not delete unrelated folder contents.
+        for pattern in ("replay_*.json", "replay_*.csv"):
+            for legacy_path in output_dir.glob(pattern):
+                try:
+                    if legacy_path.is_file():
+                        legacy_path.unlink()
+                except OSError as exc:
+                    raise OSError(
+                        f"Đã lưu Replay latest nhưng không dọn được file cũ "
+                        f"{legacy_path.name}: {exc}"
+                    ) from exc
         return {"json_path": str(json_path), "csv_path": str(csv_path)}
 
 
