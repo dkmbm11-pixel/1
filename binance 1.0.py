@@ -14421,6 +14421,8 @@ class HistoricalReplayEngine:
         return compatible
 
     V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS = 2.0
+    # Observation only after MAX_WATCH_AGE_EXPIRED; this never re-arms a watch.
+    V2_PRE_BREAKOUT_MAX_AGE_OBSERVATION_HOURS = 2.0
     V2_PRE_BREAKOUT_REARM_MAX_EDGE_DISTANCE_FRACTION = 0.25
     V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE = 45.0
 
@@ -15818,8 +15820,10 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
-    def _attach_v2_pre_breakout_audits_to_timeline(timeline, match_audit):
-        """Project JSON breakout/CORE audits onto their source 15M rows for CSV review."""
+    def _attach_v2_pre_breakout_audits_to_timeline(
+        timeline, match_audit, post_watch_recovery_audit=None,
+    ):
+        """Project JSON breakout/CORE and max-age observer audits onto CSV rows."""
         def stamp_key(value):
             try:
                 stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
@@ -15846,6 +15850,9 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_core_watch_handoff_class": "—",
                 "decision_engine_v2_core_watch_matched_watch_id": "—",
                 "decision_engine_v2_core_watch_matched_watch_tier": "—",
+                "decision_engine_v2_max_age_observation_event_count": 0,
+                "decision_engine_v2_max_age_observation_event_types": "—",
+                "decision_engine_v2_max_age_observation_events_json": "[]",
             })
             key = stamp_key(row.get("time_utc"))
             if key:
@@ -15954,6 +15961,26 @@ class HistoricalReplayEngine:
                 target["decision_engine_v2_core_watch_handoff_class"] = str(core.get("handoff_class") or "UNKNOWN")
                 target["decision_engine_v2_core_watch_matched_watch_id"] = str(core.get("matched_watch_id") or "—")
                 target["decision_engine_v2_core_watch_matched_watch_tier"] = str(core.get("matched_watch_tier") or "—")
+
+        for observation in (post_watch_recovery_audit or {}).get(
+            "max_watch_age_observation_watch_audits", []
+        ):
+            event = {
+                "event_type": "MAX_WATCH_AGE_OBSERVATION_ONLY",
+                **observation,
+            }
+            append_json_event(
+                observation.get("end_time_utc"), event,
+                "decision_engine_v2_max_age_observation_events_json",
+                "decision_engine_v2_max_age_observation_event_types",
+            )
+            end_key = stamp_key(observation.get("end_time_utc"))
+            target_rows = rows_by_stamp.get(end_key) if end_key else None
+            if target_rows:
+                target = target_rows[0]
+                target["decision_engine_v2_max_age_observation_event_count"] = int(
+                    target.get("decision_engine_v2_max_age_observation_event_count") or 0
+                ) + 1
 
         return timeline
 
@@ -16237,7 +16264,7 @@ class HistoricalReplayEngine:
     @staticmethod
     def _summarize_v2_pre_breakout_post_watch_recovery_audit(
         timeline, watch_episodes, breakout_match_audit_events=None,
-        rearm_events=None, score_threshold=55.0,
+        rearm_events=None, score_threshold=55.0, observation_horizon_hours=None,
     ):
         """Audit every V2 timeout episode without changing re-arm eligibility.
 
@@ -16289,8 +16316,148 @@ class HistoricalReplayEngine:
                 return None
             return result if math.isfinite(result) else None
 
+        def parse_time(value):
+            try:
+                stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        try:
+            observation_horizon = float(
+                observation_horizon_hours
+                if observation_horizon_hours is not None
+                else HistoricalReplayEngine.V2_PRE_BREAKOUT_MAX_AGE_OBSERVATION_HOURS
+            )
+        except (TypeError, ValueError, OverflowError):
+            observation_horizon = HistoricalReplayEngine.V2_PRE_BREAKOUT_MAX_AGE_OBSERVATION_HOURS
+        if not math.isfinite(observation_horizon) or observation_horizon <= 0:
+            observation_horizon = HistoricalReplayEngine.V2_PRE_BREAKOUT_MAX_AGE_OBSERVATION_HOURS
+
+        def observe_max_age_expiry(episode):
+            """Observe same-range compression after hard expiry; never create a re-arm."""
+            direction = str(episode.get("direction") or "UNRESOLVED").upper()
+            ended_at = parse_time(episode.get("end_time_utc"))
+            if direction not in {"BULLISH", "BEARISH"} or ended_at is None:
+                return {
+                    "status": "OBSERVATION_UNAVAILABLE",
+                    "observation_horizon_hours": observation_horizon,
+                    "observation_bar_count": 0,
+                    "same_range_compression_bar_count": 0,
+                    "full_four_lane_flow_aligned_bars": 0,
+                    "score_and_flow_observation_pass_bars": 0,
+                    "score_below_threshold_with_full_flow_bars": 0,
+                    "max_v2_breakout_watch_score": None,
+                    "max_v2_score_with_full_flow": None,
+                    "first_same_range_compression_time_utc": None,
+                    "first_full_flow_aligned_time_utc": None,
+                    "first_score_and_flow_observation_pass_time_utc": None,
+                }
+
+            prior_range = {
+                "direction": direction,
+                "range_high": episode.get("range_high"),
+                "range_low": episode.get("range_low"),
+            }
+            observed = []
+            for candidate in timeline or []:
+                if not isinstance(candidate, dict):
+                    continue
+                stamp = parse_time(candidate.get("time_utc"))
+                if stamp is None:
+                    continue
+                age_hours = (stamp - ended_at).total_seconds() / 3600.0
+                if age_hours <= 0 or age_hours > observation_horizon:
+                    continue
+                if candidate.get("decision_engine_v2_breakout_compression_valid") is not True:
+                    continue
+
+                current_direction = str(
+                    candidate.get("decision_engine_v2_breakout_watch_direction") or "UNRESOLVED"
+                ).strip().upper()
+                if current_direction in {"BULLISH", "BEARISH"} and current_direction != direction:
+                    continue
+
+                range_row = {
+                    "range_high": candidate.get("decision_engine_v2_breakout_range_high"),
+                    "range_low": candidate.get("decision_engine_v2_breakout_range_low"),
+                }
+                if not HistoricalReplayEngine._pre_breakout_watch_range_compatible(
+                    dict(prior_range), range_row,
+                ):
+                    continue
+                price = numeric(candidate.get("price"))
+                high = numeric(range_row.get("range_high"))
+                low = numeric(range_row.get("range_low"))
+                if price is None or high is None or low is None or high <= low:
+                    continue
+                if price < low or price > high:
+                    continue
+                observed.append(candidate)
+
+            aligned = []
+            scores = []
+            for candidate in observed:
+                score = numeric(candidate.get("decision_engine_v2_breakout_watch_score"))
+                if score is not None:
+                    scores.append(score)
+                flows = (
+                    candidate.get("flow_spot_15m"),
+                    candidate.get("flow_spot_1h"),
+                    candidate.get("flow_futures_15m"),
+                    candidate.get("flow_futures_1h"),
+                )
+                if all(
+                    str(value or "UNKNOWN").strip().upper() == direction
+                    for value in flows
+                ):
+                    aligned.append(candidate)
+
+            scores_with_flow = [
+                score
+                for candidate in aligned
+                for score in [numeric(candidate.get("decision_engine_v2_breakout_watch_score"))]
+                if score is not None
+            ]
+            passed = [
+                candidate for candidate in aligned
+                if (numeric(candidate.get("decision_engine_v2_breakout_watch_score")) or float("-inf"))
+                >= float(score_threshold)
+            ]
+            below_threshold = [
+                candidate for candidate in aligned
+                if numeric(candidate.get("decision_engine_v2_breakout_watch_score")) is not None
+                and numeric(candidate.get("decision_engine_v2_breakout_watch_score")) < float(score_threshold)
+            ]
+            return {
+                "status": (
+                    "SAME_RANGE_COMPRESSION_OBSERVED"
+                    if observed else "NO_SAME_RANGE_COMPRESSION_OBSERVED"
+                ),
+                "observation_horizon_hours": observation_horizon,
+                "observation_bar_count": len(observed),
+                "same_range_compression_bar_count": len(observed),
+                "full_four_lane_flow_aligned_bars": len(aligned),
+                "score_and_flow_observation_pass_bars": len(passed),
+                "score_below_threshold_with_full_flow_bars": len(below_threshold),
+                "max_v2_breakout_watch_score": max(scores) if scores else None,
+                "max_v2_score_with_full_flow": max(scores_with_flow) if scores_with_flow else None,
+                "first_same_range_compression_time_utc": (
+                    observed[0].get("time_utc") if observed else None
+                ),
+                "first_full_flow_aligned_time_utc": (
+                    aligned[0].get("time_utc") if aligned else None
+                ),
+                "first_score_and_flow_observation_pass_time_utc": (
+                    passed[0].get("time_utc") if passed else None
+                ),
+            }
+
         watch_audits = []
         monitored_rows = []
+        max_age_observation_audits = []
         end_reason_counts = {}
         for episode in episodes:
             watch_id = str(episode.get("watch_id") or "")
@@ -16341,7 +16508,24 @@ class HistoricalReplayEngine:
                 if str(item.get("prior_watch_id") or "") == watch_id
             ]
 
+            max_age_observation = (
+                observe_max_age_expiry(episode)
+                if end_reason == "MAX_WATCH_AGE_EXPIRED" else None
+            )
+            if max_age_observation is not None:
+                max_age_observation_audits.append({
+                    "watch_id": watch_id,
+                    "direction": direction,
+                    "watch_tier": episode.get("watch_tier"),
+                    "end_time_utc": episode.get("end_time_utc"),
+                    "end_reason": end_reason,
+                    **max_age_observation,
+                    "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY",
+                })
+
             if end_reason == "MAX_WATCH_AGE_EXPIRED":
+                # Keep the original re-arm lane closed. The separate observer above
+                # records post-expiry evidence but never changes lifecycle state.
                 monitor_status = "NOT_MONITORED_MAX_WATCH_AGE_POLICY"
             elif rows:
                 monitor_status = "MONITORED"
@@ -16389,6 +16573,7 @@ class HistoricalReplayEngine:
                 ),
                 "rearm_events": rearmed,
                 "same_watch_breakout_audit": matched_breakouts,
+                "max_age_observation": max_age_observation,
             })
 
         monitored_count = sum(
@@ -16403,6 +16588,24 @@ class HistoricalReplayEngine:
             "timeout_end_reason_counts": dict(sorted(end_reason_counts.items())),
             "monitored_watch_count": monitored_count,
             "not_monitored_max_watch_age_count": not_monitored_max_age_count,
+            "max_watch_age_observation_horizon_hours": observation_horizon,
+            "max_watch_age_observation_watch_count": len(max_age_observation_audits),
+            "max_watch_age_observation_bar_count": sum(
+                item["observation_bar_count"] for item in max_age_observation_audits
+            ),
+            "max_watch_age_same_range_compression_bar_count": sum(
+                item["same_range_compression_bar_count"] for item in max_age_observation_audits
+            ),
+            "max_watch_age_full_four_lane_flow_aligned_bars": sum(
+                item["full_four_lane_flow_aligned_bars"] for item in max_age_observation_audits
+            ),
+            "max_watch_age_score_and_flow_observation_pass_bars": sum(
+                item["score_and_flow_observation_pass_bars"] for item in max_age_observation_audits
+            ),
+            "max_watch_age_score_below_threshold_with_full_flow_bars": sum(
+                item["score_below_threshold_with_full_flow_bars"] for item in max_age_observation_audits
+            ),
+            "max_watch_age_observation_watch_audits": max_age_observation_audits,
             "post_watch_monitor_bar_count": len(monitored_rows),
             "post_watch_state_counts": counts(
                 monitored_rows, "decision_engine_v2_post_watch_continuation_state",
@@ -16868,6 +17071,8 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_breakout_watch_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
                 "decision_engine_v2_breakout_watch_direction": v2_breakout_direction,
                 "decision_engine_v2_breakout_compression_valid": v2_breakout_state == "PRE_BREAKOUT_WATCH",
+                "decision_engine_v2_breakout_range_high": v2_breakout.get("range_high"),
+                "decision_engine_v2_breakout_range_low": v2_breakout.get("range_low"),
                 "decision_engine_v2_pre_breakout_rearm_watch_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
                 "decision_engine_v2_pre_breakout_rearm_edge_distance_fraction": None,
                 "decision_engine_v2_pre_breakout_rearm_score_gate_state": "NOT_EVALUATED",
@@ -17659,13 +17864,15 @@ class HistoricalReplayEngine:
             watch_episodes=v2_watch_summary.get("episodes", []),
             max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
-        cls._attach_v2_pre_breakout_audits_to_timeline(timeline, v2_breakout_match_audit)
         v2_post_watch_recovery_audit = cls._summarize_v2_pre_breakout_post_watch_recovery_audit(
             timeline,
             v2_watch_summary.get("episodes", []),
             v2_breakout_match_audit.get("events", []),
             v2_rearm_events,
             cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE,
+        )
+        cls._attach_v2_pre_breakout_audits_to_timeline(
+            timeline, v2_breakout_match_audit, v2_post_watch_recovery_audit,
         )
 
         def timeline_state_counts(field):
