@@ -1104,6 +1104,57 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(result["edge_distance_fraction"], 0.25)
         self.assertEqual(result["age_minutes"], 15.0)
 
+    def test_v2_same_range_rearm_low_score_override_requires_all_four_flow_lanes(self):
+        ended_watch = {
+            "watch_id": "PRE-BREAKOUT-0026",
+            "time_utc": "2026-12-13T04:44:59+00:00",
+            "state": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            "direction": "BULLISH",
+            "range_high": 100.0,
+            "range_low": 90.0,
+        }
+        aligned = {
+            "time_utc": "2026-12-13T04:59:59+00:00",
+            "price": 98.0,
+            "radar_status": "COMPRESSION_DIRECTION_UNRESOLVED",
+            "compression_valid": True,
+            "range_high": 100.0,
+            "range_low": 92.0,
+            "radar_score": 20,
+            "spot_flow_15m": "BULLISH",
+            "spot_flow_1h": "BULLISH",
+            "futures_flow_15m": "BULLISH",
+            "futures_flow_1h": "BULLISH",
+        }
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_rearm(
+            ended_watch, aligned,
+        )
+        self.assertTrue(result["eligible"])
+        self.assertEqual(
+            result["reason"],
+            "SAME_RANGE_NEAR_EDGE_WITH_FULL_FLOW_SCORE_OVERRIDE",
+        )
+        self.assertTrue(result["score_gate_override"])
+        self.assertEqual(result["score_gate_state"], "OVERRIDDEN_FULL_FLOW")
+        self.assertEqual(result["flow_gate_state"], "PASS")
+        self.assertEqual(result["radar_score"], 20.0)
+        self.assertEqual(result["score_threshold"], 45.0)
+
+        mixed = dict(aligned, futures_flow_1h="BEARISH")
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_rearm(
+            ended_watch, mixed,
+        )
+        self.assertFalse(result["eligible"])
+        self.assertEqual(
+            result["reason"],
+            "SPOT_FUTURES_15M_1H_NOT_FULLY_ALIGNED",
+        )
+        self.assertEqual(result["flow_gate_state"], "BLOCKED")
+        self.assertEqual(
+            result["score_gate_state"],
+            "WAITING_FOR_FULL_FLOW_OVERRIDE",
+        )
+
     def test_v2_same_range_rearm_rejects_mixed_flow_and_price_far_from_edge(self):
         ended_watch = {
             "watch_id": "PRE-BREAKOUT-0026",
