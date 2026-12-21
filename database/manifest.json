@@ -124,7 +124,22 @@
         "restored": false,
         "reason": "NO_REMOTE_RELEASE"
       }
+    },
+    "2026-09": {
+      "month": "2026-09",
+      "release_tag": "binance-market-db-2026-09",
+      "asset_name": "BINANCE_MARKET_HISTORY_2026-09.db.gz",
+      "asset_id": 915318378,
+      "asset_size_bytes": 4514,
+      "compressed_sha256": "c3cecffa70cba9849e8cfa7a3115e31955a02a27404ac07e36352f8fabfef462",
+      "local_db_size_bytes": 81920,
+      "status": "SYNCED",
+      "synced_at_utc": "2026-12-21T10:40:37.768533+00:00",
+      "remote_merge": {
+        "restored": false,
+        "reason": "NO_REMOTE_RELEASE"
+      }
     }
   },
-  "updated_at_utc": "2026-12-21T10:40:31.677387+00:00"
+  "updated_at_utc": "2026-12-21T10:40:38.216183+00:00"
 }
