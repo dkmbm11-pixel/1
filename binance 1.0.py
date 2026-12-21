@@ -14319,7 +14319,8 @@ class HistoricalReplayProvider:
                 period="",
                 timestamp_field="fundingTime",
                 cancel_event=cancel_event,
-                # Binance applies a much lighter request-weight tier at limit <= 200.
+                # Binance allows a 500-request/5m shared bucket when limit <= 200;
+                # requests above 200 are limited to 100/5m for this endpoint.
                 limit=200,
             ) if limited_end >= int(start_ms) else []
             context["funding"] = [
@@ -14333,10 +14334,13 @@ class HistoricalReplayProvider:
                     funding_stamps.append(int(item.get("fundingTime")))
                 except (TypeError, ValueError, OverflowError):
                     continue
+            # Funding intervals can change. Estimate the active cadence from only
+            # the latest 9 regular records, not the entire Replay history.
+            recent_funding_stamps = funding_stamps[-9:]
             cadence = None
-            if len(funding_stamps) >= 2:
+            if len(recent_funding_stamps) >= 2:
                 gaps_ms = sorted(
-                    b - a for a, b in zip(funding_stamps, funding_stamps[1:])
+                    b - a for a, b in zip(recent_funding_stamps, recent_funding_stamps[1:])
                     if b > a
                 )
                 if gaps_ms:
@@ -14517,9 +14521,10 @@ class HistoricalReplayProvider:
         funding_history.sort(key=lambda pair: pair[0])
         funding_cadence_ms = None
         if len(funding_history) >= 2:
+            recent_funding_history = funding_history[-9:]
             funding_gaps = sorted(
                 current[0] - previous[0]
-                for previous, current in zip(funding_history, funding_history[1:])
+                for previous, current in zip(recent_funding_history, recent_funding_history[1:])
                 if current[0] > previous[0]
             )
             if funding_gaps:
@@ -14553,7 +14558,7 @@ class HistoricalReplayProvider:
                 "id": "funding_4h", "value": None, "timestamp_ms": funding_stamp,
                 "status": "MISSING", "freshness": "MISSING",
                 "source": "BINANCE_USDM_FUTURES_HISTORICAL_FUNDING",
-                "reason": "NO_FUNDING_EVENT_WITHIN_12H_AS_OF_REPLAY_TIME",
+                "reason": "NO_REGULAR_FUNDING_EVENT_WITHIN_OBSERVED_CADENCE_WINDOW",
             })
 
         for key, metric_id in (
