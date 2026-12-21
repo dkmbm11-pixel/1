@@ -1174,6 +1174,13 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertFalse(result["eligible"])
         self.assertTrue(result["terminal"])
         self.assertEqual(result["reason"], "END_REASON_NOT_REARMABLE")
+        opposite_pressure = dict(row, radar_direction="BEARISH")
+        result = APP.HistoricalReplayEngine._evaluate_v2_pre_breakout_rearm(
+            ended_watch, opposite_pressure,
+        )
+        self.assertFalse(result["eligible"])
+        self.assertTrue(result["terminal"])
+        self.assertEqual(result["reason"], "OPPOSITE_DIRECTION_PRESSURE")
 
     def test_v2_near_miss_audit_flags_same_range_breakout_after_timeout_only(self):
         events = [
