@@ -540,6 +540,114 @@ class DecisionEngineV2Tests(unittest.TestCase):
 
 
 
+
+class ExecutionReplayAuditTests(unittest.TestCase):
+    @staticmethod
+    def row(time, *, open_, high, low, close, plan=None, setup_id="SETUP-LONG"):
+        item = {
+            "time_utc": time,
+            "price": close,
+            "replay_open": open_,
+            "replay_high": high,
+            "replay_low": low,
+            "replay_close": close,
+            "entry_decision_candidate_setup_id": "—",
+            "entry_decision_selected_plan_json": "",
+            "entry_decision_source": "—",
+            "entry_decision_execution_audit_status": "NOT_A_STRUCTURAL_CANDIDATE",
+        }
+        if plan is not None:
+            item["entry_decision_candidate_setup_id"] = setup_id
+            item["entry_decision_selected_plan_json"] = __import__("json").dumps(plan)
+            item["entry_decision_source"] = plan.get("source_code", "REVERSAL_EARLY")
+        return item
+
+    @staticmethod
+    def long_plan():
+        return {
+            "setup_id": "SETUP-LONG", "side": "LONG", "source_code": "REVERSAL_EARLY",
+            "entry_authority": "V2_ENTRY_CANDIDATE", "structural_ready": True,
+            "entry_min": 99.0, "entry_max": 101.0, "stop_loss": 95.0,
+            "take_profit_1": 110.0, "take_profit_2": 115.0,
+        }
+
+    def test_long_execution_audit_excludes_candidate_bar_and_tracks_tp2(self):
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=self.long_plan()),
+            self.row("2026-12-20T10:15:00+00:00", open_=103, high=105, low=100.5, close=102),
+            self.row("2026-12-20T10:30:00+00:00", open_=102, high=111, low=101, close=110),
+            self.row("2026-12-20T10:45:00+00:00", open_=110, high=116, low=109, close=115),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 8)
+        case = result["cases"][0]
+        self.assertEqual(case["outcome"], "TP2_REACHED_AFTER_TP1")
+        self.assertEqual(case["bars_to_entry"], 1)
+        self.assertEqual(case["estimated_fill_price"], 101.0)
+        self.assertEqual(case["entry_time_utc"], "2026-12-20T10:15:00+00:00")
+        self.assertEqual(result["verified_fill_count"], 0)
+        self.assertEqual(rows[0]["entry_decision_execution_audit_status"], "TP2_REACHED_AFTER_TP1")
+
+    def test_entry_stop_and_tp1_in_same_candle_is_ambiguous(self):
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=self.long_plan()),
+            self.row("2026-12-20T10:15:00+00:00", open_=100, high=111, low=94, close=105),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 8)
+        self.assertEqual(result["cases"][0]["outcome"], "ENTRY_STOP_TP1_SAME_CANDLE_AMBIGUOUS")
+        self.assertEqual(result["estimated_entry_zone_touched_count"], 1)
+
+    def test_long_stop_before_tp1_is_counted_only_after_estimated_entry_touch(self):
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=self.long_plan()),
+            self.row("2026-12-20T10:15:00+00:00", open_=102, high=103, low=100, close=101),
+            self.row("2026-12-20T10:30:00+00:00", open_=101, high=105, low=94, close=96),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 8)
+        self.assertEqual(result["cases"][0]["outcome"], "STOP_BEFORE_TP1")
+        self.assertEqual(result["cases"][0]["bars_to_outcome"], 2)
+
+    def test_short_execution_audit_uses_short_entry_and_target_geometry(self):
+        plan = {
+            "setup_id": "SETUP-SHORT", "side": "SHORT", "source_code": "REVERSAL_CONFIRMED",
+            "entry_authority": "V2_ENTRY_CANDIDATE", "structural_ready": True,
+            "entry_min": 99.0, "entry_max": 101.0, "stop_loss": 105.0,
+            "take_profit_1": 90.0, "take_profit_2": 85.0,
+        }
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=98, high=99, low=96, close=98,
+                     plan=plan, setup_id="SETUP-SHORT"),
+            self.row("2026-12-20T10:15:00+00:00", open_=98, high=99.5, low=95, close=97),
+            self.row("2026-12-20T10:30:00+00:00", open_=97, high=98, low=89, close=91),
+            self.row("2026-12-20T10:45:00+00:00", open_=91, high=92, low=84, close=85),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 8)
+        case = result["cases"][0]
+        self.assertEqual(case["outcome"], "TP2_REACHED_AFTER_TP1")
+        self.assertEqual(case["estimated_fill_price"], 99.0)
+
+    def test_entry_zone_not_touched_and_invalid_plan_are_not_misreported_as_fills(self):
+        plan = self.long_plan()
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=plan),
+            self.row("2026-12-20T10:15:00+00:00", open_=104, high=106, low=102, close=105),
+            self.row("2026-12-20T10:30:00+00:00", open_=105, high=107, low=102, close=106),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 2)
+        self.assertEqual(result["cases"][0]["outcome"], "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END")
+        invalid_rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan={**plan, "stop_loss": 100.5}),
+        ]
+        invalid = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(invalid_rows, 2)
+        self.assertEqual(invalid["cases"][0]["outcome"], "INVALID_OR_INCOMPLETE_ENTRY_PLAN")
+        self.assertEqual(invalid["verified_fill_count"], 0)
+
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}
