@@ -16009,6 +16009,62 @@ class HistoricalReplayEngine:
         for side in episodes_by_direction:
             episodes_by_direction[side].sort(key=lambda item: item[0])
 
+        episode_by_id = {
+            str(record[2].get("watch_id") or ""): record[2]
+            for rows in episodes_by_direction.values()
+            for record in rows if record[2].get("watch_id")
+        }
+
+        def prior_same_edge_handoff(direction, stamp, level, lead):
+            """Trace an ended same-edge Watch when a later Watch got the match."""
+            matched_watch_id = str(lead.get("watch_id") or "")
+            prior = []
+            for started, ended, episode in episodes_by_direction[direction]:
+                watch_id = str(episode.get("watch_id") or "")
+                if watch_id == matched_watch_id or started >= stamp or ended is None or ended >= stamp:
+                    continue
+                age_hours = (stamp - started).total_seconds() / 3600.0
+                if age_hours < 0 or age_hours > max_age:
+                    continue
+                distance, tolerance = edge_distance(episode, direction, level)
+                if distance is None or tolerance is None or distance > tolerance:
+                    continue
+                prior.append((ended, started, episode, distance, tolerance))
+            if not prior:
+                return None
+
+            prior_end, prior_start, prior_episode, distance, tolerance = max(
+                prior, key=lambda record: (record[0], record[1])
+            )
+            prior_id = str(prior_episode.get("watch_id") or "")
+            matched_episode = episode_by_id.get(matched_watch_id) or {}
+            matched_start = parse_time(matched_episode.get("start_time_utc"))
+            if matched_watch_id == prior_id:
+                handoff_class = "SAME_EDGE_BREAKOUT_MATCHED_TO_ENDED_WATCH"
+            elif matched_start is not None and matched_start >= prior_end and matched_start < stamp:
+                handoff_class = "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH"
+            else:
+                handoff_class = "SAME_EDGE_BREAKOUT_MATCHED_TO_OTHER_WATCH"
+            return {
+                "prior_watch_id": prior_id,
+                "prior_watch_tier": prior_episode.get("watch_tier"),
+                "prior_watch_start_time_utc": prior_start.isoformat(),
+                "prior_watch_end_time_utc": prior_end.isoformat(),
+                "prior_watch_end_reason": prior_episode.get("end_reason"),
+                "gap_after_prior_watch_end_minutes": round(
+                    (stamp - prior_end).total_seconds() / 60.0, 1
+                ),
+                "prior_watch_edge_distance": round(distance, 4),
+                "prior_watch_edge_tolerance": round(tolerance, 4),
+                "matched_watch_id": matched_watch_id or None,
+                "matched_watch_tier": matched_episode.get("watch_tier") or lead.get("watch_tier"),
+                "matched_watch_start_time_utc": (
+                    matched_start.isoformat() if matched_start is not None else None
+                ),
+                "handoff_class": handoff_class,
+                "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
+            }
+
         audit_rows = []
         for index, item in enumerate(detections):
             direction, stamp, event, level = (
@@ -16024,13 +16080,17 @@ class HistoricalReplayEngine:
                 "breakout_level": level,
             }
             if lead is not None:
-                audit_rows.append({
+                row = {
                     **base, "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
                     "watch_id": lead.get("watch_id"),
                     "watch_tier": lead.get("watch_tier"),
                     "pre_alert_time_utc": lead.get("pre_alert_time_utc"),
                     "lead_hours": lead.get("lead_hours"),
-                })
+                }
+                lineage = prior_same_edge_handoff(direction, stamp, level, lead)
+                if lineage is not None:
+                    row["prior_watch_handoff"] = lineage
+                audit_rows.append(row)
                 continue
 
             prior_same = []
@@ -16149,6 +16209,16 @@ class HistoricalReplayEngine:
             audit_counts[audit_class] = audit_counts.get(audit_class, 0) + 1
 
         matched_count = sum(1 for row in audit_rows if row.get("audit_class") == "MATCHED_PRE_BREAKOUT_WATCH")
+        prior_handoff_rows = [
+            row["prior_watch_handoff"] for row in audit_rows
+            if isinstance(row.get("prior_watch_handoff"), dict)
+        ]
+        prior_handoff_class_counts = {}
+        for lineage in prior_handoff_rows:
+            handoff_class = str(lineage.get("handoff_class") or "UNKNOWN")
+            prior_handoff_class_counts[handoff_class] = (
+                prior_handoff_class_counts.get(handoff_class, 0) + 1
+            )
         independent_unmatched = sum(
             1 for row in audit_rows
             if row.get("audit_class") not in (
@@ -16291,6 +16361,9 @@ class HistoricalReplayEngine:
                 if key != "MATCHED_PRE_BREAKOUT_WATCH"
             )),
             "audit_class_counts": dict(sorted(audit_counts.items())),
+            "prior_watch_handoff_count": len(prior_handoff_rows),
+            "prior_watch_handoff_class_counts": dict(sorted(prior_handoff_class_counts.items())),
+            "prior_watch_handoff_events": prior_handoff_rows,
             "events": audit_rows,
             "core_watch_count": len(core_rows),
             "core_watch_outcome_counts": dict(sorted(core_counts.items())),
@@ -18704,6 +18777,9 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_match_audit_repeat_same_level_count": v2_breakout_match_audit["repeat_same_level_count"],
             "decision_engine_v2_pre_breakout_match_audit_independent_unmatched_count": v2_breakout_match_audit["independent_unmatched_count"],
             "decision_engine_v2_pre_breakout_match_audit_reason_counts": v2_breakout_match_audit["unmatched_reason_counts"],
+            "decision_engine_v2_pre_breakout_match_audit_prior_watch_handoff_count": v2_breakout_match_audit["prior_watch_handoff_count"],
+            "decision_engine_v2_pre_breakout_match_audit_prior_watch_handoff_class_counts": v2_breakout_match_audit["prior_watch_handoff_class_counts"],
+            "decision_engine_v2_pre_breakout_match_audit_prior_watch_handoff_events": v2_breakout_match_audit["prior_watch_handoff_events"],
             "decision_engine_v2_pre_breakout_match_audit_events": v2_breakout_match_audit["events"],
             "decision_engine_v2_pre_breakout_core_watch_count": v2_breakout_match_audit["core_watch_count"],
             "decision_engine_v2_pre_breakout_core_watch_outcome_counts": v2_breakout_match_audit["core_watch_outcome_counts"],
