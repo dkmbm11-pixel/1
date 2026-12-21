@@ -19265,7 +19265,7 @@ class HistoricalReplayEngine:
             "entry_decision_ohlc_execution_audit_verified_fills": 0,
             "entry_decision_ohlc_execution_audit_outcome_counts": execution_audit["outcome_counts"],
             "entry_decision_ohlc_execution_audit_cases": execution_audit["cases"],
-            "entry_decision_ohlc_execution_audit_cohort_breakdowns": execution_audit["cohort_breakdowns"],
+            "entry_decision_ohlc_execution_audit_cohort_breakdowns": execution_audit.get("cohort_breakdowns") or {},
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
