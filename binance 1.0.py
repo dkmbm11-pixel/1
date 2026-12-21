@@ -15859,12 +15859,11 @@ class HistoricalReplayEngine:
                     return value
             return None
 
-        event_candle_closed = explicit_bool("event_candle_closed")
+        event_candle_closed = explicit_bool("event_candle_closed", "event_candle_closed")
         sweep_detected = explicit_bool("sweep_detected", "liquidity_sweep_confirmed")
         reclaim_confirmed = explicit_bool("reclaim_confirmed", "reclaim_confirmed")
-        directional_rejection = explicit_bool(
-            "directional_rejection_confirmed", "zone_reaction_confirmed"
-        )
+        directional_rejection = explicit_bool("directional_rejection_confirmed", "zone_reaction_confirmed")
+        zone_reaction_confirmed = explicit_bool("zone_reaction_confirmed", "zone_reaction_confirmed")
         if reclaim_confirmed is None and (
             plan.get("liquidity_sweep_confirmed") is True
             and plan.get("zone_reaction_confirmed") is True
@@ -15914,7 +15913,7 @@ class HistoricalReplayEngine:
             "v2_reversal_signal": label(origin.get(v2_lane_prefix + "_signal")),
             "reversal_event_type": v2_event_type,
             "event_candle_closed": label(event_candle_closed),
-            "zone_reaction_confirmed": label(directional_rejection),
+            "zone_reaction_confirmed": label(zone_reaction_confirmed),
             "sweep_detected": label(sweep_detected),
             "reclaim_confirmed": label(reclaim_confirmed),
             "directional_rejection_confirmed": label(directional_rejection),
