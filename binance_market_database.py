@@ -438,24 +438,54 @@ class MonthlyMarketDatabase:
     def pending_path(self):
         return self.root / "pending_sync.json"
 
-    def pending_months(self):
+    def _read_pending_state(self):
         try:
             value = json.loads(self.pending_path().read_text(encoding="utf-8"))
-            return sorted(set(str(x) for x in value.get("months", []) if re.fullmatch(r"\d{4}-\d{2}", str(x))))
+            return value if isinstance(value, dict) else {}
         except (OSError, ValueError, TypeError):
-            return []
+            return {}
+
+    def pending_months(self):
+        value = self._read_pending_state()
+        return sorted(set(str(x) for x in value.get("months", []) if re.fullmatch(r"\d{4}-\d{2}", str(x))))
+
+    def pending_version(self, month):
+        value = self._read_pending_state()
+        versions = value.get("month_versions") if isinstance(value.get("month_versions"), dict) else {}
+        return int(versions.get(str(month), 0) or 0)
 
     def mark_pending(self, months):
-        values = sorted(set(self.pending_months()) | {str(x) for x in months if re.fullmatch(r"\d{4}-\d{2}", str(x))})
+        state = self._read_pending_state()
+        values = set(self.pending_months())
+        values.update(str(x) for x in months if re.fullmatch(r"\d{4}-\d{2}", str(x)))
+        versions = state.get("month_versions") if isinstance(state.get("month_versions"), dict) else {}
+        stamp = utc_now_ms()
+        for month in months:
+            month = str(month)
+            if re.fullmatch(r"\d{4}-\d{2}", month):
+                versions[month] = max(stamp, int(versions.get(month, 0) or 0) + 1)
+        payload = {
+            "months": sorted(values), "month_versions": versions,
+            "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+        }
         temp = self.pending_path().with_suffix(".tmp")
-        temp.write_text(json.dumps({"months": values, "updated_at_utc": datetime.now(timezone.utc).isoformat()}, indent=2), encoding="utf-8")
+        temp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         os.replace(temp, self.pending_path())
 
-    def clear_pending(self, month):
+    def clear_pending(self, month, expected_version=None):
+        state = self._read_pending_state()
+        versions = state.get("month_versions") if isinstance(state.get("month_versions"), dict) else {}
+        if expected_version is not None and int(versions.get(str(month), 0) or 0) != int(expected_version):
+            return False
         values = [x for x in self.pending_months() if x != str(month)]
+        versions.pop(str(month), None)
         temp = self.pending_path().with_suffix(".tmp")
-        temp.write_text(json.dumps({"months": values, "updated_at_utc": datetime.now(timezone.utc).isoformat()}, indent=2), encoding="utf-8")
+        temp.write_text(json.dumps({
+            "months": values, "month_versions": versions,
+            "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+        }, indent=2), encoding="utf-8")
         os.replace(temp, self.pending_path())
+        return True
 
     def write_local_manifest(self):
         partitions = []
@@ -798,6 +828,7 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
     if not local_path.is_file():
         return {"month": month, "status": "SKIPPED_NO_LOCAL_DATABASE"}
 
+    expected_pending_version = manager.pending_version(month)
     restored = restore_release_month(project_root, token, repository, month)
     manager.checkpoint(month)
     release = _release_for_month(repository, token, month, create=True)
@@ -833,7 +864,7 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
         })
         asset = rename_result if rename_result.get("id") else asset
 
-    manager.clear_pending(month)
+    manager.clear_pending(month, expected_version=expected_pending_version)
     local_manifest = manager.write_local_manifest()
     partition = {
         "month": str(month),
