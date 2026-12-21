@@ -95,6 +95,8 @@ try:
     from binance_market_database import (
         MonthlyMarketDatabase,
         record_analysis_snapshot,
+        read_ohlcv_range,
+        read_historical_metric_context,
         sync_monthly_databases,
     )
 except ModuleNotFoundError as import_error:
@@ -130,6 +132,8 @@ except ModuleNotFoundError as import_error:
     from binance_market_database import (
         MonthlyMarketDatabase,
         record_analysis_snapshot,
+        read_ohlcv_range,
+        read_historical_metric_context,
         sync_monthly_databases,
     )
 
@@ -14326,20 +14330,31 @@ class HistoricalReplayProvider:
         thirty_days_ms = 30 * 24 * 60 * 60 * 1000
         limited_start = max(int(start_ms), now_ms - thirty_days_ms)
         limited_end = min(int(end_ms), now_ms - 1)
+        try:
+            database_context = read_historical_metric_context(
+                ROOT_DIR, max(0, int(start_ms) - 24 * 60 * 60 * 1000), int(end_ms),
+            )
+        except Exception as exc:
+            database_context = {}
+            database_read_warning = f"{type(exc).__name__}: {exc}"
+        else:
+            database_read_warning = None
         context = {
-            "open_interest_15m": [],
-            "funding": [],
-            "top_trader_positions_1h": [],
-            "top_trader_accounts_1h": [],
+            "open_interest_15m": list(database_context.get("open_interest_15m") or []),
+            "funding": list(database_context.get("funding") or []),
+            "top_trader_positions_1h": list(database_context.get("top_trader_positions_1h") or []),
+            "top_trader_accounts_1h": list(database_context.get("top_trader_accounts_1h") or []),
         }
         coverage = {}
         warnings = []
+        if database_read_warning:
+            warnings.append("Monthly market database read failed: " + database_read_warning)
 
         if limited_end >= limited_start:
             if progress:
                 progress(0.47, "Đang tải lịch sử Binance USD-M Open Interest…")
             try:
-                context["open_interest_15m"] = cls._fetch_metric_series(
+                api_open_interest = cls._fetch_metric_series(
                     "/futures/data/openInterestHist",
                     limited_start,
                     limited_end,
@@ -14348,6 +14363,9 @@ class HistoricalReplayProvider:
                     cancel_event=cancel_event,
                     limit=500,
                 )
+                context["open_interest_15m"] = cls._merge_historical_rows(
+                    context["open_interest_15m"], api_open_interest, "timestamp",
+                )
                 coverage["historical_open_interest"] = cls._metric_series_coverage(
                     context["open_interest_15m"], "timestamp", start_ms, end_ms,
                     cadence_ms=15 * 60 * 1000, source_window_start_ms=now_ms - thirty_days_ms,
@@ -14355,16 +14373,30 @@ class HistoricalReplayProvider:
             except Exception as exc:
                 if isinstance(exc, ReplayCancelled):
                     raise
+                if context["open_interest_15m"]:
+                    coverage["historical_open_interest"] = cls._metric_series_coverage(
+                        context["open_interest_15m"], "timestamp", start_ms, end_ms,
+                        cadence_ms=5 * 60 * 1000,
+                    )
+                    coverage["historical_open_interest"]["database_records_used"] = True
+                else:
+                    coverage["historical_open_interest"] = {
+                        "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+                        "source_window_start_ms": now_ms - thirty_days_ms,
+                    }
+                warnings.append("Binance USD-M historical OI API unavailable: " + type(exc).__name__ + ": " + str(exc))
+        else:
+            if context["open_interest_15m"]:
+                coverage["historical_open_interest"] = cls._metric_series_coverage(
+                    context["open_interest_15m"], "timestamp", start_ms, end_ms,
+                    cadence_ms=5 * 60 * 1000,
+                )
+                coverage["historical_open_interest"]["database_records_used"] = True
+            else:
                 coverage["historical_open_interest"] = {
-                    "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+                    "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
                     "source_window_start_ms": now_ms - thirty_days_ms,
                 }
-                warnings.append("Binance USD-M historical OI unavailable: " + type(exc).__name__ + ": " + str(exc))
-        else:
-            coverage["historical_open_interest"] = {
-                "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
-                "source_window_start_ms": now_ms - thirty_days_ms,
-            }
 
         if progress:
             progress(0.48, "Đang tải lịch sử Binance Funding Rate…")
@@ -14380,10 +14412,13 @@ class HistoricalReplayProvider:
                 # requests above 200 are limited to 100/5m for this endpoint.
                 limit=200,
             ) if limited_end >= int(start_ms) else []
-            context["funding"] = [
+            api_funding = [
                 item for item in raw_funding
                 if str(item.get("rateType") or "Regular").strip().upper() != "SPECIAL"
             ]
+            context["funding"] = cls._merge_historical_rows(
+                context["funding"], api_funding, "fundingTime",
+            )
             excluded_special_count = len(raw_funding) - len(context["funding"])
             funding_stamps = []
             for item in context["funding"]:
@@ -14411,21 +14446,51 @@ class HistoricalReplayProvider:
         except Exception as exc:
             if isinstance(exc, ReplayCancelled):
                 raise
-            coverage["historical_funding"] = {
-                "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-            }
-            warnings.append("Binance historical Funding unavailable: " + type(exc).__name__ + ": " + str(exc))
+            if context["funding"]:
+                coverage["historical_funding"] = cls._metric_series_coverage(
+                    context["funding"], "fundingTime", start_ms, end_ms,
+                )
+                coverage["historical_funding"]["database_records_used"] = True
+            else:
+                coverage["historical_funding"] = {
+                    "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+                }
+            warnings.append("Binance historical Funding API unavailable: " + type(exc).__name__ + ": " + str(exc))
 
         if not api_key:
-            coverage["historical_top_trader_positioning"] = {
-                "status": "NOT_REQUESTED_NO_API_KEY",
-                "record_count": 0,
-                "source_window_start_ms": now_ms - thirty_days_ms,
-                "note": "Binance yêu cầu X-MBX-APIKEY cho hai endpoint Top Trader.",
-            }
-            warnings.append(
-                "Binance historical Top Trader chưa tải: chưa cấu hình Binance API Key đọc dữ liệu."
-            )
+            position_rows = context["top_trader_positions_1h"]
+            account_rows = context["top_trader_accounts_1h"]
+            if position_rows or account_rows:
+                top_coverage = {
+                    "top_trader_positions_1h": cls._metric_series_coverage(
+                        position_rows, "timestamp", start_ms, end_ms,
+                        cadence_ms=60 * 60 * 1000,
+                    ),
+                    "top_trader_accounts_1h": cls._metric_series_coverage(
+                        account_rows, "timestamp", start_ms, end_ms,
+                        cadence_ms=60 * 60 * 1000,
+                    ),
+                }
+                statuses = [item.get("status") for item in top_coverage.values() if item.get("record_count", 0)]
+                top_status = "READY" if statuses and all(x == "READY" for x in statuses) else "PARTIAL"
+                coverage["historical_top_trader_positioning"] = {
+                    "status": top_status,
+                    "positions": top_coverage.get("top_trader_positions_1h"),
+                    "accounts": top_coverage.get("top_trader_accounts_1h"),
+                    "source_window_start_ms": None,
+                    "database_records_used": True,
+                    "note": "Đang sử dụng Top Trader history đã tích lũy trong monthly database.",
+                }
+            else:
+                coverage["historical_top_trader_positioning"] = {
+                    "status": "NOT_REQUESTED_NO_API_KEY",
+                    "record_count": 0,
+                    "source_window_start_ms": now_ms - thirty_days_ms,
+                    "note": "Binance yêu cầu X-MBX-APIKEY cho hai endpoint Top Trader.",
+                }
+                warnings.append(
+                    "Binance historical Top Trader chưa tải: chưa cấu hình Binance API Key đọc dữ liệu."
+                )
         elif limited_end < limited_start:
             coverage["historical_top_trader_positioning"] = {
                 "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
@@ -14442,7 +14507,7 @@ class HistoricalReplayProvider:
                 try:
                     if progress:
                         progress(0.49, "Đang tải Binance Top Trader " + ("Positions" if "positions" in key else "Accounts") + " 1H…")
-                    context[key] = cls._fetch_metric_series(
+                    api_rows = cls._fetch_metric_series(
                         endpoint,
                         limited_start,
                         limited_end,
@@ -14452,6 +14517,9 @@ class HistoricalReplayProvider:
                         cancel_event=cancel_event,
                         limit=500,
                     )
+                    context[key] = cls._merge_historical_rows(
+                        context[key], api_rows, "timestamp",
+                    )
                     top_coverage[key] = cls._metric_series_coverage(
                         context[key], "timestamp", start_ms, end_ms,
                         cadence_ms=60 * 60 * 1000, source_window_start_ms=now_ms - thirty_days_ms,
@@ -14459,12 +14527,19 @@ class HistoricalReplayProvider:
                 except Exception as exc:
                     if isinstance(exc, ReplayCancelled):
                         raise
-                    top_coverage[key] = {
-                        "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-                        "source_window_start_ms": now_ms - thirty_days_ms,
-                    }
+                    if context[key]:
+                        top_coverage[key] = cls._metric_series_coverage(
+                            context[key], "timestamp", start_ms, end_ms,
+                            cadence_ms=60 * 60 * 1000,
+                        )
+                        top_coverage[key]["database_records_used"] = True
+                    else:
+                        top_coverage[key] = {
+                            "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+                            "source_window_start_ms": now_ms - thirty_days_ms,
+                        }
                     warnings.append(
-                        "Binance historical " + key + " unavailable: "
+                        "Binance historical " + key + " API unavailable: "
                         + type(exc).__name__ + ": " + str(exc)
                     )
             statuses = [item.get("status") for item in top_coverage.values()]
@@ -14738,6 +14813,57 @@ class HistoricalReplayProvider:
             raise RuntimeError(f"Binance không trả nến {market} {interval} trong khoảng đã chọn.")
         return candles
 
+    @staticmethod
+    def _merge_historical_rows(existing, incoming, timestamp_field):
+        """Merge API and saved database rows by exact source timestamp; API wins duplicates."""
+        merged = {}
+        for row in existing or []:
+            if not isinstance(row, dict):
+                continue
+            try:
+                stamp = int(row.get(timestamp_field))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            merged[stamp] = dict(row)
+        for row in incoming or []:
+            if not isinstance(row, dict):
+                continue
+            try:
+                stamp = int(row.get(timestamp_field))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            merged[stamp] = dict(row)
+        return [merged[stamp] for stamp in sorted(merged)]
+
+    @classmethod
+    def _fetch_series_with_database(cls, market, interval, start_ms, end_ms, cancel_event=None):
+        """Merge monthly database history with API recovery; reject remaining gaps."""
+        cached = read_ohlcv_range(ROOT_DIR, market, interval, start_ms, end_ms)
+        api_rows = []
+        api_error = None
+        try:
+            api_rows = cls._fetch_series(market, interval, start_ms, end_ms, cancel_event)
+        except Exception as exc:
+            if isinstance(exc, ReplayCancelled):
+                raise
+            api_error = f"{type(exc).__name__}: {exc}"
+        by_open = {int(item["open_time_ms"]): dict(item) for item in cached}
+        by_open.update({int(item["open_time_ms"]): dict(item) for item in api_rows})
+        candles = [by_open[key] for key in sorted(by_open)]
+        interval_ms = cls.INTERVAL_MS[interval]
+        for previous, current in zip(candles, candles[1:]):
+            if int(current["open_time_ms"]) - int(previous["open_time_ms"]) != interval_ms:
+                raise ValueError(
+                    f"{market} {interval}: database + API vẫn thiếu nến giữa "
+                    f"{previous['open_time_ms']} và {current['open_time_ms']}."
+                )
+        if not candles:
+            detail = f" API error: {api_error}" if api_error else ""
+            raise RuntimeError(
+                f"Không có dữ liệu {market} {interval} trong API hoặc monthly database.{detail}"
+            )
+        return candles
+
     @classmethod
     def fetch_all(cls, start_ms, end_ms, cancel_event=None, progress=None, api_key=None):
         start_ms, end_ms = cls.validate_range(start_ms, end_ms)
@@ -14756,7 +14882,7 @@ class HistoricalReplayProvider:
             fetch_start = start_ms - warmup[interval] * 24 * 60 * 60 * 1000
             if progress:
                 progress(0.03 + index * 0.07, f"Đang tải Binance Futures {interval.upper()} OHLC…")
-            candles = cls._fetch_series("FUTURES", interval, fetch_start, end_ms, cancel_event)
+            candles = cls._fetch_series_with_database("FUTURES", interval, fetch_start, end_ms, cancel_event)
             frames[interval] = candles
         flow_data = {}
         flow_start = start_ms - 6 * 60 * 60 * 1000
@@ -14766,7 +14892,7 @@ class HistoricalReplayProvider:
             if progress:
                 progress(0.35 + index * 0.07, f"Đang tải Binance {market} 5M flow history…")
             try:
-                flow_data[market.lower()] = cls._fetch_series(
+                flow_data[market.lower()] = cls._fetch_series_with_database(
                     market, "5m", flow_start, end_ms, cancel_event
                 )
             except Exception as exc:
