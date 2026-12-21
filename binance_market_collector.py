@@ -47,6 +47,18 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
                 if int(getattr(response, "status", 200)) != 200:
                     raise RuntimeError("HTTP " + str(getattr(response, "status", "unknown")))
                 return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            if int(getattr(exc, "code", 0) or 0) in (418, 429):
+                retry_after = None
+                try:
+                    retry_after = exc.headers.get("Retry-After")
+                except Exception:
+                    retry_after = None
+                detail = f"HTTP {exc.code} (IP rate limit)"
+                if retry_after:
+                    detail += f"; Retry-After={retry_after}s"
+                raise RuntimeError(detail) from exc
+            errors.append(f"{base}: {type(exc).__name__}: {exc}")
         except Exception as exc:
             errors.append(f"{base}: {type(exc).__name__}: {exc}")
     raise RuntimeError(" | ".join(errors))
