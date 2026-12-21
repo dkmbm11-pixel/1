@@ -1591,10 +1591,21 @@ class HistoricalReplayTests(unittest.TestCase):
                 "watch_id": "V2-MAX-AGE-2",
                 "direction": "BEARISH",
                 "watch_tier": "CORE",
+                "start_time_utc": "2026-12-20T10:00:00+00:00",
                 "start_range_high": 110.0,
                 "start_range_low": 100.0,
                 "end_time_utc": "2026-12-20T11:00:00+00:00",
                 "end_reason": "MAX_WATCH_AGE_EXPIRED",
+            },
+            {
+                "watch_id": "V2-EARLY-SUCCESSOR",
+                "direction": "BEARISH",
+                "watch_tier": "EARLY",
+                "start_time_utc": "2026-12-20T11:15:00+00:00",
+                "start_range_high": 110.0,
+                "start_range_low": 100.0,
+                "end_time_utc": "2026-12-20T11:45:00+00:00",
+                "end_reason": "BREAKOUT_ALREADY_MOVED",
             },
         ]
         breakout_audit = [{
@@ -1603,6 +1614,14 @@ class HistoricalReplayTests(unittest.TestCase):
             "breakout_time_utc": "2026-12-20T17:30:00+00:00",
             "audit_class": "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_24H",
             "gap_after_end_minutes": 450,
+            "breakout_level": 100.0,
+        }, {
+            "watch_id": "V2-EARLY-SUCCESSOR",
+            "watch_tier": "EARLY",
+            "direction": "BEARISH",
+            "breakout_time_utc": "2026-12-20T11:45:00+00:00",
+            "breakout_detected_time_utc": "2026-12-20T11:45:00+00:00",
+            "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
             "breakout_level": 100.0,
         }]
         rearm_events = [{
@@ -1665,9 +1684,35 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(audit["max_watch_age_observation_watch_count"], 1)
         self.assertEqual(audit["max_watch_age_observation_bar_count"], 3)
         self.assertEqual(audit["max_watch_age_score_and_flow_observation_pass_bars"], 1)
+        self.assertEqual(audit["max_watch_age_same_edge_breakout_watch_count"], 1)
+        self.assertEqual(audit["max_watch_age_same_edge_breakout_count"], 1)
+        self.assertEqual(audit["max_watch_age_successor_handoff_watch_count"], 1)
+        self.assertEqual(audit["max_watch_age_score_flow_pass_before_breakout_watch_count"], 1)
         self.assertEqual(
             audit["max_watch_age_observation_watch_audits"][0]["authority"],
             "OBSERVATION_ONLY_NO_REARM_NO_ENTRY",
+        )
+        self.assertEqual(
+            observer["breakout_lineage_status"],
+            "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        )
+        self.assertEqual(observer["same_edge_breakout_count"], 1)
+        self.assertEqual(
+            observer["first_same_edge_breakout_handoff_class"],
+            "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+        )
+        self.assertEqual(
+            observer["first_same_edge_breakout_matched_watch_id"],
+            "V2-EARLY-SUCCESSOR",
+        )
+        self.assertTrue(observer["first_score_flow_pass_before_first_breakout"])
+        self.assertEqual(
+            observer["minutes_from_first_score_flow_pass_to_first_breakout"],
+            30.0,
+        )
+        self.assertEqual(
+            observer["breakout_lineage_authority"],
+            "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
         )
 
     def test_v2_max_age_observation_is_attached_to_csv_at_watch_end(self):
@@ -1684,6 +1729,14 @@ class HistoricalReplayTests(unittest.TestCase):
                 "observation_bar_count": 3,
                 "full_four_lane_flow_aligned_bars": 2,
                 "score_and_flow_observation_pass_bars": 1,
+                "same_edge_breakout_count": 1,
+                "first_same_edge_breakout_time_utc": "2026-12-20T11:45:00+00:00",
+                "first_same_edge_breakout_handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                "same_edge_breakout_audits": [{
+                    "breakout_time_utc": "2026-12-20T11:45:00+00:00",
+                    "matched_watch_id": "V2-EARLY-SUCCESSOR",
+                    "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                }],
                 "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY",
             }],
         }
@@ -1700,6 +1753,22 @@ class HistoricalReplayTests(unittest.TestCase):
         )[0]
         self.assertEqual(event["watch_id"], "V2-MAX-AGE-1")
         self.assertEqual(event["authority"], "OBSERVATION_ONLY_NO_REARM_NO_ENTRY")
+        self.assertEqual(
+            rows[0]["decision_engine_v2_max_age_observation_same_edge_breakout_count"],
+            1,
+        )
+        self.assertEqual(
+            rows[0]["decision_engine_v2_max_age_observation_first_breakout_time_utc"],
+            "2026-12-20T11:45:00+00:00",
+        )
+        self.assertEqual(
+            rows[0]["decision_engine_v2_max_age_observation_breakout_handoff_class"],
+            "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+        )
+        lineage = __import__("json").loads(
+            rows[0]["decision_engine_v2_max_age_observation_breakouts_json"]
+        )
+        self.assertEqual(lineage[0]["matched_watch_id"], "V2-EARLY-SUCCESSOR")
 
     def test_v2_post_timeout_continuation_rearms_away_from_edge_only_on_strong_full_flow(self):
         ended_watch = {
