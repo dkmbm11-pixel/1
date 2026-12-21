@@ -5511,6 +5511,36 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
 
 
 class BinanceMarketCollectorGapTests(unittest.TestCase):
+    def test_collector_continues_after_spot_endpoint_is_blocked_and_records_partial_run(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(MARKET_COLLECTOR, "restore_recent_months", return_value=[]), \
+                 patch.object(MARKET_COLLECTOR, "_collect_klines",
+                              side_effect=RuntimeError("HTTP 451 restricted location")), \
+                 patch.object(MARKET_COLLECTOR, "_collect_funding", return_value={
+                     "dataset": "funding_rate", "status": "READY", "inserted": 1,
+                     "months": [],
+                 }), \
+                 patch.object(MARKET_COLLECTOR, "_collect_open_interest", return_value={
+                     "dataset": "open_interest", "status": "READY", "inserted": 1,
+                     "months": [],
+                 }), \
+                 patch.object(MARKET_COLLECTOR, "_collect_top_trader", return_value=[]), \
+                 patch.object(MARKET_COLLECTOR, "sync_monthly_databases", return_value={
+                     "status": "SYNCED", "partitions": [], "pending_months": [],
+                 }):
+                result = MARKET_COLLECTOR.collect(temp, "test-token")
+
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(result["capture_status"], "COLLECTOR_PARTIAL")
+            self.assertEqual(len(result["failed_datasets"]), 7)
+            self.assertTrue(all(item["status"] == "UNAVAILABLE" for item in result["datasets"][:7]))
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            inventory = MARKET_DB.inspect_database_inventory(temp)
+            self.assertEqual(inventory["latest_collector_run"]["status"], "COLLECTOR_PARTIAL")
+            details = inventory["latest_collector_run"]["details"]
+            self.assertEqual(len(details["failed_datasets"]), 7)
+            self.assertIn("HTTP 451", details["results"][0]["error"])
+
     @staticmethod
     def _raw_kline(open_ms, interval_ms=15 * 60 * 1000):
         return [
