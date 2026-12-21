@@ -886,6 +886,38 @@ class HistoricalReplayTests(unittest.TestCase):
             close_ms, str(total_quote), 10, "0.5", str(taker_buy_quote), "0",
         ]
 
+    def test_historical_metric_pagination_stops_on_repeated_terminal_page(self):
+        calls = []
+
+        def paged(path, params, api_key=None):
+            calls.append(dict(params))
+            if len(calls) == 1:
+                return [
+                    {"timestamp": 100, "sumOpenInterest": "10"},
+                    {"timestamp": 200, "sumOpenInterest": "11"},
+                ]
+            # Simulate an overlapping/stale page returned by the API after
+            # the cursor has already advanced past timestamp 200.
+            return [
+                {"timestamp": 200, "sumOpenInterest": "11"},
+                {"timestamp": 200, "sumOpenInterest": "11"},
+            ]
+
+        with patch.object(APP.HistoricalReplayProvider, "_request_metric_json",
+                          side_effect=paged):
+            rows = APP.HistoricalReplayProvider._fetch_metric_series(
+                "/futures/data/openInterestHist",
+                100,
+                300,
+                period="15m",
+                timestamp_field="timestamp",
+                limit=2,
+            )
+
+        self.assertEqual([row["timestamp"] for row in rows], [100, 200])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1]["startTime"], 201)
+
     def test_historical_metric_request_stops_host_fallback_on_ip_rate_limit(self):
         calls = []
 
