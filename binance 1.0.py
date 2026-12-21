@@ -14392,6 +14392,111 @@ class HistoricalReplayEngine:
             active_watch["latest_lookback_bars"] = row.get("radar_lookback_bars")
         return compatible
 
+    V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS = 2.0
+    V2_PRE_BREAKOUT_REARM_MAX_EDGE_DISTANCE_FRACTION = 0.25
+    V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE = 45.0
+
+    @classmethod
+    def _evaluate_v2_pre_breakout_rearm(cls, ended_watch, row):
+        """Re-arm only a timed-out V2 watch when the same range and full directional flow recover.
+
+        This is a Replay watch/alert lifecycle diagnostic. It never selects an Entry.
+        """
+        ended_watch = ended_watch if isinstance(ended_watch, dict) else {}
+        row = row if isinstance(row, dict) else {}
+
+        def result(eligible, reason, terminal=False, **extra):
+            return {"eligible": bool(eligible), "reason": str(reason),
+                    "terminal": bool(terminal), **extra}
+
+        if str(ended_watch.get("state") or "").upper() != "DIRECTION_PRESSURE_LOST_TIMEOUT":
+            return result(False, "END_REASON_NOT_REARMABLE", True)
+        direction = str(ended_watch.get("direction") or "").strip().upper()
+        if direction not in ("BULLISH", "BEARISH"):
+            return result(False, "INVALID_PRIOR_DIRECTION", True)
+
+        def parse_time(value):
+            try:
+                stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        ended_at = parse_time(ended_watch.get("time_utc"))
+        current_at = parse_time(row.get("time_utc"))
+        if ended_at is None or current_at is None:
+            return result(False, "INVALID_REARM_TIMESTAMP", True)
+        age_minutes = (current_at - ended_at).total_seconds() / 60.0
+        if age_minutes <= 0:
+            return result(False, "REARM_WINDOW_NOT_STARTED", False)
+        if age_minutes > cls.V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS * 60.0:
+            return result(False, "REARM_WINDOW_EXPIRED", True)
+
+        if not bool(row.get("compression_valid")):
+            return result(False, "COMPRESSION_NOT_ACTIVE", True)
+        status = str(row.get("radar_status") or "").strip().upper()
+        if status in {
+            "BREAKOUT_ALREADY_MOVED", "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED",
+            "NO_CLEAR_COMPRESSION", "LIVE_BREAKOUT_TOUCHED_WAIT_1H_CLOSE",
+        }:
+            return result(False, "RANGE_OR_BREAKOUT_HYPOTHESIS_INVALID", True)
+
+        prior_range = {
+            "direction": direction,
+            "range_high": ended_watch.get("range_high"),
+            "range_low": ended_watch.get("range_low"),
+        }
+        if not cls._pre_breakout_watch_range_compatible(prior_range, row):
+            return result(False, "SAME_RANGE_EDGE_NOT_PRESERVED", True)
+
+        try:
+            price = float(row.get("price"))
+            high = float(row.get("range_high"))
+            low = float(row.get("range_low"))
+            score = float(row.get("radar_score"))
+        except (TypeError, ValueError, OverflowError):
+            return result(False, "MISSING_PRICE_RANGE_OR_SCORE", False)
+        width = high - low
+        if not all(math.isfinite(value) for value in (price, high, low, score)) or width <= 0:
+            return result(False, "INVALID_PRICE_RANGE_OR_SCORE", True)
+        if price < low or price > high:
+            return result(False, "PRICE_LEFT_COMPRESSED_RANGE", True)
+
+        active_edge = high if direction == "BULLISH" else low
+        edge_distance_fraction = (
+            (active_edge - price) / width
+            if direction == "BULLISH" else
+            (price - active_edge) / width
+        )
+        if edge_distance_fraction < 0:
+            return result(False, "BREAKOUT_EDGE_ALREADY_CROSSED", True)
+        if edge_distance_fraction > cls.V2_PRE_BREAKOUT_REARM_MAX_EDGE_DISTANCE_FRACTION:
+            return result(False, "PRICE_NOT_YET_NEAR_ACTIVE_EDGE", False,
+                          edge_distance_fraction=round(edge_distance_fraction, 4))
+        if score < cls.V2_PRE_BREAKOUT_REARM_MIN_RADAR_SCORE:
+            return result(False, "DIRECTIONAL_PRESSURE_SCORE_TOO_LOW", False, score=score)
+
+        required_flows = (
+            "spot_flow_15m", "spot_flow_1h",
+            "futures_flow_15m", "futures_flow_1h",
+        )
+        flow_state = {
+            key: str(row.get(key) or "UNKNOWN").strip().upper()
+            for key in required_flows
+        }
+        if any(value != direction for value in flow_state.values()):
+            return result(False, "SPOT_FUTURES_15M_1H_NOT_FULLY_ALIGNED", False,
+                          flow=flow_state)
+
+        return result(
+            True, "SAME_RANGE_NEAR_EDGE_WITH_SPOT_FUTURES_15M_1H_CONFIRMATION",
+            False, direction=direction, age_minutes=round(age_minutes, 1),
+            edge_distance_fraction=round(edge_distance_fraction, 4),
+            radar_score=round(score, 2), flow=flow_state,
+        )
+
     @classmethod
     def _advance_pre_breakout_watch(cls, active_watch, row, generation):
         """Advance one Replay 15M row through a latched warning with bounded grace.
@@ -15586,6 +15691,7 @@ class HistoricalReplayEngine:
         pre_breakout_watch_generation = 0
         active_v2_pre_breakout_watch = None
         v2_pre_breakout_watch_generation = 0
+        pending_v2_pre_breakout_rearm = None
         breakout_ids = set()
         v2_breakout_ids = {}
         v2_breakout_level_variation_keys = set()
@@ -15757,6 +15863,9 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_pre_breakout_watch_id": "—",
                 "decision_engine_v2_pre_breakout_watch_tier": "—",
                 "decision_engine_v2_pre_breakout_degraded_bars": 0,
+                "decision_engine_v2_pre_breakout_rearm_state": "OFF",
+                "decision_engine_v2_pre_breakout_rearm_from_watch_id": "—",
+                "decision_engine_v2_pre_breakout_rearm_reason": "NO_PENDING_TIMEOUT_WATCH",
                 "decision_engine_v2_breakout_setup_event_time_ms": v2_breakout.get("setup_event_time_ms"),
                 "decision_engine_v2_breakout_level": v2_breakout.get("breakout_level"),
                 "trend_trade_status": trend_setup.get("status", "NOT_EVALUATED"),
@@ -15793,10 +15902,16 @@ class HistoricalReplayEngine:
                 if active_pre_breakout_watch else 0
             )
 
+            previous_v2_watch = (
+                dict(active_v2_pre_breakout_watch)
+                if isinstance(active_v2_pre_breakout_watch, dict) else None
+            )
             v2_watch_row = {
                 "time_utc": row["time_utc"],
                 "price": row["price"],
                 "radar_status": v2_watch_status,
+                "radar_engine_state": v2_breakout_state,
+                "compression_valid": v2_breakout_state == "PRE_BREAKOUT_WATCH",
                 "radar_direction": v2_breakout_direction,
                 "radar_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
                 "radar_lookback_bars": v2_breakout.get("lookback_hours"),
@@ -15804,7 +15919,37 @@ class HistoricalReplayEngine:
                 "range_low": v2_breakout.get("range_low"),
                 "trigger_up": v2_breakout.get("trigger_up"),
                 "trigger_down": v2_breakout.get("trigger_down"),
+                "spot_flow_15m": flow_snapshot.get("spot", {}).get("spot_cvd_15m"),
+                "spot_flow_1h": flow_snapshot.get("spot", {}).get("spot_cvd_1h"),
+                "futures_flow_15m": flow_snapshot.get("futures", {}).get("futures_cvd_15m"),
+                "futures_flow_1h": flow_snapshot.get("futures", {}).get("futures_cvd_1h"),
             }
+            rearm_candidate_used = None
+            rearm_evaluation = None
+            if active_v2_pre_breakout_watch is None and pending_v2_pre_breakout_rearm:
+                rearm_evaluation = cls._evaluate_v2_pre_breakout_rearm(
+                    pending_v2_pre_breakout_rearm, v2_watch_row,
+                )
+                row["decision_engine_v2_pre_breakout_rearm_state"] = (
+                    "READY" if rearm_evaluation.get("eligible")
+                    else "PENDING" if not rearm_evaluation.get("terminal")
+                    else "REJECTED"
+                )
+                row["decision_engine_v2_pre_breakout_rearm_from_watch_id"] = (
+                    pending_v2_pre_breakout_rearm.get("watch_id") or "—"
+                )
+                row["decision_engine_v2_pre_breakout_rearm_reason"] = rearm_evaluation.get("reason", "UNKNOWN")
+                if rearm_evaluation.get("eligible"):
+                    rearm_candidate_used = dict(pending_v2_pre_breakout_rearm)
+                    # The V2 engine has validated compression but its directional
+                    # classifier is unresolved. Re-arm only the old side as EARLY;
+                    # CORE promotion still requires the normal V2 CORE criteria.
+                    v2_watch_row["radar_status"] = "PRE_BREAKOUT_EARLY_WATCH"
+                    v2_watch_row["radar_direction"] = rearm_candidate_used["direction"]
+                    pending_v2_pre_breakout_rearm = None
+                elif rearm_evaluation.get("terminal"):
+                    pending_v2_pre_breakout_rearm = None
+
             (active_v2_pre_breakout_watch, v2_watch_events,
              v2_pre_breakout_watch_generation, v2_watch_state) = cls._advance_pre_breakout_watch(
                 active_v2_pre_breakout_watch, v2_watch_row, v2_pre_breakout_watch_generation
@@ -15812,7 +15957,63 @@ class HistoricalReplayEngine:
             for v2_event in v2_watch_events:
                 v2_event["event_type"] = "V2_" + str(v2_event.get("event_type") or "")
             events.extend(v2_watch_events)
-            row["decision_engine_v2_pre_breakout_watch_state"] = v2_watch_state
+
+            if rearm_candidate_used and active_v2_pre_breakout_watch is not None:
+                prior_watch_id = str(rearm_candidate_used.get("watch_id") or "—")
+                active_v2_pre_breakout_watch["rearmed_from_watch_id"] = prior_watch_id
+                active_v2_pre_breakout_watch["rearm_reason"] = rearm_evaluation.get("reason")
+                row["decision_engine_v2_pre_breakout_rearm_state"] = "REARMED"
+                row["decision_engine_v2_pre_breakout_rearm_from_watch_id"] = prior_watch_id
+                row["decision_engine_v2_pre_breakout_rearm_reason"] = rearm_evaluation.get("reason")
+                events.append({
+                    "event_type": "V2_PRE_BREAKOUT_WATCH_REARMED",
+                    "time_utc": row.get("time_utc"),
+                    "price": row.get("price"),
+                    "direction": rearm_candidate_used.get("direction"),
+                    "state": "REARMED_SAME_RANGE_AFTER_TIMEOUT",
+                    "watch_id": active_v2_pre_breakout_watch.get("watch_id"),
+                    "prior_watch_id": prior_watch_id,
+                    "watch_tier": active_v2_pre_breakout_watch.get("watch_tier"),
+                    "range_high": active_v2_pre_breakout_watch.get("range_high"),
+                    "range_low": active_v2_pre_breakout_watch.get("range_low"),
+                    "edge_distance_fraction": rearm_evaluation.get("edge_distance_fraction"),
+                    "flow": rearm_evaluation.get("flow"),
+                    "details": (
+                        "Same compressed range and active breakout edge remained valid; "
+                        "price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. "
+                        "Re-armed as EARLY watch only; this is not an Entry."
+                    ),
+                })
+                pending_v2_pre_breakout_rearm = None
+            elif previous_v2_watch is None and active_v2_pre_breakout_watch is not None:
+                # A fresh independent directional watch supersedes the older pending candidate.
+                if pending_v2_pre_breakout_rearm:
+                    pending_v2_pre_breakout_rearm = None
+            elif previous_v2_watch is not None and active_v2_pre_breakout_watch is None:
+                ended_v2_events = [
+                    item for item in v2_watch_events
+                    if item.get("event_type") == "V2_PRE_BREAKOUT_WATCH_ENDED"
+                ]
+                ended_event = ended_v2_events[-1] if ended_v2_events else None
+                if (
+                    ended_event
+                    and str(ended_event.get("state") or "").upper() == "DIRECTION_PRESSURE_LOST_TIMEOUT"
+                ):
+                    pending_v2_pre_breakout_rearm = dict(ended_event)
+                    row["decision_engine_v2_pre_breakout_rearm_state"] = "PENDING"
+                    row["decision_engine_v2_pre_breakout_rearm_from_watch_id"] = (
+                        ended_event.get("watch_id") or "—"
+                    )
+                    row["decision_engine_v2_pre_breakout_rearm_reason"] = (
+                        "WAITING_FOR_SAME_RANGE_EDGE_AND_FULL_FLOW"
+                    )
+                else:
+                    pending_v2_pre_breakout_rearm = None
+
+            row["decision_engine_v2_pre_breakout_watch_state"] = (
+                "REARMED" if rearm_candidate_used and active_v2_pre_breakout_watch
+                else v2_watch_state
+            )
             row["decision_engine_v2_pre_breakout_watch_id"] = (
                 active_v2_pre_breakout_watch.get("watch_id")
                 if active_v2_pre_breakout_watch else "—"
@@ -16338,6 +16539,10 @@ class HistoricalReplayEngine:
             matched_leads=v2_pre_breakout_leads,
             max_gap_hours=cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS,
         )
+        v2_rearm_events = [
+            event for event in events
+            if event.get("event_type") == "V2_PRE_BREAKOUT_WATCH_REARMED"
+        ]
         setup_summary = cls._summarize_reversal_setup_events(events)
         watch_summary = cls._summarize_pre_breakout_watch_events(events)
         v2_watch_summary = cls._summarize_pre_breakout_watch_events(
@@ -16400,6 +16605,10 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_near_miss_average_gap_minutes": v2_near_miss_summary["average_gap_minutes"],
             "decision_engine_v2_pre_breakout_near_miss_max_gap_hours": cls.V2_PRE_BREAKOUT_NEAR_MISS_MAX_HOURS,
             "decision_engine_v2_pre_breakout_near_miss_episodes": v2_near_miss_summary["episodes"],
+            "decision_engine_v2_pre_breakout_rearm_count": len(v2_rearm_events),
+            "decision_engine_v2_pre_breakout_rearm_max_gap_hours": cls.V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS,
+            "decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction": cls.V2_PRE_BREAKOUT_REARM_MAX_EDGE_DISTANCE_FRACTION,
+            "decision_engine_v2_pre_breakout_rearm_events": v2_rearm_events,
             "decision_engine_v2_pre_breakout_matched_breakouts": len(v2_pre_breakout_leads),
             "decision_engine_v2_pre_breakout_unmatched_breakouts": max(
                 0, len(v2_breakout_detection_events) - len(v2_pre_breakout_leads)
@@ -17319,6 +17528,20 @@ class App:
                 f"{summary.get('decision_engine_v2_pre_breakout_near_miss_max_gap_hours', 2.0):g}h after watch end · "
                 f"end reasons {summary.get('decision_engine_v2_pre_breakout_near_miss_end_reason_counts', {}) or '—'}"
             )
+            rearm_events = summary.get("decision_engine_v2_pre_breakout_rearm_events") or []
+            lines.append(
+                "V2 SAME-RANGE RE-ARM (watch only, never Entry): "
+                f"{summary.get('decision_engine_v2_pre_breakout_rearm_count', 0)} re-armed episodes · "
+                f"within {summary.get('decision_engine_v2_pre_breakout_rearm_max_gap_hours', 2.0):g}h · "
+                f"edge distance ≤ {summary.get('decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction', 0.25):g} range width · "
+                "Spot/Futures 15M+1H aligned"
+            )
+            for item in rearm_events[:12]:
+                lines.append(
+                    f"  V2 RE-ARM {item.get('prior_watch_id')} → {item.get('watch_id')} "
+                    f"{item.get('direction')} · {item.get('time_utc')} · "
+                    f"edge distance {item.get('edge_distance_fraction')} · EARLY only"
+                )
             for item in near_misses[:12]:
                 lines.append(
                     f"  V2 NEAR MISS {item.get('watch_id')} {item.get('direction')} · "
