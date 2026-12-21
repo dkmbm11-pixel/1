@@ -394,6 +394,56 @@ def summarize_v2_tp1_quality(entry_decision) -> str:
     return " · ".join(parts)
 
 
+def build_decision_summary_fallback(report) -> str:
+    """Build a compact Summary from the saved report if dashboard rendering did not retain it."""
+    report = report if isinstance(report, dict) else {}
+    flow = report.get("flow") or {}
+    quality = report.get("data_quality") or {}
+    v2 = report.get("decision_engine_v2") or {}
+    market = v2.get("market_location") or {}
+    structures = market.get("structures") or {}
+    decision = report.get("entry_decision") or {}
+    selected = decision.get("selected") or {}
+    plan = selected.get("plan") or {}
+    reversal = v2.get("reversal") or {}
+
+    def value(item, key, default="—"):
+        result = item.get(key) if isinstance(item, dict) else None
+        return default if result in (None, "") else result
+
+    lines = [
+        "BINANCE 1.0 · BTC DECISION SUMMARY",
+        f"BTC {value(report, 'btc_price')} · BIAS {value(flow, 'bias')} · STAGE {value(flow, 'stage')}",
+        f"DATA {value(quality, 'status')} · {value(quality, 'fresh_metrics', 0)}/{value(quality, 'expected_metrics', EXPECTED_INDICATOR_COUNT)} metrics",
+        f"ENGINE {value(v2, 'engine_id', DECISION_ENGINE_ID)} · {value(v2, 'engine_version', DECISION_ENGINE_VERSION)} · {value(v2, 'status')}",
+        "MARKET LOCATION · DAILY " + str(value(market, "daily_bias")) +
+        " · REGIME " + str(value(market, "trend_regime")),
+        "MTF · " + " · ".join(
+            f"{tf.upper()} {value(structures.get(tf) or {}, 'state')}"
+            for tf in ("1d", "4h", "1h", "15m")
+        ),
+        "MAJOR REVERSAL WATCH",
+    ]
+    for side in ("LONG", "SHORT"):
+        lane = reversal.get(side) or {}
+        lines.append(
+            f"{side} · {value(lane, 'state', 'WAIT_SWEEP')} · "
+            f"score {value(lane, 'score', 0)}/100 · zone {value(lane, 'level')} · "
+            f"trigger {value(lane, 'trigger')} · invalidation {value(lane, 'invalidation')}"
+        )
+    lines.extend([
+        "ENTRY DECISION · " + str(value(decision, "state", "WAIT_NO_VALID_ENTRY")),
+        (
+            f"{value(selected, 'side')} · {value(selected, 'source_code')} · "
+            f"ENTRY {value(plan, 'entry')} · SL {value(plan, 'stop_loss')} · "
+            f"TP1 {value(plan, 'take_profit_1')} · RR {value(selected, 'effective_rr')}R"
+            if selected else str(value(decision, "reason", "Chưa có Entry đủ điều kiện."))
+        ),
+        "NEXT · " + str(value(decision, "reason", "Tiếp tục theo dõi trigger và điều kiện xác nhận.")),
+    ])
+    return "\\n".join(lines).strip()
+
+
 def analysis_report_uploadable(report, summary_text, stale=False, upload_active=False):
     """Only a complete, current successful report may be uploaded."""
     return bool(
@@ -21449,9 +21499,20 @@ class App:
     def _refresh_github_upload_buttons(self):
         """Enable upload only for a complete, fresh, successful analysis report."""
         report = getattr(self, "analysis_last_report", None)
+        summary = str(getattr(self, "analysis_summary_text", "") or "").strip()
+        # The V2 dashboard normally creates this Summary during rendering. Keep
+        # upload available when an otherwise successful report survives but the
+        # dashboard text was not retained (for example, after a UI refresh).
+        if (
+            not summary and isinstance(report, dict)
+            and str(report.get("report_text") or "").strip()
+        ):
+            summary = build_decision_summary_fallback(report)
+            self.analysis_summary_text = summary
+            self._update_analysis_report_freshness()
         enabled = analysis_report_uploadable(
             report,
-            getattr(self, "analysis_summary_text", ""),
+            summary,
             stale=getattr(self, "_analysis_report_stale", False),
             upload_active=getattr(self, "_github_upload_active", False),
         )
