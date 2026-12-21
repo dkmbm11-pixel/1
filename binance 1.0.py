@@ -441,7 +441,7 @@ def build_decision_summary_fallback(report) -> str:
         ),
         "NEXT · " + str(value(decision, "reason", "Tiếp tục theo dõi trigger và điều kiện xác nhận.")),
     ])
-    return "\\n".join(lines).strip()
+    return "\n".join(lines).strip()
 
 
 def analysis_report_uploadable(report, summary_text, stale=False, upload_active=False):
