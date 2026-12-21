@@ -219,6 +219,27 @@ def _collect_klines(manager, market, interval, now_ms, bootstrap_days):
     }
 
 
+def _collect_klines_safely(manager, market, interval, now_ms, bootstrap_days):
+    """Keep one Binance market/interval outage from aborting the whole collector run."""
+    market_key = "BINANCE_SPOT" if market == "SPOT" else "BINANCE_USDM_FUTURES"
+    source = "BINANCE_SPOT_PUBLIC_KLINES" if market == "SPOT" else "BINANCE_USDM_PUBLIC_KLINES"
+    try:
+        return _collect_klines(manager, market, interval, now_ms, bootstrap_days)
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {exc}"
+        manager.update_watermark(
+            source=source, dataset="klines", market=market_key, interval=interval,
+            status="UNAVAILABLE", error=detail, fetched_at_ms=now_ms,
+        )
+        return {
+            "dataset": f"{market_key}:{interval}",
+            "inserted": 0,
+            "status": "UNAVAILABLE",
+            "error": detail,
+            "months": [],
+        }
+
+
 def _collect_funding(manager, now_ms):
     source = "BINANCE_USDM_FUNDING_RATE"
     market = "BINANCE_USDM_FUTURES"
@@ -417,18 +438,34 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
     changed_months = set()
 
     # High-resolution 1m candles preserve the source data for Spot/Futures flow proxies.
+    # Treat each endpoint independently: a geographically blocked Spot endpoint must
+    # not prevent attempts for Futures klines, funding, OI or Top Trader.
     for market in ("SPOT", "FUTURES"):
-        result = _collect_klines(manager, market, "1m", now_ms, bootstrap_days_1m)
+        result = _collect_klines_safely(manager, market, "1m", now_ms, bootstrap_days_1m)
         results.append(result)
         changed_months.update(result.get("months") or [])
 
     # Store the main market-structure frames used by the Decision Engine and Replay.
     for interval in ("5m", "15m", "1h", "4h", "1d"):
-        result = _collect_klines(manager, "FUTURES", interval, now_ms, bootstrap_days_ohlc)
+        result = _collect_klines_safely(
+            manager, "FUTURES", interval, now_ms, bootstrap_days_ohlc,
+        )
         results.append(result)
         changed_months.update(result.get("months") or [])
 
-    funding = _collect_funding(manager, now_ms)
+    try:
+        funding = _collect_funding(manager, now_ms)
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {exc}"
+        manager.update_watermark(
+            source="BINANCE_USDM_FUNDING_RATE", dataset="funding_rate",
+            market="BINANCE_USDM_FUTURES", interval="8h",
+            status="UNAVAILABLE", error=detail, fetched_at_ms=now_ms,
+        )
+        funding = {
+            "dataset": "funding_rate", "status": "UNAVAILABLE",
+            "inserted": 0, "error": detail, "months": [],
+        }
     results.append(funding)
     changed_months.update(funding.get("months") or [])
 
@@ -441,15 +478,24 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
     for item in top:
         changed_months.update(item.get("months") or [])
 
+    partial_statuses = {"UNAVAILABLE", "MISSING_API_KEY", "GAP_DETECTED"}
+    failed_datasets = [
+        str(item.get("dataset") or "UNKNOWN")
+        for item in results
+        if str(item.get("status") or "").upper() in partial_statuses
+    ]
+    capture_status = "COLLECTOR_PARTIAL" if failed_datasets else "COLLECTOR_SUCCESS"
     run_id = manager.record_capture_run(
         captured_at_ms=now_ms,
         candle_count=sum(int(x.get("inserted") or 0) for x in results if "FUTURES" in x.get("dataset", "") or "SPOT" in x.get("dataset", "")),
         metric_count=sum(int(x.get("inserted") or 0) for x in results if x.get("dataset") in {"funding_rate", "open_interest", "top_trader_positions", "top_trader_accounts"}),
-        status="COLLECTOR_SUCCESS",
+        status=capture_status,
         details={
             "collector": "GITHUB_ACTIONS_SCHEDULED",
             "restored_months": restored,
             "heatmap_stored": False,
+            "partial": bool(failed_datasets),
+            "failed_datasets": failed_datasets,
             "results": results,
         },
     )
@@ -461,8 +507,10 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         project_root, token, repository=repository, months=sorted(changed_months),
     )
     return {
-        "status": "SUCCESS",
+        "status": "PARTIAL" if failed_datasets else "SUCCESS",
         "run_id": run_id,
+        "capture_status": capture_status,
+        "failed_datasets": failed_datasets,
         "restored_months": restored,
         "updated_months": sorted(changed_months),
         "datasets": results,
