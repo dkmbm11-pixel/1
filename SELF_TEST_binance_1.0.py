@@ -3797,6 +3797,41 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertEqual(app.upload_report_button.state, "normal")
         self.assertEqual(app.upload_report_page_button.state, "normal")
 
+    def test_analysis_error_is_kept_visible_in_analysis_page(self):
+        class FakeVar:
+            def __init__(self):
+                self.value = None
+
+            def set(self, value):
+                self.value = value
+
+        class FakeLabel:
+            def __init__(self):
+                self.manager = ""
+                self.pack_args = None
+
+            def winfo_manager(self):
+                return self.manager
+
+            def pack(self, **kwargs):
+                self.manager = "packed"
+                self.pack_args = kwargs
+
+        app = object.__new__(APP.App)
+        app.analysis_status_var = FakeVar()
+        app.analysis_error_var = FakeVar()
+        app.analysis_error_label = FakeLabel()
+        app.analysis_views = object()
+        detail = "RuntimeError: dashboard render failed"
+        result = APP.App._show_analysis_error(app, detail)
+
+        self.assertEqual(result, detail)
+        self.assertEqual(app._last_analysis_error, detail)
+        self.assertIn(detail, app.analysis_status_var.value)
+        self.assertIn(detail, app.analysis_error_var.value)
+        self.assertEqual(app.analysis_error_label.manager, "packed")
+        self.assertIs(app.analysis_error_label.pack_args["before"], app.analysis_views)
+
     def test_stale_report_is_retained_but_upload_buttons_are_disabled(self):
         class FakeVar:
             def __init__(self):
