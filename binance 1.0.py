@@ -781,6 +781,70 @@ def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPO
     }
 
 
+def upload_report_and_market_database_to_github(
+    project_root, token, report_text, *, repository=GITHUB_REPORT_REPOSITORY,
+):
+    """Upload the Full Report and every queued monthly database partition independently.
+
+    Both sides are attempted even if one fails. Failed database partitions remain queued
+    locally through sync_monthly_databases; a report commit is not rolled back.
+    """
+    result = {
+        "status": "PARTIAL",
+        "report": {"status": "NOT_STARTED"},
+        "database": {"status": "NOT_STARTED"},
+        "automatic": False,
+    }
+    try:
+        report_result = upload_report_to_github(token, report_text, repository=repository)
+        result["report"] = {"status": "UPLOADED", **report_result}
+    except Exception as exc:
+        result["report"] = {
+            "status": "FAILED",
+            "error": f"{type(exc).__name__}: {exc}",
+            "status_code": getattr(exc, "status_code", None),
+        }
+
+    try:
+        manager = MonthlyMarketDatabase(project_root)
+        pending = manager.pending_months()
+        if not pending:
+            result["database"] = {
+                "status": "UP_TO_DATE", "months": [], "pending_months": [],
+            }
+        else:
+            database_result = sync_monthly_databases(
+                project_root, token, repository=repository, months=pending,
+            )
+            result["database"] = {
+                "status": "SYNCED",
+                "months": [
+                    str(item.get("month"))
+                    for item in database_result.get("partitions", [])
+                ],
+                "partitions": database_result.get("partitions", []),
+                "pending_months": database_result.get("pending_months", []),
+            }
+    except Exception as exc:
+        try:
+            remaining = MonthlyMarketDatabase(project_root).pending_months()
+        except Exception:
+            remaining = []
+        result["database"] = {
+            "status": "FAILED",
+            "error": f"{type(exc).__name__}: {exc}",
+            "status_code": getattr(exc, "status_code", None),
+            "pending_months": remaining,
+        }
+
+    report_ok = result["report"].get("status") == "UPLOADED"
+    database_ok = result["database"].get("status") in ("SYNCED", "UP_TO_DATE")
+    result["status"] = "SYNCED" if report_ok and database_ok else (
+        "FAILED" if not report_ok and not database_ok else "PARTIAL"
+    )
+    return result
+
+
 class GitHubReplayUploadError(RuntimeError):
     """Replay upload failure, optionally carrying files that already committed."""
 
@@ -19861,8 +19925,10 @@ class App:
         except Exception as exc:
             self.status.set(f"Không lưu được cài đặt Auto Upload: {type(exc).__name__}: {exc}")
             return False
-        self.status.set("AUTO UPLOAD REPORT · " + ("BẬT · sẽ upload Summary + Full Analysis sau mỗi lần ANALYZE." if enabled
-                                                   else "TẮT · chỉ upload thủ công."))
+        self.status.set("AUTO UPLOAD REPORT + DB · " + (
+            "BẬT · sau ANALYZE sẽ upload Full Report và Database đang chờ."
+            if enabled else "TẮT · Database được giữ local đến khi upload thủ công."
+        ))
         return True
 
     def _save_auto_interval_minutes(self, event=None):
@@ -20635,11 +20701,12 @@ class App:
         self.copy_report_button = ttk.Button(analysis_top, text="COPY FULL REPORT", command=self.copy_analysis_report)
         self.copy_report_button.pack(side="left", padx=(0, 5))
         self.upload_report_button = ttk.Button(
-            analysis_top, text="UPLOAD REPORT", command=self.upload_analysis_report_to_github, state="disabled"
+            analysis_top, text="UPLOAD REPORT + DB",
+            command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_button.pack(side="left", padx=(0, 5))
         self.auto_upload_report_check = ttk.Checkbutton(
-            analysis_top, text="TỰ UPLOAD SAU ANALYZE",
+            analysis_top, text="TỰ UPLOAD REPORT + DB",
             variable=self.auto_upload_report_var,
             command=self._save_auto_upload_report_setting,
         )
@@ -20960,10 +21027,10 @@ class App:
         full_report_tools.pack(fill="x", pady=(0, 4))
         ttk.Button(full_report_tools, text="COPY FULL REPORT", command=self.copy_analysis_report).pack(side="left")
         self.upload_report_page_button = ttk.Button(
-            full_report_tools, text="UPLOAD TO GITHUB", command=self.upload_analysis_report_to_github, state="disabled"
+            full_report_tools, text="UPLOAD REPORT + DB", command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_page_button.pack(side="left", padx=(6, 0))
-        ttk.Label(full_report_tools, text="Summary + toàn bộ Analysis Engine · upload lên repo main/binance_report.",
+        ttk.Label(full_report_tools, text="Upload Full Report + Database partitions đang chờ lên GitHub.",
                   foreground="#666666").pack(side="left", padx=10)
         self.report_freshness_var = tk.StringVar(value=analysis_report_freshness_text(None, ""))
         self.report_freshness_label = ttk.Label(
@@ -21421,13 +21488,21 @@ class App:
             )
             return False
         payload = compose_full_report_text(summary_text, engine_text)
+        pending_months = MonthlyMarketDatabase(ROOT_DIR).pending_months()
+        pending_text = ", ".join(pending_months) if pending_months else (
+            "Không có partition chờ upload (Database đã đồng bộ)."
+        )
         if not automatic:
             confirmed = messagebox.askyesno(
-                "UPLOAD REPORT TO GITHUB",
-                "Sẽ tạo/cập nhật file report trên GitHub:\n\n"
-                "Repository: dkmbm11-pixel/1\nBranch: main\nPath: report\n\n"
-                "Nội dung gồm BTC Decision Summary + toàn bộ Analysis Engine report. "
-                "GitHub vẫn lưu lịch sử commit cũ. Tiếp tục upload?"
+                "UPLOAD REPORT + DATABASE TO GITHUB",
+                "Sẽ upload cả hai thành phần:\n\n"
+                "1. FULL REPORT: dkmbm11-pixel/1 · main/binance_report\n"
+                "   BTC Decision Summary + toàn bộ Analysis Engine report\n\n"
+                "2. MARKET DATABASE: GitHub Releases\n"
+                f"   Partition đang chờ: {pending_text}\n\n"
+                "Hai tác vụ được thử độc lập. Nếu một tác vụ lỗi, tác vụ còn lại vẫn được thử; "
+                "Database lỗi sẽ tiếp tục nằm trong hàng đợi local.\n\n"
+                "Tiếp tục upload cả Report + Database?"
             )
             if not confirmed:
                 return False
@@ -21460,8 +21535,8 @@ class App:
             self._github_token = token
         self._github_upload_active = True
         self._refresh_github_upload_buttons()
-        self.analysis_status_var.set("Đang upload Full Report lên GitHub…")
-        self.status.set("GitHub: đang cập nhật dkmbm11-pixel/1 · main/binance_report…")
+        self.analysis_status_var.set("Đang upload Full Report + Market Database lên GitHub…")
+        self.status.set("GitHub: đang upload Full Report + các Database partition đang chờ…")
         self._github_upload_automatic = bool(automatic)
         threading.Thread(
             target=self._github_upload_worker,
@@ -21472,19 +21547,22 @@ class App:
         return True
 
     def _github_upload_worker(self, token, payload, automatic=False):
-        """Run network I/O off the Tk thread and return status through the app queue."""
+        """Upload Full Report and queued Database partitions in one background workflow."""
         try:
-            result = upload_report_to_github(token, payload)
+            result = upload_report_and_market_database_to_github(
+                ROOT_DIR, token, payload, repository=GITHUB_REPORT_REPOSITORY,
+            )
             result["automatic"] = bool(automatic)
-            self.events.put(("github_upload_done", result))
-        except GitHubAPIError as exc:
-            self.events.put(("github_upload_error", {
-                "message": str(exc), "status_code": exc.status_code,
-                "automatic": bool(automatic),
-            }))
+            self.events.put(("github_combined_upload_done", result))
         except Exception as exc:
-            self.events.put(("github_upload_error", {
-                "message": f"{type(exc).__name__}: {exc}", "status_code": None,
+            self.events.put(("github_combined_upload_done", {
+                "status": "FAILED",
+                "report": {
+                    "status": "FAILED",
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "status_code": getattr(exc, "status_code", None),
+                },
+                "database": {"status": "NOT_ATTEMPTED"},
                 "automatic": bool(automatic),
             }))
 
@@ -22148,9 +22226,8 @@ class App:
             self._update_analysis_report_freshness()
             self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
-            if market_database_capture:
-                self._start_market_database_sync(market_database_capture)
-            self.analysis_status_var.set(f"Đã lưu báo cáo · {json_path.name}")
+            # Database remains queued locally until the combined Report + DB upload.
+            self.analysis_status_var.set(f"Đã lưu báo cáo + Database local · {json_path.name}")
             bias = report["flow"]["bias"]
             stage = report["flow"]["stage"]
             quality = report["data_quality"]["status"]
@@ -25829,6 +25906,55 @@ class App:
                         )
                     self.status.set("GitHub Replay upload thất bại · " + error_text[:220])
                     messagebox.showerror("UPLOAD REPLAY REPORT · FAILED", error_text + partial)
+                elif kind == "github_combined_upload_done":
+                    self._github_upload_active = False
+                    self._refresh_github_upload_buttons()
+                    report_result = payload.get("report") or {}
+                    database_result = payload.get("database") or {}
+                    report_ok = report_result.get("status") == "UPLOADED"
+                    database_ok = database_result.get("status") in ("SYNCED", "UP_TO_DATE")
+                    status_codes = {
+                        report_result.get("status_code"),
+                        database_result.get("status_code"),
+                    }
+                    if 401 in status_codes or 403 in status_codes:
+                        self._github_token = None
+                    if report_ok:
+                        report_line = (
+                            "FULL REPORT: SUCCESS · "
+                            + str(report_result.get("commit_sha") or "")[:12]
+                            + " · " + str(report_result.get("url") or "")
+                        )
+                    else:
+                        report_line = "FULL REPORT: FAILED · " + str(
+                            report_result.get("error") or "Không rõ lỗi"
+                        )
+                    if database_result.get("status") == "SYNCED":
+                        months = database_result.get("months") or []
+                        db_line = "MARKET DATABASE: SYNCED · " + (
+                            ", ".join(months) if months else "không có partition mới"
+                        )
+                    elif database_result.get("status") == "UP_TO_DATE":
+                        db_line = "MARKET DATABASE: UP TO DATE · không có partition chờ upload"
+                    else:
+                        pending = database_result.get("pending_months") or []
+                        db_line = "MARKET DATABASE: FAILED · " + str(
+                            database_result.get("error") or "Không rõ lỗi"
+                        )
+                        if pending:
+                            db_line += " · còn chờ: " + ", ".join(pending)
+                    message = report_line + "\n\n" + db_line
+                    prefix = "Auto upload" if payload.get("automatic") else "Upload thủ công"
+                    if report_ok and database_ok:
+                        self.analysis_status_var.set(prefix + " Report + Database thành công.")
+                        self.status.set("Đã upload Full Report + Market Database lên GitHub.")
+                        if not payload.get("automatic"):
+                            messagebox.showinfo("UPLOAD REPORT + DATABASE · SUCCESS", message)
+                    else:
+                        self.analysis_status_var.set(prefix + " chưa hoàn tất · xem trạng thái từng phần.")
+                        self.status.set("GitHub upload một phần thất bại · dữ liệu lỗi vẫn được giữ local.")
+                        if not payload.get("automatic"):
+                            messagebox.showwarning("UPLOAD REPORT + DATABASE · PARTIAL", message)
                 elif kind == "github_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()
