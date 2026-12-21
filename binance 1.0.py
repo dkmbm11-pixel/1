@@ -17553,6 +17553,10 @@ class HistoricalReplayEngine:
                 dataset.get("historical_metrics") or {}, stamp,
             )
             metrics.extend(historical_context_metrics)
+            historical_metric_lookup = {
+                str(item.get("id") or ""): item
+                for item in historical_context_metrics if isinstance(item, dict)
+            }
             oi_snapshot = {"15m": "UNKNOWN", "1h": "UNKNOWN", "4h": "UNKNOWN"}
             radar = engine_cls._build_prediction_radar(
                 c15, c1h, c4h, price,
@@ -18393,6 +18397,18 @@ class HistoricalReplayEngine:
             row["decision_engine_v2_market_context_role"] = market_context.get(
                 "role", "RISK_CONTEXT_ONLY_NOT_STANDALONE_DIRECTION_OR_ENTRY_VETO"
             )
+            for metric_id, field_prefix in (
+                ("open_interest_delta_15m", "decision_engine_v2_oi_15m"),
+                ("open_interest_delta_1h", "decision_engine_v2_oi_1h"),
+                ("open_interest_delta_4h", "decision_engine_v2_oi_4h"),
+                ("funding_4h", "decision_engine_v2_funding"),
+                ("top_trader_1h", "decision_engine_v2_top_trader_positions"),
+                ("top_trader_accounts_1h", "decision_engine_v2_top_trader_accounts"),
+            ):
+                metric_row = historical_metric_lookup.get(metric_id) or {}
+                row[field_prefix + "_status"] = metric_row.get("status", "MISSING")
+                row[field_prefix + "_freshness"] = metric_row.get("freshness", "MISSING")
+                row[field_prefix + "_timestamp_ms"] = metric_row.get("timestamp_ms")
             row["decision_engine_v2_daily_bias"] = (decision_v2.get("market_location") or {}).get("daily_bias", "UNKNOWN")
             row["decision_engine_v2_trend_regime"] = (decision_v2.get("market_location") or {}).get("trend_regime", "UNKNOWN")
             row["decision_engine_v2_reversal_long_state"] = (decision_v2.get("reversal", {}).get("LONG") or {}).get("state", "UNKNOWN")
@@ -18769,14 +18785,35 @@ class HistoricalReplayEngine:
         if replay_helper_sha256 is None:
             replay_helper_sha256 = file_sha256(Path(__file__))
             replay_fingerprint_basis = "APPLICATION_FILE_FALLBACK"
+        historical_metric_coverage = dataset.get("historical_metric_coverage") or {}
+        oi_coverage = historical_metric_coverage.get("historical_open_interest") or {"status": "MISSING"}
+        funding_coverage = historical_metric_coverage.get("historical_funding") or {"status": "MISSING"}
+        top_trader_coverage = historical_metric_coverage.get("historical_top_trader_positioning") or {"status": "MISSING"}
         missing_context = [
             "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
-            "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
+            (
+                "Binance historical OI coverage: " + str(oi_coverage.get("status") or "MISSING")
+                + "; exact-window deltas are used only when both timestamps exist."
+            ),
+            (
+                "Binance historical Funding coverage: " + str(funding_coverage.get("status") or "MISSING")
+                + "; latest realized rate is carried only within its 12h freshness bound."
+            ),
+            (
+                "Binance historical Top Trader coverage: " + str(top_trader_coverage.get("status") or "MISSING")
+                + "; the API requires a read-only X-MBX-APIKEY header and exposes only its latest 30d."
+            ),
             "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
             "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
         ]
         source_warnings = list(dataset.get("warnings") or [])
-        source_warnings.extend(missing_context)
+        source_warnings.extend(
+            item for item in missing_context
+            if any(token in item for token in ("MISSING", "PARTIAL", "NOT_REQUESTED", "UNAVAILABLE", "OUTSIDE_API"))
+            or item.startswith("CoinGlass")
+            or item.startswith("Replay flow")
+            or item.startswith("Replay is")
+        )
         if replay_helper_sha256 is None:
             source_warnings.append("Replay source fingerprint unavailable; application file hash could not be read.")
         metadata = {
@@ -18794,13 +18831,14 @@ class HistoricalReplayEngine:
             "warnings": list(dict.fromkeys(source_warnings)),
             "data_quality": "PARTIAL_MARKET_CONTEXT",
             "binance_ohlc_flow_quality": dataset.get("data_quality", "UNKNOWN"),
+            "historical_metric_coverage": historical_metric_coverage,
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
                 "binance_5m_signed_quote_delta_proxy": "READY",
                 "coinglass_liquidation_heatmap_24h_3d_7d": "MISSING",
-                "historical_open_interest": "MISSING",
-                "historical_funding": "MISSING",
-                "historical_top_trader_positioning": "MISSING",
+                "historical_open_interest": str(oi_coverage.get("status") or "MISSING"),
+                "historical_funding": str(funding_coverage.get("status") or "MISSING"),
+                "historical_top_trader_positioning": str(top_trader_coverage.get("status") or "MISSING"),
                 "historical_executable_ticker": "MISSING",
                 "intrabar_fill_order_model": "NOT_SIMULATED",
                 "pnl_and_fees": "NOT_SIMULATED",
@@ -18823,6 +18861,9 @@ class HistoricalReplayEngine:
             },
             "replay_engine_coverage": [
                 "Decision Engine V2 is the authoritative source for Reversal, Breakout, Trend and the single Entry decision.",
+                "Historical Binance USD-M OI/Funding/Top Trader are consumed only as as-of risk context; unavailable history remains UNKNOWN and is never synthesized.",
+                "OI deltas are calculated only from exact timestamp-matched historical snapshots; the USD-M OI/Top Trader endpoint limit is approximately the latest 30 days.",
+                "Top Trader history requires the locally stored read-only Binance API Key; the key is sent only as X-MBX-APIKEY and is never written to Replay reports.",
                 "The same DecisionEngineV2.analyze snapshot function is called by live ANALYZE and walk-forward Replay.",
                 "All 15M/1H/4H/1D OHLC inputs are filtered to close_time_ms <= the current Replay timestamp.",
                 "Legacy Radar/Reversal/Trend/Breakout output is retained only as a baseline comparison and is not allowed to select the Entry.",
