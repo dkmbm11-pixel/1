@@ -14405,6 +14405,7 @@ class HistoricalReplayProvider:
             if not rows:
                 break
             page_timestamps = []
+            fresh_timestamps = []
             for item in rows:
                 if not isinstance(item, dict):
                     continue
@@ -14415,14 +14416,22 @@ class HistoricalReplayProvider:
                 if start_ms <= stamp <= end_ms:
                     by_timestamp[stamp] = dict(item)
                     page_timestamps.append(stamp)
+                    # Some Binance metric responses repeat the previous page's
+                    # final bucket. Keep deduplication, but advance only on data
+                    # at or beyond the current cursor.
+                    if stamp >= cursor:
+                        fresh_timestamps.append(stamp)
             if not page_timestamps:
                 break
-            last_stamp = max(page_timestamps)
+            # A repeated/overlapping terminal page is not a fatal Replay error.
+            # Retain all rows already collected and let coverage report any
+            # remaining window as PARTIAL_WINDOW / PARTIAL_DATA_GAPS.
+            if not fresh_timestamps:
+                break
+            last_stamp = max(fresh_timestamps)
             next_cursor = last_stamp + 1
             if next_cursor <= cursor:
-                raise RuntimeError(
-                    f"Binance pagination không tiến lên: {path} {period} tại {cursor}."
-                )
+                break
             cursor = next_cursor
             if len(rows) < limit:
                 break
