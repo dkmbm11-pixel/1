@@ -306,7 +306,21 @@ class MonthlyMarketDatabase:
             value_text = None if raw_value is None else str(raw_value)
             value_num = _finite_float(raw_value)
             status = str(row.get("source_status") or row.get("status") or "UNKNOWN").upper()
-            market = str(row.get("market") or "BINANCE_SPOT_AND_USDM").upper()
+            explicit_market = str(row.get("market") or "").strip().upper()
+            source_upper = source.upper()
+            if explicit_market:
+                market = explicit_market
+            elif metric_id.startswith("spot_") or "BINANCE SPOT" in source_upper:
+                market = "BINANCE_SPOT"
+            elif (
+                metric_id.startswith(("futures_", "open_interest_", "funding_", "top_trader_"))
+                or metric_id in ("btc_price", "top_trader_positions", "top_trader_accounts")
+                or "BINANCE FUT" in source_upper
+                or "BINANCE_USDM" in source_upper
+            ):
+                market = "BINANCE_USDM_FUTURES"
+            else:
+                market = "BINANCE_SPOT_AND_USDM"
             interval = str(row.get("tf") or row.get("interval") or "").lower()
             basis = row.get("source_basis") or row.get("basis")
             payload = _safe_metric_payload(row)
@@ -1063,44 +1077,64 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
         "top_trader_positions_1h": [],
         "top_trader_accounts_1h": [],
     }
+    # The desktop ANALYZE snapshots and the scheduled collector use different
+    # metric IDs/units. Normalize both to the exact Binance historical API shape.
     mappings = (
-        ("open_interest_value_5m", "open_interest_15m", "BINANCE_USDM_FUTURES",
+        (("open_interest_value_5m", "open_interest_4h"), "open_interest_15m",
          "timestamp", "sumOpenInterestValue"),
-        ("funding_rate", "funding", "BINANCE_USDM_FUTURES",
+        (("funding_rate", "funding_4h"), "funding",
          "fundingTime", "fundingRate"),
-        ("top_trader_positions", "top_trader_positions_1h", "BINANCE_USDM_FUTURES",
+        (("top_trader_positions", "top_trader_1h"), "top_trader_positions_1h",
          "timestamp", "longShortRatio"),
-        ("top_trader_accounts", "top_trader_accounts_1h", "BINANCE_USDM_FUTURES",
+        (("top_trader_accounts", "top_trader_accounts_1h"), "top_trader_accounts_1h",
          "timestamp", "longShortRatio"),
     )
-    gathered = {key: {} for _metric, key, _market, _ts, _value in mappings}
+    gathered = {key: {} for _metric_ids, key, _ts, _value in mappings}
+    priority = {key: {} for _metric_ids, key, _ts, _value in mappings}
     for path in sorted(root.glob("*/*.db")):
         if not path.is_file():
             continue
         try:
-            conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
+            conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
             try:
-                for metric_id, output_key, market, timestamp_key, value_key in mappings:
-                    rows = conn.execute("""
-                        SELECT observed_at_ms,value_num,status
-                        FROM metric_snapshots
-                        WHERE symbol=? AND metric_id=? AND market=?
-                          AND observed_at_ms>=? AND observed_at_ms<=?
-                          AND value_num IS NOT NULL
-                          AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
-                        ORDER BY observed_at_ms
-                    """, ("BTCUSDT", metric_id, market, start_ms, end_ms)).fetchall()
-                    for stamp, value, status in rows:
-                        try:
-                            stamp, value = int(stamp), float(value)
-                            if not math.isfinite(value):
+                for metric_ids, output_key, timestamp_key, value_key in mappings:
+                    for metric_id in metric_ids:
+                        rows = conn.execute("""
+                            SELECT observed_at_ms,value_num,status
+                            FROM metric_snapshots
+                            WHERE symbol=? AND metric_id=? AND market=?
+                              AND observed_at_ms>=? AND observed_at_ms<=?
+                              AND value_num IS NOT NULL
+                              AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
+                            ORDER BY observed_at_ms
+                        """, (
+                            "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
+                            start_ms, end_ms,
+                        )).fetchall()
+                        for stamp, value, status in rows:
+                            try:
+                                stamp, value = int(stamp), float(value)
+                                if not math.isfinite(value):
+                                    continue
+                                if output_key == "funding" and metric_id == "funding_4h":
+                                    value /= 100.0  # Desktop live metric stores rate * 100.
+                                item = {timestamp_key: stamp, value_key: value}
+                                if output_key == "funding":
+                                    item["rateType"] = "Regular"
+                                # Prefer collector's raw API values over derived/display-scaled
+                                # desktop snapshots when both have the same timestamp.
+                                row_priority = 2 if metric_id in (
+                                    "funding_rate", "open_interest_value_5m",
+                                    "top_trader_positions", "top_trader_accounts",
+                                ) else 1
+                                if (
+                                    stamp not in priority[output_key]
+                                    or row_priority >= priority[output_key][stamp]
+                                ):
+                                    gathered[output_key][stamp] = item
+                                    priority[output_key][stamp] = row_priority
+                            except (TypeError, ValueError, OverflowError):
                                 continue
-                            item = {timestamp_key: stamp, value_key: value}
-                            if output_key == "funding":
-                                item["rateType"] = "Regular"
-                            gathered[output_key][stamp] = item
-                        except (TypeError, ValueError, OverflowError):
-                            continue
             finally:
                 conn.close()
         except sqlite3.Error:
