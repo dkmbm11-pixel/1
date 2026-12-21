@@ -2,6 +2,7 @@
 import asyncio
 import importlib.util
 import math
+import sqlite3
 import tempfile
 import sys
 import time
