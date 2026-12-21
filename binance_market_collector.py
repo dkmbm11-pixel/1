@@ -371,6 +371,7 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         captured_at_ms=now_ms,
         candle_count=sum(int(x.get("inserted") or 0) for x in results if "FUTURES" in x.get("dataset", "") or "SPOT" in x.get("dataset", "")),
         metric_count=sum(int(x.get("inserted") or 0) for x in results if x.get("dataset") in {"funding_rate", "open_interest", "top_trader_positions", "top_trader_accounts"}),
+        status="COLLECTOR_SUCCESS",
         details={
             "collector": "GITHUB_ACTIONS_SCHEDULED",
             "restored_months": restored,
