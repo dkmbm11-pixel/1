@@ -715,6 +715,123 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             "take_profit_1": 110.0, "take_profit_2": 115.0,
         }
 
+    def test_reversal_early_execution_diagnostic_uses_asof_candidate_context_and_excludes_unresolved(self):
+        base = self.long_plan()
+        def plan(setup_id, risk_reward, risk_pct, score):
+            return {
+                **base,
+                "setup_id": setup_id,
+                "source_code": "REVERSAL_EARLY",
+                "risk_reward_1": risk_reward,
+                "risk_pct": risk_pct,
+                "score": score,
+                "target_source": "STRUCTURE_OR_LIQUIDITY",
+                "target_quality_state": "VERIFIED_MARKET_TARGET",
+                "event_level": 98.5,
+                "flow_state": "PARTIAL_SUPPORT",
+                "daily_context": "COUNTER_DAILY_TREND_PRIORITY_REDUCED",
+                "daily_alignment": "COUNTER_TREND_REVERSAL",
+            }
+
+        def candidate(time, setup_id, selected_plan, *, structure_1h, flow_spot_15m):
+            item = self.row(
+                time, open_=102, high=104, low=101.5, close=103,
+                plan=selected_plan, setup_id=setup_id,
+            )
+            item.update({
+                "structure_15m": "BULLISH_HH_HL",
+                "structure_1h": structure_1h,
+                "structure_4h": "BEARISH_LH_LL",
+                "structure_1d": "BEARISH_LH_LL",
+                "daily_bias": "BEARISH",
+                "decision_engine_v2_daily_bias": "BEARISH",
+                "long_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
+                "long_early_structural_status": "EARLY_ENTRY_READY",
+                "decision_engine_v2_reversal_long_state": "EARLY_TRIGGERED",
+                "flow_spot_15m": flow_spot_15m,
+                "flow_spot_1h": "BULLISH",
+                "flow_spot_4h": "UNKNOWN",
+                "flow_futures_15m": "BEARISH",
+                "flow_futures_1h": "BEARISH",
+                "decision_engine_v2_oi_15m_status": "PARSED",
+                "decision_engine_v2_oi_15m_freshness": "FRESH",
+                "decision_engine_v2_oi_1h_status": "MISSING",
+                "decision_engine_v2_oi_4h_status": "MISSING",
+                "decision_engine_v2_funding_status": "PARSED",
+                "decision_engine_v2_top_trader_positions_status": "MISSING",
+                "decision_engine_v2_top_trader_accounts_status": "MISSING",
+                "decision_engine_v2_funding_direction": "UNKNOWN",
+                "decision_engine_v2_crowding_risk": "UNKNOWN",
+                "decision_engine_v2_open_interest_delta_15m": 12.5,
+                "decision_engine_v2_funding_rate_percent": 0.001,
+                "entry_decision_candidate_setup_bars_seen": 1,
+            })
+            return item
+
+        stop_plan = plan("REV-EARLY-STOP", 1.8, 0.6, 72)
+        tp1_plan = plan("REV-EARLY-TP1", 2.6, 0.4, 84)
+        unresolved_plan = plan("REV-EARLY-OPEN", 2.1, 0.5, 78)
+        rows = [
+            candidate("2026-12-20T10:00:00+00:00", "REV-EARLY-STOP", stop_plan,
+                      structure_1h="BEARISH_LH_LL", flow_spot_15m="BEARISH"),
+            self.row("2026-12-20T10:15:00+00:00", open_=102, high=103, low=100, close=101),
+            self.row("2026-12-20T10:30:00+00:00", open_=101, high=103, low=94, close=96),
+            candidate("2026-12-20T10:45:00+00:00", "REV-EARLY-TP1", tp1_plan,
+                      structure_1h="BULLISH_HH_HL", flow_spot_15m="BULLISH"),
+            self.row("2026-12-20T11:00:00+00:00", open_=102, high=103, low=100, close=101),
+            self.row("2026-12-20T11:15:00+00:00", open_=101, high=111, low=100, close=110),
+            candidate("2026-12-20T11:30:00+00:00", "REV-EARLY-OPEN", unresolved_plan,
+                      structure_1h="UNKNOWN", flow_spot_15m="UNKNOWN"),
+            self.row("2026-12-20T11:45:00+00:00", open_=102, high=103, low=100, close=101),
+            self.row("2026-12-20T12:00:00+00:00", open_=102, high=105, low=102, close=104),
+        ]
+
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 2)
+        cases = {item["setup_id"]: item for item in result["cases"]}
+        self.assertEqual(cases["REV-EARLY-STOP"]["outcome"], "STOP_BEFORE_TP1")
+        self.assertEqual(
+            cases["REV-EARLY-TP1"]["outcome"],
+            "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        )
+        self.assertEqual(
+            cases["REV-EARLY-OPEN"]["outcome"],
+            "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+        )
+
+        frozen = cases["REV-EARLY-STOP"]["candidate_context"]
+        self.assertEqual(frozen["snapshot_time_utc"], "2026-12-20T10:00:00+00:00")
+        self.assertEqual(frozen["structure_1h"], "BEARISH_LH_LL")
+        self.assertEqual(frozen["flow_spot_15m"], "BEARISH")
+        self.assertEqual(frozen["daily_bias"], "BEARISH")
+        self.assertEqual(frozen["plan_flow_state"], "PARTIAL_SUPPORT")
+        self.assertEqual(rows[0]["entry_decision_reversal_early_quality_context_json"] != "", True)
+
+        diagnostic = result["reversal_early_quality_diagnostic"]
+        self.assertEqual(diagnostic["cohort_counts"], {
+            "reversal_early_total": 3,
+            "stop_before_tp1": 1,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 1,
+            "resolved_directional_denominator": 2,
+        })
+        self.assertEqual(
+            diagnostic["by_feature"]["structure_1h"]["BEARISH_LH_LL"]["stop_before_tp1"],
+            1,
+        )
+        self.assertEqual(
+            diagnostic["by_feature"]["structure_1h"]["BULLISH_HH_HL"]["tp1_reached"],
+            1,
+        )
+        self.assertEqual(
+            diagnostic["numeric_by_outcome"]["risk_reward_1"]["stop_before_tp1"]["median"],
+            1.8,
+        )
+        self.assertEqual(
+            diagnostic["numeric_by_outcome"]["risk_reward_1"]["tp1_reached"]["median"],
+            2.6,
+        )
+        self.assertEqual(result["verified_fill_count"], 0)
+
     def test_long_execution_audit_excludes_candidate_bar_and_tracks_tp2(self):
         rows = [
             self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
