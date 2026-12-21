@@ -405,7 +405,7 @@ class MonthlyMarketDatabase:
         finally:
             conn.close()
 
-    def record_capture_run(self, *, captured_at_ms, candle_count, metric_count, details):
+    def record_capture_run(self, *, captured_at_ms, candle_count, metric_count, details, status="ANALYZE_SUCCESS")
         conn = self._connect(month_key(captured_at_ms))
         run_id = uuid.uuid4().hex
         try:
@@ -415,7 +415,7 @@ class MonthlyMarketDatabase:
                     metric_rows_inserted, details_json
                 ) VALUES(?,?,?,?,?,?)
             """, (
-                run_id, int(captured_at_ms), "ANALYZE_SUCCESS",
+                run_id, int(captured_at_ms), str(status).upper(),
                 int(candle_count), int(metric_count), _safe_json(details),
             ))
             conn.commit()
