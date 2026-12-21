@@ -6,3 +6,10 @@
 # Binance API Key (DPAPI-encrypted for the current Windows user)
 /binance_api_key.dpapi
 /binance_api_key.dpapi.tmp
+
+# Local monthly market database and transient SQLite journals
+/market_database_local/
+*.db
+*.db-wal
+*.db-shm
+*.db.gz
