@@ -97,6 +97,7 @@ try:
         record_analysis_snapshot,
         read_ohlcv_range,
         read_historical_metric_context,
+        restore_database_range,
         sync_monthly_databases,
     )
 except ModuleNotFoundError as import_error:
@@ -134,6 +135,7 @@ except ModuleNotFoundError as import_error:
         record_analysis_snapshot,
         read_ohlcv_range,
         read_historical_metric_context,
+        restore_database_range,
         sync_monthly_databases,
     )
 
@@ -19555,10 +19557,17 @@ class HistoricalReplayEngine:
             "data_quality": "PARTIAL_MARKET_CONTEXT",
             "binance_ohlc_flow_quality": dataset.get("data_quality", "UNKNOWN"),
             "historical_metric_coverage": historical_metric_coverage,
+            "market_database": {
+                "restore_status": (dataset.get("market_database_restore") or {}).get("status", "LOCAL_DATABASE_OR_API_ONLY"),
+                "restored_months": (dataset.get("market_database_restore") or {}).get("months_restored", []),
+                "heatmap_storage": "DISABLED_EPHEMERAL_ANALYSIS_ONLY",
+                "ohlc_source": "MONTHLY_SQLITE_MERGED_WITH_BINANCE_API",
+            },
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
                 "binance_5m_signed_quote_delta_proxy": "READY",
                 "coinglass_liquidation_heatmap_24h_3d_7d": "MISSING",
+                "monthly_market_database": str((dataset.get("market_database_restore") or {}).get("status") or "LOCAL_DATABASE_OR_API_ONLY"),
                 "historical_open_interest": str(oi_coverage.get("status") or "MISSING"),
                 "historical_funding": str(funding_coverage.get("status") or "MISSING"),
                 "historical_top_trader_positioning": str(top_trader_coverage.get("status") or "MISSING"),
@@ -20106,10 +20115,37 @@ class App:
                 "message": str(message),
             }))
         try:
+            repository_token = load_github_token()
+            if repository_token:
+                progress(0.02, "Đang đồng bộ các phân vùng market database từ GitHub…")
+                try:
+                    database_restore = restore_database_range(
+                        ROOT_DIR, repository_token, GITHUB_REPORT_REPOSITORY,
+                        max(0, int(start_ms) - 60 * 24 * 60 * 60 * 1000), int(end_ms),
+                    )
+                except Exception as restore_exc:
+                    database_restore = {
+                        "status": "RESTORE_ERROR",
+                        "months_restored": [],
+                        "errors": [{
+                            "error": f"{type(restore_exc).__name__}: {restore_exc}",
+                        }],
+                    }
+            else:
+                database_restore = {
+                    "status": "SKIPPED_NO_GITHUB_TOKEN",
+                    "months_restored": [],
+                    "errors": [],
+                }
             dataset = HistoricalReplayProvider.fetch_all(
                 start_ms, end_ms, cancel_event=cancel_event, progress=progress,
                 api_key=api_key,
             )
+            dataset["market_database_restore"] = database_restore
+            if database_restore.get("errors"):
+                dataset.setdefault("warnings", []).append(
+                    "Monthly GitHub database restore was partial; Replay continued with local database/API fallback."
+                )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(
                 dataset, BTCAnalysisEngine, cancel_event=cancel_event, progress=progress
