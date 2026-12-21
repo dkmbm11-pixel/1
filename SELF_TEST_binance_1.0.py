@@ -842,7 +842,7 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             {
                 **self.row("2026-12-20T10:00:00+00:00", open_=102, high=111, low=94, close=105,
                            plan=plan),
-                "time_ms": origin_ms,
+                "close_time_ms": origin_ms,
             }
         ]
         def minute(offset, open_, high, low, close):
@@ -878,7 +878,7 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             {
                 **self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
                            plan=plan),
-                "time_ms": origin_ms,
+                "close_time_ms": origin_ms,
             }
         ]
         execution = [

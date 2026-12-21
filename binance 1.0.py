@@ -15895,7 +15895,10 @@ class HistoricalReplayEngine:
             else:
                 valid_plan_count += 1
                 try:
-                    origin_time_ms = int(origin.get("time_ms"))
+                    origin_stamp = origin.get("close_time_ms")
+                    if origin_stamp is None:
+                        origin_stamp = origin.get("time_ms")
+                    origin_time_ms = int(origin_stamp)
                 except (TypeError, ValueError, OverflowError):
                     origin_time_ms = None
 
