@@ -109,7 +109,10 @@ class DecisionEngineV2Tests(unittest.TestCase):
             "candles": {"15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
             "flow": flow,
             "metrics": [],
-            "liquidation": {"long_zones": [], "short_zones": []},
+            "liquidation": {
+                "long_zones": [{"nearest_edge_price": 75.0}],
+                "short_zones": [{"nearest_edge_price": 125.0}],
+            },
         }
 
     def test_v2_engine_has_independent_identity_and_single_authority(self):
@@ -118,6 +121,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertEqual(result["engine_version"], "2.0.0")
         self.assertTrue(result["audit"]["closed_ohlc_only"])
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
+        self.assertIn("FALLBACK_WATCH_ONLY", result["audit"]["tp1_target_policy"])
 
     def test_v2_filters_every_future_candle_at_replay_timestamp(self):
         interval = 15 * 60 * 1000
@@ -147,6 +151,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertTrue(long_lane["early"].get("structural_ready"))
         self.assertTrue(long_lane["early"].get("executable"))
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
+        self.assertIn("FALLBACK_WATCH_ONLY", result["audit"]["tp1_target_policy"])
 
     @staticmethod
     def _breakout_fixture(price, *, breakout_bars=1, fully_confirmed=False):
@@ -182,7 +187,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
                 "15m": {"atr": 1.0, "state": "BULLISH_CHOCH"},
                 "4h": {"atr": 1.0, "state": "MIXED"},
             },
-            flow, {}, price, True,
+            flow, {"short_zones": [{"nearest_edge_price": 106.0}]}, price, True,
         )
 
     def test_v2_pre_breakout_directional_pressure_is_watch_not_breakout(self):
@@ -280,28 +285,28 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertGreater(long_plan["take_profit_2"], long_plan["take_profit_1"])
         self.assertLess(short_plan["take_profit_2"], short_plan["take_profit_1"])
 
-    def test_v2_plan_never_fabricates_tp1_from_a_fixed_r_multiple(self):
+    def test_v2_r_multiple_target_is_guidance_only_until_market_target_is_validated(self):
         long_target, long_source = V2_CORE._target_for(
             "LONG", 100.0, 90.0, {}, {},
         )
         short_target, short_source = V2_CORE._target_for(
             "SHORT", 100.0, 110.0, {}, {},
         )
-        self.assertIsNone(long_target)
-        self.assertIsNone(short_target)
-        self.assertEqual(long_source, "NO_QUALIFYING_STRUCTURAL_OR_LIQUIDITY_TARGET")
-        self.assertEqual(short_source, "NO_QUALIFYING_STRUCTURAL_OR_LIQUIDITY_TARGET")
+        self.assertEqual(long_target, 120.0)
+        self.assertEqual(short_target, 80.0)
+        self.assertEqual(long_source, "RISK_MULTIPLE_FALLBACK")
+        self.assertEqual(short_source, "RISK_MULTIPLE_FALLBACK")
 
-        long_plan = V2_CORE._make_plan(
-            "LONG", "TEST", "TEST_READY", 100.0, 90.0,
-            {}, {}, 1.0, 80, "1h",
-        )
-        short_plan = V2_CORE._make_plan(
-            "SHORT", "TEST", "TEST_READY", 100.0, 110.0,
-            {}, {}, 1.0, 80, "1h",
-        )
-        self.assertIsNone(long_plan)
-        self.assertIsNone(short_plan)
+        for side, stop in (("LONG", 90.0), ("SHORT", 110.0)):
+            plan = V2_CORE._make_plan(
+                side, "TEST", "TEST_READY", 100.0, stop,
+                {}, {}, 1.0, 80, "1h",
+            )
+            self.assertIsNotNone(plan)
+            self.assertEqual(plan["status"], "WAIT_TARGET_CONFIRMATION")
+            self.assertFalse(plan["structural_ready"])
+            self.assertEqual(plan["target_quality_state"], "R_MULTIPLE_GUIDANCE_ONLY")
+            self.assertEqual(plan["entry_authority"], "WATCH_ONLY")
 
         liquidation_plan = V2_CORE._make_plan(
             "LONG", "TEST", "TEST_READY", 100.0, 90.0,
@@ -309,7 +314,23 @@ class DecisionEngineV2Tests(unittest.TestCase):
             1.0, 80, "1h",
         )
         self.assertIsNotNone(liquidation_plan)
+        self.assertTrue(liquidation_plan["structural_ready"])
         self.assertEqual(liquidation_plan["target_source"], "STRUCTURE_OR_LIQUIDITY")
+
+    def test_v2_fallback_target_cannot_enter_entry_resolver(self):
+        snapshot = self._reversal_snapshot(live_quote_valid=True)
+        snapshot["liquidation"] = {"long_zones": [], "short_zones": []}
+        result = DecisionEngineV2.analyze(snapshot)
+        early = result["reversal"]["LONG"]["early"]
+        self.assertEqual(early["status"], "WAIT_TARGET_CONFIRMATION")
+        self.assertFalse(early["structural_ready"])
+        self.assertFalse(early["executable"])
+        self.assertEqual(early["execution_status"], "WAIT_MARKET_VALIDATED_TARGET")
+        self.assertEqual(result["entry_decision"]["state"], "WAIT_NO_VALID_ENTRY")
+        self.assertTrue(any(
+            item["reason"] == "TARGET_NOT_MARKET_VALIDATED"
+            for item in result["entry_decision"]["candidate_audit"]
+        ))
 
     def test_v2_trend_candidate_has_replay_execution_status_and_setup_time(self):
         interval = 15 * 60 * 1000
@@ -324,7 +345,10 @@ class DecisionEngineV2Tests(unittest.TestCase):
             "15m": {"state": "BULLISH_HH_HL", "atr": 1.0},
             "1h": {"state": "BULLISH_HH_HL", "atr": 1.0},
             "4h": {"state": "BULLISH_HH_HL", "atr": 1.0},
-            "1d": {"state": "BULLISH_HH_HL", "atr": 1.0},
+            "1d": {
+                "state": "BULLISH_HH_HL", "atr": 1.0,
+                "swing_highs": [{"price": 105.0}],
+            },
         }
         flow = {
             "spot_cvd_15m": "BULLISH",
