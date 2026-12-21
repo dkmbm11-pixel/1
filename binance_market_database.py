@@ -859,16 +859,39 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
         # The new asset is verified remotely before the previous canonical asset is removed.
         if int(asset.get("size") or -1) != len(compressed):
             raise RuntimeError("Uploaded Release asset size does not match the local archive.")
+        # Optimistic concurrency guard: do not replace a monthly asset if another
+        # collector/client changed it after our initial restore.
+        latest_release = _release_for_month(repository, token, month, create=False)
+        latest_assets = (latest_release or {}).get("assets") or []
+        latest_current = next((x for x in latest_assets if x.get("name") == canonical), None)
+        initial_identity = (
+            (current or {}).get("id"),
+            (current or {}).get("digest"),
+            (current or {}).get("updated_at"),
+        )
+        latest_identity = (
+            (latest_current or {}).get("id"),
+            (latest_current or {}).get("digest"),
+            (latest_current or {}).get("updated_at"),
+        )
+        if latest_identity != initial_identity:
+            raise RuntimeError(
+                f"Monthly database {month} changed on GitHub during sync; "
+                "kept local data queued for a safe merge retry."
+            )
         if current:
-            _github_json("DELETE", current["url"], token)
+            deleted = _github_json("DELETE", current["url"], token, allow_404=True)
+            if deleted is None:
+                raise RuntimeError(
+                    f"Monthly database {month} asset changed before replacement; "
+                    "kept local data queued for retry."
+                )
         rename_result = _github_json("PATCH", asset["url"], token, {
             "name": canonical,
             "label": f"Binance 1.0 monthly SQLite database · {month}",
         })
         asset = rename_result if rename_result.get("id") else asset
 
-    manager.clear_pending(month, expected_version=expected_pending_version)
-    local_manifest = manager.write_local_manifest()
     partition = {
         "month": str(month),
         "release_tag": DATABASE_RELEASE_TAG_PREFIX + str(month),
@@ -881,12 +904,10 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
         "synced_at_utc": datetime.now(timezone.utc).isoformat(),
         "remote_merge": restored,
     }
-    manifest_commit = None
-    manifest_error = None
-    try:
-        manifest_commit = _update_remote_manifest(repository, token, branch, month, partition)
-    except Exception as exc:
-        manifest_error = f"{type(exc).__name__}: {exc}"
+    manifest_commit = _update_remote_manifest(repository, token, branch, month, partition)
+    # Keep the local queue until both the Release asset and repository manifest are updated.
+    manager.clear_pending(month, expected_version=expected_pending_version)
+    local_manifest = manager.write_local_manifest()
     return {
         "month": str(month),
         "status": "SYNCED",
@@ -896,7 +917,6 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
         "upload_skipped_unchanged": skipped_upload,
         "remote_merge": restored,
         "manifest_commit": manifest_commit,
-        "manifest_error": manifest_error,
         "local_manifest_partitions": len(local_manifest["partitions"]),
     }
 
