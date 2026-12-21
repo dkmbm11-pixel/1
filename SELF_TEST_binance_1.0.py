@@ -4908,5 +4908,106 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertEqual(manifest["partitions"][0]["month"], "2026-12")
 
 
+class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
+    def test_one_minute_spot_futures_data_aggregates_into_closed_five_minute_flow(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            start = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            rows = []
+            for index in range(10):
+                item = MonthlyMarketDatabaseTests._candle(
+                    start + index * 60_000, interval="1m",
+                    close_ms=start + (index + 1) * 60_000 - 1,
+                )
+                item["market"] = "BINANCE_SPOT"
+                item["quote_volume"] = 100.0
+                item["taker_buy_base_volume"] = 3.0
+                item["taker_buy_quote_volume"] = 60.0
+                rows.append(item)
+            saved = manager.save_candles(rows, source="BINANCE_SPOT_PUBLIC_KLINES")
+            self.assertEqual(saved["inserted"], 10)
+            candles = MARKET_DB.read_ohlcv_range(temp, "SPOT", "5m", start, start + 9 * 60_000)
+            self.assertEqual(len(candles), 2)
+            self.assertEqual(candles[0]["volume"], 60.0)
+            self.assertEqual(candles[0]["quote_volume"], 500.0)
+            self.assertEqual(candles[0]["taker_buy_quote_volume"], 300.0)
+            self.assertEqual(candles[1]["open_time_ms"], start + 5 * 60_000)
+
+    def test_incomplete_one_minute_group_is_not_interpolated(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            start = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            rows = []
+            for index in (0, 1, 2, 4):
+                item = MonthlyMarketDatabaseTests._candle(
+                    start + index * 60_000, interval="1m",
+                    close_ms=start + (index + 1) * 60_000 - 1,
+                )
+                item["market"] = "BINANCE_USDM_FUTURES"
+                rows.append(item)
+            manager.save_candles(rows, source="BINANCE_USDM_PUBLIC_KLINES")
+            candles = MARKET_DB.read_ohlcv_range(temp, "FUTURES", "5m", start, start + 4 * 60_000)
+            self.assertEqual(candles, [])
+
+    def test_historical_metric_context_reads_oi_funding_and_top_trader(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            metrics = [
+                {"id": "open_interest_value_5m", "last_test_value": "123456",
+                 "timestamp_ms": stamp, "metric_source": "BINANCE_USDM_HISTORICAL_OI",
+                 "source_status": "READY", "market": "BINANCE_USDM_FUTURES", "tf": "5m"},
+                {"id": "funding_rate", "last_test_value": "0.0001",
+                 "timestamp_ms": stamp, "metric_source": "BINANCE_USDM_FUNDING_RATE",
+                 "source_status": "READY", "market": "BINANCE_USDM_FUTURES", "tf": "8h"},
+                {"id": "top_trader_positions", "last_test_value": "1.25",
+                 "timestamp_ms": stamp, "metric_source": "BINANCE_USDM_TOP_TRADER",
+                 "source_status": "READY", "market": "BINANCE_USDM_FUTURES", "tf": "1h"},
+                {"id": "top_trader_accounts", "last_test_value": "1.15",
+                 "timestamp_ms": stamp, "metric_source": "BINANCE_USDM_TOP_TRADER",
+                 "source_status": "READY", "market": "BINANCE_USDM_FUTURES", "tf": "1h"},
+            ]
+            saved = manager.save_metrics(metrics)
+            self.assertEqual(saved["inserted"], 4)
+            context = MARKET_DB.read_historical_metric_context(temp, stamp - 1000, stamp + 1000)
+            self.assertEqual(context["open_interest_15m"][0]["sumOpenInterestValue"], 123456.0)
+            self.assertEqual(context["funding"][0]["fundingRate"], 0.0001)
+            self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], 1.25)
+            self.assertEqual(context["top_trader_accounts_1h"][0]["longShortRatio"], 1.15)
+
+    def test_replay_series_uses_monthly_database_when_api_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            start = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            rows = []
+            for index in range(5):
+                item = MonthlyMarketDatabaseTests._candle(
+                    start + index * 60_000, interval="1m",
+                    close_ms=start + (index + 1) * 60_000 - 1,
+                )
+                item["market"] = "BINANCE_SPOT"
+                rows.append(item)
+            manager.save_candles(rows, source="BINANCE_SPOT_PUBLIC_KLINES")
+            with patch.object(APP, "read_ohlcv_range",
+                              side_effect=lambda _root, *args: MARKET_DB.read_ohlcv_range(temp, *args)):
+                with patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                                  side_effect=RuntimeError("API intentionally unavailable")):
+                    candles = APP.HistoricalReplayProvider._fetch_series_with_database(
+                        "SPOT", "5m", start, start,
+                    )
+            self.assertEqual(len(candles), 1)
+            self.assertEqual(candles[0]["open_time_ms"], start)
+
+    def test_api_metric_rows_override_matching_database_timestamp(self):
+        existing = [{"timestamp": 1000, "longShortRatio": 1.1}]
+        incoming = [{"timestamp": 1000, "longShortRatio": 1.2},
+                    {"timestamp": 2000, "longShortRatio": 1.3}]
+        merged = APP.HistoricalReplayProvider._merge_historical_rows(
+            existing, incoming, "timestamp",
+        )
+        self.assertEqual([row["timestamp"] for row in merged], [1000, 2000])
+        self.assertEqual(merged[0]["longShortRatio"], 1.2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
