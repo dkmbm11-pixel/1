@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import os
+import platform
 import sys
 import time
 from datetime import datetime, timezone
@@ -23,17 +24,81 @@ from binance_market_database import (
 )
 
 SYMBOL = "BTCUSDT"
-SPOT_BASES = ("https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com")
-FUTURES_BASES = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
-INTERVAL_MS = {
-    "1m": 60_000, "5m": 300_000, "15m": 900_000,
-    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
-}
+GITHUB_TOKEN_FILE_MAGIC = b"CGL1-GITHUB-TOKEN-DPAPI\x01"
 
 
-def collector_runtime_metadata(env=None):
-    """Return non-identifying GitHub Actions runner details for database audit."""
-    source = os.environ if env is None else env
+def _dpapi_unprotect(payload):
+    """Decrypt the app's current-user DPAPI token file without writing plaintext."""
+    if os.name != "nt":
+        raise OSError("DPAPI token files can only be opened on Windows.")
+    import ctypes
+
+    crypt32 = ctypes.WinDLL("Crypt32.dll", use_last_error=True)
+    kernel32 = ctypes.WinDLL("Kernel32.dll", use_last_error=True)
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", ctypes.c_uint32),
+            ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
+        ]
+
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(DATA_BLOB), ctypes.POINTER(ctypes.c_wchar_p),
+        ctypes.POINTER(DATA_BLOB), ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_uint32, ctypes.POINTER(DATA_BLOB),
+    ]
+    crypt32.CryptUnprotectData.restype = ctypes.c_int
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    source = bytes(payload)
+    source_buffer = ctypes.create_string_buffer(source)
+    source_blob = DATA_BLOB(
+        len(source),
+        ctypes.cast(source_buffer, ctypes.POINTER(ctypes.c_ubyte)),
+    )
+    output_blob = DATA_BLOB()
+    description = ctypes.c_wchar_p()
+    if not crypt32.CryptUnprotectData(
+        ctypes.byref(source_blob), ctypes.byref(description),
+        None, None, None, 0x1, ctypes.byref(output_blob),
+    ):
+        raise ctypes.WinError(ctypes.get_last_error(), "Could not decrypt the saved GitHub token.")
+    try:
+        if not output_blob.pbData or not output_blob.cbData:
+            raise RuntimeError("DPAPI returned an empty GitHub token.")
+        return ctypes.string_at(output_blob.pbData, output_blob.cbData)
+    finally:
+        if output_blob.pbData:
+            kernel32.LocalFree(ctypes.cast(output_blob.pbData, ctypes.c_void_p))
+        if description:
+            kernel32.LocalFree(ctypes.cast(description, ctypes.c_void_p))
+
+
+def load_github_token_from_dpapi_file(path=None, *, unprotect=None):
+    """Read the app's DPAPI-encrypted GitHub token for a local Collector run."""
+    target = Path(path) if path is not None else Path(__file__).resolve().with_name("github_token.dpapi")
+    if not target.is_file():
+        return None
+    raw = target.read_bytes()
+    if not raw.startswith(GITHUB_TOKEN_FILE_MAGIC):
+        raise RuntimeError("Saved GitHub token file is not in the Binance 1.0 DPAPI format.")
+    decrypt = unprotect or _dpapi_unprotect
+    try:
+        token = decrypt(raw[len(GITHUB_TOKEN_FILE_MAGIC):]).decode("utf-8").strip()
+    except UnicodeDecodeError:
+        raise RuntimeError("Decrypted GitHub token is not valid UTF-8.") from None
+    return token or None
+
+
+def collector_runtime_metadata(env=None, collector="GITHUB_ACTIONS"):
+    """Return non-identifying runner details for database audit."""
+    source = dict(os.environ if env is None else env)
+    if str(collector).upper() == "LOCAL_WINDOWS":
+        source.setdefault("RUNNER_ENVIRONMENT", "LOCAL")
+        source.setdefault("RUNNER_OS", platform.system())
+        source.setdefault("RUNNER_ARCH", platform.machine())
+        source.setdefault("GITHUB_EVENT_NAME", "LOCAL_RUN")
 
     def read(name):
         value = str(source.get(name) or "").strip()
@@ -48,6 +113,14 @@ def collector_runtime_metadata(env=None):
         "github_event_name": read("GITHUB_EVENT_NAME"),
         "github_run_id": read("GITHUB_RUN_ID"),
     }
+
+
+SPOT_BASES = ("https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com")
+FUTURES_BASES = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
+INTERVAL_MS = {
+    "1m": 60_000, "5m": 300_000, "15m": 900_000,
+    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
+}
 
 
 def _get_json(bases, path, params, api_key=None, timeout=20):
@@ -430,20 +503,10 @@ def _collect_open_interest(manager, now_ms):
         }
 
 
-def _collect_top_trader(manager, now_ms, api_key):
+def _collect_top_trader(manager, now_ms, api_key=None):
+    """Collect public Top Trader statistics; an API key remains optional."""
     market = "BINANCE_USDM_FUTURES"
     results = []
-    if not api_key:
-        for dataset in ("top_trader_positions", "top_trader_accounts"):
-            manager.update_watermark(
-                source="BINANCE_USDM_TOP_TRADER", dataset=dataset, market=market,
-                interval="1h", status="MISSING_API_KEY",
-                error="Configure the read-only BINANCE_API_KEY GitHub Actions secret to collect Top Trader history.",
-                fetched_at_ms=now_ms,
-            )
-            results.append({"dataset": dataset, "status": "MISSING_API_KEY", "inserted": 0, "months": []})
-        return results
-
     specs = (
         ("top_trader_positions", "/futures/data/topLongShortPositionRatio"),
         ("top_trader_accounts", "/futures/data/topLongShortAccountRatio"),
@@ -501,7 +564,8 @@ def _collect_top_trader(manager, now_ms, api_key):
 
 
 def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
-            bootstrap_days_1m=7, bootstrap_days_ohlc=30):
+            bootstrap_days_1m=7, bootstrap_days_ohlc=30,
+            collector_source="GITHUB_ACTIONS"):
     now_ms = utc_now_ms()
     manager = MonthlyMarketDatabase(project_root)
     restored = restore_recent_months(project_root, token, repository, count=2)
@@ -549,7 +613,7 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
     for item in top:
         changed_months.update(item.get("months") or [])
 
-    partial_statuses = {"UNAVAILABLE", "MISSING_API_KEY", "GAP_DETECTED"}
+    partial_statuses = {"UNAVAILABLE", "GAP_DETECTED"}
     failed_datasets = [
         str(item.get("dataset") or "UNKNOWN")
         for item in results
@@ -562,8 +626,8 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         metric_count=sum(int(x.get("inserted") or 0) for x in results if x.get("dataset") in {"funding_rate", "open_interest", "top_trader_positions", "top_trader_accounts"}),
         status=capture_status,
         details={
-            "collector": "GITHUB_ACTIONS",
-            "runtime": collector_runtime_metadata(),
+            "collector": str(collector_source or "GITHUB_ACTIONS").upper(),
+            "runtime": collector_runtime_metadata(collector=str(collector_source or "GITHUB_ACTIONS").upper()),
             "restored_months": restored,
             "heatmap_stored": False,
             "partial": bool(failed_datasets),
@@ -596,15 +660,31 @@ def main(argv=None):
     parser.add_argument("--root", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--token", default=os.environ.get("GITHUB_TOKEN"))
     parser.add_argument("--api-key", default=os.environ.get("BINANCE_API_KEY"))
+    parser.add_argument(
+        "--local", action="store_true",
+        help="Run on Windows and load the app's saved DPAPI GitHub token automatically.",
+    )
     parser.add_argument("--bootstrap-days-1m", type=int, default=7)
     parser.add_argument("--bootstrap-days-ohlc", type=int, default=30)
     args = parser.parse_args(argv)
-    if not args.token:
-        parser.error("GITHUB_TOKEN is required to restore and sync monthly Release databases.")
+    token = args.token or os.environ.get("GITHUB_TOKEN")
+    if args.local and not token:
+        try:
+            token = load_github_token_from_dpapi_file(
+                Path(args.root) / "github_token.dpapi",
+            )
+        except Exception as exc:
+            parser.error(f"Could not load the saved local GitHub token: {type(exc).__name__}: {exc}")
+    if not token:
+        parser.error(
+            "GitHub token is required. Use --local with the Binance 1.0 saved token, "
+            "or provide GITHUB_TOKEN for a scheduled runner."
+        )
     result = collect(
-        args.root, args.token, repository=args.repository, api_key=args.api_key,
+        args.root, token, repository=args.repository, api_key=args.api_key,
         bootstrap_days_1m=max(1, args.bootstrap_days_1m),
         bootstrap_days_ohlc=max(7, args.bootstrap_days_ohlc),
+        collector_source="LOCAL_WINDOWS" if args.local else "GITHUB_ACTIONS",
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

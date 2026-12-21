@@ -165,6 +165,14 @@ class UpdaterIntegrityTests(unittest.TestCase):
             "File='binance_market_database.py';Markers=@('class MonthlyMarketDatabase','def record_analysis_snapshot','def read_key_liquidation_snapshots','def inspect_database_inventory','def restore_database_range','def sync_monthly_databases')",
             updater,
         )
+        self.assertIn(
+            "File='binance_market_collector.py';Markers=@('def load_github_token_from_dpapi_file','def _collect_top_trader','collector_source')",
+            updater,
+        )
+        self.assertIn(
+            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Local Market Collector','binance_market_collector.py','--local')",
+            updater,
+        )
         main_source = SOURCE.read_text(encoding="utf-8")
         self.assertIn("except (ModuleNotFoundError, ImportError) as import_error:", main_source)
         self.assertIn("missing_new_database_api", main_source)
@@ -5643,6 +5651,33 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
             self.assertEqual(len(details["failed_datasets"]), 7)
             self.assertIn("HTTP 451", details["results"][0]["error"])
 
+    def test_top_trader_history_is_attempted_without_an_api_key(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            now_ms = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            sample_time = now_ms - 60 * 60 * 1000
+            calls = []
+
+            def public_fetch(bases, path, params, *, api_key=None, timestamp_field=0,
+                             limit=1000, max_pages=250):
+                calls.append({"path": path, "api_key": api_key, "params": dict(params)})
+                return ([{"timestamp": sample_time, "longShortRatio": "1.234"}], 1)
+
+            with patch.object(MARKET_COLLECTOR, "_fetch_paged", side_effect=public_fetch):
+                results = MARKET_COLLECTOR._collect_top_trader(manager, now_ms, api_key=None)
+
+            self.assertEqual([item["status"] for item in results], ["READY", "READY"])
+            self.assertEqual([item["dataset"] for item in results], [
+                "top_trader_positions", "top_trader_accounts",
+            ])
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(all(item["api_key"] is None for item in calls))
+            context = MARKET_DB.read_historical_metric_context(
+                temp, sample_time - 1, sample_time + 1,
+            )
+            self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], 1.234)
+            self.assertEqual(context["top_trader_accounts_1h"][0]["longShortRatio"], 1.234)
+
     def test_collector_metric_pagination_splits_period_windows_at_api_limit(self):
         period_ms = 5 * 60 * 1000
         start = 1_700_000_000_000
@@ -5746,6 +5781,31 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
 
 
 class CollectorRuntimeAuditTests(unittest.TestCase):
+    def test_local_collector_reads_the_apps_current_user_dpapi_token_format(self):
+        with tempfile.TemporaryDirectory() as temp:
+            token_file = Path(temp) / "github_token.dpapi"
+            token_file.write_bytes(
+                MARKET_COLLECTOR.GITHUB_TOKEN_FILE_MAGIC + b"encrypted-test-payload",
+            )
+            token = MARKET_COLLECTOR.load_github_token_from_dpapi_file(
+                token_file, unprotect=lambda payload: b"local-test-token",
+            )
+            self.assertEqual(token, "local-test-token")
+
+            token_file.write_bytes(b"not-a-binance-token-file")
+            with self.assertRaisesRegex(RuntimeError, "DPAPI format"):
+                MARKET_COLLECTOR.load_github_token_from_dpapi_file(
+                    token_file, unprotect=lambda payload: b"unused",
+                )
+
+    def test_local_collector_runtime_is_identified_without_host_identity(self):
+        metadata = MARKET_COLLECTOR.collector_runtime_metadata(
+            {}, collector="LOCAL_WINDOWS",
+        )
+        self.assertEqual(metadata["runner_environment"], "LOCAL")
+        self.assertEqual(metadata["github_event_name"], "LOCAL_RUN")
+        self.assertNotIn("runner_name", metadata)
+
     def test_runtime_metadata_identifies_runner_type_without_machine_identity(self):
         metadata = MARKET_COLLECTOR.collector_runtime_metadata({
             "RUNNER_ENVIRONMENT": "self-hosted",

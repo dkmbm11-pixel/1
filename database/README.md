@@ -39,8 +39,13 @@ non-overlapping time windows sized to the period and response limit, then merge 
 timestamp. This avoids silently treating a capped response as a complete multi-week
 history. Binance may omit periods with no trades; those samples are not synthesized,
 and coverage remains subject to the returned observations.
-Top Trader history requires an optional repository Actions secret named
-BINANCE_API_KEY, restricted to read-only market-data permissions.
+Top Trader endpoints are attempted as public market-data endpoints without requiring
+an API key. On 2026-12-21, a Windows-network connectivity check returned HTTP 200 and
+one data row for each of these six endpoints: Spot klines, USD-M Futures klines,
+funding rate, historical OI, Top Trader positions, and Top Trader accounts. This
+confirms access to a sample request from that network, not guaranteed full-range
+coverage or uninterrupted future access. An optional API key can still be supplied
+for environments that need it.
 
 If an API endpoint is unavailable, the collector records the source as unavailable
 and continues attempting the other datasets; the run is marked `COLLECTOR_PARTIAL`
@@ -50,10 +55,9 @@ Environment matters: a 2026-12-21 GitHub-hosted Actions run received HTTP 451 fr
 the Binance Spot and USD-M Futures API hosts (with the alternate Futures hosts returning
 HTTP 202), so that runner could not add new Binance market observations. A successful
 GitHub workflow execution therefore does not by itself mean market data was collected.
-For continuous Binance history, the collector needs to run from a network/runner that
-Binance permits, such as a suitable self-hosted runner. The scheduled Top Trader
-datasets also require the optional `BINANCE_API_KEY` Actions secret with read-only
-market-data permissions; without it they are explicitly marked `MISSING_API_KEY`.
+For reliable collection on this account's tested network, use the local Windows
+Collector described below. A trusted self-hosted runner remains an alternative, but
+is not required for local collection.
 
 
 ### Selecting a Binance-permitted Collector runner
@@ -84,6 +88,30 @@ run ID. Hostname and secret values are intentionally not persisted.
 The Binance historical OI and Top Trader endpoints have limited history/access, so
 long outages can create unrecoverable gaps. Spot/Futures flow proxies can be
 recalculated from stored 1m klines.
+
+## Local Windows API collection
+
+The repository includes `RUN_LOCAL_COLLECTOR_Binance_1.0.bat`. Run
+`UPDATE_Binance_1.0.bat` first, then launch the local Collector BAT from the same
+Binance 1.0 folder. It uses the same Python 3.11-3.14 64-bit selection as the desktop
+app and reads the existing `github_token.dpapi` file using Windows current-user DPAPI.
+The token is decrypted only in process memory; it is not written to a plaintext file
+or passed on the command line. The same Windows user account that saved the app's
+GitHub token must run the Collector.
+
+A local run restores the current and previous monthly Release partitions, collects
+Binance API data using per-dataset watermarks, records its run as
+`LOCAL_WINDOWS`, then merges and syncs the changed monthly partitions and
+`database/manifest.json` back to GitHub Releases. Initial defaults are 7 days of
+1m candles and 30 days of higher timeframes; historical OI and Top Trader remain
+limited to the API's latest 29-day safety window. This is a manual one-shot launcher:
+run it periodically while the Windows machine is available. A successful process exit
+does not by itself guarantee every dataset succeeded; inspect the returned
+`status`, `failed_datasets`, and per-dataset statuses.
+
+This local path avoids registering a personal Windows machine as a self-hosted GitHub
+runner. That is safer for a public repository because it does not expose runner
+credentials to repository-triggered workflows.
 
 ## Local desktop synchronization
 
