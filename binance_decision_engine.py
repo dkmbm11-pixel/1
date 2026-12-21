@@ -386,6 +386,18 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         "early": {"status": "WAIT_SWEEP", "structural_status": "WAIT_SWEEP"},
         "confirmed": {"status": "WAIT_CONFIRMATION", "structural_status": "WAIT_CONFIRMATION"},
         "daily_context": "DAILY_CONTEXT_UNKNOWN",
+        "event_type": "NONE_DETECTED_IN_LOOKBACK",
+        "sweep_detected": False,
+        "reclaim_confirmed": False,
+        "directional_rejection_confirmed": False,
+        "event_candle_closed": None,
+        "event_time_ms": None,
+        "event_age_15m_bars": None,
+        "event_reference": None,
+        "sweep_extreme": None,
+        "choch_confirmed": None,
+        "choch_evaluation_state": "NOT_EVALUATED_BY_REVERSAL_LANE",
+        "sweep_detection_scope": "LAST_14_CLOSED_15M_CANDLES",
     }
     if len(candles15) < 25:
         result["state"] = "INSUFFICIENT_OHLC"
@@ -423,7 +435,22 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         return result
 
     event_age = len(candles15) - 1 - int(event["index"])
-    result["event_age_15m_bars"] = event_age
+    event_candle = event["candle"]
+    event_time_ms = event_candle.get("close_time_ms")
+    sweep_extreme = event_candle["low"] if side == "LONG" else event_candle["high"]
+    result.update({
+        "event_type": "BULLISH_SPRING_RECLAIM" if side == "LONG" else "BEARISH_UTAD_RECLAIM",
+        "sweep_detected": True,
+        "reclaim_confirmed": True,
+        "directional_rejection_confirmed": True,
+        "event_candle_closed": True,
+        "event_time_ms": event_time_ms,
+        "event_age_15m_bars": event_age,
+        "event_reference": round(event["reference"], 2),
+        "sweep_extreme": round(sweep_extreme, 2),
+        "choch_confirmed": None,
+        "choch_evaluation_state": "NOT_EVALUATED_BY_REVERSAL_LANE",
+    })
     if event_age > 4:
         result.update({
             "state": "STALE_REVERSAL_EVENT",
@@ -433,7 +460,6 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         })
         return result
 
-    event_candle = event["candle"]
     later = candles15[event["index"] + 1:]
     if side == "LONG":
         trigger = event_candle["high"]

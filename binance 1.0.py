@@ -15847,25 +15847,50 @@ class HistoricalReplayEngine:
             if candidate_price and event_level is not None and candidate_price > 0
             else None
         )
-        event_flags = {
-            key: plan.get(key) if isinstance(plan.get(key), bool) else None
-            for key in (
-                "event_candle_closed", "zone_reaction_confirmed",
-                "liquidity_sweep_confirmed", "choch_confirmed",
-            )
-        }
-        if any(value is None for value in event_flags.values()):
-            sweep_reclaim_evidence_state = "EVIDENCE_FIELDS_INCOMPLETE"
-        elif not event_flags["event_candle_closed"]:
-            sweep_reclaim_evidence_state = "EVENT_CANDLE_NOT_CLOSED"
-        elif not event_flags["zone_reaction_confirmed"]:
-            sweep_reclaim_evidence_state = "ZONE_REACTION_NOT_CONFIRMED"
-        elif event_flags["liquidity_sweep_confirmed"]:
-            sweep_reclaim_evidence_state = "CONFIRMED_SWEEP_RECLAIM"
-        elif event_flags["choch_confirmed"]:
-            sweep_reclaim_evidence_state = "CONFIRMED_CHOCH_REACTION"
+        v2_lane_prefix = "decision_engine_v2_reversal_" + side_key
+
+        def explicit_bool(origin_key, plan_key=None):
+            value = origin.get(v2_lane_prefix + "_" + origin_key)
+            if isinstance(value, bool):
+                return value
+            if plan_key:
+                value = plan.get(plan_key)
+                if isinstance(value, bool):
+                    return value
+            return None
+
+        event_candle_closed = explicit_bool("event_candle_closed")
+        sweep_detected = explicit_bool("sweep_detected", "liquidity_sweep_confirmed")
+        reclaim_confirmed = explicit_bool("reclaim_confirmed", "reclaim_confirmed")
+        directional_rejection = explicit_bool(
+            "directional_rejection_confirmed", "zone_reaction_confirmed"
+        )
+        if reclaim_confirmed is None and (
+            plan.get("liquidity_sweep_confirmed") is True
+            and plan.get("zone_reaction_confirmed") is True
+        ):
+            # Older selected plans represented a closed sweep/reclaim through these two explicit flags.
+            reclaim_confirmed = True
+        choch_confirmed = explicit_bool("choch_confirmed")
+        if all(isinstance(value, bool) for value in (
+            event_candle_closed, sweep_detected, reclaim_confirmed, directional_rejection,
+        )):
+            if not event_candle_closed:
+                sweep_reclaim_evidence_state = "EVENT_CANDLE_NOT_CLOSED"
+            elif sweep_detected and reclaim_confirmed and directional_rejection:
+                sweep_reclaim_evidence_state = "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION"
+            else:
+                sweep_reclaim_evidence_state = "NO_CONFIRMED_SWEEP_RECLAIM_IN_LOOKBACK"
         else:
-            sweep_reclaim_evidence_state = "CONFIRMED_ZONE_REACTION_WITHOUT_SWEEP_OR_CHOCH"
+            sweep_reclaim_evidence_state = "EVIDENCE_FIELDS_INCOMPLETE"
+        choch_evaluation_state = label(
+            origin.get(v2_lane_prefix + "_choch_evaluation_state")
+            or ("EXPLICIT_PLAN_BOOLEAN_AVAILABLE" if choch_confirmed is not None else "NOT_EVALUATED")
+        )
+        v2_event_type = label(
+            origin.get(v2_lane_prefix + "_event_type")
+            or plan.get("reversal_event_type")
+        )
         return {
             **HistoricalReplayEngine._reversal_early_context_alignment(origin, side),
             "snapshot_time_utc": origin.get("time_utc"),
@@ -15885,13 +15910,24 @@ class HistoricalReplayEngine:
             "structure_1d": label(origin.get("structure_1d")),
             "daily_bias": label(origin.get("daily_bias")),
             "v2_daily_bias": label(origin.get("decision_engine_v2_daily_bias")),
-            "reversal_event_type": label(plan.get("reversal_event_type")),
-            "event_candle_closed": label(plan.get("event_candle_closed")),
-            "zone_reaction_confirmed": label(plan.get("zone_reaction_confirmed")),
-            "liquidity_sweep_confirmed": label(plan.get("liquidity_sweep_confirmed")),
-            "choch_confirmed": label(plan.get("choch_confirmed")),
-            "flow_supportive": label(plan.get("flow_supportive")),
+            "v2_reversal_state": label(origin.get(v2_lane_prefix + "_state")),
+            "v2_reversal_signal": label(origin.get(v2_lane_prefix + "_signal")),
+            "reversal_event_type": v2_event_type,
+            "event_candle_closed": label(event_candle_closed),
+            "zone_reaction_confirmed": label(directional_rejection),
+            "sweep_detected": label(sweep_detected),
+            "reclaim_confirmed": label(reclaim_confirmed),
+            "directional_rejection_confirmed": label(directional_rejection),
+            "liquidity_sweep_confirmed": label(sweep_detected),
+            "choch_confirmed": label(choch_confirmed),
+            "choch_evaluation_state": choch_evaluation_state,
+            "sweep_detection_scope": label(origin.get(v2_lane_prefix + "_sweep_detection_scope")),
             "sweep_reclaim_evidence_state": sweep_reclaim_evidence_state,
+            "reversal_event_time_ms": origin.get(v2_lane_prefix + "_event_time_ms"),
+            "reversal_event_age_15m_bars": origin.get(v2_lane_prefix + "_event_age_15m_bars"),
+            "reversal_event_reference": origin.get(v2_lane_prefix + "_event_reference"),
+            "sweep_extreme": origin.get(v2_lane_prefix + "_sweep_extreme"),
+            "flow_supportive": label(plan.get("flow_supportive")),
             "flow_spot_15m": label(origin.get("flow_spot_15m")),
             "flow_spot_1h": label(origin.get("flow_spot_1h")),
             "flow_spot_4h": label(origin.get("flow_spot_4h")),
@@ -15951,8 +15987,10 @@ class HistoricalReplayEngine:
             "structure_15m", "structure_1h", "structure_4h", "structure_1d",
             "daily_bias", "v2_daily_bias",
             "reversal_event_type", "sweep_reclaim_evidence_state",
-            "event_candle_closed", "zone_reaction_confirmed",
-            "liquidity_sweep_confirmed", "choch_confirmed", "flow_supportive",
+            "event_candle_closed", "zone_reaction_confirmed", "sweep_detected",
+            "reclaim_confirmed", "directional_rejection_confirmed",
+            "liquidity_sweep_confirmed", "choch_confirmed", "choch_evaluation_state",
+            "sweep_detection_scope", "flow_supportive",
             "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
             "flow_futures_15m", "flow_futures_1h",
             "plan_flow_state", "plan_daily_context", "plan_daily_alignment",
@@ -16004,8 +16042,12 @@ class HistoricalReplayEngine:
             "structure_1h_x_4h": ("structure_1h", "structure_4h"),
             "structure_4h_x_1d": ("structure_4h", "structure_1d"),
             "daily_bias_x_4h_structure": ("daily_bias", "structure_4h"),
+            "v2_daily_bias_x_4h_structure": ("v2_daily_bias", "structure_4h"),
             "sweep_reclaim_x_choch": (
                 "liquidity_sweep_confirmed", "choch_confirmed",
+            ),
+            "sweep_reclaim_x_15m_1h_structure": (
+                "sweep_reclaim_evidence_state", "structure_15m", "structure_1h",
             ),
             "reversal_event_x_structure_1h": (
                 "reversal_event_type", "structure_1h",
@@ -16133,13 +16175,17 @@ class HistoricalReplayEngine:
                 "structure_1h_x_4h": ["structure_1h", "structure_4h"],
                 "structure_4h_x_1d": ["structure_4h", "structure_1d"],
                 "daily_bias_x_4h_structure": ["daily_bias", "structure_4h"],
+                "v2_daily_bias_x_4h_structure": ["v2_daily_bias", "structure_4h"],
                 "sweep_reclaim_x_choch": ["liquidity_sweep_confirmed", "choch_confirmed"],
+                "sweep_reclaim_x_15m_1h_structure": [
+                    "sweep_reclaim_evidence_state", "structure_15m", "structure_1h",
+                ],
                 "reversal_event_x_structure_1h": ["reversal_event_type", "structure_1h"],
             },
             "event_evidence_policy": (
-                "Sweep/reclaim and CHoCH labels are frozen from the selected V2 plan at candidate time. "
-                "Missing boolean evidence remains UNKNOWN/EVIDENCE_FIELDS_INCOMPLETE; no later candle "
-                "or narrative label is used to infer a sweep."
+                "Spring/UTAD sweep, reclaim, directional rejection, event close, event time and "
+                "event age are copied from the V2 reversal lane at the candidate timestamp. CHoCH "
+                "is not evaluated by that lane and remains UNKNOWN with explicit NOT_EVALUATED status."
             ),
             "multi_timeframe_policy": (
                 "Structure segments use only closed 15M/1H/4H/1D structure labels attached to the "
@@ -20712,6 +20758,17 @@ class HistoricalReplayEngine:
             row["decision_engine_v2_trend_regime"] = (decision_v2.get("market_location") or {}).get("trend_regime", "UNKNOWN")
             row["decision_engine_v2_reversal_long_state"] = (decision_v2.get("reversal", {}).get("LONG") or {}).get("state", "UNKNOWN")
             row["decision_engine_v2_reversal_short_state"] = (decision_v2.get("reversal", {}).get("SHORT") or {}).get("state", "UNKNOWN")
+            for reversal_side in ("LONG", "SHORT"):
+                reversal_lane = (decision_v2.get("reversal") or {}).get(reversal_side) or {}
+                reversal_prefix = "decision_engine_v2_reversal_" + reversal_side.lower()
+                for lane_field in (
+                    "signal", "event_type", "sweep_detected", "reclaim_confirmed",
+                    "directional_rejection_confirmed", "event_candle_closed",
+                    "event_time_ms", "event_age_15m_bars", "event_reference",
+                    "sweep_extreme", "choch_confirmed", "choch_evaluation_state",
+                    "sweep_detection_scope",
+                ):
+                    row[reversal_prefix + "_" + lane_field] = reversal_lane.get(lane_field)
             row["decision_engine_v2_breakout_state"] = (decision_v2.get("breakout") or {}).get("state", "UNKNOWN")
             row["decision_engine_v2_breakout_direction"] = (decision_v2.get("breakout") or {}).get("direction", "UNRESOLVED")
             row["decision_engine_v2_trend_state"] = (decision_v2.get("trend") or {}).get("state", "UNKNOWN")
