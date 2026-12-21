@@ -12,20 +12,62 @@
     "trend_setup_identity": "SIDE_PLUS_CLOSED_15M_PULLBACK_EXTREME_WITHIN_8_BARS",
     "legacy_engine_role": "BASELINE_ONLY_NOT_ENTRY_AUTHORITY",
     "warnings": [
+      "Binance USD-M historical OI unavailable: RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+      "Binance historical top_trader_positions_1h unavailable: RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+      "Binance historical top_trader_accounts_1h unavailable: RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
       "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
-      "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
+      "Binance historical OI coverage: UNAVAILABLE; exact-window deltas are used only when both timestamps exist.",
+      "Binance historical Top Trader coverage: UNAVAILABLE; the API requires a read-only X-MBX-APIKEY header and exposes only its latest 30d.",
       "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
       "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report."
     ],
     "data_quality": "PARTIAL_MARKET_CONTEXT",
-    "binance_ohlc_flow_quality": "READY",
+    "binance_ohlc_flow_quality": "PARTIAL_MARKET_CONTEXT",
+    "historical_metric_coverage": {
+      "historical_open_interest": {
+        "status": "UNAVAILABLE",
+        "record_count": 0,
+        "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+        "source_window_start_ms": 1795249343471
+      },
+      "historical_funding": {
+        "status": "READY",
+        "record_count": 93,
+        "requested_start_ms": 1795132800000,
+        "requested_end_ms": 1797811199999,
+        "first_timestamp_ms": 1795132800001,
+        "last_timestamp_ms": 1797782400010,
+        "expected_cadence_ms": 28800000,
+        "gap_count": 0,
+        "gaps": [],
+        "source_window_start_ms": null,
+        "observed_cadence_median_ms": 28800000,
+        "special_rate_records_excluded": 0
+      },
+      "historical_top_trader_positioning": {
+        "status": "UNAVAILABLE",
+        "positions": {
+          "status": "UNAVAILABLE",
+          "record_count": 0,
+          "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+          "source_window_start_ms": 1795249343471
+        },
+        "accounts": {
+          "status": "UNAVAILABLE",
+          "record_count": 0,
+          "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+          "source_window_start_ms": 1795249343471
+        },
+        "source_window_start_ms": 1795249343471
+      }
+    },
     "data_quality_scope": {
       "binance_closed_ohlc_15m_1h_4h_1d": "READY",
       "binance_5m_signed_quote_delta_proxy": "READY",
       "coinglass_liquidation_heatmap_24h_3d_7d": "MISSING",
-      "historical_open_interest": "MISSING",
-      "historical_funding": "MISSING",
-      "historical_top_trader_positioning": "MISSING",
+      "historical_open_interest": "UNAVAILABLE",
+      "historical_funding": "READY",
+      "historical_top_trader_positioning": "UNAVAILABLE",
       "historical_executable_ticker": "MISSING",
       "intrabar_fill_order_model": "NOT_SIMULATED",
       "pnl_and_fees": "NOT_SIMULATED"
@@ -34,9 +76,9 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "2a0ae7374adbd65c67e613a12f96d51d7be3df4c71232ddd1544a546363119c8",
-      "embedded_replay_engine_sha256": "1123338e06131d4483264cbcf9942e324ed2699aaa65f1e8911014eecd1063bf",
-      "binance_decision_engine_py_sha256": "9cf76ac563029e1d19a7a3f8e1e5d82cdeb9bab19e34ed158fb40ad44ac3e053"
+      "binance_1_0_py_sha256": "c7b15bbcb20598c8aae979cf8ea2272c48ba0198cf997d78b7135e39ed2299c3",
+      "embedded_replay_engine_sha256": "0face9a49d31665a0bdd1d47b2e324fb2b700da05b9ee7edff12b703591217eb",
+      "binance_decision_engine_py_sha256": "400e0e05db3aede4f53cd874177889888deac65d369ff6534caa87eef8221187"
     },
     "source_fingerprint_paths": {
       "binance_1_0_py": "C:\\Users\\x\\Desktop\\binance 1.0\\binance 1.0.py",
@@ -45,6 +87,9 @@
     },
     "replay_engine_coverage": [
       "Decision Engine V2 is the authoritative source for Reversal, Breakout, Trend and the single Entry decision.",
+      "Historical Binance USD-M OI/Funding/Top Trader are consumed only as as-of risk context; unavailable history remains UNKNOWN and is never synthesized.",
+      "OI deltas are calculated only from exact timestamp-matched historical snapshots; the USD-M OI/Top Trader endpoint limit is approximately the latest 30 days.",
+      "Top Trader history requires the locally stored read-only Binance API Key; the key is sent only as X-MBX-APIKEY and is never written to Replay reports.",
       "The same DecisionEngineV2.analyze snapshot function is called by live ANALYZE and walk-forward Replay.",
       "All 15M/1H/4H/1D OHLC inputs are filtered to close_time_ms <= the current Replay timestamp.",
       "Legacy Radar/Reversal/Trend/Breakout output is retained only as a baseline comparison and is not allowed to select the Entry.",
@@ -60,13 +105,60 @@
     "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
     "missing_historical_inputs": [
       "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
-      "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
-      "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
-      "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report."
+      "Historical Open Interest coverage is UNAVAILABLE; unavailable timestamps remain UNKNOWN.",
+      "Historical Top Trader positioning coverage is UNAVAILABLE; unavailable timestamps remain UNKNOWN.",
+      "Historical executable ticker was not simulated.",
+      "Intrabar fill order, fees and PnL were not simulated."
     ]
   },
   "summary": {
     "replay_bars_15m": 2976,
+    "historical_context_available_bars": {
+      "open_interest_delta_15m": 0,
+      "open_interest_delta_1h": 0,
+      "open_interest_delta_4h": 0,
+      "funding": 2976,
+      "top_trader_positions": 0,
+      "top_trader_accounts": 0
+    },
+    "historical_metric_coverage": {
+      "historical_open_interest": {
+        "status": "UNAVAILABLE",
+        "record_count": 0,
+        "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+        "source_window_start_ms": 1795249343471
+      },
+      "historical_funding": {
+        "status": "READY",
+        "record_count": 93,
+        "requested_start_ms": 1795132800000,
+        "requested_end_ms": 1797811199999,
+        "first_timestamp_ms": 1795132800001,
+        "last_timestamp_ms": 1797782400010,
+        "expected_cadence_ms": 28800000,
+        "gap_count": 0,
+        "gaps": [],
+        "source_window_start_ms": null,
+        "observed_cadence_median_ms": 28800000,
+        "special_rate_records_excluded": 0
+      },
+      "historical_top_trader_positioning": {
+        "status": "UNAVAILABLE",
+        "positions": {
+          "status": "UNAVAILABLE",
+          "record_count": 0,
+          "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+          "source_window_start_ms": 1795249343471
+        },
+        "accounts": {
+          "status": "UNAVAILABLE",
+          "record_count": 0,
+          "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+          "source_window_start_ms": 1795249343471
+        },
+        "source_window_start_ms": 1795249343471
+      }
+    },
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
@@ -1073,6 +1165,15 @@
       "monitored_watch_count": 7,
       "not_monitored_max_watch_age_count": 7,
       "max_watch_age_observation_horizon_hours": 2.0,
+      "max_watch_age_same_edge_breakout_watch_count": 4,
+      "max_watch_age_same_edge_breakout_count": 6,
+      "max_watch_age_successor_handoff_watch_count": 3,
+      "max_watch_age_score_flow_pass_before_breakout_watch_count": 2,
+      "max_watch_age_breakout_lineage_status_counts": {
+        "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD": 3,
+        "SAME_EDGE_BREAKOUT_MATCHED_TO_OTHER_WATCH": 1,
+        "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH": 3
+      },
       "max_watch_age_observation_watch_count": 7,
       "max_watch_age_observation_bar_count": 33,
       "max_watch_age_same_range_compression_bar_count": 33,
@@ -1098,6 +1199,52 @@
           "first_same_range_compression_time_utc": "2026-12-02T08:14:59.999000+00:00",
           "first_full_flow_aligned_time_utc": "2026-12-02T09:44:59.999000+00:00",
           "first_score_and_flow_observation_pass_time_utc": "2026-12-02T09:44:59.999000+00:00",
+          "same_edge_breakout_count": 2,
+          "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "first_same_edge_breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+          "first_same_edge_breakout_after_expiry_minutes": 375.0,
+          "first_same_edge_breakout_handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+          "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0016",
+          "first_same_edge_breakout_matched_watch_tier": "EARLY",
+          "first_score_flow_pass_before_first_breakout": true,
+          "minutes_from_first_score_flow_pass_to_first_breakout": 270.0,
+          "same_edge_breakout_audits": [
+            {
+              "breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+              "breakout_detected_time_utc": "2026-12-02T14:14:59.999000+00:00",
+              "breakout_level": 59475.1,
+              "edge_distance": 38.7,
+              "edge_tolerance": 196.52,
+              "lead_hours_from_watch_start": 10.25,
+              "minutes_after_max_age_expiry": 375.0,
+              "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+              "matched_watch_id": "PRE-BREAKOUT-0016",
+              "matched_watch_tier": "EARLY",
+              "matched_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+              "successor_started_after_expiry_minutes": 300.0,
+              "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+              "score_flow_pass_before_breakout": true,
+              "minutes_from_first_score_flow_pass_to_breakout": 270.0
+            },
+            {
+              "breakout_time_utc": "2026-12-02T15:14:59.999000+00:00",
+              "breakout_detected_time_utc": "2026-12-02T15:14:59.999000+00:00",
+              "breakout_level": 59475.1,
+              "edge_distance": 38.7,
+              "edge_tolerance": 196.52,
+              "lead_hours_from_watch_start": 11.25,
+              "minutes_after_max_age_expiry": 435.0,
+              "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+              "matched_watch_id": "PRE-BREAKOUT-0017",
+              "matched_watch_tier": "EARLY",
+              "matched_watch_start_time_utc": "2026-12-02T14:44:59.999000+00:00",
+              "successor_started_after_expiry_minutes": 405.0,
+              "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+              "score_flow_pass_before_breakout": true,
+              "minutes_from_first_score_flow_pass_to_breakout": 330.0
+            }
+          ],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         },
         {
@@ -1118,6 +1265,52 @@
           "first_same_range_compression_time_utc": "2026-12-02T13:14:59.999000+00:00",
           "first_full_flow_aligned_time_utc": null,
           "first_score_and_flow_observation_pass_time_utc": null,
+          "same_edge_breakout_count": 2,
+          "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "first_same_edge_breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+          "first_same_edge_breakout_after_expiry_minutes": 75.0,
+          "first_same_edge_breakout_handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+          "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0016",
+          "first_same_edge_breakout_matched_watch_tier": "EARLY",
+          "first_score_flow_pass_before_first_breakout": null,
+          "minutes_from_first_score_flow_pass_to_first_breakout": null,
+          "same_edge_breakout_audits": [
+            {
+              "breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+              "breakout_detected_time_utc": "2026-12-02T14:14:59.999000+00:00",
+              "breakout_level": 59475.1,
+              "edge_distance": 0.0,
+              "edge_tolerance": 200.39,
+              "lead_hours_from_watch_start": 5.25,
+              "minutes_after_max_age_expiry": 75.0,
+              "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+              "matched_watch_id": "PRE-BREAKOUT-0016",
+              "matched_watch_tier": "EARLY",
+              "matched_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+              "successor_started_after_expiry_minutes": null,
+              "handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+              "score_flow_pass_before_breakout": null,
+              "minutes_from_first_score_flow_pass_to_breakout": null
+            },
+            {
+              "breakout_time_utc": "2026-12-02T15:14:59.999000+00:00",
+              "breakout_detected_time_utc": "2026-12-02T15:14:59.999000+00:00",
+              "breakout_level": 59475.1,
+              "edge_distance": 0.0,
+              "edge_tolerance": 200.39,
+              "lead_hours_from_watch_start": 6.25,
+              "minutes_after_max_age_expiry": 135.0,
+              "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+              "matched_watch_id": "PRE-BREAKOUT-0017",
+              "matched_watch_tier": "EARLY",
+              "matched_watch_start_time_utc": "2026-12-02T14:44:59.999000+00:00",
+              "successor_started_after_expiry_minutes": 105.0,
+              "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+              "score_flow_pass_before_breakout": null,
+              "minutes_from_first_score_flow_pass_to_breakout": null
+            }
+          ],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         },
         {
@@ -1138,6 +1331,17 @@
           "first_same_range_compression_time_utc": "2026-12-12T08:14:59.999000+00:00",
           "first_full_flow_aligned_time_utc": null,
           "first_score_and_flow_observation_pass_time_utc": null,
+          "same_edge_breakout_count": 0,
+          "breakout_lineage_status": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+          "first_same_edge_breakout_time_utc": null,
+          "first_same_edge_breakout_after_expiry_minutes": null,
+          "first_same_edge_breakout_handoff_class": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+          "first_same_edge_breakout_matched_watch_id": null,
+          "first_same_edge_breakout_matched_watch_tier": null,
+          "first_score_flow_pass_before_first_breakout": null,
+          "minutes_from_first_score_flow_pass_to_first_breakout": null,
+          "same_edge_breakout_audits": [],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         },
         {
@@ -1158,6 +1362,35 @@
           "first_same_range_compression_time_utc": "2026-12-12T21:44:59.999000+00:00",
           "first_full_flow_aligned_time_utc": "2026-12-12T21:44:59.999000+00:00",
           "first_score_and_flow_observation_pass_time_utc": "2026-12-12T21:44:59.999000+00:00",
+          "same_edge_breakout_count": 1,
+          "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "first_same_edge_breakout_time_utc": "2026-12-13T05:14:59.999000+00:00",
+          "first_same_edge_breakout_after_expiry_minutes": 465.0,
+          "first_same_edge_breakout_handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+          "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0027",
+          "first_same_edge_breakout_matched_watch_tier": "EARLY",
+          "first_score_flow_pass_before_first_breakout": true,
+          "minutes_from_first_score_flow_pass_to_first_breakout": 450.0,
+          "same_edge_breakout_audits": [
+            {
+              "breakout_time_utc": "2026-12-13T05:14:59.999000+00:00",
+              "breakout_detected_time_utc": "2026-12-13T05:14:59.999000+00:00",
+              "breakout_level": 48293.0,
+              "edge_distance": 0.0,
+              "edge_tolerance": 192.98,
+              "lead_hours_from_watch_start": 11.75,
+              "minutes_after_max_age_expiry": 465.0,
+              "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+              "matched_watch_id": "PRE-BREAKOUT-0027",
+              "matched_watch_tier": "EARLY",
+              "matched_watch_start_time_utc": "2026-12-13T04:59:59.999000+00:00",
+              "successor_started_after_expiry_minutes": 450.0,
+              "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+              "score_flow_pass_before_breakout": true,
+              "minutes_from_first_score_flow_pass_to_breakout": 450.0
+            }
+          ],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         },
         {
@@ -1178,6 +1411,35 @@
           "first_same_range_compression_time_utc": "2026-12-14T08:14:59.999000+00:00",
           "first_full_flow_aligned_time_utc": null,
           "first_score_and_flow_observation_pass_time_utc": null,
+          "same_edge_breakout_count": 1,
+          "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_OTHER_WATCH",
+          "first_same_edge_breakout_time_utc": "2026-12-14T08:29:59.999000+00:00",
+          "first_same_edge_breakout_after_expiry_minutes": 30.0,
+          "first_same_edge_breakout_handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+          "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0030",
+          "first_same_edge_breakout_matched_watch_tier": "EARLY",
+          "first_score_flow_pass_before_first_breakout": null,
+          "minutes_from_first_score_flow_pass_to_first_breakout": null,
+          "same_edge_breakout_audits": [
+            {
+              "breakout_time_utc": "2026-12-14T08:29:59.999000+00:00",
+              "breakout_detected_time_utc": "2026-12-14T08:29:59.999000+00:00",
+              "breakout_level": 47101.0,
+              "edge_distance": 0.0,
+              "edge_tolerance": 162.2,
+              "lead_hours_from_watch_start": 4.5,
+              "minutes_after_max_age_expiry": 30.0,
+              "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+              "matched_watch_id": "PRE-BREAKOUT-0030",
+              "matched_watch_tier": "EARLY",
+              "matched_watch_start_time_utc": "2026-12-14T07:59:59.999000+00:00",
+              "successor_started_after_expiry_minutes": null,
+              "handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+              "score_flow_pass_before_breakout": null,
+              "minutes_from_first_score_flow_pass_to_breakout": null
+            }
+          ],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         },
         {
@@ -1198,6 +1460,17 @@
           "first_same_range_compression_time_utc": "2026-12-14T15:14:59.999000+00:00",
           "first_full_flow_aligned_time_utc": null,
           "first_score_and_flow_observation_pass_time_utc": null,
+          "same_edge_breakout_count": 0,
+          "breakout_lineage_status": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+          "first_same_edge_breakout_time_utc": null,
+          "first_same_edge_breakout_after_expiry_minutes": null,
+          "first_same_edge_breakout_handoff_class": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+          "first_same_edge_breakout_matched_watch_id": null,
+          "first_same_edge_breakout_matched_watch_tier": null,
+          "first_score_flow_pass_before_first_breakout": null,
+          "minutes_from_first_score_flow_pass_to_first_breakout": null,
+          "same_edge_breakout_audits": [],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         },
         {
@@ -1218,6 +1491,17 @@
           "first_same_range_compression_time_utc": "2026-12-19T23:14:59.999000+00:00",
           "first_full_flow_aligned_time_utc": null,
           "first_score_and_flow_observation_pass_time_utc": null,
+          "same_edge_breakout_count": 0,
+          "breakout_lineage_status": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+          "first_same_edge_breakout_time_utc": null,
+          "first_same_edge_breakout_after_expiry_minutes": null,
+          "first_same_edge_breakout_handoff_class": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+          "first_same_edge_breakout_matched_watch_id": null,
+          "first_same_edge_breakout_matched_watch_tier": null,
+          "first_score_flow_pass_before_first_breakout": null,
+          "minutes_from_first_score_flow_pass_to_first_breakout": null,
+          "same_edge_breakout_audits": [],
+          "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
           "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
         }
       ],
@@ -1386,6 +1670,52 @@
             "first_same_range_compression_time_utc": "2026-12-02T08:14:59.999000+00:00",
             "first_full_flow_aligned_time_utc": "2026-12-02T09:44:59.999000+00:00",
             "first_score_and_flow_observation_pass_time_utc": "2026-12-02T09:44:59.999000+00:00",
+            "same_edge_breakout_count": 2,
+            "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+            "first_same_edge_breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+            "first_same_edge_breakout_after_expiry_minutes": 375.0,
+            "first_same_edge_breakout_handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+            "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0016",
+            "first_same_edge_breakout_matched_watch_tier": "EARLY",
+            "first_score_flow_pass_before_first_breakout": true,
+            "minutes_from_first_score_flow_pass_to_first_breakout": 270.0,
+            "same_edge_breakout_audits": [
+              {
+                "breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+                "breakout_detected_time_utc": "2026-12-02T14:14:59.999000+00:00",
+                "breakout_level": 59475.1,
+                "edge_distance": 38.7,
+                "edge_tolerance": 196.52,
+                "lead_hours_from_watch_start": 10.25,
+                "minutes_after_max_age_expiry": 375.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "matched_watch_id": "PRE-BREAKOUT-0016",
+                "matched_watch_tier": "EARLY",
+                "matched_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+                "successor_started_after_expiry_minutes": 300.0,
+                "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                "score_flow_pass_before_breakout": true,
+                "minutes_from_first_score_flow_pass_to_breakout": 270.0
+              },
+              {
+                "breakout_time_utc": "2026-12-02T15:14:59.999000+00:00",
+                "breakout_detected_time_utc": "2026-12-02T15:14:59.999000+00:00",
+                "breakout_level": 59475.1,
+                "edge_distance": 38.7,
+                "edge_tolerance": 196.52,
+                "lead_hours_from_watch_start": 11.25,
+                "minutes_after_max_age_expiry": 435.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "matched_watch_id": "PRE-BREAKOUT-0017",
+                "matched_watch_tier": "EARLY",
+                "matched_watch_start_time_utc": "2026-12-02T14:44:59.999000+00:00",
+                "successor_started_after_expiry_minutes": 405.0,
+                "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                "score_flow_pass_before_breakout": true,
+                "minutes_from_first_score_flow_pass_to_breakout": 330.0
+              }
+            ],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
@@ -1423,6 +1753,52 @@
             "first_same_range_compression_time_utc": "2026-12-02T13:14:59.999000+00:00",
             "first_full_flow_aligned_time_utc": null,
             "first_score_and_flow_observation_pass_time_utc": null,
+            "same_edge_breakout_count": 2,
+            "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+            "first_same_edge_breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+            "first_same_edge_breakout_after_expiry_minutes": 75.0,
+            "first_same_edge_breakout_handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+            "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0016",
+            "first_same_edge_breakout_matched_watch_tier": "EARLY",
+            "first_score_flow_pass_before_first_breakout": null,
+            "minutes_from_first_score_flow_pass_to_first_breakout": null,
+            "same_edge_breakout_audits": [
+              {
+                "breakout_time_utc": "2026-12-02T14:14:59.999000+00:00",
+                "breakout_detected_time_utc": "2026-12-02T14:14:59.999000+00:00",
+                "breakout_level": 59475.1,
+                "edge_distance": 0.0,
+                "edge_tolerance": 200.39,
+                "lead_hours_from_watch_start": 5.25,
+                "minutes_after_max_age_expiry": 75.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "matched_watch_id": "PRE-BREAKOUT-0016",
+                "matched_watch_tier": "EARLY",
+                "matched_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+                "successor_started_after_expiry_minutes": null,
+                "handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+                "score_flow_pass_before_breakout": null,
+                "minutes_from_first_score_flow_pass_to_breakout": null
+              },
+              {
+                "breakout_time_utc": "2026-12-02T15:14:59.999000+00:00",
+                "breakout_detected_time_utc": "2026-12-02T15:14:59.999000+00:00",
+                "breakout_level": 59475.1,
+                "edge_distance": 0.0,
+                "edge_tolerance": 200.39,
+                "lead_hours_from_watch_start": 6.25,
+                "minutes_after_max_age_expiry": 135.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "matched_watch_id": "PRE-BREAKOUT-0017",
+                "matched_watch_tier": "EARLY",
+                "matched_watch_start_time_utc": "2026-12-02T14:44:59.999000+00:00",
+                "successor_started_after_expiry_minutes": 105.0,
+                "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                "score_flow_pass_before_breakout": null,
+                "minutes_from_first_score_flow_pass_to_breakout": null
+              }
+            ],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
@@ -1545,6 +1921,17 @@
             "first_same_range_compression_time_utc": "2026-12-12T08:14:59.999000+00:00",
             "first_full_flow_aligned_time_utc": null,
             "first_score_and_flow_observation_pass_time_utc": null,
+            "same_edge_breakout_count": 0,
+            "breakout_lineage_status": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+            "first_same_edge_breakout_time_utc": null,
+            "first_same_edge_breakout_after_expiry_minutes": null,
+            "first_same_edge_breakout_handoff_class": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+            "first_same_edge_breakout_matched_watch_id": null,
+            "first_same_edge_breakout_matched_watch_tier": null,
+            "first_score_flow_pass_before_first_breakout": null,
+            "minutes_from_first_score_flow_pass_to_first_breakout": null,
+            "same_edge_breakout_audits": [],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
@@ -1582,6 +1969,35 @@
             "first_same_range_compression_time_utc": "2026-12-12T21:44:59.999000+00:00",
             "first_full_flow_aligned_time_utc": "2026-12-12T21:44:59.999000+00:00",
             "first_score_and_flow_observation_pass_time_utc": "2026-12-12T21:44:59.999000+00:00",
+            "same_edge_breakout_count": 1,
+            "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+            "first_same_edge_breakout_time_utc": "2026-12-13T05:14:59.999000+00:00",
+            "first_same_edge_breakout_after_expiry_minutes": 465.0,
+            "first_same_edge_breakout_handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+            "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0027",
+            "first_same_edge_breakout_matched_watch_tier": "EARLY",
+            "first_score_flow_pass_before_first_breakout": true,
+            "minutes_from_first_score_flow_pass_to_first_breakout": 450.0,
+            "same_edge_breakout_audits": [
+              {
+                "breakout_time_utc": "2026-12-13T05:14:59.999000+00:00",
+                "breakout_detected_time_utc": "2026-12-13T05:14:59.999000+00:00",
+                "breakout_level": 48293.0,
+                "edge_distance": 0.0,
+                "edge_tolerance": 192.98,
+                "lead_hours_from_watch_start": 11.75,
+                "minutes_after_max_age_expiry": 465.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "matched_watch_id": "PRE-BREAKOUT-0027",
+                "matched_watch_tier": "EARLY",
+                "matched_watch_start_time_utc": "2026-12-13T04:59:59.999000+00:00",
+                "successor_started_after_expiry_minutes": 450.0,
+                "handoff_class": "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                "score_flow_pass_before_breakout": true,
+                "minutes_from_first_score_flow_pass_to_breakout": 450.0
+              }
+            ],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
@@ -1703,6 +2119,35 @@
             "first_same_range_compression_time_utc": "2026-12-14T08:14:59.999000+00:00",
             "first_full_flow_aligned_time_utc": null,
             "first_score_and_flow_observation_pass_time_utc": null,
+            "same_edge_breakout_count": 1,
+            "breakout_lineage_status": "SAME_EDGE_BREAKOUT_MATCHED_TO_OTHER_WATCH",
+            "first_same_edge_breakout_time_utc": "2026-12-14T08:29:59.999000+00:00",
+            "first_same_edge_breakout_after_expiry_minutes": 30.0,
+            "first_same_edge_breakout_handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+            "first_same_edge_breakout_matched_watch_id": "PRE-BREAKOUT-0030",
+            "first_same_edge_breakout_matched_watch_tier": "EARLY",
+            "first_score_flow_pass_before_first_breakout": null,
+            "minutes_from_first_score_flow_pass_to_first_breakout": null,
+            "same_edge_breakout_audits": [
+              {
+                "breakout_time_utc": "2026-12-14T08:29:59.999000+00:00",
+                "breakout_detected_time_utc": "2026-12-14T08:29:59.999000+00:00",
+                "breakout_level": 47101.0,
+                "edge_distance": 0.0,
+                "edge_tolerance": 162.2,
+                "lead_hours_from_watch_start": 4.5,
+                "minutes_after_max_age_expiry": 30.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "matched_watch_id": "PRE-BREAKOUT-0030",
+                "matched_watch_tier": "EARLY",
+                "matched_watch_start_time_utc": "2026-12-14T07:59:59.999000+00:00",
+                "successor_started_after_expiry_minutes": null,
+                "handoff_class": "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR",
+                "score_flow_pass_before_breakout": null,
+                "minutes_from_first_score_flow_pass_to_breakout": null
+              }
+            ],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
@@ -1740,6 +2185,17 @@
             "first_same_range_compression_time_utc": "2026-12-14T15:14:59.999000+00:00",
             "first_full_flow_aligned_time_utc": null,
             "first_score_and_flow_observation_pass_time_utc": null,
+            "same_edge_breakout_count": 0,
+            "breakout_lineage_status": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+            "first_same_edge_breakout_time_utc": null,
+            "first_same_edge_breakout_after_expiry_minutes": null,
+            "first_same_edge_breakout_handoff_class": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+            "first_same_edge_breakout_matched_watch_id": null,
+            "first_same_edge_breakout_matched_watch_tier": null,
+            "first_score_flow_pass_before_first_breakout": null,
+            "minutes_from_first_score_flow_pass_to_first_breakout": null,
+            "same_edge_breakout_audits": [],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
@@ -1777,6 +2233,17 @@
             "first_same_range_compression_time_utc": "2026-12-19T23:14:59.999000+00:00",
             "first_full_flow_aligned_time_utc": null,
             "first_score_and_flow_observation_pass_time_utc": null,
+            "same_edge_breakout_count": 0,
+            "breakout_lineage_status": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+            "first_same_edge_breakout_time_utc": null,
+            "first_same_edge_breakout_after_expiry_minutes": null,
+            "first_same_edge_breakout_handoff_class": "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD",
+            "first_same_edge_breakout_matched_watch_id": null,
+            "first_same_edge_breakout_matched_watch_tier": null,
+            "first_score_flow_pass_before_first_breakout": null,
+            "minutes_from_first_score_flow_pass_to_first_breakout": null,
+            "same_edge_breakout_audits": [],
+            "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
           }
         },
