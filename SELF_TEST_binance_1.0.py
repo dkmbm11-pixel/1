@@ -3756,8 +3756,10 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
 
         assignment = 'daily_bias_v2 = str(v2_market.get("daily_bias") or "UNKNOWN")'
         self.assertIn(assignment, method_source)
+        first_use = method_source.index("daily_bias_v2", method_source.index(assignment) + len(assignment))
+        self.assertGreater(first_use, method_source.index(assignment))
+        self.assertIn("alert.get('daily_context', daily_bias_v2)", method_source)
         self.assertIn("lane.get('daily_context', daily_bias_v2)", method_source)
-        self.assertLess(method_source.index(assignment), method_source.index("daily_bias_v2"))
 
     def test_report_upload_buttons_enable_when_dashboard_summary_was_not_retained(self):
         class FakeVar:
