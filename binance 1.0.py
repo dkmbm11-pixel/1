@@ -16515,6 +16515,7 @@ class HistoricalReplayEngine:
                 if end_reason == "MAX_WATCH_AGE_EXPIRED" else None
             )
             if max_age_observation is not None:
+                max_age_observation["authority"] = "OBSERVATION_ONLY_NO_REARM_NO_ENTRY"
                 max_age_observation_audits.append({
                     "watch_id": watch_id,
                     "direction": direction,
