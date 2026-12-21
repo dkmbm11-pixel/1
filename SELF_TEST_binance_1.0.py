@@ -162,6 +162,16 @@ class UpdaterIntegrityTests(unittest.TestCase):
             updater,
         )
         self.assertIn(
+            "File='binance_market_database.py';Markers=@('class MonthlyMarketDatabase','def record_analysis_snapshot','def read_key_liquidation_snapshots','def inspect_database_inventory','def restore_database_range','def sync_monthly_databases')",
+            updater,
+        )
+        main_source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn("except (ModuleNotFoundError, ImportError) as import_error:", main_source)
+        self.assertIn("missing_new_database_api", main_source)
+        self.assertIn("importlib.reload(database_module)", main_source)
+        self.assertIn("def inspect_database_inventory", MARKET_DB.__file__ and Path(MARKET_DB.__file__).read_text(encoding="utf-8"))
+
+        self.assertIn(
             "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import','daily_bias_v2 = str(v2_market.get(''daily_bias'') or ''UNKNOWN'')')",
             updater,
         )
