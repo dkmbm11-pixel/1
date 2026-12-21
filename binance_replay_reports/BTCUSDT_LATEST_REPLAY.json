@@ -34,8 +34,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "b0559177346d152fb959b784bb88ba79f3175604f354fab40b3266550a2bb3b0",
-      "embedded_replay_engine_sha256": "87c70a637c39b5a8c8e6b2980156ccc064dae6d47351ea12beb9841c0807ec04",
+      "binance_1_0_py_sha256": "3375ae0519f3514fd9cd12373cb9f9c34059c8b5527cd5d1a61b0b968e279982",
+      "embedded_replay_engine_sha256": "eb95947c507937c58e56f3714803b4459146844d4fbb887d21d559fc1119f249",
       "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
     },
     "source_fingerprint_paths": {
@@ -1061,6 +1061,501 @@
         "duration_minutes": 225.0
       }
     ],
+    "decision_engine_v2_pre_breakout_post_watch_recovery_audit": {
+      "timeout_watch_count": 14,
+      "timeout_end_reason_counts": {
+        "DIRECTION_PRESSURE_LOST_TIMEOUT": 7,
+        "MAX_WATCH_AGE_EXPIRED": 7
+      },
+      "monitored_watch_count": 7,
+      "not_monitored_max_watch_age_count": 7,
+      "post_watch_monitor_bar_count": 42,
+      "post_watch_state_counts": {
+        "BYPASSED_STRICT_REARM": 1,
+        "PENDING": 35,
+        "REJECTED": 4,
+        "SUPERSEDED_BY_FRESH_WATCH": 2
+      },
+      "post_watch_reason_counts": {
+        "COMPRESSION_NOT_ACTIVE": 2,
+        "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 25,
+        "CONTINUATION_SCORE_BELOW_THRESHOLD": 3,
+        "INDEPENDENT_FRESH_WATCH_STARTED": 2,
+        "REARM_WINDOW_EXPIRED": 2,
+        "STRICT_NEAR_EDGE_REARM_WON": 1,
+        "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 7
+      },
+      "score_gate_counts": {
+        "BLOCKED": 4,
+        "NOT_EVALUATED": 7,
+        "NOT_REACHED": 4,
+        "PASS": 4,
+        "WAITING_FOR_SCORE_AND_FULL_FLOW": 23
+      },
+      "flow_gate_counts": {
+        "BLOCKED": 27,
+        "NOT_EVALUATED": 7,
+        "NOT_REACHED": 4,
+        "PASS": 4
+      },
+      "full_four_lane_flow_aligned_bars": 5,
+      "full_flow_and_score_gate_pass_bars": 0,
+      "score_below_threshold_with_full_flow_bars": 4,
+      "score_threshold": 55.0,
+      "rearm_window_hours": 2.0,
+      "watch_audits": [
+        {
+          "watch_id": "PRE-BREAKOUT-0002",
+          "direction": "BULLISH",
+          "watch_tier": "CORE",
+          "end_time_utc": "2026-11-23T12:44:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 6,
+          "post_watch_state_counts": {
+            "PENDING": 5,
+            "REJECTED": 1
+          },
+          "post_watch_reason_counts": {
+            "COMPRESSION_NOT_ACTIVE": 1,
+            "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 4,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1,
+            "PASS": 4
+          },
+          "flow_gate_counts": {
+            "BLOCKED": 4,
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1
+          },
+          "full_four_lane_flow_aligned_bars": 1,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": 55.0,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": "2026-11-23T13:59:59.999000+00:00",
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": [
+            {
+              "time_utc": "2026-11-23T13:59:59.999000+00:00",
+              "direction": "BULLISH",
+              "audit_class": "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_2H",
+              "gap_after_end_minutes": 75.0,
+              "breakout_level": 61945.5
+            },
+            {
+              "time_utc": "2026-11-27T02:14:59.999000+00:00",
+              "direction": "BULLISH",
+              "audit_class": "PRIOR_SAME_DIRECTION_WATCH_OUTSIDE_MAX_LEAD",
+              "gap_after_end_minutes": null,
+              "breakout_level": 61121.7
+            },
+            {
+              "time_utc": "2026-11-27T06:14:59.999000+00:00",
+              "direction": "BULLISH",
+              "audit_class": "PRIOR_SAME_DIRECTION_WATCH_OUTSIDE_MAX_LEAD",
+              "gap_after_end_minutes": null,
+              "breakout_level": 61858.6
+            }
+          ]
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0003",
+          "direction": "BEARISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-11-24T21:59:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 6,
+          "post_watch_state_counts": {
+            "PENDING": 5,
+            "SUPERSEDED_BY_FRESH_WATCH": 1
+          },
+          "post_watch_reason_counts": {
+            "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 4,
+            "INDEPENDENT_FRESH_WATCH_STARTED": 1,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "NOT_EVALUATED": 1,
+            "WAITING_FOR_SCORE_AND_FULL_FLOW": 5
+          },
+          "flow_gate_counts": {
+            "BLOCKED": 5,
+            "NOT_EVALUATED": 1
+          },
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": 53.0,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0014",
+          "direction": "BEARISH",
+          "watch_tier": "CORE",
+          "end_time_utc": "2026-12-02T07:59:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0015",
+          "direction": "BEARISH",
+          "watch_tier": "CORE",
+          "end_time_utc": "2026-12-02T12:59:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0018",
+          "direction": "BEARISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-02T19:59:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 5,
+          "post_watch_state_counts": {
+            "PENDING": 4,
+            "SUPERSEDED_BY_FRESH_WATCH": 1
+          },
+          "post_watch_reason_counts": {
+            "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 3,
+            "INDEPENDENT_FRESH_WATCH_STARTED": 1,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "NOT_EVALUATED": 1,
+            "WAITING_FOR_SCORE_AND_FULL_FLOW": 4
+          },
+          "flow_gate_counts": {
+            "BLOCKED": 4,
+            "NOT_EVALUATED": 1
+          },
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": 48.0,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0021",
+          "direction": "BULLISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-08T23:44:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 10,
+          "post_watch_state_counts": {
+            "PENDING": 9,
+            "REJECTED": 1
+          },
+          "post_watch_reason_counts": {
+            "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 7,
+            "CONTINUATION_SCORE_BELOW_THRESHOLD": 1,
+            "REARM_WINDOW_EXPIRED": 1,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "BLOCKED": 1,
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1,
+            "WAITING_FOR_SCORE_AND_FULL_FLOW": 7
+          },
+          "flow_gate_counts": {
+            "BLOCKED": 7,
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1,
+            "PASS": 1
+          },
+          "full_four_lane_flow_aligned_bars": 1,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 1,
+          "max_v2_breakout_watch_score": 45.0,
+          "max_v2_score_with_full_flow": 45.0,
+          "first_full_flow_aligned_time_utc": "2026-12-09T00:29:59.999000+00:00",
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": [
+            {
+              "time_utc": "2026-12-09T07:14:59.999000+00:00",
+              "direction": "BULLISH",
+              "audit_class": "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_24H",
+              "gap_after_end_minutes": 450.0,
+              "breakout_level": 48146.9
+            }
+          ]
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0022",
+          "direction": "BULLISH",
+          "watch_tier": "CORE",
+          "end_time_utc": "2026-12-12T07:59:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0023",
+          "direction": "BULLISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-12T21:29:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0025",
+          "direction": "BULLISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-12T23:59:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 10,
+          "post_watch_state_counts": {
+            "PENDING": 9,
+            "REJECTED": 1
+          },
+          "post_watch_reason_counts": {
+            "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 6,
+            "CONTINUATION_SCORE_BELOW_THRESHOLD": 2,
+            "REARM_WINDOW_EXPIRED": 1,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "BLOCKED": 2,
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1,
+            "WAITING_FOR_SCORE_AND_FULL_FLOW": 6
+          },
+          "flow_gate_counts": {
+            "BLOCKED": 6,
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1,
+            "PASS": 2
+          },
+          "full_four_lane_flow_aligned_bars": 2,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 2,
+          "max_v2_breakout_watch_score": 45.0,
+          "max_v2_score_with_full_flow": 45.0,
+          "first_full_flow_aligned_time_utc": "2026-12-13T01:44:59.999000+00:00",
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0026",
+          "direction": "BULLISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-13T04:44:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 2,
+          "post_watch_state_counts": {
+            "BYPASSED_STRICT_REARM": 1,
+            "PENDING": 1
+          },
+          "post_watch_reason_counts": {
+            "STRICT_NEAR_EDGE_REARM_WON": 1,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "BLOCKED": 1,
+            "NOT_EVALUATED": 1
+          },
+          "flow_gate_counts": {
+            "NOT_EVALUATED": 1,
+            "PASS": 1
+          },
+          "full_four_lane_flow_aligned_bars": 1,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 1,
+          "max_v2_breakout_watch_score": 45.0,
+          "max_v2_score_with_full_flow": 40.0,
+          "first_full_flow_aligned_time_utc": "2026-12-13T04:59:59.999000+00:00",
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [
+            {
+              "time_utc": "2026-12-13T04:59:59.999000+00:00",
+              "watch_id": "PRE-BREAKOUT-0027",
+              "rearm_mode": "STRICT_NEAR_EDGE",
+              "score_gate_state": "OVERRIDDEN_FULL_FLOW",
+              "flow_gate_state": "PASS"
+            }
+          ],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0029",
+          "direction": "BEARISH",
+          "watch_tier": "CORE",
+          "end_time_utc": "2026-12-14T07:59:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0031",
+          "direction": "BEARISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-14T14:59:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0035",
+          "direction": "BULLISH",
+          "watch_tier": "CORE",
+          "end_time_utc": "2026-12-19T22:59:59.999000+00:00",
+          "end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "monitor_status": "NOT_MONITORED_MAX_WATCH_AGE_POLICY",
+          "post_watch_bar_count": 0,
+          "post_watch_state_counts": {},
+          "post_watch_reason_counts": {},
+          "score_gate_counts": {},
+          "flow_gate_counts": {},
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": null,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        },
+        {
+          "watch_id": "PRE-BREAKOUT-0036",
+          "direction": "BULLISH",
+          "watch_tier": "EARLY",
+          "end_time_utc": "2026-12-20T02:44:59.999000+00:00",
+          "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "monitor_status": "MONITORED",
+          "post_watch_bar_count": 3,
+          "post_watch_state_counts": {
+            "PENDING": 2,
+            "REJECTED": 1
+          },
+          "post_watch_reason_counts": {
+            "COMPRESSION_NOT_ACTIVE": 1,
+            "CONTINUATION_FULL_FLOW_NOT_ALIGNED": 1,
+            "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW": 1
+          },
+          "score_gate_counts": {
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1,
+            "WAITING_FOR_SCORE_AND_FULL_FLOW": 1
+          },
+          "flow_gate_counts": {
+            "BLOCKED": 1,
+            "NOT_EVALUATED": 1,
+            "NOT_REACHED": 1
+          },
+          "full_four_lane_flow_aligned_bars": 0,
+          "full_flow_and_score_gate_pass_bars": 0,
+          "score_below_threshold_with_full_flow_bars": 0,
+          "max_v2_breakout_watch_score": 45.0,
+          "max_v2_score_with_full_flow": null,
+          "first_full_flow_aligned_time_utc": null,
+          "first_score_and_flow_gate_pass_time_utc": null,
+          "rearm_events": [],
+          "same_watch_breakout_audit": []
+        }
+      ]
+    },
     "decision_engine_v2_breakout_setup_count": 35,
     "decision_engine_v2_breakout_same_candle_level_variations_suppressed": 2,
     "decision_engine_v2_breakout_detection_events": 35,
