@@ -8,6 +8,9 @@ on:
       - "SELF_TEST_binance_1.0.py"
       - "binance_replay.py"
       - "binance_decision_engine.py"
+      - "binance_market_database.py"
+      - "binance_market_collector.py"
+      - ".github/workflows/collect-binance-market-data.yml"
       - ".github/workflows/validate-binance-1.0.yml"
   workflow_dispatch:
 
@@ -25,7 +28,7 @@ jobs:
 
       - name: Compile Binance source and tests
         run: |
-          python -m py_compile "binance 1.0.py" binance_replay.py binance_decision_engine.py SELF_TEST_binance_1.0.py
+          python -m py_compile "binance 1.0.py" binance_replay.py binance_decision_engine.py binance_market_database.py binance_market_collector.py SELF_TEST_binance_1.0.py
 
       - name: Install runtime dependencies
         run: |
