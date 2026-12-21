@@ -15854,7 +15854,7 @@ class HistoricalReplayEngine:
                 context = item.get("candidate_context") or {}
                 value = str(context.get(field) or "UNKNOWN").strip().upper()
                 group = groups.setdefault(value, {"stop_before_tp1": 0, "tp1_reached": 0})
-                if item in stop_cases:
+                if item.get("outcome") == "STOP_BEFORE_TP1":
                     group["stop_before_tp1"] += 1
                 else:
                     group["tp1_reached"] += 1
