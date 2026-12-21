@@ -8,6 +8,8 @@ import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import HTTPError
+from unittest.mock import patch
 
 from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine
 import binance_decision_engine as V2_CORE
@@ -536,6 +538,52 @@ class HistoricalReplayTests(unittest.TestCase):
             open_ms, "100", "102", "99", "101", "1",
             close_ms, str(total_quote), 10, "0.5", str(taker_buy_quote), "0",
         ]
+
+    def test_historical_metric_request_stops_host_fallback_on_ip_rate_limit(self):
+        calls = []
+
+        def rate_limited(request, timeout):
+            calls.append(request.full_url)
+            raise HTTPError(
+                request.full_url, 429, "Too Many Requests",
+                {"Retry-After": "30"}, None,
+            )
+
+        with patch.object(APP, "urlopen", side_effect=rate_limited):
+            with self.assertRaisesRegex(RuntimeError, "HTTP 429.*Retry-After=30"):
+                APP.HistoricalReplayProvider._request_metric_json(
+                    "/futures/data/openInterestHist",
+                    {"symbol": "BTCUSDT", "period": "15m"},
+                )
+        self.assertEqual(len(calls), 1)
+
+    def test_historical_metric_request_sends_only_the_api_key_header_for_top_trader(self):
+        captured = {}
+
+        class FakeResponse:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return b"[]"
+
+        def success(request, timeout):
+            captured["url"] = request.full_url
+            captured["api_key_header"] = request.get_header("X-mbx-apikey")
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+        with patch.object(APP, "urlopen", side_effect=success):
+            result = APP.HistoricalReplayProvider._request_metric_json(
+                "/futures/data/topLongShortPositionRatio",
+                {"symbol": "BTCUSDT", "period": "1h"},
+                api_key="LOCAL_READ_ONLY_KEY",
+            )
+        self.assertEqual(result, [])
+        self.assertEqual(captured["api_key_header"], "LOCAL_READ_ONLY_KEY")
+        self.assertNotIn("LOCAL_READ_ONLY_KEY", captured["url"])
 
     def test_replay_historical_metrics_are_as_of_and_use_exact_oi_horizons(self):
         step = 15 * 60 * 1000
