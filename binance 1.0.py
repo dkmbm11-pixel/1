@@ -14606,6 +14606,7 @@ class HistoricalReplayProvider:
             "top_trader_positions_1h": list(database_context.get("top_trader_positions_1h") or []),
             "top_trader_accounts_1h": list(database_context.get("top_trader_accounts_1h") or []),
         }
+        source_audit = {}
         coverage = {}
         warnings = []
         if database_read_warning:
@@ -14726,6 +14727,14 @@ class HistoricalReplayProvider:
             warnings.append("Binance historical Funding API unavailable: " + type(exc).__name__ + ": " + str(exc))
 
         if limited_end < limited_start:
+            for key, endpoint in (
+                ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio"),
+                ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio"),
+            ):
+                source_audit[key] = cls._historical_metric_source_audit(
+                    endpoint, context[key], [],
+                    request_status="SKIPPED_OUTSIDE_API_HISTORY_WINDOW",
+                )
             position_rows = context["top_trader_positions_1h"]
             account_rows = context["top_trader_accounts_1h"]
             if position_rows or account_rows:
@@ -14739,6 +14748,8 @@ class HistoricalReplayProvider:
                         cadence_ms=60 * 60 * 1000,
                     ),
                 }
+                for key in top_coverage:
+                    top_coverage[key]["source_audit"] = source_audit[key]
                 statuses = [item.get("status") for item in top_coverage.values() if item.get("record_count", 0)]
                 top_status = "READY" if statuses and all(x == "READY" for x in statuses) else "PARTIAL"
                 coverage["historical_top_trader_positioning"] = {
@@ -14747,11 +14758,13 @@ class HistoricalReplayProvider:
                     "accounts": top_coverage.get("top_trader_accounts_1h"),
                     "source_window_start_ms": None,
                     "database_records_used": True,
+                    "source_audit": source_audit,
                 }
             else:
                 coverage["historical_top_trader_positioning"] = {
                     "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
                     "source_window_start_ms": api_history_start_ms,
+                    "source_audit": source_audit,
                 }
         else:
             top_coverage = {}
@@ -14761,6 +14774,8 @@ class HistoricalReplayProvider:
             ):
                 if cancel_event is not None and cancel_event.is_set():
                     raise ReplayCancelled("Người dùng đã dừng Replay.")
+                database_rows_before_merge = list(context[key] or [])
+                api_rows = []
                 try:
                     if progress:
                         progress(0.49, "Đang tải Binance Top Trader " + ("Positions" if "positions" in key else "Accounts") + " 1H…")
@@ -14775,7 +14790,11 @@ class HistoricalReplayProvider:
                         limit=500,
                     )
                     context[key] = cls._merge_historical_rows(
-                        context[key], api_rows, "timestamp",
+                        database_rows_before_merge, api_rows, "timestamp",
+                    )
+                    source_audit[key] = cls._historical_metric_source_audit(
+                        endpoint, database_rows_before_merge, api_rows,
+                        request_status="SUCCESS",
                     )
                     top_coverage[key] = cls._metric_series_coverage(
                         context[key], "timestamp", start_ms, end_ms,
@@ -14786,19 +14805,26 @@ class HistoricalReplayProvider:
                         ),
                     )
                     top_coverage[key]["database_records_used"] = bool(database_context.get(key))
+                    top_coverage[key]["source_audit"] = source_audit[key]
                 except Exception as exc:
                     if isinstance(exc, ReplayCancelled):
                         raise
+                    source_audit[key] = cls._historical_metric_source_audit(
+                        endpoint, database_rows_before_merge, api_rows,
+                        request_status="ERROR", error=f"{type(exc).__name__}: {exc}",
+                    )
                     if context[key]:
                         top_coverage[key] = cls._metric_series_coverage(
                             context[key], "timestamp", start_ms, end_ms,
                             cadence_ms=60 * 60 * 1000,
                         )
                         top_coverage[key]["database_records_used"] = True
+                        top_coverage[key]["source_audit"] = source_audit[key]
                     else:
                         top_coverage[key] = {
                             "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
                             "source_window_start_ms": api_history_start_ms,
+                            "source_audit": source_audit[key],
                         }
                     warnings.append(
                         "Binance historical " + key + " API unavailable: "
@@ -14816,8 +14842,10 @@ class HistoricalReplayProvider:
                 "positions": top_coverage.get("top_trader_positions_1h"),
                 "accounts": top_coverage.get("top_trader_accounts_1h"),
                 "source_window_start_ms": api_history_start_ms,
+                "source_audit": source_audit,
             }
 
+        context["source_audit"] = source_audit
         context["coverage"] = coverage
         context["warnings"] = warnings
         context["source"] = "BINANCE_USDM_FUTURES_HISTORICAL_REST"
@@ -14982,7 +15010,7 @@ class HistoricalReplayProvider:
                     "id": metric_id, "value": None, "timestamp_ms": stamp,
                     "status": "MISSING", "freshness": "MISSING",
                     "source": "BINANCE_USDM_FUTURES_HISTORICAL_TOP_TRADER_1H",
-                    "reason": "NO_TOP_TRADER_RECORD_WITHIN_90M_OR_API_KEY_UNAVAILABLE",
+                    "reason": "NO_TOP_TRADER_RECORD_WITHIN_90M_OR_HISTORICAL_ENDPOINT_UNAVAILABLE",
                 })
         return metrics
 
@@ -15074,6 +15102,41 @@ class HistoricalReplayProvider:
         if not candles:
             raise RuntimeError(f"Binance không trả nến {market} {interval} trong khoảng đã chọn.")
         return candles
+
+    @staticmethod
+    def _historical_metric_source_audit(
+        endpoint, database_rows, api_rows, *, request_status="SUCCESS",
+        timestamp_field="timestamp", error=None,
+    ):
+        """Record row-level provenance before API and monthly DB histories are merged."""
+        def timestamp_set(rows):
+            stamps = set()
+            for row in rows or []:
+                if not isinstance(row, dict):
+                    continue
+                try:
+                    stamps.add(int(row.get(timestamp_field)))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+            return stamps
+
+        database_stamps = timestamp_set(database_rows)
+        api_stamps = timestamp_set(api_rows)
+        audit = {
+            "endpoint": str(endpoint),
+            "request_attempted": str(request_status).upper() != "SKIPPED_OUTSIDE_API_HISTORY_WINDOW",
+            "request_status": str(request_status).upper(),
+            "api_rows_returned": len(api_stamps),
+            "database_rows_before_merge": len(database_stamps),
+            "api_rows_new_to_database": len(api_stamps - database_stamps),
+            "api_rows_overlapping_database": len(api_stamps & database_stamps),
+            "merged_unique_rows": len(database_stamps | api_stamps),
+            "database_records_used": bool(database_stamps),
+            "api_records_used": bool(api_stamps),
+        }
+        if error:
+            audit["api_error"] = str(error)[:500]
+        return audit
 
     @staticmethod
     def _merge_historical_rows(existing, incoming, timestamp_field):

@@ -1085,8 +1085,65 @@ class HistoricalReplayTests(unittest.TestCase):
             context["coverage"]["historical_top_trader_positioning"]["status"],
             "READY",
         )
+        for key in ("top_trader_positions_1h", "top_trader_accounts_1h"):
+            audit = context["coverage"]["historical_top_trader_positioning"]["source_audit"][key]
+            self.assertEqual(audit["request_status"], "SUCCESS")
+            self.assertEqual(audit["api_rows_returned"], len(stamps))
+            self.assertEqual(audit["database_rows_before_merge"], 0)
+            self.assertEqual(audit["api_rows_new_to_database"], len(stamps))
+            self.assertEqual(audit["api_rows_overlapping_database"], 0)
+            self.assertEqual(audit["merged_unique_rows"], len(stamps))
+            self.assertTrue(audit["api_records_used"])
+            self.assertFalse(audit["database_records_used"])
         self.assertFalse(context["api_key_used_for_top_trader"])
         self.assertFalse(any("NO_API_KEY" in str(value) for value in context["coverage"].values()))
+
+    def test_top_trader_source_audit_counts_api_db_overlap_and_new_rows(self):
+        audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
+            "/futures/data/topLongShortPositionRatio",
+            [{"timestamp": 1000}, {"timestamp": 2000}, {"timestamp": 2000}],
+            [{"timestamp": 2000}, {"timestamp": 3000}, {"timestamp": 3000}],
+        )
+        self.assertEqual(audit["request_status"], "SUCCESS")
+        self.assertTrue(audit["request_attempted"])
+        self.assertEqual(audit["api_rows_returned"], 2)
+        self.assertEqual(audit["database_rows_before_merge"], 2)
+        self.assertEqual(audit["api_rows_new_to_database"], 1)
+        self.assertEqual(audit["api_rows_overlapping_database"], 1)
+        self.assertEqual(audit["merged_unique_rows"], 3)
+        self.assertTrue(audit["database_records_used"])
+        self.assertTrue(audit["api_records_used"])
+
+    def test_top_trader_source_audit_records_database_fallback_on_api_error(self):
+        audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
+            "/futures/data/topLongShortAccountRatio",
+            [{"timestamp": 1000}, {"timestamp": 2000}],
+            [],
+            request_status="ERROR",
+            error="HTTP 503: service unavailable",
+        )
+        self.assertTrue(audit["request_attempted"])
+        self.assertEqual(audit["request_status"], "ERROR")
+        self.assertEqual(audit["api_rows_returned"], 0)
+        self.assertEqual(audit["database_rows_before_merge"], 2)
+        self.assertEqual(audit["api_rows_new_to_database"], 0)
+        self.assertEqual(audit["merged_unique_rows"], 2)
+        self.assertTrue(audit["database_records_used"])
+        self.assertFalse(audit["api_records_used"])
+        self.assertIn("HTTP 503", audit["api_error"])
+
+    def test_top_trader_source_audit_marks_out_of_window_endpoint_as_not_attempted(self):
+        audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
+            "/futures/data/topLongShortPositionRatio",
+            [{"timestamp": 1000}],
+            [],
+            request_status="SKIPPED_OUTSIDE_API_HISTORY_WINDOW",
+        )
+        self.assertFalse(audit["request_attempted"])
+        self.assertEqual(audit["request_status"], "SKIPPED_OUTSIDE_API_HISTORY_WINDOW")
+        self.assertEqual(audit["database_rows_before_merge"], 1)
+        self.assertFalse(audit["api_records_used"])
+        self.assertEqual(audit["merged_unique_rows"], 1)
 
     def test_replay_historical_metrics_are_as_of_and_use_exact_oi_horizons(self):
         step = 15 * 60 * 1000
