@@ -28,6 +28,94 @@ SPEC.loader.exec_module(APP)
 
 
 
+class CombinedGitHubUploadTests(unittest.TestCase):
+    def test_combined_upload_sends_report_and_all_pending_database_partitions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            manager.mark_pending(["2026-12", "2027-01"])
+            with patch.object(APP, "upload_report_to_github", return_value={
+                "commit_sha": "report-commit", "created": False,
+                "url": "https://github.com/dkmbm11-pixel/1/blob/main/binance_report",
+            }) as upload_report, patch.object(APP, "sync_monthly_databases", return_value={
+                "status": "SYNCED",
+                "partitions": [{"month": "2026-12"}, {"month": "2027-01"}],
+                "pending_months": [],
+            }) as upload_database:
+                result = APP.upload_report_and_market_database_to_github(
+                    temp, "test-token", "FULL REPORT",
+                )
+            self.assertEqual(result["status"], "SYNCED")
+            self.assertEqual(result["report"]["status"], "UPLOADED")
+            self.assertEqual(result["database"]["status"], "SYNCED")
+            self.assertEqual(result["database"]["months"], ["2026-12", "2027-01"])
+            upload_report.assert_called_once_with(
+                "test-token", "FULL REPORT", repository=APP.GITHUB_REPORT_REPOSITORY,
+            )
+            upload_database.assert_called_once_with(
+                temp, "test-token", repository=APP.GITHUB_REPORT_REPOSITORY,
+                months=["2026-12", "2027-01"],
+            )
+
+    def test_database_upload_is_attempted_even_when_report_upload_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            manager.mark_pending(["2026-12"])
+            with patch.object(
+                APP, "upload_report_to_github", side_effect=RuntimeError("report rejected"),
+            ), patch.object(APP, "sync_monthly_databases", return_value={
+                "status": "SYNCED",
+                "partitions": [{"month": "2026-12"}],
+                "pending_months": [],
+            }) as upload_database:
+                result = APP.upload_report_and_market_database_to_github(
+                    temp, "test-token", "FULL REPORT",
+                )
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(result["report"]["status"], "FAILED")
+            self.assertEqual(result["database"]["status"], "SYNCED")
+            upload_database.assert_called_once()
+
+    def test_failed_database_upload_keeps_pending_months_visible(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            manager.mark_pending(["2026-12"])
+            with patch.object(APP, "upload_report_to_github", return_value={
+                "commit_sha": "report-commit", "created": True, "url": "https://example.test/report",
+            }), patch.object(
+                APP, "sync_monthly_databases", side_effect=RuntimeError("release unavailable"),
+            ):
+                result = APP.upload_report_and_market_database_to_github(
+                    temp, "test-token", "FULL REPORT",
+                )
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(result["report"]["status"], "UPLOADED")
+            self.assertEqual(result["database"]["status"], "FAILED")
+            self.assertEqual(result["database"]["pending_months"], ["2026-12"])
+            self.assertEqual(manager.pending_months(), ["2026-12"])
+
+    def test_no_pending_database_is_reported_as_up_to_date(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(APP, "upload_report_to_github", return_value={
+                "commit_sha": "report-commit", "created": False, "url": "https://example.test/report",
+            }), patch.object(APP, "sync_monthly_databases") as upload_database:
+                result = APP.upload_report_and_market_database_to_github(
+                    temp, "test-token", "FULL REPORT",
+                )
+            self.assertEqual(result["status"], "SYNCED")
+            self.assertEqual(result["database"]["status"], "UP_TO_DATE")
+            upload_database.assert_not_called()
+
+    def test_app_uses_combined_upload_for_manual_and_auto_report_paths(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn('text="UPLOAD REPORT + DB"', source)
+        self.assertIn('text="TỰ UPLOAD REPORT + DB"', source)
+        self.assertIn('self.upload_analysis_report_to_github(automatic=True)', source)
+        self.assertIn('upload_report_and_market_database_to_github(', source)
+        self.assertNotIn(
+            'self._start_market_database_sync(market_database_capture)', source,
+        )
+
+
 class DecisionEngineInputIntegrityTests(unittest.TestCase):
     def test_bars_reject_impossible_ohlc_geometry(self):
         valid = {"open": 100, "high": 105, "low": 98, "close": 103, "volume": 10}
