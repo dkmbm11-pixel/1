@@ -69,4 +69,16 @@ partitions covering the selected window plus the 60-day 1D warm-up, then uses th
 records alongside Binance API recovery. Missing archive months are reported; they are
 not filled with fabricated data.
 
+After restore, Replay runs SQLite PRAGMA integrity_check and records per-month row
+counts by OHLC market/interval, metric ID, Key Levels range, watermark, gap, and
+capture-run table. The latest Collector capture run (if present) is included in Replay
+metadata so an active workflow is not mistaken for successful data collection.
+
+Replay uses sparse historical CoinGlass Key Liquidation Levels only when the snapshot
+was captured at or before the current Replay 15M close, its DOM rows are validated,
+and the 24H/3D/7D Range label was verified at capture. The as-of lookup never uses
+last_seen_at_ms because it can be updated by a later observation. Snapshots expire
+after 24 hours, 3 days, or 7 days according to their Range. Missing, invalid, future,
+or expired snapshots produce no liquidation zones; no levels are interpolated.
+
 The JSON/CSV Replay latest pair remains separate under binance_replay_reports/.
