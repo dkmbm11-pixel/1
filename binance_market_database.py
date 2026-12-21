@@ -702,9 +702,10 @@ def merge_sqlite_databases(target_path, incoming_path):
                     error=CASE WHEN excluded.updated_at_ms >= collection_gaps.updated_at_ms
                     THEN excluded.error ELSE collection_gaps.error END
             """, tuple(row))
-        target.execute("DETACH DATABASE incoming")
         target.commit()
     finally:
+        # Closing the connection safely detaches the attached database. SQLite can
+        # report SQLITE_LOCKED for an explicit DETACH while an internal cursor remains.
         target.close()
     return inserted
 
