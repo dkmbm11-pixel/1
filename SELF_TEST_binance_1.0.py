@@ -835,6 +835,76 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(cohorts["by_side"]["SHORT"]["ambiguous_count"], 1)
 
 
+    def test_1m_execution_audit_uses_only_post_signal_minutes_and_refines_15m_ambiguity(self):
+        plan = self.long_plan()
+        origin_ms = int(APP.datetime.fromisoformat("2026-12-20T10:00:00+00:00").timestamp() * 1000)
+        timeline = [
+            {
+                **self.row("2026-12-20T10:00:00+00:00", open_=102, high=111, low=94, close=105,
+                           plan=plan),
+                "time_ms": origin_ms,
+            }
+        ]
+        def minute(offset, open_, high, low, close):
+            close_ms = origin_ms + offset * 60_000
+            return {
+                "open_time_ms": close_ms - 59_999,
+                "close_time_ms": close_ms,
+                "open": open_, "high": high, "low": low, "close": close,
+            }
+        execution = [
+            minute(1, 102, 104, 102, 103),  # no Entry touch
+            minute(2, 103, 104, 100, 101),  # Entry zone only
+            minute(3, 101, 111, 100, 110),  # TP1
+            minute(4, 110, 116, 109, 115),  # TP2
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(
+            timeline, 32, execution_candles=execution,
+            execution_window_end_ms=origin_ms + 4 * 60_000,
+        )
+        case = result["cases"][0]
+        self.assertEqual(result["model"], "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL")
+        self.assertEqual(case["execution_timeframe"], "1m")
+        self.assertEqual(case["outcome"], "TP2_REACHED_AFTER_TP1")
+        self.assertEqual(case["bars_to_entry"], 2)
+        self.assertEqual(case["entry_time_utc"], "2026-12-20T10:02:00.000+00:00")
+        self.assertFalse(case["verified_fill"])
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_1m_execution_audit_stops_at_first_missing_minute_instead_of_using_later_prices(self):
+        plan = self.long_plan()
+        origin_ms = int(APP.datetime.fromisoformat("2026-12-20T10:00:00+00:00").timestamp() * 1000)
+        timeline = [
+            {
+                **self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                           plan=plan),
+                "time_ms": origin_ms,
+            }
+        ]
+        execution = [
+            {
+                "open_time_ms": origin_ms + 1,
+                "close_time_ms": origin_ms + 60_000,
+                "open": 102, "high": 103, "low": 100, "close": 101,
+            },
+            # Minute 2 is missing. The following TP1-looking candle must not be used.
+            {
+                "open_time_ms": origin_ms + 120_001,
+                "close_time_ms": origin_ms + 180_000,
+                "open": 101, "high": 111, "low": 100, "close": 110,
+            },
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(
+            timeline, 32, execution_candles=execution,
+            execution_window_end_ms=origin_ms + 180_000,
+        )
+        case = result["cases"][0]
+        self.assertTrue(case["execution_data_gap"])
+        self.assertEqual(case["outcome"], "EXECUTION_DATA_GAP_AFTER_ENTRY")
+        self.assertEqual(case["bars_to_entry"], 1)
+        self.assertFalse(case["verified_fill"])
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}

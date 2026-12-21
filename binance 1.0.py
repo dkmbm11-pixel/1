@@ -14337,6 +14337,7 @@ class HistoricalReplayProvider:
     MAX_REPLAY_DAYS = 180
     PAGE_LIMIT = 1000
     INTERVAL_MS = {
+        "1m": 60 * 1000,
         "5m": 5 * 60 * 1000,
         "15m": 15 * 60 * 1000,
         "1h": 60 * 60 * 1000,
@@ -15346,6 +15347,91 @@ class HistoricalReplayProvider:
                     raise
                 flow_data[market.lower()] = []
                 warnings.append(f"{market} 5M flow không khả dụng: {type(exc).__name__}: {exc}")
+        # A finer execution tape improves Entry/SL/TP ordering without changing V2 signals.
+        # Keep the request bounded: 45 days at 1m is ~64,800 candles / 65 API pages.
+        execution_candles_1m = []
+        execution_1m_coverage = {
+            "status": "NOT_REQUESTED",
+            "interval": "1m",
+            "max_range_days": 45,
+            "record_count": 0,
+            "expected_rows": 0,
+            "first_close_time_ms": None,
+            "last_close_time_ms": None,
+            "gap_count": None,
+            "source_mode": "NOT_REQUESTED",
+        }
+        if end_ms - start_ms <= 45 * 24 * 60 * 60 * 1000:
+            try:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ReplayCancelled("Người dùng đã dừng Replay.")
+                if progress:
+                    progress(0.47, "Đang tải Binance Futures 1M để kiểm tra Entry/SL/TP…")
+                # Only include fully closed 1m candles whose close is <= selected Replay end.
+                execution_fetch_end_ms = int(end_ms) - (60 * 1000 - 1)
+                execution_candles_1m = cls._fetch_series_with_database(
+                    "FUTURES", "1m", start_ms, execution_fetch_end_ms, cancel_event,
+                    database_fallback_callback=database_fallback_callback,
+                    source_audit=ohlcv_source_audit,
+                )
+                execution_stamps = [
+                    int(item.get("close_time_ms") or 0)
+                    for item in execution_candles_1m
+                ]
+                execution_gaps = sum(
+                    1 for previous, current in zip(execution_candles_1m, execution_candles_1m[1:])
+                    if int(current.get("open_time_ms") or 0) - int(previous.get("open_time_ms") or 0) != 60_000
+                )
+                first_expected_open = ((int(start_ms) + 59_999) // 60_000) * 60_000
+                last_expected_open = min(
+                    (int(execution_fetch_end_ms) // 60_000) * 60_000,
+                    ((int(now_ms) - 60_000) // 60_000) * 60_000,
+                )
+                expected_1m_rows = (
+                    max(0, (last_expected_open - first_expected_open) // 60_000 + 1)
+                    if last_expected_open >= first_expected_open else 0
+                )
+                source_mode_1m = (ohlcv_source_audit.get("FUTURES:1m") or {}).get("source_mode", "UNKNOWN")
+                execution_1m_coverage = {
+                    "status": (
+                        "READY"
+                        if expected_1m_rows > 0
+                        and len(execution_candles_1m) == expected_1m_rows
+                        and execution_gaps == 0
+                        else "PARTIAL"
+                    ),
+                    "interval": "1m",
+                    "max_range_days": 45,
+                    "record_count": len(execution_candles_1m),
+                    "expected_rows": expected_1m_rows,
+                    "first_close_time_ms": execution_stamps[0] if execution_stamps else None,
+                    "last_close_time_ms": execution_stamps[-1] if execution_stamps else None,
+                    "gap_count": execution_gaps,
+                    "source_mode": source_mode_1m,
+                }
+                if execution_1m_coverage["status"] != "READY":
+                    warnings.append(
+                        "1M execution tape coverage is PARTIAL; execution audit will not treat missing minutes as continuous."
+                    )
+            except Exception as exc:
+                if isinstance(exc, ReplayCancelled):
+                    raise
+                execution_candles_1m = []
+                execution_1m_coverage.update({
+                    "status": "UNAVAILABLE",
+                    "source_mode": (ohlcv_source_audit.get("FUTURES:1m") or {}).get("source_mode", "UNKNOWN"),
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+                warnings.append(
+                    "1M execution tape unavailable; Replay falls back to the closed 15M OHLC touch proxy: "
+                    + type(exc).__name__ + ": " + str(exc)
+                )
+        else:
+            execution_1m_coverage.update({
+                "status": "SKIPPED_RANGE_OVER_45D",
+                "reason": "1M execution refinement is capped at 45 days per Replay to bound memory and API requests.",
+            })
+
         if len(frames.get("15m", [])) < 40 or len(frames.get("1h", [])) < 40 or len(frames.get("4h", [])) < 40:
             raise ValueError("Không đủ warm-up OHLC tối thiểu 40 nến cho 15M/1H/4H.")
         historical_context = cls._fetch_historical_context(
@@ -15398,6 +15484,8 @@ class HistoricalReplayProvider:
             "end_ms": end_ms,
             "frames": frames,
             "flow_5m": flow_data,
+            "execution_candles_1m": execution_candles_1m,
+            "execution_1m_coverage": execution_1m_coverage,
             "historical_metrics": historical_context,
             "historical_metric_coverage": historical_context.get("coverage") or {},
             "ohlcv_source_audit": ohlcv_source_audit,
@@ -15648,8 +15736,10 @@ class HistoricalReplayEngine:
         return is_new, record["bars"]
 
     @staticmethod
-    def _simulate_v2_candidate_execution_audit(timeline, max_forward_bars=32):
-        """Audit candidate Entry-zone/SL/TP touches from subsequent closed 15M OHLC.
+    def _simulate_v2_candidate_execution_audit(
+        timeline, max_forward_bars=32, execution_candles=None, execution_window_end_ms=None,
+    ):
+        """Audit candidate Entry-zone/SL/TP touches using 1m OHLC when available, else 15M.
 
         This is deliberately a touch-based research proxy, not a verified order fill:
         the candidate candle is excluded, the adverse Entry-zone edge is used as a
@@ -15684,6 +15774,48 @@ class HistoricalReplayEngine:
                 return result if math.isfinite(result) else None
             except (TypeError, ValueError, OverflowError):
                 return None
+
+        # The execution tape is strictly post-signal: only closed 1m candles whose
+        # close timestamp is later than the candidate 15m close can be inspected.
+        execution_rows_1m = []
+        for item in execution_candles or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                close_ms = int(item.get("close_time_ms"))
+                o, high, low, close = (
+                    float(item.get(key)) for key in ("open", "high", "low", "close")
+                )
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if (
+                close_ms <= 0
+                or not all(math.isfinite(value) for value in (o, high, low, close))
+                or min(o, high, low, close) <= 0
+                or high < max(o, close, low)
+                or low > min(o, close)
+            ):
+                continue
+            execution_rows_1m.append({
+                "time_ms": close_ms,
+                "time_utc": datetime.fromtimestamp(close_ms / 1000.0, timezone.utc).isoformat(timespec="milliseconds"),
+                "replay_open": o,
+                "replay_high": high,
+                "replay_low": low,
+                "replay_close": close,
+            })
+        execution_rows_1m.sort(key=lambda item: int(item["time_ms"]))
+        execution_stamps_1m = [int(item["time_ms"]) for item in execution_rows_1m]
+        use_1m_execution = bool(execution_rows_1m)
+        try:
+            execution_window_end_ms = int(
+                execution_window_end_ms
+                if execution_window_end_ms is not None
+                else (execution_stamps_1m[-1] if execution_stamps_1m else 0)
+            )
+        except (TypeError, ValueError, OverflowError):
+            execution_window_end_ms = execution_stamps_1m[-1] if execution_stamps_1m else 0
+        from bisect import bisect_right
 
         def valid_candle(row):
             values = {
@@ -15762,16 +15894,64 @@ class HistoricalReplayEngine:
                 invalid_plan_count += 1
             else:
                 valid_plan_count += 1
-                end_index = min(len(rows) - 1, origin_index + horizon)
-                horizon_complete = origin_index + horizon < len(rows)
-                fill_index = None
-                fill_candle = None
+                try:
+                    origin_time_ms = int(origin.get("time_ms"))
+                except (TypeError, ValueError, OverflowError):
+                    origin_time_ms = None
+
+                use_1m_for_case = bool(use_1m_execution and origin_time_ms is not None)
+                execution_data_gap = False
+                if use_1m_for_case:
+                    horizon_end_ms = origin_time_ms + horizon * 15 * 60 * 1000
+                    bounded_end_ms = min(horizon_end_ms, execution_window_end_ms)
+                    left = bisect_right(execution_stamps_1m, origin_time_ms)
+                    right = bisect_right(execution_stamps_1m, bounded_end_ms)
+                    available_rows = execution_rows_1m[left:right]
+                    expected_minutes = max(0, int((bounded_end_ms - origin_time_ms) // 60_000))
+                    contiguous_rows = []
+                    expected_close_ms = origin_time_ms + 60_000
+                    for minute_row in available_rows:
+                        if int(minute_row["time_ms"]) != expected_close_ms:
+                            execution_data_gap = True
+                            break
+                        contiguous_rows.append(minute_row)
+                        expected_close_ms += 60_000
+                    if len(contiguous_rows) != len(available_rows) or len(available_rows) != expected_minutes:
+                        execution_data_gap = True
+                    forward_bar_rows = contiguous_rows
+                    horizon_complete = (
+                        bounded_end_ms >= horizon_end_ms
+                        and not execution_data_gap
+                        and len(forward_bar_rows) == horizon * 15
+                    )
+                    case_timeframe = "1m"
+                    case_bar_unit = "1M_CANDLES"
+                else:
+                    end_index = min(len(rows) - 1, origin_index + horizon)
+                    horizon_complete = origin_index + horizon < len(rows)
+                    forward_bar_rows = [
+                        rows[bar_index]
+                        for bar_index in range(origin_index + 1, end_index + 1)
+                    ]
+                    case_timeframe = "15m"
+                    case_bar_unit = "15M_CANDLES"
+
+                case["execution_timeframe"] = case_timeframe
+                case["execution_model"] = (
+                    "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL"
+                    if use_1m_for_case
+                    else "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL"
+                )
+                case["bars_to_entry_unit"] = case_bar_unit
+                case["bars_to_outcome_unit"] = case_bar_unit
+                case["execution_data_gap"] = execution_data_gap
+                fill_position = None
                 fill_status = None
 
-                # The signal is created at the candidate candle close. Never use
+                # The signal is created at the candidate 15m close. Never use
                 # its own high/low to claim an executable Entry.
-                for bar_index in range(origin_index + 1, end_index + 1):
-                    candle = valid_candle(rows[bar_index])
+                for position, bar_row in enumerate(forward_bar_rows):
+                    candle = valid_candle(bar_row)
                     if candle is None:
                         continue
                     case["observation_bars"] += 1
@@ -15780,7 +15960,7 @@ class HistoricalReplayEngine:
                     )
                     if not zone_touched:
                         continue
-                    fill_index, fill_candle = bar_index, candle
+                    fill_position = position
                     stop_touch = touched(side, candle, stop, "STOP")
                     tp1_touch = touched(side, candle, target1, "TARGET")
                     tp2_touch = touched(side, candle, target2, "TARGET")
@@ -15793,25 +15973,30 @@ class HistoricalReplayEngine:
                     else:
                         fill_status = "ENTRY_ZONE_TOUCHED_ESTIMATED_FILL"
                     case["estimated_fill_price"] = round(fill_reference, 2)
-                    case["entry_time_utc"] = rows[bar_index].get("time_utc")
-                    case["bars_to_entry"] = bar_index - origin_index
+                    case["entry_time_utc"] = bar_row.get("time_utc")
+                    case["bars_to_entry"] = position + 1
                     break
 
-                if fill_index is None:
+                if fill_position is None:
                     case["outcome"] = (
-                        "ENTRY_ZONE_NOT_TOUCHED_WITHIN_HORIZON"
-                        if horizon_complete else "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END"
+                        "EXECUTION_DATA_GAP_BEFORE_ENTRY"
+                        if execution_data_gap
+                        else (
+                            "ENTRY_ZONE_NOT_TOUCHED_WITHIN_HORIZON"
+                            if horizon_complete else "ENTRY_ZONE_NOT_TOUCHED_BY_REPLAY_END"
+                        )
                     )
                 elif fill_status != "ENTRY_ZONE_TOUCHED_ESTIMATED_FILL":
                     case["outcome"] = fill_status
-                    case["outcome_time_utc"] = rows[fill_index].get("time_utc")
-                    case["bars_to_outcome"] = fill_index - origin_index
+                    case["outcome_time_utc"] = forward_bar_rows[fill_position].get("time_utc")
+                    case["bars_to_outcome"] = fill_position + 1
                 else:
                     target1_seen = False
                     terminal = None
-                    terminal_index = None
-                    for bar_index in range(fill_index + 1, end_index + 1):
-                        candle = valid_candle(rows[bar_index])
+                    terminal_position = None
+                    for position in range(fill_position + 1, len(forward_bar_rows)):
+                        bar_row = forward_bar_rows[position]
+                        candle = valid_candle(bar_row)
                         if candle is None:
                             continue
                         case["observation_bars"] += 1
@@ -15836,13 +16021,18 @@ class HistoricalReplayEngine:
                             elif stop_touch:
                                 terminal = "TP1_THEN_STOP_BEFORE_TP2"
                         if terminal:
-                            terminal_index = bar_index
+                            terminal_position = position
                             break
 
                     if terminal:
                         case["outcome"] = terminal
-                        case["outcome_time_utc"] = rows[terminal_index].get("time_utc")
-                        case["bars_to_outcome"] = terminal_index - origin_index
+                        case["outcome_time_utc"] = forward_bar_rows[terminal_position].get("time_utc")
+                        case["bars_to_outcome"] = terminal_position + 1
+                    elif execution_data_gap:
+                        case["outcome"] = (
+                            "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP"
+                            if target1_seen else "EXECUTION_DATA_GAP_AFTER_ENTRY"
+                        )
                     elif target1_seen:
                         case["outcome"] = (
                             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"
@@ -15906,7 +16096,14 @@ class HistoricalReplayEngine:
                     group["tp2_reached_count"] += 1
                 if "AMBIGUOUS" in outcome:
                     group["ambiguous_count"] += 1
-                if outcome.startswith("ENTRY_FILLED_") or outcome == "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END":
+                if (
+                    outcome.startswith("ENTRY_FILLED_")
+                    or outcome.startswith("EXECUTION_DATA_GAP_")
+                    or outcome in (
+                        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+                        "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
+                    )
+                ):
                     group["unresolved_after_touch_count"] += 1
                 if outcome.startswith("ENTRY_ZONE_NOT_TOUCHED_"):
                     group["no_entry_touch_count"] += 1
@@ -15949,8 +16146,15 @@ class HistoricalReplayEngine:
         }
 
         return {
-            "model": "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
-            "max_forward_bars": horizon,
+            "model": (
+                "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL"
+                if use_1m_execution else "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL"
+            ),
+            "execution_timeframe": "1m" if use_1m_execution else "15m",
+            "execution_candles_loaded": len(execution_rows_1m),
+            "execution_window_end_ms": execution_window_end_ms or None,
+            "max_forward_bars_15m": horizon,
+            "max_forward_minutes": horizon * 15,
             "candidate_setups": len(candidates),
             "valid_plan_count": valid_plan_count,
             "invalid_plan_count": invalid_plan_count,
@@ -15962,10 +16166,14 @@ class HistoricalReplayEngine:
             "cohort_breakdowns": cohort_breakdowns,
             "cases": cases,
             "limitations": [
-                "Only closed 15M OHLC is used; the candidate signal candle is excluded.",
-                "Entry touch is an estimated zone interaction, not a verified exchange fill.",
+                (
+                    "Closed 1M OHLC is used when available; otherwise the audit falls back to closed 15M OHLC. "
+                    "The candidate signal candle is always excluded."
+                ),
+                "Entry touch is an estimated zone interaction, not a verified exchange fill or queue execution.",
                 "The adverse Entry-zone edge is used as the conservative reference price.",
-                "If Entry and SL/TP are touched in the same 15M candle, order is AMBIGUOUS.",
+                "If Entry and SL/TP are touched in the same execution candle, their order is AMBIGUOUS.",
+                "A missing 1M interval truncates the audit at the first gap; later candles are not used across the gap.",
                 "No queue position, spread, slippage, fees, partial fills or PnL are simulated.",
                 "SL is not moved after TP1; no trade-management assumptions are imposed.",
                 "Cohort TP1/stop rates use only resolved directional outcomes; ambiguous, unresolved, no-touch and invalid plans are excluded.",
@@ -19866,8 +20074,12 @@ class HistoricalReplayEngine:
         cls._attach_v2_pre_breakout_audits_to_timeline(
             timeline, v2_breakout_match_audit, v2_post_watch_recovery_audit,
         )
+        execution_1m_coverage = dataset.get("execution_1m_coverage") or {}
         execution_audit = cls._simulate_v2_candidate_execution_audit(
-            timeline, max_forward_bars=32,
+            timeline,
+            max_forward_bars=32,
+            execution_candles=dataset.get("execution_candles_1m") or [],
+            execution_window_end_ms=execution_1m_coverage.get("last_close_time_ms"),
         )
 
         def timeline_state_counts(field):
@@ -20264,6 +20476,7 @@ class HistoricalReplayEngine:
                 "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
                 "ohlc_source": "BINANCE_API_FIRST_WITH_MONTHLY_SQLITE_FALLBACK",
                 "ohlcv_source_audit": dataset.get("ohlcv_source_audit") or {},
+                "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
                 "binance_source_policy": dataset.get("binance_source_policy") or {
                     "priority": "API_FIRST",
                     "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
@@ -20284,8 +20497,16 @@ class HistoricalReplayEngine:
                 "historical_funding": str(funding_coverage.get("status") or "MISSING"),
                 "historical_top_trader_positioning": str(top_trader_coverage.get("status") or "MISSING"),
                 "historical_executable_ticker": "MISSING",
-                "ohlc_execution_touch_audit": "ESTIMATED_TOUCH_PROXY_NOT_VERIFIED_FILL",
-                "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_15M_CANDLE",
+                "ohlc_execution_touch_audit": (
+                    "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_FILL"
+                    if execution_audit.get("execution_timeframe") == "1m"
+                    else "CLOSED_15M_OHLC_TOUCH_PROXY_NOT_VERIFIED_FILL"
+                ),
+                "intrabar_fill_order_model": (
+                    "AMBIGUOUS_WHEN_EVENTS_SHARE_1M_CANDLE"
+                    if execution_audit.get("execution_timeframe") == "1m"
+                    else "AMBIGUOUS_WHEN_EVENTS_SHARE_15M_CANDLE"
+                ),
                 "pnl_and_fees": "NOT_SIMULATED",
             },
             "source_revision": source_revision_info["source_revision"],
@@ -20322,8 +20543,8 @@ class HistoricalReplayEngine:
                 "Key Liquidation Levels use only DOM_VALIDATED snapshots with VERIFIED_AT_ANALYSIS Range labels; each range expires after its 24H/3D/7D age limit and last_seen_at_ms is never used for historical availability.",
                 "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing or verified liquidation level is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
                 "The single V2 Entry resolver admits only market-validated TP1 plans with effective risk/reward of at least 1.50R; fallback target guidance remains non-executable.",
-                "Entry execution audit scans up to 32 subsequent closed 15M candles for Entry-zone, SL and TP touches; it is a conservative OHLC touch proxy, not a verified fill.",
-                "The candidate signal candle is excluded from Entry-zone tests; any Entry/SL/TP same-candle sequence is explicitly AMBIGUOUS.",
+                "Entry execution audit scans up to 32 subsequent closed 15M intervals using 1M Futures OHLC when available (up to 480 minute candles); otherwise it falls back to 15M OHLC.",
+                "The candidate signal candle is excluded from Entry-zone tests; any Entry/SL/TP touch in the same execution candle remains explicitly AMBIGUOUS.",
                 "No queue position, spread, slippage, fees, partial fills, automatic stop movement or PnL are simulated.",
             ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp and validated Key Levels snapshots with captured_at_ms <= replay timestamp are supplied; last_seen_at_ms is never used.",
