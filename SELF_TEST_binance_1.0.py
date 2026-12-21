@@ -804,6 +804,8 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(frozen["flow_spot_15m"], "BEARISH")
         self.assertEqual(frozen["daily_bias"], "BEARISH")
         self.assertEqual(frozen["plan_flow_state"], "PARTIAL_SUPPORT")
+        self.assertEqual(frozen["legacy_signal"], "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH")
+        self.assertEqual(frozen["signal"], frozen["legacy_signal"])
         self.assertEqual(rows[0]["entry_decision_reversal_early_quality_context_json"] != "", True)
 
         diagnostic = result["reversal_early_quality_diagnostic"]
@@ -821,6 +823,14 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(
             diagnostic["by_feature"]["structure_1h"]["BULLISH_HH_HL"]["tp1_reached"],
             1,
+        )
+        self.assertEqual(
+            diagnostic["by_feature"]["legacy_signal"]["BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH"]["stop_before_tp1"],
+            1,
+        )
+        self.assertEqual(
+            diagnostic["field_semantics"]["legacy_signal"].startswith("Legacy baseline"),
+            True,
         )
         self.assertEqual(
             diagnostic["numeric_by_outcome"]["risk_reward_1"]["stop_before_tp1"]["median"],
@@ -3387,6 +3397,42 @@ class HistoricalReplayLocalRetentionTests(unittest.TestCase):
             self.assertFalse(list(root.glob("replay_*.json")))
             self.assertFalse(list(root.glob("replay_*.csv")))
             self.assertEqual((root / "keep_this_note.txt").read_text(encoding="utf-8"), "unrelated")
+
+
+    def test_save_report_csv_includes_columns_introduced_after_first_timeline_row(self):
+        context = __import__("json").dumps({
+            "legacy_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
+            "v2_reversal_state": "EARLY_TRIGGERED",
+        }, ensure_ascii=False, separators=(",", ":"))
+        result = {
+            "metadata": {"symbol": "BTCUSDT"},
+            "summary": {},
+            "events": [],
+            "timeline": [
+                {"time_utc": "2026-12-20T10:00:00Z", "entry_decision_state": "WAIT"},
+                {
+                    "time_utc": "2026-12-20T10:15:00Z",
+                    "entry_decision_state": "EARLY_TRIGGERED",
+                    "entry_decision_reversal_early_quality_context_json": context,
+                },
+                {
+                    "time_utc": "2026-12-20T10:30:00Z",
+                    "entry_decision_state": "WAIT",
+                    "late_added_diagnostic_column": "preserved",
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            files = APP.HistoricalReplayEngine.save_report(result, Path(temp_dir))
+            with Path(files["csv_path"]).open("r", encoding="utf-8-sig", newline="") as handle:
+                records = list(__import__("csv").DictReader(handle))
+
+        context_column = "entry_decision_reversal_early_quality_context_json"
+        self.assertEqual(len(records), 3)
+        self.assertIn(context_column, records[0])
+        self.assertEqual(records[0][context_column], "")
+        self.assertEqual(records[1][context_column], context)
+        self.assertEqual(records[2]["late_added_diagnostic_column"], "preserved")
 
 
 class GitHubReplayUploadTests(unittest.TestCase):

@@ -15771,7 +15771,8 @@ class HistoricalReplayEngine:
             "snapshot_time_utc": origin.get("time_utc"),
             "candidate_price": candidate_price,
             "side": label(side),
-            "signal": label(origin.get(side_key + "_signal")),
+            "legacy_signal": label(origin.get(side_key + "_signal")),
+            "signal": label(origin.get(side_key + "_signal")),  # Backward-compatible legacy baseline alias.
             "legacy_early_structural_state": label(
                 origin.get(side_key + "_early_structural_status")
             ),
@@ -15838,7 +15839,7 @@ class HistoricalReplayEngine:
         unresolved_count = len(early_cases) - len(resolved_cases)
 
         feature_fields = (
-            "side", "signal", "legacy_early_structural_state", "v2_reversal_state",
+            "side", "legacy_signal", "legacy_early_structural_state", "v2_reversal_state",
             "structure_15m", "structure_1h", "structure_4h", "structure_1d",
             "daily_bias", "v2_daily_bias", "flow_spot_15m", "flow_spot_1h",
             "flow_spot_4h", "flow_futures_15m", "flow_futures_1h",
@@ -15866,6 +15867,10 @@ class HistoricalReplayEngine:
                     if denominator else None
                 )
             by_feature[field] = dict(sorted(groups.items()))
+
+        # Keep the original summary key for older report readers while exposing
+        # the source explicitly as LEGACY in the new field name.
+        by_feature["signal"] = by_feature["legacy_signal"]
 
         def finite_values(items, field):
             values = []
@@ -15915,6 +15920,10 @@ class HistoricalReplayEngine:
                 "resolved_directional_denominator": len(resolved_cases),
             },
             "tp1_reached_outcomes_included": sorted(tp1_outcomes),
+            "field_semantics": {
+                "legacy_signal": "Legacy baseline reversal label; not the authoritative V2 reversal state.",
+                "v2_reversal_state": "Authoritative Decision Engine V2 reversal lane state.",
+            },
             "by_feature": by_feature,
             "numeric_by_outcome": numeric_by_outcome,
             "limitations": [
@@ -21102,6 +21111,20 @@ class HistoricalReplayEngine:
         return {"metadata": metadata, "summary": summary, "events": events, "timeline": timeline}
 
     @staticmethod
+    def _timeline_csv_fieldnames(rows):
+        """Collect every timeline column in stable first-seen order."""
+        fieldnames = []
+        seen = set()
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            for key in row:
+                if key not in seen:
+                    seen.add(key)
+                    fieldnames.append(key)
+        return fieldnames
+
+    @staticmethod
     def save_report(result, output_dir):
         """Persist only the latest local Replay JSON/CSV pair.
 
@@ -21129,7 +21152,7 @@ class HistoricalReplayEngine:
             if rows:
                 with csv_tmp.open("w", encoding="utf-8-sig", newline="") as handle:
                     writer = csv.DictWriter(
-                        handle, fieldnames=list(rows[0].keys()), extrasaction="ignore"
+                        handle, fieldnames=HistoricalReplayEngine._timeline_csv_fieldnames(rows), extrasaction="ignore"
                     )
                     writer.writeheader()
                     writer.writerows(rows)
