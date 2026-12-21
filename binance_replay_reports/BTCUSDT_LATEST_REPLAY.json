@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-21T00:00:00+00:00",
-    "selected_end_utc": "2026-12-21T11:56:29.126000+00:00",
+    "selected_end_utc": "2026-12-21T12:08:56.221000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -12,28 +12,32 @@
     "trend_setup_identity": "SIDE_PLUS_CLOSED_15M_PULLBACK_EXTREME_WITHIN_8_BARS",
     "legacy_engine_role": "BASELINE_ONLY_NOT_ENTRY_AUTHORITY",
     "warnings": [
-      "Binance USD-M historical OI API unavailable: RuntimeError: Binance pagination không tiến lên: /futures/data/openInterestHist 15m tại 1797853500001.",
-      "Binance historical top_trader_positions_1h API unavailable: RuntimeError: Binance pagination không tiến lên: /futures/data/topLongShortPositionRatio 1h tại 1797850800001.",
-      "Binance historical top_trader_accounts_1h API unavailable: RuntimeError: Binance pagination không tiến lên: /futures/data/topLongShortAccountRatio 1h tại 1797850800001.",
-      "Binance historical OI coverage: UNAVAILABLE; exact-window deltas are used only when both timestamps exist.",
+      "Binance historical OI coverage: PARTIAL_WINDOW; exact-window deltas are used only when both timestamps exist.",
       "Binance historical Top Trader coverage: PARTIAL; the API requires a read-only X-MBX-APIKEY header and exposes only its latest 30d.",
       "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
       "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report."
     ],
     "data_quality": "PARTIAL_MARKET_CONTEXT",
-    "binance_ohlc_flow_quality": "PARTIAL_MARKET_CONTEXT",
+    "binance_ohlc_flow_quality": "READY",
     "historical_metric_coverage": {
       "historical_open_interest": {
-        "status": "UNAVAILABLE",
-        "record_count": 0,
-        "error": "Binance pagination không tiến lên: /futures/data/openInterestHist 15m tại 1797853500001.",
-        "source_window_start_ms": 1795348589127
+        "status": "PARTIAL_WINDOW",
+        "record_count": 500,
+        "requested_start_ms": 1795219200000,
+        "requested_end_ms": 1797854936221,
+        "first_timestamp_ms": 1797405300000,
+        "last_timestamp_ms": 1797854400000,
+        "expected_cadence_ms": 900000,
+        "gap_count": 0,
+        "gaps": [],
+        "source_window_start_ms": 1795349336222,
+        "database_records_used": false
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797854189126,
+        "requested_end_ms": 1797854936221,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -47,11 +51,11 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 2,
+          "record_count": 500,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854189126,
-          "first_timestamp_ms": 1797847200000,
-          "last_timestamp_ms": 1797850800000,
+          "requested_end_ms": 1797854936221,
+          "first_timestamp_ms": 1796058000000,
+          "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -60,18 +64,18 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 2,
+          "record_count": 500,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854189126,
-          "first_timestamp_ms": 1797847200000,
-          "last_timestamp_ms": 1797850800000,
+          "requested_end_ms": 1797854936221,
+          "first_timestamp_ms": 1796058000000,
+          "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
           "source_window_start_ms": null,
           "database_records_used": true
         },
-        "source_window_start_ms": 1795348589127
+        "source_window_start_ms": 1795349336222
       }
     },
     "market_database": {
@@ -532,7 +536,7 @@
           "7d": 8
         },
         "query_start_ms": 1794614400000,
-        "query_end_ms": 1797854189126,
+        "query_end_ms": 1797854936221,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -551,7 +555,7 @@
       "coinglass_key_liquidation_levels_as_of": "SPARSE_VALIDATED_SNAPSHOTS",
       "monthly_market_database": "READY",
       "monthly_market_database_integrity": "READY",
-      "historical_open_interest": "UNAVAILABLE",
+      "historical_open_interest": "PARTIAL_WINDOW",
       "historical_funding": "READY",
       "historical_top_trader_positioning": "PARTIAL",
       "historical_executable_ticker": "MISSING",
@@ -563,8 +567,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "1e9817ea16eff9cfc7367cb87c69ca963c70f0ae2cbe55e76fd29fe92fe6acaa",
-      "embedded_replay_engine_sha256": "3b9de9fb73adbe42042a4ccb51d6264323dfb156f1b3c00e712b3611a15d3359",
+      "binance_1_0_py_sha256": "5ba6f9f95b67447ab102bae94bf0264c6163472c4edf76794c215b96fbd50ab3",
+      "embedded_replay_engine_sha256": "195e66990c505f3d01816121d190cea8e327457ebca70c8a40716457b62c9301",
       "binance_decision_engine_py_sha256": "e97bbec6f9eed690fe8c414774ef355e473c41aa4a1558b045fcc38909af2065"
     },
     "source_fingerprint_paths": {
@@ -594,21 +598,21 @@
     "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp and validated Key Levels snapshots with captured_at_ms <= replay timestamp are supplied; last_seen_at_ms is never used.",
     "missing_historical_inputs": [
       "Sparse validated CoinGlass Key Levels snapshots were applied as-of their capture times; full heatmap maps/images are not stored.",
-      "Historical Open Interest coverage is UNAVAILABLE; unavailable timestamps remain UNKNOWN.",
+      "Historical Open Interest coverage is PARTIAL_WINDOW; unavailable timestamps remain UNKNOWN.",
       "Historical Top Trader positioning coverage is PARTIAL; unavailable timestamps remain UNKNOWN.",
       "Historical executable ticker was not simulated.",
       "Intrabar fill order, fees and PnL were not simulated."
     ]
   },
   "summary": {
-    "replay_bars_15m": 2927,
+    "replay_bars_15m": 2928,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 0,
-      "open_interest_delta_1h": 0,
-      "open_interest_delta_4h": 0,
-      "funding": 2927,
-      "top_trader_positions": 7,
-      "top_trader_accounts": 7
+      "open_interest_delta_15m": 498,
+      "open_interest_delta_1h": 495,
+      "open_interest_delta_4h": 483,
+      "funding": 2928,
+      "top_trader_positions": 1996,
+      "top_trader_accounts": 1996
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 24,
@@ -618,14 +622,14 @@
         "3d": 8,
         "7d": 8
       },
-      "bars_with_any_valid_range": 6,
+      "bars_with_any_valid_range": 7,
       "bars_by_range": {
-        "24h": 6,
-        "3d": 6,
-        "7d": 6
+        "24h": 7,
+        "3d": 7,
+        "7d": 7
       },
-      "bars_with_long_zones": 6,
-      "bars_with_short_zones": 6,
+      "bars_with_long_zones": 7,
+      "bars_with_short_zones": 7,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -636,16 +640,23 @@
     },
     "historical_metric_coverage": {
       "historical_open_interest": {
-        "status": "UNAVAILABLE",
-        "record_count": 0,
-        "error": "Binance pagination không tiến lên: /futures/data/openInterestHist 15m tại 1797853500001.",
-        "source_window_start_ms": 1795348589127
+        "status": "PARTIAL_WINDOW",
+        "record_count": 500,
+        "requested_start_ms": 1795219200000,
+        "requested_end_ms": 1797854936221,
+        "first_timestamp_ms": 1797405300000,
+        "last_timestamp_ms": 1797854400000,
+        "expected_cadence_ms": 900000,
+        "gap_count": 0,
+        "gaps": [],
+        "source_window_start_ms": 1795349336222,
+        "database_records_used": false
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797854189126,
+        "requested_end_ms": 1797854936221,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -659,11 +670,11 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 2,
+          "record_count": 500,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854189126,
-          "first_timestamp_ms": 1797847200000,
-          "last_timestamp_ms": 1797850800000,
+          "requested_end_ms": 1797854936221,
+          "first_timestamp_ms": 1796058000000,
+          "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -672,36 +683,36 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 2,
+          "record_count": 500,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797854189126,
-          "first_timestamp_ms": 1797847200000,
-          "last_timestamp_ms": 1797850800000,
+          "requested_end_ms": 1797854936221,
+          "first_timestamp_ms": 1796058000000,
+          "last_timestamp_ms": 1797854400000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
           "source_window_start_ms": null,
           "database_records_used": true
         },
-        "source_window_start_ms": 1795348589127
+        "source_window_start_ms": 1795349336222
       }
     },
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 239,
-      "WAIT_SETUP": 2688
+      "WAIT_SETUP": 2689
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 239,
-      "WAIT_NO_VALID_ENTRY": 2688
+      "WAIT_NO_VALID_ENTRY": 2689
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
       "EARLY_TRIGGERED": 93,
       "INVALIDATED": 67,
       "STALE_REVERSAL_EVENT": 549,
-      "SWEEP_RECLAIM_WATCH": 150,
+      "SWEEP_RECLAIM_WATCH": 151,
       "WAIT_SWEEP": 2062
     },
     "decision_engine_v2_reversal_short_state_counts": {
@@ -710,13 +721,13 @@
       "INVALIDATED": 42,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 2018
+      "WAIT_SWEEP": 2019
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
-      "NO_COMPRESSION": 1980,
+      "NO_COMPRESSION": 1981,
       "PRE_BREAKOUT_WATCH": 835
     },
     "decision_engine_v2_trend_state_counts": {
@@ -725,7 +736,7 @@
       "WAIT_1H_4H_ALIGNMENT": 1648,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 3,
-      "WAIT_SPOT_FUTURES_FLOW": 420,
+      "WAIT_SPOT_FUTURES_FLOW": 421,
       "WAIT_TARGET_CONFIRMATION": 9
     },
     "decision_engine_v2_candidate_bars": 239,
@@ -2874,12 +2885,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2892,
+      "NOT_EVALUATED": 2893,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2892,
+      "NOT_EVALUATED": 2893,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -4058,7 +4069,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2927
+      "WAIT_NO_VALID_ENTRY": 2928
     },
     "pre_breakout_watch_events": 45,
     "pre_breakout_watch_instances": 45,
@@ -5436,17 +5447,17 @@
       }
     ],
     "failed_breakout_state_events": 70,
-    "reversal_pre_alert_events": 3090,
-    "reversal_setup_events": 2360,
-    "reversal_setup_lifecycle_events": 2360,
-    "reversal_setup_instances": 620,
+    "reversal_pre_alert_events": 3091,
+    "reversal_setup_events": 2362,
+    "reversal_setup_lifecycle_events": 2362,
+    "reversal_setup_instances": 621,
     "reversal_setup_active_instances": 1,
     "reversal_setup_terminal_outcomes": {
       "BOTH_LANES_TERMINAL": 57,
       "EXPIRED": 141,
       "INVALIDATED": 220,
       "SIGNAL_LOST_TIMEOUT": 99,
-      "SUPERSEDED": 96,
+      "SUPERSEDED": 97,
       "TARGET_REACHED_BEFORE_ENTRY": 6
     },
     "reversal_setup_early_lane_terminal_outcomes": {
@@ -6207,7 +6218,7 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 207,
-      "WAIT_DAILY_BIAS": 1332,
+      "WAIT_DAILY_BIAS": 1333,
       "WAIT_FLOW": 1202,
       "WAIT_FLOW_CONFIRMATION": 64,
       "WAIT_LIQUIDITY_TARGET": 1
@@ -6216,7 +6227,7 @@
       "ALIGNED": 186,
       "COUNTER_DAILY_TREND": 207,
       "DAILY_BIAS_UNAVAILABLE": 1097,
-      "DAILY_STRUCTURE_MIXED": 235,
+      "DAILY_STRUCTURE_MIXED": 236,
       "NOT_CHECKED": 1202
     },
     "trend_trade_gate_reason_counts": {
@@ -6224,7 +6235,7 @@
       "Có nến rejection nhưng chưa có cụm liquidation hợp lệ nằm phía trước Entry để làm TP.": 1,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 235,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 236,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1097,
       "Directional flow chưa có một hướng trọng số rõ ràng.": 1202,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 64,
@@ -6232,7 +6243,7 @@
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 239,
-      "WAIT_NO_VALID_ENTRY": 2688
+      "WAIT_NO_VALID_ENTRY": 2689
     },
     "entry_decision_selected_side_counts": {
       "LONG": 100,
@@ -6247,19 +6258,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 239,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11513,
-      "NO_PLAN_AVAILABLE": 11631,
+      "PLAN_NOT_STRUCTURALLY_READY": 11517,
+      "NO_PLAN_AVAILABLE": 11635,
       "SELECTED_STRUCTURAL_CANDIDATE": 239,
       "TARGET_NOT_MARKET_VALIDATED": 9,
       "LOWER_PRIORITY_SAME_DIRECTION": 24
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5854,
-      "REVERSAL_EARLY": 5854,
-      "BREAKOUT_RETEST": 2927,
-      "BREAKOUT_EARLY": 2927,
-      "BREAKOUT_NO_RETEST": 2927,
-      "TREND": 2927
+      "REVERSAL_CONFIRMED": 5856,
+      "REVERSAL_EARLY": 5856,
+      "BREAKOUT_RETEST": 2928,
+      "BREAKOUT_EARLY": 2928,
+      "BREAKOUT_NO_RETEST": 2928,
+      "TREND": 2928
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "REVERSAL_EARLY": 180,
@@ -10922,7 +10933,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 14,
+          "observation_bars": 15,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -10943,7 +10954,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 11,
+          "observation_bars": 12,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -13553,7 +13564,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 14,
+        "observation_bars": 15,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -13574,7 +13585,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 11,
+        "observation_bars": 12,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -13998,11 +14009,11 @@
       },
       "rate_denominator": "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes only; ambiguous, unresolved, no-touch and invalid plans are excluded."
     },
-    "event_count": 12823,
+    "event_count": 12828,
     "first_replay_time_utc": "2026-11-21T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-21T11:44:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-21T11:59:59.999000+00:00",
     "first_price": 58970.4,
-    "last_price": 45117.4
+    "last_price": 45140.2
   },
   "events": [
     {
@@ -197015,6 +197026,100 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 45066.2,
       "details": "signal BEARISH_CHOCH_RETEST · level 45066.2 · early EARLY_ENTRY_INVALIDATED · confirmed CONFIRMED_ENTRY_INVALIDATED · early_terminal True · confirmed_terminal True"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T11:59:59.999000+00:00",
+      "price": 45140.2,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 45066.2–47450.0 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T11:59:59.999000+00:00",
+      "price": 45140.2,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T11:59:59.999000+00:00",
+      "price": 45140.2,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45260.5 · score 50 · OBSERVATION ZONE SHORT: $45,260.5 cách giá 0.27% · approach 35/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-21T11:59:59.999000+00:00",
+      "price": 45140.2,
+      "direction": "LONG",
+      "setup_id": "LONG-0300",
+      "state": "SUPERSEDED",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": "SUPERSEDED",
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 45751.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SUPPORT_REJECTION",
+      "level": 44829.0,
+      "details": "Previous setup superseded after signal/level identity changed. early EARLY_ENTRY_WAIT_RETEST · confirmed WAIT_CONFIRMATION"
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-21T11:59:59.999000+00:00",
+      "price": 45140.2,
+      "direction": "LONG",
+      "setup_id": "LONG-0301",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_ARMED",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_ARMED",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SPRING_CANDIDATE",
+      "level": 45066.2,
+      "details": "signal BULLISH_SPRING_CANDIDATE · level 45066.2 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
     }
   ]
 }
