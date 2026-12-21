@@ -14795,9 +14795,11 @@ class HistoricalReplayEngine:
                 "latest_top_touches": row.get("top_touches"),
                 "latest_bottom_touches": row.get("bottom_touches"),
                 "watch_tier_reason": row.get("watch_tier_reason"),
-                "core_promotion_time_utc": row.get("time_utc") if status == "PRE_BREAKOUT_WATCH" else None,
-                "core_promotion_score": row.get("radar_score") if status == "PRE_BREAKOUT_WATCH" else None,
-                "core_promotion_edge_touches": row.get("edge_touches") if status == "PRE_BREAKOUT_WATCH" else None,
+                # A watch that starts in CORE has no promotion event. These fields
+                # are populated only by the explicit EARLY -> CORE transition below.
+                "core_promotion_time_utc": None,
+                "core_promotion_score": None,
+                "core_promotion_edge_touches": None,
                 "degraded_bars": 0,
                 "max_degraded_bars": 0,
                 "currently_weakened": False,
@@ -15756,7 +15758,7 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_core_watch_lifecycle_events_json",
                 "decision_engine_v2_core_watch_lifecycle_event_types",
             )
-            if core.get("core_promotion_time_utc"):
+            if int(core.get("core_upgraded_periods") or 0) > 0 and core.get("core_promotion_time_utc"):
                 promotion_event = {"event_type": "CORE_PROMOTED", **base}
                 append_json_event(
                     core.get("core_promotion_time_utc"), promotion_event,
