@@ -1,0 +1,412 @@
+# -*- coding: utf-8 -*-
+"""Scheduled Binance public-API collector for the Binance 1.0 monthly database."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from pathlib import Path
+
+from binance_market_database import (
+    DATABASE_REPOSITORY,
+    MonthlyMarketDatabase,
+    restore_recent_months,
+    sync_monthly_databases,
+    utc_now_ms,
+)
+
+SYMBOL = "BTCUSDT"
+SPOT_BASES = ("https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com")
+FUTURES_BASES = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
+INTERVAL_MS = {
+    "1m": 60_000, "5m": 300_000, "15m": 900_000,
+    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
+}
+
+
+def _get_json(bases, path, params, api_key=None, timeout=20):
+    query = urlencode(params)
+    errors = []
+    for base in bases:
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "Binance-1.0-Scheduled-Market-Collector",
+        }
+        if api_key:
+            headers["X-MBX-APIKEY"] = str(api_key).strip()
+        request = Request(base + path + "?" + query, headers=headers)
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                if int(getattr(response, "status", 200)) != 200:
+                    raise RuntimeError("HTTP " + str(getattr(response, "status", "unknown")))
+                return json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            errors.append(f"{base}: {type(exc).__name__}: {exc}")
+    raise RuntimeError(" | ".join(errors))
+
+
+def _fetch_paged(bases, path, params, *, api_key=None, timestamp_field=0, limit=1000,
+                 max_pages=250):
+    cursor = int(params.get("startTime") or 0)
+    end_ms = int(params.get("endTime") or utc_now_ms())
+    rows_all = []
+    pages = 0
+    while cursor < end_ms and pages < max_pages:
+        query = dict(params)
+        query.update({"startTime": cursor, "endTime": end_ms, "limit": limit})
+        rows = _get_json(bases, path, query, api_key=api_key)
+        if not isinstance(rows, list) or not rows:
+            break
+        rows_all.extend(rows)
+        pages += 1
+        stamps = []
+        for row in rows:
+            try:
+                stamp = int(row[timestamp_field] if isinstance(row, (list, tuple)) else row["timestamp"])
+                stamps.append(stamp)
+            except (TypeError, ValueError, KeyError, IndexError):
+                continue
+        if not stamps:
+            break
+        next_cursor = max(stamps) + 1
+        if next_cursor <= cursor:
+            break
+        cursor = next_cursor
+        if len(rows) < limit:
+            break
+        time.sleep(0.12)
+    return rows_all, pages
+
+
+def _normalize_kline(row, market, interval):
+    try:
+        if not isinstance(row, (list, tuple)) or len(row) < 11:
+            return None
+        return {
+            "symbol": SYMBOL,
+            "market": market,
+            "interval": interval,
+            "open_time_ms": int(row[0]),
+            "open": float(row[1]),
+            "high": float(row[2]),
+            "low": float(row[3]),
+            "close": float(row[4]),
+            "volume": float(row[5]),
+            "close_time_ms": int(row[6]),
+            "quote_volume": float(row[7]),
+            "trade_count": int(row[8]),
+            "taker_buy_base_volume": float(row[9]),
+            "taker_buy_quote_volume": float(row[10]),
+        }
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _collect_klines(manager, market, interval, now_ms, bootstrap_days):
+    market_key = "BINANCE_SPOT" if market == "SPOT" else "BINANCE_USDM_FUTURES"
+    source = "BINANCE_SPOT_PUBLIC_KLINES" if market == "SPOT" else "BINANCE_USDM_PUBLIC_KLINES"
+    watermark = manager.latest_watermark(
+        source=source, dataset="klines", market=market_key, interval=interval,
+    )
+    step = INTERVAL_MS[interval]
+    start = int(watermark + step) if watermark is not None else int(now_ms - bootstrap_days * 86_400_000)
+    start = max(0, start)
+    if start >= now_ms:
+        return {"dataset": f"{market_key}:{interval}", "inserted": 0, "status": "UP_TO_DATE", "months": []}
+
+    bases = SPOT_BASES if market == "SPOT" else FUTURES_BASES
+    path = "/api/v3/klines" if market == "SPOT" else "/fapi/v1/klines"
+    rows, pages = _fetch_paged(
+        bases, path, {"symbol": SYMBOL, "interval": interval, "startTime": start,
+                      "endTime": now_ms, "limit": 1000},
+        timestamp_field=0, limit=1000,
+    )
+    normalized = []
+    for raw in rows:
+        candle = _normalize_kline(raw, market_key, interval)
+        if candle and candle["close_time_ms"] < now_ms:
+            normalized.append(candle)
+    saved = manager.save_candles(
+        normalized, source=source, default_market=market_key, captured_at_ms=now_ms,
+    )
+    latest = max((x["open_time_ms"] for x in normalized), default=watermark)
+    manager.update_watermark(
+        source=source, dataset="klines", market=market_key, interval=interval,
+        last_open_time_ms=latest, status="READY" if normalized else "NO_NEW_ROWS",
+        fetched_at_ms=now_ms,
+    )
+    if watermark is not None and start > watermark + step:
+        manager.record_gap(
+            source=source, dataset="klines", market=market_key, interval=interval,
+            gap_start_ms=watermark + step, gap_end_ms=start - step,
+            status="CHECKED_BY_BACKFILL",
+        )
+    return {
+        "dataset": f"{market_key}:{interval}", "inserted": saved["inserted"],
+        "rejected": saved["rejected"], "pages": pages,
+        "status": "READY" if normalized else "NO_NEW_ROWS", "months": saved["months"],
+        "last_open_time_ms": latest,
+    }
+
+
+def _collect_funding(manager, now_ms):
+    source = "BINANCE_USDM_FUNDING_RATE"
+    market = "BINANCE_USDM_FUTURES"
+    watermark = manager.latest_watermark(
+        source=source, dataset="funding_rate", market=market, interval="8h",
+    )
+    start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
+    if start >= now_ms:
+        return {"dataset": "funding_rate", "inserted": 0, "status": "UP_TO_DATE", "months": []}
+    rows, pages = _fetch_paged(
+        FUTURES_BASES, "/fapi/v1/fundingRate",
+        {"symbol": SYMBOL, "startTime": start, "endTime": now_ms, "limit": 1000},
+        timestamp_field="timestamp", limit=1000,
+    )
+    metrics = []
+    latest = watermark
+    for row in rows:
+        try:
+            stamp = int(row["fundingTime"])
+            rate = float(row["fundingRate"])
+            if not math.isfinite(rate):
+                continue
+            metrics.append({
+                "id": "funding_rate",
+                "metric_source": "Binance USD-M Futures Funding Rate API",
+                "source_basis": "fapi/v1/fundingRate historical record",
+                "source_status": "READY",
+                "timestamp_ms": stamp,
+                "last_test_value": rate,
+                "market": market,
+                "tf": "8h",
+                "unit": "rate",
+            })
+            latest = max(stamp, latest or 0)
+        except (TypeError, ValueError, KeyError):
+            continue
+    saved = manager.save_metrics(metrics, captured_at_ms=now_ms)
+    manager.update_watermark(
+        source=source, dataset="funding_rate", market=market, interval="8h",
+        last_open_time_ms=latest, status="READY" if metrics else "NO_NEW_ROWS",
+        fetched_at_ms=now_ms,
+    )
+    return {"dataset": "funding_rate", "inserted": saved["inserted"], "pages": pages,
+            "status": "READY" if metrics else "NO_NEW_ROWS", "months": saved["months"]}
+
+
+def _collect_open_interest(manager, now_ms):
+    source = "BINANCE_USDM_HISTORICAL_OI"
+    market = "BINANCE_USDM_FUTURES"
+    interval = "5m"
+    watermark = manager.latest_watermark(
+        source=source, dataset="open_interest", market=market, interval=interval,
+    )
+    start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
+    if start >= now_ms:
+        return {"dataset": "open_interest", "inserted": 0, "status": "UP_TO_DATE", "months": []}
+    try:
+        rows, pages = _fetch_paged(
+            FUTURES_BASES, "/futures/data/openInterestHist",
+            {"symbol": SYMBOL, "period": interval, "startTime": start,
+             "endTime": now_ms, "limit": 500},
+            timestamp_field="timestamp", limit=500, max_pages=100,
+        )
+        metrics = []
+        latest = watermark
+        for row in rows:
+            try:
+                stamp = int(row["timestamp"])
+                for metric_id, field in (
+                    ("open_interest_5m", "sumOpenInterest"),
+                    ("open_interest_value_5m", "sumOpenInterestValue"),
+                ):
+                    value = float(row[field])
+                    if math.isfinite(value):
+                        metrics.append({
+                            "id": metric_id, "metric_source": source,
+                            "source_basis": "Binance futures/data/openInterestHist",
+                            "source_status": "READY", "timestamp_ms": stamp,
+                            "last_test_value": value, "market": market,
+                            "tf": interval,
+                        })
+                latest = max(stamp, latest or 0)
+            except (TypeError, ValueError, KeyError):
+                continue
+        saved = manager.save_metrics(metrics, captured_at_ms=now_ms)
+        manager.update_watermark(
+            source=source, dataset="open_interest", market=market, interval=interval,
+            last_open_time_ms=latest, status="READY" if metrics else "NO_NEW_ROWS",
+            fetched_at_ms=now_ms,
+        )
+        return {"dataset": "open_interest", "inserted": saved["inserted"], "pages": pages,
+                "status": "READY" if metrics else "NO_NEW_ROWS", "months": saved["months"]}
+    except Exception as exc:
+        manager.update_watermark(
+            source=source, dataset="open_interest", market=market, interval=interval,
+            status="UNAVAILABLE", error=f"{type(exc).__name__}: {exc}", fetched_at_ms=now_ms,
+        )
+        return {"dataset": "open_interest", "inserted": 0, "status": "UNAVAILABLE",
+                "error": f"{type(exc).__name__}: {exc}", "months": []}
+
+
+def _collect_top_trader(manager, now_ms, api_key):
+    market = "BINANCE_USDM_FUTURES"
+    results = []
+    if not api_key:
+        for dataset in ("top_trader_positions", "top_trader_accounts"):
+            manager.update_watermark(
+                source="BINANCE_USDM_TOP_TRADER", dataset=dataset, market=market,
+                interval="1h", status="MISSING_API_KEY",
+                error="Configure the read-only BINANCE_API_KEY GitHub Actions secret to collect Top Trader history.",
+                fetched_at_ms=now_ms,
+            )
+            results.append({"dataset": dataset, "status": "MISSING_API_KEY", "inserted": 0, "months": []})
+        return results
+
+    specs = (
+        ("top_trader_positions", "/futures/data/topLongShortPositionRatio"),
+        ("top_trader_accounts", "/futures/data/topLongShortAccountRatio"),
+    )
+    for dataset, endpoint in specs:
+        source = "BINANCE_USDM_TOP_TRADER"
+        watermark = manager.latest_watermark(
+            source=source, dataset=dataset, market=market, interval="1h",
+        )
+        start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
+        if start >= now_ms:
+            results.append({"dataset": dataset, "status": "UP_TO_DATE", "inserted": 0, "months": []})
+            continue
+        try:
+            rows, pages = _fetch_paged(
+                FUTURES_BASES, endpoint,
+                {"symbol": SYMBOL, "period": "1h", "startTime": start,
+                 "endTime": now_ms, "limit": 500},
+                api_key=api_key, timestamp_field="timestamp", limit=500, max_pages=100,
+            )
+            metrics = []
+            latest = watermark
+            for row in rows:
+                try:
+                    stamp = int(row["timestamp"])
+                    ratio = float(row["longShortRatio"])
+                    if not math.isfinite(ratio):
+                        continue
+                    metrics.append({
+                        "id": dataset, "metric_source": source,
+                        "source_basis": endpoint, "source_status": "READY",
+                        "timestamp_ms": stamp, "last_test_value": ratio,
+                        "market": market, "tf": "1h",
+                        "unit": "long_short_ratio",
+                    })
+                    latest = max(stamp, latest or 0)
+                except (TypeError, ValueError, KeyError):
+                    continue
+            saved = manager.save_metrics(metrics, captured_at_ms=now_ms)
+            manager.update_watermark(
+                source=source, dataset=dataset, market=market, interval="1h",
+                last_open_time_ms=latest, status="READY" if metrics else "NO_NEW_ROWS",
+                fetched_at_ms=now_ms,
+            )
+            results.append({"dataset": dataset, "status": "READY" if metrics else "NO_NEW_ROWS",
+                            "inserted": saved["inserted"], "pages": pages, "months": saved["months"]})
+        except Exception as exc:
+            manager.update_watermark(
+                source=source, dataset=dataset, market=market, interval="1h",
+                status="UNAVAILABLE", error=f"{type(exc).__name__}: {exc}", fetched_at_ms=now_ms,
+            )
+            results.append({"dataset": dataset, "status": "UNAVAILABLE", "inserted": 0,
+                            "error": f"{type(exc).__name__}: {exc}", "months": []})
+    return results
+
+
+def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
+            bootstrap_days_1m=7, bootstrap_days_ohlc=30):
+    now_ms = utc_now_ms()
+    manager = MonthlyMarketDatabase(project_root)
+    restored = restore_recent_months(project_root, token, repository, count=2)
+    results = []
+    changed_months = set()
+
+    # High-resolution 1m candles preserve the source data for Spot/Futures flow proxies.
+    for market in ("SPOT", "FUTURES"):
+        result = _collect_klines(manager, market, "1m", now_ms, bootstrap_days_1m)
+        results.append(result)
+        changed_months.update(result.get("months") or [])
+
+    # Store the main market-structure frames used by the Decision Engine and Replay.
+    for interval in ("5m", "15m", "1h", "4h", "1d"):
+        result = _collect_klines(manager, "FUTURES", interval, now_ms, bootstrap_days_ohlc)
+        results.append(result)
+        changed_months.update(result.get("months") or [])
+
+    funding = _collect_funding(manager, now_ms)
+    results.append(funding)
+    changed_months.update(funding.get("months") or [])
+
+    oi = _collect_open_interest(manager, now_ms)
+    results.append(oi)
+    changed_months.update(oi.get("months") or [])
+
+    top = _collect_top_trader(manager, now_ms, api_key)
+    results.extend(top)
+    for item in top:
+        changed_months.update(item.get("months") or [])
+
+    run_id = manager.record_capture_run(
+        captured_at_ms=now_ms,
+        candle_count=sum(int(x.get("inserted") or 0) for x in results if "FUTURES" in x.get("dataset", "") or "SPOT" in x.get("dataset", "")),
+        metric_count=sum(int(x.get("inserted") or 0) for x in results if x.get("dataset") in {"funding_rate", "open_interest", "top_trader_positions", "top_trader_accounts"}),
+        details={
+            "collector": "GITHUB_ACTIONS_SCHEDULED",
+            "restored_months": restored,
+            "heatmap_stored": False,
+            "results": results,
+        },
+    )
+    changed_months.add(datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).strftime("%Y-%m"))
+    manager.mark_pending(changed_months)
+    manager.write_local_manifest()
+
+    sync_result = sync_monthly_databases(
+        project_root, token, repository=repository, months=sorted(changed_months),
+    )
+    return {
+        "status": "SUCCESS",
+        "run_id": run_id,
+        "restored_months": restored,
+        "updated_months": sorted(changed_months),
+        "datasets": results,
+        "sync": sync_result,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Collect and archive Binance BTCUSDT API history.")
+    parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", DATABASE_REPOSITORY))
+    parser.add_argument("--root", default=str(Path(__file__).resolve().parent))
+    parser.add_argument("--token", default=os.environ.get("GITHUB_TOKEN"))
+    parser.add_argument("--api-key", default=os.environ.get("BINANCE_API_KEY"))
+    parser.add_argument("--bootstrap-days-1m", type=int, default=7)
+    parser.add_argument("--bootstrap-days-ohlc", type=int, default=30)
+    args = parser.parse_args(argv)
+    if not args.token:
+        parser.error("GITHUB_TOKEN is required to restore and sync monthly Release databases.")
+    result = collect(
+        args.root, args.token, repository=args.repository, api_key=args.api_key,
+        bootstrap_days_1m=max(1, args.bootstrap_days_1m),
+        bootstrap_days_ohlc=max(7, args.bootstrap_days_ohlc),
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
