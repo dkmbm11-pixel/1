@@ -15853,6 +15853,10 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_max_age_observation_event_count": 0,
                 "decision_engine_v2_max_age_observation_event_types": "—",
                 "decision_engine_v2_max_age_observation_events_json": "[]",
+                "decision_engine_v2_max_age_observation_same_edge_breakout_count": 0,
+                "decision_engine_v2_max_age_observation_first_breakout_time_utc": None,
+                "decision_engine_v2_max_age_observation_breakout_handoff_class": "—",
+                "decision_engine_v2_max_age_observation_breakouts_json": "[]",
             })
             key = stamp_key(row.get("time_utc"))
             if key:
@@ -15981,6 +15985,20 @@ class HistoricalReplayEngine:
                 target["decision_engine_v2_max_age_observation_event_count"] = int(
                     target.get("decision_engine_v2_max_age_observation_event_count") or 0
                 ) + 1
+                breakout_rows = list(observation.get("same_edge_breakout_audits") or [])
+                target["decision_engine_v2_max_age_observation_same_edge_breakout_count"] = len(
+                    breakout_rows
+                )
+                target["decision_engine_v2_max_age_observation_first_breakout_time_utc"] = (
+                    observation.get("first_same_edge_breakout_time_utc")
+                )
+                target["decision_engine_v2_max_age_observation_breakout_handoff_class"] = str(
+                    observation.get("first_same_edge_breakout_handoff_class")
+                    or "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD"
+                )
+                target["decision_engine_v2_max_age_observation_breakouts_json"] = json.dumps(
+                    breakout_rows, ensure_ascii=False, separators=(",", ":")
+                )
 
         return timeline
 
@@ -16278,6 +16296,11 @@ class HistoricalReplayEngine:
             "DIRECTION_PRESSURE_LOST_TIMEOUT",
             "MAX_WATCH_AGE_EXPIRED",
         }
+        all_watch_episode_by_id = {
+            str(item.get("watch_id") or ""): dict(item)
+            for item in (watch_episodes or [])
+            if isinstance(item, dict) and item.get("watch_id")
+        }
         episodes = [
             dict(item) for item in (watch_episodes or [])
             if isinstance(item, dict)
@@ -16433,6 +16456,135 @@ class HistoricalReplayEngine:
                 if numeric(candidate.get("decision_engine_v2_breakout_watch_score")) is not None
                 and numeric(candidate.get("decision_engine_v2_breakout_watch_score")) < float(score_threshold)
             ]
+
+            # Post-Replay lineage only: search for a later same-edge breakout within
+            # the original Watch's 24h lead envelope and show which Watch, if any,
+            # actually received the breakout match. This never re-opens the expired Watch.
+            start_at = parse_time(episode.get("start_time_utc"))
+            high = numeric(prior_range.get("range_high"))
+            low = numeric(prior_range.get("range_low"))
+            width = (high - low) if high is not None and low is not None else None
+            lineage_rows = []
+            seen_breakouts = set()
+            if (
+                start_at is not None and high is not None and low is not None
+                and width is not None and width > 0
+            ):
+                edge = high if direction == "BULLISH" else low
+                center = abs((high + low) / 2.0)
+                edge_tolerance = max(
+                    width * HistoricalReplayEngine.PRE_BREAKOUT_RANGE_DRIFT_FRACTION,
+                    center * 0.001,
+                )
+                first_pass_at = (
+                    parse_time(passed[0].get("time_utc")) if passed else None
+                )
+                for breakout in breakout_events:
+                    if str(breakout.get("direction") or "").upper() != direction:
+                        continue
+                    breakout_at = parse_time(breakout.get("breakout_time_utc"))
+                    level = numeric(breakout.get("breakout_level"))
+                    if breakout_at is None or level is None or breakout_at <= ended_at:
+                        continue
+                    lead_hours = (breakout_at - start_at).total_seconds() / 3600.0
+                    if lead_hours <= 0 or lead_hours > HistoricalReplayEngine.PRE_BREAKOUT_MAX_LEAD_HOURS:
+                        continue
+                    edge_distance = abs(level - edge)
+                    if edge_distance > edge_tolerance:
+                        continue
+                    breakout_key = (direction, breakout_at.isoformat())
+                    if breakout_key in seen_breakouts:
+                        continue
+                    seen_breakouts.add(breakout_key)
+
+                    audit_class = str(breakout.get("audit_class") or "UNKNOWN").upper()
+                    matched_watch_id = (
+                        str(breakout.get("watch_id") or "")
+                        if audit_class == "MATCHED_PRE_BREAKOUT_WATCH" else ""
+                    )
+                    matched_episode = all_watch_episode_by_id.get(matched_watch_id, {})
+                    matched_start = parse_time(matched_episode.get("start_time_utc"))
+                    matched_end = parse_time(matched_episode.get("end_time_utc"))
+                    matched_direction = str(matched_episode.get("direction") or "").upper()
+                    successor_active = bool(
+                        matched_watch_id
+                        and matched_watch_id != watch_id
+                        and matched_episode
+                        and matched_direction == direction
+                        and matched_start is not None
+                        and matched_start > ended_at
+                        and matched_start <= breakout_at
+                        and (matched_end is None or breakout_at <= matched_end)
+                    )
+                    if successor_active:
+                        matched_tier = str(
+                            matched_episode.get("watch_tier") or breakout.get("watch_tier") or "UNKNOWN"
+                        ).upper()
+                        handoff = (
+                            "MAX_AGE_TO_CORE_SUCCESSOR_WATCH"
+                            if matched_tier == "CORE"
+                            else "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH"
+                        )
+                    elif matched_watch_id:
+                        matched_tier = str(
+                            matched_episode.get("watch_tier") or breakout.get("watch_tier") or "UNKNOWN"
+                        ).upper()
+                        handoff = "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR"
+                    else:
+                        matched_tier = None
+                        handoff = "UNMATCHED_SAME_EDGE_BREAKOUT"
+
+                    pass_before_breakout = (
+                        first_pass_at is not None and first_pass_at < breakout_at
+                    )
+                    lineage_rows.append({
+                        "breakout_time_utc": breakout_at.isoformat(),
+                        "breakout_detected_time_utc": breakout.get("breakout_detected_time_utc"),
+                        "breakout_level": level,
+                        "edge_distance": round(edge_distance, 4),
+                        "edge_tolerance": round(edge_tolerance, 4),
+                        "lead_hours_from_watch_start": round(lead_hours, 2),
+                        "minutes_after_max_age_expiry": round(
+                            (breakout_at - ended_at).total_seconds() / 60.0, 1
+                        ),
+                        "audit_class": audit_class,
+                        "matched_watch_id": matched_watch_id or None,
+                        "matched_watch_tier": matched_tier,
+                        "matched_watch_start_time_utc": (
+                            matched_episode.get("start_time_utc") if matched_episode else None
+                        ),
+                        "successor_started_after_expiry_minutes": (
+                            round((matched_start - ended_at).total_seconds() / 60.0, 1)
+                            if successor_active else None
+                        ),
+                        "handoff_class": handoff,
+                        "score_flow_pass_before_breakout": (
+                            pass_before_breakout if first_pass_at is not None else None
+                        ),
+                        "minutes_from_first_score_flow_pass_to_breakout": (
+                            round((breakout_at - first_pass_at).total_seconds() / 60.0, 1)
+                            if first_pass_at is not None else None
+                        ),
+                    })
+            lineage_rows.sort(key=lambda item: item["breakout_time_utc"])
+            first_lineage = lineage_rows[0] if lineage_rows else None
+            if not lineage_rows:
+                lineage_status = "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD"
+            elif any(
+                item["handoff_class"] in {
+                    "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                    "MAX_AGE_TO_CORE_SUCCESSOR_WATCH",
+                } for item in lineage_rows
+            ):
+                lineage_status = "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH"
+            elif any(
+                item["handoff_class"] == "MATCHED_OTHER_WATCH_NOT_VERIFIED_SUCCESSOR"
+                for item in lineage_rows
+            ):
+                lineage_status = "SAME_EDGE_BREAKOUT_MATCHED_TO_OTHER_WATCH"
+            else:
+                lineage_status = "UNMATCHED_SAME_EDGE_BREAKOUT"
+
             return {
                 "status": (
                     "SAME_RANGE_COMPRESSION_OBSERVED"
@@ -16455,6 +16607,31 @@ class HistoricalReplayEngine:
                 "first_score_and_flow_observation_pass_time_utc": (
                     passed[0].get("time_utc") if passed else None
                 ),
+                "same_edge_breakout_count": len(lineage_rows),
+                "breakout_lineage_status": lineage_status,
+                "first_same_edge_breakout_time_utc": (
+                    first_lineage.get("breakout_time_utc") if first_lineage else None
+                ),
+                "first_same_edge_breakout_after_expiry_minutes": (
+                    first_lineage.get("minutes_after_max_age_expiry") if first_lineage else None
+                ),
+                "first_same_edge_breakout_handoff_class": (
+                    first_lineage.get("handoff_class") if first_lineage else "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD"
+                ),
+                "first_same_edge_breakout_matched_watch_id": (
+                    first_lineage.get("matched_watch_id") if first_lineage else None
+                ),
+                "first_same_edge_breakout_matched_watch_tier": (
+                    first_lineage.get("matched_watch_tier") if first_lineage else None
+                ),
+                "first_score_flow_pass_before_first_breakout": (
+                    first_lineage.get("score_flow_pass_before_breakout") if first_lineage else None
+                ),
+                "minutes_from_first_score_flow_pass_to_first_breakout": (
+                    first_lineage.get("minutes_from_first_score_flow_pass_to_breakout") if first_lineage else None
+                ),
+                "same_edge_breakout_audits": lineage_rows,
+                "breakout_lineage_authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY",
             }
 
         watch_audits = []
@@ -16586,12 +16763,39 @@ class HistoricalReplayEngine:
             1 for item in watch_audits
             if item["monitor_status"] == "NOT_MONITORED_MAX_WATCH_AGE_POLICY"
         )
+        max_age_handoff_classes = {}
+        for item in max_age_observation_audits:
+            handoff = str(item.get("breakout_lineage_status") or "UNKNOWN")
+            max_age_handoff_classes[handoff] = max_age_handoff_classes.get(handoff, 0) + 1
+        max_age_successor_handoffs = sum(
+            1 for item in max_age_observation_audits
+            if any(
+                row.get("handoff_class") in {
+                    "MAX_AGE_TO_EARLY_SUCCESSOR_WATCH",
+                    "MAX_AGE_TO_CORE_SUCCESSOR_WATCH",
+                }
+                for row in item.get("same_edge_breakout_audits", [])
+            )
+        )
+        max_age_flow_score_pre_breakout = sum(
+            1 for item in max_age_observation_audits
+            if item.get("first_score_flow_pass_before_first_breakout") is True
+        )
         return {
             "timeout_watch_count": len(watch_audits),
             "timeout_end_reason_counts": dict(sorted(end_reason_counts.items())),
             "monitored_watch_count": monitored_count,
             "not_monitored_max_watch_age_count": not_monitored_max_age_count,
             "max_watch_age_observation_horizon_hours": observation_horizon,
+            "max_watch_age_same_edge_breakout_watch_count": sum(
+                1 for item in max_age_observation_audits if int(item.get("same_edge_breakout_count") or 0) > 0
+            ),
+            "max_watch_age_same_edge_breakout_count": sum(
+                int(item.get("same_edge_breakout_count") or 0) for item in max_age_observation_audits
+            ),
+            "max_watch_age_successor_handoff_watch_count": max_age_successor_handoffs,
+            "max_watch_age_score_flow_pass_before_breakout_watch_count": max_age_flow_score_pre_breakout,
+            "max_watch_age_breakout_lineage_status_counts": dict(sorted(max_age_handoff_classes.items())),
             "max_watch_age_observation_watch_count": len(max_age_observation_audits),
             "max_watch_age_observation_bar_count": sum(
                 item["observation_bar_count"] for item in max_age_observation_audits
