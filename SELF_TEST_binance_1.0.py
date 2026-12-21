@@ -1427,6 +1427,88 @@ class HistoricalReplayTests(unittest.TestCase):
             {"SAME_EDGE_BREAKOUT_AFTER_CORE_WATCH_END": 1},
         )
 
+
+    def test_v2_matched_breakout_records_prior_same_edge_watch_successor_handoff(self):
+        episodes = [
+            {
+                "watch_id": "V2-CORE-OLD", "direction": "BULLISH", "watch_tier": "CORE",
+                "start_time_utc": "2026-12-20T09:00:00+00:00",
+                "end_time_utc": "2026-12-20T10:00:00+00:00",
+                "end_reason": "MAX_WATCH_AGE_EXPIRED",
+                "start_range_high": 100.0, "start_range_low": 90.0,
+            },
+            {
+                "watch_id": "V2-EARLY-NEXT", "direction": "BULLISH", "watch_tier": "EARLY",
+                "start_time_utc": "2026-12-20T10:15:00+00:00",
+                "end_time_utc": "2026-12-20T10:30:00+00:00",
+                "end_reason": "BREAKOUT_ALREADY_MOVED",
+                "start_range_high": 100.5, "start_range_low": 90.0,
+            },
+        ]
+        events = [{
+            "event_type": "V2_BREAKOUT_DETECTED",
+            "time_utc": "2026-12-20T10:45:00+00:00",
+            "breakout_candle_time_utc": "2026-12-20T10:45:00+00:00",
+            "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+            "breakout_level": 100.0,
+        }]
+        leads = [{
+            "direction": "BULLISH",
+            "breakout_time_utc": "2026-12-20T10:45:00+00:00",
+            "watch_id": "V2-EARLY-NEXT",
+            "watch_tier": "EARLY",
+            "pre_alert_time_utc": "2026-12-20T10:15:00+00:00",
+            "lead_hours": 0.5,
+        }]
+        audit = APP.HistoricalReplayEngine._audit_v2_pre_breakout_breakout_matches(
+            events, matched_leads=leads, watch_episodes=episodes,
+        )
+        lineage = audit["events"][0]["prior_watch_handoff"]
+        self.assertEqual(audit["prior_watch_handoff_count"], 1)
+        self.assertEqual(audit["prior_watch_handoff_class_counts"], {
+            "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH": 1,
+        })
+        self.assertEqual(lineage["prior_watch_id"], "V2-CORE-OLD")
+        self.assertEqual(lineage["matched_watch_id"], "V2-EARLY-NEXT")
+        self.assertEqual(lineage["gap_after_prior_watch_end_minutes"], 45.0)
+        self.assertEqual(lineage["handoff_class"], "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH")
+        self.assertEqual(lineage["authority"], "POST_REPLAY_AUDIT_ONLY_NO_ENTRY")
+
+    def test_v2_matched_breakout_does_not_report_false_handoff_without_same_edge_prior_watch(self):
+        episodes = [{
+            "watch_id": "V2-OLD-DIFFERENT-RANGE", "direction": "BEARISH", "watch_tier": "CORE",
+            "start_time_utc": "2026-12-20T09:00:00+00:00",
+            "end_time_utc": "2026-12-20T10:00:00+00:00",
+            "end_reason": "MAX_WATCH_AGE_EXPIRED",
+            "start_range_high": 110.0, "start_range_low": 100.0,
+        }, {
+            "watch_id": "V2-NEW", "direction": "BEARISH", "watch_tier": "EARLY",
+            "start_time_utc": "2026-12-20T10:15:00+00:00",
+            "end_time_utc": "2026-12-20T10:30:00+00:00",
+            "end_reason": "BREAKOUT_ALREADY_MOVED",
+            "start_range_high": 110.0, "start_range_low": 100.0,
+        }]
+        events = [{
+            "event_type": "V2_BREAKOUT_DETECTED",
+            "time_utc": "2026-12-20T10:45:00+00:00",
+            "breakout_candle_time_utc": "2026-12-20T10:45:00+00:00",
+            "direction": "BEARISH", "state": "EARLY_BREAKOUT",
+            "breakout_level": 98.0,
+        }]
+        leads = [{
+            "direction": "BEARISH",
+            "breakout_time_utc": "2026-12-20T10:45:00+00:00",
+            "watch_id": "V2-NEW", "watch_tier": "EARLY",
+            "pre_alert_time_utc": "2026-12-20T10:15:00+00:00",
+            "lead_hours": 0.5,
+        }]
+        audit = APP.HistoricalReplayEngine._audit_v2_pre_breakout_breakout_matches(
+            events, matched_leads=leads, watch_episodes=episodes,
+        )
+        self.assertEqual(audit["prior_watch_handoff_count"], 0)
+        self.assertNotIn("prior_watch_handoff", audit["events"][0])
+
+
     def test_v2_core_watch_audit_links_same_edge_breakout_to_successor_watch(self):
         events = [
             {
