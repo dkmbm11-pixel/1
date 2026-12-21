@@ -272,9 +272,18 @@ def _collect_open_interest(manager, now_ms):
     watermark = manager.latest_watermark(
         source=source, dataset="open_interest", market=market, interval=interval,
     )
-    start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
+    # Binance exposes OI history only for the latest month. Use a 29-day
+    # safety window to avoid inclusive-boundary and local/server clock-skew 400s.
+    api_window_start_ms = int(now_ms - 29 * 86_400_000)
+    watermark_start = int(watermark + 1) if watermark is not None else api_window_start_ms
+    history_window_truncated = watermark is not None and watermark_start < api_window_start_ms
+    start = max(watermark_start, api_window_start_ms)
     if start >= now_ms:
-        return {"dataset": "open_interest", "inserted": 0, "status": "UP_TO_DATE", "months": []}
+        return {
+            "dataset": "open_interest", "inserted": 0, "status": "UP_TO_DATE",
+            "api_window_start_ms": api_window_start_ms,
+            "history_window_truncated": history_window_truncated, "months": [],
+        }
     try:
         rows, pages = _fetch_paged(
             FUTURES_BASES, "/futures/data/openInterestHist",
@@ -309,15 +318,24 @@ def _collect_open_interest(manager, now_ms):
             last_open_time_ms=latest, status="READY" if metrics else "NO_NEW_ROWS",
             fetched_at_ms=now_ms,
         )
-        return {"dataset": "open_interest", "inserted": saved["inserted"], "pages": pages,
-                "status": "READY" if metrics else "NO_NEW_ROWS", "months": saved["months"]}
+        return {
+            "dataset": "open_interest", "inserted": saved["inserted"], "pages": pages,
+            "status": "READY" if metrics else "NO_NEW_ROWS", "months": saved["months"],
+            "api_window_start_ms": api_window_start_ms,
+            "requested_start_ms": start,
+            "history_window_truncated": history_window_truncated,
+        }
     except Exception as exc:
         manager.update_watermark(
             source=source, dataset="open_interest", market=market, interval=interval,
             status="UNAVAILABLE", error=f"{type(exc).__name__}: {exc}", fetched_at_ms=now_ms,
         )
-        return {"dataset": "open_interest", "inserted": 0, "status": "UNAVAILABLE",
-                "error": f"{type(exc).__name__}: {exc}", "months": []}
+        return {
+            "dataset": "open_interest", "inserted": 0, "status": "UNAVAILABLE",
+            "error": f"{type(exc).__name__}: {exc}", "api_window_start_ms": api_window_start_ms,
+            "requested_start_ms": start, "history_window_truncated": history_window_truncated,
+            "months": [],
+        }
 
 
 def _collect_top_trader(manager, now_ms, api_key):
