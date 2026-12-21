@@ -17549,7 +17549,7 @@ class HistoricalReplayEngine:
                 {"spot": spot_cut, "futures": futures_cut},
                 len(spot_cut), len(futures_cut),
             )
-            historical_context_metrics = cls._historical_context_metrics(
+            historical_context_metrics = HistoricalReplayProvider._historical_context_metrics(
                 dataset.get("historical_metrics") or {}, stamp,
             )
             metrics.extend(historical_context_metrics)
