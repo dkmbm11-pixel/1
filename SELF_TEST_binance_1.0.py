@@ -5343,6 +5343,16 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 },
             }, captured_at_ms=stamp)
             self.assertEqual(key_result["inserted"], 1)
+            manager.record_capture_run(
+                captured_at_ms=stamp,
+                candle_count=1,
+                metric_count=1,
+                status="COLLECTOR_SUCCESS",
+                details={
+                    "collector": "GITHUB_ACTIONS_SCHEDULED",
+                    "results": [{"dataset": "funding_rate", "status": "READY", "inserted": 1}],
+                },
+            )
 
             inventory = MARKET_DB.inspect_database_inventory(
                 temp, stamp - 60_000, stamp + 60_000,
@@ -5355,6 +5365,13 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(month["table_counts"]["ohlcv_candles"], 1)
             self.assertEqual(month["table_counts"]["metric_snapshots"], 1)
             self.assertEqual(month["table_counts"]["key_liquidation_snapshots"], 1)
+            self.assertEqual(month["table_counts"]["capture_runs"], 1)
+            self.assertEqual(month["capture_run_status_counts"]["COLLECTOR_SUCCESS"], 1)
+            self.assertEqual(inventory["latest_capture_run"]["status"], "COLLECTOR_SUCCESS")
+            self.assertEqual(
+                inventory["latest_capture_run"]["details"]["collector"],
+                "GITHUB_ACTIONS_SCHEDULED",
+            )
             self.assertEqual(
                 month["ohlcv_by_market_interval"]["BINANCE_USDM_FUTURES:15m"], 1,
             )
