@@ -14582,277 +14582,290 @@ class HistoricalReplayProvider:
         }
 
     @classmethod
-    def _fetch_historical_context(cls, start_ms, end_ms, api_key=None, cancel_event=None,
-                                  progress=None, now_ms=None):
-        """Fetch real Binance USD-M OI/Funding/Top Trader history, preserving API gaps."""
+    def _fetch_historical_context(
+        cls, start_ms, end_ms, api_key=None, cancel_event=None,
+        progress=None, now_ms=None, database_fallback_callback=None,
+    ):
+        """Fetch Binance metrics API-first; read monthly DB only for incomplete datasets."""
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
         # Binance exposes OI and Top Trader history only for the latest month.
         # Keep a one-day safety margin to avoid boundary/clock-skew HTTP 400 errors.
         api_history_start_ms = now_ms - 29 * 24 * 60 * 60 * 1000
         limited_start = max(int(start_ms), api_history_start_ms)
         limited_end = min(int(end_ms), now_ms - 1)
-        try:
-            database_context = read_historical_metric_context(
-                ROOT_DIR, max(0, int(start_ms) - 24 * 60 * 60 * 1000), int(end_ms),
-            )
-        except Exception as exc:
-            database_context = {}
-            database_read_warning = f"{type(exc).__name__}: {exc}"
-        else:
-            database_read_warning = None
         context = {
-            "open_interest_15m": list(database_context.get("open_interest_15m") or []),
-            "funding": list(database_context.get("funding") or []),
-            "top_trader_positions_1h": list(database_context.get("top_trader_positions_1h") or []),
-            "top_trader_accounts_1h": list(database_context.get("top_trader_accounts_1h") or []),
+            "open_interest_15m": [],
+            "funding": [],
+            "top_trader_positions_1h": [],
+            "top_trader_accounts_1h": [],
         }
+        api_rows = {key: [] for key in context}
+        request_status = {}
+        request_errors = {}
         source_audit = {}
         coverage = {}
         warnings = []
-        if database_read_warning:
-            warnings.append("Monthly market database read failed: " + database_read_warning)
+        database_context = {}
+        database_read_warning = None
+        database_fallback_attempted = False
 
-        if limited_end >= limited_start:
-            if progress:
-                progress(0.47, "Đang tải lịch sử Binance USD-M Open Interest…")
+        def fetch_metric(key, endpoint, request_start, request_end, *, period,
+                         timestamp_field, limit, request_api_key=None):
+            if int(request_end) < int(request_start):
+                request_status[key] = "SKIPPED_OUTSIDE_API_HISTORY_WINDOW"
+                return []
+            if cancel_event is not None and cancel_event.is_set():
+                raise ReplayCancelled("Người dùng đã dừng Replay.")
             try:
-                api_open_interest = cls._fetch_metric_series(
-                    "/futures/data/openInterestHist",
-                    limited_start,
-                    limited_end,
-                    period="15m",
-                    timestamp_field="timestamp",
+                rows = cls._fetch_metric_series(
+                    endpoint,
+                    int(request_start),
+                    int(request_end),
+                    period=period,
+                    timestamp_field=timestamp_field,
+                    api_key=request_api_key,
                     cancel_event=cancel_event,
-                    limit=500,
+                    limit=limit,
                 )
-                context["open_interest_15m"] = cls._merge_historical_rows(
-                    context["open_interest_15m"], api_open_interest, "timestamp",
-                )
-                coverage["historical_open_interest"] = cls._metric_series_coverage(
-                    context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                    cadence_ms=15 * 60 * 1000,
-                    source_window_start_ms=(
-                        None if database_context.get("open_interest_15m")
-                        else api_history_start_ms
-                    ),
-                )
-                coverage["historical_open_interest"]["database_records_used"] = bool(
-                    database_context.get("open_interest_15m")
-                )
+                request_status[key] = "SUCCESS"
+                return list(rows or [])
             except Exception as exc:
                 if isinstance(exc, ReplayCancelled):
                     raise
-                if context["open_interest_15m"]:
-                    coverage["historical_open_interest"] = cls._metric_series_coverage(
-                        context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                        cadence_ms=15 * 60 * 1000,
-                    )
-                    coverage["historical_open_interest"]["database_records_used"] = True
-                else:
-                    coverage["historical_open_interest"] = {
-                        "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-                        "source_window_start_ms": api_history_start_ms,
-                    }
-                warnings.append("Binance USD-M historical OI API unavailable: " + type(exc).__name__ + ": " + str(exc))
-        else:
-            if context["open_interest_15m"]:
-                coverage["historical_open_interest"] = cls._metric_series_coverage(
-                    context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                    cadence_ms=15 * 60 * 1000,
-                )
-                coverage["historical_open_interest"]["database_records_used"] = True
-            else:
-                coverage["historical_open_interest"] = {
-                    "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
-                    "source_window_start_ms": api_history_start_ms,
-                }
+                request_status[key] = "ERROR"
+                request_errors[key] = f"{type(exc).__name__}: {exc}"
+                return []
+
+        # First collect every Binance dataset available from the public/private REST APIs.
+        if progress:
+            progress(0.47, "Đang tải lịch sử Binance USD-M Open Interest…")
+        api_rows["open_interest_15m"] = fetch_metric(
+            "open_interest_15m", "/futures/data/openInterestHist",
+            limited_start, limited_end, period="15m", timestamp_field="timestamp",
+            limit=500,
+        )
 
         if progress:
             progress(0.48, "Đang tải lịch sử Binance Funding Rate…")
-        try:
-            raw_funding = cls._fetch_metric_series(
-                "/fapi/v1/fundingRate",
-                int(start_ms),
-                int(limited_end),
-                period="",
-                timestamp_field="fundingTime",
-                cancel_event=cancel_event,
-                # Binance allows a 500-request/5m shared bucket when limit <= 200;
-                # requests above 200 are limited to 100/5m for this endpoint.
-                limit=200,
-            ) if limited_end >= int(start_ms) else []
-            api_funding = [
-                item for item in raw_funding
-                if str(item.get("rateType") or "Regular").strip().upper() != "SPECIAL"
-            ]
-            context["funding"] = cls._merge_historical_rows(
-                context["funding"], api_funding, "fundingTime",
+        raw_funding = fetch_metric(
+            "funding", "/fapi/v1/fundingRate",
+            int(start_ms), limited_end, period="", timestamp_field="fundingTime",
+            limit=200,
+        )
+        api_rows["funding"] = [
+            item for item in raw_funding
+            if str(item.get("rateType") or "Regular").strip().upper() != "SPECIAL"
+        ]
+        excluded_special_count = len(raw_funding) - len(api_rows["funding"])
+
+        for key, endpoint in (
+            ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio"),
+            ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio"),
+        ):
+            if progress:
+                progress(
+                    0.49,
+                    "Đang tải Binance Top Trader "
+                    + ("Positions" if "positions" in key else "Accounts")
+                    + " 1H…",
+                )
+            api_rows[key] = fetch_metric(
+                key, endpoint, limited_start, limited_end,
+                period="1h", timestamp_field="timestamp",
+                request_api_key=api_key, limit=500,
             )
-            excluded_special_count = len(raw_funding) - len(api_funding)
-            funding_stamps = []
-            for item in context["funding"]:
+
+        api_window_start = (
+            api_history_start_ms if int(start_ms) < api_history_start_ms else None
+        )
+        api_coverage = {
+            "open_interest_15m": cls._metric_series_coverage(
+                api_rows["open_interest_15m"], "timestamp", start_ms, end_ms,
+                cadence_ms=15 * 60 * 1000,
+                source_window_start_ms=api_window_start,
+            ),
+            "top_trader_positions_1h": cls._metric_series_coverage(
+                api_rows["top_trader_positions_1h"], "timestamp", start_ms, end_ms,
+                cadence_ms=60 * 60 * 1000,
+                source_window_start_ms=api_window_start,
+            ),
+            "top_trader_accounts_1h": cls._metric_series_coverage(
+                api_rows["top_trader_accounts_1h"], "timestamp", start_ms, end_ms,
+                cadence_ms=60 * 60 * 1000,
+                source_window_start_ms=api_window_start,
+            ),
+        }
+
+        def funding_cadence(rows):
+            stamps = []
+            for item in rows or []:
                 try:
-                    funding_stamps.append(int(item.get("fundingTime")))
+                    stamps.append(int(item.get("fundingTime")))
                 except (TypeError, ValueError, OverflowError):
                     continue
-            # Funding intervals can change. Estimate the active cadence from only
-            # the latest 9 regular records, not the entire Replay history.
-            recent_funding_stamps = funding_stamps[-9:]
-            cadence = None
-            if len(recent_funding_stamps) >= 2:
-                gaps_ms = sorted(
-                    b - a for a, b in zip(recent_funding_stamps, recent_funding_stamps[1:])
-                    if b > a
-                )
-                if gaps_ms:
-                    cadence = gaps_ms[len(gaps_ms) // 2]
-            coverage["historical_funding"] = cls._metric_series_coverage(
-                context["funding"], "fundingTime", start_ms, end_ms,
-                cadence_ms=cadence,
+            stamps.sort()
+            recent = stamps[-9:]
+            deltas = sorted(
+                right - left for left, right in zip(recent, recent[1:])
+                if right > left
             )
-            coverage["historical_funding"]["observed_cadence_median_ms"] = cadence
-            coverage["historical_funding"]["special_rate_records_excluded"] = excluded_special_count
-        except Exception as exc:
-            if isinstance(exc, ReplayCancelled):
-                raise
-            if context["funding"]:
-                coverage["historical_funding"] = cls._metric_series_coverage(
-                    context["funding"], "fundingTime", start_ms, end_ms,
-                )
-                coverage["historical_funding"]["database_records_used"] = True
-            else:
-                coverage["historical_funding"] = {
-                    "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-                }
-            warnings.append("Binance historical Funding API unavailable: " + type(exc).__name__ + ": " + str(exc))
+            return deltas[len(deltas) // 2] if deltas else None
 
-        if limited_end < limited_start:
-            for key, endpoint in (
-                ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio"),
-                ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio"),
-            ):
-                source_audit[key] = cls._historical_metric_source_audit(
-                    endpoint, context[key], [],
-                    request_status="SKIPPED_OUTSIDE_API_HISTORY_WINDOW",
-                )
-            position_rows = context["top_trader_positions_1h"]
-            account_rows = context["top_trader_accounts_1h"]
-            if position_rows or account_rows:
-                top_coverage = {
-                    "top_trader_positions_1h": cls._metric_series_coverage(
-                        position_rows, "timestamp", start_ms, end_ms,
-                        cadence_ms=60 * 60 * 1000,
-                    ),
-                    "top_trader_accounts_1h": cls._metric_series_coverage(
-                        account_rows, "timestamp", start_ms, end_ms,
-                        cadence_ms=60 * 60 * 1000,
-                    ),
-                }
-                for key in top_coverage:
-                    top_coverage[key]["source_audit"] = source_audit[key]
-                statuses = [item.get("status") for item in top_coverage.values() if item.get("record_count", 0)]
-                top_status = "READY" if statuses and all(x == "READY" for x in statuses) else "PARTIAL"
-                coverage["historical_top_trader_positioning"] = {
-                    "status": top_status,
-                    "positions": top_coverage.get("top_trader_positions_1h"),
-                    "accounts": top_coverage.get("top_trader_accounts_1h"),
-                    "source_window_start_ms": None,
-                    "database_records_used": True,
-                    "source_audit": source_audit,
-                }
-            else:
-                coverage["historical_top_trader_positioning"] = {
-                    "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
-                    "source_window_start_ms": api_history_start_ms,
-                    "source_audit": source_audit,
-                }
-        else:
-            top_coverage = {}
-            for key, endpoint in (
-                ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio"),
-                ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio"),
-            ):
-                if cancel_event is not None and cancel_event.is_set():
-                    raise ReplayCancelled("Người dùng đã dừng Replay.")
-                database_rows_before_merge = list(context[key] or [])
-                api_rows = []
+        api_funding_cadence = funding_cadence(api_rows["funding"])
+        api_coverage["funding"] = cls._metric_series_coverage(
+            api_rows["funding"], "fundingTime", start_ms, end_ms,
+            cadence_ms=api_funding_cadence,
+        )
+        api_coverage["funding"]["observed_cadence_median_ms"] = api_funding_cadence
+        api_coverage["funding"]["special_rate_records_excluded"] = excluded_special_count
+
+        # Only the datasets which are not READY may use the monthly database.
+        fallback_keys = {
+            key for key, item in api_coverage.items()
+            if str(item.get("status") or "").upper() != "READY"
+        }
+        if fallback_keys:
+            database_fallback_attempted = True
+            if database_fallback_callback is not None:
                 try:
-                    if progress:
-                        progress(0.49, "Đang tải Binance Top Trader " + ("Positions" if "positions" in key else "Accounts") + " 1H…")
-                    api_rows = cls._fetch_metric_series(
-                        endpoint,
-                        limited_start,
-                        limited_end,
-                        period="1h",
-                        timestamp_field="timestamp",
-                        api_key=api_key,
-                        cancel_event=cancel_event,
-                        limit=500,
+                    database_fallback_callback(
+                        "BINANCE_HISTORICAL_METRIC_FALLBACK:" + ",".join(sorted(fallback_keys))
                     )
-                    context[key] = cls._merge_historical_rows(
-                        database_rows_before_merge, api_rows, "timestamp",
-                    )
-                    source_audit[key] = cls._historical_metric_source_audit(
-                        endpoint, database_rows_before_merge, api_rows,
-                        request_status="SUCCESS",
-                    )
-                    top_coverage[key] = cls._metric_series_coverage(
-                        context[key], "timestamp", start_ms, end_ms,
-                        cadence_ms=60 * 60 * 1000,
-                        source_window_start_ms=(
-                            None if database_context.get(key)
-                            else api_history_start_ms
-                        ),
-                    )
-                    top_coverage[key]["database_records_used"] = bool(database_context.get(key))
-                    top_coverage[key]["source_audit"] = source_audit[key]
                 except Exception as exc:
-                    if isinstance(exc, ReplayCancelled):
-                        raise
-                    source_audit[key] = cls._historical_metric_source_audit(
-                        endpoint, database_rows_before_merge, api_rows,
-                        request_status="ERROR", error=f"{type(exc).__name__}: {exc}",
-                    )
-                    if context[key]:
-                        top_coverage[key] = cls._metric_series_coverage(
-                            context[key], "timestamp", start_ms, end_ms,
-                            cadence_ms=60 * 60 * 1000,
-                        )
-                        top_coverage[key]["database_records_used"] = True
-                        top_coverage[key]["source_audit"] = source_audit[key]
-                    else:
-                        top_coverage[key] = {
-                            "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-                            "source_window_start_ms": api_history_start_ms,
-                            "source_audit": source_audit[key],
-                        }
                     warnings.append(
-                        "Binance historical " + key + " API unavailable: "
+                        "Monthly database restore before metric fallback failed: "
                         + type(exc).__name__ + ": " + str(exc)
                     )
-            statuses = [item.get("status") for item in top_coverage.values()]
-            if all(status == "READY" for status in statuses) and len(statuses) == 2:
-                top_status = "READY"
-            elif any(status in ("READY", "PARTIAL_WINDOW", "PARTIAL_DATA_GAPS") for status in statuses):
-                top_status = "PARTIAL"
-            else:
-                top_status = "UNAVAILABLE"
-            coverage["historical_top_trader_positioning"] = {
-                "status": top_status,
-                "positions": top_coverage.get("top_trader_positions_1h"),
-                "accounts": top_coverage.get("top_trader_accounts_1h"),
-                "source_window_start_ms": api_history_start_ms,
-                "source_audit": source_audit,
-            }
+            try:
+                database_context = read_historical_metric_context(
+                    ROOT_DIR, max(0, int(start_ms) - 24 * 60 * 60 * 1000), int(end_ms),
+                ) or {}
+            except Exception as exc:
+                database_context = {}
+                database_read_warning = f"{type(exc).__name__}: {exc}"
+                warnings.append("Monthly market database fallback read failed: " + database_read_warning)
+
+        # DB rows are passed only for datasets whose API coverage was incomplete.
+        # _merge_historical_rows places API last, so API values win duplicate timestamps.
+        metric_specs = (
+            ("open_interest_15m", "/futures/data/openInterestHist", "timestamp"),
+            ("funding", "/fapi/v1/fundingRate", "fundingTime"),
+            ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio", "timestamp"),
+            ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio", "timestamp"),
+        )
+        for key, endpoint, timestamp_field in metric_specs:
+            api_items = api_rows.get(key) or []
+            db_items = list(database_context.get(key) or []) if key in fallback_keys else []
+            context[key] = cls._merge_historical_rows(db_items, api_items, timestamp_field)
+            request_state = request_status.get(key, "SKIPPED_OUTSIDE_API_HISTORY_WINDOW")
+            source_audit[key] = cls._historical_metric_source_audit(
+                endpoint, db_items, api_items,
+                request_status=request_state,
+                timestamp_field=timestamp_field,
+                error=request_errors.get(key),
+            )
+            source_audit[key]["database_fallback_requested"] = key in fallback_keys
+            source_audit[key]["database_fallback_read_error"] = (
+                database_read_warning if key in fallback_keys else None
+            )
+
+        oi_source_window = (
+            api_window_start
+            if not source_audit["open_interest_15m"]["database_records_used"] else None
+        )
+        coverage["historical_open_interest"] = cls._metric_series_coverage(
+            context["open_interest_15m"], "timestamp", start_ms, end_ms,
+            cadence_ms=15 * 60 * 1000,
+            source_window_start_ms=oi_source_window,
+        )
+        coverage["historical_open_interest"]["database_records_used"] = source_audit[
+            "open_interest_15m"
+        ]["database_records_used"]
+        coverage["historical_open_interest"]["source_audit"] = source_audit["open_interest_15m"]
+
+        final_funding_cadence = funding_cadence(context["funding"])
+        coverage["historical_funding"] = cls._metric_series_coverage(
+            context["funding"], "fundingTime", start_ms, end_ms,
+            cadence_ms=final_funding_cadence,
+        )
+        coverage["historical_funding"]["observed_cadence_median_ms"] = final_funding_cadence
+        coverage["historical_funding"]["special_rate_records_excluded"] = excluded_special_count
+        coverage["historical_funding"]["database_records_used"] = source_audit[
+            "funding"
+        ]["database_records_used"]
+        coverage["historical_funding"]["source_audit"] = source_audit["funding"]
+
+        top_coverage = {}
+        for key in ("top_trader_positions_1h", "top_trader_accounts_1h"):
+            top_coverage[key] = cls._metric_series_coverage(
+                context[key], "timestamp", start_ms, end_ms,
+                cadence_ms=60 * 60 * 1000,
+                source_window_start_ms=(
+                    api_window_start
+                    if not source_audit[key]["database_records_used"] else None
+                ),
+            )
+            top_coverage[key]["database_records_used"] = source_audit[key]["database_records_used"]
+            top_coverage[key]["source_audit"] = source_audit[key]
+
+        top_statuses = [item.get("status") for item in top_coverage.values()]
+        if len(top_statuses) == 2 and all(status == "READY" for status in top_statuses):
+            top_status = "READY"
+        elif any(
+            item.get("record_count", 0)
+            or item.get("status") in ("PARTIAL_WINDOW", "PARTIAL_DATA_GAPS")
+            for item in top_coverage.values()
+        ):
+            top_status = "PARTIAL"
+        else:
+            top_status = "UNAVAILABLE"
+        coverage["historical_top_trader_positioning"] = {
+            "status": top_status,
+            "positions": top_coverage.get("top_trader_positions_1h"),
+            "accounts": top_coverage.get("top_trader_accounts_1h"),
+            "source_window_start_ms": api_history_start_ms,
+            "database_records_used": any(
+                item.get("database_records_used") for item in top_coverage.values()
+            ),
+            "source_audit": {
+                "top_trader_positions_1h": source_audit["top_trader_positions_1h"],
+                "top_trader_accounts_1h": source_audit["top_trader_accounts_1h"],
+            },
+        }
+
+        for name, item in (
+            ("Open Interest", coverage["historical_open_interest"]),
+            ("Funding", coverage["historical_funding"]),
+            ("Top Trader", coverage["historical_top_trader_positioning"]),
+        ):
+            if str(item.get("status") or "").upper() != "READY":
+                warnings.append(
+                    "Binance historical " + name + " coverage: "
+                    + str(item.get("status") or "UNAVAILABLE")
+                    + "; API-first request status and database fallback are recorded in source_audit."
+                )
 
         context["source_audit"] = source_audit
+        context["database_fallback"] = {
+            "attempted": database_fallback_attempted,
+            "used_datasets": [
+                key for key in sorted(fallback_keys)
+                if source_audit.get(key, {}).get("database_records_used")
+            ],
+            "read_status": (
+                "ERROR" if database_read_warning
+                else "READ" if fallback_keys else "NOT_NEEDED_API_COVERAGE_READY"
+            ),
+            "read_error": database_read_warning,
+        }
         context["coverage"] = coverage
         context["warnings"] = warnings
-        context["source"] = "BINANCE_USDM_FUTURES_HISTORICAL_REST"
+        context["source"] = "BINANCE_USDM_FUTURES_API_FIRST_WITH_DATABASE_FALLBACK"
         context["api_key_used_for_top_trader"] = bool(api_key)
         context["requested_start_ms"] = int(start_ms)
         context["requested_end_ms"] = int(end_ms)
         return context
+
 
     @classmethod
     def _historical_context_metrics(cls, historical_context, as_of_ms):
@@ -15061,7 +15074,8 @@ class HistoricalReplayProvider:
         return parsed
 
     @classmethod
-    def _fetch_series(cls, market, interval, start_ms, end_ms, cancel_event=None):
+    def _fetch_series(cls, market, interval, start_ms, end_ms, cancel_event=None,
+                      allow_gaps=False):
         interval_ms = cls.INTERVAL_MS[interval]
         cursor = int(start_ms) - (int(start_ms) % interval_ms)
         end_ms = int(end_ms)
@@ -15093,13 +15107,14 @@ class HistoricalReplayProvider:
                 break
             time.sleep(0.015)
         candles = sorted(by_open.values(), key=lambda item: item["open_time_ms"])
-        for previous, current in zip(candles, candles[1:]):
-            if current["open_time_ms"] - previous["open_time_ms"] != interval_ms:
-                raise ValueError(
-                    f"{market} {interval}: dữ liệu lịch sử thiếu/lệch nến giữa "
-                    f"{previous['open_time_ms']} và {current['open_time_ms']}."
-                )
-        if not candles:
+        if not allow_gaps:
+            for previous, current in zip(candles, candles[1:]):
+                if current["open_time_ms"] - previous["open_time_ms"] != interval_ms:
+                    raise ValueError(
+                        f"{market} {interval}: dữ liệu lịch sử thiếu/lệch nến giữa "
+                        f"{previous['open_time_ms']} và {current['open_time_ms']}."
+                    )
+        if not candles and not allow_gaps:
             raise RuntimeError(f"Binance không trả nến {market} {interval} trong khoảng đã chọn.")
         return candles
 
@@ -15108,7 +15123,7 @@ class HistoricalReplayProvider:
         endpoint, database_rows, api_rows, *, request_status="SUCCESS",
         timestamp_field="timestamp", error=None,
     ):
-        """Record row-level provenance before API and monthly DB histories are merged."""
+        """Count DB rows that add timestamps not already provided by the API."""
         def timestamp_set(rows):
             stamps = set()
             for row in rows or []:
@@ -15122,16 +15137,21 @@ class HistoricalReplayProvider:
 
         database_stamps = timestamp_set(database_rows)
         api_stamps = timestamp_set(api_rows)
+        database_only = database_stamps - api_stamps
+        overlap = database_stamps & api_stamps
+        status = str(request_status).upper()
         audit = {
             "endpoint": str(endpoint),
-            "request_attempted": str(request_status).upper() != "SKIPPED_OUTSIDE_API_HISTORY_WINDOW",
-            "request_status": str(request_status).upper(),
+            "request_attempted": not status.startswith("SKIPPED"),
+            "request_status": status,
             "api_rows_returned": len(api_stamps),
+            "database_rows_available": len(database_stamps),
             "database_rows_before_merge": len(database_stamps),
             "api_rows_new_to_database": len(api_stamps - database_stamps),
-            "api_rows_overlapping_database": len(api_stamps & database_stamps),
+            "api_rows_overlapping_database": len(overlap),
+            "database_rows_added_to_api": len(database_only),
             "merged_unique_rows": len(database_stamps | api_stamps),
-            "database_records_used": bool(database_stamps),
+            "database_records_used": bool(database_only),
             "api_records_used": bool(api_stamps),
         }
         if error:
@@ -15161,36 +15181,130 @@ class HistoricalReplayProvider:
         return [merged[stamp] for stamp in sorted(merged)]
 
     @classmethod
-    def _fetch_series_with_database(cls, market, interval, start_ms, end_ms, cancel_event=None):
-        """Merge monthly database history with API recovery; reject remaining gaps."""
-        cached = read_ohlcv_range(ROOT_DIR, market, interval, start_ms, end_ms)
+    def _fetch_series_with_database(
+        cls, market, interval, start_ms, end_ms, cancel_event=None,
+        database_fallback_callback=None, source_audit=None,
+    ):
+        """Fetch Binance first; consult monthly SQLite only when API candles are incomplete."""
+        interval_ms = cls.INTERVAL_MS[interval]
+        now_ms = int(time.time() * 1000)
+        first_expected = ((int(start_ms) + interval_ms - 1) // interval_ms) * interval_ms
+        last_expected = min(
+            (int(end_ms) // interval_ms) * interval_ms,
+            ((now_ms - interval_ms) // interval_ms) * interval_ms,
+        )
+        expected_opens = (
+            set(range(first_expected, last_expected + 1, interval_ms))
+            if last_expected >= first_expected else set()
+        )
         api_rows = []
         api_error = None
         try:
-            api_rows = cls._fetch_series(market, interval, start_ms, end_ms, cancel_event)
+            api_rows = cls._fetch_series(
+                market, interval, start_ms, end_ms, cancel_event, allow_gaps=True,
+            )
         except Exception as exc:
             if isinstance(exc, ReplayCancelled):
                 raise
             api_error = f"{type(exc).__name__}: {exc}"
-        by_open = {int(item["open_time_ms"]): dict(item) for item in cached}
-        by_open.update({int(item["open_time_ms"]): dict(item) for item in api_rows})
-        candles = [by_open[key] for key in sorted(by_open)]
-        interval_ms = cls.INTERVAL_MS[interval]
-        for previous, current in zip(candles, candles[1:]):
-            if int(current["open_time_ms"]) - int(previous["open_time_ms"]) != interval_ms:
-                raise ValueError(
-                    f"{market} {interval}: database + API vẫn thiếu nến giữa "
-                    f"{previous['open_time_ms']} và {current['open_time_ms']}."
-                )
-        if not candles:
-            detail = f" API error: {api_error}" if api_error else ""
-            raise RuntimeError(
-                f"Không có dữ liệu {market} {interval} trong API hoặc monthly database.{detail}"
+
+        api_by_open = {
+            int(item["open_time_ms"]): dict(item)
+            for item in api_rows
+            if int(item.get("open_time_ms", -1)) in expected_opens
+        }
+        api_stamps = set(api_by_open)
+        missing_from_api = expected_opens - api_stamps
+        if expected_opens and not missing_from_api:
+            if source_audit is not None:
+                source_audit[f"{market}:{interval}"] = {
+                    "market": market,
+                    "interval": interval,
+                    "source_mode": "API_ONLY",
+                    "api_request_status": "SUCCESS",
+                    "api_rows_returned": len(api_stamps),
+                    "expected_rows": len(expected_opens),
+                    "api_missing_rows": 0,
+                    "database_fallback_attempted": False,
+                    "database_rows_available": 0,
+                    "database_rows_added_to_api": 0,
+                    "merged_rows": len(api_stamps),
+                    "missing_rows_after_fallback": 0,
+                    "api_records_used": True,
+                    "database_records_used": False,
+                }
+            return [api_by_open[key] for key in sorted(api_by_open)]
+
+        restore_error = None
+        if database_fallback_callback is not None:
+            try:
+                database_fallback_callback(f"OHLCV:{market}:{interval}")
+            except Exception as exc:
+                restore_error = f"{type(exc).__name__}: {exc}"
+
+        cached = []
+        database_error = None
+        try:
+            cached = read_ohlcv_range(ROOT_DIR, market, interval, start_ms, end_ms)
+        except Exception as exc:
+            database_error = f"{type(exc).__name__}: {exc}"
+
+        database_by_open = {
+            int(item["open_time_ms"]): dict(item)
+            for item in cached
+            if int(item.get("open_time_ms", -1)) in expected_opens
+        }
+        merged_by_open = dict(database_by_open)
+        # Binance API is authoritative for duplicate timestamps.
+        merged_by_open.update(api_by_open)
+        merged_stamps = set(merged_by_open)
+        missing_after_fallback = expected_opens - merged_stamps
+        database_only = set(database_by_open) - api_stamps
+        if source_audit is not None:
+            source_audit[f"{market}:{interval}"] = {
+                "market": market,
+                "interval": interval,
+                "source_mode": (
+                    "API_PLUS_DATABASE_FALLBACK" if api_stamps and database_only
+                    else "DATABASE_FALLBACK" if database_only
+                    else "INCOMPLETE_API_AND_DATABASE"
+                ),
+                "api_request_status": (
+                    "ERROR" if api_error else "PARTIAL" if missing_from_api else "SUCCESS"
+                ),
+                "api_rows_returned": len(api_stamps),
+                "expected_rows": len(expected_opens),
+                "api_missing_rows": len(missing_from_api),
+                "database_fallback_attempted": True,
+                "database_rows_available": len(database_by_open),
+                "database_rows_added_to_api": len(database_only),
+                "merged_rows": len(merged_stamps),
+                "missing_rows_after_fallback": len(missing_after_fallback),
+                "api_records_used": bool(api_stamps),
+                "database_records_used": bool(database_only),
+                "api_error": api_error,
+                "database_error": database_error,
+                "database_restore_error": restore_error,
+            }
+        if not expected_opens or missing_after_fallback:
+            missing_sample = sorted(missing_after_fallback)[:3]
+            details = []
+            if api_error:
+                details.append("API: " + api_error)
+            if database_error:
+                details.append("DB: " + database_error)
+            if restore_error:
+                details.append("DB restore: " + restore_error)
+            raise ValueError(
+                f"{market} {interval}: API + database chưa đủ {len(expected_opens)} nến; "
+                f"thiếu {len(missing_after_fallback)} timestamp, mẫu {missing_sample}. "
+                + " | ".join(details)
             )
-        return candles
+        return [merged_by_open[key] for key in sorted(merged_by_open)]
 
     @classmethod
-    def fetch_all(cls, start_ms, end_ms, cancel_event=None, progress=None, api_key=None):
+    def fetch_all(cls, start_ms, end_ms, cancel_event=None, progress=None, api_key=None,
+                  database_fallback_callback=None):
         start_ms, end_ms = cls.validate_range(start_ms, end_ms)
         now_ms = int(time.time() * 1000)
         end_ms = min(end_ms, now_ms - 1)
@@ -15198,6 +15312,7 @@ class HistoricalReplayProvider:
             raise ValueError("Không còn nến đã đóng trong khoảng thời gian đã chọn.")
         warnings = []
         frames = {}
+        ohlcv_source_audit = {}
         # Warm-up candles are fetched before the selected replay start. Each timeframe
         # is independently filtered to its last fully closed candle during replay.
         warmup = {"15m": 8, "1h": 8, "4h": 35, "1d": 60}
@@ -15207,7 +15322,11 @@ class HistoricalReplayProvider:
             fetch_start = start_ms - warmup[interval] * 24 * 60 * 60 * 1000
             if progress:
                 progress(0.03 + index * 0.07, f"Đang tải Binance Futures {interval.upper()} OHLC…")
-            candles = cls._fetch_series_with_database("FUTURES", interval, fetch_start, end_ms, cancel_event)
+            candles = cls._fetch_series_with_database(
+                "FUTURES", interval, fetch_start, end_ms, cancel_event,
+                database_fallback_callback=database_fallback_callback,
+                source_audit=ohlcv_source_audit,
+            )
             frames[interval] = candles
         flow_data = {}
         flow_start = start_ms - 6 * 60 * 60 * 1000
@@ -15218,7 +15337,9 @@ class HistoricalReplayProvider:
                 progress(0.35 + index * 0.07, f"Đang tải Binance {market} 5M flow history…")
             try:
                 flow_data[market.lower()] = cls._fetch_series_with_database(
-                    market, "5m", flow_start, end_ms, cancel_event
+                    market, "5m", flow_start, end_ms, cancel_event,
+                    database_fallback_callback=database_fallback_callback,
+                    source_audit=ohlcv_source_audit,
                 )
             except Exception as exc:
                 if isinstance(exc, ReplayCancelled):
@@ -15230,9 +15351,20 @@ class HistoricalReplayProvider:
         historical_context = cls._fetch_historical_context(
             start_ms, end_ms, api_key=api_key,
             cancel_event=cancel_event, progress=progress, now_ms=now_ms,
+            database_fallback_callback=database_fallback_callback,
         )
         warnings.extend(historical_context.get("warnings") or [])
         key_levels_start_ms = max(1, int(start_ms) - 7 * 24 * 60 * 60 * 1000)
+        # CoinGlass Key Levels have no Binance equivalent; load this archive after
+        # API-first Binance collection, separately from Binance market-data fallbacks.
+        if database_fallback_callback is not None:
+            try:
+                database_fallback_callback("COINGLASS_KEY_LEVELS_NON_API_ARCHIVE")
+            except Exception as exc:
+                warnings.append(
+                    "Monthly database restore for CoinGlass Key Levels failed: "
+                    + type(exc).__name__ + ": " + str(exc)
+                )
         try:
             historical_key_liquidation = read_key_liquidation_snapshots(
                 ROOT_DIR, key_levels_start_ms, end_ms,
@@ -15268,6 +15400,13 @@ class HistoricalReplayProvider:
             "flow_5m": flow_data,
             "historical_metrics": historical_context,
             "historical_metric_coverage": historical_context.get("coverage") or {},
+            "ohlcv_source_audit": ohlcv_source_audit,
+            "binance_source_policy": {
+                "priority": "API_FIRST",
+                "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
+                "api_complete_dataset_uses_database": False,
+                "coinglass_key_levels_role": "DATABASE_ARCHIVE_NON_API_SOURCE",
+            },
             "historical_key_liquidation_snapshots": historical_key_liquidation,
             "historical_key_liquidation_coverage": {
                 "status": "SPARSE_SNAPSHOTS_AVAILABLE" if historical_key_liquidation else "UNAVAILABLE",
@@ -20123,7 +20262,12 @@ class HistoricalReplayEngine:
                 },
                 "key_liquidation_history": dataset.get("historical_key_liquidation_coverage") or {},
                 "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
-                "ohlc_source": "MONTHLY_SQLITE_MERGED_WITH_BINANCE_API",
+                "ohlc_source": "BINANCE_API_FIRST_WITH_MONTHLY_SQLITE_FALLBACK",
+                "ohlcv_source_audit": dataset.get("ohlcv_source_audit") or {},
+                "binance_source_policy": dataset.get("binance_source_policy") or {
+                    "priority": "API_FIRST",
+                    "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
+                },
             },
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
@@ -20692,31 +20836,53 @@ class App:
             }))
         try:
             repository_token = load_github_token()
-            if repository_token:
-                progress(0.02, "Đang đồng bộ các phân vùng market database từ GitHub…")
+            database_restore = {
+                "status": "NOT_REQUESTED",
+                "months_restored": [],
+                "months_missing": [],
+                "errors": [],
+                "trigger_reasons": [],
+            }
+            restore_attempted = False
+
+            def ensure_database_restored(reason="API_FALLBACK_OR_NON_API_ARCHIVE"):
+                nonlocal restore_attempted, database_restore
+                reason = str(reason or "UNSPECIFIED")
+                if reason not in database_restore["trigger_reasons"]:
+                    database_restore["trigger_reasons"].append(reason)
+                if restore_attempted:
+                    return database_restore
+                restore_attempted = True
+                if not repository_token:
+                    database_restore["status"] = "SKIPPED_NO_GITHUB_TOKEN"
+                    return database_restore
+                progress(0.02, "API đã được ưu tiên · đang khôi phục archive cần thiết từ GitHub…")
                 try:
-                    database_restore = restore_database_range(
+                    restored = restore_database_range(
                         ROOT_DIR, repository_token, GITHUB_REPORT_REPOSITORY,
                         max(0, int(start_ms) - 60 * 24 * 60 * 60 * 1000), int(end_ms),
                     )
+                    trigger_reasons = list(database_restore.get("trigger_reasons") or [])
+                    database_restore.update(restored or {})
+                    database_restore["trigger_reasons"] = trigger_reasons
+                    database_restore.setdefault("status", "RESTORE_COMPLETED")
                 except Exception as restore_exc:
-                    database_restore = {
+                    database_restore.update({
                         "status": "RESTORE_ERROR",
                         "months_restored": [],
                         "errors": [{
                             "error": f"{type(restore_exc).__name__}: {restore_exc}",
                         }],
-                    }
-            else:
-                database_restore = {
-                    "status": "SKIPPED_NO_GITHUB_TOKEN",
-                    "months_restored": [],
-                    "errors": [],
-                }
+                    })
+                return database_restore
+
             dataset = HistoricalReplayProvider.fetch_all(
                 start_ms, end_ms, cancel_event=cancel_event, progress=progress,
                 api_key=api_key,
+                database_fallback_callback=ensure_database_restored,
             )
+            if database_restore.get("status") == "NOT_REQUESTED":
+                database_restore["status"] = "NOT_REQUIRED_API_ONLY"
             dataset["market_database_restore"] = database_restore
             try:
                 dataset["market_database_inventory"] = inspect_database_inventory(
@@ -20741,7 +20907,7 @@ class App:
                 or database_restore.get("status") == "SKIPPED_NO_GITHUB_TOKEN"
             ):
                 dataset.setdefault("warnings", []).append(
-                    "Monthly GitHub database restore was partial or skipped; Replay continued with local database/API fallback."
+                    "Monthly GitHub database restore was partial or skipped; Binance datasets were collected API-first and only incomplete datasets used local database fallback."
                 )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(

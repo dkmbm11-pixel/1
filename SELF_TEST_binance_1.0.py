@@ -5707,6 +5707,135 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], 1.25)
             self.assertEqual(context["top_trader_accounts_1h"][0]["longShortRatio"], 1.15)
 
+    def test_replay_series_uses_api_without_database_when_api_coverage_is_complete(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        now_ms = int(time.time() * 1000)
+        start = ((now_ms - 30 * 60 * 1000) // interval_ms) * interval_ms
+        raw = [start, "100", "102", "99", "101", "1",
+               start + interval_ms - 1, "100", 10, "0.5", "55", "0"]
+        candle = APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")[0]
+        audit = {}
+        with patch.object(APP, "read_ohlcv_range",
+                          side_effect=AssertionError("DB must not be read for API-complete OHLC")) as read_db, \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=[candle]):
+            result = APP.HistoricalReplayProvider._fetch_series_with_database(
+                "SPOT", "5m", start, start, source_audit=audit,
+            )
+        read_db.assert_not_called()
+        self.assertEqual(len(result), 1)
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_ONLY")
+        self.assertFalse(audit["SPOT:5m"]["database_records_used"])
+
+    def test_replay_series_uses_database_only_to_fill_missing_api_candles(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        now_ms = int(time.time() * 1000)
+        start = ((now_ms - 60 * 60 * 1000) // interval_ms) * interval_ms
+
+        def candle(open_ms, delta_quote):
+            raw = [open_ms, "100", "102", "99", "101", "1",
+                   open_ms + interval_ms - 1, "100", 10, "0.5",
+                   str((100 + delta_quote) / 2.0), "0"]
+            return APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")[0]
+
+        api_candle = candle(start, 10.0)
+        db_candle = candle(start + interval_ms, 20.0)
+        calls, audit = [], {}
+        with patch.object(APP, "read_ohlcv_range", return_value=[db_candle]) as read_db, \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=[api_candle]):
+            result = APP.HistoricalReplayProvider._fetch_series_with_database(
+                "SPOT", "5m", start, start + interval_ms,
+                database_fallback_callback=lambda reason: calls.append(reason),
+                source_audit=audit,
+            )
+        read_db.assert_called_once()
+        self.assertEqual(calls, ["OHLCV:SPOT:5m"])
+        self.assertEqual([row["open_time_ms"] for row in result], [start, start + interval_ms])
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_PLUS_DATABASE_FALLBACK")
+        self.assertTrue(audit["SPOT:5m"]["database_records_used"])
+        self.assertEqual(audit["SPOT:5m"]["missing_rows_after_fallback"], 0)
+
+    def test_replay_historical_metrics_uses_api_without_database_when_coverage_is_ready(self):
+        now_ms = 1_800_000_000_000
+        step = 15 * 60 * 1000
+        start_ms, end_ms = now_ms - 6 * 60 * 60 * 1000, now_ms - 1
+        oi = [{"timestamp": start_ms + i * step, "sumOpenInterestValue": str(1000 + i)}
+              for i in range(24)]
+        top_stamps = list(range(start_ms, start_ms + 6 * 60 * 60 * 1000, 60 * 60 * 1000))
+
+        def fetch_metric(path, _start, _end, *, period, timestamp_field,
+                         api_key=None, cancel_event=None, limit=500):
+            if path.endswith("openInterestHist"):
+                return oi
+            if path.endswith("fundingRate"):
+                return [{"fundingTime": start_ms, "fundingRate": "0.0001", "rateType": "Regular"}]
+            if path.endswith("topLongShortPositionRatio"):
+                return [{"timestamp": stamp, "longShortRatio": "1.6"} for stamp in top_stamps]
+            if path.endswith("topLongShortAccountRatio"):
+                return [{"timestamp": stamp, "longShortRatio": "1.3"} for stamp in top_stamps]
+            return []
+
+        with patch.object(APP, "read_historical_metric_context",
+                          side_effect=AssertionError("DB must not be read when API coverage is READY")), \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_metric_series",
+                          side_effect=fetch_metric):
+            context = APP.HistoricalReplayProvider._fetch_historical_context(
+                start_ms, end_ms, now_ms=now_ms,
+            )
+        self.assertEqual(context["coverage"]["historical_open_interest"]["status"], "READY")
+        self.assertEqual(context["coverage"]["historical_funding"]["status"], "READY")
+        self.assertEqual(context["coverage"]["historical_top_trader_positioning"]["status"], "READY")
+        self.assertFalse(context["database_fallback"]["attempted"])
+        self.assertEqual(context["database_fallback"]["read_status"], "NOT_NEEDED_API_COVERAGE_READY")
+        for key in context["source_audit"]:
+            self.assertTrue(context["source_audit"][key]["api_records_used"])
+            self.assertFalse(context["source_audit"][key]["database_records_used"])
+
+    def test_replay_historical_metrics_uses_database_only_for_api_incomplete_dataset(self):
+        now_ms = 1_800_000_000_000
+        step = 15 * 60 * 1000
+        start_ms, end_ms = now_ms - 4 * 60 * 60 * 1000, now_ms - 1
+        oi_api = [
+            {"timestamp": start_ms + i * step, "sumOpenInterestValue": str(1000 + i)}
+            for i in range(16) if i != 5
+        ]
+        missing_stamp = start_ms + 5 * step
+        top_stamps = list(range(start_ms, start_ms + 4 * 60 * 60 * 1000, 60 * 60 * 1000))
+
+        def fetch_metric(path, _start, _end, *, period, timestamp_field,
+                         api_key=None, cancel_event=None, limit=500):
+            if path.endswith("openInterestHist"):
+                return oi_api
+            if path.endswith("fundingRate"):
+                return [{"fundingTime": start_ms, "fundingRate": "0.0001", "rateType": "Regular"}]
+            if path.endswith("topLongShortPositionRatio"):
+                return [{"timestamp": stamp, "longShortRatio": "1.6"} for stamp in top_stamps]
+            if path.endswith("topLongShortAccountRatio"):
+                return [{"timestamp": stamp, "longShortRatio": "1.3"} for stamp in top_stamps]
+            return []
+
+        database_context = {
+            "open_interest_15m": [{"timestamp": missing_stamp, "sumOpenInterestValue": "1055"}],
+            "funding": [{"fundingTime": start_ms, "fundingRate": "0.0099"}],
+            "top_trader_positions_1h": [{"timestamp": top_stamps[0], "longShortRatio": "9.9"}],
+            "top_trader_accounts_1h": [{"timestamp": top_stamps[0], "longShortRatio": "8.8"}],
+        }
+        with patch.object(APP, "read_historical_metric_context",
+                          return_value=database_context) as read_db, \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_metric_series",
+                          side_effect=fetch_metric):
+            context = APP.HistoricalReplayProvider._fetch_historical_context(
+                start_ms, end_ms, now_ms=now_ms,
+            )
+        read_db.assert_called_once()
+        self.assertEqual(context["coverage"]["historical_open_interest"]["status"], "READY")
+        self.assertTrue(context["coverage"]["historical_open_interest"]["database_records_used"])
+        self.assertEqual(context["open_interest_15m"][5]["sumOpenInterestValue"], "1055")
+        self.assertFalse(
+            context["coverage"]["historical_top_trader_positioning"]["positions"]["database_records_used"]
+        )
+        self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], "1.6")
+        self.assertEqual(context["database_fallback"]["used_datasets"], ["open_interest_15m"])
+
     def test_replay_series_uses_monthly_database_when_api_is_unavailable(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
