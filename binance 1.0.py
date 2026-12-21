@@ -19846,6 +19846,8 @@ class App:
         self._auto_enabled = False
         self._auto_after_id = None
         self._analysis_run_active = False
+        self._last_analysis_error = None
+        self._capture_both_silent = False
         self._replay_cancel_event = None
         self._replay_thread = None
         self._replay_active = False
@@ -20773,6 +20775,11 @@ class App:
         ttk.Label(analysis_top, textvariable=self.auto_status_var, foreground="#8a5a16").pack(side="left", padx=(0, 8))
         self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE lấy {EXPECTED_INDICATOR_COUNT} metric Binance API và capture 3 khung CoinGlass Heatmap")
         ttk.Label(analysis_top, textvariable=self.analysis_status_var, foreground="#315b85").pack(side="left", padx=8)
+        self.analysis_error_var = tk.StringVar(value="")
+        self.analysis_error_label = ttk.Label(
+            analysis_page, textvariable=self.analysis_error_var,
+            foreground="#b42318", justify="left", wraplength=1200,
+        )
 
         # Legacy summary variables are still populated for compatibility, but the
         # duplicate summary strip is intentionally not packed; Dashboard owns this view.
@@ -21480,6 +21487,36 @@ class App:
             )
             try:
                 label.configure(foreground=color)
+            except (tk.TclError, AttributeError):
+                pass
+
+    def _show_analysis_error(self, message):
+        """Keep the full ANALYZE failure visible in the BTC Analysis page."""
+        detail = str(message or "Lỗi không có nội dung chi tiết").strip()
+        self._last_analysis_error = detail
+        if hasattr(self, "analysis_status_var"):
+            self.analysis_status_var.set(("ANALYZE THẤT BẠI · " + detail)[:700])
+        error_var = getattr(self, "analysis_error_var", None)
+        if error_var is not None:
+            error_var.set("ANALYZE ERROR · " + detail)
+        label = getattr(self, "analysis_error_label", None)
+        if label is not None:
+            try:
+                if not label.winfo_manager():
+                    label.pack(fill="x", anchor="w", padx=8, pady=(0, 6), before=self.analysis_views)
+            except (tk.TclError, AttributeError):
+                pass
+        return detail
+
+    def _clear_analysis_error(self):
+        self._last_analysis_error = None
+        error_var = getattr(self, "analysis_error_var", None)
+        if error_var is not None:
+            error_var.set("")
+        label = getattr(self, "analysis_error_label", None)
+        if label is not None:
+            try:
+                label.pack_forget()
             except (tk.TclError, AttributeError):
                 pass
 
@@ -22305,9 +22342,16 @@ class App:
             self._mark_analysis_report_stale(
                 f"ANALYZE mới không hoàn tất thành công: {type(exc).__name__}."
             )
-            self.status.set(f"ANALYZE BTC lỗi: {type(exc).__name__}: {exc}")
-            if not silent:
-                messagebox.showerror("BTC ANALYSIS", f"Không thể phân tích dữ liệu hiện tại.\n{type(exc).__name__}: {exc}")
+            detail = f"{type(exc).__name__}: {exc}"
+            self._show_analysis_error(detail)
+            self.status.set(f"ANALYZE BTC lỗi: {detail}")
+            manual_run = not getattr(self, "_capture_both_silent", silent)
+            if not silent or manual_run:
+                messagebox.showerror(
+                    "BTC ANALYSIS · FAILED",
+                    "Không thể tạo report. Chi tiết lỗi:\n\n" + detail +
+                    "\n\nReport cũ được giữ lại và không được upload.",
+                )
             return False
 
     def _render_analysis_report(self, report):
@@ -24504,6 +24548,7 @@ class App:
         detail = "\n".join(lines)
         message = (f"ANALYZE đã dừng vì có {len(failures)} Binance metric chưa vượt qua CHECK. "
                    "Kiểm tra API Key, endpoint, đơn vị và timestamp; metric thiếu/quá hạn không được đưa vào phân tích.\n\n" + detail)
+        self._show_analysis_error(message)
         self.status.set(f"ANALYZE DỪNG · {len(failures)} Binance metric CHECK · dòng đầu: {first.get('name')} ({first_reason})")
         if hasattr(self, "analysis_status_var"):
             self.analysis_status_var.set(f"ĐÃ DỪNG · {len(failures)} Binance metric cần kiểm tra ở tab BINANCE METRICS")
@@ -24719,6 +24764,8 @@ class App:
         self._mark_analysis_report_stale(
             "Lượt ANALYZE mới đang chạy; report cũ chỉ dùng để đối chiếu."
         )
+        self._capture_both_silent = bool(silent)
+        self._clear_analysis_error()
         self.session_dir = CAPTURE_DIR / ("session_" + now_stamp())
         self.session_dir.mkdir(parents=True, exist_ok=True)
         self._capture_both_aborted = False
@@ -24860,7 +24907,13 @@ class App:
             self._set_analysis_button_idle(f"Hoàn tất · {EXPECTED_INDICATOR_COUNT}/{EXPECTED_INDICATOR_COUNT} Binance metrics · {count_text}{suffix}")
             self.status.set(f"ANALYZE hoàn tất · báo cáo đã lưu · {count_text}{suffix}")
         else:
-            self._set_analysis_button_idle("Phân tích lỗi · xem thông báo ở thanh trạng thái.")
+            detail = getattr(self, "_last_analysis_error", None) or (
+                "ANALYZE chưa hoàn tất. Kiểm tra các dòng CHECK ở BINANCE METRICS "
+                "hoặc lỗi capture Binance/OHLC/CoinGlass."
+            )
+            self._set_analysis_button_idle("ANALYZE lỗi · xem chi tiết ngay bên dưới.")
+            self._show_analysis_error(detail)
+            self.status.set("ANALYZE BTC lỗi · " + str(detail)[:500])
         self.main_notebook.select(self.analysis_page)
         self._schedule_auto_next_cycle()
 
