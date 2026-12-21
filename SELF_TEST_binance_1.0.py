@@ -1065,12 +1065,117 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(len(leads), 1)
         self.assertEqual(leads[0]["lead_hours"], 0.5)
+        self.assertEqual(leads[0]["watch_id"], "V2-WATCH-1")
         self.assertEqual(leads[0]["breakout_detected_time_utc"], "2026-12-20T10:30:00+00:00")
         summary = APP.HistoricalReplayEngine._summarize_pre_breakout_watch_events(
             events, event_prefix="V2_",
         )
         self.assertEqual(summary["instances"], 1)
         self.assertEqual(summary["end_reason_counts"], {"BREAKOUT_ALREADY_MOVED": 1})
+
+    def test_v2_breakout_match_audit_separates_same_edge_expiry_from_repeat_events(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-20T09:00:00+00:00",
+                "direction": "BULLISH", "watch_id": "V2-WATCH-CORE",
+                "watch_tier": "CORE", "range_high": 100.0, "range_low": 90.0,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:00:00+00:00",
+                "direction": "BULLISH", "watch_id": "V2-WATCH-CORE",
+                "watch_tier": "CORE", "state": "MAX_WATCH_AGE_EXPIRED",
+                "range_high": 100.0, "range_low": 90.0,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BULLISH", "state": "EARLY_BREAKOUT",
+                "breakout_level": 100.0,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T10:45:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T10:45:00+00:00",
+                "direction": "BULLISH", "state": "CONFIRMED_BREAKOUT",
+                "breakout_level": 100.0,
+            },
+        ]
+        audit = APP.HistoricalReplayEngine._audit_v2_pre_breakout_breakout_matches(
+            events, matched_leads=[],
+        )
+        self.assertEqual(audit["detection_count"], 2)
+        self.assertEqual(audit["matched_count"], 0)
+        self.assertEqual(audit["repeat_same_level_count"], 1)
+        self.assertEqual(audit["independent_unmatched_count"], 1)
+        self.assertEqual(
+            audit["events"][0]["audit_class"],
+            "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_2H",
+        )
+        self.assertEqual(
+            audit["events"][1]["audit_class"],
+            "REPEAT_SAME_LEVEL_DETECTION",
+        )
+        self.assertEqual(
+            audit["core_watch_outcome_counts"],
+            {"SAME_EDGE_BREAKOUT_AFTER_CORE_WATCH_END": 1},
+        )
+
+    def test_v2_core_watch_audit_links_same_edge_breakout_to_successor_watch(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-20T09:00:00+00:00",
+                "direction": "BEARISH", "watch_id": "V2-CORE-1",
+                "watch_tier": "CORE", "range_high": 110.0, "range_low": 100.0,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:00:00+00:00",
+                "direction": "BEARISH", "watch_id": "V2-CORE-1",
+                "watch_tier": "CORE", "state": "MAX_WATCH_AGE_EXPIRED",
+                "range_high": 110.0, "range_low": 100.0,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-20T10:00:00+00:00",
+                "direction": "BEARISH", "watch_id": "V2-EARLY-2",
+                "watch_tier": "EARLY", "range_high": 109.0, "range_low": 100.0,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BEARISH", "watch_id": "V2-EARLY-2",
+                "watch_tier": "EARLY", "state": "BREAKOUT_ALREADY_MOVED",
+                "range_high": 109.0, "range_low": 100.0,
+            },
+            {
+                "event_type": "V2_BREAKOUT_DETECTED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "breakout_candle_time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BEARISH", "state": "EARLY_BREAKOUT",
+                "breakout_level": 100.0,
+            },
+        ]
+        leads = APP.HistoricalReplayEngine._calculate_pre_breakout_lead_times(
+            events, watch_event_prefix="V2_",
+            detection_event_types={"V2_BREAKOUT_DETECTED"},
+        )
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["watch_id"], "V2-EARLY-2")
+        audit = APP.HistoricalReplayEngine._audit_v2_pre_breakout_breakout_matches(
+            events, matched_leads=leads,
+        )
+        self.assertEqual(
+            audit["core_watch_outcome_counts"],
+            {"SAME_EDGE_BREAKOUT_MATCHED_TO_ANOTHER_WATCH": 1},
+        )
+        self.assertEqual(
+            audit["core_watch_outcomes"][0]["matched_watch_id"],
+            "V2-EARLY-2",
+        )
 
     def test_v2_same_range_rearm_requires_timeout_compression_near_edge_and_full_flow(self):
         ended_watch = {
