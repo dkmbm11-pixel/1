@@ -4910,6 +4910,46 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
 
 
 class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
+    def test_desktop_analyze_snapshots_feed_replay_context_with_normalized_units(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            iso = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).isoformat()
+            rows = [
+                {"id": "open_interest_4h", "indicator_value": "125000.0",
+                 "last_test_at": iso, "metric_source": "BINANCE FUT",
+                 "source_status": "FRESH_CANDIDATE"},
+                {"id": "funding_4h", "indicator_value": "0.0125",
+                 "last_test_at": iso, "metric_source": "BINANCE FUT",
+                 "source_status": "FRESH_CANDIDATE"},
+                {"id": "top_trader_1h", "indicator_value": "1.25",
+                 "last_test_at": iso, "metric_source": "BINANCE FUT",
+                 "source_status": "FRESH_CANDIDATE"},
+                {"id": "top_trader_accounts_1h", "indicator_value": "1.15",
+                 "last_test_at": iso, "metric_source": "BINANCE FUT",
+                 "source_status": "FRESH_CANDIDATE"},
+                {"id": "spot_cvd_15m", "indicator_value": "-123.0",
+                 "last_test_at": iso, "metric_source": "BINANCE SPOT",
+                 "source_status": "FRESH_CANDIDATE"},
+            ]
+            result = manager.save_metrics(rows, captured_at_ms=stamp + 1000)
+            self.assertEqual(result["inserted"], 5)
+            context = MARKET_DB.read_historical_metric_context(temp, stamp - 1, stamp + 1)
+            self.assertEqual(context["open_interest_15m"][0]["sumOpenInterestValue"], 125000.0)
+            self.assertAlmostEqual(context["funding"][0]["fundingRate"], 0.000125)
+            self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], 1.25)
+            self.assertEqual(context["top_trader_accounts_1h"][0]["longShortRatio"], 1.15)
+
+            conn = sqlite3.connect(manager.db_path("2026-12"))
+            try:
+                market = conn.execute(
+                    "SELECT market FROM metric_snapshots WHERE metric_id='spot_cvd_15m'"
+                ).fetchone()[0]
+            finally:
+                conn.close()
+            self.assertEqual(market, "BINANCE_SPOT")
+
+
     def test_one_minute_spot_futures_data_aggregates_into_closed_five_minute_flow(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
