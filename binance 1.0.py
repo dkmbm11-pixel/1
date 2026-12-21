@@ -15736,6 +15736,86 @@ class HistoricalReplayEngine:
         return is_new, record["bars"]
 
     @staticmethod
+    def _reversal_early_context_alignment(origin, side):
+        """Classify candidate-time intraday structure and Spot/Futures flow support."""
+        origin = origin if isinstance(origin, dict) else {}
+        side_key = str(side or "").strip().upper()
+        expected_direction = "BULLISH" if side_key == "LONG" else (
+            "BEARISH" if side_key == "SHORT" else None
+        )
+        opposing_direction = "BEARISH" if expected_direction == "BULLISH" else (
+            "BULLISH" if expected_direction == "BEARISH" else None
+        )
+
+        def direction_label(value):
+            text = str(value or "").strip().upper()
+            return text if text in {"BULLISH", "BEARISH"} else "UNKNOWN"
+
+        structure_fields = ("structure_15m", "structure_1h", "structure_4h")
+        structure_map = {
+            "BULLISH_HH_HL": "BULLISH",
+            "BEARISH_LH_LL": "BEARISH",
+        }
+        structure_known = structure_support = structure_opposed = 0
+        for field in structure_fields:
+            direction = structure_map.get(str(origin.get(field) or "").strip().upper())
+            if direction not in {"BULLISH", "BEARISH"} or expected_direction is None:
+                continue
+            structure_known += 1
+            if direction == expected_direction:
+                structure_support += 1
+            elif direction == opposing_direction:
+                structure_opposed += 1
+
+        if structure_known < 2:
+            structure_state = "INSUFFICIENT_DATA"
+        elif structure_support == structure_known:
+            structure_state = "ALL_KNOWN_TFS_SUPPORT"
+        elif structure_support > structure_opposed:
+            structure_state = "SUPPORT_MAJORITY"
+        elif structure_opposed > structure_support:
+            structure_state = "OPPOSITION_MAJORITY"
+        else:
+            structure_state = "MIXED"
+
+        flow_fields = (
+            "flow_spot_15m", "flow_spot_1h",
+            "flow_futures_15m", "flow_futures_1h",
+        )
+        flow_known = flow_support = flow_opposed = 0
+        for field in flow_fields:
+            direction = direction_label(origin.get(field))
+            if direction == "UNKNOWN" or expected_direction is None:
+                continue
+            flow_known += 1
+            if direction == expected_direction:
+                flow_support += 1
+            elif direction == opposing_direction:
+                flow_opposed += 1
+
+        if flow_known < 3:
+            flow_state = "INSUFFICIENT_DATA"
+        elif flow_support == flow_known:
+            flow_state = "ALL_KNOWN_LANES_SUPPORT"
+        elif flow_support > flow_opposed:
+            flow_state = "SUPPORT_MAJORITY"
+        elif flow_opposed > flow_support:
+            flow_state = "OPPOSITION_MAJORITY"
+        else:
+            flow_state = "MIXED"
+
+        return {
+            "intraday_structure_alignment_state": structure_state,
+            "intraday_structure_support_count": structure_support,
+            "intraday_structure_opposed_count": structure_opposed,
+            "intraday_structure_known_count": structure_known,
+            "flow_alignment_state": flow_state,
+            "flow_alignment_support_count": flow_support,
+            "flow_alignment_opposed_count": flow_opposed,
+            "flow_alignment_known_count": flow_known,
+        }
+
+    @staticmethod
     def _reversal_early_candidate_context(origin, plan, side):
         """Freeze only information available on the closed 15M candidate row."""
         origin = origin if isinstance(origin, dict) else {}
@@ -15768,6 +15848,7 @@ class HistoricalReplayEngine:
             else None
         )
         return {
+            **HistoricalReplayEngine._reversal_early_context_alignment(origin, side),
             "snapshot_time_utc": origin.get("time_utc"),
             "candidate_price": candidate_price,
             "side": label(side),
@@ -15840,6 +15921,7 @@ class HistoricalReplayEngine:
 
         feature_fields = (
             "side", "legacy_signal", "legacy_early_structural_state", "v2_reversal_state",
+            "intraday_structure_alignment_state", "flow_alignment_state",
             "structure_15m", "structure_1h", "structure_4h", "structure_1d",
             "daily_bias", "v2_daily_bias", "flow_spot_15m", "flow_spot_1h",
             "flow_spot_4h", "flow_futures_15m", "flow_futures_1h",
@@ -15871,6 +15953,51 @@ class HistoricalReplayEngine:
         # Keep the original summary key for older report readers while exposing
         # the source explicitly as LEGACY in the new field name.
         by_feature["signal"] = by_feature["legacy_signal"]
+
+        def segment_key(context, fields):
+            return "|".join(
+                str(context.get(field) or "UNKNOWN").strip().upper()
+                for field in fields
+            )
+
+        segment_definitions = {
+            "legacy_readiness_x_flow_alignment": (
+                "legacy_early_structural_state", "flow_alignment_state",
+            ),
+            "legacy_readiness_x_intraday_structure_alignment": (
+                "legacy_early_structural_state", "intraday_structure_alignment_state",
+            ),
+            "intraday_structure_x_flow_alignment": (
+                "intraday_structure_alignment_state", "flow_alignment_state",
+            ),
+        }
+        by_segment = {}
+        for segment_name, fields in segment_definitions.items():
+            groups = {}
+            for item in early_cases:
+                context = item.get("candidate_context") or {}
+                key = segment_key(context, fields)
+                group = groups.setdefault(key, {
+                    "stop_before_tp1": 0,
+                    "tp1_reached": 0,
+                    "unresolved_or_ambiguous_excluded": 0,
+                })
+                outcome = item.get("outcome")
+                if outcome == "STOP_BEFORE_TP1":
+                    group["stop_before_tp1"] += 1
+                elif outcome in tp1_outcomes:
+                    group["tp1_reached"] += 1
+                else:
+                    group["unresolved_or_ambiguous_excluded"] += 1
+            for group in groups.values():
+                denominator = group["stop_before_tp1"] + group["tp1_reached"]
+                group["resolved_count"] = denominator
+                group["stop_rate_pct"] = (
+                    round(100.0 * group["stop_before_tp1"] / denominator, 2)
+                    if denominator else None
+                )
+                group["small_sample_flag"] = denominator < 5
+            by_segment[segment_name] = dict(sorted(groups.items()))
 
         def finite_values(items, field):
             values = []
@@ -15925,6 +16052,13 @@ class HistoricalReplayEngine:
                 "v2_reversal_state": "Authoritative Decision Engine V2 reversal lane state.",
             },
             "by_feature": by_feature,
+            "by_segment": by_segment,
+            "segment_definitions": {
+                "legacy_readiness_x_flow_alignment": ["legacy_early_structural_state", "flow_alignment_state"],
+                "legacy_readiness_x_intraday_structure_alignment": ["legacy_early_structural_state", "intraday_structure_alignment_state"],
+                "intraday_structure_x_flow_alignment": ["intraday_structure_alignment_state", "flow_alignment_state"],
+            },
+            "segment_interpretation": "All groups are descriptive. Unresolved/ambiguous cases are counted separately and excluded from stop_rate_pct. Groups with fewer than 5 resolved cases are flagged small_sample_flag=true.",
             "numeric_by_outcome": numeric_by_outcome,
             "limitations": [
                 "Candidate context is frozen from the closed 15M row that first emitted the selected V2 candidate; no post-candidate indicators are used.",

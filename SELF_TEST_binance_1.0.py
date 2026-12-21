@@ -804,6 +804,12 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(frozen["flow_spot_15m"], "BEARISH")
         self.assertEqual(frozen["daily_bias"], "BEARISH")
         self.assertEqual(frozen["plan_flow_state"], "PARTIAL_SUPPORT")
+        self.assertEqual(frozen["intraday_structure_alignment_state"], "OPPOSITION_MAJORITY")
+        self.assertEqual(frozen["intraday_structure_support_count"], 1)
+        self.assertEqual(frozen["intraday_structure_opposed_count"], 2)
+        self.assertEqual(frozen["flow_alignment_state"], "OPPOSITION_MAJORITY")
+        self.assertEqual(frozen["flow_alignment_support_count"], 1)
+        self.assertEqual(frozen["flow_alignment_opposed_count"], 3)
         self.assertEqual(frozen["legacy_signal"], "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH")
         self.assertEqual(frozen["signal"], frozen["legacy_signal"])
         self.assertEqual(rows[0]["entry_decision_reversal_early_quality_context_json"] != "", True)
@@ -831,6 +837,25 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(
             diagnostic["field_semantics"]["legacy_signal"].startswith("Legacy baseline"),
             True,
+        )
+        self.assertEqual(
+            diagnostic["by_segment"]["legacy_readiness_x_flow_alignment"][
+                "EARLY_ENTRY_READY|OPPOSITION_MAJORITY"
+            ],
+            {
+                "stop_before_tp1": 1,
+                "tp1_reached": 0,
+                "unresolved_or_ambiguous_excluded": 1,
+                "resolved_count": 1,
+                "stop_rate_pct": 100.0,
+                "small_sample_flag": True,
+            },
+        )
+        self.assertEqual(
+            diagnostic["by_segment"]["legacy_readiness_x_flow_alignment"][
+                "EARLY_ENTRY_READY|MIXED"
+            ]["tp1_reached"],
+            1,
         )
         self.assertEqual(
             diagnostic["numeric_by_outcome"]["risk_reward_1"]["stop_before_tp1"]["median"],
@@ -3345,6 +3370,39 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(summary["confirmed_lane_terminal_outcomes"], {
             "CONFIRMED_ENTRY_EXPIRED": 1,
         })
+
+
+    def test_reversal_early_context_alignment_is_side_aware_and_marks_unknown_data(self):
+        short_origin = {
+            "structure_15m": "BEARISH_LH_LL",
+            "structure_1h": "BEARISH_LH_LL",
+            "structure_4h": "BEARISH_LH_LL",
+            "flow_spot_15m": "BEARISH",
+            "flow_spot_1h": "BEARISH",
+            "flow_futures_15m": "BEARISH",
+            "flow_futures_1h": "BEARISH",
+        }
+        short_alignment = APP.HistoricalReplayEngine._reversal_early_context_alignment(
+            short_origin, "SHORT",
+        )
+        self.assertEqual(short_alignment["intraday_structure_alignment_state"], "ALL_KNOWN_TFS_SUPPORT")
+        self.assertEqual(short_alignment["flow_alignment_state"], "ALL_KNOWN_LANES_SUPPORT")
+        self.assertEqual(short_alignment["intraday_structure_support_count"], 3)
+        self.assertEqual(short_alignment["flow_alignment_support_count"], 4)
+
+        long_alignment = APP.HistoricalReplayEngine._reversal_early_context_alignment(
+            short_origin, "LONG",
+        )
+        self.assertEqual(long_alignment["intraday_structure_alignment_state"], "ALL_KNOWN_TFS_SUPPORT" if False else "OPPOSITION_MAJORITY")
+        self.assertEqual(long_alignment["flow_alignment_state"], "OPPOSITION_MAJORITY")
+
+        unknown_alignment = APP.HistoricalReplayEngine._reversal_early_context_alignment(
+            {"structure_15m": "RANGE_OR_MIXED", "flow_spot_15m": "UNKNOWN"}, "LONG",
+        )
+        self.assertEqual(unknown_alignment["intraday_structure_alignment_state"], "INSUFFICIENT_DATA")
+        self.assertEqual(unknown_alignment["flow_alignment_state"], "INSUFFICIENT_DATA")
+        self.assertEqual(unknown_alignment["intraday_structure_known_count"], 0)
+        self.assertEqual(unknown_alignment["flow_alignment_known_count"], 0)
 
 
 class HistoricalReplayLocalRetentionTests(unittest.TestCase):
