@@ -22054,16 +22054,31 @@ class App:
             )
             market_database_capture = None
             try:
-                # Deliberately pass API metrics + Binance OHLC only.
-                # CoinGlass liquidation_results/Heatmap is never persisted.
+                # Save Binance metrics/OHLC and full parsed Key Levels rows for 24H/3D/7D.
+                # Full Heatmap imagery/maps and other CoinGlass panels remain excluded.
                 market_database_capture = record_analysis_snapshot(
-                    ROOT_DIR, self.indicators, active_ohlc_context,
+                    ROOT_DIR, self.indicators, active_ohlc_context, self.liquidation_results,
                 )
                 report["market_database"] = {
                     "status": market_database_capture.get("status"),
                     "months": market_database_capture.get("months", []),
                     "candle_rows_inserted": market_database_capture.get("candle_rows_inserted", 0),
                     "metric_rows_inserted": market_database_capture.get("metric_rows_inserted", 0),
+                    "key_liquidation_snapshots_inserted": market_database_capture.get(
+                        "key_liquidation_snapshots_inserted", 0
+                    ),
+                    "key_liquidation_observations_refreshed": market_database_capture.get(
+                        "key_liquidation_observations_refreshed", 0
+                    ),
+                    "key_liquidation_unchanged_skipped": market_database_capture.get(
+                        "key_liquidation_unchanged_skipped", 0
+                    ),
+                    "key_liquidation_ranges_received": market_database_capture.get(
+                        "key_liquidation_ranges_received", 0
+                    ),
+                    "key_liquidation_levels_saved": market_database_capture.get(
+                        "key_liquidation_levels_saved", False
+                    ),
                     "heatmap_saved": False,
                 }
             except Exception as database_exc:
