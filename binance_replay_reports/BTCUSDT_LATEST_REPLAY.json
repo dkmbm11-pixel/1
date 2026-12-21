@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-21T00:00:00+00:00",
-    "selected_end_utc": "2026-12-21T13:48:45.844000+00:00",
+    "selected_end_utc": "2026-12-21T14:08:36.063000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -12,32 +12,50 @@
     "trend_setup_identity": "SIDE_PLUS_CLOSED_15M_PULLBACK_EXTREME_WITHIN_8_BARS",
     "legacy_engine_role": "BASELINE_ONLY_NOT_ENTRY_AUTHORITY",
     "warnings": [
+      "Binance historical Open Interest coverage: PARTIAL_WINDOW; API-first request status and database fallback are recorded in source_audit.",
+      "Binance historical Top Trader coverage: PARTIAL; API-first request status and database fallback are recorded in source_audit.",
       "Binance historical OI coverage: PARTIAL_WINDOW; exact-window deltas are used only when both timestamps exist.",
       "Binance historical Top Trader coverage: PARTIAL; public endpoints are queried without requiring an API key and expose only the latest 30d.",
       "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
       "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report."
     ],
     "data_quality": "PARTIAL_MARKET_CONTEXT",
-    "binance_ohlc_flow_quality": "READY",
+    "binance_ohlc_flow_quality": "PARTIAL_MARKET_CONTEXT",
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8356,
+        "record_count": 8357,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797860925844,
+        "requested_end_ms": 1797862116063,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797860700000,
+        "last_timestamp_ms": 1797861600000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
         "source_window_start_ms": null,
-        "database_records_used": true
+        "database_records_used": true,
+        "source_audit": {
+          "endpoint": "/futures/data/openInterestHist",
+          "request_attempted": true,
+          "request_status": "SUCCESS",
+          "api_rows_returned": 2784,
+          "database_rows_available": 8353,
+          "database_rows_before_merge": 8353,
+          "api_rows_new_to_database": 4,
+          "api_rows_overlapping_database": 2780,
+          "database_rows_added_to_api": 5573,
+          "merged_unique_rows": 8357,
+          "database_records_used": true,
+          "api_records_used": true,
+          "database_fallback_requested": true,
+          "database_fallback_read_error": null
+        }
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797860925844,
+        "requested_end_ms": 1797862116063,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -45,17 +63,34 @@
         "gaps": [],
         "source_window_start_ms": null,
         "observed_cadence_median_ms": 28800000,
-        "special_rate_records_excluded": 0
+        "special_rate_records_excluded": 0,
+        "database_records_used": false,
+        "source_audit": {
+          "endpoint": "/fapi/v1/fundingRate",
+          "request_attempted": true,
+          "request_status": "SUCCESS",
+          "api_rows_returned": 92,
+          "database_rows_available": 0,
+          "database_rows_before_merge": 0,
+          "api_rows_new_to_database": 92,
+          "api_rows_overlapping_database": 0,
+          "database_rows_added_to_api": 0,
+          "merged_unique_rows": 92,
+          "database_records_used": false,
+          "api_records_used": true,
+          "database_fallback_requested": false,
+          "database_fallback_read_error": null
+        }
       },
       "historical_top_trader_positioning": {
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 696,
+          "record_count": 697,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797860925844,
+          "requested_end_ms": 1797862116063,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797858000000,
+          "last_timestamp_ms": 1797861600000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -66,21 +101,25 @@
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           }
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 696,
+          "record_count": 697,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797860925844,
+          "requested_end_ms": 1797862116063,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797858000000,
+          "last_timestamp_ms": 1797861600000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -91,39 +130,52 @@
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795355325845,
+        "source_window_start_ms": 1795356516064,
+        "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
             "endpoint": "/futures/data/topLongShortPositionRatio",
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           },
           "top_trader_accounts_1h": {
             "endpoint": "/futures/data/topLongShortAccountRatio",
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           }
         }
       }
@@ -919,7 +971,7 @@
           }
         },
         "query_start_ms": 1794614400000,
-        "query_end_ms": 1797860925844,
+        "query_end_ms": 1797862116063,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -929,7 +981,111 @@
         }
       },
       "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
-      "ohlc_source": "MONTHLY_SQLITE_MERGED_WITH_BINANCE_API"
+      "ohlc_source": "BINANCE_API_FIRST_WITH_MONTHLY_SQLITE_FALLBACK",
+      "ohlcv_source_audit": {
+        "FUTURES:15m": {
+          "market": "FUTURES",
+          "interval": "15m",
+          "source_mode": "API_ONLY",
+          "api_request_status": "SUCCESS",
+          "api_rows_returned": 3704,
+          "expected_rows": 3704,
+          "api_missing_rows": 0,
+          "database_fallback_attempted": false,
+          "database_rows_available": 0,
+          "database_rows_added_to_api": 0,
+          "merged_rows": 3704,
+          "missing_rows_after_fallback": 0,
+          "api_records_used": true,
+          "database_records_used": false
+        },
+        "FUTURES:1h": {
+          "market": "FUTURES",
+          "interval": "1h",
+          "source_mode": "API_ONLY",
+          "api_request_status": "SUCCESS",
+          "api_rows_returned": 926,
+          "expected_rows": 926,
+          "api_missing_rows": 0,
+          "database_fallback_attempted": false,
+          "database_rows_available": 0,
+          "database_rows_added_to_api": 0,
+          "merged_rows": 926,
+          "missing_rows_after_fallback": 0,
+          "api_records_used": true,
+          "database_records_used": false
+        },
+        "FUTURES:4h": {
+          "market": "FUTURES",
+          "interval": "4h",
+          "source_mode": "API_ONLY",
+          "api_request_status": "SUCCESS",
+          "api_rows_returned": 393,
+          "expected_rows": 393,
+          "api_missing_rows": 0,
+          "database_fallback_attempted": false,
+          "database_rows_available": 0,
+          "database_rows_added_to_api": 0,
+          "merged_rows": 393,
+          "missing_rows_after_fallback": 0,
+          "api_records_used": true,
+          "database_records_used": false
+        },
+        "FUTURES:1d": {
+          "market": "FUTURES",
+          "interval": "1d",
+          "source_mode": "API_ONLY",
+          "api_request_status": "SUCCESS",
+          "api_rows_returned": 90,
+          "expected_rows": 90,
+          "api_missing_rows": 0,
+          "database_fallback_attempted": false,
+          "database_rows_available": 0,
+          "database_rows_added_to_api": 0,
+          "merged_rows": 90,
+          "missing_rows_after_fallback": 0,
+          "api_records_used": true,
+          "database_records_used": false
+        },
+        "SPOT:5m": {
+          "market": "SPOT",
+          "interval": "5m",
+          "source_mode": "API_ONLY",
+          "api_request_status": "SUCCESS",
+          "api_rows_returned": 8881,
+          "expected_rows": 8881,
+          "api_missing_rows": 0,
+          "database_fallback_attempted": false,
+          "database_rows_available": 0,
+          "database_rows_added_to_api": 0,
+          "merged_rows": 8881,
+          "missing_rows_after_fallback": 0,
+          "api_records_used": true,
+          "database_records_used": false
+        },
+        "FUTURES:5m": {
+          "market": "FUTURES",
+          "interval": "5m",
+          "source_mode": "API_ONLY",
+          "api_request_status": "SUCCESS",
+          "api_rows_returned": 8881,
+          "expected_rows": 8881,
+          "api_missing_rows": 0,
+          "database_fallback_attempted": false,
+          "database_rows_available": 0,
+          "database_rows_added_to_api": 0,
+          "merged_rows": 8881,
+          "missing_rows_after_fallback": 0,
+          "api_records_used": true,
+          "database_records_used": false
+        }
+      },
+      "binance_source_policy": {
+        "priority": "API_FIRST",
+        "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
+        "api_complete_dataset_uses_database": false,
+        "coinglass_key_levels_role": "DATABASE_ARCHIVE_NON_API_SOURCE"
+      }
     },
     "data_quality_scope": {
       "binance_closed_ohlc_15m_1h_4h_1d": "READY",
@@ -946,13 +1102,13 @@
       "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_15M_CANDLE",
       "pnl_and_fees": "NOT_SIMULATED"
     },
-    "source_revision": "LOCAL_SHA256:d1486b5637bf67659d2e6d77f592118e6acd293ccafc8b19cc2e01cfe4b24e2f",
+    "source_revision": "LOCAL_SHA256:33f5b5ba6e83edb1ae18f5ca0ff1f67372c8641ccc2d7b92b7c4b749ff97391c",
     "source_revision_kind": "LOCAL_SOURCE_SHA256",
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "d1486b5637bf67659d2e6d77f592118e6acd293ccafc8b19cc2e01cfe4b24e2f",
-      "embedded_replay_engine_sha256": "4f874d368540b23134dce50695b325f47983aacaabebb0b41824477f0af6e2e8",
+      "binance_1_0_py_sha256": "33f5b5ba6e83edb1ae18f5ca0ff1f67372c8641ccc2d7b92b7c4b749ff97391c",
+      "embedded_replay_engine_sha256": "7f46bc70213bc7e6428750df283998eae622e43f8c32c16792b5ee85a35bfcd3",
       "binance_decision_engine_py_sha256": "e97bbec6f9eed690fe8c414774ef355e473c41aa4a1558b045fcc38909af2065",
       "binance_market_database_py_sha256": "035e80bcb153a2835954a81934b9c878fb02414dc7c967da8cf7c96751da9713"
     },
@@ -991,14 +1147,14 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2935,
+    "replay_bars_15m": 2936,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2786,
-      "open_interest_delta_1h": 2783,
-      "open_interest_delta_4h": 2771,
-      "funding": 2935,
-      "top_trader_positions": 2783,
-      "top_trader_accounts": 2783
+      "open_interest_delta_15m": 2787,
+      "open_interest_delta_1h": 2784,
+      "open_interest_delta_4h": 2772,
+      "funding": 2936,
+      "top_trader_positions": 2784,
+      "top_trader_accounts": 2784
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 24,
@@ -1040,14 +1196,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 14,
+      "bars_with_any_valid_range": 15,
       "bars_by_range": {
-        "24h": 14,
-        "3d": 14,
-        "7d": 14
+        "24h": 15,
+        "3d": 15,
+        "7d": 15
       },
-      "bars_with_long_zones": 14,
-      "bars_with_short_zones": 14,
+      "bars_with_long_zones": 15,
+      "bars_with_short_zones": 15,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -1059,22 +1215,38 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8356,
+        "record_count": 8357,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797860925844,
+        "requested_end_ms": 1797862116063,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797860700000,
+        "last_timestamp_ms": 1797861600000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
         "source_window_start_ms": null,
-        "database_records_used": true
+        "database_records_used": true,
+        "source_audit": {
+          "endpoint": "/futures/data/openInterestHist",
+          "request_attempted": true,
+          "request_status": "SUCCESS",
+          "api_rows_returned": 2784,
+          "database_rows_available": 8353,
+          "database_rows_before_merge": 8353,
+          "api_rows_new_to_database": 4,
+          "api_rows_overlapping_database": 2780,
+          "database_rows_added_to_api": 5573,
+          "merged_unique_rows": 8357,
+          "database_records_used": true,
+          "api_records_used": true,
+          "database_fallback_requested": true,
+          "database_fallback_read_error": null
+        }
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797860925844,
+        "requested_end_ms": 1797862116063,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -1082,17 +1254,34 @@
         "gaps": [],
         "source_window_start_ms": null,
         "observed_cadence_median_ms": 28800000,
-        "special_rate_records_excluded": 0
+        "special_rate_records_excluded": 0,
+        "database_records_used": false,
+        "source_audit": {
+          "endpoint": "/fapi/v1/fundingRate",
+          "request_attempted": true,
+          "request_status": "SUCCESS",
+          "api_rows_returned": 92,
+          "database_rows_available": 0,
+          "database_rows_before_merge": 0,
+          "api_rows_new_to_database": 92,
+          "api_rows_overlapping_database": 0,
+          "database_rows_added_to_api": 0,
+          "merged_unique_rows": 92,
+          "database_records_used": false,
+          "api_records_used": true,
+          "database_fallback_requested": false,
+          "database_fallback_read_error": null
+        }
       },
       "historical_top_trader_positioning": {
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 696,
+          "record_count": 697,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797860925844,
+          "requested_end_ms": 1797862116063,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797858000000,
+          "last_timestamp_ms": 1797861600000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -1103,21 +1292,25 @@
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           }
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 696,
+          "record_count": 697,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797860925844,
+          "requested_end_ms": 1797862116063,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797858000000,
+          "last_timestamp_ms": 1797861600000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -1128,39 +1321,52 @@
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795355325845,
+        "source_window_start_ms": 1795356516064,
+        "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
             "endpoint": "/futures/data/topLongShortPositionRatio",
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           },
           "top_trader_accounts_1h": {
             "endpoint": "/futures/data/topLongShortAccountRatio",
             "request_attempted": true,
             "request_status": "SUCCESS",
             "api_rows_returned": 696,
+            "database_rows_available": 696,
             "database_rows_before_merge": 696,
-            "api_rows_new_to_database": 0,
-            "api_rows_overlapping_database": 696,
-            "merged_unique_rows": 696,
+            "api_rows_new_to_database": 1,
+            "api_rows_overlapping_database": 695,
+            "database_rows_added_to_api": 1,
+            "merged_unique_rows": 697,
             "database_records_used": true,
-            "api_records_used": true
+            "api_records_used": true,
+            "database_fallback_requested": true,
+            "database_fallback_read_error": null
           }
         }
       }
@@ -1169,17 +1375,17 @@
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 240,
-      "WAIT_SETUP": 2695
+      "WAIT_SETUP": 2696
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
-      "WAIT_NO_VALID_ENTRY": 2695
+      "WAIT_NO_VALID_ENTRY": 2696
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
       "EARLY_TRIGGERED": 93,
       "INVALIDATED": 70,
-      "STALE_REVERSAL_EVENT": 552,
+      "STALE_REVERSAL_EVENT": 553,
       "SWEEP_RECLAIM_WATCH": 152,
       "WAIT_SWEEP": 2062
     },
@@ -1189,13 +1395,13 @@
       "INVALIDATED": 42,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 2026
+      "WAIT_SWEEP": 2027
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
-      "NO_COMPRESSION": 1988,
+      "NO_COMPRESSION": 1989,
       "PRE_BREAKOUT_WATCH": 835
     },
     "decision_engine_v2_trend_state_counts": {
@@ -1204,7 +1410,7 @@
       "WAIT_1H_4H_ALIGNMENT": 1648,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 4,
-      "WAIT_SPOT_FUTURES_FLOW": 425,
+      "WAIT_SPOT_FUTURES_FLOW": 426,
       "WAIT_TARGET_CONFIRMATION": 9
     },
     "decision_engine_v2_candidate_bars": 240,
@@ -3353,12 +3559,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2900,
+      "NOT_EVALUATED": 2901,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2900,
+      "NOT_EVALUATED": 2901,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -4537,7 +4743,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2935
+      "WAIT_NO_VALID_ENTRY": 2936
     },
     "pre_breakout_watch_events": 45,
     "pre_breakout_watch_instances": 45,
@@ -5915,7 +6121,7 @@
       }
     ],
     "failed_breakout_state_events": 70,
-    "reversal_pre_alert_events": 3103,
+    "reversal_pre_alert_events": 3104,
     "reversal_setup_events": 2365,
     "reversal_setup_lifecycle_events": 2365,
     "reversal_setup_instances": 622,
@@ -6687,7 +6893,7 @@
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 207,
       "WAIT_DAILY_BIAS": 1338,
-      "WAIT_FLOW": 1204,
+      "WAIT_FLOW": 1205,
       "WAIT_FLOW_CONFIRMATION": 64,
       "WAIT_LIQUIDITY_TARGET": 1
     },
@@ -6696,7 +6902,7 @@
       "COUNTER_DAILY_TREND": 207,
       "DAILY_BIAS_UNAVAILABLE": 1097,
       "DAILY_STRUCTURE_MIXED": 241,
-      "NOT_CHECKED": 1204
+      "NOT_CHECKED": 1205
     },
     "trend_trade_gate_reason_counts": {
       "Chưa có nến 15m rejection tại swing 1H phù hợp; không dùng riêng bias/liquidation để tạo Entry.": 35,
@@ -6705,13 +6911,13 @@
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
       "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 241,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1097,
-      "Directional flow chưa có một hướng trọng số rõ ràng.": 1204,
+      "Directional flow chưa có một hướng trọng số rõ ràng.": 1205,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 64,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 207
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
-      "WAIT_NO_VALID_ENTRY": 2695
+      "WAIT_NO_VALID_ENTRY": 2696
     },
     "entry_decision_selected_side_counts": {
       "LONG": 100,
@@ -6726,19 +6932,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 240,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11545,
-      "NO_PLAN_AVAILABLE": 11662,
+      "PLAN_NOT_STRUCTURALLY_READY": 11549,
+      "NO_PLAN_AVAILABLE": 11666,
       "SELECTED_STRUCTURAL_CANDIDATE": 240,
       "TARGET_NOT_MARKET_VALIDATED": 9,
       "LOWER_PRIORITY_SAME_DIRECTION": 24
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5870,
-      "REVERSAL_EARLY": 5870,
-      "BREAKOUT_RETEST": 2935,
-      "BREAKOUT_EARLY": 2935,
-      "BREAKOUT_NO_RETEST": 2935,
-      "TREND": 2935
+      "REVERSAL_CONFIRMED": 5872,
+      "REVERSAL_EARLY": 5872,
+      "BREAKOUT_RETEST": 2936,
+      "BREAKOUT_EARLY": 2936,
+      "BREAKOUT_NO_RETEST": 2936,
+      "TREND": 2936
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "REVERSAL_EARLY": 180,
@@ -11414,7 +11620,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 22,
+          "observation_bars": 23,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -11435,7 +11641,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 19,
+          "observation_bars": 20,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -11456,7 +11662,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 6,
+          "observation_bars": 7,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -14066,7 +14272,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 22,
+        "observation_bars": 23,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -14087,7 +14293,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 19,
+        "observation_bars": 20,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -14108,7 +14314,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 6,
+        "observation_bars": 7,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -14532,11 +14738,11 @@
       },
       "rate_denominator": "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes only; ambiguous, unresolved, no-touch and invalid plans are excluded."
     },
-    "event_count": 12861,
+    "event_count": 12864,
     "first_replay_time_utc": "2026-11-21T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-21T13:44:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-21T13:59:59.999000+00:00",
     "first_price": 58970.4,
-    "last_price": 45040.7
+    "last_price": 45138.1
   },
   "events": [
     {
@@ -198007,6 +198213,30 @@
       "direction": "SHORT",
       "state": "OBSERVATION_ZONE",
       "details": "Level 45165.5 · score 35 · OBSERVATION ZONE SHORT: $45,165.5 cách giá 0.28% · approach 35/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T13:59:59.999000+00:00",
+      "price": 45138.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44858.0–47450.0 · score 35"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T13:59:59.999000+00:00",
+      "price": 45138.1,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T13:59:59.999000+00:00",
+      "price": 45138.1,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44900.1 · score 27 · OBSERVATION ZONE LONG: $44,900.1 cách giá 0.53% · approach 27/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
     }
   ]
 }
