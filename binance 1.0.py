@@ -14478,8 +14478,13 @@ class HistoricalReplayProvider:
                         cadence_ms=60 * 60 * 1000,
                     ),
                 }
-                statuses = [item.get("status") for item in top_coverage.values() if item.get("record_count", 0)]
-                top_status = "READY" if statuses and all(x == "READY" for x in statuses) else "PARTIAL"
+                statuses = [item.get("status") for item in top_coverage.values()]
+                if len(statuses) == 2 and all(x == "READY" for x in statuses):
+                    top_status = "READY"
+                elif any(x in ("READY", "PARTIAL", "PARTIAL_WINDOW", "PARTIAL_DATA_GAPS") for x in statuses):
+                    top_status = "PARTIAL"
+                else:
+                    top_status = "UNAVAILABLE"
                 coverage["historical_top_trader_positioning"] = {
                     "status": top_status,
                     "positions": top_coverage.get("top_trader_positions_1h"),
