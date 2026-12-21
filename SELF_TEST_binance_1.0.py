@@ -1220,6 +1220,50 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(summary["episodes"][0]["upgraded_periods"], 0)
         self.assertIsNone(summary["episodes"][0]["core_promotion_time_utc"])
 
+    def test_v2_core_promotion_requires_and_records_explicit_upgrade_event(self):
+        events = [
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH",
+                "time_utc": "2026-12-20T09:00:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-EARLY-TO-CORE",
+                "watch_tier": "EARLY",
+                "range_high": 100.0,
+                "range_low": 90.0,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_UPGRADED",
+                "time_utc": "2026-12-20T09:45:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-EARLY-TO-CORE",
+                "watch_tier": "CORE",
+                "latest_watch_score": 72,
+                "latest_edge_touches": 4,
+            },
+            {
+                "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "direction": "BULLISH",
+                "watch_id": "V2-EARLY-TO-CORE",
+                "watch_tier": "CORE",
+                "state": "BREAKOUT_ALREADY_MOVED",
+                "range_high": 100.0,
+                "range_low": 90.0,
+            },
+        ]
+        summary = APP.HistoricalReplayEngine._summarize_pre_breakout_watch_events(
+            events, event_prefix="V2_",
+        )
+        episode = summary["episodes"][0]
+        self.assertEqual(episode["watch_tier"], "CORE")
+        self.assertEqual(episode["upgraded_periods"], 1)
+        self.assertEqual(
+            episode["core_promotion_time_utc"],
+            "2026-12-20T09:45:00+00:00",
+        )
+        self.assertEqual(episode["core_promotion_score"], 72)
+        self.assertEqual(episode["core_promotion_edge_touches"], 4)
+
     def test_v2_core_start_does_not_emit_false_core_promoted_csv_event(self):
         start = "2026-12-20T09:00:00+00:00"
         end = "2026-12-20T10:00:00+00:00"
