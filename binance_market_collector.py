@@ -175,14 +175,16 @@ def _collect_klines(manager, market, interval, now_ms, bootstrap_days):
         expected = opened + step
         previous = candle
 
-    # Record an empty or truncated response through the latest fully closed candle.
-    if last_contiguous is None:
-        if latest_expected_open >= start:
-            gaps.append((start, latest_expected_open))
-    elif latest_expected_open > int(last_contiguous):
-        next_expected = int(last_contiguous) + step
-        if latest_expected_open >= next_expected:
-            gaps.append((next_expected, latest_expected_open))
+    # If no earlier hole was found, record an empty or truncated response
+    # through the latest fully closed candle.
+    if not gaps:
+        if last_contiguous is None:
+            if latest_expected_open >= start:
+                gaps.append((start, latest_expected_open))
+        elif latest_expected_open > int(last_contiguous):
+            next_expected = int(last_contiguous) + step
+            if latest_expected_open >= next_expected:
+                gaps.append((next_expected, latest_expected_open))
 
     for gap_start, gap_end in gaps:
         if gap_end < gap_start:
