@@ -14519,6 +14519,7 @@ class HistoricalReplayProvider:
             except (TypeError, ValueError, OverflowError):
                 continue
         funding_history.sort(key=lambda pair: pair[0])
+        regular_funding_rows = [item for _stamp, item in funding_history]
         funding_cadence_ms = None
         if len(funding_history) >= 2:
             recent_funding_history = funding_history[-9:]
@@ -14534,7 +14535,7 @@ class HistoricalReplayProvider:
             if funding_cadence_ms is not None else 12 * 60 * 60 * 1000
         )
         funding_item, funding_stamp = historical_latest(
-            historical_context.get("funding"), "fundingTime", funding_max_age_ms,
+            regular_funding_rows, "fundingTime", funding_max_age_ms,
         )
         try:
             funding_rate = float(funding_item.get("fundingRate")) if funding_item else None
