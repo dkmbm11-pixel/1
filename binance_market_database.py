@@ -1080,7 +1080,9 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
     # The desktop ANALYZE snapshots and the scheduled collector use different
     # metric IDs/units. Normalize both to the exact Binance historical API shape.
     mappings = (
-        (("open_interest_value_5m", "open_interest_4h"), "open_interest_15m",
+        # Only the collector's 5m OI series is used for Replay deltas.
+        # Desktop 4h-only snapshots are stored but are not relabelled as 5m samples.
+        (("open_interest_value_5m",), "open_interest_15m",
          "timestamp", "sumOpenInterestValue"),
         (("funding_rate", "funding_4h"), "funding",
          "fundingTime", "fundingRate"),
