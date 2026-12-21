@@ -24007,6 +24007,9 @@ class App:
         v2 = report.get("decision_engine_v2") or {}
         v2_decision = report.get("entry_decision") or {}
         v2_market = v2.get("market_location") or {}
+        # This is a separate method from _render_analysis_report; keep the
+        # Daily bias local to this dashboard renderer before any alert uses it.
+        daily_bias_v2 = str(v2_market.get("daily_bias") or "UNKNOWN")
         v2_structures = v2_market.get("structures") or {}
         structures = " · ".join(
             f"{tf.upper()} {(v2_structures.get(tf) or {}).get('state', 'UNKNOWN')}"
