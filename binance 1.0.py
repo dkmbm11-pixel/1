@@ -14554,6 +14554,18 @@ class HistoricalReplayEngine:
                 event["range_high"] = watch.get("range_high")
                 event["range_low"] = watch.get("range_low")
                 event["lookback_bars"] = watch.get("lookback_bars")
+                event["start_watch_score"] = watch.get("start_score")
+                event["latest_watch_score"] = watch.get("latest_watch_score")
+                event["peak_watch_score"] = watch.get("peak_watch_score")
+                event["start_edge_touches"] = watch.get("start_edge_touches")
+                event["peak_edge_touches"] = watch.get("peak_edge_touches")
+                event["latest_edge_touches"] = watch.get("latest_edge_touches")
+                event["top_touches"] = watch.get("latest_top_touches")
+                event["bottom_touches"] = watch.get("latest_bottom_touches")
+                event["watch_tier_reason"] = watch.get("watch_tier_reason")
+                event["core_promotion_time_utc"] = watch.get("core_promotion_time_utc")
+                event["core_promotion_score"] = watch.get("core_promotion_score")
+                event["core_promotion_edge_touches"] = watch.get("core_promotion_edge_touches")
             return event
 
         def add_radar_state():
@@ -14573,6 +14585,38 @@ class HistoricalReplayEngine:
                     ),
                     active_watch,
                 ))
+
+        def update_watch_evidence(watch):
+            if not isinstance(watch, dict):
+                return
+            try:
+                score = float(row.get("radar_score"))
+                if math.isfinite(score):
+                    watch["latest_watch_score"] = score
+                    watch["peak_watch_score"] = max(
+                        float(watch.get("peak_watch_score", score)), score
+                    )
+            except (TypeError, ValueError, OverflowError):
+                pass
+            try:
+                edge_touches = int(row.get("edge_touches"))
+                watch["latest_edge_touches"] = edge_touches
+                watch["peak_edge_touches"] = max(
+                    int(watch.get("peak_edge_touches", edge_touches)), edge_touches
+                )
+            except (TypeError, ValueError, OverflowError):
+                pass
+            for source_key, target_key in (
+                ("top_touches", "latest_top_touches"),
+                ("bottom_touches", "latest_bottom_touches"),
+            ):
+                try:
+                    watch[target_key] = int(row.get(source_key))
+                except (TypeError, ValueError, OverflowError):
+                    pass
+            tier_reason = row.get("watch_tier_reason")
+            if tier_reason:
+                watch["watch_tier_reason"] = str(tier_reason)
 
         def finish(reason, explanation):
             nonlocal active_watch
@@ -14646,10 +14690,14 @@ class HistoricalReplayEngine:
                 elif not range_compatible:
                     finish("RANGE_REDEFINED", "The rolling range moved materially; the previous watch levels are stale")
                 else:
+                    update_watch_evidence(active_watch)
                     incoming_tier = "CORE" if status == "PRE_BREAKOUT_WATCH" else "EARLY"
                     current_tier = str(active_watch.get("watch_tier") or "EARLY").upper()
                     if incoming_tier == "CORE" and current_tier != "CORE":
                         active_watch["watch_tier"] = "CORE"
+                        active_watch["core_promotion_time_utc"] = row.get("time_utc")
+                        active_watch["core_promotion_score"] = active_watch.get("latest_watch_score")
+                        active_watch["core_promotion_edge_touches"] = active_watch.get("latest_edge_touches")
                         generated.append(make_event(
                             "PRE_BREAKOUT_WATCH_UPGRADED",
                             active_watch.get("direction"),
@@ -14739,6 +14787,17 @@ class HistoricalReplayEngine:
                 "lookback_bars": row.get("radar_lookback_bars"),
                 "latest_lookback_bars": row.get("radar_lookback_bars"),
                 "start_score": row.get("radar_score"),
+                "peak_watch_score": row.get("radar_score"),
+                "latest_watch_score": row.get("radar_score"),
+                "start_edge_touches": row.get("edge_touches"),
+                "peak_edge_touches": row.get("edge_touches"),
+                "latest_edge_touches": row.get("edge_touches"),
+                "latest_top_touches": row.get("top_touches"),
+                "latest_bottom_touches": row.get("bottom_touches"),
+                "watch_tier_reason": row.get("watch_tier_reason"),
+                "core_promotion_time_utc": row.get("time_utc") if status == "PRE_BREAKOUT_WATCH" else None,
+                "core_promotion_score": row.get("radar_score") if status == "PRE_BREAKOUT_WATCH" else None,
+                "core_promotion_edge_touches": row.get("edge_touches") if status == "PRE_BREAKOUT_WATCH" else None,
                 "degraded_bars": 0,
                 "max_degraded_bars": 0,
                 "currently_weakened": False,
@@ -14795,11 +14854,23 @@ class HistoricalReplayEngine:
                     "restored_periods": 0,
                     "upgraded_periods": 0,
                     "watch_tier": event.get("watch_tier") or "CORE",
+                    "start_watch_tier": event.get("watch_tier") or "CORE",
+                    "start_watch_score": event.get("start_watch_score"),
+                    "peak_watch_score": event.get("peak_watch_score", event.get("latest_watch_score")),
+                    "start_edge_touches": event.get("start_edge_touches"),
+                    "peak_edge_touches": event.get("peak_edge_touches"),
+                    "watch_tier_reason": event.get("watch_tier_reason"),
+                    "core_promotion_time_utc": event.get("core_promotion_time_utc"),
+                    "core_promotion_score": event.get("core_promotion_score"),
+                    "core_promotion_edge_touches": event.get("core_promotion_edge_touches"),
                 }
             elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_UPGRADED":
                 if key in active:
                     active[key]["upgraded_periods"] += 1
                     active[key]["watch_tier"] = "CORE"
+                    active[key]["core_promotion_time_utc"] = event.get("time_utc")
+                    active[key]["core_promotion_score"] = event.get("latest_watch_score")
+                    active[key]["core_promotion_edge_touches"] = event.get("latest_edge_touches")
             elif event_type == f"{event_prefix}PRE_BREAKOUT_WATCH_WEAKENED":
                 softened_count += 1
                 if key in active:
@@ -15055,6 +15126,7 @@ class HistoricalReplayEngine:
                 "breakout_time_utc": source_stamp.isoformat(),
                 "breakout_detected_time_utc": detected_time,
                 "breakout_timeframe": timeframe,
+                "watch_id": interval[3].get("watch_id"),
                 "watch_tier": interval[3].get("watch_tier") or "CORE",
                 "pre_alert_time_utc": interval[3].get("time_utc"),
                 "lead_hours": round(lead_hours, 2),
@@ -15194,6 +15266,354 @@ class HistoricalReplayEngine:
             "average_gap_minutes": round(sum(gaps) / len(gaps), 1) if gaps else None,
             "max_gap_hours": max(gaps) / 60.0 if gaps else None,
             "episodes": episodes,
+        }
+
+    @staticmethod
+    def _audit_v2_pre_breakout_breakout_matches(
+        events, matched_leads=None, watch_episodes=None,
+        max_lead_hours=24.0, repeat_window_minutes=120.0,
+    ):
+        """Explain every unmatched V2 breakout without changing Entry authority.
+
+        A watch interval is still matched at most once. Repeated same-level
+        detections, expired warnings and absent directional warnings are
+        reported as separate audit classes rather than conflated as misses.
+        """
+        def parse_time(value):
+            try:
+                stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        try:
+            max_age = max(0.0, float(max_lead_hours))
+        except (TypeError, ValueError, OverflowError):
+            max_age = 24.0
+        try:
+            repeat_window = max(0.0, float(repeat_window_minutes))
+        except (TypeError, ValueError, OverflowError):
+            repeat_window = 120.0
+
+        episodes = list(watch_episodes or [])
+        if not episodes:
+            episodes = HistoricalReplayEngine._summarize_pre_breakout_watch_events(
+                events, event_prefix="V2_",
+            ).get("episodes", [])
+        matched = {}
+        used_watch_ids = set()
+        for item in matched_leads or []:
+            stamp = parse_time(item.get("breakout_time_utc"))
+            direction = str(item.get("direction") or "").strip().upper()
+            if stamp is None or direction not in ("BULLISH", "BEARISH"):
+                continue
+            matched[(direction, stamp.isoformat())] = item
+            if item.get("watch_id"):
+                used_watch_ids.add(str(item.get("watch_id")))
+
+        detections = []
+        for event in events or []:
+            if str(event.get("event_type") or "").upper() != "V2_BREAKOUT_DETECTED":
+                continue
+            direction = str(event.get("direction") or "").strip().upper()
+            stamp = parse_time(event.get("breakout_candle_time_utc") or event.get("time_utc"))
+            try:
+                level = float(event.get("breakout_level"))
+            except (TypeError, ValueError, OverflowError):
+                level = None
+            if direction in ("BULLISH", "BEARISH") and stamp is not None:
+                detections.append({
+                    "direction": direction,
+                    "stamp": stamp,
+                    "event": event,
+                    "level": level,
+                    "state": str(event.get("state") or "UNKNOWN").upper(),
+                })
+        detections.sort(key=lambda item: (item["stamp"], item["direction"]))
+
+        def edge_distance(episode, direction, level):
+            if level is None:
+                return None, None
+            try:
+                high = float(episode.get("start_range_high"))
+                low = float(episode.get("start_range_low"))
+                width = high - low
+                if width <= 0:
+                    return None, None
+                edge = high if direction == "BULLISH" else low
+                center = abs((high + low) / 2.0)
+                tolerance = max(
+                    width * HistoricalReplayEngine.PRE_BREAKOUT_RANGE_DRIFT_FRACTION,
+                    center * 0.001,
+                )
+                distance = abs(level - edge)
+                return distance, tolerance
+            except (TypeError, ValueError, OverflowError):
+                return None, None
+
+        episodes_by_direction = {
+            side: [] for side in ("BULLISH", "BEARISH")
+        }
+        for episode in episodes:
+            side = str(episode.get("direction") or "").upper()
+            started = parse_time(episode.get("start_time_utc"))
+            ended = parse_time(episode.get("end_time_utc"))
+            if side in episodes_by_direction and started is not None:
+                episodes_by_direction[side].append((started, ended, episode))
+        for side in episodes_by_direction:
+            episodes_by_direction[side].sort(key=lambda item: item[0])
+
+        audit_rows = []
+        for index, item in enumerate(detections):
+            direction, stamp, event, level = (
+                item["direction"], item["stamp"], item["event"], item["level"]
+            )
+            key = (direction, stamp.isoformat())
+            lead = matched.get(key)
+            base = {
+                "direction": direction,
+                "breakout_time_utc": stamp.isoformat(),
+                "breakout_detected_time_utc": event.get("time_utc"),
+                "breakout_state": item["state"],
+                "breakout_level": level,
+            }
+            if lead is not None:
+                audit_rows.append({
+                    **base, "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                    "watch_id": lead.get("watch_id"),
+                    "watch_tier": lead.get("watch_tier"),
+                    "pre_alert_time_utc": lead.get("pre_alert_time_utc"),
+                    "lead_hours": lead.get("lead_hours"),
+                })
+                continue
+
+            prior_same = []
+            active_same = []
+            ended_same = []
+            for started, ended, episode in episodes_by_direction[direction]:
+                if started >= stamp:
+                    continue
+                age_hours = (stamp - started).total_seconds() / 3600.0
+                record = {
+                    "started": started,
+                    "ended": ended,
+                    "episode": episode,
+                    "age_hours": age_hours,
+                }
+                prior_same.append(record)
+                if age_hours <= max_age and (ended is None or stamp <= ended):
+                    active_same.append(record)
+                elif age_hours <= max_age and ended is not None and ended < stamp:
+                    distance, tolerance = edge_distance(episode, direction, level)
+                    ended_same.append({
+                        **record, "edge_distance": distance,
+                        "edge_tolerance": tolerance,
+                        "gap_after_end_minutes": (stamp - ended).total_seconds() / 60.0,
+                        "same_edge": (
+                            distance is not None and tolerance is not None
+                            and distance <= tolerance
+                        ),
+                    })
+
+            # A repeated detection at the same side/level shortly after an earlier
+            # one is an event-repeat candidate, not a second independent warning miss.
+            repeat_candidates = []
+            for previous in detections[:index]:
+                if previous["direction"] != direction or previous["level"] is None or level is None:
+                    continue
+                gap = (stamp - previous["stamp"]).total_seconds() / 60.0
+                tolerance = max(1.0, abs(level) * 0.001)
+                if 0 < gap <= repeat_window and abs(previous["level"] - level) <= tolerance:
+                    repeat_candidates.append((gap, previous))
+            if repeat_candidates:
+                gap, previous = min(repeat_candidates, key=lambda pair: pair[0])
+                audit_class = "REPEAT_SAME_LEVEL_DETECTION"
+                reference = {
+                    "previous_breakout_time_utc": previous["stamp"].isoformat(),
+                    "previous_breakout_state": previous["state"],
+                    "minutes_after_previous_detection": round(gap, 1),
+                }
+            elif active_same:
+                nearest = max(active_same, key=lambda record: record["started"])
+                episode = nearest["episode"]
+                audit_class = (
+                    "ACTIVE_WATCH_INTERVAL_ALREADY_MATCHED"
+                    if str(episode.get("watch_id") or "") in used_watch_ids
+                    else "ACTIVE_WATCH_NOT_SELECTED_BY_MATCHER"
+                )
+                reference = {
+                    "watch_id": episode.get("watch_id"),
+                    "watch_tier": episode.get("watch_tier"),
+                    "pre_alert_time_utc": episode.get("start_time_utc"),
+                    "lead_hours": round(nearest["age_hours"], 2),
+                }
+            elif ended_same:
+                nearest = max(ended_same, key=lambda record: record["ended"])
+                episode = nearest["episode"]
+                gap = nearest["gap_after_end_minutes"]
+                audit_class = (
+                    "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_2H"
+                    if gap <= 120.0 else
+                    "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_24H"
+                )
+                reference = {
+                    "watch_id": episode.get("watch_id"),
+                    "watch_tier": episode.get("watch_tier"),
+                    "watch_end_time_utc": episode.get("end_time_utc"),
+                    "watch_end_reason": episode.get("end_reason"),
+                    "gap_after_end_minutes": round(gap, 1),
+                    "edge_distance": round(nearest["edge_distance"], 4),
+                    "edge_tolerance": round(nearest["edge_tolerance"], 4),
+                }
+            elif prior_same:
+                audit_class = "PRIOR_SAME_DIRECTION_WATCH_OUTSIDE_MAX_LEAD"
+                nearest = max(prior_same, key=lambda record: record["started"])
+                episode = nearest["episode"]
+                reference = {
+                    "watch_id": episode.get("watch_id"),
+                    "watch_end_reason": episode.get("end_reason"),
+                    "pre_alert_time_utc": episode.get("start_time_utc"),
+                    "lead_hours": round(nearest["age_hours"], 2),
+                }
+            else:
+                opposite = episodes_by_direction[
+                    "BEARISH" if direction == "BULLISH" else "BULLISH"
+                ]
+                active_opposite = [
+                    record for record in opposite
+                    if record[0] < stamp and (record[1] is None or stamp <= record[1])
+                    and (stamp - record[0]).total_seconds() / 3600.0 <= max_age
+                ]
+                audit_class = (
+                    "OPPOSITE_DIRECTION_WATCH_ONLY"
+                    if active_opposite else "NO_PRIOR_SAME_DIRECTION_WATCH"
+                )
+                reference = {}
+                if active_opposite:
+                    nearest = max(active_opposite, key=lambda record: record[0])
+                    reference = {
+                        "opposite_watch_id": nearest[2].get("watch_id"),
+                        "opposite_direction": nearest[2].get("direction"),
+                    }
+            audit_rows.append({**base, "audit_class": audit_class, **reference})
+
+        audit_counts = {}
+        for row in audit_rows:
+            audit_class = row.get("audit_class") or "UNKNOWN"
+            audit_counts[audit_class] = audit_counts.get(audit_class, 0) + 1
+
+        matched_count = sum(1 for row in audit_rows if row.get("audit_class") == "MATCHED_PRE_BREAKOUT_WATCH")
+        independent_unmatched = sum(
+            1 for row in audit_rows
+            if row.get("audit_class") not in (
+                "MATCHED_PRE_BREAKOUT_WATCH", "REPEAT_SAME_LEVEL_DETECTION"
+            )
+        )
+
+        lead_by_watch = {
+            str(item.get("watch_id")): item
+            for item in matched_leads or [] if item.get("watch_id")
+        }
+        detection_match = {
+            (row.get("direction"), row.get("breakout_time_utc")): row
+            for row in audit_rows
+            if row.get("audit_class") == "MATCHED_PRE_BREAKOUT_WATCH"
+        }
+        core_rows = []
+        for episode in episodes:
+            if str(episode.get("watch_tier") or "").upper() != "CORE":
+                continue
+            watch_id = str(episode.get("watch_id") or "")
+            direct = lead_by_watch.get(watch_id)
+            if direct is not None:
+                core_rows.append({
+                    "watch_id": watch_id, "direction": episode.get("direction"),
+                    "start_time_utc": episode.get("start_time_utc"),
+                    "end_time_utc": episode.get("end_time_utc"),
+                    "end_reason": episode.get("end_reason"),
+                    "outcome": "DIRECT_BREAKOUT_MATCH",
+                    "matched_breakout_time_utc": direct.get("breakout_time_utc"),
+                    "lead_hours": direct.get("lead_hours"),
+                    "matched_watch_id": watch_id,
+                })
+                continue
+
+            side = str(episode.get("direction") or "").upper()
+            started = parse_time(episode.get("start_time_utc"))
+            ended = parse_time(episode.get("end_time_utc"))
+            candidates = []
+            if started is not None and side in ("BULLISH", "BEARISH"):
+                for detection in detections:
+                    if detection["direction"] != side or detection["level"] is None:
+                        continue
+                    age = (detection["stamp"] - started).total_seconds() / 3600.0
+                    if age <= 0 or age > max_age:
+                        continue
+                    distance, tolerance = edge_distance(episode, side, detection["level"])
+                    if distance is not None and tolerance is not None and distance <= tolerance:
+                        candidates.append((detection, distance, tolerance))
+            if candidates:
+                detection, distance, tolerance = min(candidates, key=lambda item: item[0]["stamp"])
+                match_row = detection_match.get((side, detection["stamp"].isoformat()))
+                matched_watch_id = match_row.get("watch_id") if match_row else None
+                if match_row and matched_watch_id != watch_id:
+                    outcome = "SAME_EDGE_BREAKOUT_MATCHED_TO_ANOTHER_WATCH"
+                elif ended is not None and detection["stamp"] > ended:
+                    outcome = "SAME_EDGE_BREAKOUT_AFTER_CORE_WATCH_END"
+                else:
+                    outcome = "SAME_EDGE_BREAKOUT_DURING_CORE_WATCH_UNMATCHED"
+                core_rows.append({
+                    "watch_id": watch_id, "direction": side,
+                    "start_time_utc": episode.get("start_time_utc"),
+                    "end_time_utc": episode.get("end_time_utc"),
+                    "end_reason": episode.get("end_reason"),
+                    "outcome": outcome,
+                    "candidate_breakout_time_utc": detection["stamp"].isoformat(),
+                    "candidate_breakout_level": detection["level"],
+                    "edge_distance": round(distance, 4),
+                    "edge_tolerance": round(tolerance, 4),
+                    "matched_watch_id": matched_watch_id,
+                    "candidate_was_matched": bool(match_row),
+                })
+            else:
+                reason = str(episode.get("end_reason") or "UNKNOWN").upper()
+                outcome = {
+                    "MAX_WATCH_AGE_EXPIRED": "MAX_AGE_EXPIRED_NO_SAME_EDGE_BREAKOUT",
+                    "NO_CLEAR_COMPRESSION": "COMPRESSION_DISAPPEARED_NO_SAME_EDGE_BREAKOUT",
+                    "RANGE_REDEFINED": "RANGE_REDEFINED_NO_SAME_EDGE_BREAKOUT",
+                    "DIRECTION_PRESSURE_LOST_TIMEOUT": "DIRECTION_PRESSURE_TIMED_OUT_NO_SAME_EDGE_BREAKOUT",
+                    "PRE_BREAKOUT_HYPOTHESIS_INVALIDATED": "HYPOTHESIS_INVALIDATED",
+                }.get(reason, "NO_SAME_EDGE_BREAKOUT_WITHIN_MAX_LEAD")
+                core_rows.append({
+                    "watch_id": watch_id, "direction": side,
+                    "start_time_utc": episode.get("start_time_utc"),
+                    "end_time_utc": episode.get("end_time_utc"),
+                    "end_reason": episode.get("end_reason"),
+                    "outcome": outcome,
+                    "matched_watch_id": None,
+                })
+        core_counts = {}
+        for row in core_rows:
+            outcome = row.get("outcome") or "UNKNOWN"
+            core_counts[outcome] = core_counts.get(outcome, 0) + 1
+
+        return {
+            "detection_count": len(audit_rows),
+            "matched_count": matched_count,
+            "unmatched_count": max(0, len(audit_rows) - matched_count),
+            "repeat_same_level_count": audit_counts.get("REPEAT_SAME_LEVEL_DETECTION", 0),
+            "independent_unmatched_count": independent_unmatched,
+            "unmatched_reason_counts": dict(sorted(
+                (key, value) for key, value in audit_counts.items()
+                if key != "MATCHED_PRE_BREAKOUT_WATCH"
+            )),
+            "audit_class_counts": dict(sorted(audit_counts.items())),
+            "events": audit_rows,
+            "core_watch_count": len(core_rows),
+            "core_watch_outcome_counts": dict(sorted(core_counts.items())),
+            "core_watch_outcomes": core_rows,
         }
 
     @staticmethod
@@ -15950,6 +16370,10 @@ class HistoricalReplayEngine:
                 "radar_direction": v2_breakout_direction,
                 "radar_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
                 "radar_lookback_bars": v2_breakout.get("lookback_hours"),
+                "edge_touches": v2_breakout.get("edge_touches"),
+                "top_touches": v2_breakout.get("top_touches"),
+                "bottom_touches": v2_breakout.get("bottom_touches"),
+                "watch_tier_reason": v2_breakout.get("watch_tier_reason"),
                 "range_high": v2_breakout.get("range_high"),
                 "range_low": v2_breakout.get("range_low"),
                 "trigger_up": v2_breakout.get("trigger_up"),
@@ -16607,6 +17031,12 @@ class HistoricalReplayEngine:
         v2_watch_summary = cls._summarize_pre_breakout_watch_events(
             events, event_prefix="V2_",
         )
+        v2_breakout_match_audit = cls._audit_v2_pre_breakout_breakout_matches(
+            events,
+            matched_leads=v2_pre_breakout_leads,
+            watch_episodes=v2_watch_summary.get("episodes", []),
+            max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
+        )
         def timeline_state_counts(field):
             return {
                 state: sum(1 for item in timeline if str(item.get(field) or "UNKNOWN") == state)
@@ -16682,6 +17112,16 @@ class HistoricalReplayEngine:
                 0, len(v2_breakout_detection_events) - len(v2_pre_breakout_leads)
             ),
             "decision_engine_v2_pre_breakout_lead_times": v2_pre_breakout_leads,
+            "decision_engine_v2_pre_breakout_match_audit_detection_count": v2_breakout_match_audit["detection_count"],
+            "decision_engine_v2_pre_breakout_match_audit_matched_count": v2_breakout_match_audit["matched_count"],
+            "decision_engine_v2_pre_breakout_match_audit_unmatched_count": v2_breakout_match_audit["unmatched_count"],
+            "decision_engine_v2_pre_breakout_match_audit_repeat_same_level_count": v2_breakout_match_audit["repeat_same_level_count"],
+            "decision_engine_v2_pre_breakout_match_audit_independent_unmatched_count": v2_breakout_match_audit["independent_unmatched_count"],
+            "decision_engine_v2_pre_breakout_match_audit_reason_counts": v2_breakout_match_audit["unmatched_reason_counts"],
+            "decision_engine_v2_pre_breakout_match_audit_events": v2_breakout_match_audit["events"],
+            "decision_engine_v2_pre_breakout_core_watch_count": v2_breakout_match_audit["core_watch_count"],
+            "decision_engine_v2_pre_breakout_core_watch_outcome_counts": v2_breakout_match_audit["core_watch_outcome_counts"],
+            "decision_engine_v2_pre_breakout_core_watch_outcomes": v2_breakout_match_audit["core_watch_outcomes"],
             "legacy_entry_decision_state_counts": timeline_state_counts("legacy_entry_decision_state"),
             "pre_breakout_watch_events": len(pre_events),
             "pre_breakout_watch_instances": watch_summary["instances"],
@@ -17596,6 +18036,27 @@ class App:
                 f"{summary.get('decision_engine_v2_pre_breakout_near_miss_max_gap_hours', 2.0):g}h after watch end · "
                 f"end reasons {summary.get('decision_engine_v2_pre_breakout_near_miss_end_reason_counts', {}) or '—'}"
             )
+            match_audit_counts = summary.get("decision_engine_v2_pre_breakout_match_audit_reason_counts") or {}
+            lines.append(
+                "V2 BREAKOUT MATCH AUDIT (not Entry authority): "
+                f"{summary.get('decision_engine_v2_pre_breakout_match_audit_matched_count', 0)} matched · "
+                f"{summary.get('decision_engine_v2_pre_breakout_match_audit_repeat_same_level_count', 0)} repeat same-level events · "
+                f"{summary.get('decision_engine_v2_pre_breakout_match_audit_independent_unmatched_count', 0)} independent unmatched · "
+                f"reasons {match_audit_counts or '—'}"
+            )
+            core_outcomes = summary.get("decision_engine_v2_pre_breakout_core_watch_outcome_counts") or {}
+            lines.append(
+                "V2 CORE WATCH OUTCOME AUDIT (descriptive, thresholds unchanged): "
+                f"{summary.get('decision_engine_v2_pre_breakout_core_watch_count', 0)} CORE episodes · "
+                f"outcomes {core_outcomes or '—'}"
+            )
+            for item in (summary.get("decision_engine_v2_pre_breakout_core_watch_outcomes") or [])[:12]:
+                lines.append(
+                    f"  V2 CORE {item.get('watch_id')} {item.get('direction')} · "
+                    f"{item.get('outcome')} · end {item.get('end_reason')} · "
+                    f"breakout {item.get('candidate_breakout_time_utc') or item.get('matched_breakout_time_utc') or '—'} · "
+                    f"matched watch {item.get('matched_watch_id') or '—'}"
+                )
             rearm_events = summary.get("decision_engine_v2_pre_breakout_rearm_events") or []
             lines.append(
                 "V2 SAME-RANGE RE-ARM (watch only, never Entry): "
