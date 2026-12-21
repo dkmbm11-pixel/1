@@ -14,6 +14,7 @@ from unittest.mock import patch
 from binance_replay import HistoricalReplayProvider, HistoricalReplayEngine
 import binance_decision_engine as V2_CORE
 from binance_decision_engine import DecisionEngineV2
+import binance_market_database as MARKET_DB
 
 SOURCE = Path(__file__).with_name("binance 1.0.py")
 SPEC = importlib.util.spec_from_file_location("binance_1_0_app", SOURCE)
@@ -4722,6 +4723,176 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
             summary["early_ready_target_before_entry_cases"][0]["interpretation"],
             "OHLC_CONFIRMS_TARGET_BEFORE_ENTRY",
         )
+
+
+class MonthlyMarketDatabaseTests(unittest.TestCase):
+    @staticmethod
+    def _candle(open_ms, *, interval="15m", close_ms=None):
+        return {
+            "symbol": "BTCUSDT", "market": "BINANCE_USDM_FUTURES",
+            "interval": interval, "open_time_ms": open_ms,
+            "close_time_ms": close_ms if close_ms is not None else open_ms + 899999,
+            "open": 100.0, "high": 105.0, "low": 98.0, "close": 103.0,
+            "volume": 12.0, "quote_volume": 1230.0, "trade_count": 42,
+            "taker_buy_base_volume": 7.0, "taker_buy_quote_volume": 720.0,
+        }
+
+    def test_analysis_capture_partitions_api_data_by_utc_month_and_excludes_heatmap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dec = int(datetime(2026, 12, 31, 23, 45, tzinfo=timezone.utc).timestamp() * 1000)
+            jan = int(datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            metrics = [
+                {
+                    "id": "spot_cvd_15m", "name": "Spot CVD 15M",
+                    "indicator_value": "+123.45", "last_test_at": "2026-12-31T23:45:00+00:00",
+                    "metric_source": "Binance Spot REST API", "source_status": "FRESH_CANDIDATE",
+                    "source_basis": "closed 1m klines",
+                },
+                {
+                    "id": "funding_4h", "name": "Funding",
+                    "indicator_value": "0.0125", "last_test_at": "2027-01-01T00:00:00+00:00",
+                    "metric_source": "Binance USD-M Futures REST API", "source_status": "FRESH_CANDIDATE",
+                },
+                {
+                    "id": "liquidation_heatmap_24h", "name": "Heatmap",
+                    "indicator_value": "9000000", "last_test_at": "2026-12-31T23:45:00+00:00",
+                    "metric_source": "CoinGlass", "source_status": "READY",
+                },
+            ]
+            result = MARKET_DB.record_analysis_snapshot(
+                temp, metrics,
+                {"status": "READY", "source": "Binance USD-M Futures public Klines",
+                 "timeframes": {"15m": {"candles": [self._candle(dec), self._candle(jan)]}}},
+            )
+            self.assertFalse(result["heatmap_saved"])
+            self.assertIn("2026-12", result["months"])
+            self.assertIn("2027-01", result["months"])
+
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            dec_path = manager.db_path("2026-12")
+            jan_path = manager.db_path("2027-01")
+            self.assertTrue(dec_path.is_file())
+            self.assertTrue(jan_path.is_file())
+            with sqlite3.connect(dec_path) as conn:
+                candles = conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()[0]
+                metrics_saved = conn.execute("SELECT metric_id FROM metric_snapshots").fetchall()
+                table_names = {r[0] for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+            self.assertEqual(candles, 1)
+            self.assertIn(("spot_cvd_15m",), metrics_saved)
+            self.assertNotIn(("liquidation_heatmap_24h",), metrics_saved)
+            self.assertFalse(any("heatmap" in name.lower() for name in table_names))
+
+    def test_repeated_analysis_upserts_do_not_duplicate_candles_or_metric_snapshots(self):
+        with tempfile.TemporaryDirectory() as temp:
+            stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            metrics = [{
+                "id": "spot_cvd_15m", "indicator_value": "-10.5",
+                "last_test_at": "2026-12-21T12:00:00+00:00",
+                "metric_source": "Binance Spot REST API", "source_status": "READY",
+            }]
+            context = {"status": "READY", "timeframes": {"15m": {"candles": [self._candle(stamp)]}}}
+            first = MARKET_DB.record_analysis_snapshot(temp, metrics, context)
+            second = MARKET_DB.record_analysis_snapshot(temp, metrics, context)
+            self.assertEqual(first["candle_rows_inserted"], 1)
+            self.assertEqual(first["metric_rows_inserted"], 1)
+            self.assertEqual(second["candle_rows_inserted"], 0)
+            self.assertEqual(second["metric_rows_inserted"], 0)
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            with sqlite3.connect(manager.db_path("2026-12")) as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()[0], 1)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM metric_snapshots").fetchone()[0], 1)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM capture_runs").fetchone()[0], 2)
+
+    def test_invalid_ohlc_is_rejected_and_not_persisted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp() * 1000)
+            invalid = self._candle(stamp)
+            invalid["high"] = 99.0
+            result = manager.save_candles([invalid])
+            self.assertEqual(result["inserted"], 0)
+            self.assertEqual(result["rejected"], 1)
+
+    def test_market_source_filter_excludes_non_binance_and_heatmap_metrics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            rows = [
+                {"id": "funding_4h", "indicator_value": "0.01",
+                 "metric_source": "Binance Futures API", "last_test_at": "2026-12-21T00:00:00Z"},
+                {"id": "heatmap_7d", "indicator_value": "123",
+                 "metric_source": "Binance Heatmap API", "last_test_at": "2026-12-21T00:00:00Z"},
+                {"id": "some_metric", "indicator_value": "123",
+                 "metric_source": "CoinGlass UI", "last_test_at": "2026-12-21T00:00:00Z"},
+            ]
+            result = manager.save_metrics(rows)
+            self.assertEqual(result["inserted"], 1)
+            manager.write_local_manifest()
+            path = manager.db_path("2026-12")
+            with sqlite3.connect(path) as conn:
+                saved = conn.execute("SELECT metric_id FROM metric_snapshots").fetchall()
+            self.assertEqual(saved, [("funding_4h",)])
+
+    def test_source_watermark_never_moves_backwards(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            manager.update_watermark(
+                source="BINANCE", dataset="klines", market="BINANCE_USDM_FUTURES",
+                interval="15m", last_open_time_ms=2000,
+            )
+            manager.update_watermark(
+                source="BINANCE", dataset="klines", market="BINANCE_USDM_FUTURES",
+                interval="15m", last_open_time_ms=1000,
+            )
+            self.assertEqual(
+                manager.latest_watermark(
+                    source="BINANCE", dataset="klines",
+                    market="BINANCE_USDM_FUTURES", interval="15m",
+                ),
+                2000,
+            )
+
+    def test_remote_database_merge_unions_rows_without_duplicates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            local_root = Path(temp) / "local"
+            remote_root = Path(temp) / "remote"
+            local = MARKET_DB.MonthlyMarketDatabase(local_root)
+            remote = MARKET_DB.MonthlyMarketDatabase(remote_root)
+            first_stamp = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp() * 1000)
+            second_stamp = first_stamp + 900000
+            local.save_candles([self._candle(first_stamp)])
+            remote.save_candles([self._candle(first_stamp), self._candle(second_stamp)])
+            target = local.db_path("2026-12")
+            incoming = remote.db_path("2026-12")
+            inserted = MARKET_DB.merge_sqlite_databases(target, incoming)
+            self.assertGreaterEqual(inserted, 1)
+            with sqlite3.connect(target) as conn:
+                count = conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()[0]
+            self.assertEqual(count, 2)
+
+    def test_pending_version_prevents_clearing_a_newer_analysis_upload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            manager.mark_pending(["2026-12"])
+            first_version = manager.pending_version("2026-12")
+            manager.mark_pending(["2026-12"])
+            second_version = manager.pending_version("2026-12")
+            self.assertGreater(second_version, first_version)
+            self.assertFalse(manager.clear_pending("2026-12", expected_version=first_version))
+            self.assertIn("2026-12", manager.pending_months())
+            self.assertTrue(manager.clear_pending("2026-12", expected_version=second_version))
+            self.assertNotIn("2026-12", manager.pending_months())
+
+    def test_monthly_manifest_declares_utc_partitions_and_no_heatmap_storage(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 21, tzinfo=timezone.utc).timestamp() * 1000)
+            manager.save_candles([self._candle(stamp)])
+            manifest = manager.write_local_manifest()
+            self.assertEqual(manifest["partitioning"], "UTC_CALENDAR_MONTH")
+            self.assertEqual(manifest["heatmap_storage"], "DISABLED_EPHEMERAL_ANALYSIS_ONLY")
+            self.assertEqual(manifest["partitions"][0]["month"], "2026-12")
 
 
 if __name__ == "__main__":
