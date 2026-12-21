@@ -1364,6 +1364,7 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
             "collection_gap_status_counts": {},
             "capture_run_status_counts": {},
             "latest_capture_run": None,
+            "latest_collector_run": None,
             "error": None,
         }
         try:
@@ -1454,22 +1455,32 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
                     item["capture_run_status_counts"] = {
                         str(status): int(count) for status, count in rows
                     }
-                    latest = conn.execute("""
+                    capture_rows = conn.execute("""
                         SELECT run_id,captured_at_ms,status,details_json
                         FROM capture_runs
-                        ORDER BY captured_at_ms DESC LIMIT 1
-                    """).fetchone()
-                    if latest:
+                        ORDER BY captured_at_ms DESC
+                    """).fetchall()
+                    for capture_row in capture_rows:
                         try:
-                            details = json.loads(latest[3] or "{}")
+                            details = json.loads(capture_row[3] or "{}")
                         except (TypeError, ValueError, json.JSONDecodeError):
                             details = {}
-                        item["latest_capture_run"] = {
-                            "run_id": str(latest[0]),
-                            "captured_at_ms": int(latest[1]),
-                            "status": str(latest[2]),
-                            "details": details if isinstance(details, dict) else {},
+                        details = details if isinstance(details, dict) else {}
+                        record = {
+                            "run_id": str(capture_row[0]),
+                            "captured_at_ms": int(capture_row[1]),
+                            "status": str(capture_row[2]),
+                            "details": details,
                         }
+                        if item["latest_capture_run"] is None:
+                            item["latest_capture_run"] = record
+                        if (
+                            item["latest_collector_run"] is None
+                            and str(details.get("collector") or "").upper()
+                                == "GITHUB_ACTIONS_SCHEDULED"
+                        ):
+                            item["latest_collector_run"] = record
+                            break
             finally:
                 conn.close()
         except Exception as exc:
@@ -1486,6 +1497,7 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
     )
     capture_run_status_counts = {}
     latest_capture_run = None
+    latest_collector_run = None
     for month in months:
         for status, count in (month.get("capture_run_status_counts") or {}).items():
             capture_run_status_counts[status] = (
@@ -1498,6 +1510,13 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
                > int(latest_capture_run.get("captured_at_ms") or 0)
         ):
             latest_capture_run = candidate
+        collector_candidate = month.get("latest_collector_run")
+        if collector_candidate and (
+            latest_collector_run is None
+            or int(collector_candidate.get("captured_at_ms") or 0)
+               > int(latest_collector_run.get("captured_at_ms") or 0)
+        ):
+            latest_collector_run = collector_candidate
     return {
         "status": "READY" if integrity_ok else ("NO_LOCAL_PARTITIONS" if not months else "PARTIAL"),
         "partition_count": len(months),
@@ -1507,6 +1526,7 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
         "total_table_counts": total_counts,
         "capture_run_status_counts": capture_run_status_counts,
         "latest_capture_run": latest_capture_run,
+        "latest_collector_run": latest_collector_run,
         "months": months,
         "scope": {
             "start_month": start_month,
