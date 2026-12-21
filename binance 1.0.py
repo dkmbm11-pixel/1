@@ -14497,8 +14497,30 @@ class HistoricalReplayProvider:
                 return None, stamp
             return item, stamp
 
+        funding_history = []
+        for item in historical_context.get("funding") or []:
+            try:
+                stamp = int(item.get("fundingTime"))
+                if stamp <= as_of_ms:
+                    funding_history.append((stamp, item))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        funding_history.sort(key=lambda pair: pair[0])
+        funding_cadence_ms = None
+        if len(funding_history) >= 2:
+            funding_gaps = sorted(
+                current[0] - previous[0]
+                for previous, current in zip(funding_history, funding_history[1:])
+                if current[0] > previous[0]
+            )
+            if funding_gaps:
+                funding_cadence_ms = funding_gaps[len(funding_gaps) // 2]
+        funding_max_age_ms = (
+            max(60 * 60 * 1000, min(12 * 60 * 60 * 1000, int(funding_cadence_ms * 1.25)))
+            if funding_cadence_ms is not None else 12 * 60 * 60 * 1000
+        )
         funding_item, funding_stamp = historical_latest(
-            historical_context.get("funding"), "fundingTime", 12 * 60 * 60 * 1000,
+            historical_context.get("funding"), "fundingTime", funding_max_age_ms,
         )
         try:
             funding_rate = float(funding_item.get("fundingRate")) if funding_item else None
@@ -14513,7 +14535,8 @@ class HistoricalReplayProvider:
                 "source": "BINANCE_USDM_FUTURES_HISTORICAL_FUNDING",
                 "basis": (
                     "last realized /fapi/v1/fundingRate event at or before Replay as_of; "
-                    "rate * 100 to match live metric units; max carry age 12h"
+                    "rate * 100 to match live metric units; freshness follows prior observed cadence "
+                    f"({funding_cadence_ms}ms) with a 12h hard cap; max carry age={funding_max_age_ms}ms"
                 ),
             })
         except (TypeError, ValueError, OverflowError):
