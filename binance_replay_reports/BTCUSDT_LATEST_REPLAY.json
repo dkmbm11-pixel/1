@@ -34,8 +34,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "62c4de3e224737b15557604f7c27b23ebd521e652c3267274c722e35f8af67dc",
-      "embedded_replay_engine_sha256": "ac8dfc360f642a87d6c9219916c2579f401c533ff0501303ae2e8852eaffd93e",
+      "binance_1_0_py_sha256": "864f03fbcdeb38e55062afac55ecbd51c801a64cef1a557834a301f63608e44e",
+      "embedded_replay_engine_sha256": "4257d42b5c6242322c2ffeda071231c8478bded783cedb2aa22a0702e20ca0c6",
       "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
     },
     "source_fingerprint_paths": {
