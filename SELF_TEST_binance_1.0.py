@@ -150,7 +150,7 @@ class DecisionEngineInputIntegrityTests(unittest.TestCase):
 
 class UpdaterIntegrityTests(unittest.TestCase):
     def test_updater_has_no_hash_pins_and_validates_downloaded_and_installed_sources(self):
-        updater = Path(__file__).with_name("UPDATE_AND_RUN_Binance_1.0.bat").read_text(
+        updater = Path(__file__).with_name("UPDATE_Binance_1.0.bat").read_text(
             encoding="utf-8-sig"
         )
         self.assertNotIn("Get-FileHash", updater)
@@ -5106,13 +5106,13 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 changed_payloads, captured_at_ms=base + 5 * 60 * 1000,
             )
             self.assertEqual(changed["inserted"], 1)
-            self.assertEqual(changed["observations_recorded"], 3)
+            self.assertEqual(changed["observations_recorded"], 1)
             self.assertEqual(changed["unchanged_skipped"], 2)
 
             observations = MARKET_DB.read_key_liquidation_snapshots(
                 temp, base - 1, base + 10 * 60 * 1000,
             )
-            self.assertEqual(len(observations), 9)
+            self.assertEqual(len(observations), 7)
             changed_3d = [item for item in observations if item["range_code"] == "3d"]
             self.assertEqual(len(changed_3d), 3)
             self.assertEqual(
