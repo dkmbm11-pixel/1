@@ -4935,8 +4935,17 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             result = manager.save_metrics(rows, captured_at_ms=stamp + 1000)
             self.assertEqual(result["inserted"], 5)
             context = MARKET_DB.read_historical_metric_context(temp, stamp - 1, stamp + 1)
-            self.assertEqual(context["open_interest_15m"][0]["sumOpenInterestValue"], 125000.0)
+            # The desktop's raw 4h OI snapshot is stored, but not mislabelled as 5m history.
+            self.assertEqual(context["open_interest_15m"], [])
             self.assertAlmostEqual(context["funding"][0]["fundingRate"], 0.000125)
+            conn = sqlite3.connect(manager.db_path("2026-12"))
+            try:
+                oi_market = conn.execute(
+                    "SELECT market FROM metric_snapshots WHERE metric_id='open_interest_4h'"
+                ).fetchone()[0]
+            finally:
+                conn.close()
+            self.assertEqual(oi_market, "BINANCE_USDM_FUTURES")
             self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], 1.25)
             self.assertEqual(context["top_trader_accounts_1h"][0]["longShortRatio"], 1.15)
 
