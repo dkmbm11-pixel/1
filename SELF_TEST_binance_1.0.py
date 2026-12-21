@@ -4774,12 +4774,15 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             jan_path = manager.db_path("2027-01")
             self.assertTrue(dec_path.is_file())
             self.assertTrue(jan_path.is_file())
-            with sqlite3.connect(dec_path) as conn:
+            conn = sqlite3.connect(dec_path)
+            try:
                 candles = conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()[0]
                 metrics_saved = conn.execute("SELECT metric_id FROM metric_snapshots").fetchall()
                 table_names = {r[0] for r in conn.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 ).fetchall()}
+            finally:
+                conn.close()
             self.assertEqual(candles, 1)
             self.assertIn(("spot_cvd_15m",), metrics_saved)
             self.assertNotIn(("liquidation_heatmap_24h",), metrics_saved)
@@ -4801,10 +4804,13 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertEqual(second["candle_rows_inserted"], 0)
             self.assertEqual(second["metric_rows_inserted"], 0)
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
-            with sqlite3.connect(manager.db_path("2026-12")) as conn:
+            conn = sqlite3.connect(manager.db_path("2026-12"))
+            try:
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()[0], 1)
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM metric_snapshots").fetchone()[0], 1)
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM capture_runs").fetchone()[0], 2)
+            finally:
+                conn.close()
 
     def test_invalid_ohlc_is_rejected_and_not_persisted(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -4831,8 +4837,11 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertEqual(result["inserted"], 1)
             manager.write_local_manifest()
             path = manager.db_path("2026-12")
-            with sqlite3.connect(path) as conn:
+            conn = sqlite3.connect(path)
+            try:
                 saved = conn.execute("SELECT metric_id FROM metric_snapshots").fetchall()
+            finally:
+                conn.close()
             self.assertEqual(saved, [("funding_4h",)])
 
     def test_source_watermark_never_moves_backwards(self):
@@ -4868,8 +4877,11 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             incoming = remote.db_path("2026-12")
             inserted = MARKET_DB.merge_sqlite_databases(target, incoming)
             self.assertGreaterEqual(inserted, 1)
-            with sqlite3.connect(target) as conn:
+            conn = sqlite3.connect(target)
+            try:
                 count = conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()[0]
+            finally:
+                conn.close()
             self.assertEqual(count, 2)
 
     def test_pending_version_prevents_clearing_a_newer_analysis_upload(self):
