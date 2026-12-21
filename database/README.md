@@ -55,6 +55,32 @@ Binance permits, such as a suitable self-hosted runner. The scheduled Top Trader
 datasets also require the optional `BINANCE_API_KEY` Actions secret with read-only
 market-data permissions; without it they are explicitly marked `MISSING_API_KEY`.
 
+
+### Selecting a Binance-permitted Collector runner
+
+The Collector workflow defaults to GitHub-hosted `ubuntu-latest`. To use a network
+that Binance permits, register a trusted self-hosted GitHub Actions runner for this
+repository, keep it online during scheduled collection, then add a repository Actions
+variable named `BINANCE_COLLECTOR_RUNNER_LABELS` under **Settings → Secrets and
+variables → Actions → Variables**. Set its value to a valid JSON array of the runner's
+labels, for example:
+
+```json
+["self-hosted", "windows", "x64"]
+```
+
+Use the labels actually assigned to the runner; a Linux runner commonly uses
+`["self-hosted", "linux", "x64"]`. When the variable is absent, the workflow safely
+continues to use `["ubuntu-latest"]`. The runner needs Python 3.14, outbound access
+to Binance Spot and USD-M Futures API hosts, and access to GitHub Actions. Keep the
+Top Trader API key in the repository Actions secret `BINANCE_API_KEY`; never put it
+in the runner variable or source code. Only use a trusted runner for this workflow;
+do not expose self-hosted runner credentials to untrusted pull-request jobs.
+
+Each Collector run now records non-identifying runtime metadata in the monthly database:
+runner environment (GitHub-hosted/self-hosted), OS, architecture, workflow event, and
+run ID. Hostname and secret values are intentionally not persisted.
+
 The Binance historical OI and Top Trader endpoints have limited history/access, so
 long outages can create unrecoverable gaps. Spot/Futures flow proxies can be
 recalculated from stored 1m klines.

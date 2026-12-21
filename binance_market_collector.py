@@ -31,6 +31,25 @@ INTERVAL_MS = {
 }
 
 
+def collector_runtime_metadata(env=None):
+    """Return non-identifying GitHub Actions runner details for database audit."""
+    source = os.environ if env is None else env
+
+    def read(name):
+        value = str(source.get(name) or "").strip()
+        return value[:120] if value else "UNAVAILABLE"
+
+    # Deliberately omit RUNNER_NAME and other host-specific identifiers because
+    # the monthly database can be published in a public repository.
+    return {
+        "runner_environment": read("RUNNER_ENVIRONMENT"),
+        "runner_os": read("RUNNER_OS"),
+        "runner_arch": read("RUNNER_ARCH"),
+        "github_event_name": read("GITHUB_EVENT_NAME"),
+        "github_run_id": read("GITHUB_RUN_ID"),
+    }
+
+
 def _get_json(bases, path, params, api_key=None, timeout=20):
     query = urlencode(params)
     errors = []
@@ -543,7 +562,8 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         metric_count=sum(int(x.get("inserted") or 0) for x in results if x.get("dataset") in {"funding_rate", "open_interest", "top_trader_positions", "top_trader_accounts"}),
         status=capture_status,
         details={
-            "collector": "GITHUB_ACTIONS_SCHEDULED",
+            "collector": "GITHUB_ACTIONS",
+            "runtime": collector_runtime_metadata(),
             "restored_months": restored,
             "heatmap_stored": False,
             "partial": bool(failed_datasets),

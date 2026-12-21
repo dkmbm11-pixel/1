@@ -5745,5 +5745,39 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
             self.assertEqual(rows, [("RECOVERED_BY_BACKFILL",)])
 
 
+class CollectorRuntimeAuditTests(unittest.TestCase):
+    def test_runtime_metadata_identifies_runner_type_without_machine_identity(self):
+        metadata = MARKET_COLLECTOR.collector_runtime_metadata({
+            "RUNNER_ENVIRONMENT": "self-hosted",
+            "RUNNER_OS": "Windows",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_RUN_ID": "50802000000",
+            "RUNNER_NAME": "private-desktop-name",
+            "GITHUB_TOKEN": "must-not-be-recorded",
+        })
+        self.assertEqual(metadata["runner_environment"], "self-hosted")
+        self.assertEqual(metadata["runner_os"], "Windows")
+        self.assertEqual(metadata["runner_arch"], "X64")
+        self.assertEqual(metadata["github_event_name"], "workflow_dispatch")
+        self.assertEqual(metadata["github_run_id"], "50802000000")
+        self.assertNotIn("private-desktop-name", repr(metadata))
+        self.assertNotIn("must-not-be-recorded", repr(metadata))
+        self.assertNotIn("runner_name", metadata)
+
+    def test_collector_workflow_supports_configurable_runner_with_safe_default(self):
+        workflow_path = (
+            Path(__file__).resolve().parent
+            / ".github" / "workflows" / "collect-binance-market-data.yml"
+        )
+        source = workflow_path.read_text(encoding="utf-8")
+        self.assertIn(
+            "runs-on: ${{ fromJSON(vars.BINANCE_COLLECTOR_RUNNER_LABELS || '[\"ubuntu-latest\"]') }}",
+            source,
+        )
+        self.assertIn("BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}", source)
+        self.assertIn("workflow_dispatch:", source)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

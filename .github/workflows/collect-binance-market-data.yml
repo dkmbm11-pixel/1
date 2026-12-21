@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   collect:
-    runs-on: ubuntu-latest
+    # Set the Actions variable to a JSON label array to use a Binance-permitted runner.
+    # Default remains GitHub-hosted until that repository variable is configured.
+    runs-on: ${{ fromJSON(vars.BINANCE_COLLECTOR_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 25
     steps:
       - name: Checkout Binance 1.0 source
