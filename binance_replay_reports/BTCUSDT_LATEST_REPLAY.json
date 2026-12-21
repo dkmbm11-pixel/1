@@ -34,9 +34,9 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "3375ae0519f3514fd9cd12373cb9f9c34059c8b5527cd5d1a61b0b968e279982",
-      "embedded_replay_engine_sha256": "eb95947c507937c58e56f3714803b4459146844d4fbb887d21d559fc1119f249",
-      "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
+      "binance_1_0_py_sha256": "00e1202919176003c06b9506f7b72fec0c40431b4369d1d4521f3fd997f599d0",
+      "embedded_replay_engine_sha256": "71ee8ac3edb41ac71b6cf388c3101b23f80b4e7e210376a9de7624a8f6d5ce9b",
+      "binance_decision_engine_py_sha256": "9cf76ac563029e1d19a7a3f8e1e5d82cdeb9bab19e34ed158fb40ad44ac3e053"
     },
     "source_fingerprint_paths": {
       "binance_1_0_py": "C:\\Users\\x\\Desktop\\binance 1.0\\binance 1.0.py",
@@ -53,6 +53,8 @@
       "V2 reversal Early/Confirmed lanes use sweep/reclaim, rejection, follow-through, flow and timeframe structure; Daily is context, not a Reversal veto.",
       "V2 breakout distinguishes directional compression watch from closed breakout, retest and no-retest continuation; extension gates prevent chasing.",
       "OI/Funding/Top Trader and liquidation context are reported only where actually supplied; missing Replay history remains UNKNOWN.",
+      "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing or verified liquidation level is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
+      "The single V2 Entry resolver admits only market-validated TP1 plans with effective risk/reward of at least 1.50R; fallback target guidance remains non-executable.",
       "All Entry decisions remain structural audits only; no historical fills, intrabar ordering, fees or PnL are simulated."
     ],
     "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
@@ -68,12 +70,12 @@
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
-      "STRUCTURAL_CANDIDATE": 260,
-      "WAIT_SETUP": 2716
+      "STRUCTURAL_CANDIDATE": 240,
+      "WAIT_SETUP": 2736
     },
     "decision_engine_v2_entry_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 260,
-      "WAIT_NO_VALID_ENTRY": 2716
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
+      "WAIT_NO_VALID_ENTRY": 2736
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
@@ -99,14 +101,15 @@
       "PRE_BREAKOUT_WATCH": 828
     },
     "decision_engine_v2_trend_state_counts": {
-      "ENTRY_CANDIDATE": 40,
+      "ENTRY_CANDIDATE": 20,
       "WAIT_15M_PULLBACK": 67,
       "WAIT_1H_4H_ALIGNMENT": 1648,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 1,
-      "WAIT_SPOT_FUTURES_FLOW": 452
+      "WAIT_SPOT_FUTURES_FLOW": 452,
+      "WAIT_TARGET_CONFIRMATION": 20
     },
-    "decision_engine_v2_candidate_bars": 260,
+    "decision_engine_v2_candidate_bars": 240,
     "decision_engine_v2_pre_breakout_watch_events": 36,
     "decision_engine_v2_pre_breakout_watch_instances": 36,
     "decision_engine_v2_pre_breakout_watch_softened_periods": 48,
@@ -4687,25 +4690,26 @@
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 222
     },
     "entry_decision_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 260,
-      "WAIT_NO_VALID_ENTRY": 2716
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
+      "WAIT_NO_VALID_ENTRY": 2736
     },
     "entry_decision_selected_side_counts": {
       "LONG": 104,
-      "SHORT": 156
+      "SHORT": 136
     },
     "entry_decision_selected_source_counts": {
       "BREAKOUT_EARLY": 41,
       "BREAKOUT_RETEST": 3,
       "REVERSAL_CONFIRMED": 13,
       "REVERSAL_EARLY": 164,
-      "TREND": 39
+      "TREND": 19
     },
-    "entry_decision_replay_audit_selection_bars": 260,
+    "entry_decision_replay_audit_selection_bars": 240,
     "entry_decision_candidate_audit_reason_counts": {
       "PLAN_NOT_STRUCTURALLY_READY": 11710,
       "NO_PLAN_AVAILABLE": 11819,
-      "SELECTED_STRUCTURAL_CANDIDATE": 260,
+      "SELECTED_STRUCTURAL_CANDIDATE": 240,
+      "TARGET_NOT_MARKET_VALIDATED": 20,
       "LOWER_PRIORITY_SAME_DIRECTION": 19
     },
     "entry_decision_candidate_audit_source_counts": {
@@ -4718,23 +4722,23 @@
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "REVERSAL_EARLY": 181,
-      "TREND": 40,
+      "TREND": 20,
       "REVERSAL_CONFIRMED": 13,
       "BREAKOUT_EARLY": 41,
       "BREAKOUT_RETEST": 4
     },
-    "entry_decision_unique_candidate_setup_count": 138,
-    "entry_decision_candidate_setup_repeat_bars": 122,
+    "entry_decision_unique_candidate_setup_count": 122,
+    "entry_decision_candidate_setup_repeat_bars": 118,
     "entry_decision_unique_candidate_setup_side_counts": {
       "LONG": 47,
-      "SHORT": 91
+      "SHORT": 75
     },
     "entry_decision_unique_candidate_setup_source_counts": {
       "BREAKOUT_EARLY": 28,
       "BREAKOUT_RETEST": 1,
       "REVERSAL_CONFIRMED": 7,
       "REVERSAL_EARLY": 73,
-      "TREND": 29
+      "TREND": 13
     },
     "entry_decision_candidate_setup_episodes": [
       {
@@ -4748,110 +4752,6 @@
         "bars": 4,
         "source_counts": {
           "REVERSAL_EARLY": 4
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795171499999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T11:44:59.999000+00:00",
-        "last_time_utc": "2026-11-20T12:14:59.999000+00:00",
-        "first_price": 61753.4,
-        "last_price": 61389.5,
-        "bars": 2,
-        "source_counts": {
-          "TREND": 2
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795172399999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T12:44:59.999000+00:00",
-        "last_time_utc": "2026-11-20T12:44:59.999000+00:00",
-        "first_price": 61576.9,
-        "last_price": 61576.9,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795173299999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T12:59:59.999000+00:00",
-        "last_time_utc": "2026-11-20T12:59:59.999000+00:00",
-        "first_price": 61535.0,
-        "last_price": 61535.0,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795175099999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T13:29:59.999000+00:00",
-        "last_time_utc": "2026-11-20T13:29:59.999000+00:00",
-        "first_price": 61479.4,
-        "last_price": 61479.4,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795184999999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T14:44:59.999000+00:00",
-        "last_time_utc": "2026-11-20T15:14:59.999000+00:00",
-        "first_price": 61441.4,
-        "last_price": 60894.5,
-        "bars": 2,
-        "source_counts": {
-          "TREND": 2
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795185899999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T16:29:59.999000+00:00",
-        "last_time_utc": "2026-11-20T16:29:59.999000+00:00",
-        "first_price": 59177.0,
-        "last_price": 59177.0,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795192199999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T18:14:59.999000+00:00",
-        "last_time_utc": "2026-11-20T18:14:59.999000+00:00",
-        "first_price": 58886.7,
-        "last_price": 58886.7,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795203899999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-20T20:44:59.999000+00:00",
-        "last_time_utc": "2026-11-20T20:59:59.999000+00:00",
-        "first_price": 58444.1,
-        "last_price": 58440.1,
-        "bars": 2,
-        "source_counts": {
-          "TREND": 2
         }
       },
       {
@@ -4917,19 +4817,6 @@
         "bars": 3,
         "source_counts": {
           "REVERSAL_EARLY": 3
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1795245299999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-11-21T08:14:59.999000+00:00",
-        "last_time_utc": "2026-11-21T08:29:59.999000+00:00",
-        "first_price": 57772.3,
-        "last_price": 57667.3,
-        "bars": 2,
-        "source_counts": {
-          "TREND": 2
         }
       },
       {
@@ -5783,84 +5670,6 @@
         }
       },
       {
-        "setup_id": "TREND:SHORT:1796380199999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-04T11:29:59.999000+00:00",
-        "last_time_utc": "2026-12-04T11:29:59.999000+00:00",
-        "first_price": 51003.3,
-        "last_price": 51003.3,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1796391899999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-04T15:14:59.999000+00:00",
-        "last_time_utc": "2026-12-04T15:14:59.999000+00:00",
-        "first_price": 51209.7,
-        "last_price": 51209.7,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1796418899999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-04T22:44:59.999000+00:00",
-        "last_time_utc": "2026-12-04T22:44:59.999000+00:00",
-        "first_price": 47399.2,
-        "last_price": 47399.2,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1796423399999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-05T00:14:59.999000+00:00",
-        "last_time_utc": "2026-12-05T00:14:59.999000+00:00",
-        "first_price": 44742.5,
-        "last_price": 44742.5,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1796425199999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-05T00:44:59.999000+00:00",
-        "last_time_utc": "2026-12-05T00:44:59.999000+00:00",
-        "first_price": 44557.2,
-        "last_price": 44557.2,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1796427899999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-05T01:29:59.999000+00:00",
-        "last_time_utc": "2026-12-05T01:29:59.999000+00:00",
-        "first_price": 44125.0,
-        "last_price": 44125.0,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
         "setup_id": "REVERSAL:SHORT:1796461199999",
         "side": "SHORT",
         "first_source": "REVERSAL_EARLY",
@@ -5881,19 +5690,6 @@
         "last_time_utc": "2026-12-05T11:44:59.999000+00:00",
         "first_price": 43791.1,
         "last_price": 43791.1,
-        "bars": 1,
-        "source_counts": {
-          "TREND": 1
-        }
-      },
-      {
-        "setup_id": "TREND:SHORT:1796469299999",
-        "side": "SHORT",
-        "first_source": "TREND",
-        "first_time_utc": "2026-12-05T12:59:59.999000+00:00",
-        "last_time_utc": "2026-12-05T12:59:59.999000+00:00",
-        "first_price": 41311.9,
-        "last_price": 41311.9,
         "bars": 1,
         "source_counts": {
           "TREND": 1
@@ -6540,10 +6336,10 @@
       }
     ],
     "entry_decision_opposing_conflict_bars": 0,
-    "entry_decision_structural_candidate_bars": 260,
+    "entry_decision_structural_candidate_bars": 240,
     "entry_decision_historical_input_wait_bars": 0,
     "entry_decision_fill_simulation_bars": 0,
-    "event_count": 13044,
+    "event_count": 13010,
     "first_replay_time_utc": "2026-11-20T00:14:59.999000+00:00",
     "last_replay_time_utc": "2026-12-20T23:59:59.999000+00:00",
     "first_price": 62016.0,
@@ -9668,20 +9464,6 @@
       "details": "Scanner mất tín hiệu tạm thời 3/4 nến 15M; setup vẫn được giữ."
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T11:44:59.999000+00:00",
-      "price": 61753.4,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.86R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-20T11:59:59.999000+00:00",
       "price": 61786.3,
@@ -9782,20 +9564,6 @@
       "signal": "BULLISH_SUPPORT_REJECTION",
       "level": 61673.8,
       "details": "signal BULLISH_SUPPORT_REJECTION · level 61673.8 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T11:59:59.999000+00:00",
-      "price": 61786.3,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "PRE_BREAKOUT_WATCH",
@@ -9915,20 +9683,6 @@
       "details": "signal BEARISH_CHOCH_RETEST · level 61673.8 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed CONFIRMED_ENTRY_WAIT_TRIGGER · early_terminal True · confirmed_terminal False"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "price": 61389.5,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.84R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "PRE_BREAKOUT_WATCH_WEAKENED",
       "time_utc": "2026-11-20T12:29:59.999000+00:00",
       "price": 61635.0,
@@ -9969,20 +9723,6 @@
       "direction": "LONG",
       "state": "OBSERVATION_ZONE",
       "details": "Level 61673.8 · score 35 · OBSERVATION ZONE LONG: $61,673.8 cách giá 0.06% · approach 35/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T12:29:59.999000+00:00",
-      "price": 61635.0,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "PRE_BREAKOUT_WATCH_RESTORED",
@@ -10065,20 +9805,6 @@
       "level": 61673.8,
       "signal_gap_bars": 1,
       "details": "Scanner mất tín hiệu tạm thời 1/4 nến 15M; setup vẫn được giữ."
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T12:44:59.999000+00:00",
-      "price": 61576.9,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.71R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
     },
     {
       "event_type": "V2_BREAKOUT_RADAR_STATE",
@@ -10211,20 +9937,6 @@
       "details": "Scanner mất tín hiệu tạm thời 3/4 nến 15M; setup vẫn được giữ."
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T13:14:59.999000+00:00",
-      "price": 61515.8,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
-    },
-    {
       "event_type": "PRE_BREAKOUT_WATCH_RESTORED",
       "time_utc": "2026-11-20T13:29:59.999000+00:00",
       "price": 61479.4,
@@ -10307,20 +10019,6 @@
       "details": "Scanner mất tín hiệu liên tục 4 nến 15M; hết grace 4 nến. Không coi đây là invalidation hoặc Entry miss."
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T13:29:59.999000+00:00",
-      "price": 61479.4,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.71R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "V2_BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-20T13:44:59.999000+00:00",
       "price": 61466.0,
@@ -10335,20 +10033,6 @@
       "direction": "SHORT",
       "state": "OBSERVATION_ZONE",
       "details": "Level 61746.8 · score 35 · OBSERVATION ZONE SHORT: $61,746.8 cách giá 0.46% · approach 35/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T13:44:59.999000+00:00",
-      "price": 61466.0,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_15M_PULLBACK",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "PRE_BREAKOUT_WATCH_WEAKENED",
@@ -10627,20 +10311,6 @@
       "details": "signal BULLISH_CHOCH_RETEST · level 61746.8 · early EARLY_ENTRY_INVALIDATED · confirmed CONFIRMED_ENTRY_INVALIDATED · early_terminal True · confirmed_terminal True"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T14:44:59.999000+00:00",
-      "price": 61441.4,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.86R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "PRE_BREAKOUT_WATCH_WEAKENED",
       "time_utc": "2026-11-20T14:59:59.999000+00:00",
       "price": 61744.0,
@@ -10689,20 +10359,6 @@
       "direction": "SHORT",
       "state": "OBSERVATION_ZONE",
       "details": "Level 62158.0 · score 27 · OBSERVATION ZONE SHORT: $62,158.0 cách giá 0.67% · approach 27/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T14:59:59.999000+00:00",
-      "price": 61744.0,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "PRE_BREAKOUT_WATCH_ENDED",
@@ -10818,20 +10474,6 @@
       "details": "signal BEARISH_CHOCH_RETEST · level 61285.6 · early EARLY_ENTRY_WAIT_RETEST · confirmed CONFIRMED_ENTRY_WAIT_TRIGGER · early_terminal False · confirmed_terminal False"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T15:14:59.999000+00:00",
-      "price": 60894.5,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.90R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-20T15:29:59.999000+00:00",
       "price": 60371.1,
@@ -10903,20 +10545,6 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 61285.6,
       "details": "signal BEARISH_CHOCH_RETEST · level 61285.6 · early EARLY_ENTRY_WAIT_RETEST · confirmed CONFIRMED_ENTRY_WAIT_RETEST · early_terminal False · confirmed_terminal False"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T15:29:59.999000+00:00",
-      "price": 60371.1,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_15M_PULLBACK",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -11083,20 +10711,6 @@
       "details": "Lookback NoneH · range None–None · score None"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T16:29:59.999000+00:00",
-      "price": 59177.0,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.86R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-20T16:44:59.999000+00:00",
       "price": 59458.5,
@@ -11111,20 +10725,6 @@
       "direction": "UNRESOLVED",
       "state": "NO_CLEAR_COMPRESSION",
       "details": "Lookback NoneH · range None–None · score None"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T16:44:59.999000+00:00",
-      "price": 59458.5,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -11354,20 +10954,6 @@
       "details": "Scanner mất tín hiệu tạm thời 1/4 nến 15M; setup vẫn được giữ."
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T18:14:59.999000+00:00",
-      "price": 58886.7,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.76R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-20T18:29:59.999000+00:00",
       "price": 58978.9,
@@ -11428,20 +11014,6 @@
       "signal": "BULLISH_SUPPORT_REJECTION",
       "level": 58720.4,
       "details": "signal BULLISH_SUPPORT_REJECTION · level 58720.4 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T18:29:59.999000+00:00",
-      "price": 58978.9,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -11905,20 +11477,6 @@
       "details": "Level 58875.7 · score 27 · OBSERVATION ZONE SHORT: $58,875.7 cách giá 0.74% · approach 27/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T20:44:59.999000+00:00",
-      "price": 58444.1,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.66R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-20T20:59:59.999000+00:00",
       "price": 58440.1,
@@ -11965,20 +11523,6 @@
       "direction": "SHORT",
       "state": "OBSERVATION_ZONE",
       "details": "Level 58875.7 · score 33 · OBSERVATION ZONE SHORT: $58,875.7 cách giá 0.94% · approach 18/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-20T21:14:59.999000+00:00",
-      "price": 58329.1,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_15M_PULLBACK",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -14861,20 +14405,6 @@
       "details": "signal BULLISH_SUPPORT_REJECTION · level 57700.1 · early EARLY_ENTRY_EXPIRED · confirmed CONFIRMED_ENTRY_EXPIRED · early_terminal True · confirmed_terminal True"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-21T08:14:59.999000+00:00",
-      "price": 57772.3,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "STALE_REVERSAL_EVENT",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.77R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-11-21T08:29:59.999000+00:00",
       "price": 57667.3,
@@ -14957,20 +14487,6 @@
       "signal": "BULLISH_SPRING_CANDIDATE",
       "level": 57700.1,
       "details": "signal BULLISH_SPRING_CANDIDATE · level 57700.1 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-11-21T08:44:59.999000+00:00",
-      "price": 57820.2,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "STALE_REVERSAL_EVENT",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -96040,20 +95556,6 @@
       "details": "signal BEARISH_RESISTANCE_REJECTION · level 51881.6 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed CONFIRMED_ENTRY_WAIT_LIVE_PRICE · early_terminal True · confirmed_terminal False"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-04T11:29:59.999000+00:00",
-      "price": 51003.3,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.77R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "PRE_BREAKOUT_WATCH_WEAKENED",
       "time_utc": "2026-12-04T11:44:59.999000+00:00",
       "price": 51255.1,
@@ -96162,20 +95664,6 @@
       "signal": "BEARISH_RESISTANCE_REJECTION",
       "level": 51881.6,
       "details": "signal BEARISH_RESISTANCE_REJECTION · level 51881.6 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed CONFIRMED_ENTRY_EXPIRED · early_terminal True · confirmed_terminal True"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-04T11:44:59.999000+00:00",
-      "price": 51255.1,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "V2_BREAKOUT_RADAR_STATE",
@@ -96952,20 +96440,6 @@
       "details": "signal BEARISH_CHOCH_RETEST · level 51717.1 · early EARLY_ENTRY_WAIT_LIVE_PRICE · confirmed CONFIRMED_ENTRY_WAIT_RETEST · early_terminal False · confirmed_terminal False"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-04T15:14:59.999000+00:00",
-      "price": 51209.7,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "INVALIDATED",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.81R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "PRE_BREAKOUT_WATCH_WEAKENED",
       "time_utc": "2026-12-04T15:29:59.999000+00:00",
       "price": 50878.5,
@@ -97037,20 +96511,6 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 51717.1,
       "details": "signal BEARISH_CHOCH_RETEST · level 51717.1 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed CONFIRMED_ENTRY_WAIT_LIVE_PRICE · early_terminal True · confirmed_terminal False"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-04T15:29:59.999000+00:00",
-      "price": 50878.5,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "INVALIDATED",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "V2_BREAKOUT_RADAR_STATE",
@@ -98535,20 +97995,6 @@
       "details": "signal BEARISH_CHOCH_RETEST · level 47785.6 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-04T22:44:59.999000+00:00",
-      "price": 47399.2,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.82R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-12-04T22:59:59.999000+00:00",
       "price": 45990.7,
@@ -98602,20 +98048,6 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 47785.6,
       "details": "signal BEARISH_CHOCH_RETEST · level 47785.6 · early EARLY_ENTRY_WAIT_LIVE_PRICE · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-04T22:59:59.999000+00:00",
-      "price": 45990.7,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_15M_PULLBACK",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -98787,20 +98219,6 @@
       "details": "Lookback NoneH · range None–None · score None"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T00:14:59.999000+00:00",
-      "price": 44742.5,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.73R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-12-05T00:29:59.999000+00:00",
       "price": 45214.1,
@@ -98815,20 +98233,6 @@
       "direction": "UNRESOLVED",
       "state": "NO_CLEAR_COMPRESSION",
       "details": "Lookback NoneH · range None–None · score None"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T00:29:59.999000+00:00",
-      "price": 45214.1,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -98855,20 +98259,6 @@
       "details": "Selected TF 1h · level 50044.0"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T00:44:59.999000+00:00",
-      "price": 44557.2,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.72R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-12-05T00:59:59.999000+00:00",
       "price": 43989.7,
@@ -98883,20 +98273,6 @@
       "direction": "UNRESOLVED",
       "state": "NO_CLEAR_COMPRESSION",
       "details": "Lookback NoneH · range None–None · score None"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T00:59:59.999000+00:00",
-      "price": 43989.7,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_15M_PULLBACK",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -98931,20 +98307,6 @@
       "details": "Lookback NoneH · range None–None · score None"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T01:29:59.999000+00:00",
-      "price": 44125.0,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.68R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-12-05T01:44:59.999000+00:00",
       "price": 43743.7,
@@ -98959,20 +98321,6 @@
       "direction": "UNRESOLVED",
       "state": "NO_CLEAR_COMPRESSION",
       "details": "Lookback NoneH · range None–None · score None"
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T01:44:59.999000+00:00",
-      "price": 43743.7,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_15M_PULLBACK",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -101057,20 +100405,6 @@
       "details": "signal BEARISH_CHOCH_RETEST · level 41714.2 · early EARLY_ENTRY_ARMED · confirmed CONFIRMED_ENTRY_WAIT_TRIGGER · early_terminal False · confirmed_terminal False"
     },
     {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T12:59:59.999000+00:00",
-      "price": 41311.9,
-      "direction": "SHORT",
-      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 1,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "ENTRY_CANDIDATE",
-      "details": "Chọn candidate cấu trúc TREND SHORT · RR 1.84R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
-    },
-    {
       "event_type": "BREAKOUT_RADAR_STATE",
       "time_utc": "2026-12-05T13:14:59.999000+00:00",
       "price": 41685.8,
@@ -101106,20 +100440,6 @@
       "direction": "LONG",
       "state": "PRE_REVERSAL_ALERT",
       "details": "Level 41689.5 · score 65 · PRE-REVERSAL ALERT LONG: vùng $41,689.5 cách giá 0.01% · total 65/100; chưa phải Entry."
-    },
-    {
-      "event_type": "DECISION_ENGINE_V2_STATE",
-      "time_utc": "2026-12-05T13:14:59.999000+00:00",
-      "price": 41685.8,
-      "direction": "UNRESOLVED",
-      "state": "WAIT_NO_VALID_ENTRY",
-      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
-      "candidate_count": 0,
-      "reversal_long_state": "WAIT_SWEEP",
-      "reversal_short_state": "WAIT_SWEEP",
-      "breakout_state": "NO_COMPRESSION",
-      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
-      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
