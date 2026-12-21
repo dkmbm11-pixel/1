@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-21T00:00:00+00:00",
-    "selected_end_utc": "2026-12-21T12:35:22.924000+00:00",
+    "selected_end_utc": "2026-12-21T13:15:34.983000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -22,22 +22,22 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 2784,
+        "record_count": 8354,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797856522924,
-        "first_timestamp_ms": 1795351500000,
-        "last_timestamp_ms": 1797856200000,
+        "requested_end_ms": 1797858934983,
+        "first_timestamp_ms": 1795353000000,
+        "last_timestamp_ms": 1797858900000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
-        "source_window_start_ms": 1795350922925,
-        "database_records_used": false
+        "source_window_start_ms": null,
+        "database_records_used": true
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797856522924,
+        "requested_end_ms": 1797858934983,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -53,9 +53,9 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797856522924,
-          "first_timestamp_ms": 1795352400000,
-          "last_timestamp_ms": 1797854400000,
+          "requested_end_ms": 1797858934983,
+          "first_timestamp_ms": 1795356000000,
+          "last_timestamp_ms": 1797858000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -66,16 +66,16 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797856522924,
-          "first_timestamp_ms": 1795352400000,
-          "last_timestamp_ms": 1797854400000,
+          "requested_end_ms": 1797858934983,
+          "first_timestamp_ms": 1795356000000,
+          "last_timestamp_ms": 1797858000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
           "source_window_start_ms": null,
           "database_records_used": true
         },
-        "source_window_start_ms": 1795350922925
+        "source_window_start_ms": 1795353334984
       }
     },
     "market_database": {
@@ -99,41 +99,30 @@
         "partition_count": 4,
         "integrity_ok_count": 4,
         "integrity_error_count": 0,
-        "total_file_size_bytes": 659456,
+        "total_file_size_bytes": 19030016,
         "total_table_counts": {
-          "ohlcv_candles": 475,
-          "metric_snapshots": 73,
+          "ohlcv_candles": 32698,
+          "metric_snapshots": 18261,
           "key_liquidation_snapshots": 24,
           "key_liquidation_observations": 24,
-          "source_watermarks": 12,
+          "source_watermarks": 13,
           "collection_gaps": 0,
-          "capture_runs": 11
+          "capture_runs": 18
         },
         "capture_run_status_counts": {
           "ANALYZE_SUCCESS": 8,
-          "COLLECTOR_PARTIAL": 3
+          "COLLECTOR_PARTIAL": 8,
+          "COLLECTOR_SUCCESS": 2
         },
         "latest_capture_run": {
-          "run_id": "cb23bce5ed2e48a186112291dd0c9022",
-          "captured_at_ms": 1797855612925,
-          "status": "COLLECTOR_PARTIAL",
+          "run_id": "01e2759999854367aac8412d9d7daf9b",
+          "captured_at_ms": 1797858781085,
+          "status": "COLLECTOR_SUCCESS",
           "details": {
-            "collector": "GITHUB_ACTIONS_SCHEDULED",
-            "failed_datasets": [
-              "BINANCE_SPOT:1m",
-              "BINANCE_USDM_FUTURES:1m",
-              "BINANCE_USDM_FUTURES:5m",
-              "BINANCE_USDM_FUTURES:15m",
-              "BINANCE_USDM_FUTURES:1h",
-              "BINANCE_USDM_FUTURES:4h",
-              "BINANCE_USDM_FUTURES:1d",
-              "funding_rate",
-              "open_interest",
-              "top_trader_positions",
-              "top_trader_accounts"
-            ],
+            "collector": "LOCAL_WINDOWS",
+            "failed_datasets": [],
             "heatmap_stored": false,
-            "partial": true,
+            "partial": false,
             "restored_months": [
               "2026-11",
               "2026-12"
@@ -141,106 +130,132 @@
             "results": [
               {
                 "dataset": "BINANCE_SPOT:1m",
-                "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "gap_count": 0,
+                "inserted": 6,
+                "last_open_time_ms": 1797858720000,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:1m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "gap_count": 0,
+                "inserted": 6,
+                "last_open_time_ms": 1797858720000,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:5m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "gap_count": 0,
+                "inserted": 1,
+                "last_open_time_ms": 1797858300000,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:15m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797857100000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:1h",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797854400000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:4h",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797840000000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:1d",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797724800000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "funding_rate",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                 "inserted": 0,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
-                "api_window_start_ms": 1795350012925,
+                "api_window_start_ms": 1795353181085,
                 "dataset": "open_interest",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                 "history_window_truncated": false,
-                "inserted": 0,
-                "months": [],
-                "requested_start_ms": 1795350012925,
-                "status": "UNAVAILABLE"
+                "inserted": 2,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "requested_start_ms": 1797858300001,
+                "status": "READY"
               },
               {
                 "dataset": "top_trader_positions",
                 "inserted": 0,
                 "months": [],
-                "status": "MISSING_API_KEY"
+                "pages": 1,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "top_trader_accounts",
                 "inserted": 0,
                 "months": [],
-                "status": "MISSING_API_KEY"
+                "pages": 1,
+                "status": "NO_NEW_ROWS"
               }
-            ]
+            ],
+            "runtime": {
+              "github_event_name": "LOCAL_RUN",
+              "github_run_id": "UNAVAILABLE",
+              "runner_arch": "AMD64",
+              "runner_environment": "LOCAL",
+              "runner_os": "Windows"
+            }
           }
         },
         "latest_collector_run": {
-          "run_id": "cb23bce5ed2e48a186112291dd0c9022",
-          "captured_at_ms": 1797855612925,
-          "status": "COLLECTOR_PARTIAL",
+          "run_id": "01e2759999854367aac8412d9d7daf9b",
+          "captured_at_ms": 1797858781085,
+          "status": "COLLECTOR_SUCCESS",
           "details": {
-            "collector": "GITHUB_ACTIONS_SCHEDULED",
-            "failed_datasets": [
-              "BINANCE_SPOT:1m",
-              "BINANCE_USDM_FUTURES:1m",
-              "BINANCE_USDM_FUTURES:5m",
-              "BINANCE_USDM_FUTURES:15m",
-              "BINANCE_USDM_FUTURES:1h",
-              "BINANCE_USDM_FUTURES:4h",
-              "BINANCE_USDM_FUTURES:1d",
-              "funding_rate",
-              "open_interest",
-              "top_trader_positions",
-              "top_trader_accounts"
-            ],
+            "collector": "LOCAL_WINDOWS",
+            "failed_datasets": [],
             "heatmap_stored": false,
-            "partial": true,
+            "partial": false,
             "restored_months": [
               "2026-11",
               "2026-12"
@@ -248,83 +263,121 @@
             "results": [
               {
                 "dataset": "BINANCE_SPOT:1m",
-                "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "gap_count": 0,
+                "inserted": 6,
+                "last_open_time_ms": 1797858720000,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:1m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "gap_count": 0,
+                "inserted": 6,
+                "last_open_time_ms": 1797858720000,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:5m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "gap_count": 0,
+                "inserted": 1,
+                "last_open_time_ms": 1797858300000,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:15m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797857100000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:1h",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797854400000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:4h",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797840000000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "BINANCE_USDM_FUTURES:1d",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "gap_count": 0,
                 "inserted": 0,
+                "last_open_time_ms": 1797724800000,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 1,
+                "rejected": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "funding_rate",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                 "inserted": 0,
                 "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 0,
+                "status": "NO_NEW_ROWS"
               },
               {
-                "api_window_start_ms": 1795350012925,
+                "api_window_start_ms": 1795353181085,
                 "dataset": "open_interest",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                 "history_window_truncated": false,
-                "inserted": 0,
-                "months": [],
-                "requested_start_ms": 1795350012925,
-                "status": "UNAVAILABLE"
+                "inserted": 2,
+                "months": [
+                  "2026-12"
+                ],
+                "pages": 1,
+                "requested_start_ms": 1797858300001,
+                "status": "READY"
               },
               {
                 "dataset": "top_trader_positions",
                 "inserted": 0,
                 "months": [],
-                "status": "MISSING_API_KEY"
+                "pages": 1,
+                "status": "NO_NEW_ROWS"
               },
               {
                 "dataset": "top_trader_accounts",
                 "inserted": 0,
                 "months": [],
-                "status": "MISSING_API_KEY"
+                "pages": 1,
+                "status": "NO_NEW_ROWS"
               }
-            ]
+            ],
+            "runtime": {
+              "github_event_name": "LOCAL_RUN",
+              "github_run_id": "UNAVAILABLE",
+              "runner_arch": "AMD64",
+              "runner_environment": "LOCAL",
+              "runner_os": "Windows"
+            }
           }
         },
         "months": [
@@ -384,12 +437,12 @@
           },
           {
             "month": "2026-11",
-            "file_size_bytes": 94208,
+            "file_size_bytes": 3977216,
             "integrity_check": "ok",
             "schema_version": "3",
             "table_counts": {
-              "ohlcv_candles": 30,
-              "metric_snapshots": 0,
+              "ohlcv_candles": 3941,
+              "metric_snapshots": 5300,
               "key_liquidation_snapshots": 0,
               "key_liquidation_observations": 0,
               "source_watermarks": 0,
@@ -397,9 +450,19 @@
               "capture_runs": 0
             },
             "ohlcv_by_market_interval": {
-              "BINANCE_USDM_FUTURES:1d": 30
+              "BINANCE_USDM_FUTURES:15m": 907,
+              "BINANCE_USDM_FUTURES:1d": 30,
+              "BINANCE_USDM_FUTURES:1h": 226,
+              "BINANCE_USDM_FUTURES:4h": 56,
+              "BINANCE_USDM_FUTURES:5m": 2722
             },
-            "metrics_by_id": {},
+            "metrics_by_id": {
+              "funding_rate": 28,
+              "open_interest_5m": 2434,
+              "open_interest_value_5m": 2434,
+              "top_trader_accounts": 202,
+              "top_trader_positions": 202
+            },
             "key_liquidation_by_range": {},
             "key_liquidation_observations_by_range": {},
             "watermark_status_counts": {},
@@ -411,40 +474,48 @@
           },
           {
             "month": "2026-12",
-            "file_size_bytes": 376832,
+            "file_size_bytes": 14864384,
             "integrity_check": "ok",
             "schema_version": "3",
             "table_counts": {
-              "ohlcv_candles": 384,
-              "metric_snapshots": 73,
+              "ohlcv_candles": 28696,
+              "metric_snapshots": 12961,
               "key_liquidation_snapshots": 24,
               "key_liquidation_observations": 24,
-              "source_watermarks": 12,
+              "source_watermarks": 13,
               "collection_gaps": 0,
-              "capture_runs": 11
+              "capture_runs": 18
             },
             "ohlcv_by_market_interval": {
-              "BINANCE_USDM_FUTURES:15m": 155,
+              "BINANCE_SPOT:1m": 10085,
+              "BINANCE_USDM_FUTURES:15m": 1972,
               "BINANCE_USDM_FUTURES:1d": 20,
-              "BINANCE_USDM_FUTURES:1h": 120,
-              "BINANCE_USDM_FUTURES:4h": 89
+              "BINANCE_USDM_FUTURES:1h": 493,
+              "BINANCE_USDM_FUTURES:1m": 10085,
+              "BINANCE_USDM_FUTURES:4h": 123,
+              "BINANCE_USDM_FUTURES:5m": 5918
             },
             "metrics_by_id": {
               "btc_price": 8,
               "funding_4h": 8,
+              "funding_rate": 62,
               "futures_cvd_15m": 5,
               "futures_cvd_1h": 8,
               "futures_taker_delta_15m": 5,
               "open_interest_4h": 1,
+              "open_interest_5m": 5919,
               "open_interest_delta_15m": 5,
               "open_interest_delta_1h": 2,
               "open_interest_delta_4h": 1,
+              "open_interest_value_5m": 5919,
               "spot_cvd_15m": 5,
               "spot_cvd_1h": 8,
               "spot_cvd_4h": 8,
               "spot_taker_delta_15m": 5,
               "top_trader_1h": 2,
-              "top_trader_accounts_1h": 2
+              "top_trader_accounts": 494,
+              "top_trader_accounts_1h": 2,
+              "top_trader_positions": 494
             },
             "key_liquidation_by_range": {
               "24h": {
@@ -466,36 +537,24 @@
               "7d": 8
             },
             "watermark_status_counts": {
-              "MISSING_API_KEY": 2,
-              "READY": 1,
-              "UNAVAILABLE": 9
+              "NO_NEW_ROWS": 7,
+              "READY": 6
             },
             "collection_gap_status_counts": {},
             "capture_run_status_counts": {
               "ANALYZE_SUCCESS": 8,
-              "COLLECTOR_PARTIAL": 3
+              "COLLECTOR_PARTIAL": 8,
+              "COLLECTOR_SUCCESS": 2
             },
             "latest_capture_run": {
-              "run_id": "cb23bce5ed2e48a186112291dd0c9022",
-              "captured_at_ms": 1797855612925,
-              "status": "COLLECTOR_PARTIAL",
+              "run_id": "01e2759999854367aac8412d9d7daf9b",
+              "captured_at_ms": 1797858781085,
+              "status": "COLLECTOR_SUCCESS",
               "details": {
-                "collector": "GITHUB_ACTIONS_SCHEDULED",
-                "failed_datasets": [
-                  "BINANCE_SPOT:1m",
-                  "BINANCE_USDM_FUTURES:1m",
-                  "BINANCE_USDM_FUTURES:5m",
-                  "BINANCE_USDM_FUTURES:15m",
-                  "BINANCE_USDM_FUTURES:1h",
-                  "BINANCE_USDM_FUTURES:4h",
-                  "BINANCE_USDM_FUTURES:1d",
-                  "funding_rate",
-                  "open_interest",
-                  "top_trader_positions",
-                  "top_trader_accounts"
-                ],
+                "collector": "LOCAL_WINDOWS",
+                "failed_datasets": [],
                 "heatmap_stored": false,
-                "partial": true,
+                "partial": false,
                 "restored_months": [
                   "2026-11",
                   "2026-12"
@@ -503,106 +562,132 @@
                 "results": [
                   {
                     "dataset": "BINANCE_SPOT:1m",
-                    "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "gap_count": 0,
+                    "inserted": 6,
+                    "last_open_time_ms": 1797858720000,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:1m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "gap_count": 0,
+                    "inserted": 6,
+                    "last_open_time_ms": 1797858720000,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:5m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "gap_count": 0,
+                    "inserted": 1,
+                    "last_open_time_ms": 1797858300000,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:15m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797857100000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:1h",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797854400000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:4h",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797840000000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:1d",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797724800000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "funding_rate",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                     "inserted": 0,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
-                    "api_window_start_ms": 1795350012925,
+                    "api_window_start_ms": 1795353181085,
                     "dataset": "open_interest",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                     "history_window_truncated": false,
-                    "inserted": 0,
-                    "months": [],
-                    "requested_start_ms": 1795350012925,
-                    "status": "UNAVAILABLE"
+                    "inserted": 2,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "requested_start_ms": 1797858300001,
+                    "status": "READY"
                   },
                   {
                     "dataset": "top_trader_positions",
                     "inserted": 0,
                     "months": [],
-                    "status": "MISSING_API_KEY"
+                    "pages": 1,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "top_trader_accounts",
                     "inserted": 0,
                     "months": [],
-                    "status": "MISSING_API_KEY"
+                    "pages": 1,
+                    "status": "NO_NEW_ROWS"
                   }
-                ]
+                ],
+                "runtime": {
+                  "github_event_name": "LOCAL_RUN",
+                  "github_run_id": "UNAVAILABLE",
+                  "runner_arch": "AMD64",
+                  "runner_environment": "LOCAL",
+                  "runner_os": "Windows"
+                }
               }
             },
             "latest_collector_run": {
-              "run_id": "cb23bce5ed2e48a186112291dd0c9022",
-              "captured_at_ms": 1797855612925,
-              "status": "COLLECTOR_PARTIAL",
+              "run_id": "01e2759999854367aac8412d9d7daf9b",
+              "captured_at_ms": 1797858781085,
+              "status": "COLLECTOR_SUCCESS",
               "details": {
-                "collector": "GITHUB_ACTIONS_SCHEDULED",
-                "failed_datasets": [
-                  "BINANCE_SPOT:1m",
-                  "BINANCE_USDM_FUTURES:1m",
-                  "BINANCE_USDM_FUTURES:5m",
-                  "BINANCE_USDM_FUTURES:15m",
-                  "BINANCE_USDM_FUTURES:1h",
-                  "BINANCE_USDM_FUTURES:4h",
-                  "BINANCE_USDM_FUTURES:1d",
-                  "funding_rate",
-                  "open_interest",
-                  "top_trader_positions",
-                  "top_trader_accounts"
-                ],
+                "collector": "LOCAL_WINDOWS",
+                "failed_datasets": [],
                 "heatmap_stored": false,
-                "partial": true,
+                "partial": false,
                 "restored_months": [
                   "2026-11",
                   "2026-12"
@@ -610,83 +695,121 @@
                 "results": [
                   {
                     "dataset": "BINANCE_SPOT:1m",
-                    "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "gap_count": 0,
+                    "inserted": 6,
+                    "last_open_time_ms": 1797858720000,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:1m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "gap_count": 0,
+                    "inserted": 6,
+                    "last_open_time_ms": 1797858720000,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:5m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "gap_count": 0,
+                    "inserted": 1,
+                    "last_open_time_ms": 1797858300000,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:15m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797857100000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:1h",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797854400000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:4h",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797840000000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "BINANCE_USDM_FUTURES:1d",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "gap_count": 0,
                     "inserted": 0,
+                    "last_open_time_ms": 1797724800000,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 1,
+                    "rejected": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "funding_rate",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                     "inserted": 0,
                     "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 0,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
-                    "api_window_start_ms": 1795350012925,
+                    "api_window_start_ms": 1795353181085,
                     "dataset": "open_interest",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
                     "history_window_truncated": false,
-                    "inserted": 0,
-                    "months": [],
-                    "requested_start_ms": 1795350012925,
-                    "status": "UNAVAILABLE"
+                    "inserted": 2,
+                    "months": [
+                      "2026-12"
+                    ],
+                    "pages": 1,
+                    "requested_start_ms": 1797858300001,
+                    "status": "READY"
                   },
                   {
                     "dataset": "top_trader_positions",
                     "inserted": 0,
                     "months": [],
-                    "status": "MISSING_API_KEY"
+                    "pages": 1,
+                    "status": "NO_NEW_ROWS"
                   },
                   {
                     "dataset": "top_trader_accounts",
                     "inserted": 0,
                     "months": [],
-                    "status": "MISSING_API_KEY"
+                    "pages": 1,
+                    "status": "NO_NEW_ROWS"
                   }
-                ]
+                ],
+                "runtime": {
+                  "github_event_name": "LOCAL_RUN",
+                  "github_run_id": "UNAVAILABLE",
+                  "runner_arch": "AMD64",
+                  "runner_environment": "LOCAL",
+                  "runner_os": "Windows"
+                }
               }
             },
             "error": null
@@ -746,7 +869,7 @@
           }
         },
         "query_start_ms": 1794614400000,
-        "query_end_ms": 1797856522924,
+        "query_end_ms": 1797858934983,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -781,7 +904,7 @@
       "binance_1_0_py_sha256": "d0236f7ac43b2d127314b84b65592294004a4299b21ff720f52dd3284a8a2787",
       "embedded_replay_engine_sha256": "a9e434edc511c881c1842150d2247b5d9e716ef2a9b0fce3e6920450c30f9ea7",
       "binance_decision_engine_py_sha256": "e97bbec6f9eed690fe8c414774ef355e473c41aa4a1558b045fcc38909af2065",
-      "binance_market_database_py_sha256": "7ea7bac7c67321d48cca420bd159e5f0508e05b3c8700c359abbfcc462b6f86a"
+      "binance_market_database_py_sha256": "035e80bcb153a2835954a81934b9c878fb02414dc7c967da8cf7c96751da9713"
     },
     "source_fingerprint_paths": {
       "binance_1_0_py": "C:\\Users\\x\\Desktop\\binance 1.0\\binance 1.0.py",
@@ -818,14 +941,14 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2930,
+    "replay_bars_15m": 2933,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2782,
-      "open_interest_delta_1h": 2779,
-      "open_interest_delta_4h": 2767,
-      "funding": 2930,
-      "top_trader_positions": 2782,
-      "top_trader_accounts": 2782
+      "open_interest_delta_15m": 2784,
+      "open_interest_delta_1h": 2781,
+      "open_interest_delta_4h": 2769,
+      "funding": 2933,
+      "top_trader_positions": 2781,
+      "top_trader_accounts": 2781
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 24,
@@ -867,14 +990,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 9,
+      "bars_with_any_valid_range": 12,
       "bars_by_range": {
-        "24h": 9,
-        "3d": 9,
-        "7d": 9
+        "24h": 12,
+        "3d": 12,
+        "7d": 12
       },
-      "bars_with_long_zones": 9,
-      "bars_with_short_zones": 9,
+      "bars_with_long_zones": 12,
+      "bars_with_short_zones": 12,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -886,22 +1009,22 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 2784,
+        "record_count": 8354,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797856522924,
-        "first_timestamp_ms": 1795351500000,
-        "last_timestamp_ms": 1797856200000,
+        "requested_end_ms": 1797858934983,
+        "first_timestamp_ms": 1795353000000,
+        "last_timestamp_ms": 1797858900000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
-        "source_window_start_ms": 1795350922925,
-        "database_records_used": false
+        "source_window_start_ms": null,
+        "database_records_used": true
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797856522924,
+        "requested_end_ms": 1797858934983,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -917,9 +1040,9 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797856522924,
-          "first_timestamp_ms": 1795352400000,
-          "last_timestamp_ms": 1797854400000,
+          "requested_end_ms": 1797858934983,
+          "first_timestamp_ms": 1795356000000,
+          "last_timestamp_ms": 1797858000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -930,33 +1053,33 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 696,
           "requested_start_ms": 1795219200000,
-          "requested_end_ms": 1797856522924,
-          "first_timestamp_ms": 1795352400000,
-          "last_timestamp_ms": 1797854400000,
+          "requested_end_ms": 1797858934983,
+          "first_timestamp_ms": 1795356000000,
+          "last_timestamp_ms": 1797858000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
           "source_window_start_ms": null,
           "database_records_used": true
         },
-        "source_window_start_ms": 1795350922925
+        "source_window_start_ms": 1795353334984
       }
     },
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 240,
-      "WAIT_SETUP": 2690
+      "WAIT_SETUP": 2693
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
-      "WAIT_NO_VALID_ENTRY": 2690
+      "WAIT_NO_VALID_ENTRY": 2693
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
       "EARLY_TRIGGERED": 93,
-      "INVALIDATED": 68,
-      "STALE_REVERSAL_EVENT": 549,
+      "INVALIDATED": 70,
+      "STALE_REVERSAL_EVENT": 550,
       "SWEEP_RECLAIM_WATCH": 152,
       "WAIT_SWEEP": 2062
     },
@@ -966,13 +1089,13 @@
       "INVALIDATED": 42,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 2021
+      "WAIT_SWEEP": 2024
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
-      "NO_COMPRESSION": 1983,
+      "NO_COMPRESSION": 1986,
       "PRE_BREAKOUT_WATCH": 835
     },
     "decision_engine_v2_trend_state_counts": {
@@ -980,8 +1103,8 @@
       "WAIT_15M_PULLBACK": 61,
       "WAIT_1H_4H_ALIGNMENT": 1648,
       "WAIT_DAILY_STRUCTURE": 768,
-      "WAIT_RR_QUALITY": 3,
-      "WAIT_SPOT_FUTURES_FLOW": 421,
+      "WAIT_RR_QUALITY": 4,
+      "WAIT_SPOT_FUTURES_FLOW": 423,
       "WAIT_TARGET_CONFIRMATION": 9
     },
     "decision_engine_v2_candidate_bars": 240,
@@ -3130,12 +3253,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2895,
+      "NOT_EVALUATED": 2898,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2895,
+      "NOT_EVALUATED": 2898,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -4314,7 +4437,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2930
+      "WAIT_NO_VALID_ENTRY": 2933
     },
     "pre_breakout_watch_events": 45,
     "pre_breakout_watch_instances": 45,
@@ -5506,7 +5629,7 @@
     ],
     "breakout_events": 65,
     "breakout_detected_events": 65,
-    "breakout_lifecycle_events": 363,
+    "breakout_lifecycle_events": 364,
     "breakout_timeframe_detected_events": 69,
     "breakout_timeframe_detection_state_counts": {
       "15m:EARLY_BREAKOUT": 48,
@@ -5553,7 +5676,7 @@
       "FAILED_BREAKOUT": 70,
       "RETEST_HOLD_CONTINUATION": 92,
       "RETEST_IN_PROGRESS": 47,
-      "SECOND_LEG": 64
+      "SECOND_LEG": 65
     },
     "breakout_state_event_counts": {
       "BREAKOUT_CONTINUATION": 43,
@@ -5563,7 +5686,7 @@
       "FAILED_BREAKOUT": 70,
       "RETEST_HOLD_CONTINUATION": 92,
       "RETEST_IN_PROGRESS": 47,
-      "SECOND_LEG": 64
+      "SECOND_LEG": 65
     },
     "pre_breakout_max_valid_lead_hours": 24,
     "pre_breakout_matched_breakouts": 2,
@@ -5692,21 +5815,21 @@
       }
     ],
     "failed_breakout_state_events": 70,
-    "reversal_pre_alert_events": 3095,
-    "reversal_setup_events": 2364,
-    "reversal_setup_lifecycle_events": 2364,
+    "reversal_pre_alert_events": 3100,
+    "reversal_setup_events": 2365,
+    "reversal_setup_lifecycle_events": 2365,
     "reversal_setup_instances": 622,
-    "reversal_setup_active_instances": 1,
+    "reversal_setup_active_instances": 0,
     "reversal_setup_terminal_outcomes": {
       "BOTH_LANES_TERMINAL": 57,
-      "EXPIRED": 141,
+      "EXPIRED": 142,
       "INVALIDATED": 220,
       "SIGNAL_LOST_TIMEOUT": 99,
       "SUPERSEDED": 98,
       "TARGET_REACHED_BEFORE_ENTRY": 6
     },
     "reversal_setup_early_lane_terminal_outcomes": {
-      "EARLY_ENTRY_EXPIRED": 148,
+      "EARLY_ENTRY_EXPIRED": 149,
       "EARLY_ENTRY_INVALIDATED": 174,
       "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 86,
       "INVALIDATED": 46,
@@ -5714,7 +5837,7 @@
       "TARGET_REACHED_BEFORE_ENTRY": 4
     },
     "reversal_setup_confirmed_lane_terminal_outcomes": {
-      "CONFIRMED_ENTRY_EXPIRED": 172,
+      "CONFIRMED_ENTRY_EXPIRED": 173,
       "CONFIRMED_ENTRY_INVALIDATED": 188,
       "CONFIRMED_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 13,
       "INVALIDATED": 51,
@@ -6463,7 +6586,7 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 207,
-      "WAIT_DAILY_BIAS": 1335,
+      "WAIT_DAILY_BIAS": 1338,
       "WAIT_FLOW": 1202,
       "WAIT_FLOW_CONFIRMATION": 64,
       "WAIT_LIQUIDITY_TARGET": 1
@@ -6472,7 +6595,7 @@
       "ALIGNED": 186,
       "COUNTER_DAILY_TREND": 207,
       "DAILY_BIAS_UNAVAILABLE": 1097,
-      "DAILY_STRUCTURE_MIXED": 238,
+      "DAILY_STRUCTURE_MIXED": 241,
       "NOT_CHECKED": 1202
     },
     "trend_trade_gate_reason_counts": {
@@ -6480,7 +6603,7 @@
       "Có nến rejection nhưng chưa có cụm liquidation hợp lệ nằm phía trước Entry để làm TP.": 1,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 238,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 241,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1097,
       "Directional flow chưa có một hướng trọng số rõ ràng.": 1202,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 64,
@@ -6488,7 +6611,7 @@
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 240,
-      "WAIT_NO_VALID_ENTRY": 2690
+      "WAIT_NO_VALID_ENTRY": 2693
     },
     "entry_decision_selected_side_counts": {
       "LONG": 100,
@@ -6503,19 +6626,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 240,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11525,
-      "NO_PLAN_AVAILABLE": 11642,
+      "PLAN_NOT_STRUCTURALLY_READY": 11537,
+      "NO_PLAN_AVAILABLE": 11654,
       "SELECTED_STRUCTURAL_CANDIDATE": 240,
       "TARGET_NOT_MARKET_VALIDATED": 9,
       "LOWER_PRIORITY_SAME_DIRECTION": 24
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5860,
-      "REVERSAL_EARLY": 5860,
-      "BREAKOUT_RETEST": 2930,
-      "BREAKOUT_EARLY": 2930,
-      "BREAKOUT_NO_RETEST": 2930,
-      "TREND": 2930
+      "REVERSAL_CONFIRMED": 5866,
+      "REVERSAL_EARLY": 5866,
+      "BREAKOUT_RETEST": 2933,
+      "BREAKOUT_EARLY": 2933,
+      "BREAKOUT_NO_RETEST": 2933,
+      "TREND": 2933
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "REVERSAL_EARLY": 180,
@@ -11191,7 +11314,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 17,
+          "observation_bars": 20,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -11212,7 +11335,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 14,
+          "observation_bars": 17,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -11233,7 +11356,7 @@
           "outcome_time_utc": null,
           "bars_to_entry": 1,
           "bars_to_outcome": null,
-          "observation_bars": 1,
+          "observation_bars": 4,
           "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
           "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
           "verified_fill": false
@@ -13843,7 +13966,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 17,
+        "observation_bars": 20,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -13864,7 +13987,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 14,
+        "observation_bars": 17,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -13885,7 +14008,7 @@
         "outcome_time_utc": null,
         "bars_to_entry": 1,
         "bars_to_outcome": null,
-        "observation_bars": 1,
+        "observation_bars": 4,
         "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
         "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
         "verified_fill": false
@@ -14309,11 +14432,11 @@
       },
       "rate_denominator": "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes only; ambiguous, unresolved, no-touch and invalid plans are excluded."
     },
-    "event_count": 12840,
+    "event_count": 12854,
     "first_replay_time_utc": "2026-11-21T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-21T12:29:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-21T13:14:59.999000+00:00",
     "first_price": 58970.4,
-    "last_price": 45008.1
+    "last_price": 45092.7
   },
   "events": [
     {
@@ -197581,6 +197704,152 @@
       "reversal_short_state": "WAIT_SWEEP",
       "breakout_state": "NO_COMPRESSION",
       "trend_state": "WAIT_15M_PULLBACK",
+      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T12:44:59.999000+00:00",
+      "price": 45099.3,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 45066.2–47450.0 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T12:44:59.999000+00:00",
+      "price": 45099.3,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T12:44:59.999000+00:00",
+      "price": 45099.3,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44858.0 · score 27 · OBSERVATION ZONE LONG: $44,858.0 cách giá 0.54% · approach 27/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T12:44:59.999000+00:00",
+      "price": 45099.3,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45260.5 · score 35 · OBSERVATION ZONE SHORT: $45,260.5 cách giá 0.36% · approach 35/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-21T12:44:59.999000+00:00",
+      "price": 45099.3,
+      "direction": "LONG",
+      "setup_id": "LONG-0302",
+      "state": "SETUP_CLOSED",
+      "early_state": "EARLY_ENTRY_EXPIRED",
+      "confirmed_state": "CONFIRMED_ENTRY_EXPIRED",
+      "early_structural_state": "EARLY_ENTRY_EXPIRED",
+      "confirmed_structural_state": "CONFIRMED_ENTRY_EXPIRED",
+      "early_terminal": true,
+      "confirmed_terminal": true,
+      "terminal_outcome": "EXPIRED",
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 46066.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SUPPORT_REJECTION",
+      "level": 44818.0,
+      "details": "signal BULLISH_SUPPORT_REJECTION · level 44818.0 · early EARLY_ENTRY_EXPIRED · confirmed CONFIRMED_ENTRY_EXPIRED · early_terminal True · confirmed_terminal True"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T12:59:59.999000+00:00",
+      "price": 45040.5,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44858.0–47450.0 · score 49"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T12:59:59.999000+00:00",
+      "price": 45040.5,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T12:59:59.999000+00:00",
+      "price": 45040.5,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44858.0 · score 50 · OBSERVATION ZONE LONG: $44,858.0 cách giá 0.41% · approach 35/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T12:59:59.999000+00:00",
+      "price": 45040.5,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45260.5 · score 50 · OBSERVATION ZONE SHORT: $45,260.5 cách giá 0.49% · approach 35/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T13:14:59.999000+00:00",
+      "price": 45092.7,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44858.0–47450.0 · score 41"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T13:14:59.999000+00:00",
+      "price": 45092.7,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "BREAKOUT_LIFECYCLE",
+      "time_utc": "2026-12-21T13:14:59.999000+00:00",
+      "price": 45092.7,
+      "direction": "BEARISH",
+      "state": "SECOND_LEG",
+      "details": "Selected TF 1h · level 45677.2"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T13:14:59.999000+00:00",
+      "price": 45092.7,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44858.0 · score 42 · OBSERVATION ZONE LONG: $44,858.0 cách giá 0.52% · approach 27/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "DECISION_ENGINE_V2_STATE",
+      "time_utc": "2026-12-21T13:14:59.999000+00:00",
+      "price": 45092.7,
+      "direction": "UNRESOLVED",
+      "state": "WAIT_NO_VALID_ENTRY",
+      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
+      "candidate_count": 0,
+      "reversal_long_state": "STALE_REVERSAL_EVENT",
+      "reversal_short_state": "WAIT_SWEEP",
+      "breakout_state": "NO_COMPRESSION",
+      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
       "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     }
   ]
