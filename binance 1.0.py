@@ -18777,6 +18777,10 @@ class HistoricalReplayEngine:
                         "ready_time_utc": event.get("time_utc"), "ready_price": event.get("price"),
                         "signal": event.get("signal"), "level": event.get("level"),
                         "execution_state_at_ready": execution_state,
+                        "entry_min": event.get("early_entry_min"),
+                        "entry_max": event.get("early_entry_max"),
+                        "entry_target_at_ready": event.get("early_take_profit_1"),
+                        "entry_stop_at_ready": event.get("early_stop_loss"),
                     })
                     if execution_state == wait_live_state:
                         structurally_ready_wait_live[lane].add(setup_id)
@@ -18847,6 +18851,265 @@ class HistoricalReplayEngine:
             "early_ready_target_audit_state_counts": dict(sorted(ready_target_audit_states["EARLY"].items())),
             "confirmed_ready_target_audit_state_counts": dict(sorted(ready_target_audit_states["CONFIRMED"].items())),
         }
+
+
+    @staticmethod
+    def _audit_early_reversal_target_order_1m(setup_summary, execution_candles,
+                                               execution_window_end_ms=None):
+        """Refine only 15M same-candle Early Reversal target cases with closed 1M OHLC.
+
+        The Entry zone and TP1 are frozen from the first structurally-ready 15M
+        snapshot. Only 1M candles strictly after that close are eligible. A
+        zone touch is an OHLC estimate, never a verified order fill.
+        """
+        cases = (setup_summary or {}).get("early_ready_target_before_entry_cases") or []
+        ambiguous_cases = [
+            item for item in cases
+            if isinstance(item, dict)
+            and str(((item.get("target_before_entry_audit") or {}).get("classification")) or "").upper()
+                == "SAME_CANDLE_ORDER_UNKNOWN"
+        ]
+
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def timestamp_ms(value):
+            if value in (None, ""):
+                return None
+            try:
+                if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                    return int(value)
+                raw = str(value).strip()
+                if raw.isdigit():
+                    return int(raw)
+                parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return int(parsed.timestamp() * 1000)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        summary = {
+            "status": "NOT_REQUIRED" if not ambiguous_cases else "UNAVAILABLE",
+            "method": "FROZEN_FIRST_READY_ENTRY_ZONE_VS_TP1_CLOSED_1M_OHLC",
+            "candidate_count": len(ambiguous_cases),
+            "audited_count": 0,
+            "outcome_counts": {},
+            "verified_fill_count": 0,
+            "limitations": [
+                "Entry-zone interaction is an OHLC touch estimate, not a verified exchange fill.",
+                "The first structurally-ready Entry zone and TP1 are frozen; later changing plans are not substituted.",
+                "Only fully closed 1M candles strictly after the first structural-ready 15M close are scanned.",
+                "If Entry-zone and TP1 touches occur in the same 1M candle, event order remains ambiguous.",
+                "A missing 1M candle truncates that case; later candles are never used across a gap.",
+            ],
+        }
+        if not ambiguous_cases:
+            (setup_summary or {})["early_ready_target_before_entry_1m_audit"] = summary
+            return summary
+
+        candles_by_close = {}
+        conflicting_close_times = set()
+        for item in execution_candles or []:
+            if not isinstance(item, dict):
+                continue
+            close_ms = timestamp_ms(item.get("close_time_ms"))
+            values = {key: number(item.get(key)) for key in ("open", "high", "low", "close")}
+            if close_ms is None or close_ms <= 0 or any(value is None for value in values.values()):
+                continue
+            opn, high, low, close = (values[key] for key in ("open", "high", "low", "close"))
+            if min(opn, high, low, close) <= 0 or high < max(opn, close, low) or low > min(opn, close):
+                continue
+            normalized = {
+                "open": opn, "high": high, "low": low, "close": close,
+                "time_ms": close_ms,
+                "time_utc": datetime.fromtimestamp(close_ms / 1000.0, timezone.utc).isoformat(timespec="milliseconds"),
+            }
+            prior = candles_by_close.get(close_ms)
+            if prior is not None and any(prior[key] != normalized[key] for key in ("open", "high", "low", "close")):
+                conflicting_close_times.add(close_ms)
+            else:
+                candles_by_close[close_ms] = normalized
+
+        available_stamps = sorted(candles_by_close)
+        window_end = timestamp_ms(execution_window_end_ms)
+        if window_end is None and available_stamps:
+            window_end = available_stamps[-1]
+
+        outcome_counts = {}
+        audited_count = 0
+        for case in ambiguous_cases:
+            audit_15m = case.get("target_before_entry_audit") or {}
+            side = str(case.get("direction") or "").strip().upper()
+            ready_ms = timestamp_ms(case.get("ready_time_ms") or case.get("ready_time_utc"))
+            target_close_ms = timestamp_ms(audit_15m.get("candle_close_time_ms"))
+            entry_min = number(case.get("entry_min"))
+            entry_max = number(case.get("entry_max"))
+            target = number(case.get("entry_target_at_ready"))
+            ready_price = number(case.get("ready_price"))
+
+            result = {
+                "state": "UNRESOLVED",
+                "classification": "UNRESOLVED",
+                "source": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_FILL",
+                "target_at_structural_ready": target,
+                "target_at_15m_audit": number(audit_15m.get("target")),
+                "entry_min": entry_min,
+                "entry_max": entry_max,
+                "ready_time_ms": ready_ms,
+                "target_candle_close_time_ms": target_close_ms,
+                "first_entry_zone_touch_time_utc": None,
+                "target_touch_time_utc": None,
+                "entry_zone_touched_before_target": False,
+                "verified_fill": False,
+            }
+
+            geometry_ok = (
+                side in ("LONG", "SHORT")
+                and None not in (entry_min, entry_max, target)
+                and entry_min > 0 and entry_max >= entry_min and target > 0
+                and (
+                    (side == "LONG" and target > entry_max)
+                    or (side == "SHORT" and target < entry_min)
+                )
+            )
+            if not geometry_ok:
+                result.update({
+                    "state": "ENTRY_PLAN_NOT_VALID_AT_FIRST_READY",
+                    "classification": "ENTRY_PLAN_NOT_VALID_AT_FIRST_READY",
+                })
+            elif ready_ms is None or target_close_ms is None or target_close_ms <= ready_ms:
+                result.update({
+                    "state": "INVALID_OR_MISSING_TIME_WINDOW",
+                    "classification": "INVALID_OR_MISSING_TIME_WINDOW",
+                })
+            elif window_end is not None and target_close_ms > window_end:
+                result.update({
+                    "state": "EXECUTION_WINDOW_INCOMPLETE",
+                    "classification": "EXECUTION_WINDOW_INCOMPLETE",
+                })
+            elif (target_close_ms - ready_ms) % 60_000 != 0:
+                result.update({
+                    "state": "NON_ALIGNED_1M_WINDOW",
+                    "classification": "NON_ALIGNED_1M_WINDOW",
+                })
+            elif side == "LONG" and ready_price is not None and ready_price >= target:
+                result.update({
+                    "state": "TARGET_ALREADY_PASSED_AT_STRUCTURAL_READY_CLOSE",
+                    "classification": "TARGET_BEFORE_ENTRY_CONFIRMED_AT_READY",
+                    "target_touch_time_utc": case.get("ready_time_utc"),
+                })
+            elif side == "SHORT" and ready_price is not None and ready_price <= target:
+                result.update({
+                    "state": "TARGET_ALREADY_PASSED_AT_STRUCTURAL_READY_CLOSE",
+                    "classification": "TARGET_BEFORE_ENTRY_CONFIRMED_AT_READY",
+                    "target_touch_time_utc": case.get("ready_time_utc"),
+                })
+            else:
+                minute_rows = []
+                missing_minute = None
+                for close_ms in range(ready_ms + 60_000, target_close_ms + 1, 60_000):
+                    if close_ms in conflicting_close_times:
+                        missing_minute = close_ms
+                        break
+                    candle = candles_by_close.get(close_ms)
+                    if candle is None:
+                        missing_minute = close_ms
+                        break
+                    minute_rows.append(candle)
+                if missing_minute is not None:
+                    result.update({
+                        "state": "MINUTE_DATA_GAP_UNKNOWN",
+                        "classification": "MINUTE_DATA_GAP_UNKNOWN",
+                        "first_missing_close_time_ms": missing_minute,
+                    })
+                else:
+                    entry_seen = False
+                    first_entry_time = None
+                    target_time = None
+                    classification = None
+                    state = None
+                    for candle in minute_rows:
+                        entry_touch = (
+                            candle["low"] <= entry_max and candle["high"] >= entry_min
+                        )
+                        target_touch = (
+                            candle["high"] >= target if side == "LONG"
+                            else candle["low"] <= target
+                        )
+                        if target_touch:
+                            target_time = candle["time_utc"]
+                            if entry_seen:
+                                state = "ENTRY_ZONE_TOUCHED_BEFORE_TARGET"
+                                classification = "ENTRY_BEFORE_TARGET_CONFIRMED_1M"
+                            elif entry_touch:
+                                state = "ENTRY_AND_TARGET_TOUCHED_SAME_1M_CANDLE"
+                                classification = "SAME_1M_CANDLE_ORDER_UNKNOWN"
+                            else:
+                                state = "TARGET_REACHED_BEFORE_ENTRY_ZONE"
+                                classification = "TARGET_BEFORE_ENTRY_CONFIRMED_1M"
+                            break
+                        if entry_touch and not entry_seen:
+                            entry_seen = True
+                            first_entry_time = candle["time_utc"]
+
+                    result["first_entry_zone_touch_time_utc"] = first_entry_time
+                    result["target_touch_time_utc"] = target_time
+                    result["entry_zone_touched_before_target"] = bool(
+                        classification == "ENTRY_BEFORE_TARGET_CONFIRMED_1M"
+                    )
+                    if classification is None:
+                        state = "TARGET_NOT_RECONFIRMED_WITHIN_1M_WINDOW"
+                        classification = "TARGET_NOT_RECONFIRMED_WITHIN_1M_WINDOW"
+                    result.update({"state": state, "classification": classification})
+
+            case["target_before_entry_1m_audit"] = result
+            if result["classification"] == "TARGET_BEFORE_ENTRY_CONFIRMED_1M":
+                case["interpretation"] = "ONE_MINUTE_DATA_CONFIRMS_TARGET_BEFORE_ENTRY"
+            elif result["classification"] == "TARGET_BEFORE_ENTRY_CONFIRMED_AT_READY":
+                case["interpretation"] = "TARGET_ALREADY_PASSED_WHEN_ENTRY_BECAME_STRUCTURALLY_READY"
+            elif result["classification"] == "ENTRY_BEFORE_TARGET_CONFIRMED_1M":
+                case["interpretation"] = "ONE_MINUTE_ENTRY_ZONE_TOUCH_PRECEDES_TARGET"
+            elif result["classification"] == "SAME_1M_CANDLE_ORDER_UNKNOWN":
+                case["interpretation"] = "ONE_MINUTE_ENTRY_AND_TARGET_ORDER_AMBIGUOUS"
+            else:
+                case["interpretation"] = str(result["classification"])
+            outcome = str(result["classification"])
+            outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
+            audited_count += 1
+
+        summary.update({
+            "status": "READY" if all(
+                key not in {
+                    "MINUTE_DATA_GAP_UNKNOWN", "EXECUTION_WINDOW_INCOMPLETE",
+                    "ENTRY_PLAN_NOT_VALID_AT_FIRST_READY", "INVALID_OR_MISSING_TIME_WINDOW",
+                    "NON_ALIGNED_1M_WINDOW", "TARGET_NOT_RECONFIRMED_WITHIN_1M_WINDOW",
+                }
+                for key in outcome_counts
+            ) else "PARTIAL",
+            "audited_count": audited_count,
+            "outcome_counts": dict(sorted(outcome_counts.items())),
+            "target_before_entry_confirmed_count": sum(
+                count for key, count in outcome_counts.items()
+                if key in {"TARGET_BEFORE_ENTRY_CONFIRMED_1M", "TARGET_BEFORE_ENTRY_CONFIRMED_AT_READY"}
+            ),
+            "entry_before_target_confirmed_count": outcome_counts.get("ENTRY_BEFORE_TARGET_CONFIRMED_1M", 0),
+            "same_1m_candle_ambiguous_count": outcome_counts.get("SAME_1M_CANDLE_ORDER_UNKNOWN", 0),
+            "unknown_or_unresolved_count": sum(
+                count for key, count in outcome_counts.items()
+                if key in {
+                    "MINUTE_DATA_GAP_UNKNOWN", "EXECUTION_WINDOW_INCOMPLETE",
+                    "ENTRY_PLAN_NOT_VALID_AT_FIRST_READY", "INVALID_OR_MISSING_TIME_WINDOW",
+                    "NON_ALIGNED_1M_WINDOW", "TARGET_NOT_RECONFIRMED_WITHIN_1M_WINDOW",
+                }
+            ),
+        })
+        setup_summary["early_ready_target_before_entry_1m_audit"] = summary
+        return summary
 
     @classmethod
     def _build_replay_trend_setup(cls, engine_cls, metrics, flow_snapshot,
@@ -19777,6 +20040,10 @@ class HistoricalReplayEngine:
                                 "confirmed_terminal": confirmed_terminal,
                                 "terminal_outcome": terminal_outcome,
                                 "early_target_before_entry_audit": dict(early.get("target_before_entry_audit") or prior_lanes.get("early_target_before_entry_audit") or {}),
+                                "early_entry_min": early.get("entry_min"),
+                                "early_entry_max": early.get("entry_max"),
+                                "early_take_profit_1": early.get("take_profit_1"),
+                                "early_stop_loss": early.get("stop_loss"),
                                 "confirmed_target_before_entry_audit": dict(confirmed.get("target_before_entry_audit") or prior_lanes.get("confirmed_target_before_entry_audit") or {}),
                                 "signal": signal,
                                 "level": level,
@@ -20057,6 +20324,12 @@ class HistoricalReplayEngine:
             if event.get("rearm_mode") == "POST_TIMEOUT_FULL_FLOW_CONTINUATION"
         ]
         setup_summary = cls._summarize_reversal_setup_events(events)
+        execution_1m_coverage = dataset.get("execution_1m_coverage") or {}
+        cls._audit_early_reversal_target_order_1m(
+            setup_summary,
+            dataset.get("execution_candles_1m") or [],
+            execution_window_end_ms=execution_1m_coverage.get("last_close_time_ms"),
+        )
         watch_summary = cls._summarize_pre_breakout_watch_events(events)
         v2_watch_summary = cls._summarize_pre_breakout_watch_events(
             events, event_prefix="V2_",
@@ -20296,6 +20569,7 @@ class HistoricalReplayEngine:
             "reversal_setup_early_ready_target_before_entry_instances": setup_summary["early_ready_target_before_entry_instances"],
             "reversal_setup_confirmed_ready_target_before_entry_instances": setup_summary["confirmed_ready_target_before_entry_instances"],
             "reversal_setup_early_ready_target_before_entry_cases": setup_summary["early_ready_target_before_entry_cases"],
+            "reversal_setup_early_ready_target_before_entry_1m_audit": setup_summary.get("early_ready_target_before_entry_1m_audit") or {},
             "reversal_setup_confirmed_ready_target_before_entry_cases": setup_summary["confirmed_ready_target_before_entry_cases"],
             "reversal_setup_early_ready_target_audit_state_counts": setup_summary["early_ready_target_audit_state_counts"],
             "reversal_setup_confirmed_ready_target_audit_state_counts": setup_summary["confirmed_ready_target_audit_state_counts"],
