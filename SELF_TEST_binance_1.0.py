@@ -1176,6 +1176,100 @@ class HistoricalReplayTests(unittest.TestCase):
             audit["core_watch_outcomes"][0]["matched_watch_id"],
             "V2-EARLY-2",
         )
+        self.assertEqual(
+            audit["core_watch_outcomes"][0]["matched_watch_tier"],
+            "EARLY",
+        )
+        self.assertEqual(
+            audit["core_watch_outcomes"][0]["handoff_class"],
+            "CORE_TO_EARLY_WATCH_HANDOFF",
+        )
+        self.assertEqual(
+            audit["core_watch_outcomes"][0]["core_upgraded_periods"],
+            0,
+        )
+
+    def test_v2_breakout_and_core_audits_are_attached_to_csv_timeline_rows(self):
+        timeline = [
+            {"time_utc": "2026-12-20T09:00:00+00:00"},
+            {"time_utc": "2026-12-20T09:30:00+00:00"},
+            {"time_utc": "2026-12-20T10:00:00+00:00"},
+            {"time_utc": "2026-12-20T10:30:00+00:00"},
+        ]
+        match_audit = {
+            "events": [{
+                "direction": "BEARISH",
+                "breakout_time_utc": "2026-12-20T10:30:00+00:00",
+                "breakout_detected_time_utc": "2026-12-20T10:30:00+00:00",
+                "breakout_level": 100.0,
+                "audit_class": "MATCHED_PRE_BREAKOUT_WATCH",
+                "watch_id": "V2-EARLY-2",
+                "watch_tier": "EARLY",
+                "lead_hours": 0.5,
+            }],
+            "core_watch_outcomes": [{
+                "watch_id": "V2-CORE-1",
+                "direction": "BEARISH",
+                "start_time_utc": "2026-12-20T09:00:00+00:00",
+                "end_time_utc": "2026-12-20T10:00:00+00:00",
+                "end_reason": "MAX_WATCH_AGE_EXPIRED",
+                "outcome": "SAME_EDGE_BREAKOUT_MATCHED_TO_ANOTHER_WATCH",
+                "matched_breakout_time_utc": None,
+                "candidate_breakout_time_utc": "2026-12-20T10:30:00+00:00",
+                "matched_watch_id": "V2-EARLY-2",
+                "matched_watch_tier": "EARLY",
+                "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF",
+                "core_start_watch_tier": "EARLY",
+                "core_start_watch_score": 52,
+                "core_peak_watch_score": 68,
+                "core_start_edge_touches": 1,
+                "core_peak_edge_touches": 3,
+                "core_upgraded_periods": 1,
+                "core_promotion_time_utc": "2026-12-20T09:30:00+00:00",
+                "core_promotion_score": 68,
+                "core_promotion_edge_touches": 3,
+                "lead_hours": None,
+            }],
+        }
+        attached = APP.HistoricalReplayEngine._attach_v2_pre_breakout_audits_to_timeline(
+            timeline, match_audit,
+        )
+        rows = {row["time_utc"]: row for row in attached}
+        breakout_row = rows["2026-12-20T10:30:00+00:00"]
+        self.assertEqual(
+            breakout_row["decision_engine_v2_breakout_match_audit_class"],
+            "MATCHED_PRE_BREAKOUT_WATCH",
+        )
+        self.assertEqual(
+            breakout_row["decision_engine_v2_breakout_match_audit_watch_id"],
+            "V2-EARLY-2",
+        )
+        self.assertEqual(
+            breakout_row["decision_engine_v2_breakout_match_audit_lead_hours"],
+            0.5,
+        )
+        end_row = rows["2026-12-20T10:00:00+00:00"]
+        self.assertEqual(
+            end_row["decision_engine_v2_core_watch_outcome"],
+            "SAME_EDGE_BREAKOUT_MATCHED_TO_ANOTHER_WATCH",
+        )
+        self.assertEqual(
+            end_row["decision_engine_v2_core_watch_handoff_class"],
+            "CORE_TO_EARLY_WATCH_HANDOFF",
+        )
+        self.assertEqual(
+            end_row["decision_engine_v2_core_watch_matched_watch_tier"],
+            "EARLY",
+        )
+        promotion_row = rows["2026-12-20T09:30:00+00:00"]
+        self.assertIn(
+            "CORE_PROMOTED",
+            promotion_row["decision_engine_v2_core_watch_lifecycle_event_types"],
+        )
+        self.assertIn(
+            "CORE_WATCH_STARTED",
+            rows["2026-12-20T09:00:00+00:00"]["decision_engine_v2_core_watch_lifecycle_event_types"],
+        )
 
     def test_v2_same_range_rearm_requires_timeout_compression_near_edge_and_full_flow(self):
         ended_watch = {
