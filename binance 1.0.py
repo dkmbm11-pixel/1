@@ -15971,33 +15971,63 @@ class HistoricalReplayEngine:
                 "intraday_structure_alignment_state", "flow_alignment_state",
             ),
         }
-        by_segment = {}
-        for segment_name, fields in segment_definitions.items():
-            groups = {}
-            for item in early_cases:
-                context = item.get("candidate_context") or {}
-                key = segment_key(context, fields)
-                group = groups.setdefault(key, {
-                    "stop_before_tp1": 0,
-                    "tp1_reached": 0,
-                    "unresolved_or_ambiguous_excluded": 0,
-                })
-                outcome = item.get("outcome")
-                if outcome == "STOP_BEFORE_TP1":
-                    group["stop_before_tp1"] += 1
-                elif outcome in tp1_outcomes:
-                    group["tp1_reached"] += 1
-                else:
-                    group["unresolved_or_ambiguous_excluded"] += 1
-            for group in groups.values():
-                denominator = group["stop_before_tp1"] + group["tp1_reached"]
-                group["resolved_count"] = denominator
-                group["stop_rate_pct"] = (
-                    round(100.0 * group["stop_before_tp1"] / denominator, 2)
-                    if denominator else None
-                )
-                group["small_sample_flag"] = denominator < 5
-            by_segment[segment_name] = dict(sorted(groups.items()))
+        def summarize_segments(items):
+            segment_summary = {}
+            for segment_name, fields in segment_definitions.items():
+                groups = {}
+                for item in items:
+                    context = item.get("candidate_context") or {}
+                    key = segment_key(context, fields)
+                    group = groups.setdefault(key, {
+                        "stop_before_tp1": 0,
+                        "tp1_reached": 0,
+                        "unresolved_or_ambiguous_excluded": 0,
+                    })
+                    outcome = item.get("outcome")
+                    if outcome == "STOP_BEFORE_TP1":
+                        group["stop_before_tp1"] += 1
+                    elif outcome in tp1_outcomes:
+                        group["tp1_reached"] += 1
+                    else:
+                        group["unresolved_or_ambiguous_excluded"] += 1
+                for group in groups.values():
+                    denominator = group["stop_before_tp1"] + group["tp1_reached"]
+                    group["resolved_count"] = denominator
+                    group["stop_rate_pct"] = (
+                        round(100.0 * group["stop_before_tp1"] / denominator, 2)
+                        if denominator else None
+                    )
+                    group["small_sample_flag"] = denominator < 5
+                segment_summary[segment_name] = dict(sorted(groups.items()))
+            return segment_summary
+
+        def side_cohort_counts(items):
+            side_stop = sum(1 for item in items if item.get("outcome") == "STOP_BEFORE_TP1")
+            side_tp1 = sum(1 for item in items if item.get("outcome") in tp1_outcomes)
+            side_unresolved = len(items) - side_stop - side_tp1
+            return {
+                "reversal_early_total": len(items),
+                "stop_before_tp1": side_stop,
+                "tp1_reached": side_tp1,
+                "unresolved_or_ambiguous_excluded": side_unresolved,
+                "resolved_directional_denominator": side_stop + side_tp1,
+            }
+
+        by_segment = summarize_segments(early_cases)
+        by_side = {}
+        for side in ("LONG", "SHORT", "UNKNOWN"):
+            side_cases = [
+                item for item in early_cases
+                if str(
+                    (item.get("candidate_context") or {}).get("side")
+                    or item.get("side") or "UNKNOWN"
+                ).strip().upper() == side
+            ]
+            if side_cases or side in {"LONG", "SHORT"}:
+                by_side[side] = {
+                    "cohort_counts": side_cohort_counts(side_cases),
+                    "by_segment": summarize_segments(side_cases),
+                }
 
         def finite_values(items, field):
             values = []
@@ -16053,6 +16083,8 @@ class HistoricalReplayEngine:
             },
             "by_feature": by_feature,
             "by_segment": by_segment,
+            "by_side": by_side,
+            "side_split_policy": "Each REVERSAL_EARLY case is assigned using its frozen candidate_context.side; LONG and SHORT are summarized independently. UNKNOWN is retained separately when present.",
             "segment_definitions": {
                 "legacy_readiness_x_flow_alignment": ["legacy_early_structural_state", "flow_alignment_state"],
                 "legacy_readiness_x_intraday_structure_alignment": ["legacy_early_structural_state", "intraday_structure_alignment_state"],

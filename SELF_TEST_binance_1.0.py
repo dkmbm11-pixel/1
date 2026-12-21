@@ -3405,6 +3405,79 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(unknown_alignment["flow_alignment_known_count"], 0)
 
 
+    def test_reversal_early_segments_are_split_independently_by_long_and_short(self):
+        def case(side, outcome, structure, flow):
+            return {
+                "source": "REVERSAL_EARLY",
+                "side": side,
+                "outcome": outcome,
+                "candidate_context": {
+                    "side": side,
+                    "legacy_early_structural_state": "EARLY_ENTRY_READY",
+                    "intraday_structure_alignment_state": structure,
+                    "flow_alignment_state": flow,
+                },
+            }
+
+        cases = [
+            case("LONG", "STOP_BEFORE_TP1", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
+            case("LONG", "TP2_REACHED_AFTER_TP1", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
+            case("LONG", "ENTRY_FILLED_OPEN_AT_REPLAY_END", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
+            case("SHORT", "STOP_BEFORE_TP1", "MIXED", "OPPOSITION_MAJORITY"),
+            case("SHORT", "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "MIXED", "OPPOSITION_MAJORITY"),
+        ]
+
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        long_side = diagnostic["by_side"]["LONG"]
+        short_side = diagnostic["by_side"]["SHORT"]
+
+        self.assertEqual(long_side["cohort_counts"], {
+            "reversal_early_total": 3,
+            "stop_before_tp1": 1,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 1,
+            "resolved_directional_denominator": 2,
+        })
+        self.assertEqual(short_side["cohort_counts"], {
+            "reversal_early_total": 2,
+            "stop_before_tp1": 1,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 0,
+            "resolved_directional_denominator": 2,
+        })
+
+        long_group = long_side["by_segment"]["intraday_structure_x_flow_alignment"][
+            "OPPOSITION_MAJORITY|SUPPORT_MAJORITY"
+        ]
+        self.assertEqual(long_group["stop_before_tp1"], 1)
+        self.assertEqual(long_group["tp1_reached"], 1)
+        self.assertEqual(long_group["unresolved_or_ambiguous_excluded"], 1)
+        self.assertEqual(long_group["stop_rate_pct"], 50.0)
+
+        short_group = short_side["by_segment"]["intraday_structure_x_flow_alignment"][
+            "MIXED|OPPOSITION_MAJORITY"
+        ]
+        self.assertEqual(short_group["stop_before_tp1"], 1)
+        self.assertEqual(short_group["tp1_reached"], 1)
+        self.assertEqual(short_group["unresolved_or_ambiguous_excluded"], 0)
+        self.assertEqual(short_group["stop_rate_pct"], 50.0)
+
+        self.assertNotIn(
+            "MIXED|OPPOSITION_MAJORITY",
+            long_side["by_segment"]["intraday_structure_x_flow_alignment"],
+        )
+        self.assertNotIn(
+            "OPPOSITION_MAJORITY|SUPPORT_MAJORITY",
+            short_side["by_segment"]["intraday_structure_x_flow_alignment"],
+        )
+        self.assertEqual(
+            diagnostic["by_segment"]["intraday_structure_x_flow_alignment"][
+                "OPPOSITION_MAJORITY|SUPPORT_MAJORITY"
+            ]["resolved_count"],
+            2,
+        )
+
+
 class HistoricalReplayLocalRetentionTests(unittest.TestCase):
     def test_save_report_overwrites_one_latest_pair_and_removes_legacy_replay_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
