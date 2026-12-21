@@ -4,6 +4,14 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+  # Run once immediately when the collector/database implementation changes.
+  # Release and manifest writes do not match these paths, so this cannot loop.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/collect-binance-market-data.yml"
+      - "binance_market_collector.py"
+      - "binance_market_database.py"
 
 permissions:
   contents: write
