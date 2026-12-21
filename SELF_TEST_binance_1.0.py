@@ -806,6 +806,64 @@ class HistoricalReplayTests(unittest.TestCase):
             {"REVERSAL_EARLY": 1, "REVERSAL_CONFIRMED": 1},
         )
 
+
+    def test_historical_key_levels_are_used_only_as_of_capture_and_within_range_ttl(self):
+        captured = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        snapshot = {
+            "range_code": "24h",
+            "captured_at_ms": captured,
+            "row_count": 2,
+            "validation_status": "DOM_VALIDATED",
+            "range_label_validation": "VERIFIED_AT_ANALYSIS",
+            "payload": {
+                "range_label_validation": "VERIFIED_AT_ANALYSIS",
+                "expected_range_label": "24 hour",
+                "detected_range_label": "24 hour",
+                "row_count": 2,
+                "dom_validation": {
+                    "status": "DOM_VALIDATED", "row_count": 2, "valid_row_count": 2,
+                },
+                "levels": [
+                    {"side": "SHORT", "price_display": "102,000",
+                     "value_display": "12.4M", "distance_pct": "+2.0%",
+                     "raw_row": "SHORT 102000 12.4M +2.0%"},
+                    {"side": "LONG", "price_display": "98,000",
+                     "value_display": "8.7M", "distance_pct": "-2.0%",
+                     "raw_row": "LONG 98000 8.7M -2.0%"},
+                ],
+            },
+        }
+        engine = APP.HistoricalReplayEngine
+        live = engine._historical_liquidation_context(
+            {"24h": snapshot}, captured + 15 * 60 * 1000, 100000.0,
+            APP.BTCAnalysisEngine,
+        )
+        self.assertEqual(live["usable_ranges"], ["24h"])
+        self.assertEqual(len(live["long_zones"]), 1)
+        self.assertEqual(len(live["short_zones"]), 1)
+        self.assertEqual(live["snapshots_used"][0]["captured_at_ms"], captured)
+
+        future = engine._historical_liquidation_context(
+            {"24h": snapshot}, captured - 1, 100000.0, APP.BTCAnalysisEngine,
+        )
+        self.assertEqual(future["usable_ranges"], [])
+        self.assertEqual(future["rejected_ranges"]["24h"], "FUTURE_SNAPSHOT_BLOCKED")
+
+        stale = engine._historical_liquidation_context(
+            {"24h": snapshot}, captured + engine.KEY_LEVEL_MAX_AGE_MS["24h"] + 1,
+            100000.0, APP.BTCAnalysisEngine,
+        )
+        self.assertEqual(stale["usable_ranges"], [])
+        self.assertEqual(stale["rejected_ranges"]["24h"], "SNAPSHOT_EXPIRED")
+
+        invalid = dict(snapshot)
+        invalid["range_label_validation"] = "FAILED_OR_INCOMPLETE"
+        rejected = engine._historical_liquidation_context(
+            {"24h": invalid}, captured + 1000, 100000.0, APP.BTCAnalysisEngine,
+        )
+        self.assertEqual(rejected["usable_ranges"], [])
+        self.assertEqual(rejected["rejected_ranges"]["24h"], "RANGE_LABEL_NOT_VERIFIED")
+
     @staticmethod
     def _kline(open_ms, interval_ms, delta_quote=10.0):
         close_ms = open_ms + interval_ms - 1
@@ -5246,6 +5304,61 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 conn.close()
             self.assertEqual(market, "BINANCE_SPOT")
 
+
+
+    def test_database_inventory_runs_integrity_check_and_counts_monthly_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            candle = MonthlyMarketDatabaseTests._candle(stamp)
+            saved = manager.save_candles([candle], source="BINANCE_USDM_PUBLIC_KLINES")
+            self.assertEqual(saved["inserted"], 1)
+            metric_result = manager.save_metrics([{
+                "id": "funding_rate",
+                "metric_source": "BINANCE_USDM_FUNDING_RATE",
+                "source_status": "READY",
+                "timestamp_ms": stamp,
+                "last_test_value": 0.0001,
+                "market": "BINANCE_USDM_FUTURES",
+                "tf": "8h",
+            }])
+            self.assertEqual(metric_result["inserted"], 1)
+            iso = datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat()
+            key_result = manager.save_key_liquidation_levels({
+                "24h": {
+                    "captured_at_local": iso,
+                    "range_label": "24 hour",
+                    "range_label_validation": "VERIFIED_AT_ANALYSIS",
+                    "expected_range_label": "24 hour",
+                    "detected_range_label": "24 hour",
+                    "levels": [{
+                        "side": "SHORT", "price_display": "102,000",
+                        "value_display": "12.4M", "distance_pct": "+2.0%",
+                        "raw_row": "SHORT 102000 12.4M +2.0%",
+                    }],
+                    "dom_validation": {
+                        "status": "DOM_VALIDATED", "row_count": 1, "valid_row_count": 1,
+                    },
+                    "refresh_verification": "VERIFIED",
+                },
+            }, captured_at_ms=stamp)
+            self.assertEqual(key_result["inserted"], 1)
+
+            inventory = MARKET_DB.inspect_database_inventory(
+                temp, stamp - 60_000, stamp + 60_000,
+            )
+            self.assertEqual(inventory["status"], "READY")
+            self.assertEqual(inventory["partition_count"], 1)
+            self.assertEqual(inventory["integrity_ok_count"], 1)
+            month = inventory["months"][0]
+            self.assertEqual(month["integrity_check"], "ok")
+            self.assertEqual(month["table_counts"]["ohlcv_candles"], 1)
+            self.assertEqual(month["table_counts"]["metric_snapshots"], 1)
+            self.assertEqual(month["table_counts"]["key_liquidation_snapshots"], 1)
+            self.assertEqual(
+                month["ohlcv_by_market_interval"]["BINANCE_USDM_FUTURES:15m"], 1,
+            )
+            self.assertEqual(month["key_liquidation_by_range"]["24h"]["snapshots"], 1)
 
     def test_one_minute_spot_futures_data_aggregates_into_closed_five_minute_flow(self):
         with tempfile.TemporaryDirectory() as temp:
