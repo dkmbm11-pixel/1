@@ -1427,12 +1427,74 @@ class GitHubReplayUploadTests(unittest.TestCase):
             self.assertEqual(len(result["files"]), 2)
             self.assertEqual([call["method"] for call in calls], ["GET", "PUT", "GET", "PUT"])
             self.assertIn("/contents/binance_replay_reports/", calls[0]["url"])
-            self.assertTrue(all(item["path"].startswith("binance_replay_reports/") for item in result["files"]))
+            self.assertEqual(
+                [item["path"] for item in result["files"]],
+                [
+                    "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json",
+                    "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv",
+                ],
+            )
+            self.assertEqual([item["created"] for item in result["files"]], [True, True])
             import base64
             put_calls = [call for call in calls if call["method"] == "PUT"]
             self.assertEqual(base64.b64decode(put_calls[0]["payload"]["content"]).decode("utf-8"), json_content)
             self.assertEqual(base64.b64decode(put_calls[1]["payload"]["content"]).decode("utf-8"), csv_content)
             self.assertTrue(all(item["url"].startswith("https://github.com/dkmbm11-pixel/1/blob/main/") for item in result["files"]))
+
+    def test_replay_upload_overwrites_the_existing_stable_latest_pair(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            stem = "replay_20261201_20261220_20261221_080000Z"
+            json_path = root / (stem + ".json")
+            csv_path = root / (stem + ".csv")
+            json_content = '{"metadata": {"symbol": "BTCUSDT", "revision": 2}}'
+            csv_content = "time_utc,event_type\\n2026-12-21T08:00:00Z,REVERSAL\\n"
+            json_path.write_text(json_content, encoding="utf-8")
+            csv_path.write_text(csv_content, encoding="utf-8")
+            calls = []
+            original_request = APP._github_api_json_request
+
+            def fake_request(method, url, token, payload=None, **kwargs):
+                calls.append({"method": method, "url": url, "payload": payload})
+                if method == "GET":
+                    if url.endswith("BTCUSDT_LATEST_REPLAY.json?ref=main"):
+                        return {"sha": "previous-json-blob"}
+                    if url.endswith("BTCUSDT_LATEST_REPLAY.csv?ref=main"):
+                        return {"sha": "previous-csv-blob"}
+                    raise AssertionError("Unexpected Replay destination: " + url)
+                index = sum(1 for item in calls if item["method"] == "PUT")
+                return {
+                    "commit": {"sha": f"overwrite-commit-{index}"},
+                    "content": {"sha": f"new-blob-{index}"},
+                }
+
+            APP._github_api_json_request = fake_request
+            try:
+                result = APP.upload_replay_reports_to_github(
+                    "test-token",
+                    {"json_path": str(json_path), "csv_path": str(csv_path)},
+                )
+            finally:
+                APP._github_api_json_request = original_request
+
+            put_calls = [call for call in calls if call["method"] == "PUT"]
+            self.assertEqual([call["payload"].get("sha") for call in put_calls], [
+                "previous-json-blob", "previous-csv-blob",
+            ])
+            self.assertEqual([item["created"] for item in result["files"]], [False, False])
+            self.assertEqual([item["path"] for item in result["files"]], [
+                "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json",
+                "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv",
+            ])
+            import base64
+            self.assertEqual(
+                base64.b64decode(put_calls[0]["payload"]["content"]).decode("utf-8"),
+                json_content,
+            )
+            self.assertEqual(
+                base64.b64decode(put_calls[1]["payload"]["content"]).decode("utf-8"),
+                csv_content,
+            )
 
     def test_replay_upload_button_tracks_completed_result_and_shared_upload_lock(self):
         class FakeButton:
