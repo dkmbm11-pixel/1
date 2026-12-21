@@ -170,8 +170,23 @@ def _market_context(metrics):
         "1h": value("open_interest_delta_1h"),
         "4h": value("open_interest_delta_4h"),
     }
-    trader_position_direction = direction("top_trader_1h")
-    trader_accounts_direction = direction("top_trader_accounts_1h")
+    def ratio_direction(ratio):
+        # Binance Top Trader longShortRatio > 1 means net long positioning;
+        # < 1 means net short positioning. This is positioning tilt, not trade flow.
+        if ratio is None:
+            return None
+        if ratio > 1.0:
+            return "BULLISH"
+        if ratio < 1.0:
+            return "BEARISH"
+        return None
+
+    trader_position_direction = (
+        direction("top_trader_1h") or ratio_direction(positions)
+    )
+    trader_accounts_direction = (
+        direction("top_trader_accounts_1h") or ratio_direction(accounts)
+    )
     funding_direction = direction("funding_4h")
     crowding = "UNKNOWN"
     if positions is not None and accounts is not None and funding is not None:
@@ -193,9 +208,9 @@ def _market_context(metrics):
             "accounts_ratio": accounts,
             "positions_direction": trader_position_direction,
             "accounts_direction": trader_accounts_direction,
-            "agreement": bool(
-                trader_position_direction and
+            "agreement": (
                 trader_position_direction == trader_accounts_direction
+                if trader_position_direction and trader_accounts_direction else None
             ),
         },
         "crowding_risk": crowding,
