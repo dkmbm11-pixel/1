@@ -14136,6 +14136,424 @@ class HistoricalReplayProvider:
         raise RuntimeError("Không tải được Binance " + market + " " + interval + ": " + " | ".join(errors))
 
     @classmethod
+    def _request_metric_json(cls, path, params, api_key=None):
+        """Fetch one USD-M historical metric page with an optional read-only API key."""
+        query = urlencode(params or {})
+        headers = {
+            "User-Agent": "Binance-1.0-Historical-Metrics/1.0",
+            "Accept": "application/json",
+        }
+        if api_key:
+            headers["X-MBX-APIKEY"] = str(api_key).strip()
+        errors = []
+        for base in cls.FUTURES_BASES:
+            try:
+                request = Request(
+                    base + path + ("?" + query if query else ""),
+                    headers=headers,
+                )
+                with urlopen(request, timeout=12.0) as response:
+                    if int(getattr(response, "status", 200)) != 200:
+                        raise RuntimeError("HTTP " + str(getattr(response, "status", "unknown")))
+                    payload = json.loads(response.read().decode("utf-8"))
+                if not isinstance(payload, list):
+                    raise ValueError("Binance historical metric endpoint trả dữ liệu không phải danh sách.")
+                return payload
+            except Exception as exc:
+                errors.append(base + ": " + type(exc).__name__ + ": " + str(exc))
+        raise RuntimeError(" | ".join(errors) or "Không có Binance Futures metrics endpoint khả dụng.")
+
+    @classmethod
+    def _fetch_metric_series(
+        cls, path, start_ms, end_ms, *, period, timestamp_field,
+        api_key=None, cancel_event=None, limit=500,
+    ):
+        """Paginate ascending Binance metric history without fabricating missing buckets."""
+        cursor = int(start_ms)
+        end_ms = int(end_ms)
+        limit = max(1, min(1000, int(limit)))
+        by_timestamp = {}
+        while cursor <= end_ms:
+            if cancel_event is not None and cancel_event.is_set():
+                raise ReplayCancelled("Người dùng đã dừng Replay.")
+            params = {
+                "symbol": cls.SYMBOL,
+                "period": str(period),
+                "startTime": cursor,
+                "endTime": end_ms,
+                "limit": limit,
+            }
+            rows = cls._request_metric_json(path, params, api_key=api_key)
+            if not rows:
+                break
+            page_timestamps = []
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    stamp = int(item.get(timestamp_field))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if start_ms <= stamp <= end_ms:
+                    by_timestamp[stamp] = dict(item)
+                    page_timestamps.append(stamp)
+            if not page_timestamps:
+                break
+            last_stamp = max(page_timestamps)
+            next_cursor = last_stamp + 1
+            if next_cursor <= cursor:
+                raise RuntimeError(
+                    f"Binance pagination không tiến lên: {path} {period} tại {cursor}."
+                )
+            cursor = next_cursor
+            if len(rows) < limit:
+                break
+            time.sleep(0.015)
+        return [by_timestamp[stamp] for stamp in sorted(by_timestamp)]
+
+    @staticmethod
+    def _metric_series_coverage(rows, timestamp_field, requested_start_ms, requested_end_ms,
+                                cadence_ms=None, source_window_start_ms=None):
+        stamps = []
+        for item in rows or []:
+            try:
+                stamps.append(int(item.get(timestamp_field)))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        stamps.sort()
+        gaps = []
+        if cadence_ms and len(stamps) > 1:
+            for previous, current in zip(stamps, stamps[1:]):
+                delta = current - previous
+                if delta > cadence_ms * 1.5:
+                    gaps.append({
+                        "from_ms": previous,
+                        "to_ms": current,
+                        "missing_intervals_estimate": max(1, int(round(delta / cadence_ms)) - 1),
+                    })
+        if not stamps:
+            status = "MISSING"
+        elif (
+            source_window_start_ms is not None
+            and source_window_start_ms > int(requested_start_ms)
+        ):
+            status = "PARTIAL_WINDOW"
+        elif cadence_ms and (
+            stamps[0] > int(requested_start_ms) + cadence_ms
+            or stamps[-1] < int(requested_end_ms) - cadence_ms
+        ):
+            status = "PARTIAL_WINDOW"
+        elif gaps:
+            status = "PARTIAL_DATA_GAPS"
+        else:
+            status = "READY"
+        return {
+            "status": status,
+            "record_count": len(stamps),
+            "requested_start_ms": int(requested_start_ms),
+            "requested_end_ms": int(requested_end_ms),
+            "first_timestamp_ms": stamps[0] if stamps else None,
+            "last_timestamp_ms": stamps[-1] if stamps else None,
+            "expected_cadence_ms": cadence_ms,
+            "gap_count": len(gaps),
+            "gaps": gaps[:25],
+            "source_window_start_ms": source_window_start_ms,
+        }
+
+    @classmethod
+    def _fetch_historical_context(cls, start_ms, end_ms, api_key=None, cancel_event=None,
+                                  progress=None, now_ms=None):
+        """Fetch real Binance USD-M OI/Funding/Top Trader history, preserving API gaps."""
+        now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        thirty_days_ms = 30 * 24 * 60 * 60 * 1000
+        limited_start = max(int(start_ms), now_ms - thirty_days_ms)
+        limited_end = min(int(end_ms), now_ms - 1)
+        context = {
+            "open_interest_15m": [],
+            "funding": [],
+            "top_trader_positions_1h": [],
+            "top_trader_accounts_1h": [],
+        }
+        coverage = {}
+        warnings = []
+
+        if limited_end >= limited_start:
+            if progress:
+                progress(0.47, "Đang tải lịch sử Binance USD-M Open Interest…")
+            try:
+                context["open_interest_15m"] = cls._fetch_metric_series(
+                    "/futures/data/openInterestHist",
+                    limited_start,
+                    limited_end,
+                    period="15m",
+                    timestamp_field="timestamp",
+                    cancel_event=cancel_event,
+                    limit=500,
+                )
+                coverage["historical_open_interest"] = cls._metric_series_coverage(
+                    context["open_interest_15m"], "timestamp", start_ms, end_ms,
+                    cadence_ms=15 * 60 * 1000, source_window_start_ms=now_ms - thirty_days_ms,
+                )
+            except Exception as exc:
+                if isinstance(exc, ReplayCancelled):
+                    raise
+                coverage["historical_open_interest"] = {
+                    "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+                    "source_window_start_ms": now_ms - thirty_days_ms,
+                }
+                warnings.append("Binance USD-M historical OI unavailable: " + type(exc).__name__ + ": " + str(exc))
+        else:
+            coverage["historical_open_interest"] = {
+                "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
+                "source_window_start_ms": now_ms - thirty_days_ms,
+            }
+
+        if progress:
+            progress(0.48, "Đang tải lịch sử Binance Funding Rate…")
+        try:
+            context["funding"] = cls._fetch_metric_series(
+                "/fapi/v1/fundingRate",
+                int(start_ms),
+                int(limited_end),
+                period="",
+                timestamp_field="fundingTime",
+                cancel_event=cancel_event,
+                limit=1000,
+            ) if limited_end >= int(start_ms) else []
+            funding_stamps = []
+            for item in context["funding"]:
+                try:
+                    funding_stamps.append(int(item.get("fundingTime")))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+            cadence = None
+            if len(funding_stamps) >= 2:
+                gaps_ms = sorted(
+                    b - a for a, b in zip(funding_stamps, funding_stamps[1:])
+                    if b > a
+                )
+                if gaps_ms:
+                    cadence = gaps_ms[len(gaps_ms) // 2]
+            coverage["historical_funding"] = cls._metric_series_coverage(
+                context["funding"], "fundingTime", start_ms, end_ms,
+                cadence_ms=cadence,
+            )
+            coverage["historical_funding"]["observed_cadence_median_ms"] = cadence
+        except Exception as exc:
+            if isinstance(exc, ReplayCancelled):
+                raise
+            coverage["historical_funding"] = {
+                "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+            }
+            warnings.append("Binance historical Funding unavailable: " + type(exc).__name__ + ": " + str(exc))
+
+        if not api_key:
+            coverage["historical_top_trader_positioning"] = {
+                "status": "NOT_REQUESTED_NO_API_KEY",
+                "record_count": 0,
+                "source_window_start_ms": now_ms - thirty_days_ms,
+                "note": "Binance yêu cầu X-MBX-APIKEY cho hai endpoint Top Trader.",
+            }
+            warnings.append(
+                "Binance historical Top Trader chưa tải: chưa cấu hình Binance API Key đọc dữ liệu."
+            )
+        elif limited_end < limited_start:
+            coverage["historical_top_trader_positioning"] = {
+                "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
+                "source_window_start_ms": now_ms - thirty_days_ms,
+            }
+        else:
+            top_coverage = {}
+            for key, endpoint in (
+                ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio"),
+                ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio"),
+            ):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ReplayCancelled("Người dùng đã dừng Replay.")
+                try:
+                    if progress:
+                        progress(0.49, "Đang tải Binance Top Trader " + ("Positions" if "positions" in key else "Accounts") + " 1H…")
+                    context[key] = cls._fetch_metric_series(
+                        endpoint,
+                        limited_start,
+                        limited_end,
+                        period="1h",
+                        timestamp_field="timestamp",
+                        api_key=api_key,
+                        cancel_event=cancel_event,
+                        limit=500,
+                    )
+                    top_coverage[key] = cls._metric_series_coverage(
+                        context[key], "timestamp", start_ms, end_ms,
+                        cadence_ms=60 * 60 * 1000, source_window_start_ms=now_ms - thirty_days_ms,
+                    )
+                except Exception as exc:
+                    if isinstance(exc, ReplayCancelled):
+                        raise
+                    top_coverage[key] = {
+                        "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
+                        "source_window_start_ms": now_ms - thirty_days_ms,
+                    }
+                    warnings.append(
+                        "Binance historical " + key + " unavailable: "
+                        + type(exc).__name__ + ": " + str(exc)
+                    )
+            statuses = [item.get("status") for item in top_coverage.values()]
+            if all(status == "READY" for status in statuses) and len(statuses) == 2:
+                top_status = "READY"
+            elif any(status in ("READY", "PARTIAL_WINDOW", "PARTIAL_DATA_GAPS") for status in statuses):
+                top_status = "PARTIAL"
+            else:
+                top_status = "UNAVAILABLE"
+            coverage["historical_top_trader_positioning"] = {
+                "status": top_status,
+                "positions": top_coverage.get("top_trader_positions_1h"),
+                "accounts": top_coverage.get("top_trader_accounts_1h"),
+                "source_window_start_ms": now_ms - thirty_days_ms,
+            }
+
+        context["coverage"] = coverage
+        context["warnings"] = warnings
+        context["source"] = "BINANCE_USDM_FUTURES_HISTORICAL_REST"
+        context["api_key_used_for_top_trader"] = bool(api_key)
+        context["requested_start_ms"] = int(start_ms)
+        context["requested_end_ms"] = int(end_ms)
+        return context
+
+    @classmethod
+    def _historical_context_metrics(cls, historical_context, as_of_ms):
+        """Return only metrics backed by historical Binance samples closed by as_of_ms."""
+        historical_context = historical_context if isinstance(historical_context, dict) else {}
+        as_of_ms = int(as_of_ms)
+        metrics = []
+        oi_rows = []
+        for item in historical_context.get("open_interest_15m") or []:
+            try:
+                stamp = int(item.get("timestamp"))
+                value = float(item.get("sumOpenInterestValue"))
+                if stamp <= as_of_ms and math.isfinite(value) and value > 0:
+                    oi_rows.append((stamp, value))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        oi_rows.sort(key=lambda item: item[0])
+        if oi_rows:
+            current_stamp, current_value = oi_rows[-1]
+            oi_fresh = 0 <= as_of_ms - current_stamp <= 20 * 60 * 1000
+            oi_by_stamp = {stamp: value for stamp, value in oi_rows}
+            for metric_id, horizon_ms in (
+                ("open_interest_delta_15m", 15 * 60 * 1000),
+                ("open_interest_delta_1h", 60 * 60 * 1000),
+                ("open_interest_delta_4h", 4 * 60 * 60 * 1000),
+            ):
+                previous_value = oi_by_stamp.get(current_stamp - horizon_ms)
+                if oi_fresh and previous_value is not None:
+                    metrics.append({
+                        "id": metric_id,
+                        "value": current_value - previous_value,
+                        "timestamp_ms": current_stamp,
+                        "status": "PARSED",
+                        "freshness": "FRESH",
+                        "source": "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M",
+                        "basis": (
+                            "sumOpenInterestValue delta between exact historical samples "
+                            f"{current_stamp - horizon_ms} -> {current_stamp}; horizon={horizon_ms // 60000}m"
+                        ),
+                    })
+                else:
+                    metrics.append({
+                        "id": metric_id, "value": None,
+                        "timestamp_ms": current_stamp if oi_fresh else None,
+                        "status": "MISSING", "freshness": "MISSING",
+                        "source": "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M",
+                        "reason": (
+                            "EXACT_HISTORICAL_BASELINE_NOT_AVAILABLE"
+                            if oi_fresh else "LATEST_OI_SAMPLE_STALE"
+                        ),
+                    })
+        else:
+            for metric_id in (
+                "open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h",
+            ):
+                metrics.append({
+                    "id": metric_id, "value": None, "status": "MISSING", "freshness": "MISSING",
+                    "source": "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M",
+                    "reason": "NO_HISTORICAL_OI_SAMPLE_AS_OF_REPLAY_TIME",
+                })
+
+        def historical_latest(rows, timestamp_field, max_age_ms):
+            eligible = []
+            for item in rows or []:
+                try:
+                    stamp = int(item.get(timestamp_field))
+                    if stamp <= as_of_ms:
+                        eligible.append((stamp, item))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+            if not eligible:
+                return None, None
+            stamp, item = max(eligible, key=lambda pair: pair[0])
+            if as_of_ms - stamp > max_age_ms:
+                return None, stamp
+            return item, stamp
+
+        funding_item, funding_stamp = historical_latest(
+            historical_context.get("funding"), "fundingTime", 12 * 60 * 60 * 1000,
+        )
+        try:
+            funding_rate = float(funding_item.get("fundingRate")) if funding_item else None
+            if funding_rate is None or not math.isfinite(funding_rate):
+                raise ValueError("Funding missing/stale")
+            metrics.append({
+                "id": "funding_4h",
+                "value": funding_rate * 100.0,
+                "timestamp_ms": funding_stamp,
+                "status": "PARSED",
+                "freshness": "FRESH",
+                "source": "BINANCE_USDM_FUTURES_HISTORICAL_FUNDING",
+                "basis": (
+                    "last realized /fapi/v1/fundingRate event at or before Replay as_of; "
+                    "rate * 100 to match live metric units; max carry age 12h"
+                ),
+            })
+        except (TypeError, ValueError, OverflowError):
+            metrics.append({
+                "id": "funding_4h", "value": None, "timestamp_ms": funding_stamp,
+                "status": "MISSING", "freshness": "MISSING",
+                "source": "BINANCE_USDM_FUTURES_HISTORICAL_FUNDING",
+                "reason": "NO_FUNDING_EVENT_WITHIN_12H_AS_OF_REPLAY_TIME",
+            })
+
+        for key, metric_id in (
+            ("top_trader_positions_1h", "top_trader_1h"),
+            ("top_trader_accounts_1h", "top_trader_accounts_1h"),
+        ):
+            item, stamp = historical_latest(
+                historical_context.get(key), "timestamp", 90 * 60 * 1000,
+            )
+            try:
+                ratio = float(item.get("longShortRatio")) if item else None
+                if ratio is None or not math.isfinite(ratio) or ratio <= 0:
+                    raise ValueError("Top Trader missing/stale")
+                metrics.append({
+                    "id": metric_id,
+                    "value": ratio,
+                    "timestamp_ms": stamp,
+                    "status": "PARSED",
+                    "freshness": "FRESH",
+                    "source": "BINANCE_USDM_FUTURES_HISTORICAL_TOP_TRADER_1H",
+                    "basis": "Top Trader " + ("Position" if key == "top_trader_positions_1h" else "Account")
+                            + " Long/Short Ratio 1h; latest record <= Replay as_of; max age 90m",
+                })
+            except (TypeError, ValueError, OverflowError):
+                metrics.append({
+                    "id": metric_id, "value": None, "timestamp_ms": stamp,
+                    "status": "MISSING", "freshness": "MISSING",
+                    "source": "BINANCE_USDM_FUTURES_HISTORICAL_TOP_TRADER_1H",
+                    "reason": "NO_TOP_TRADER_RECORD_WITHIN_90M_OR_API_KEY_UNAVAILABLE",
+                })
+        return metrics
+
+    @classmethod
     def parse_kline_rows(cls, raw_rows, interval, now_ms=None):
         if interval not in cls.INTERVAL_MS:
             raise ValueError("Kline interval không được hỗ trợ: " + str(interval))
@@ -14225,7 +14643,7 @@ class HistoricalReplayProvider:
         return candles
 
     @classmethod
-    def fetch_all(cls, start_ms, end_ms, cancel_event=None, progress=None):
+    def fetch_all(cls, start_ms, end_ms, cancel_event=None, progress=None, api_key=None):
         start_ms, end_ms = cls.validate_range(start_ms, end_ms)
         now_ms = int(time.time() * 1000)
         end_ms = min(end_ms, now_ms - 1)
@@ -14262,6 +14680,11 @@ class HistoricalReplayProvider:
                 warnings.append(f"{market} 5M flow không khả dụng: {type(exc).__name__}: {exc}")
         if len(frames.get("15m", [])) < 40 or len(frames.get("1h", [])) < 40 or len(frames.get("4h", [])) < 40:
             raise ValueError("Không đủ warm-up OHLC tối thiểu 40 nến cho 15M/1H/4H.")
+        historical_context = cls._fetch_historical_context(
+            start_ms, end_ms, api_key=api_key,
+            cancel_event=cancel_event, progress=progress, now_ms=now_ms,
+        )
+        warnings.extend(historical_context.get("warnings") or [])
         return {
             "symbol": cls.SYMBOL,
             "market": "BINANCE_USDM_FUTURES",
@@ -14269,9 +14692,11 @@ class HistoricalReplayProvider:
             "end_ms": end_ms,
             "frames": frames,
             "flow_5m": flow_data,
+            "historical_metrics": historical_context,
+            "historical_metric_coverage": historical_context.get("coverage") or {},
             "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
             "warnings": warnings,
-            "data_quality": "READY" if not warnings else "PARTIAL_FLOW",
+            "data_quality": "READY" if not warnings else "PARTIAL_MARKET_CONTEXT",
         }
 
 
@@ -17123,6 +17548,10 @@ class HistoricalReplayEngine:
                 {"spot": spot_cut, "futures": futures_cut},
                 len(spot_cut), len(futures_cut),
             )
+            historical_context_metrics = cls._historical_context_metrics(
+                dataset.get("historical_metrics") or {}, stamp,
+            )
+            metrics.extend(historical_context_metrics)
             oi_snapshot = {"15m": "UNKNOWN", "1h": "UNKNOWN", "4h": "UNKNOWN"}
             radar = engine_cls._build_prediction_radar(
                 c15, c1h, c4h, price,
@@ -17947,6 +18376,22 @@ class HistoricalReplayEngine:
             row["decision_engine_v2_id"] = decision_v2.get("engine_id", DECISION_ENGINE_ID)
             row["decision_engine_v2_version"] = decision_v2.get("engine_version", DECISION_ENGINE_VERSION)
             row["decision_engine_v2_state"] = decision_v2.get("status", "UNKNOWN")
+            market_context = decision_v2.get("market_context") or {}
+            oi_context = market_context.get("open_interest_delta") or {}
+            funding_context = market_context.get("funding") or {}
+            trader_context = market_context.get("top_trader") or {}
+            row["decision_engine_v2_open_interest_delta_15m"] = oi_context.get("15m")
+            row["decision_engine_v2_open_interest_delta_1h"] = oi_context.get("1h")
+            row["decision_engine_v2_open_interest_delta_4h"] = oi_context.get("4h")
+            row["decision_engine_v2_funding_rate_percent"] = funding_context.get("value")
+            row["decision_engine_v2_funding_direction"] = funding_context.get("direction") or "UNKNOWN"
+            row["decision_engine_v2_top_trader_positions_ratio"] = trader_context.get("positions_ratio")
+            row["decision_engine_v2_top_trader_accounts_ratio"] = trader_context.get("accounts_ratio")
+            row["decision_engine_v2_top_trader_ratio_agreement"] = trader_context.get("agreement")
+            row["decision_engine_v2_crowding_risk"] = market_context.get("crowding_risk", "UNKNOWN")
+            row["decision_engine_v2_market_context_role"] = market_context.get(
+                "role", "RISK_CONTEXT_ONLY_NOT_STANDALONE_DIRECTION_OR_ENTRY_VETO"
+            )
             row["decision_engine_v2_daily_bias"] = (decision_v2.get("market_location") or {}).get("daily_bias", "UNKNOWN")
             row["decision_engine_v2_trend_regime"] = (decision_v2.get("market_location") or {}).get("trend_regime", "UNKNOWN")
             row["decision_engine_v2_reversal_long_state"] = (decision_v2.get("reversal", {}).get("LONG") or {}).get("state", "UNKNOWN")
