@@ -34,8 +34,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "866deee1d2918a1f8f118439aba16237e5cc11309b13a2998ef5b0ab97ddc2fb",
-      "embedded_replay_engine_sha256": "099ecbc2911595a50ce3291ffc080e79003c4f77753ce3d17db68381e57d3c9a",
+      "binance_1_0_py_sha256": "2b477ac03ec5228604641b2f32a2c404beee873f597e026da086a9b55f661d43",
+      "embedded_replay_engine_sha256": "55f16fc2c60fa42d0b77b275f086ebcdf3c268009b6e44e064b5d383edb60334",
       "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
     },
     "source_fingerprint_paths": {
@@ -759,6 +759,10 @@
         "classification": "SAME_RANGE_BREAKOUT_AFTER_WATCH_END"
       }
     ],
+    "decision_engine_v2_pre_breakout_rearm_count": 0,
+    "decision_engine_v2_pre_breakout_rearm_max_gap_hours": 2.0,
+    "decision_engine_v2_pre_breakout_rearm_max_edge_distance_fraction": 0.25,
+    "decision_engine_v2_pre_breakout_rearm_events": [],
     "decision_engine_v2_pre_breakout_matched_breakouts": 14,
     "decision_engine_v2_pre_breakout_unmatched_breakouts": 21,
     "decision_engine_v2_pre_breakout_lead_times": [
