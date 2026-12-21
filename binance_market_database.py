@@ -384,6 +384,34 @@ class MonthlyMarketDatabase:
                 continue
         return latest
 
+    def resolve_gaps_through(self, *, source, dataset, market, interval, last_contiguous_ms):
+        """Mark previously detected collection gaps as recovered when the watermark passes them."""
+        resolved = 0
+        for path in self.root.glob("*/*.db"):
+            try:
+                conn = sqlite3.connect(str(path), timeout=15)
+                try:
+                    before = conn.total_changes
+                    conn.execute("""
+                        UPDATE collection_gaps
+                        SET recovery_status='RECOVERED_BY_BACKFILL',
+                            updated_at_ms=?
+                        WHERE source=? AND dataset=? AND symbol=? AND market=? AND interval=?
+                          AND gap_end_ms<=? AND recovery_status NOT IN (
+                              'RECOVERED_BY_BACKFILL', 'CLOSED'
+                          )
+                    """, (
+                        utc_now_ms(), str(source), str(dataset), self.symbol,
+                        str(market), str(interval or ""), int(last_contiguous_ms),
+                    ))
+                    resolved += conn.total_changes - before
+                    conn.commit()
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                continue
+        return resolved
+
     def record_gap(self, *, source, dataset, market, interval, gap_start_ms, gap_end_ms,
                    status, error=None, updated_at_ms=None):
         updated_at_ms = int(updated_at_ms or utc_now_ms())
