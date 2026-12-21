@@ -4767,6 +4767,7 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                  "timeframes": {"15m": {"candles": [self._candle(dec), self._candle(jan)]}}},
             )
             self.assertFalse(result["heatmap_saved"])
+            self.assertFalse(result["key_liquidation_levels_saved"])
             self.assertIn("2026-12", result["months"])
             self.assertIn("2027-01", result["months"])
 
@@ -4787,7 +4788,101 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertEqual(candles, 1)
             self.assertIn(("spot_cvd_15m",), metrics_saved)
             self.assertNotIn(("liquidation_heatmap_24h",), metrics_saved)
+            self.assertIn("key_liquidation_snapshots", table_names)
             self.assertFalse(any("heatmap" in name.lower() for name in table_names))
+
+    def test_complete_key_liquidation_snapshots_deduplicate_and_keep_every_changed_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            base = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+            def make_payload(code, stamp, extra_price=0.0):
+                iso = datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat()
+                label = {"24h": "24H", "3d": "3D", "7d": "7D"}[code]
+                return {
+                    "schema_version": "1.1", "symbol": "BTC", "range_code": code,
+                    "range_label": label, "captured_at_local": iso,
+                    "capture_batch_id": "batch-1", "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
+                    "range_label_validation": "VERIFIED_AT_ANALYSIS",
+                    "expected_range_label": label, "detected_range_label": label,
+                    "row_count": 2,
+                    "levels": [
+                        {"side": "SHORT", "price": 105000.0 + extra_price,
+                         "price_display": "105,000", "value_display": "12.4M",
+                         "distance_pct": "+1.2%", "raw_row": "SHORT 105000 12.4M +1.2%"},
+                        {"side": "LONG", "price": 95000.0,
+                         "price_display": "95,000", "value_display": "8.7M",
+                         "distance_pct": "-1.4%", "raw_row": "LONG 95000 8.7M -1.4%"},
+                    ],
+                    "dom_validation": {
+                        "status": "DOM_VALIDATED", "row_count": 2, "valid_row_count": 2,
+                        "short_rows": 1, "long_rows": 1,
+                    },
+                    "refresh": {"clicked": True}, "refresh_verification": "VERIFIED",
+                    "raw_key_liquidation_levels_text":
+                        "SHORT 105000 12.4M +1.2%\\nLONG 95000 8.7M -1.4%",
+                }
+
+            first_payloads = {
+                code: make_payload(code, base) for code in ("24h", "3d", "7d")
+            }
+            first = manager.save_key_liquidation_levels(first_payloads, captured_at_ms=base)
+            self.assertEqual(first["inserted"], 3)
+            self.assertEqual(first["ranges_received"], 3)
+
+            repeated_payloads = {
+                code: make_payload(code, base + 2 * 60 * 1000)
+                for code in ("24h", "3d", "7d")
+            }
+            repeated = manager.save_key_liquidation_levels(
+                repeated_payloads, captured_at_ms=base + 2 * 60 * 1000,
+            )
+            self.assertEqual(repeated["inserted"], 0)
+            self.assertEqual(repeated["unchanged_skipped"], 3)
+
+            changed_payloads = dict(repeated_payloads)
+            changed_payloads["3d"] = make_payload("3d", base + 5 * 60 * 1000, extra_price=250.0)
+            changed = manager.save_key_liquidation_levels(
+                changed_payloads, captured_at_ms=base + 5 * 60 * 1000,
+            )
+            self.assertEqual(changed["inserted"], 1)
+            self.assertEqual(changed["unchanged_skipped"], 2)
+
+            snapshots = MARKET_DB.read_key_liquidation_snapshots(
+                temp, base - 1, base + 10 * 60 * 1000,
+            )
+            self.assertEqual(len(snapshots), 4)
+            changed_3d = [item for item in snapshots if item["range_code"] == "3d"]
+            self.assertEqual(len(changed_3d), 2)
+            self.assertEqual(changed_3d[-1]["payload"]["levels"][0]["price"], 105250.0)
+            self.assertEqual(changed_3d[-1]["row_count"], 2)
+            self.assertEqual(changed_3d[-1]["validation_status"], "DOM_VALIDATED")
+
+            hourly_payloads = {
+                code: make_payload(
+                    code, base + 65 * 60 * 1000,
+                    extra_price=(250.0 if code == "3d" else 0.0),
+                )
+                for code in ("24h", "3d", "7d")
+            }
+            hourly = manager.save_key_liquidation_levels(
+                hourly_payloads, captured_at_ms=base + 65 * 60 * 1000,
+            )
+            self.assertEqual(hourly["refreshed"], 3)
+            conn = sqlite3.connect(manager.db_path("2026-12"))
+            try:
+                counts = conn.execute("""
+                    SELECT range_code,COUNT(*)
+                    FROM key_liquidation_snapshots GROUP BY range_code ORDER BY range_code
+                """).fetchall()
+                observed = conn.execute("""
+                    SELECT last_seen_at_ms,observation_count
+                    FROM key_liquidation_snapshots WHERE range_code='24h'
+                """).fetchone()
+            finally:
+                conn.close()
+            self.assertEqual(counts, [("24h", 1), ("3d", 2), ("7d", 1)])
+            self.assertEqual(observed, (base + 65 * 60 * 1000, 2))
 
     def test_repeated_analysis_upserts_do_not_duplicate_candles_or_metric_snapshots(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -4898,14 +4993,20 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertTrue(manager.clear_pending("2026-12", expected_version=second_version))
             self.assertNotIn("2026-12", manager.pending_months())
 
-    def test_monthly_manifest_declares_utc_partitions_and_no_heatmap_storage(self):
+    def test_monthly_manifest_declares_utc_partitions_and_key_levels_only_storage(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
             stamp = int(datetime(2026, 12, 21, tzinfo=timezone.utc).timestamp() * 1000)
             manager.save_candles([self._candle(stamp)])
             manifest = manager.write_local_manifest()
             self.assertEqual(manifest["partitioning"], "UTC_CALENDAR_MONTH")
-            self.assertEqual(manifest["heatmap_storage"], "DISABLED_EPHEMERAL_ANALYSIS_ONLY")
+            self.assertEqual(
+                manifest["heatmap_storage"], "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP"
+            )
+            self.assertEqual(
+                manifest["key_liquidation_levels_storage"],
+                "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
+            )
             self.assertEqual(manifest["partitions"][0]["month"], "2026-12")
 
 
