@@ -24,6 +24,39 @@ sys.modules[SPEC.name] = APP
 SPEC.loader.exec_module(APP)
 
 
+
+class DecisionEngineInputIntegrityTests(unittest.TestCase):
+    def test_bars_reject_impossible_ohlc_geometry(self):
+        valid = {"open": 100, "high": 105, "low": 98, "close": 103, "volume": 10}
+        impossible_high = {**valid, "high": 102}
+        impossible_low = {**valid, "low": 101}
+        non_positive_low = {**valid, "low": 0}
+        rows = V2_CORE._bars([valid, impossible_high, impossible_low, non_positive_low])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["close"], 103.0)
+
+    def test_bars_reject_negative_volume_and_non_finite_prices(self):
+        valid = {"open": 100, "high": 105, "low": 98, "close": 103, "volume": 10}
+        negative_volume = {**valid, "volume": -1}
+        infinite_price = {**valid, "close": float("inf")}
+        self.assertEqual(V2_CORE._bars([negative_volume, infinite_price, valid]), [
+            {"open": 100.0, "high": 105.0, "low": 98.0, "close": 103.0,
+             "volume": 10.0, "close_time_ms": None}
+        ])
+
+    def test_bars_reject_invalid_or_future_timestamps(self):
+        valid = {"open": 100, "high": 105, "low": 98, "close": 103, "volume": 10,
+                 "close_time_ms": 1000}
+        malformed = {**valid, "close_time_ms": "not-a-time"}
+        future = {**valid, "close_time_ms": 1001}
+        self.assertEqual(V2_CORE._bars([malformed, future, valid], as_of_ms=1000)[0]["close_time_ms"], 1000)
+
+    def test_bars_preserve_valid_wick_and_flat_candles(self):
+        wick = {"open": 100, "high": 110, "low": 95, "close": 100, "volume": 0}
+        flat = {"open": 100, "high": 100, "low": 100, "close": 100, "volume": 0}
+        self.assertEqual(len(V2_CORE._bars([wick, flat])), 2)
+
+
 class UpdaterIntegrityTests(unittest.TestCase):
     def test_updater_has_no_hash_pins_and_validates_downloaded_and_installed_sources(self):
         updater = Path(__file__).with_name("UPDATE_AND_RUN_Binance_1.0.bat").read_text(
