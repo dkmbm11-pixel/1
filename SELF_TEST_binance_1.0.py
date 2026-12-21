@@ -1591,6 +1591,8 @@ class HistoricalReplayTests(unittest.TestCase):
                 "watch_id": "V2-MAX-AGE-2",
                 "direction": "BEARISH",
                 "watch_tier": "CORE",
+                "start_range_high": 110.0,
+                "start_range_low": 100.0,
                 "end_time_utc": "2026-12-20T11:00:00+00:00",
                 "end_reason": "MAX_WATCH_AGE_EXPIRED",
             },
