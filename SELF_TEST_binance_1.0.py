@@ -1065,11 +1065,7 @@ class HistoricalReplayTests(unittest.TestCase):
             "top_trader_positions_1h": [],
             "top_trader_accounts_1h": [],
         }
-        with patch.object(APP, "read_historical_metric_context",
-                          return_value=empty_database_context), \\
-             patch.object(APP.HistoricalReplayProvider, "_fetch_metric_series",
-                          side_effect=fetch_metric), \\
-             patch.object(APP.time, "sleep", return_value=None):
+        with patch.object(APP, "read_historical_metric_context", return_value=empty_database_context), patch.object(APP.HistoricalReplayProvider, "_fetch_metric_series", side_effect=fetch_metric), patch.object(APP.time, "sleep", return_value=None):
             context = APP.HistoricalReplayProvider._fetch_historical_context(
                 start_ms, end_ms, api_key=None, now_ms=now_ms,
             )
@@ -3577,6 +3573,24 @@ class BinanceMetricProviderTests(unittest.TestCase):
         self.assertIsNone(row["last_test_at"])
         self.assertEqual(row["source_status"], "UNAVAILABLE")
 
+
+
+class AutoAnalysisPrerequisiteTests(unittest.TestCase):
+    def test_auto_analysis_does_not_require_binance_api_key_for_public_top_trader(self):
+        class LiveBrowser:
+            def is_alive(self):
+                return True
+
+        app = APP.App.__new__(APP.App)
+        app._binance_api_key = None
+        app.liquidation_browser = LiveBrowser()
+        self.assertEqual(app._auto_prerequisite_error(), "")
+
+    def test_auto_analysis_still_requires_coin_glass_capture_browser(self):
+        app = APP.App.__new__(APP.App)
+        app._binance_api_key = None
+        app.liquidation_browser = None
+        self.assertIn("CoinGlass Heatmap Chromium", app._auto_prerequisite_error())
 
 
 class AnalysisEngineRegressionTests(unittest.TestCase):

@@ -25114,8 +25114,8 @@ class App:
             self.liquidation_toggle_btn.configure(text="CLOSE COINGLASS HEATMAP" if running else "OPEN COINGLASS HEATMAP")
 
     def _auto_prerequisite_error(self):
-        if not self._binance_api_key:
-            return "Chưa cấu hình Binance API Key cho hai metric Top Trader. Hãy bấm BINANCE API KEY."
+        # Top Trader is queried from public Binance market-data endpoints.
+        # AUTO only requires the CoinGlass capture browser; API keys are optional.
         if not self.liquidation_browser or not self.liquidation_browser.is_alive():
             return "CoinGlass Heatmap Chromium chưa sẵn sàng. Hãy mở OPEN COINGLASS HEATMAP."
         return ""
