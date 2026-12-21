@@ -20867,9 +20867,58 @@ class App:
             ))
         else:
             lines.append("PRE-BREAKOUT → LIVE TOUCH: chưa ghi nhận lần chạm ngưỡng nào.")
+        key_coverage = summary.get("historical_key_liquidation_coverage") or {}
+        key_bars = int(key_coverage.get("bars_with_any_valid_range") or 0)
+        replay_bars = int(summary.get("replay_bars_15m") or 0)
+        lines.append(
+            "KEY LIQUIDATION AS-OF: "
+            f"{key_bars}/{replay_bars} bars · by Range {key_coverage.get('bars_by_range', {}) or '—'} · "
+            f"Long-zone bars {key_coverage.get('bars_with_long_zones', 0)} · "
+            f"Short-zone bars {key_coverage.get('bars_with_short_zones', 0)} · "
+            "future snapshots and expired/invalid rows are excluded."
+        )
+        db_audit = (metadata.get("market_database") or {}).get("inventory") or {}
+        lines.append(
+            "MONTHLY DB AUDIT: "
+            f"{db_audit.get('status', 'NOT_AUDITED')} · "
+            f"integrity {db_audit.get('integrity_ok_count', 0)}/{db_audit.get('partition_count', 0)} partitions · "
+            f"rows {db_audit.get('total_table_counts', {}) or '—'}"
+        )
+        collector_run = db_audit.get("latest_collector_run")
+        if collector_run:
+            collector_details = collector_run.get("details") or {}
+            dataset_results = collector_details.get("results") or []
+            dataset_text = " | ".join(
+                f"{item.get('dataset')}:{item.get('status')}"
+                for item in dataset_results[:12] if isinstance(item, dict)
+            )
+            lines.append(
+                "LATEST SCHEDULED COLLECTOR: "
+                f"{collector_run.get('status')} · "
+                f"{collector_run.get('captured_at_ms')} · {dataset_text or 'no dataset detail'}"
+            )
+        else:
+            lines.append("LATEST SCHEDULED COLLECTOR: NOT_FOUND_IN_RESTORED_DATABASE")
+        metric_coverage = metadata.get("historical_metric_coverage") or {}
+        unavailable_metrics = [
+            f"{label}={((metric_coverage.get(key) or {}).get('status') or 'MISSING')}"
+            for key, label in (
+                ("historical_open_interest", "OI"),
+                ("historical_funding", "Funding"),
+                ("historical_top_trader_positioning", "Top Trader"),
+            )
+            if str((metric_coverage.get(key) or {}).get("status") or "MISSING").upper() != "READY"
+        ]
+        limitations = [
+            "full CoinGlass heatmap maps/images are not archived",
+            "OHLC touch audit is not a verified order fill",
+            "fees, slippage and PnL are not simulated",
+        ]
+        if unavailable_metrics:
+            limitations.append("historical metric gaps: " + ", ".join(unavailable_metrics))
         if metadata.get("warnings"):
             lines.append("DATA WARNINGS: " + " | ".join(metadata["warnings"]))
-        lines.append("LIMITATIONS: thiếu lịch sử CoinGlass Heatmap, OI, Funding và Top Trader; kết quả không xác nhận Entry có thể khớp.")
+        lines.append("LIMITATIONS: " + "; ".join(limitations) + ".")
         files = result.get("files") or {}
         lines.append(f"JSON: {files.get('json_path', '—')}")
         lines.append(f"CSV timeline: {files.get('csv_path', '—')}")
