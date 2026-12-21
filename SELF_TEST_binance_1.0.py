@@ -347,7 +347,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
             "4h": {"state": "BULLISH_HH_HL", "atr": 1.0},
             "1d": {
                 "state": "BULLISH_HH_HL", "atr": 1.0,
-                "swing_highs": [{"price": 105.0}],
+                "swing_highs": [{"price": 110.0}],
             },
         }
         flow = {
