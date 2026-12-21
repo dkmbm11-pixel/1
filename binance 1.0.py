@@ -14178,11 +14178,12 @@ class HistoricalReplayProvider:
                 raise ReplayCancelled("Người dùng đã dừng Replay.")
             params = {
                 "symbol": cls.SYMBOL,
-                "period": str(period),
                 "startTime": cursor,
                 "endTime": end_ms,
                 "limit": limit,
             }
+            if period:
+                params["period"] = str(period)
             rows = cls._request_metric_json(path, params, api_key=api_key)
             if not rows:
                 break
@@ -19325,13 +19326,13 @@ class App:
         self.replay_summary_text.configure(state="disabled")
         self._replay_thread = threading.Thread(
             target=self._historical_replay_worker,
-            args=(start_ms, end_ms, self._replay_cancel_event),
+            args=(start_ms, end_ms, self._replay_cancel_event, self._binance_api_key),
             name="BinanceHistoricalReplay",
             daemon=True,
         )
         self._replay_thread.start()
 
-    def _historical_replay_worker(self, start_ms, end_ms, cancel_event):
+    def _historical_replay_worker(self, start_ms, end_ms, cancel_event, api_key=None):
         def progress(percent, message):
             self.events.put(("historical_replay_progress", {
                 "percent": max(0.0, min(100.0, float(percent) * 100.0)),
@@ -19339,7 +19340,8 @@ class App:
             }))
         try:
             dataset = HistoricalReplayProvider.fetch_all(
-                start_ms, end_ms, cancel_event=cancel_event, progress=progress
+                start_ms, end_ms, cancel_event=cancel_event, progress=progress,
+                api_key=api_key,
             )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(
