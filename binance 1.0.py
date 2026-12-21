@@ -16358,8 +16358,10 @@ class HistoricalReplayEngine:
 
             prior_range = {
                 "direction": direction,
-                "range_high": episode.get("range_high"),
-                "range_low": episode.get("range_low"),
+                # Watch episode summaries preserve their initial boundaries with
+                # start_ prefixes; use those exact frozen anchors after expiry.
+                "range_high": episode.get("start_range_high"),
+                "range_low": episode.get("start_range_low"),
             }
             observed = []
             for candidate in timeline or []:
