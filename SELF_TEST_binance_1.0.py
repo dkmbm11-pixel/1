@@ -275,8 +275,41 @@ class DecisionEngineV2Tests(unittest.TestCase):
         )
         self.assertIsNotNone(long_plan)
         self.assertIsNotNone(short_plan)
+        self.assertEqual(long_plan["target_source"], "STRUCTURE_OR_LIQUIDITY")
+        self.assertEqual(short_plan["target_source"], "STRUCTURE_OR_LIQUIDITY")
         self.assertGreater(long_plan["take_profit_2"], long_plan["take_profit_1"])
         self.assertLess(short_plan["take_profit_2"], short_plan["take_profit_1"])
+
+    def test_v2_plan_never_fabricates_tp1_from_a_fixed_r_multiple(self):
+        long_target, long_source = V2_CORE._target_for(
+            "LONG", 100.0, 90.0, {}, {},
+        )
+        short_target, short_source = V2_CORE._target_for(
+            "SHORT", 100.0, 110.0, {}, {},
+        )
+        self.assertIsNone(long_target)
+        self.assertIsNone(short_target)
+        self.assertEqual(long_source, "NO_QUALIFYING_STRUCTURAL_OR_LIQUIDITY_TARGET")
+        self.assertEqual(short_source, "NO_QUALIFYING_STRUCTURAL_OR_LIQUIDITY_TARGET")
+
+        long_plan = V2_CORE._make_plan(
+            "LONG", "TEST", "TEST_READY", 100.0, 90.0,
+            {}, {}, 1.0, 80, "1h",
+        )
+        short_plan = V2_CORE._make_plan(
+            "SHORT", "TEST", "TEST_READY", 100.0, 110.0,
+            {}, {}, 1.0, 80, "1h",
+        )
+        self.assertIsNone(long_plan)
+        self.assertIsNone(short_plan)
+
+        liquidation_plan = V2_CORE._make_plan(
+            "LONG", "TEST", "TEST_READY", 100.0, 90.0,
+            {}, {"short_zones": [{"nearest_edge_price": 120.0}]},
+            1.0, 80, "1h",
+        )
+        self.assertIsNotNone(liquidation_plan)
+        self.assertEqual(liquidation_plan["target_source"], "STRUCTURE_OR_LIQUIDITY")
 
     def test_v2_trend_candidate_has_replay_execution_status_and_setup_time(self):
         interval = 15 * 60 * 1000
