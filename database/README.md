@@ -32,6 +32,13 @@ public API datasets from per-source watermarks, then syncs changed monthly parti
 It collects Spot/Futures 1m klines, Futures 5m/15m/1h/4h/1d klines, funding history,
 and attempts historical OI. OI and Top Trader backfills stay inside a 29-day safety
 window because the Binance USD-M historical endpoints expose only the latest month.
+
+The Binance historical OI and Top Trader statistics endpoints cap each response at
+500 records. Replay and the scheduled Collector split period-based requests into
+non-overlapping time windows sized to the period and response limit, then merge by
+timestamp. This avoids silently treating a capped response as a complete multi-week
+history. Binance may omit periods with no trades; those samples are not synthesized,
+and coverage remains subject to the returned observations.
 Top Trader history requires an optional repository Actions secret named
 BINANCE_API_KEY, restricted to read-only market-data permissions.
 

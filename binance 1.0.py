@@ -14385,57 +14385,90 @@ class HistoricalReplayProvider:
         cls, path, start_ms, end_ms, *, period, timestamp_field,
         api_key=None, cancel_event=None, limit=500,
     ):
-        """Paginate ascending Binance metric history without fabricating missing buckets."""
-        cursor = int(start_ms)
+        """Fetch Binance historical metrics in bounded time windows without fabricating buckets."""
+        start_ms = int(start_ms)
         end_ms = int(end_ms)
         limit = max(1, min(1000, int(limit)))
         by_timestamp = {}
-        while cursor <= end_ms:
-            if cancel_event is not None and cancel_event.is_set():
-                raise ReplayCancelled("Người dùng đã dừng Replay.")
-            params = {
-                "symbol": cls.SYMBOL,
-                "startTime": cursor,
-                "endTime": end_ms,
-                "limit": limit,
-            }
-            if period:
-                params["period"] = str(period)
-            rows = cls._request_metric_json(path, params, api_key=api_key)
-            if not rows:
-                break
-            page_timestamps = []
-            fresh_timestamps = []
-            for item in rows:
-                if not isinstance(item, dict):
-                    continue
-                try:
-                    stamp = int(item.get(timestamp_field))
-                except (TypeError, ValueError, OverflowError):
-                    continue
-                if start_ms <= stamp <= end_ms:
-                    by_timestamp[stamp] = dict(item)
-                    page_timestamps.append(stamp)
-                    # Some Binance metric responses repeat the previous page's
-                    # final bucket. Keep deduplication, but advance only on data
-                    # at or beyond the current cursor.
-                    if stamp >= cursor:
-                        fresh_timestamps.append(stamp)
-            if not page_timestamps:
-                break
-            # A repeated/overlapping terminal page is not a fatal Replay error.
-            # Retain all rows already collected and let coverage report any
-            # remaining window as PARTIAL_WINDOW / PARTIAL_DATA_GAPS.
-            if not fresh_timestamps:
-                break
-            last_stamp = max(fresh_timestamps)
-            next_cursor = last_stamp + 1
-            if next_cursor <= cursor:
-                break
-            cursor = next_cursor
-            if len(rows) < limit:
-                break
-            time.sleep(0.015)
+        period_ms_by_code = {
+            "1m": 60_000, "3m": 180_000, "5m": 300_000,
+            "15m": 900_000, "30m": 1_800_000, "1h": 3_600_000,
+            "2h": 7_200_000, "4h": 14_400_000, "6h": 21_600_000,
+            "12h": 43_200_000, "1d": 86_400_000,
+        }
+        cadence_ms = period_ms_by_code.get(str(period or "").strip())
+
+        if cadence_ms:
+            # Binance OI/Top Trader statistics endpoints return at most 500 rows.
+            # A multi-week request can silently contain only the newest 500 rows.
+            # Bound each query to <= limit cadence buckets and continue even when
+            # a window is empty (the API may omit periods with no trades).
+            chunk_limit = min(500, limit)
+            cursor = start_ms
+            while cursor <= end_ms:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ReplayCancelled("Người dùng đã dừng Replay.")
+                window_end = min(end_ms, cursor + cadence_ms * chunk_limit - 1)
+                params = {
+                    "symbol": cls.SYMBOL,
+                    "startTime": cursor,
+                    "endTime": window_end,
+                    "limit": chunk_limit,
+                    "period": str(period),
+                }
+                rows = cls._request_metric_json(path, params, api_key=api_key)
+                for item in rows:
+                    if not isinstance(item, dict):
+                        continue
+                    try:
+                        stamp = int(item.get(timestamp_field))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if cursor <= stamp <= window_end:
+                        by_timestamp[stamp] = dict(item)
+                cursor = window_end + 1
+                if cursor <= end_ms:
+                    time.sleep(0.015)
+        else:
+            # Funding history does not use a period parameter here; preserve its
+            # cursor-based pagination while still deduplicating overlapping pages.
+            cursor = start_ms
+            while cursor <= end_ms:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ReplayCancelled("Người dùng đã dừng Replay.")
+                params = {
+                    "symbol": cls.SYMBOL,
+                    "startTime": cursor,
+                    "endTime": end_ms,
+                    "limit": limit,
+                }
+                rows = cls._request_metric_json(path, params, api_key=api_key)
+                if not rows:
+                    break
+                page_timestamps = []
+                fresh_timestamps = []
+                for item in rows:
+                    if not isinstance(item, dict):
+                        continue
+                    try:
+                        stamp = int(item.get(timestamp_field))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if start_ms <= stamp <= end_ms:
+                        by_timestamp[stamp] = dict(item)
+                        page_timestamps.append(stamp)
+                        if stamp >= cursor:
+                            fresh_timestamps.append(stamp)
+                if not page_timestamps or not fresh_timestamps:
+                    break
+                next_cursor = max(fresh_timestamps) + 1
+                if next_cursor <= cursor:
+                    break
+                cursor = next_cursor
+                if len(rows) < limit:
+                    break
+                time.sleep(0.015)
+
         return [by_timestamp[stamp] for stamp in sorted(by_timestamp)]
 
     @staticmethod

@@ -68,6 +68,58 @@ def _fetch_paged(bases, path, params, *, api_key=None, timestamp_field=0, limit=
                  max_pages=250):
     cursor = int(params.get("startTime") or 0)
     end_ms = int(params.get("endTime") or utc_now_ms())
+    period = str(params.get("period") or "").strip()
+    period_ms_by_code = {
+        "1m": 60_000, "3m": 180_000, "5m": 300_000,
+        "15m": 900_000, "30m": 1_800_000, "1h": 3_600_000,
+        "2h": 7_200_000, "4h": 14_400_000, "6h": 21_600_000,
+        "12h": 43_200_000, "1d": 86_400_000,
+    }
+    cadence_ms = period_ms_by_code.get(period)
+
+    if cadence_ms:
+        # Binance historical OI/Top Trader responses are capped at 500 rows.
+        # Query bounded non-overlapping time windows so long ranges cannot be
+        # silently truncated to the latest 500 samples. Empty windows are skipped
+        # only for that window; later windows are still requested.
+        chunk_limit = max(1, min(500, int(limit)))
+        by_timestamp = {}
+        pages = 0
+        while cursor <= end_ms and pages < max_pages:
+            window_end = min(end_ms, cursor + cadence_ms * chunk_limit - 1)
+            query = dict(params)
+            query.update({
+                "startTime": cursor, "endTime": window_end, "limit": chunk_limit,
+            })
+            rows = _get_json(bases, path, query, api_key=api_key)
+            pages += 1
+            if not isinstance(rows, list):
+                raise RuntimeError("Binance historical metric endpoint returned a non-list response.")
+            for row in rows:
+                try:
+                    if isinstance(row, (list, tuple)):
+                        stamp = int(row[int(timestamp_field)])
+                    else:
+                        field = str(timestamp_field) if isinstance(timestamp_field, str) else "timestamp"
+                        stamp_value = row.get(field)
+                        if stamp_value is None and field == "timestamp":
+                            stamp_value = row.get("fundingTime")
+                        stamp = int(stamp_value)
+                except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+                    continue
+                if cursor <= stamp <= window_end:
+                    by_timestamp[stamp] = row
+            cursor = window_end + 1
+            if cursor <= end_ms:
+                time.sleep(0.12)
+        if cursor <= end_ms:
+            raise RuntimeError(
+                f"Binance historical metric pagination exceeded max_pages={max_pages}."
+            )
+        return [by_timestamp[stamp] for stamp in sorted(by_timestamp)], pages
+
+    # Legacy cursor paging is retained for endpoints without a period cadence
+    # (for example funding settlements).
     rows_all = []
     pages = 0
     while cursor < end_ms and pages < max_pages:
@@ -246,7 +298,7 @@ def _collect_funding(manager, now_ms):
     watermark = manager.latest_watermark(
         source=source, dataset="funding_rate", market=market, interval="8h",
     )
-    start = int(watermark + 1) if watermark is not None else int(now_ms - 30 * 86_400_000)
+    start = int(watermark + 1) if watermark is not None else int(now_ms - 29 * 86_400_000)
     if start >= now_ms:
         return {"dataset": "funding_rate", "inserted": 0, "status": "UP_TO_DATE", "months": []}
     rows, pages = _fetch_paged(

@@ -909,7 +909,7 @@ class HistoricalReplayTests(unittest.TestCase):
                 "/futures/data/openInterestHist",
                 100,
                 300,
-                period="15m",
+                period="",
                 timestamp_field="timestamp",
                 limit=2,
             )
@@ -917,6 +917,45 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual([row["timestamp"] for row in rows], [100, 200])
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1]["startTime"], 201)
+
+    def test_historical_metric_pagination_splits_period_windows_at_api_limit(self):
+        period_ms = 15 * 60 * 1000
+        start = 1_700_000_000_000
+        end = start + period_ms * 1200 - 1
+        source_rows = [
+            {"timestamp": start + index * period_ms,
+             "sumOpenInterest": str(1000 + index)}
+            for index in range(1200)
+        ]
+        calls = []
+
+        def paged(path, params, api_key=None):
+            calls.append(dict(params))
+            return [
+                dict(row) for row in source_rows
+                if params["startTime"] <= row["timestamp"] <= params["endTime"]
+            ]
+
+        with patch.object(APP.HistoricalReplayProvider, "_request_metric_json",
+                          side_effect=paged), \\
+             patch.object(APP.time, "sleep", return_value=None):
+            rows = APP.HistoricalReplayProvider._fetch_metric_series(
+                "/futures/data/openInterestHist",
+                start,
+                end,
+                period="15m",
+                timestamp_field="timestamp",
+                limit=500,
+            )
+
+        self.assertEqual(len(rows), 1200)
+        self.assertEqual([row["timestamp"] for row in rows],
+                         [row["timestamp"] for row in source_rows])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual([call["limit"] for call in calls], [500, 500, 500])
+        self.assertEqual(calls[0]["endTime"] + 1, calls[1]["startTime"])
+        self.assertEqual(calls[1]["endTime"] + 1, calls[2]["startTime"])
+        self.assertEqual(calls[-1]["endTime"], end)
 
     def test_historical_metric_request_stops_host_fallback_on_ip_rate_limit(self):
         calls = []
@@ -5572,6 +5611,44 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
             details = inventory["latest_collector_run"]["details"]
             self.assertEqual(len(details["failed_datasets"]), 7)
             self.assertIn("HTTP 451", details["results"][0]["error"])
+
+    def test_collector_metric_pagination_splits_period_windows_at_api_limit(self):
+        period_ms = 5 * 60 * 1000
+        start = 1_700_000_000_000
+        end = start + period_ms * 1200 - 1
+        source_rows = [
+            {"timestamp": start + index * period_ms,
+             "sumOpenInterest": str(2000 + index)}
+            for index in range(1200)
+        ]
+        calls = []
+
+        def paged(bases, path, params, api_key=None):
+            calls.append(dict(params))
+            return [
+                dict(row) for row in source_rows
+                if params["startTime"] <= row["timestamp"] <= params["endTime"]
+            ]
+
+        with patch.object(MARKET_COLLECTOR, "_get_json", side_effect=paged), \\
+             patch.object(MARKET_COLLECTOR.time, "sleep", return_value=None):
+            rows, pages = MARKET_COLLECTOR._fetch_paged(
+                MARKET_COLLECTOR.FUTURES_BASES,
+                "/futures/data/openInterestHist",
+                {"symbol": "BTCUSDT", "period": "5m",
+                 "startTime": start, "endTime": end},
+                timestamp_field="timestamp",
+                limit=500,
+                max_pages=10,
+            )
+
+        self.assertEqual(len(rows), 1200)
+        self.assertEqual(pages, 3)
+        self.assertEqual([int(row["timestamp"]) for row in rows],
+                         [row["timestamp"] for row in source_rows])
+        self.assertEqual(calls[0]["endTime"] + 1, calls[1]["startTime"])
+        self.assertEqual(calls[1]["endTime"] + 1, calls[2]["startTime"])
+        self.assertTrue(all(call["limit"] == 500 for call in calls))
 
     @staticmethod
     def _raw_kline(open_ms, interval_ms=15 * 60 * 1000):
