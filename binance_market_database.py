@@ -465,6 +465,11 @@ class MonthlyMarketDatabase:
                 """, (self.symbol, range_code)).fetchone()
                 snapshot_captured_at = captured
                 if latest and str(latest[3]) == fingerprint:
+                    # Never attach a newly received observation to a snapshot whose
+                    # original capture time is later than the observation being stored.
+                    if captured < int(latest[0]):
+                        rejected += 1
+                        continue
                     snapshot_captured_at = int(latest[0])
                     before_observation = conn.total_changes
                     conn.execute("""
