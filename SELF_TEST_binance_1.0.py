@@ -44,6 +44,33 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertIn("pre_update.bak", updater)
         self.assertIn("UPDATE COMPLETED SUCCESSFULLY", updater)
 
+    def test_v2_tp1_quality_summary_reports_watch_only_fallback_and_verified_target(self):
+        fallback_summary = APP.summarize_v2_tp1_quality({
+            "state": "WAIT_NO_VALID_ENTRY",
+            "candidate_audit": [
+                {"reason": "TARGET_NOT_MARKET_VALIDATED"},
+                {"reason": "TARGET_NOT_MARKET_VALIDATED"},
+                {"reason": "PLAN_NOT_STRUCTURALLY_READY"},
+            ],
+            "selected": None,
+        })
+        self.assertIn("2 fallback-only candidate(s) blocked from Entry", fallback_summary)
+        self.assertIn("WATCH_ONLY", fallback_summary)
+        self.assertIn("minimum effective RR=1.50R", fallback_summary)
+
+        selected_summary = APP.summarize_v2_tp1_quality({
+            "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+            "candidate_audit": [],
+            "selected": {
+                "plan": {
+                    "target_source": "STRUCTURE_OR_LIQUIDITY",
+                    "target_quality_state": "VERIFIED_MARKET_TARGET",
+                },
+            },
+        })
+        self.assertIn("source=STRUCTURE_OR_LIQUIDITY", selected_summary)
+        self.assertIn("quality=VERIFIED_MARKET_TARGET", selected_summary)
+
 
 class DecisionEngineV2Tests(unittest.TestCase):
     @staticmethod
