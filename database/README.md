@@ -11,10 +11,16 @@ changed monthly partition to a GitHub Release asset.
 - Release asset: BINANCE_MARKET_HISTORY_YYYY-MM.db.gz
 - Repository index: database/manifest.json
 
-SQLite partitions contain Binance API data only: closed OHLCV, supported API metric
-observations, source watermarks, gap records, and capture-run metadata. CoinGlass
-Liquidation Heatmap/Key Levels are used only by live ANALYZE and are intentionally not
-persisted in this database.
+SQLite partitions contain closed Binance OHLCV, supported Binance API metric
+observations, source watermarks, gap records, capture-run metadata, and complete
+CoinGlass Legend Key Liquidation Levels rows for 24H/3D/7D. The full heatmap map,
+heatmap image and other CoinGlass panels are not persisted.
+
+Key Levels are captured only when a successful desktop ANALYZE has fresh DOM data.
+Each stored snapshot contains the complete parsed row list and its validation/refresh
+metadata. Identical consecutive content is deduplicated; its last-seen metadata is
+refreshed no more than once per hour. A changed range creates a new full snapshot.
+There is no minute-by-minute CoinGlass poll or synthetic/interpolated observation.
 
 ## Collection while the desktop app is closed
 
@@ -32,8 +38,9 @@ Spot/Futures flow proxies can be recalculated from stored 1m klines.
 
 ## Local desktop synchronization
 
-After a successful ANALYZE, the app stores API-backed metrics and Binance OHLC only.
-It queues the affected monthly partitions and uploads them in a background thread.
+After a successful ANALYZE, the app stores API-backed metrics, Binance OHLC and the
+available complete Key Liquidation Levels rows. It queues the affected monthly
+partitions and uploads them in a background thread.
 When the GitHub connection or saved DPAPI-protected GitHub token is unavailable,
 the SQLite files remain local and their months stay in pending_sync.json for retry
 on a later successful ANALYZE.
@@ -45,6 +52,8 @@ collector uses GitHub Actions GITHUB_TOKEN with contents: write.
 ## Recovery and deduplication
 
 - Primary keys deduplicate candles and metric snapshots by source and observation time.
+- Key Liquidation Levels store full 24H/3D/7D snapshots only when consecutive level
+  content changes; identical reads update last-seen metadata at most hourly.
 - Watermarks are kept independently per source, dataset, market, and interval.
 - Backfill begins after each dataset's last successful watermark. Initial bootstrap
   uses bounded history windows (7 days for 1m klines; 30 days for higher intervals,
