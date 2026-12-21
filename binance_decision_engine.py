@@ -26,14 +26,18 @@ def _num(value: Any, default=None):
 
 
 def _bars(values, as_of_ms=None):
+    """Normalize closed OHLC rows and reject impossible candles before structure analysis."""
     result = []
     for item in values or []:
         if not isinstance(item, dict):
             continue
         close_time = item.get("close_time_ms")
-        if as_of_ms is not None and close_time is not None:
+        if close_time is not None:
             try:
-                if int(close_time) > int(as_of_ms):
+                close_time = int(close_time)
+                if close_time < 0:
+                    continue
+                if as_of_ms is not None and close_time > int(as_of_ms):
                     continue
             except (TypeError, ValueError, OverflowError):
                 continue
@@ -45,12 +49,22 @@ def _bars(values, as_of_ms=None):
             "volume": _num(item.get("volume"), 0.0),
             "close_time_ms": close_time,
         }
-        if (None in (candle["open"], candle["high"], candle["low"], candle["close"])
-                or candle["high"] < candle["low"]
-                or candle["open"] <= 0 or candle["close"] <= 0):
+        o, h, low, c, volume = (
+            candle["open"], candle["high"], candle["low"],
+            candle["close"], candle["volume"],
+        )
+        # Reject impossible OHLC geometry, not merely high < low. A malformed
+        # candle can otherwise create a false pivot, sweep/reclaim, or breakout.
+        if (
+            None in (o, h, low, c, volume)
+            or low <= 0
+            or h < max(o, c, low)
+            or low > min(o, c)
+            or volume < 0
+        ):
             continue
         result.append(candle)
-    result.sort(key=lambda x: int(x.get("close_time_ms") or 0))
+    result.sort(key=lambda x: (x.get("close_time_ms") is None, x.get("close_time_ms") or 0))
     return result
 
 
