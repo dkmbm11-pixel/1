@@ -14524,6 +14524,139 @@ class HistoricalReplayEngine:
             flow=flow_state,
         )
 
+    V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE = 55.0
+
+    @classmethod
+    def _evaluate_v2_pre_breakout_continuation_rearm(cls, ended_watch, row):
+        """Recover a timed-out watch inside the same intact range on strong four-lane flow.
+
+        Unlike the strict near-edge re-arm, this continuation lane does not require
+        price to be within 25% of the active edge. It requires a higher radar score
+        (55), all four Spot/Futures 15M+1H flow lanes aligned, a still-valid same
+        compression range, and an unexpired two-hour timeout window. It creates an
+        EARLY watch only and never grants Entry authority.
+        """
+        ended_watch = ended_watch if isinstance(ended_watch, dict) else {}
+        row = row if isinstance(row, dict) else {}
+
+        def result(eligible, reason, terminal=False, **extra):
+            return {"eligible": bool(eligible), "reason": str(reason),
+                    "terminal": bool(terminal), **extra}
+
+        if str(ended_watch.get("state") or "").upper() != "DIRECTION_PRESSURE_LOST_TIMEOUT":
+            return result(False, "END_REASON_NOT_REARMABLE", True)
+        direction = str(ended_watch.get("direction") or "").strip().upper()
+        if direction not in ("BULLISH", "BEARISH"):
+            return result(False, "INVALID_PRIOR_DIRECTION", True)
+
+        def parse_time(value):
+            try:
+                stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        ended_at = parse_time(ended_watch.get("time_utc"))
+        current_at = parse_time(row.get("time_utc"))
+        if ended_at is None or current_at is None:
+            return result(False, "INVALID_REARM_TIMESTAMP", True)
+        age_minutes = (current_at - ended_at).total_seconds() / 60.0
+        if age_minutes <= 0:
+            return result(False, "REARM_WINDOW_NOT_STARTED", False)
+        if age_minutes > cls.V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS * 60.0:
+            return result(False, "REARM_WINDOW_EXPIRED", True)
+
+        if not bool(row.get("compression_valid")):
+            return result(False, "COMPRESSION_NOT_ACTIVE", True)
+        status = str(row.get("radar_status") or "").strip().upper()
+        if status not in {
+            "COMPRESSION_DIRECTION_UNRESOLVED",
+            "PRE_BREAKOUT_EARLY_WATCH",
+            "PRE_BREAKOUT_WATCH",
+        }:
+            return result(False, "RANGE_OR_BREAKOUT_HYPOTHESIS_INVALID", True)
+        current_direction = str(row.get("radar_direction") or "UNRESOLVED").strip().upper()
+        if current_direction in ("BULLISH", "BEARISH") and current_direction != direction:
+            return result(False, "OPPOSITE_DIRECTION_PRESSURE", True)
+
+        prior_range = {
+            "direction": direction,
+            "range_high": ended_watch.get("range_high"),
+            "range_low": ended_watch.get("range_low"),
+        }
+        if not cls._pre_breakout_watch_range_compatible(prior_range, row):
+            return result(False, "SAME_RANGE_EDGE_NOT_PRESERVED", True)
+
+        try:
+            price = float(row.get("price"))
+            high = float(row.get("range_high"))
+            low = float(row.get("range_low"))
+            score = float(row.get("radar_score"))
+        except (TypeError, ValueError, OverflowError):
+            return result(False, "MISSING_PRICE_RANGE_OR_SCORE", False)
+        width = high - low
+        if not all(math.isfinite(value) for value in (price, high, low, score)) or width <= 0:
+            return result(False, "INVALID_PRICE_RANGE_OR_SCORE", True)
+        if price < low or price > high:
+            return result(False, "PRICE_LEFT_COMPRESSED_RANGE", True)
+
+        active_edge = high if direction == "BULLISH" else low
+        edge_distance_fraction = (
+            (active_edge - price) / width
+            if direction == "BULLISH" else
+            (price - active_edge) / width
+        )
+        if edge_distance_fraction < 0:
+            return result(False, "BREAKOUT_EDGE_ALREADY_CROSSED", True)
+
+        required_flows = (
+            "spot_flow_15m", "spot_flow_1h",
+            "futures_flow_15m", "futures_flow_1h",
+        )
+        flow_state = {
+            key: str(row.get(key) or "UNKNOWN").strip().upper()
+            for key in required_flows
+        }
+        flow_aligned = all(value == direction for value in flow_state.values())
+        if not flow_aligned:
+            return result(
+                False, "CONTINUATION_FULL_FLOW_NOT_ALIGNED", False,
+                direction=direction, age_minutes=round(age_minutes, 1),
+                edge_distance_fraction=round(edge_distance_fraction, 4),
+                radar_score=round(score, 2),
+                score_threshold=cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE,
+                score_gate_state=(
+                    "PASS" if score >= cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE
+                    else "WAITING_FOR_SCORE_AND_FULL_FLOW"
+                ),
+                flow_gate_state="BLOCKED", flow=flow_state,
+                compression_valid=True,
+            )
+        if score < cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE:
+            return result(
+                False, "CONTINUATION_SCORE_BELOW_THRESHOLD", False,
+                direction=direction, age_minutes=round(age_minutes, 1),
+                edge_distance_fraction=round(edge_distance_fraction, 4),
+                radar_score=round(score, 2),
+                score_threshold=cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE,
+                score_gate_state="BLOCKED", flow_gate_state="PASS",
+                flow=flow_state, compression_valid=True,
+            )
+
+        return result(
+            True, "SAME_RANGE_FULL_FLOW_CONTINUATION_SCORE_CONFIRMATION", False,
+            direction=direction, age_minutes=round(age_minutes, 1),
+            edge_distance_fraction=round(edge_distance_fraction, 4),
+            radar_score=round(score, 2),
+            score_threshold=cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE,
+            score_gate_state="PASS", flow_gate_state="PASS",
+            score_gate_override=False, compression_valid=True,
+            flow=flow_state,
+            rearm_mode="POST_TIMEOUT_FULL_FLOW_CONTINUATION",
+        )
+
     @classmethod
     def _advance_pre_breakout_watch(cls, active_watch, row, generation):
         """Advance one Replay 15M row through a latched warning with bounded grace.
@@ -16500,8 +16633,14 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_pre_breakout_watch_core_promotion_score": None,
                 "decision_engine_v2_pre_breakout_watch_core_promotion_edge_touches": None,
                 "decision_engine_v2_pre_breakout_rearm_state": "OFF",
+                "decision_engine_v2_pre_breakout_rearm_mode": "OFF",
                 "decision_engine_v2_pre_breakout_rearm_from_watch_id": "—",
                 "decision_engine_v2_pre_breakout_rearm_reason": "NO_PENDING_TIMEOUT_WATCH",
+                "decision_engine_v2_post_watch_continuation_state": "OFF",
+                "decision_engine_v2_post_watch_continuation_from_watch_id": "—",
+                "decision_engine_v2_post_watch_continuation_reason": "NO_PENDING_TIMEOUT_WATCH",
+                "decision_engine_v2_post_watch_continuation_score_gate_state": "NOT_EVALUATED",
+                "decision_engine_v2_post_watch_continuation_flow_gate_state": "NOT_EVALUATED",
                 "decision_engine_v2_breakout_watch_score": v2_breakout.get("watch_score", v2_breakout.get("score")),
                 "decision_engine_v2_breakout_watch_direction": v2_breakout_direction,
                 "decision_engine_v2_breakout_compression_valid": v2_breakout_state == "PRE_BREAKOUT_WATCH",
@@ -16574,15 +16713,48 @@ class HistoricalReplayEngine:
             }
             rearm_candidate_used = None
             rearm_evaluation = None
+            rearm_mode = "OFF"
+            continuation_evaluation = None
             if active_v2_pre_breakout_watch is None and pending_v2_pre_breakout_rearm:
-                rearm_evaluation = cls._evaluate_v2_pre_breakout_rearm(
+                strict_rearm_evaluation = cls._evaluate_v2_pre_breakout_rearm(
                     pending_v2_pre_breakout_rearm, v2_watch_row,
+                )
+                continuation_evaluation = cls._evaluate_v2_pre_breakout_continuation_rearm(
+                    pending_v2_pre_breakout_rearm, v2_watch_row,
+                )
+                if strict_rearm_evaluation.get("eligible"):
+                    rearm_evaluation = strict_rearm_evaluation
+                    rearm_mode = "STRICT_NEAR_EDGE"
+                    row["decision_engine_v2_post_watch_continuation_state"] = "BYPASSED_STRICT_REARM"
+                    row["decision_engine_v2_post_watch_continuation_reason"] = "STRICT_NEAR_EDGE_REARM_WON"
+                elif continuation_evaluation.get("eligible"):
+                    rearm_evaluation = continuation_evaluation
+                    rearm_mode = "POST_TIMEOUT_FULL_FLOW_CONTINUATION"
+                    rearm_candidate_used = dict(pending_v2_pre_breakout_rearm)
+                    row["decision_engine_v2_post_watch_continuation_state"] = "READY"
+                    row["decision_engine_v2_post_watch_continuation_reason"] = continuation_evaluation.get("reason", "UNKNOWN")
+                else:
+                    rearm_evaluation = strict_rearm_evaluation
+                    row["decision_engine_v2_post_watch_continuation_state"] = (
+                        "PENDING" if not continuation_evaluation.get("terminal") else "REJECTED"
+                    )
+                    row["decision_engine_v2_post_watch_continuation_reason"] = continuation_evaluation.get("reason", "UNKNOWN")
+
+                row["decision_engine_v2_post_watch_continuation_from_watch_id"] = (
+                    pending_v2_pre_breakout_rearm.get("watch_id") or "—"
+                )
+                row["decision_engine_v2_post_watch_continuation_score_gate_state"] = continuation_evaluation.get(
+                    "score_gate_state", "NOT_REACHED"
+                )
+                row["decision_engine_v2_post_watch_continuation_flow_gate_state"] = continuation_evaluation.get(
+                    "flow_gate_state", "NOT_REACHED"
                 )
                 row["decision_engine_v2_pre_breakout_rearm_state"] = (
                     "READY" if rearm_evaluation.get("eligible")
-                    else "PENDING" if not rearm_evaluation.get("terminal")
+                    else "PENDING" if not strict_rearm_evaluation.get("terminal")
                     else "REJECTED"
                 )
+                row["decision_engine_v2_pre_breakout_rearm_mode"] = rearm_mode
                 row["decision_engine_v2_pre_breakout_rearm_from_watch_id"] = (
                     pending_v2_pre_breakout_rearm.get("watch_id") or "—"
                 )
@@ -16603,14 +16775,14 @@ class HistoricalReplayEngine:
                     rearm_evaluation.get("score_gate_override")
                 )
                 if rearm_evaluation.get("eligible"):
-                    rearm_candidate_used = dict(pending_v2_pre_breakout_rearm)
-                    # The V2 engine has validated compression but its directional
-                    # classifier is unresolved. Re-arm only the old side as EARLY;
-                    # CORE promotion still requires the normal V2 CORE criteria.
+                    if strict_rearm_evaluation.get("eligible"):
+                        rearm_candidate_used = dict(pending_v2_pre_breakout_rearm)
+                    # Both routes re-arm as EARLY only. CORE promotion still requires
+                    # the normal V2 CORE criteria; neither route creates an Entry.
                     v2_watch_row["radar_status"] = "PRE_BREAKOUT_EARLY_WATCH"
                     v2_watch_row["radar_direction"] = rearm_candidate_used["direction"]
                     pending_v2_pre_breakout_rearm = None
-                elif rearm_evaluation.get("terminal"):
+                elif strict_rearm_evaluation.get("terminal") or continuation_evaluation.get("terminal"):
                     pending_v2_pre_breakout_rearm = None
 
             (active_v2_pre_breakout_watch, v2_watch_events,
@@ -16625,7 +16797,11 @@ class HistoricalReplayEngine:
                 prior_watch_id = str(rearm_candidate_used.get("watch_id") or "—")
                 active_v2_pre_breakout_watch["rearmed_from_watch_id"] = prior_watch_id
                 active_v2_pre_breakout_watch["rearm_reason"] = rearm_evaluation.get("reason")
+                active_v2_pre_breakout_watch["rearm_mode"] = rearm_mode
                 row["decision_engine_v2_pre_breakout_rearm_state"] = "REARMED"
+                row["decision_engine_v2_pre_breakout_rearm_mode"] = rearm_mode
+                if rearm_mode == "POST_TIMEOUT_FULL_FLOW_CONTINUATION":
+                    row["decision_engine_v2_post_watch_continuation_state"] = "REARMED"
                 row["decision_engine_v2_pre_breakout_rearm_from_watch_id"] = prior_watch_id
                 row["decision_engine_v2_pre_breakout_rearm_reason"] = rearm_evaluation.get("reason")
                 events.append({
@@ -16636,6 +16812,7 @@ class HistoricalReplayEngine:
                     "state": "REARMED_SAME_RANGE_AFTER_TIMEOUT",
                     "watch_id": active_v2_pre_breakout_watch.get("watch_id"),
                     "prior_watch_id": prior_watch_id,
+                    "rearm_mode": rearm_mode,
                     "watch_tier": active_v2_pre_breakout_watch.get("watch_tier"),
                     "range_high": active_v2_pre_breakout_watch.get("range_high"),
                     "range_low": active_v2_pre_breakout_watch.get("range_low"),
@@ -16647,20 +16824,30 @@ class HistoricalReplayEngine:
                     "score_gate_override": bool(rearm_evaluation.get("score_gate_override")),
                     "flow": rearm_evaluation.get("flow"),
                     "details": (
-                        "Same compressed range and active breakout edge remained valid; "
-                        "price returned within 25% of the edge and Spot/Futures 15M+1H flow aligned. "
-                        + (
-                            "Low watch score was overridden only by full four-lane flow confirmation. "
-                            if rearm_evaluation.get("score_gate_override") else ""
+                        (
+                            "Post-timeout continuation route: the same compressed range remained intact, "
+                            "price stayed inside the range, all four Spot/Futures 15M+1H flow lanes aligned, "
+                            "and radar score met the 55-point threshold. Edge proximity was not required. "
                         )
-                        + "Re-armed as EARLY watch only; this is not an Entry."
-                    ),
+                        if rearm_mode == "POST_TIMEOUT_FULL_FLOW_CONTINUATION" else
+                        (
+                            "Strict near-edge route: the same compressed range and active breakout edge "
+                            "remained valid; price returned within 25% of the edge and Spot/Futures "
+                            "15M+1H flow aligned. "
+                            + (
+                                "Low watch score was overridden only by full four-lane flow confirmation. "
+                                if rearm_evaluation.get("score_gate_override") else ""
+                            )
+                        )
+                    ) + "Re-armed as EARLY watch only; this is not an Entry.",
                 })
                 pending_v2_pre_breakout_rearm = None
             elif previous_v2_watch is None and active_v2_pre_breakout_watch is not None:
                 # A fresh independent directional watch supersedes the older pending candidate.
                 if pending_v2_pre_breakout_rearm:
                     pending_v2_pre_breakout_rearm = None
+                    row["decision_engine_v2_post_watch_continuation_state"] = "SUPERSEDED_BY_FRESH_WATCH"
+                    row["decision_engine_v2_post_watch_continuation_reason"] = "INDEPENDENT_FRESH_WATCH_STARTED"
             elif previous_v2_watch is not None and active_v2_pre_breakout_watch is None:
                 ended_v2_events = [
                     item for item in v2_watch_events
@@ -16673,11 +16860,19 @@ class HistoricalReplayEngine:
                 ):
                     pending_v2_pre_breakout_rearm = dict(ended_event)
                     row["decision_engine_v2_pre_breakout_rearm_state"] = "PENDING"
+                    row["decision_engine_v2_pre_breakout_rearm_mode"] = "PENDING"
                     row["decision_engine_v2_pre_breakout_rearm_from_watch_id"] = (
                         ended_event.get("watch_id") or "—"
                     )
                     row["decision_engine_v2_pre_breakout_rearm_reason"] = (
-                        "WAITING_FOR_SAME_RANGE_EDGE_AND_FULL_FLOW"
+                        "WAITING_FOR_SAME_RANGE_EDGE_OR_STRONG_FULL_FLOW_CONTINUATION"
+                    )
+                    row["decision_engine_v2_post_watch_continuation_state"] = "PENDING"
+                    row["decision_engine_v2_post_watch_continuation_from_watch_id"] = (
+                        ended_event.get("watch_id") or "—"
+                    )
+                    row["decision_engine_v2_post_watch_continuation_reason"] = (
+                        "WAITING_FOR_SAME_RANGE_COMPRESSION_SCORE_55_AND_FULL_FLOW"
                     )
                 else:
                     pending_v2_pre_breakout_rearm = None
