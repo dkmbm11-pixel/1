@@ -1082,6 +1082,60 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
     return output
 
 
+def restore_database_range(project_root, token, repository, start_ms, end_ms):
+    """Restore all monthly Release partitions intersecting a Replay window."""
+    from datetime import datetime
+
+    start_ms, end_ms = int(start_ms), int(end_ms)
+    if start_ms <= 0 or end_ms < start_ms:
+        raise ValueError("Invalid monthly database restore range.")
+    token = str(token or "").strip()
+    if not token:
+        return {
+            "status": "SKIPPED_NO_GITHUB_TOKEN",
+            "months_requested": [],
+            "months_restored": [],
+            "months_missing": [],
+            "errors": [],
+        }
+
+    start = datetime.fromtimestamp(start_ms / 1000, tz=timezone.utc)
+    end = datetime.fromtimestamp(end_ms / 1000, tz=timezone.utc)
+    cursor = datetime(start.year, start.month, 1, tzinfo=timezone.utc)
+    last = datetime(end.year, end.month, 1, tzinfo=timezone.utc)
+    months = []
+    while cursor <= last:
+        months.append(cursor.strftime("%Y-%m"))
+        if cursor.month == 12:
+            cursor = cursor.replace(year=cursor.year + 1, month=1)
+        else:
+            cursor = cursor.replace(month=cursor.month + 1)
+
+    restored, missing, errors = [], [], []
+    for month in months:
+        try:
+            result = restore_release_month(project_root, token, repository, month)
+            if result.get("restored"):
+                restored.append(month)
+            else:
+                missing.append(month)
+        except Exception as exc:
+            errors.append({
+                "month": month,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+    manager = MonthlyMarketDatabase(project_root)
+    manager.write_local_manifest()
+    status = "READY" if not errors else ("PARTIAL" if restored or missing else "UNAVAILABLE")
+    return {
+        "status": status,
+        "months_requested": months,
+        "months_restored": restored,
+        "months_missing": missing,
+        "errors": errors,
+    }
+
+
 def restore_recent_months(project_root, token, repository=DATABASE_REPOSITORY, count=2):
     """Restore the current and preceding monthly release partitions before backfill."""
     manager = MonthlyMarketDatabase(project_root)
