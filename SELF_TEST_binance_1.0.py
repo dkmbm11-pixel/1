@@ -1412,6 +1412,106 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(result["edge_distance_fraction"], 0.25)
         self.assertEqual(result["age_minutes"], 15.0)
 
+    def test_v2_post_watch_audit_covers_all_timeout_episodes_and_uses_v2_score(self):
+        timeline = [
+            {
+                "time_utc": "2026-12-20T10:15:00+00:00",
+                "radar_score": 99,  # Legacy baseline must not drive this audit.
+                "decision_engine_v2_breakout_watch_score": 49,
+                "decision_engine_v2_post_watch_continuation_from_watch_id": "V2-TIMEOUT-1",
+                "decision_engine_v2_post_watch_continuation_state": "PENDING",
+                "decision_engine_v2_post_watch_continuation_reason": "CONTINUATION_SCORE_BELOW_THRESHOLD",
+                "decision_engine_v2_post_watch_continuation_score_gate_state": "BLOCKED",
+                "decision_engine_v2_post_watch_continuation_flow_gate_state": "PASS",
+                "flow_spot_15m": "BULLISH",
+                "flow_spot_1h": "BULLISH",
+                "flow_futures_15m": "BULLISH",
+                "flow_futures_1h": "BULLISH",
+            },
+            {
+                "time_utc": "2026-12-20T10:30:00+00:00",
+                "radar_score": 10,
+                "decision_engine_v2_breakout_watch_score": 57,
+                "decision_engine_v2_post_watch_continuation_from_watch_id": "V2-TIMEOUT-1",
+                "decision_engine_v2_post_watch_continuation_state": "READY",
+                "decision_engine_v2_post_watch_continuation_reason": "SAME_RANGE_FULL_FLOW_CONTINUATION_SCORE_CONFIRMATION",
+                "decision_engine_v2_post_watch_continuation_score_gate_state": "PASS",
+                "decision_engine_v2_post_watch_continuation_flow_gate_state": "PASS",
+                "flow_spot_15m": "BULLISH",
+                "flow_spot_1h": "BULLISH",
+                "flow_futures_15m": "BULLISH",
+                "flow_futures_1h": "BULLISH",
+            },
+        ]
+        episodes = [
+            {
+                "watch_id": "V2-TIMEOUT-1",
+                "direction": "BULLISH",
+                "watch_tier": "EARLY",
+                "end_time_utc": "2026-12-20T10:00:00+00:00",
+                "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            },
+            {
+                "watch_id": "V2-MAX-AGE-2",
+                "direction": "BEARISH",
+                "watch_tier": "CORE",
+                "end_time_utc": "2026-12-20T11:00:00+00:00",
+                "end_reason": "MAX_WATCH_AGE_EXPIRED",
+            },
+        ]
+        breakout_audit = [{
+            "watch_id": "V2-TIMEOUT-1",
+            "direction": "BULLISH",
+            "breakout_time_utc": "2026-12-20T17:30:00+00:00",
+            "audit_class": "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_24H",
+            "gap_after_end_minutes": 450,
+            "breakout_level": 100.0,
+        }]
+        rearm_events = [{
+            "prior_watch_id": "V2-TIMEOUT-1",
+            "watch_id": "V2-REARM-1",
+            "time_utc": "2026-12-20T10:30:00+00:00",
+            "rearm_mode": "POST_TIMEOUT_FULL_FLOW_CONTINUATION",
+            "score_gate_state": "PASS",
+            "flow_gate_state": "PASS",
+        }]
+
+        audit = APP.HistoricalReplayEngine._summarize_v2_pre_breakout_post_watch_recovery_audit(
+            timeline, episodes, breakout_audit, rearm_events, 55.0,
+        )
+        self.assertEqual(audit["timeout_watch_count"], 2)
+        self.assertEqual(audit["timeout_end_reason_counts"], {
+            "DIRECTION_PRESSURE_LOST_TIMEOUT": 1,
+            "MAX_WATCH_AGE_EXPIRED": 1,
+        })
+        self.assertEqual(audit["monitored_watch_count"], 1)
+        self.assertEqual(audit["not_monitored_max_watch_age_count"], 1)
+        self.assertEqual(audit["post_watch_monitor_bar_count"], 2)
+        self.assertEqual(audit["full_four_lane_flow_aligned_bars"], 2)
+        self.assertEqual(audit["full_flow_and_score_gate_pass_bars"], 1)
+        self.assertEqual(audit["score_below_threshold_with_full_flow_bars"], 1)
+
+        monitored = audit["watch_audits"][0]
+        self.assertEqual(monitored["max_v2_breakout_watch_score"], 57.0)
+        self.assertEqual(monitored["max_v2_score_with_full_flow"], 57.0)
+        self.assertEqual(
+            monitored["first_full_flow_aligned_time_utc"],
+            "2026-12-20T10:15:00+00:00",
+        )
+        self.assertEqual(
+            monitored["first_score_and_flow_gate_pass_time_utc"],
+            "2026-12-20T10:30:00+00:00",
+        )
+        self.assertEqual(
+            monitored["same_watch_breakout_audit"][0]["gap_after_end_minutes"],
+            450,
+        )
+        self.assertEqual(monitored["rearm_events"][0]["rearm_mode"], "POST_TIMEOUT_FULL_FLOW_CONTINUATION")
+
+        max_age = audit["watch_audits"][1]
+        self.assertEqual(max_age["monitor_status"], "NOT_MONITORED_MAX_WATCH_AGE_POLICY")
+        self.assertEqual(max_age["post_watch_bar_count"], 0)
+
     def test_v2_post_timeout_continuation_rearms_away_from_edge_only_on_strong_full_flow(self):
         ended_watch = {
             "watch_id": "PRE-BREAKOUT-POST-TIMEOUT",
