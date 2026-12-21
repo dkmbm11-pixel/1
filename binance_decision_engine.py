@@ -13,7 +13,7 @@ from typing import Any
 ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
 ENGINE_VERSION = "2.0.0"
 MIN_EXECUTABLE_RR = 1.50
-TARGET_POLICY = "STRUCTURE_OR_LIQUIDITY_ONLY_NO_FIXED_R_MULTIPLE_FALLBACK"
+TARGET_POLICY = "STRUCTURAL_OR_LIQUIDITY_TARGET_REQUIRED_FOR_ENTRY_R_MULTIPLE_FALLBACK_WATCH_ONLY"
 TIMEFRAMES = ("15m", "1h", "4h", "1d")
 
 
@@ -282,10 +282,11 @@ def _target_for(side, entry, stop, structures, liquidation):
     ]
     if eligible:
         return eligible[0], "STRUCTURE_OR_LIQUIDITY"
-    # Do not fabricate a TP1 from a fixed R multiple. A plan is only structurally
-    # valid when a real swing level or verified liquidation zone supports its
-    # minimum R:R. If no such target exists, the caller must remain WAIT_RR_QUALITY.
-    return None, "NO_QUALIFYING_STRUCTURAL_OR_LIQUIDITY_TARGET"
+    # Keep a 2R reference for planning context only. _make_plan marks it
+    # WATCH_ONLY, and the Entry resolver rejects it until a real swing or
+    # verified liquidation target supports the required minimum R:R.
+    fallback = entry + risk * 2.0 if side == "LONG" else entry - risk * 2.0
+    return fallback, "RISK_MULTIPLE_FALLBACK"
 
 
 def _make_plan(side, source, status, entry, stop, structures, liquidation,
@@ -302,6 +303,8 @@ def _make_plan(side, source, status, entry, stop, structures, liquidation,
     target, target_source = _target_for(side, entry, stop, structures, liquidation)
     if target is None:
         return None
+    target_quality_pass = target_source == "STRUCTURE_OR_LIQUIDITY"
+    plan_status = status if target_quality_pass else "WAIT_TARGET_CONFIRMATION"
     # Validate RR at the adverse edge of the proposed Entry zone, not only at its midpoint.
     adverse_entry = entry + zone_half if side == "LONG" else entry - zone_half
     effective_risk = adverse_entry - stop if side == "LONG" else stop - adverse_entry
@@ -316,8 +319,14 @@ def _make_plan(side, source, status, entry, stop, structures, liquidation,
     else:
         take_profit_2 = min(entry - risk * 3.0, target - risk)
     return {
-        "status": status,
-        "structural_status": status,
+        "status": plan_status,
+        "structural_status": plan_status,
+        "target_quality_state": (
+            "VERIFIED_MARKET_TARGET" if target_quality_pass
+            else "R_MULTIPLE_GUIDANCE_ONLY"
+        ),
+        "structural_ready": bool(target_quality_pass),
+        "entry_authority": "V2_ENTRY_CANDIDATE" if target_quality_pass else "WATCH_ONLY",
         "side": side,
         "direction": "BULLISH" if side == "LONG" else "BEARISH",
         "source_code": source,
@@ -473,13 +482,16 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         if early_plan:
             early_plan["daily_context"] = result["daily_context"]
             early_plan["flow_state"] = flow_result["state"]
-            early_plan["executable"] = bool(live_quote_valid)
-            early_plan["structural_ready"] = True
+            early_plan["executable"] = bool(live_quote_valid and early_plan.get("structural_ready"))
+            early_plan["structural_ready"] = bool(early_plan.get("structural_ready"))
             event_time_ms = _num(event["candle"].get("close_time_ms"))
             if event_time_ms is not None:
                 early_plan["setup_event_time_ms"] = int(event_time_ms)
             if not live_quote_valid:
-                early_plan["execution_status"] = "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+                early_plan["execution_status"] = (
+                    "WAIT_MARKET_VALIDATED_TARGET" if not early_plan.get("structural_ready")
+                    else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+                )
             result["early"] = early_plan
         else:
             result["early"] = {
@@ -497,13 +509,16 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         if confirmed_plan:
             confirmed_plan["daily_context"] = result["daily_context"]
             confirmed_plan["flow_state"] = flow_result["state"]
-            confirmed_plan["executable"] = bool(live_quote_valid)
-            confirmed_plan["structural_ready"] = True
+            confirmed_plan["executable"] = bool(live_quote_valid and confirmed_plan.get("structural_ready"))
+            confirmed_plan["structural_ready"] = bool(confirmed_plan.get("structural_ready"))
             event_time_ms = _num(event["candle"].get("close_time_ms"))
             if event_time_ms is not None:
                 confirmed_plan["setup_event_time_ms"] = int(event_time_ms)
             if not live_quote_valid:
-                confirmed_plan["execution_status"] = "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+                confirmed_plan["execution_status"] = (
+                    "WAIT_MARKET_VALIDATED_TARGET" if not confirmed_plan.get("structural_ready")
+                    else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+                )
             result["confirmed"] = confirmed_plan
     return result
 
@@ -706,11 +721,15 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
             "Closed 15M break of a compressed 1H range with directional flow; do not chase if price is extended.",
         )
         if early_plan:
-            early_plan["executable"] = bool(live_quote_valid)
-            early_plan["structural_ready"] = True
+            early_plan["executable"] = bool(live_quote_valid and early_plan.get("structural_ready"))
+            early_plan["structural_ready"] = bool(early_plan.get("structural_ready"))
             if setup_event_time_ms is not None:
                 early_plan["setup_event_time_ms"] = int(setup_event_time_ms)
-            early_plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            early_plan["execution_status"] = (
+                "WAIT_MARKET_VALIDATED_TARGET" if not early_plan.get("structural_ready") else
+                "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else
+                "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            )
             result["early"] = early_plan
     if retest_found and continuation_extension_ok and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
         stop = breakout_level - atr15 * 0.75 if side == "LONG" else breakout_level + atr15 * 0.75
@@ -720,11 +739,15 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
             "Breakout followed by a separate retest and hold; Spot/Futures flow aligned.",
         )
         if plan:
-            plan["executable"] = bool(live_quote_valid)
-            plan["structural_ready"] = True
+            plan["executable"] = bool(live_quote_valid and plan.get("structural_ready"))
+            plan["structural_ready"] = bool(plan.get("structural_ready"))
             if setup_event_time_ms is not None:
                 plan["setup_event_time_ms"] = int(setup_event_time_ms)
-            plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            plan["execution_status"] = (
+                "WAIT_MARKET_VALIDATED_TARGET" if not plan.get("structural_ready") else
+                "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else
+                "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            )
             result["retest"] = plan
     if continuation and no_retest_extension_ok and flow_result["confirmed"] and structure1h_aligned and not structure4h_opposed:
         stop = breakout_level - atr15 * 0.90 if side == "LONG" else breakout_level + atr15 * 0.90
@@ -734,11 +757,15 @@ def _breakout_analysis(candles15, candles1h, structures, flow, liquidation, pric
             "Two or more closed 15M candles held beyond the range without a retest; continuation entry only while not extended.",
         )
         if plan:
-            plan["executable"] = bool(live_quote_valid)
-            plan["structural_ready"] = True
+            plan["executable"] = bool(live_quote_valid and plan.get("structural_ready"))
+            plan["structural_ready"] = bool(plan.get("structural_ready"))
             if setup_event_time_ms is not None:
                 plan["setup_event_time_ms"] = int(setup_event_time_ms)
-            plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            plan["execution_status"] = (
+                "WAIT_MARKET_VALIDATED_TARGET" if not plan.get("structural_ready") else
+                "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else
+                "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+            )
             result["no_retest"] = plan
     return result
 
@@ -818,16 +845,23 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
         "1D trend context + aligned 4H/1H structure + confirmed Spot/Futures flow + 15M pullback response.",
     )
     result.update({
-        "state": "ENTRY_CANDIDATE" if plan else "WAIT_RR_QUALITY",
+        "state": (
+            "ENTRY_CANDIDATE" if plan and plan.get("structural_ready") else
+            "WAIT_TARGET_CONFIRMATION" if plan else "WAIT_RR_QUALITY"
+        ),
         "direction": direction,
         "flow": flow_result,
         "plan": plan,
         "daily_context": "TREND_ONLY_WITH_DAILY_DIRECTION",
     })
     if plan:
-        plan["executable"] = bool(live_quote_valid)
-        plan["structural_ready"] = True
-        plan["execution_status"] = "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+        plan["executable"] = bool(live_quote_valid and plan.get("structural_ready"))
+        plan["structural_ready"] = bool(plan.get("structural_ready"))
+        plan["execution_status"] = (
+            "WAIT_MARKET_VALIDATED_TARGET" if not plan.get("structural_ready") else
+            "LIVE_REVALIDATION_REQUIRED" if live_quote_valid else
+            "STRUCTURAL_READY_REPLAY_ONLY_NO_FILL"
+        )
         if setup_event_time_ms is not None:
             plan["setup_event_time_ms"] = setup_event_time_ms
         plan["setup_anchor_timeframe"] = "15m"
@@ -932,13 +966,21 @@ class DecisionEngineV2:
                 "selected": False,
                 "risk_reward_1": None,
                 "priority_score": None,
+                "target_source": None,
+                "target_quality_state": None,
                 "reason": "NO_PLAN_AVAILABLE",
             }
             if not isinstance(plan, dict):
                 candidate_audit.append(audit)
                 return
+            audit["target_source"] = plan.get("target_source")
+            audit["target_quality_state"] = plan.get("target_quality_state")
             if not plan.get("structural_ready"):
-                audit["reason"] = "PLAN_NOT_STRUCTURALLY_READY"
+                audit["reason"] = (
+                    "TARGET_NOT_MARKET_VALIDATED"
+                    if plan.get("target_quality_state") == "R_MULTIPLE_GUIDANCE_ONLY"
+                    else "PLAN_NOT_STRUCTURALLY_READY"
+                )
                 candidate_audit.append(audit)
                 return
 
