@@ -19149,6 +19149,16 @@ class HistoricalReplayEngine:
                 case["interpretation"] = "ONE_MINUTE_ENTRY_AND_TARGET_ORDER_AMBIGUOUS"
             else:
                 case["interpretation"] = str(result["classification"])
+
+            # Keep the historical target-before-entry case list in sync for
+            # downstream readers that still inspect that legacy report field.
+            setup_id = str(case.get("setup_id") or "")
+            if setup_id:
+                for legacy_case in setup_summary.get("early_ready_target_before_entry_cases") or []:
+                    if isinstance(legacy_case, dict) and str(legacy_case.get("setup_id") or "") == setup_id:
+                        legacy_case["target_before_entry_1m_audit"] = dict(result)
+                        legacy_case["interpretation"] = case["interpretation"]
+
             outcome = str(result["classification"])
             outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
 
