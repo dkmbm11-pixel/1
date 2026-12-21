@@ -3405,6 +3405,100 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(unknown_alignment["flow_alignment_known_count"], 0)
 
 
+    def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
+        origin = {
+            "time_utc": "2026-12-20T12:00:00+00:00",
+            "price": 100.0,
+            "structure_15m": "BULLISH_HH_HL",
+            "structure_1h": "BEARISH_LH_LL",
+            "structure_4h": "BEARISH_LH_LL",
+            "structure_1d": "BULLISH_HH_HL",
+            "daily_bias": "BEARISH",
+            "flow_spot_15m": "BULLISH",
+        }
+        plan = {
+            "side": "LONG",
+            "event_level": 99.5,
+            "reversal_event_type": "BULLISH_SPRING_RECLAIM",
+            "event_candle_closed": True,
+            "zone_reaction_confirmed": True,
+            "liquidity_sweep_confirmed": True,
+            "choch_confirmed": True,
+            "flow_supportive": True,
+        }
+
+        context = APP.HistoricalReplayEngine._reversal_early_candidate_context(
+            origin, plan, "LONG",
+        )
+        self.assertEqual(context["structure_15m"], "BULLISH_HH_HL")
+        self.assertEqual(context["structure_1h"], "BEARISH_LH_LL")
+        self.assertEqual(context["structure_4h"], "BEARISH_LH_LL")
+        self.assertEqual(context["structure_1d"], "BULLISH_HH_HL")
+        self.assertEqual(context["daily_bias"], "BEARISH")
+        self.assertEqual(context["reversal_event_type"], "BULLISH_SPRING_RECLAIM")
+        self.assertEqual(context["liquidity_sweep_confirmed"], "TRUE")
+        self.assertEqual(context["choch_confirmed"], "TRUE")
+        self.assertEqual(context["sweep_reclaim_evidence_state"], "CONFIRMED_SWEEP_RECLAIM")
+
+        incomplete = APP.HistoricalReplayEngine._reversal_early_candidate_context(
+            origin, {"side": "LONG"}, "LONG",
+        )
+        self.assertEqual(incomplete["reversal_event_type"], "UNKNOWN")
+        self.assertEqual(incomplete["liquidity_sweep_confirmed"], "UNKNOWN")
+        self.assertEqual(incomplete["sweep_reclaim_evidence_state"], "EVIDENCE_FIELDS_INCOMPLETE")
+
+    def test_reversal_early_mtf_and_sweep_segments_remain_side_separated(self):
+        def make_case(side, outcome, structure_15m, structure_1h, structure_4h,
+                      structure_1d, daily_bias, sweep, choch, event_type):
+            return {
+                "source": "REVERSAL_EARLY",
+                "side": side,
+                "outcome": outcome,
+                "candidate_context": {
+                    "side": side,
+                    "structure_15m": structure_15m,
+                    "structure_1h": structure_1h,
+                    "structure_4h": structure_4h,
+                    "structure_1d": structure_1d,
+                    "daily_bias": daily_bias,
+                    "liquidity_sweep_confirmed": sweep,
+                    "choch_confirmed": choch,
+                    "reversal_event_type": event_type,
+                },
+            }
+
+        cases = [
+            make_case("LONG", "STOP_BEFORE_TP1", "BULLISH_HH_HL", "BEARISH_LH_LL",
+                      "BEARISH_LH_LL", "BEARISH_LH_LL", "BEARISH", "TRUE", "TRUE",
+                      "BULLISH_SPRING_RECLAIM"),
+            make_case("LONG", "TP2_REACHED_AFTER_TP1", "BULLISH_HH_HL", "BEARISH_LH_LL",
+                      "BEARISH_LH_LL", "BEARISH_LH_LL", "BEARISH", "TRUE", "TRUE",
+                      "BULLISH_SPRING_RECLAIM"),
+            make_case("SHORT", "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                      "BEARISH_LH_LL", "BEARISH_LH_LL", "BULLISH_HH_HL",
+                      "BULLISH_HH_HL", "BULLISH", "TRUE", "FALSE",
+                      "BEARISH_UTAD_RECLAIM"),
+        ]
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        long_segments = diagnostic["by_side"]["LONG"]["by_segment"]
+        short_segments = diagnostic["by_side"]["SHORT"]["by_segment"]
+
+        long_mtf = long_segments["structure_15m_x_1h"]["BULLISH_HH_HL|BEARISH_LH_LL"]
+        self.assertEqual(long_mtf["resolved_count"], 2)
+        self.assertEqual(long_mtf["stop_rate_pct"], 50.0)
+        short_mtf = short_segments["structure_15m_x_1h"]["BEARISH_LH_LL|BEARISH_LH_LL"]
+        self.assertEqual(short_mtf["resolved_count"], 1)
+        self.assertEqual(short_mtf["stop_rate_pct"], 0.0)
+
+        long_sweep = long_segments["sweep_reclaim_x_choch"]["TRUE|TRUE"]
+        self.assertEqual(long_sweep["stop_before_tp1"], 1)
+        self.assertEqual(long_sweep["tp1_reached"], 1)
+        short_sweep = short_segments["sweep_reclaim_x_choch"]["TRUE|FALSE"]
+        self.assertEqual(short_sweep["tp1_reached"], 1)
+        self.assertEqual(short_sweep["stop_before_tp1"], 0)
+        self.assertNotIn("TRUE|FALSE", long_segments["sweep_reclaim_x_choch"])
+        self.assertNotIn("TRUE|TRUE", short_segments["sweep_reclaim_x_choch"])
+
     def test_reversal_early_segments_are_split_independently_by_long_and_short(self):
         def case(side, outcome, structure, flow):
             return {

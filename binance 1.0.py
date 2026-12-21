@@ -15847,6 +15847,25 @@ class HistoricalReplayEngine:
             if candidate_price and event_level is not None and candidate_price > 0
             else None
         )
+        event_flags = {
+            key: plan.get(key) if isinstance(plan.get(key), bool) else None
+            for key in (
+                "event_candle_closed", "zone_reaction_confirmed",
+                "liquidity_sweep_confirmed", "choch_confirmed",
+            )
+        }
+        if any(value is None for value in event_flags.values()):
+            sweep_reclaim_evidence_state = "EVIDENCE_FIELDS_INCOMPLETE"
+        elif not event_flags["event_candle_closed"]:
+            sweep_reclaim_evidence_state = "EVENT_CANDLE_NOT_CLOSED"
+        elif not event_flags["zone_reaction_confirmed"]:
+            sweep_reclaim_evidence_state = "ZONE_REACTION_NOT_CONFIRMED"
+        elif event_flags["liquidity_sweep_confirmed"]:
+            sweep_reclaim_evidence_state = "CONFIRMED_SWEEP_RECLAIM"
+        elif event_flags["choch_confirmed"]:
+            sweep_reclaim_evidence_state = "CONFIRMED_CHOCH_REACTION"
+        else:
+            sweep_reclaim_evidence_state = "CONFIRMED_ZONE_REACTION_WITHOUT_SWEEP_OR_CHOCH"
         return {
             **HistoricalReplayEngine._reversal_early_context_alignment(origin, side),
             "snapshot_time_utc": origin.get("time_utc"),
@@ -15866,6 +15885,13 @@ class HistoricalReplayEngine:
             "structure_1d": label(origin.get("structure_1d")),
             "daily_bias": label(origin.get("daily_bias")),
             "v2_daily_bias": label(origin.get("decision_engine_v2_daily_bias")),
+            "reversal_event_type": label(plan.get("reversal_event_type")),
+            "event_candle_closed": label(plan.get("event_candle_closed")),
+            "zone_reaction_confirmed": label(plan.get("zone_reaction_confirmed")),
+            "liquidity_sweep_confirmed": label(plan.get("liquidity_sweep_confirmed")),
+            "choch_confirmed": label(plan.get("choch_confirmed")),
+            "flow_supportive": label(plan.get("flow_supportive")),
+            "sweep_reclaim_evidence_state": sweep_reclaim_evidence_state,
             "flow_spot_15m": label(origin.get("flow_spot_15m")),
             "flow_spot_1h": label(origin.get("flow_spot_1h")),
             "flow_spot_4h": label(origin.get("flow_spot_4h")),
@@ -15923,8 +15949,12 @@ class HistoricalReplayEngine:
             "side", "legacy_signal", "legacy_early_structural_state", "v2_reversal_state",
             "intraday_structure_alignment_state", "flow_alignment_state",
             "structure_15m", "structure_1h", "structure_4h", "structure_1d",
-            "daily_bias", "v2_daily_bias", "flow_spot_15m", "flow_spot_1h",
-            "flow_spot_4h", "flow_futures_15m", "flow_futures_1h",
+            "daily_bias", "v2_daily_bias",
+            "reversal_event_type", "sweep_reclaim_evidence_state",
+            "event_candle_closed", "zone_reaction_confirmed",
+            "liquidity_sweep_confirmed", "choch_confirmed", "flow_supportive",
+            "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
+            "flow_futures_15m", "flow_futures_1h",
             "plan_flow_state", "plan_daily_context", "plan_daily_alignment",
             "target_source", "target_quality_state", "funding_direction", "crowding_risk",
             "oi_15m_status", "oi_1h_status", "oi_4h_status", "funding_status",
@@ -15969,6 +15999,16 @@ class HistoricalReplayEngine:
             ),
             "intraday_structure_x_flow_alignment": (
                 "intraday_structure_alignment_state", "flow_alignment_state",
+            ),
+            "structure_15m_x_1h": ("structure_15m", "structure_1h"),
+            "structure_1h_x_4h": ("structure_1h", "structure_4h"),
+            "structure_4h_x_1d": ("structure_4h", "structure_1d"),
+            "daily_bias_x_4h_structure": ("daily_bias", "structure_4h"),
+            "sweep_reclaim_x_choch": (
+                "liquidity_sweep_confirmed", "choch_confirmed",
+            ),
+            "reversal_event_x_structure_1h": (
+                "reversal_event_type", "structure_1h",
             ),
         }
         def summarize_segments(items):
@@ -16089,7 +16129,22 @@ class HistoricalReplayEngine:
                 "legacy_readiness_x_flow_alignment": ["legacy_early_structural_state", "flow_alignment_state"],
                 "legacy_readiness_x_intraday_structure_alignment": ["legacy_early_structural_state", "intraday_structure_alignment_state"],
                 "intraday_structure_x_flow_alignment": ["intraday_structure_alignment_state", "flow_alignment_state"],
+                "structure_15m_x_1h": ["structure_15m", "structure_1h"],
+                "structure_1h_x_4h": ["structure_1h", "structure_4h"],
+                "structure_4h_x_1d": ["structure_4h", "structure_1d"],
+                "daily_bias_x_4h_structure": ["daily_bias", "structure_4h"],
+                "sweep_reclaim_x_choch": ["liquidity_sweep_confirmed", "choch_confirmed"],
+                "reversal_event_x_structure_1h": ["reversal_event_type", "structure_1h"],
             },
+            "event_evidence_policy": (
+                "Sweep/reclaim and CHoCH labels are frozen from the selected V2 plan at candidate time. "
+                "Missing boolean evidence remains UNKNOWN/EVIDENCE_FIELDS_INCOMPLETE; no later candle "
+                "or narrative label is used to infer a sweep."
+            ),
+            "multi_timeframe_policy": (
+                "Structure segments use only closed 15M/1H/4H/1D structure labels attached to the "
+                "candidate row. Missing timeframe labels remain UNKNOWN."
+            ),
             "segment_interpretation": "All groups are descriptive. Unresolved/ambiguous cases are counted separately and excluded from stop_rate_pct. Groups with fewer than 5 resolved cases are flagged small_sample_flag=true.",
             "numeric_by_outcome": numeric_by_outcome,
             "limitations": [
