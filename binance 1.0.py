@@ -16310,6 +16310,15 @@ class HistoricalReplayEngine:
                 "decision_engine_v2_pre_breakout_watch_id": "—",
                 "decision_engine_v2_pre_breakout_watch_tier": "—",
                 "decision_engine_v2_pre_breakout_degraded_bars": 0,
+                "decision_engine_v2_breakout_watch_edge_touches": v2_breakout.get("edge_touches"),
+                "decision_engine_v2_breakout_watch_top_touches": v2_breakout.get("top_touches"),
+                "decision_engine_v2_breakout_watch_bottom_touches": v2_breakout.get("bottom_touches"),
+                "decision_engine_v2_breakout_watch_tier_reason": v2_breakout.get("watch_tier_reason"),
+                "decision_engine_v2_pre_breakout_watch_start_score": None,
+                "decision_engine_v2_pre_breakout_watch_peak_score": None,
+                "decision_engine_v2_pre_breakout_watch_core_promotion_time_utc": None,
+                "decision_engine_v2_pre_breakout_watch_core_promotion_score": None,
+                "decision_engine_v2_pre_breakout_watch_core_promotion_edge_touches": None,
                 "decision_engine_v2_pre_breakout_rearm_state": "OFF",
                 "decision_engine_v2_pre_breakout_rearm_from_watch_id": "—",
                 "decision_engine_v2_pre_breakout_rearm_reason": "NO_PENDING_TIMEOUT_WATCH",
@@ -16509,6 +16518,12 @@ class HistoricalReplayEngine:
                 int(active_v2_pre_breakout_watch.get("degraded_bars", 0))
                 if active_v2_pre_breakout_watch else 0
             )
+            watch_evidence = active_v2_pre_breakout_watch or previous_v2_watch or {}
+            row["decision_engine_v2_pre_breakout_watch_start_score"] = watch_evidence.get("start_score")
+            row["decision_engine_v2_pre_breakout_watch_peak_score"] = watch_evidence.get("peak_watch_score")
+            row["decision_engine_v2_pre_breakout_watch_core_promotion_time_utc"] = watch_evidence.get("core_promotion_time_utc")
+            row["decision_engine_v2_pre_breakout_watch_core_promotion_score"] = watch_evidence.get("core_promotion_score")
+            row["decision_engine_v2_pre_breakout_watch_core_promotion_edge_touches"] = watch_evidence.get("core_promotion_edge_touches")
 
             # The embedded V2 breakout engine exposes the source 15M close that
             # first crossed the selected compressed range. Deduplicate by event,
