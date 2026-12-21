@@ -5831,7 +5831,7 @@ class CollectorRuntimeAuditTests(unittest.TestCase):
 
     def test_database_inventory_recognizes_current_and_legacy_collector_markers(self):
         stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
-        for collector_marker in ("GITHUB_ACTIONS", "GITHUB_ACTIONS_SCHEDULED"):
+        for collector_marker in ("GITHUB_ACTIONS", "GITHUB_ACTIONS_SCHEDULED", "LOCAL_WINDOWS"):
             with self.subTest(collector_marker=collector_marker), tempfile.TemporaryDirectory() as temp:
                 manager = MARKET_DB.MonthlyMarketDatabase(temp)
                 manager.record_capture_run(

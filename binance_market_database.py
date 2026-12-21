@@ -1579,7 +1579,7 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
                         if (
                             item["latest_collector_run"] is None
                             and str(details.get("collector") or "").upper()
-                                in {"GITHUB_ACTIONS_SCHEDULED", "GITHUB_ACTIONS"}
+                                in {"GITHUB_ACTIONS_SCHEDULED", "GITHUB_ACTIONS", "LOCAL_WINDOWS"}
                         ):
                             item["latest_collector_run"] = record
                             break
