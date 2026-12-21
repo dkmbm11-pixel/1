@@ -15594,6 +15594,43 @@ class HistoricalReplayEngine:
                     "outcome": outcome,
                     "matched_watch_id": None,
                 })
+        # Attach explicit CORE lifecycle evidence and identify when a later EARLY
+        # watch is the interval that actually matched the same-edge breakout.
+        episode_by_id = {
+            str(item.get("watch_id") or ""): item
+            for item in episodes if item.get("watch_id")
+        }
+        for core_row in core_rows:
+            core_episode = episode_by_id.get(str(core_row.get("watch_id") or ""), {})
+            matched_episode = episode_by_id.get(str(core_row.get("matched_watch_id") or ""), {})
+            matched_tier = str(matched_episode.get("watch_tier") or "").upper() or None
+            core_row.update({
+                "core_start_watch_tier": core_episode.get("start_watch_tier"),
+                "core_start_watch_score": core_episode.get("start_watch_score"),
+                "core_peak_watch_score": core_episode.get("peak_watch_score"),
+                "core_start_edge_touches": core_episode.get("start_edge_touches"),
+                "core_peak_edge_touches": core_episode.get("peak_edge_touches"),
+                "core_upgraded_periods": int(core_episode.get("upgraded_periods") or 0),
+                "core_promotion_time_utc": core_episode.get("core_promotion_time_utc"),
+                "core_promotion_score": core_episode.get("core_promotion_score"),
+                "core_promotion_edge_touches": core_episode.get("core_promotion_edge_touches"),
+                "matched_watch_tier": matched_tier,
+            })
+            matched_watch_id = str(core_row.get("matched_watch_id") or "")
+            if core_row.get("outcome") == "DIRECT_BREAKOUT_MATCH":
+                handoff_class = "CORE_DIRECT_MATCH"
+            elif matched_watch_id and matched_watch_id != str(core_row.get("watch_id") or "") and matched_tier == "EARLY":
+                handoff_class = "CORE_TO_EARLY_WATCH_HANDOFF"
+            elif matched_watch_id and matched_watch_id != str(core_row.get("watch_id") or ""):
+                handoff_class = "CORE_TO_OTHER_WATCH_HANDOFF"
+            elif core_row.get("outcome") == "SAME_EDGE_BREAKOUT_AFTER_CORE_WATCH_END":
+                handoff_class = "CORE_ENDED_BEFORE_SAME_EDGE_BREAKOUT"
+            elif core_row.get("outcome") == "SAME_EDGE_BREAKOUT_DURING_CORE_WATCH_UNMATCHED":
+                handoff_class = "CORE_ACTIVE_AT_UNMATCHED_BREAKOUT"
+            else:
+                handoff_class = "CORE_NO_SAME_EDGE_BREAKOUT"
+            core_row["handoff_class"] = handoff_class
+
         core_counts = {}
         for row in core_rows:
             outcome = row.get("outcome") or "UNKNOWN"
@@ -15615,6 +15652,146 @@ class HistoricalReplayEngine:
             "core_watch_outcome_counts": dict(sorted(core_counts.items())),
             "core_watch_outcomes": core_rows,
         }
+
+    @staticmethod
+    def _attach_v2_pre_breakout_audits_to_timeline(timeline, match_audit):
+        """Project JSON breakout/CORE audits onto their source 15M rows for CSV review."""
+        def stamp_key(value):
+            try:
+                stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.astimezone(timezone.utc).isoformat()
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        rows_by_stamp = {}
+        for row in timeline or []:
+            row.update({
+                "decision_engine_v2_breakout_match_audit_event_count": 0,
+                "decision_engine_v2_breakout_match_audit_class": "—",
+                "decision_engine_v2_breakout_match_audit_watch_id": "—",
+                "decision_engine_v2_breakout_match_audit_watch_tier": "—",
+                "decision_engine_v2_breakout_match_audit_lead_hours": None,
+                "decision_engine_v2_breakout_match_audit_gap_after_end_minutes": None,
+                "decision_engine_v2_breakout_match_audit_events_json": "[]",
+                "decision_engine_v2_core_watch_lifecycle_event_types": "—",
+                "decision_engine_v2_core_watch_lifecycle_events_json": "[]",
+                "decision_engine_v2_core_watch_outcome": "—",
+                "decision_engine_v2_core_watch_id": "—",
+                "decision_engine_v2_core_watch_handoff_class": "—",
+                "decision_engine_v2_core_watch_matched_watch_id": "—",
+                "decision_engine_v2_core_watch_matched_watch_tier": "—",
+            })
+            key = stamp_key(row.get("time_utc"))
+            if key:
+                rows_by_stamp.setdefault(key, []).append(row)
+
+        def append_json_event(stamp_value, event, json_field, types_field):
+            key = stamp_key(stamp_value)
+            if not key:
+                return
+            matches = rows_by_stamp.get(key) or []
+            if not matches:
+                return
+            target = matches[0]
+            try:
+                existing = json.loads(target.get(json_field) or "[]")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                existing = []
+            if not isinstance(existing, list):
+                existing = []
+            existing.append(event)
+            target[json_field] = json.dumps(existing, ensure_ascii=False, separators=(",", ":"))
+            types = [str(item.get("event_type") or "UNKNOWN") for item in existing if isinstance(item, dict)]
+            target[types_field] = " | ".join(dict.fromkeys(types)) or "—"
+
+        audit_events = list((match_audit or {}).get("events") or [])
+        audits_by_stamp = {}
+        for event in audit_events:
+            key = stamp_key(event.get("breakout_detected_time_utc") or event.get("breakout_time_utc"))
+            if key:
+                audits_by_stamp.setdefault(key, []).append(event)
+        for key, events_at_stamp in audits_by_stamp.items():
+            target_rows = rows_by_stamp.get(key) or []
+            if not target_rows:
+                continue
+            target = target_rows[0]
+            classes = list(dict.fromkeys(str(item.get("audit_class") or "UNKNOWN") for item in events_at_stamp))
+            watch_ids = list(dict.fromkeys(str(item.get("watch_id")) for item in events_at_stamp if item.get("watch_id")))
+            tiers = list(dict.fromkeys(str(item.get("watch_tier")) for item in events_at_stamp if item.get("watch_tier")))
+            target["decision_engine_v2_breakout_match_audit_event_count"] = len(events_at_stamp)
+            target["decision_engine_v2_breakout_match_audit_class"] = classes[0] if len(classes) == 1 else "MULTIPLE"
+            target["decision_engine_v2_breakout_match_audit_watch_id"] = ", ".join(watch_ids) or "—"
+            target["decision_engine_v2_breakout_match_audit_watch_tier"] = ", ".join(tiers) or "—"
+            target["decision_engine_v2_breakout_match_audit_lead_hours"] = (
+                events_at_stamp[0].get("lead_hours") if len(events_at_stamp) == 1 else None
+            )
+            target["decision_engine_v2_breakout_match_audit_gap_after_end_minutes"] = (
+                events_at_stamp[0].get("gap_after_end_minutes") if len(events_at_stamp) == 1 else None
+            )
+            target["decision_engine_v2_breakout_match_audit_events_json"] = json.dumps(
+                events_at_stamp, ensure_ascii=False, separators=(",", ":")
+            )
+
+        for core in (match_audit or {}).get("core_watch_outcomes") or []:
+            watch_id = str(core.get("watch_id") or "")
+            direction = str(core.get("direction") or "UNKNOWN")
+            base = {
+                "watch_id": watch_id,
+                "direction": direction,
+                "start_watch_tier": core.get("core_start_watch_tier"),
+                "start_watch_score": core.get("core_start_watch_score"),
+                "peak_watch_score": core.get("core_peak_watch_score"),
+                "start_edge_touches": core.get("core_start_edge_touches"),
+                "peak_edge_touches": core.get("core_peak_edge_touches"),
+                "upgraded_periods": core.get("core_upgraded_periods"),
+                "promotion_time_utc": core.get("core_promotion_time_utc"),
+                "promotion_score": core.get("core_promotion_score"),
+                "promotion_edge_touches": core.get("core_promotion_edge_touches"),
+            }
+            start_event = {"event_type": "CORE_WATCH_STARTED", **base}
+            append_json_event(
+                core.get("start_time_utc"), start_event,
+                "decision_engine_v2_core_watch_lifecycle_events_json",
+                "decision_engine_v2_core_watch_lifecycle_event_types",
+            )
+            if core.get("core_promotion_time_utc"):
+                promotion_event = {"event_type": "CORE_PROMOTED", **base}
+                append_json_event(
+                    core.get("core_promotion_time_utc"), promotion_event,
+                    "decision_engine_v2_core_watch_lifecycle_events_json",
+                    "decision_engine_v2_core_watch_lifecycle_event_types",
+                )
+            end_event = {
+                "event_type": "CORE_WATCH_ENDED",
+                **base,
+                "end_time_utc": core.get("end_time_utc"),
+                "end_reason": core.get("end_reason"),
+                "outcome": core.get("outcome"),
+                "handoff_class": core.get("handoff_class"),
+                "matched_breakout_time_utc": core.get("matched_breakout_time_utc"),
+                "candidate_breakout_time_utc": core.get("candidate_breakout_time_utc"),
+                "matched_watch_id": core.get("matched_watch_id"),
+                "matched_watch_tier": core.get("matched_watch_tier"),
+                "lead_hours": core.get("lead_hours"),
+            }
+            append_json_event(
+                core.get("end_time_utc"), end_event,
+                "decision_engine_v2_core_watch_lifecycle_events_json",
+                "decision_engine_v2_core_watch_lifecycle_event_types",
+            )
+            end_key = stamp_key(core.get("end_time_utc"))
+            target_rows = rows_by_stamp.get(end_key) if end_key else None
+            if target_rows:
+                target = target_rows[0]
+                target["decision_engine_v2_core_watch_outcome"] = str(core.get("outcome") or "UNKNOWN")
+                target["decision_engine_v2_core_watch_id"] = watch_id or "—"
+                target["decision_engine_v2_core_watch_handoff_class"] = str(core.get("handoff_class") or "UNKNOWN")
+                target["decision_engine_v2_core_watch_matched_watch_id"] = str(core.get("matched_watch_id") or "—")
+                target["decision_engine_v2_core_watch_matched_watch_tier"] = str(core.get("matched_watch_tier") or "—")
+
+        return timeline
 
     @staticmethod
     def _calculate_pre_breakout_touch_lead_times(events, max_lead_hours=24):
@@ -17052,6 +17229,8 @@ class HistoricalReplayEngine:
             watch_episodes=v2_watch_summary.get("episodes", []),
             max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
+        cls._attach_v2_pre_breakout_audits_to_timeline(timeline, v2_breakout_match_audit)
+
         def timeline_state_counts(field):
             return {
                 state: sum(1 for item in timeline if str(item.get(field) or "UNKNOWN") == state)
