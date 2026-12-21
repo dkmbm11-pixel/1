@@ -135,8 +135,9 @@ def _collect_klines(manager, market, interval, now_ms, bootstrap_days):
         source=source, dataset="klines", market=market_key, interval=interval,
     )
     step = INTERVAL_MS[interval]
-    start = int(watermark + step) if watermark is not None else int(now_ms - bootstrap_days * 86_400_000)
-    start = max(0, start)
+    raw_start = int(watermark + step) if watermark is not None else int(now_ms - bootstrap_days * 86_400_000)
+    start = max(0, ((raw_start + step - 1) // step) * step)
+    latest_expected_open = (int(now_ms) // step) * step - step
     if start >= now_ms:
         return {"dataset": f"{market_key}:{interval}", "inserted": 0, "status": "UP_TO_DATE", "months": []}
 
@@ -150,28 +151,69 @@ def _collect_klines(manager, market, interval, now_ms, bootstrap_days):
     normalized = []
     for raw in rows:
         candle = _normalize_kline(raw, market_key, interval)
-        if candle and candle["close_time_ms"] < now_ms:
+        if candle and candle["close_time_ms"] < now_ms and candle["open_time_ms"] >= start:
             normalized.append(candle)
+    normalized.sort(key=lambda item: item["open_time_ms"])
+
+    # Persist all valid rows, including rows after a gap. Keep the source watermark
+    # at the last fully contiguous candle so the next run retries the first missing bar.
     saved = manager.save_candles(
         normalized, source=source, default_market=market_key, captured_at_ms=now_ms,
     )
-    latest = max((x["open_time_ms"] for x in normalized), default=watermark)
-    manager.update_watermark(
-        source=source, dataset="klines", market=market_key, interval=interval,
-        last_open_time_ms=latest, status="READY" if normalized else "NO_NEW_ROWS",
-        fetched_at_ms=now_ms,
-    )
-    if watermark is not None and start > watermark + step:
+    expected = start
+    last_contiguous = watermark
+    gaps = []
+    previous = None
+    for candle in normalized:
+        opened = int(candle["open_time_ms"])
+        if opened < expected:
+            continue
+        if opened > expected:
+            gaps.append((expected, opened - step))
+            break
+        last_contiguous = opened
+        expected = opened + step
+        previous = candle
+
+    # Record an empty or truncated response through the latest fully closed candle.
+    if last_contiguous is None:
+        if latest_expected_open >= start:
+            gaps.append((start, latest_expected_open))
+    elif latest_expected_open > int(last_contiguous):
+        next_expected = int(last_contiguous) + step
+        if latest_expected_open >= next_expected:
+            gaps.append((next_expected, latest_expected_open))
+
+    for gap_start, gap_end in gaps:
+        if gap_end < gap_start:
+            continue
         manager.record_gap(
             source=source, dataset="klines", market=market_key, interval=interval,
-            gap_start_ms=watermark + step, gap_end_ms=start - step,
-            status="CHECKED_BY_BACKFILL",
+            gap_start_ms=gap_start, gap_end_ms=gap_end,
+            status="GAP_DETECTED_RETRY_FROM_WATERMARK",
+            error="The API response did not provide a complete contiguous candle sequence.",
+            updated_at_ms=now_ms,
         )
+
+    if last_contiguous is not None:
+        manager.resolve_gaps_through(
+            source=source, dataset="klines", market=market_key, interval=interval,
+            last_contiguous_ms=last_contiguous,
+        )
+    manager.update_watermark(
+        source=source, dataset="klines", market=market_key, interval=interval,
+        last_open_time_ms=last_contiguous, status=(
+            "GAP_DETECTED" if gaps else ("READY" if normalized else "NO_NEW_ROWS")
+        ),
+        error="A candle gap remains; the next collection will retry from the last contiguous watermark." if gaps else None,
+        fetched_at_ms=now_ms,
+    )
     return {
         "dataset": f"{market_key}:{interval}", "inserted": saved["inserted"],
         "rejected": saved["rejected"], "pages": pages,
-        "status": "READY" if normalized else "NO_NEW_ROWS", "months": saved["months"],
-        "last_open_time_ms": latest,
+        "status": "GAP_DETECTED" if gaps else ("READY" if normalized else "NO_NEW_ROWS"),
+        "months": saved["months"], "last_open_time_ms": last_contiguous,
+        "gap_count": len(gaps),
     }
 
 
