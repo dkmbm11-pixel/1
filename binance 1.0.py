@@ -19864,7 +19864,7 @@ class HistoricalReplayEngine:
         ])
         missing_context = [
             (
-                "Validated historical CoinGlass Key Levels coverage: "
+                "Validated historical CoinGlass Key Levels coverage is SPARSE: "
                 + str(key_level_bars_with_any) + "/" + str(len(timeline))
                 + " Replay bars had at least one as-of 24H/3D/7D snapshot."
             ),
@@ -19969,14 +19969,14 @@ class HistoricalReplayEngine:
                 "Trend setup identity is anchored to the closed 15M pullback extreme across an 8-bar window, not the latest candidate timestamp.",
                 "V2 reversal Early/Confirmed lanes use sweep/reclaim, rejection, follow-through, flow and timeframe structure; Daily is context, not a Reversal veto.",
                 "V2 breakout distinguishes directional compression watch from closed breakout, retest and no-retest continuation; extension gates prevent chasing.",
-                "OI/Funding/Top Trader and liquidation context are reported only where actually supplied; missing Replay history remains UNKNOWN.",
+                "Key Liquidation Levels use only DOM_VALIDATED snapshots with VERIFIED_AT_ANALYSIS Range labels; each range expires after its 24H/3D/7D age limit and last_seen_at_ms is never used for historical availability.",
                 "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing or verified liquidation level is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
                 "The single V2 Entry resolver admits only market-validated TP1 plans with effective risk/reward of at least 1.50R; fallback target guidance remains non-executable.",
                 "Entry execution audit scans up to 32 subsequent closed 15M candles for Entry-zone, SL and TP touches; it is a conservative OHLC touch proxy, not a verified fill.",
                 "The candidate signal candle is excluded from Entry-zone tests; any Entry/SL/TP same-candle sequence is explicitly AMBIGUOUS.",
                 "No queue position, spread, slippage, fees, partial fills, automatic stop movement or PnL are simulated.",
             ],
-            "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
+            "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp and validated Key Levels snapshots with captured_at_ms <= replay timestamp are supplied; last_seen_at_ms is never used.",
             "missing_historical_inputs": unavailable_historical_inputs,
         }
         return {"metadata": metadata, "summary": summary, "events": events, "timeline": timeline}
