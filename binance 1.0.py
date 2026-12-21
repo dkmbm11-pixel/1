@@ -19068,10 +19068,15 @@ class HistoricalReplayEngine:
                     )
                     if entry_touch and target_touch:
                         target_time = candle["time_utc"]
-                        if first_entry_time is None:
+                        if first_entry_time is not None:
+                            # The Entry zone was touched on an earlier 1M candle;
+                            # overlap on the TP1 candle does not erase that ordering.
+                            state = "ENTRY_ZONE_TOUCHED_BEFORE_TARGET"
+                            classification = "ENTRY_BEFORE_TARGET_CONFIRMED_1M"
+                        else:
                             first_entry_time = candle["time_utc"]
-                        state = "ENTRY_AND_TARGET_TOUCHED_SAME_1M_CANDLE"
-                        classification = "SAME_1M_CANDLE_ORDER_UNKNOWN"
+                            state = "ENTRY_AND_TARGET_TOUCHED_SAME_1M_CANDLE"
+                            classification = "SAME_1M_CANDLE_ORDER_UNKNOWN"
                         break
                     if entry_touch and first_entry_time is None:
                         first_entry_time = candle["time_utc"]
