@@ -17943,6 +17943,8 @@ class HistoricalReplayEngine:
                 "V2 reversal Early/Confirmed lanes use sweep/reclaim, rejection, follow-through, flow and timeframe structure; Daily is context, not a Reversal veto.",
                 "V2 breakout distinguishes directional compression watch from closed breakout, retest and no-retest continuation; extension gates prevent chasing.",
                 "OI/Funding/Top Trader and liquidation context are reported only where actually supplied; missing Replay history remains UNKNOWN.",
+                "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing or verified liquidation level is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
+                "The single V2 Entry resolver admits only market-validated TP1 plans with effective risk/reward of at least 1.50R; fallback target guidance remains non-executable.",
                 "All Entry decisions remain structural audits only; no historical fills, intrabar ordering, fees or PnL are simulated.",
             ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
