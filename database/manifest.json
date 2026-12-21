@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "symbol": "BTCUSDT",
+  "partitioning": "UTC_CALENDAR_MONTH",
+  "heatmap_storage": "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP",
+  "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
+  "partitions": {
+    "2025-12": {
+      "month": "2025-12",
+      "release_tag": "binance-market-db-2025-12",
+      "asset_name": "BINANCE_MARKET_HISTORY_2025-12.db.gz",
+      "asset_id": 915314223,
+      "asset_size_bytes": 3307,
+      "compressed_sha256": "f6a0b1dbf181844e13bf2280222f4939c504e8c7689995b63d73b99d5b7134df",
+      "local_db_size_bytes": 81920,
+      "status": "SYNCED",
+      "synced_at_utc": "2026-12-21T10:39:36.127144+00:00",
+      "remote_merge": {
+        "restored": false,
+        "reason": "NO_REMOTE_RELEASE"
+      }
+    }
+  },
+  "updated_at_utc": "2026-12-21T10:39:36.528842+00:00"
+}
