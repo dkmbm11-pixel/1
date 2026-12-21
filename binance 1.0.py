@@ -15736,6 +15736,197 @@ class HistoricalReplayEngine:
         return is_new, record["bars"]
 
     @staticmethod
+    def _reversal_early_candidate_context(origin, plan, side):
+        """Freeze only information available on the closed 15M candidate row."""
+        origin = origin if isinstance(origin, dict) else {}
+        plan = plan if isinstance(plan, dict) else {}
+        side_key = str(side or plan.get("side") or "").strip().lower()
+        candidate_price = None
+        event_level = None
+        try:
+            candidate_price = float(origin.get("price"))
+            if not math.isfinite(candidate_price):
+                candidate_price = None
+        except (TypeError, ValueError, OverflowError):
+            pass
+        try:
+            event_level = float(plan.get("event_level"))
+            if not math.isfinite(event_level):
+                event_level = None
+        except (TypeError, ValueError, OverflowError):
+            pass
+
+        def label(value):
+            if value is None:
+                return "UNKNOWN"
+            text = str(value).strip()
+            return text.upper() if text and text != "—" else "UNKNOWN"
+
+        level_distance_pct = (
+            round(abs(candidate_price - event_level) / candidate_price * 100.0, 4)
+            if candidate_price and event_level is not None and candidate_price > 0
+            else None
+        )
+        return {
+            "snapshot_time_utc": origin.get("time_utc"),
+            "candidate_price": candidate_price,
+            "side": label(side),
+            "signal": label(origin.get(side_key + "_signal")),
+            "legacy_early_structural_state": label(
+                origin.get(side_key + "_early_structural_status")
+            ),
+            "v2_reversal_state": label(
+                origin.get("decision_engine_v2_reversal_" + side_key + "_state")
+            ),
+            "structure_15m": label(origin.get("structure_15m")),
+            "structure_1h": label(origin.get("structure_1h")),
+            "structure_4h": label(origin.get("structure_4h")),
+            "structure_1d": label(origin.get("structure_1d")),
+            "daily_bias": label(origin.get("daily_bias")),
+            "v2_daily_bias": label(origin.get("decision_engine_v2_daily_bias")),
+            "flow_spot_15m": label(origin.get("flow_spot_15m")),
+            "flow_spot_1h": label(origin.get("flow_spot_1h")),
+            "flow_spot_4h": label(origin.get("flow_spot_4h")),
+            "flow_futures_15m": label(origin.get("flow_futures_15m")),
+            "flow_futures_1h": label(origin.get("flow_futures_1h")),
+            "plan_flow_state": label(plan.get("flow_state")),
+            "plan_daily_context": label(plan.get("daily_context")),
+            "plan_daily_alignment": label(plan.get("daily_alignment")),
+            "target_source": label(plan.get("target_source")),
+            "target_quality_state": label(plan.get("target_quality_state")),
+            "risk_reward_1": plan.get("risk_reward_1"),
+            "risk_pct": plan.get("risk_pct"),
+            "score": plan.get("score"),
+            "event_level": event_level,
+            "event_level_distance_pct": level_distance_pct,
+            "candidate_setup_bars_seen": origin.get("entry_decision_candidate_setup_bars_seen"),
+            "oi_15m_status": label(origin.get("decision_engine_v2_oi_15m_status")),
+            "oi_1h_status": label(origin.get("decision_engine_v2_oi_1h_status")),
+            "oi_4h_status": label(origin.get("decision_engine_v2_oi_4h_status")),
+            "funding_status": label(origin.get("decision_engine_v2_funding_status")),
+            "top_trader_positions_status": label(
+                origin.get("decision_engine_v2_top_trader_positions_status")
+            ),
+            "top_trader_accounts_status": label(
+                origin.get("decision_engine_v2_top_trader_accounts_status")
+            ),
+            "funding_direction": label(origin.get("decision_engine_v2_funding_direction")),
+            "crowding_risk": label(origin.get("decision_engine_v2_crowding_risk")),
+            "open_interest_delta_15m": origin.get("decision_engine_v2_open_interest_delta_15m"),
+            "open_interest_delta_1h": origin.get("decision_engine_v2_open_interest_delta_1h"),
+            "open_interest_delta_4h": origin.get("decision_engine_v2_open_interest_delta_4h"),
+            "funding_rate_percent": origin.get("decision_engine_v2_funding_rate_percent"),
+            "top_trader_positions_ratio": origin.get("decision_engine_v2_top_trader_positions_ratio"),
+            "top_trader_accounts_ratio": origin.get("decision_engine_v2_top_trader_accounts_ratio"),
+        }
+
+    @staticmethod
+    def _summarize_reversal_early_execution_quality(cases):
+        """Compare STOP-first and TP1-reached REVERSAL_EARLY cohorts descriptively."""
+        early_cases = [
+            item for item in (cases or [])
+            if isinstance(item, dict) and item.get("source") == "REVERSAL_EARLY"
+        ]
+        tp1_outcomes = {
+            "TP2_REACHED_AFTER_TP1",
+            "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+            "TP1_THEN_STOP_BEFORE_TP2",
+        }
+        stop_cases = [item for item in early_cases if item.get("outcome") == "STOP_BEFORE_TP1"]
+        tp1_cases = [item for item in early_cases if item.get("outcome") in tp1_outcomes]
+        resolved_cases = stop_cases + tp1_cases
+        unresolved_count = len(early_cases) - len(resolved_cases)
+
+        feature_fields = (
+            "side", "signal", "legacy_early_structural_state", "v2_reversal_state",
+            "structure_15m", "structure_1h", "structure_4h", "structure_1d",
+            "daily_bias", "v2_daily_bias", "flow_spot_15m", "flow_spot_1h",
+            "flow_spot_4h", "flow_futures_15m", "flow_futures_1h",
+            "plan_flow_state", "plan_daily_context", "plan_daily_alignment",
+            "target_source", "target_quality_state", "funding_direction", "crowding_risk",
+            "oi_15m_status", "oi_1h_status", "oi_4h_status", "funding_status",
+            "top_trader_positions_status", "top_trader_accounts_status",
+        )
+        by_feature = {}
+        for field in feature_fields:
+            groups = {}
+            for item in resolved_cases:
+                context = item.get("candidate_context") or {}
+                value = str(context.get(field) or "UNKNOWN").strip().upper()
+                group = groups.setdefault(value, {"stop_before_tp1": 0, "tp1_reached": 0})
+                if item in stop_cases:
+                    group["stop_before_tp1"] += 1
+                else:
+                    group["tp1_reached"] += 1
+            for group in groups.values():
+                denominator = group["stop_before_tp1"] + group["tp1_reached"]
+                group["resolved_count"] = denominator
+                group["stop_rate_pct"] = (
+                    round(100.0 * group["stop_before_tp1"] / denominator, 2)
+                    if denominator else None
+                )
+            by_feature[field] = dict(sorted(groups.items()))
+
+        def finite_values(items, field):
+            values = []
+            for item in items:
+                context = item.get("candidate_context") or {}
+                try:
+                    value = float(context.get(field))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if math.isfinite(value):
+                    values.append(value)
+            return sorted(values)
+
+        def distribution(items, field):
+            values = finite_values(items, field)
+            if not values:
+                return {"count": 0, "min": None, "median": None, "max": None}
+            middle = len(values) // 2
+            median = values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2.0
+            return {
+                "count": len(values),
+                "min": round(values[0], 4),
+                "median": round(median, 4),
+                "max": round(values[-1], 4),
+            }
+
+        numeric_fields = (
+            "risk_reward_1", "risk_pct", "score", "event_level_distance_pct",
+            "open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h",
+            "funding_rate_percent", "top_trader_positions_ratio", "top_trader_accounts_ratio",
+        )
+        numeric_by_outcome = {
+            field: {
+                "stop_before_tp1": distribution(stop_cases, field),
+                "tp1_reached": distribution(tp1_cases, field),
+            }
+            for field in numeric_fields
+        }
+        return {
+            "status": "READY" if resolved_cases else "NO_RESOLVED_REVERSAL_EARLY_CASES",
+            "method": "AS_OF_CANDIDATE_15M_CONTEXT_DESCRIPTIVE_STOP_VS_TP1_COHORTS",
+            "cohort_counts": {
+                "reversal_early_total": len(early_cases),
+                "stop_before_tp1": len(stop_cases),
+                "tp1_reached": len(tp1_cases),
+                "unresolved_or_ambiguous_excluded": unresolved_count,
+                "resolved_directional_denominator": len(resolved_cases),
+            },
+            "tp1_reached_outcomes_included": sorted(tp1_outcomes),
+            "by_feature": by_feature,
+            "numeric_by_outcome": numeric_by_outcome,
+            "limitations": [
+                "Candidate context is frozen from the closed 15M row that first emitted the selected V2 candidate; no post-candidate indicators are used.",
+                "Only STOP_BEFORE_TP1 and unambiguous TP1-reached outcomes are compared; open, no-touch, data-gap and ambiguous outcomes are excluded.",
+                "This is a descriptive retrospective cohort comparison, not causal attribution or proof that a feature predicts outcomes.",
+                "OI and Top Trader values must be interpreted with their per-candidate availability statuses; unavailable values are not imputed.",
+                "Execution outcomes remain closed-OHLC touch proxies, not verified exchange fills; fees, slippage and PnL are not modeled.",
+            ],
+        }
+
+    @staticmethod
     def _simulate_v2_candidate_execution_audit(
         timeline, max_forward_bars=32, execution_candles=None, execution_window_end_ms=None,
     ):
@@ -15889,6 +16080,13 @@ class HistoricalReplayEngine:
                 "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
                 "verified_fill": False,
             }
+            if str(plan.get("source_code") or origin.get("entry_decision_source") or "") == "REVERSAL_EARLY":
+                case["candidate_context"] = HistoricalReplayEngine._reversal_early_candidate_context(
+                    origin, plan, side,
+                )
+                origin["entry_decision_reversal_early_quality_context_json"] = json.dumps(
+                    case["candidate_context"], ensure_ascii=False, separators=(",", ":"),
+                )
             if not geometry_ok:
                 case["outcome"] = "INVALID_OR_INCOMPLETE_ENTRY_PLAN"
                 invalid_plan_count += 1
@@ -16147,6 +16345,9 @@ class HistoricalReplayEngine:
                 "ambiguous, unresolved, no-touch and invalid plans are excluded."
             ),
         }
+        reversal_early_quality_diagnostic = (
+            HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        )
 
         return {
             "model": (
@@ -16167,6 +16368,7 @@ class HistoricalReplayEngine:
             "verified_fill_count": 0,
             "outcome_counts": dict(sorted(outcome_counts.items())),
             "cohort_breakdowns": cohort_breakdowns,
+            "reversal_early_quality_diagnostic": reversal_early_quality_diagnostic,
             "cases": cases,
             "limitations": [
                 (
@@ -20714,6 +20916,9 @@ class HistoricalReplayEngine:
             "entry_decision_ohlc_execution_audit_outcome_counts": execution_audit["outcome_counts"],
             "entry_decision_ohlc_execution_audit_cases": execution_audit["cases"],
             "entry_decision_ohlc_execution_audit_cohort_breakdowns": execution_audit.get("cohort_breakdowns") or {},
+            "entry_decision_ohlc_execution_audit_reversal_early_diagnostic": (
+                execution_audit.get("reversal_early_quality_diagnostic") or {}
+            ),
             "pre_breakout_lead_times": leads,
             "event_count": len(events),
             "first_replay_time_utc": timeline[0]["time_utc"],
