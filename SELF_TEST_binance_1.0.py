@@ -5765,6 +5765,21 @@ class CollectorRuntimeAuditTests(unittest.TestCase):
         self.assertNotIn("must-not-be-recorded", repr(metadata))
         self.assertNotIn("runner_name", metadata)
 
+    def test_database_inventory_recognizes_current_and_legacy_collector_markers(self):
+        stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        for collector_marker in ("GITHUB_ACTIONS", "GITHUB_ACTIONS_SCHEDULED"):
+            with self.subTest(collector_marker=collector_marker), tempfile.TemporaryDirectory() as temp:
+                manager = MARKET_DB.MonthlyMarketDatabase(temp)
+                manager.record_capture_run(
+                    captured_at_ms=stamp, candle_count=0, metric_count=0,
+                    details={"collector": collector_marker}, status="COLLECTOR_PARTIAL",
+                )
+                inventory = MARKET_DB.inspect_database_inventory(temp)
+                self.assertIsNotNone(inventory["latest_collector_run"])
+                self.assertEqual(
+                    inventory["latest_collector_run"]["details"]["collector"],
+                    collector_marker,
+                )
     def test_collector_workflow_supports_configurable_runner_with_safe_default(self):
         workflow_path = (
             Path(__file__).resolve().parent
