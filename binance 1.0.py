@@ -14483,8 +14483,10 @@ class HistoricalReplayProvider:
                                   progress=None, now_ms=None):
         """Fetch real Binance USD-M OI/Funding/Top Trader history, preserving API gaps."""
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
-        thirty_days_ms = 30 * 24 * 60 * 60 * 1000
-        limited_start = max(int(start_ms), now_ms - thirty_days_ms)
+        # Binance exposes OI and Top Trader history only for the latest month.
+        # Keep a one-day safety margin to avoid boundary/clock-skew HTTP 400 errors.
+        api_history_start_ms = now_ms - 29 * 24 * 60 * 60 * 1000
+        limited_start = max(int(start_ms), api_history_start_ms)
         limited_end = min(int(end_ms), now_ms - 1)
         try:
             database_context = read_historical_metric_context(
@@ -14524,10 +14526,10 @@ class HistoricalReplayProvider:
                 )
                 coverage["historical_open_interest"] = cls._metric_series_coverage(
                     context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                    cadence_ms=5 * 60 * 1000,
+                    cadence_ms=15 * 60 * 1000,
                     source_window_start_ms=(
                         None if database_context.get("open_interest_15m")
-                        else now_ms - thirty_days_ms
+                        else api_history_start_ms
                     ),
                 )
                 coverage["historical_open_interest"]["database_records_used"] = bool(
@@ -14539,26 +14541,26 @@ class HistoricalReplayProvider:
                 if context["open_interest_15m"]:
                     coverage["historical_open_interest"] = cls._metric_series_coverage(
                         context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                        cadence_ms=5 * 60 * 1000,
+                        cadence_ms=15 * 60 * 1000,
                     )
                     coverage["historical_open_interest"]["database_records_used"] = True
                 else:
                     coverage["historical_open_interest"] = {
                         "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-                        "source_window_start_ms": now_ms - thirty_days_ms,
+                        "source_window_start_ms": api_history_start_ms,
                     }
                 warnings.append("Binance USD-M historical OI API unavailable: " + type(exc).__name__ + ": " + str(exc))
         else:
             if context["open_interest_15m"]:
                 coverage["historical_open_interest"] = cls._metric_series_coverage(
                     context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                    cadence_ms=5 * 60 * 1000,
+                    cadence_ms=15 * 60 * 1000,
                 )
                 coverage["historical_open_interest"]["database_records_used"] = True
             else:
                 coverage["historical_open_interest"] = {
                     "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
-                    "source_window_start_ms": now_ms - thirty_days_ms,
+                    "source_window_start_ms": api_history_start_ms,
                 }
 
         if progress:
@@ -14653,7 +14655,7 @@ class HistoricalReplayProvider:
                 coverage["historical_top_trader_positioning"] = {
                     "status": "NOT_REQUESTED_NO_API_KEY",
                     "record_count": 0,
-                    "source_window_start_ms": now_ms - thirty_days_ms,
+                    "source_window_start_ms": api_history_start_ms,
                     "note": "Binance yêu cầu X-MBX-APIKEY cho hai endpoint Top Trader.",
                 }
                 warnings.append(
@@ -14685,7 +14687,7 @@ class HistoricalReplayProvider:
             else:
                 coverage["historical_top_trader_positioning"] = {
                     "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
-                    "source_window_start_ms": now_ms - thirty_days_ms,
+                    "source_window_start_ms": api_history_start_ms,
                 }
         else:
             top_coverage = {}
@@ -14716,7 +14718,7 @@ class HistoricalReplayProvider:
                         cadence_ms=60 * 60 * 1000,
                         source_window_start_ms=(
                             None if database_context.get(key)
-                            else now_ms - thirty_days_ms
+                            else api_history_start_ms
                         ),
                     )
                     top_coverage[key]["database_records_used"] = bool(database_context.get(key))
@@ -14732,7 +14734,7 @@ class HistoricalReplayProvider:
                     else:
                         top_coverage[key] = {
                             "status": "UNAVAILABLE", "record_count": 0, "error": str(exc),
-                            "source_window_start_ms": now_ms - thirty_days_ms,
+                            "source_window_start_ms": api_history_start_ms,
                         }
                     warnings.append(
                         "Binance historical " + key + " API unavailable: "
@@ -14749,7 +14751,7 @@ class HistoricalReplayProvider:
                 "status": top_status,
                 "positions": top_coverage.get("top_trader_positions_1h"),
                 "accounts": top_coverage.get("top_trader_accounts_1h"),
-                "source_window_start_ms": now_ms - thirty_days_ms,
+                "source_window_start_ms": api_history_start_ms,
             }
 
         context["coverage"] = coverage
