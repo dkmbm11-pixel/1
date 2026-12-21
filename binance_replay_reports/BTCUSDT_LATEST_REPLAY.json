@@ -34,8 +34,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "f9ea6c8b847071be8543c40950f48e514311ab86b122ddca4d602926f76916f7",
-      "embedded_replay_engine_sha256": "c9999bf8e9336bcbf550b953410b149079f9079aebe03a6a248ba33c6fde8a2b",
+      "binance_1_0_py_sha256": "62c4de3e224737b15557604f7c27b23ebd521e652c3267274c722e35f8af67dc",
+      "embedded_replay_engine_sha256": "ac8dfc360f642a87d6c9219916c2579f401c533ff0501303ae2e8852eaffd93e",
       "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
     },
     "source_fingerprint_paths": {
@@ -167,9 +167,9 @@
         "start_edge_touches": 3,
         "peak_edge_touches": 3,
         "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-        "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-        "core_promotion_score": 62,
-        "core_promotion_edge_touches": 3,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
+        "core_promotion_edge_touches": null,
         "end_time_utc": "2026-11-23T12:44:59.999000+00:00",
         "end_price": 61221.7,
         "end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
@@ -505,9 +505,9 @@
         "start_edge_touches": 5,
         "peak_edge_touches": 5,
         "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-        "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
-        "core_promotion_score": 72,
-        "core_promotion_edge_touches": 5,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
+        "core_promotion_edge_touches": null,
         "end_time_utc": "2026-12-02T12:59:59.999000+00:00",
         "end_price": 60007.1,
         "end_reason": "MAX_WATCH_AGE_EXPIRED",
@@ -739,9 +739,9 @@
         "start_edge_touches": 3,
         "peak_edge_touches": 3,
         "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-        "core_promotion_time_utc": "2026-12-12T21:29:59.999000+00:00",
-        "core_promotion_score": 62,
-        "core_promotion_edge_touches": 3,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
+        "core_promotion_edge_touches": null,
         "end_time_utc": "2026-12-12T21:59:59.999000+00:00",
         "end_price": 47982.8,
         "end_reason": "NO_CLEAR_COMPRESSION",
@@ -1757,9 +1757,9 @@
         "core_start_edge_touches": 3,
         "core_peak_edge_touches": 3,
         "core_upgraded_periods": 0,
-        "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-        "core_promotion_score": 62,
-        "core_promotion_edge_touches": 3,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
+        "core_promotion_edge_touches": null,
         "matched_watch_tier": null,
         "handoff_class": "CORE_ENDED_BEFORE_SAME_EDGE_BREAKOUT"
       },
@@ -1829,9 +1829,9 @@
         "core_start_edge_touches": 5,
         "core_peak_edge_touches": 5,
         "core_upgraded_periods": 0,
-        "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
-        "core_promotion_score": 72,
-        "core_promotion_edge_touches": 5,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
+        "core_promotion_edge_touches": null,
         "matched_watch_tier": "EARLY",
         "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF"
       },
@@ -1874,9 +1874,9 @@
         "core_start_edge_touches": 3,
         "core_peak_edge_touches": 3,
         "core_upgraded_periods": 0,
-        "core_promotion_time_utc": "2026-12-12T21:29:59.999000+00:00",
-        "core_promotion_score": 62,
-        "core_promotion_edge_touches": 3,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
+        "core_promotion_edge_touches": null,
         "matched_watch_tier": "EARLY",
         "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF"
       },
@@ -1983,8 +1983,8 @@
         "start_edge_touches": null,
         "peak_edge_touches": null,
         "watch_tier_reason": null,
-        "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-        "core_promotion_score": 67,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
         "core_promotion_edge_touches": null,
         "end_time_utc": "2026-11-20T15:14:59.999000+00:00",
         "end_price": 60894.5,
@@ -2399,8 +2399,8 @@
         "start_edge_touches": null,
         "peak_edge_touches": null,
         "watch_tier_reason": null,
-        "core_promotion_time_utc": "2026-12-06T06:14:59.999000+00:00",
-        "core_promotion_score": 87,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
         "core_promotion_edge_touches": null,
         "end_time_utc": "2026-12-06T07:14:59.999000+00:00",
         "end_price": 43738.0,
@@ -2763,8 +2763,8 @@
         "start_edge_touches": null,
         "peak_edge_touches": null,
         "watch_tier_reason": null,
-        "core_promotion_time_utc": "2026-12-14T08:29:59.999000+00:00",
-        "core_promotion_score": 67,
+        "core_promotion_time_utc": null,
+        "core_promotion_score": null,
         "core_promotion_edge_touches": null,
         "end_time_utc": "2026-12-14T08:44:59.999000+00:00",
         "end_price": 46960.3,
@@ -9317,8 +9317,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -9448,8 +9448,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -9504,8 +9504,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -9656,8 +9656,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -9744,8 +9744,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -9870,8 +9870,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -10060,8 +10060,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -10160,8 +10160,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -10224,8 +10224,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-11-20T12:14:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -26824,9 +26824,9 @@
       "top_touches": 3,
       "bottom_touches": 0,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -27064,9 +27064,9 @@
       "top_touches": 3,
       "bottom_touches": 0,
       "watch_tier_reason": "DIRECTIONAL_COMPRESSION_WITH_PARTIAL_EVIDENCE",
-      "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -27158,9 +27158,9 @@
       "top_touches": 4,
       "bottom_touches": 1,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -27254,9 +27254,9 @@
       "top_touches": 4,
       "bottom_touches": 1,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -27440,9 +27440,9 @@
       "top_touches": 4,
       "bottom_touches": 1,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "V2_BREAKOUT_RADAR_STATE",
@@ -83432,9 +83432,9 @@
       "top_touches": 0,
       "bottom_touches": 5,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
-      "core_promotion_score": 72,
-      "core_promotion_edge_touches": 5
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -84169,9 +84169,9 @@
       "top_touches": 0,
       "bottom_touches": 5,
       "watch_tier_reason": "DIRECTIONAL_COMPRESSION_WITH_PARTIAL_EVIDENCE",
-      "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
-      "core_promotion_score": 72,
-      "core_promotion_edge_touches": 5
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -84315,9 +84315,9 @@
       "top_touches": 0,
       "bottom_touches": 6,
       "watch_tier_reason": "DIRECTIONAL_COMPRESSION_WITH_PARTIAL_EVIDENCE",
-      "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
-      "core_promotion_score": 72,
-      "core_promotion_edge_touches": 5
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -84389,9 +84389,9 @@
       "top_touches": 0,
       "bottom_touches": 6,
       "watch_tier_reason": "DIRECTIONAL_COMPRESSION_WITH_PARTIAL_EVIDENCE",
-      "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
-      "core_promotion_score": 72,
-      "core_promotion_edge_touches": 5
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "V2_PRE_BREAKOUT_WATCH",
@@ -104285,8 +104285,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-12-06T06:14:59.999000+00:00",
-      "core_promotion_score": 87,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -104364,8 +104364,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-12-06T06:14:59.999000+00:00",
-      "core_promotion_score": 87,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -104631,8 +104631,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-12-06T06:14:59.999000+00:00",
-      "core_promotion_score": 87,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -142932,9 +142932,9 @@
       "top_touches": 3,
       "bottom_touches": 0,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-12-12T21:29:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -143106,9 +143106,9 @@
       "top_touches": 3,
       "bottom_touches": 0,
       "watch_tier_reason": "FULL_SPOT_FUTURES_FLOW_AND_THREE_OR_MORE_EDGE_TESTS",
-      "core_promotion_time_utc": "2026-12-12T21:29:59.999000+00:00",
-      "core_promotion_score": 62,
-      "core_promotion_edge_touches": 3
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
+      "core_promotion_edge_touches": null
     },
     {
       "event_type": "V2_BREAKOUT_RADAR_STATE",
@@ -152634,8 +152634,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-12-14T08:29:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
@@ -152800,8 +152800,8 @@
       "top_touches": null,
       "bottom_touches": null,
       "watch_tier_reason": null,
-      "core_promotion_time_utc": "2026-12-14T08:29:59.999000+00:00",
-      "core_promotion_score": 67,
+      "core_promotion_time_utc": null,
+      "core_promotion_score": null,
       "core_promotion_edge_touches": null
     },
     {
