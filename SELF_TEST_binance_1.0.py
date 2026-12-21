@@ -5287,6 +5287,22 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
         self.assertEqual(case["tp1_at_target_audit"], 61448.8)
         self.assertEqual(case["stop_at_target_audit"], 60981.55)
 
+        # End-to-end regression: first-ready snapshot had no TP1, but the
+        # ambiguous event snapshot carries the correct frozen Entry zone and TP1.
+        minute_rows = self._target_bar_minutes(target_close_ms, {
+            2: (61460.0, 61200.0),  # TP1 first
+            7: (61200.0, 61120.0),  # the event-specific Entry zone later
+        })
+        one_minute_audit = APP.HistoricalReplayEngine._audit_early_reversal_target_order_1m(
+            summary, minute_rows, execution_window_end_ms=target_close_ms,
+        )
+        case_after_audit = summary["early_ready_target_before_entry_cases"][0]
+        self.assertEqual(
+            case_after_audit["target_before_entry_1m_audit"]["classification"],
+            "TARGET_BEFORE_ENTRY_CONFIRMED_1M",
+        )
+        self.assertEqual(one_minute_audit["target_before_entry_confirmed_count"], 1)
+
     def test_ready_lane_target_is_counted_even_when_setup_terminal_is_mixed(self):
         audit = {
             "target_touched_before_entry": True,
