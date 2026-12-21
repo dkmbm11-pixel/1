@@ -18570,8 +18570,30 @@ class HistoricalReplayEngine:
                         candidate_audit_eligible_source_counts.get(source, 0) + 1
                     )
 
+        historical_context_available_bars = {
+            "open_interest_delta_15m": sum(
+                1 for item in timeline if item.get("decision_engine_v2_open_interest_delta_15m") is not None
+            ),
+            "open_interest_delta_1h": sum(
+                1 for item in timeline if item.get("decision_engine_v2_open_interest_delta_1h") is not None
+            ),
+            "open_interest_delta_4h": sum(
+                1 for item in timeline if item.get("decision_engine_v2_open_interest_delta_4h") is not None
+            ),
+            "funding": sum(
+                1 for item in timeline if item.get("decision_engine_v2_funding_rate_percent") is not None
+            ),
+            "top_trader_positions": sum(
+                1 for item in timeline if item.get("decision_engine_v2_top_trader_positions_ratio") is not None
+            ),
+            "top_trader_accounts": sum(
+                1 for item in timeline if item.get("decision_engine_v2_top_trader_accounts_ratio") is not None
+            ),
+        }
         summary = {
             "replay_bars_15m": len(timeline),
+            "historical_context_available_bars": historical_context_available_bars,
+            "historical_metric_coverage": dataset.get("historical_metric_coverage") or {},
             "decision_engine": DECISION_ENGINE_ID,
             "decision_engine_version": DECISION_ENGINE_VERSION,
             "decision_engine_v2_state_counts": timeline_state_counts("decision_engine_v2_state"),
@@ -18789,6 +18811,23 @@ class HistoricalReplayEngine:
         oi_coverage = historical_metric_coverage.get("historical_open_interest") or {"status": "MISSING"}
         funding_coverage = historical_metric_coverage.get("historical_funding") or {"status": "MISSING"}
         top_trader_coverage = historical_metric_coverage.get("historical_top_trader_positioning") or {"status": "MISSING"}
+        unavailable_historical_inputs = [
+            "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
+        ]
+        for label, record in (
+            ("Historical Open Interest", oi_coverage),
+            ("Historical Funding", funding_coverage),
+            ("Historical Top Trader positioning", top_trader_coverage),
+        ):
+            if str(record.get("status") or "MISSING").upper() != "READY":
+                unavailable_historical_inputs.append(
+                    label + " coverage is " + str(record.get("status") or "MISSING")
+                    + "; unavailable timestamps remain UNKNOWN."
+                )
+        unavailable_historical_inputs.extend([
+            "Historical executable ticker was not simulated.",
+            "Intrabar fill order, fees and PnL were not simulated.",
+        ])
         missing_context = [
             "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
             (
@@ -18877,7 +18916,7 @@ class HistoricalReplayEngine:
                 "All Entry decisions remain structural audits only; no historical fills, intrabar ordering, fees or PnL are simulated.",
             ],
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
-            "missing_historical_inputs": list(missing_context),
+            "missing_historical_inputs": unavailable_historical_inputs,
         }
         return {"metadata": metadata, "summary": summary, "events": events, "timeline": timeline}
 
