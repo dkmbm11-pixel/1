@@ -14368,7 +14368,14 @@ class HistoricalReplayProvider:
                 )
                 coverage["historical_open_interest"] = cls._metric_series_coverage(
                     context["open_interest_15m"], "timestamp", start_ms, end_ms,
-                    cadence_ms=15 * 60 * 1000, source_window_start_ms=now_ms - thirty_days_ms,
+                    cadence_ms=5 * 60 * 1000,
+                    source_window_start_ms=(
+                        None if database_context.get("open_interest_15m")
+                        else now_ms - thirty_days_ms
+                    ),
+                )
+                coverage["historical_open_interest"]["database_records_used"] = bool(
+                    database_context.get("open_interest_15m")
                 )
             except Exception as exc:
                 if isinstance(exc, ReplayCancelled):
@@ -14419,7 +14426,7 @@ class HistoricalReplayProvider:
             context["funding"] = cls._merge_historical_rows(
                 context["funding"], api_funding, "fundingTime",
             )
-            excluded_special_count = len(raw_funding) - len(context["funding"])
+            excluded_special_count = len(raw_funding) - len(api_funding)
             funding_stamps = []
             for item in context["funding"]:
                 try:
@@ -14492,10 +14499,33 @@ class HistoricalReplayProvider:
                     "Binance historical Top Trader chưa tải: chưa cấu hình Binance API Key đọc dữ liệu."
                 )
         elif limited_end < limited_start:
-            coverage["historical_top_trader_positioning"] = {
-                "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
-                "source_window_start_ms": now_ms - thirty_days_ms,
-            }
+            position_rows = context["top_trader_positions_1h"]
+            account_rows = context["top_trader_accounts_1h"]
+            if position_rows or account_rows:
+                top_coverage = {
+                    "top_trader_positions_1h": cls._metric_series_coverage(
+                        position_rows, "timestamp", start_ms, end_ms,
+                        cadence_ms=60 * 60 * 1000,
+                    ),
+                    "top_trader_accounts_1h": cls._metric_series_coverage(
+                        account_rows, "timestamp", start_ms, end_ms,
+                        cadence_ms=60 * 60 * 1000,
+                    ),
+                }
+                statuses = [item.get("status") for item in top_coverage.values() if item.get("record_count", 0)]
+                top_status = "READY" if statuses and all(x == "READY" for x in statuses) else "PARTIAL"
+                coverage["historical_top_trader_positioning"] = {
+                    "status": top_status,
+                    "positions": top_coverage.get("top_trader_positions_1h"),
+                    "accounts": top_coverage.get("top_trader_accounts_1h"),
+                    "source_window_start_ms": None,
+                    "database_records_used": True,
+                }
+            else:
+                coverage["historical_top_trader_positioning"] = {
+                    "status": "OUTSIDE_API_HISTORY_WINDOW", "record_count": 0,
+                    "source_window_start_ms": now_ms - thirty_days_ms,
+                }
         else:
             top_coverage = {}
             for key, endpoint in (
@@ -14522,8 +14552,13 @@ class HistoricalReplayProvider:
                     )
                     top_coverage[key] = cls._metric_series_coverage(
                         context[key], "timestamp", start_ms, end_ms,
-                        cadence_ms=60 * 60 * 1000, source_window_start_ms=now_ms - thirty_days_ms,
+                        cadence_ms=60 * 60 * 1000,
+                        source_window_start_ms=(
+                            None if database_context.get(key)
+                            else now_ms - thirty_days_ms
+                        ),
                     )
+                    top_coverage[key]["database_records_used"] = bool(database_context.get(key))
                 except Exception as exc:
                     if isinstance(exc, ReplayCancelled):
                         raise
