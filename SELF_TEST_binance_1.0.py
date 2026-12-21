@@ -1526,6 +1526,58 @@ class HistoricalReplayTests(unittest.TestCase):
                 "flow_futures_15m": "BULLISH",
                 "flow_futures_1h": "BULLISH",
             },
+            {
+                "time_utc": "2026-12-20T11:15:00+00:00",
+                "price": 105.0,
+                "decision_engine_v2_breakout_compression_valid": True,
+                "decision_engine_v2_breakout_watch_direction": "BEARISH",
+                "decision_engine_v2_breakout_range_high": 110.0,
+                "decision_engine_v2_breakout_range_low": 100.0,
+                "decision_engine_v2_breakout_watch_score": 57,
+                "flow_spot_15m": "BEARISH",
+                "flow_spot_1h": "BEARISH",
+                "flow_futures_15m": "BEARISH",
+                "flow_futures_1h": "BEARISH",
+            },
+            {
+                "time_utc": "2026-12-20T11:30:00+00:00",
+                "price": 104.0,
+                "decision_engine_v2_breakout_compression_valid": True,
+                "decision_engine_v2_breakout_watch_direction": "BEARISH",
+                "decision_engine_v2_breakout_range_high": 110.0,
+                "decision_engine_v2_breakout_range_low": 100.0,
+                "decision_engine_v2_breakout_watch_score": 52,
+                "flow_spot_15m": "BEARISH",
+                "flow_spot_1h": "BEARISH",
+                "flow_futures_15m": "BEARISH",
+                "flow_futures_1h": "BEARISH",
+            },
+            {
+                "time_utc": "2026-12-20T11:45:00+00:00",
+                "price": 104.0,
+                "decision_engine_v2_breakout_compression_valid": True,
+                "decision_engine_v2_breakout_watch_direction": "BEARISH",
+                "decision_engine_v2_breakout_range_high": 110.0,
+                "decision_engine_v2_breakout_range_low": 100.0,
+                "decision_engine_v2_breakout_watch_score": 62,
+                "flow_spot_15m": "BEARISH",
+                "flow_spot_1h": "BEARISH",
+                "flow_futures_15m": "BEARISH",
+                "flow_futures_1h": "BULLISH",
+            },
+            {
+                "time_utc": "2026-12-20T13:15:00+00:00",
+                "price": 104.0,
+                "decision_engine_v2_breakout_compression_valid": True,
+                "decision_engine_v2_breakout_watch_direction": "BEARISH",
+                "decision_engine_v2_breakout_range_high": 110.0,
+                "decision_engine_v2_breakout_range_low": 100.0,
+                "decision_engine_v2_breakout_watch_score": 99,
+                "flow_spot_15m": "BEARISH",
+                "flow_spot_1h": "BEARISH",
+                "flow_futures_15m": "BEARISH",
+                "flow_futures_1h": "BEARISH",
+            },
         ]
         episodes = [
             {
@@ -1595,6 +1647,57 @@ class HistoricalReplayTests(unittest.TestCase):
         max_age = audit["watch_audits"][1]
         self.assertEqual(max_age["monitor_status"], "NOT_MONITORED_MAX_WATCH_AGE_POLICY")
         self.assertEqual(max_age["post_watch_bar_count"], 0)
+        observer = max_age["max_age_observation"]
+        self.assertEqual(observer["status"], "SAME_RANGE_COMPRESSION_OBSERVED")
+        self.assertEqual(observer["authority"], "OBSERVATION_ONLY_NO_REARM_NO_ENTRY")
+        self.assertEqual(observer["observation_bar_count"], 3)
+        self.assertEqual(observer["full_four_lane_flow_aligned_bars"], 2)
+        self.assertEqual(observer["score_and_flow_observation_pass_bars"], 1)
+        self.assertEqual(observer["score_below_threshold_with_full_flow_bars"], 1)
+        self.assertEqual(observer["max_v2_breakout_watch_score"], 62.0)
+        self.assertEqual(observer["max_v2_score_with_full_flow"], 57.0)
+        self.assertEqual(
+            observer["first_score_and_flow_observation_pass_time_utc"],
+            "2026-12-20T11:15:00+00:00",
+        )
+        self.assertEqual(audit["max_watch_age_observation_watch_count"], 1)
+        self.assertEqual(audit["max_watch_age_observation_bar_count"], 3)
+        self.assertEqual(audit["max_watch_age_score_and_flow_observation_pass_bars"], 1)
+        self.assertEqual(
+            audit["max_watch_age_observation_watch_audits"][0]["authority"],
+            "OBSERVATION_ONLY_NO_REARM_NO_ENTRY",
+        )
+
+    def test_v2_max_age_observation_is_attached_to_csv_at_watch_end(self):
+        timeline = [{"time_utc": "2026-12-20T11:00:00+00:00"}]
+        recovery_audit = {
+            "max_watch_age_observation_watch_audits": [{
+                "watch_id": "V2-MAX-AGE-1",
+                "direction": "BEARISH",
+                "watch_tier": "CORE",
+                "end_time_utc": "2026-12-20T11:00:00+00:00",
+                "end_reason": "MAX_WATCH_AGE_EXPIRED",
+                "status": "SAME_RANGE_COMPRESSION_OBSERVED",
+                "observation_horizon_hours": 2.0,
+                "observation_bar_count": 3,
+                "full_four_lane_flow_aligned_bars": 2,
+                "score_and_flow_observation_pass_bars": 1,
+                "authority": "OBSERVATION_ONLY_NO_REARM_NO_ENTRY",
+            }],
+        }
+        rows = APP.HistoricalReplayEngine._attach_v2_pre_breakout_audits_to_timeline(
+            timeline, {"events": [], "core_watch_outcomes": []}, recovery_audit,
+        )
+        self.assertEqual(rows[0]["decision_engine_v2_max_age_observation_event_count"], 1)
+        self.assertEqual(
+            rows[0]["decision_engine_v2_max_age_observation_event_types"],
+            "MAX_WATCH_AGE_OBSERVATION_ONLY",
+        )
+        event = __import__("json").loads(
+            rows[0]["decision_engine_v2_max_age_observation_events_json"]
+        )[0]
+        self.assertEqual(event["watch_id"], "V2-MAX-AGE-1")
+        self.assertEqual(event["authority"], "OBSERVATION_ONLY_NO_REARM_NO_ENTRY")
 
     def test_v2_post_timeout_continuation_rearms_away_from_edge_only_on_strong_full_flow(self):
         ended_watch = {
