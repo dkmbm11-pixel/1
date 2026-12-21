@@ -294,6 +294,30 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertEqual(result["crowding_risk"], "UNKNOWN")
         self.assertIn("RISK_CONTEXT_ONLY", result["role"])
 
+    def test_v2_top_trader_ratio_infers_long_short_tilt_and_agreement(self):
+        aligned = V2_CORE._market_context([
+            {"id": "top_trader_1h", "value": 1.7, "status": "PARSED", "freshness": "FRESH"},
+            {"id": "top_trader_accounts_1h", "value": 1.3, "status": "PARSED", "freshness": "FRESH"},
+        ])
+        self.assertEqual(aligned["top_trader"]["positions_direction"], "BULLISH")
+        self.assertEqual(aligned["top_trader"]["accounts_direction"], "BULLISH")
+        self.assertIs(aligned["top_trader"]["agreement"], True)
+
+        divergent = V2_CORE._market_context([
+            {"id": "top_trader_1h", "value": 1.7, "status": "PARSED", "freshness": "FRESH"},
+            {"id": "top_trader_accounts_1h", "value": 0.8, "status": "PARSED", "freshness": "FRESH"},
+        ])
+        self.assertEqual(divergent["top_trader"]["positions_direction"], "BULLISH")
+        self.assertEqual(divergent["top_trader"]["accounts_direction"], "BEARISH")
+        self.assertIs(divergent["top_trader"]["agreement"], False)
+
+        partial = V2_CORE._market_context([
+            {"id": "top_trader_1h", "value": 1.7, "status": "PARSED", "freshness": "FRESH"},
+        ])
+        self.assertEqual(partial["top_trader"]["positions_direction"], "BULLISH")
+        self.assertIsNone(partial["top_trader"]["accounts_direction"])
+        self.assertIsNone(partial["top_trader"]["agreement"])
+
     def test_v2_tp2_is_always_beyond_tp1_for_long_and_short(self):
         long_plan = V2_CORE._make_plan(
             "LONG", "TEST", "TEST_READY", 100.0, 90.0,
