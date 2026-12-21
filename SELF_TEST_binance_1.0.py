@@ -2453,7 +2453,11 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
     def test_report_brand_and_reversal_event_wording_are_consistent(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('"BINANCE "+APP_VERSION+" · BTC ANALYSIS ENGINE"', source)
-        self.assertIn('"BINANCE "+APP_VERSION+" · BTC DECISION"', source)
+        self.assertIn('"BINANCE " + APP_VERSION + " · BTC DECISION · V2 AUTHORITATIVE"', source)
+        self.assertIn('"1) MARKET LOCATION"', source)
+        self.assertIn('"2) MAJOR REVERSAL WATCH"', source)
+        self.assertIn('"3) BREAKOUT / TREND"', source)
+        self.assertNotIn('"1D ALERT"', source)
         self.assertNotIn('"COINGLASS LEGEND "+APP_VERSION+" · BTC ANALYSIS ENGINE"', source)
         self.assertIn('REVERSAL EVENT WINDOW {side}', source)
         self.assertNotIn('SETUP EXPIRY {side}', source)
