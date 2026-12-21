@@ -493,6 +493,7 @@ class MonthlyMarketDatabase:
             path = self.db_path(month)
             if not path.is_file():
                 continue
+            self.checkpoint(month)
             partitions.append({
                 "month": month,
                 "file": str(path.relative_to(self.root)).replace("\\", "/"),
