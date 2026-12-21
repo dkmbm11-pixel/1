@@ -34,8 +34,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "c999730c3cf84df357ff523f53d07b8a51cedf9d17fb38e31fa9062cc39d3a3d",
-      "embedded_replay_engine_sha256": "3a9e1ebc5064f5ea4794db94e403d374c6dfc200bd0424525ba73e1cef9a484f",
+      "binance_1_0_py_sha256": "f9ea6c8b847071be8543c40950f48e514311ab86b122ddca4d602926f76916f7",
+      "embedded_replay_engine_sha256": "c9999bf8e9336bcbf550b953410b149079f9079aebe03a6a248ba33c6fde8a2b",
       "binance_decision_engine_py_sha256": "f77f9921e561ed2a6280d8afdf81d482264bfe51614bc349a0fce47b380091cc"
     },
     "source_fingerprint_paths": {
@@ -1750,7 +1750,18 @@
         "edge_distance": 0.0,
         "edge_tolerance": 230.44,
         "matched_watch_id": null,
-        "candidate_was_matched": false
+        "candidate_was_matched": false,
+        "core_start_watch_tier": "CORE",
+        "core_start_watch_score": 62,
+        "core_peak_watch_score": 62,
+        "core_start_edge_touches": 3,
+        "core_peak_edge_touches": 3,
+        "core_upgraded_periods": 0,
+        "core_promotion_time_utc": "2026-11-23T09:59:59.999000+00:00",
+        "core_promotion_score": 62,
+        "core_promotion_edge_touches": 3,
+        "matched_watch_tier": null,
+        "handoff_class": "CORE_ENDED_BEFORE_SAME_EDGE_BREAKOUT"
       },
       {
         "watch_id": "PRE-BREAKOUT-0013",
@@ -1761,7 +1772,18 @@
         "outcome": "DIRECT_BREAKOUT_MATCH",
         "matched_breakout_time_utc": "2026-11-29T18:14:59.999000+00:00",
         "lead_hours": 2.25,
-        "matched_watch_id": "PRE-BREAKOUT-0013"
+        "matched_watch_id": "PRE-BREAKOUT-0013",
+        "core_start_watch_tier": "EARLY",
+        "core_start_watch_score": 54,
+        "core_peak_watch_score": 54,
+        "core_start_edge_touches": 2,
+        "core_peak_edge_touches": 2,
+        "core_upgraded_periods": 1,
+        "core_promotion_time_utc": "2026-11-29T17:14:59.999000+00:00",
+        "core_promotion_score": 65.0,
+        "core_promotion_edge_touches": 3,
+        "matched_watch_tier": "CORE",
+        "handoff_class": "CORE_DIRECT_MATCH"
       },
       {
         "watch_id": "PRE-BREAKOUT-0014",
@@ -1775,7 +1797,18 @@
         "edge_distance": 38.7,
         "edge_tolerance": 196.52,
         "matched_watch_id": "PRE-BREAKOUT-0016",
-        "candidate_was_matched": true
+        "candidate_was_matched": true,
+        "core_start_watch_tier": "EARLY",
+        "core_start_watch_score": 66,
+        "core_peak_watch_score": 66,
+        "core_start_edge_touches": 5,
+        "core_peak_edge_touches": 5,
+        "core_upgraded_periods": 1,
+        "core_promotion_time_utc": "2026-12-02T05:44:59.999000+00:00",
+        "core_promotion_score": 75.0,
+        "core_promotion_edge_touches": 5,
+        "matched_watch_tier": "EARLY",
+        "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF"
       },
       {
         "watch_id": "PRE-BREAKOUT-0015",
@@ -1789,7 +1822,18 @@
         "edge_distance": 0.0,
         "edge_tolerance": 200.39,
         "matched_watch_id": "PRE-BREAKOUT-0016",
-        "candidate_was_matched": true
+        "candidate_was_matched": true,
+        "core_start_watch_tier": "CORE",
+        "core_start_watch_score": 72,
+        "core_peak_watch_score": 72,
+        "core_start_edge_touches": 5,
+        "core_peak_edge_touches": 5,
+        "core_upgraded_periods": 0,
+        "core_promotion_time_utc": "2026-12-02T08:59:59.999000+00:00",
+        "core_promotion_score": 72,
+        "core_promotion_edge_touches": 5,
+        "matched_watch_tier": "EARLY",
+        "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF"
       },
       {
         "watch_id": "PRE-BREAKOUT-0022",
@@ -1798,7 +1842,18 @@
         "end_time_utc": "2026-12-12T07:59:59.999000+00:00",
         "end_reason": "MAX_WATCH_AGE_EXPIRED",
         "outcome": "MAX_AGE_EXPIRED_NO_SAME_EDGE_BREAKOUT",
-        "matched_watch_id": null
+        "matched_watch_id": null,
+        "core_start_watch_tier": "EARLY",
+        "core_start_watch_score": 48,
+        "core_peak_watch_score": 48,
+        "core_start_edge_touches": 2,
+        "core_peak_edge_touches": 2,
+        "core_upgraded_periods": 1,
+        "core_promotion_time_utc": "2026-12-12T07:29:59.999000+00:00",
+        "core_promotion_score": 62.0,
+        "core_promotion_edge_touches": 3,
+        "matched_watch_tier": null,
+        "handoff_class": "CORE_NO_SAME_EDGE_BREAKOUT"
       },
       {
         "watch_id": "PRE-BREAKOUT-0024",
@@ -1812,7 +1867,18 @@
         "edge_distance": 0.0,
         "edge_tolerance": 192.98,
         "matched_watch_id": "PRE-BREAKOUT-0027",
-        "candidate_was_matched": true
+        "candidate_was_matched": true,
+        "core_start_watch_tier": "CORE",
+        "core_start_watch_score": 62,
+        "core_peak_watch_score": 62,
+        "core_start_edge_touches": 3,
+        "core_peak_edge_touches": 3,
+        "core_upgraded_periods": 0,
+        "core_promotion_time_utc": "2026-12-12T21:29:59.999000+00:00",
+        "core_promotion_score": 62,
+        "core_promotion_edge_touches": 3,
+        "matched_watch_tier": "EARLY",
+        "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF"
       },
       {
         "watch_id": "PRE-BREAKOUT-0029",
@@ -1826,7 +1892,18 @@
         "edge_distance": 0.0,
         "edge_tolerance": 162.2,
         "matched_watch_id": "PRE-BREAKOUT-0030",
-        "candidate_was_matched": true
+        "candidate_was_matched": true,
+        "core_start_watch_tier": "EARLY",
+        "core_start_watch_score": 57,
+        "core_peak_watch_score": 57,
+        "core_start_edge_touches": 2,
+        "core_peak_edge_touches": 2,
+        "core_upgraded_periods": 1,
+        "core_promotion_time_utc": "2026-12-14T07:14:59.999000+00:00",
+        "core_promotion_score": 65.0,
+        "core_promotion_edge_touches": 3,
+        "matched_watch_tier": "EARLY",
+        "handoff_class": "CORE_TO_EARLY_WATCH_HANDOFF"
       },
       {
         "watch_id": "PRE-BREAKOUT-0032",
@@ -1835,7 +1912,18 @@
         "end_time_utc": "2026-12-14T17:59:59.999000+00:00",
         "end_reason": "RANGE_REDEFINED",
         "outcome": "RANGE_REDEFINED_NO_SAME_EDGE_BREAKOUT",
-        "matched_watch_id": null
+        "matched_watch_id": null,
+        "core_start_watch_tier": "EARLY",
+        "core_start_watch_score": 61,
+        "core_peak_watch_score": 61,
+        "core_start_edge_touches": 4,
+        "core_peak_edge_touches": 4,
+        "core_upgraded_periods": 1,
+        "core_promotion_time_utc": "2026-12-14T16:59:59.999000+00:00",
+        "core_promotion_score": 67.0,
+        "core_promotion_edge_touches": 4,
+        "matched_watch_tier": null,
+        "handoff_class": "CORE_NO_SAME_EDGE_BREAKOUT"
       },
       {
         "watch_id": "PRE-BREAKOUT-0035",
@@ -1844,7 +1932,18 @@
         "end_time_utc": "2026-12-19T22:59:59.999000+00:00",
         "end_reason": "MAX_WATCH_AGE_EXPIRED",
         "outcome": "MAX_AGE_EXPIRED_NO_SAME_EDGE_BREAKOUT",
-        "matched_watch_id": null
+        "matched_watch_id": null,
+        "core_start_watch_tier": "EARLY",
+        "core_start_watch_score": 69,
+        "core_peak_watch_score": 69,
+        "core_start_edge_touches": 5,
+        "core_peak_edge_touches": 5,
+        "core_upgraded_periods": 1,
+        "core_promotion_time_utc": "2026-12-19T19:14:59.999000+00:00",
+        "core_promotion_score": 72.0,
+        "core_promotion_edge_touches": 5,
+        "matched_watch_tier": null,
+        "handoff_class": "CORE_NO_SAME_EDGE_BREAKOUT"
       }
     ],
     "legacy_entry_decision_state_counts": {
