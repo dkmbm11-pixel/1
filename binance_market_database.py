@@ -920,6 +920,148 @@ def sync_monthly_databases(project_root, token, repository=DATABASE_REPOSITORY, 
     return {"status": "SYNCED", "partitions": results, "pending_months": manager.pending_months()}
 
 
+def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
+    """Read monthly-partitioned candles for Replay; derive aligned 5m flow from stored 1m data."""
+    root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
+    market = str(market or "").upper()
+    interval = str(interval or "").lower()
+    db_market = "BINANCE_SPOT" if market == "SPOT" else "BINANCE_USDM_FUTURES"
+    start_ms, end_ms = int(start_ms), int(end_ms)
+    if start_ms <= 0 or end_ms < start_ms:
+        raise ValueError("Invalid database OHLC range.")
+
+    stored_interval = "1m" if interval == "5m" else interval
+    query_start = start_ms - (start_ms % 300_000) if interval == "5m" else start_ms
+    rows_by_open = {}
+    for path in sorted(root.glob("*/*.db")):
+        if not path.is_file():
+            continue
+        try:
+            conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
+            try:
+                rows = conn.execute("""
+                    SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
+                           quote_volume,taker_buy_base_volume,taker_buy_quote_volume
+                    FROM ohlcv_candles
+                    WHERE symbol=? AND market=? AND interval=?
+                      AND open_time_ms>=? AND open_time_ms<=?
+                    ORDER BY open_time_ms
+                """, (
+                    "BTCUSDT", db_market, stored_interval, query_start,
+                    end_ms + (4 * 60_000 if interval == "5m" else 0),
+                )).fetchall()
+            finally:
+                conn.close()
+            for row in rows:
+                try:
+                    item = {
+                        "open_time_ms": int(row[0]), "close_time_ms": int(row[1]),
+                        "open": float(row[2]), "high": float(row[3]), "low": float(row[4]),
+                        "close": float(row[5]), "volume": float(row[6]),
+                        "quote_volume": float(row[7]) if row[7] is not None else 0.0,
+                        "taker_buy_volume": float(row[8]) if row[8] is not None else 0.0,
+                        "taker_buy_quote_volume": float(row[9]) if row[9] is not None else 0.0,
+                    }
+                    if all(math.isfinite(item[k]) for k in (
+                        "open", "high", "low", "close", "volume", "quote_volume",
+                        "taker_buy_volume", "taker_buy_quote_volume",
+                    )):
+                        rows_by_open[item["open_time_ms"]] = item
+                except (TypeError, ValueError, OverflowError):
+                    continue
+        except sqlite3.Error:
+            continue
+
+    rows = [rows_by_open[key] for key in sorted(rows_by_open)]
+    if interval != "5m":
+        return [item for item in rows if start_ms <= item["open_time_ms"] <= end_ms]
+
+    # A 5m flow candle is derived only from exactly five consecutive stored 1m
+    # candles. Missing minutes remain gaps; no volume or flow is interpolated.
+    buckets = {}
+    for item in rows:
+        bucket = (item["open_time_ms"] // 300_000) * 300_000
+        buckets.setdefault(bucket, []).append(item)
+    result = []
+    for bucket, minute_rows in sorted(buckets.items()):
+        minute_rows.sort(key=lambda x: x["open_time_ms"])
+        if len(minute_rows) != 5:
+            continue
+        expected = [bucket + index * 60_000 for index in range(5)]
+        if [item["open_time_ms"] for item in minute_rows] != expected:
+            continue
+        result.append({
+            "open_time_ms": bucket,
+            "close_time_ms": bucket + 299_999,
+            "open": minute_rows[0]["open"],
+            "high": max(item["high"] for item in minute_rows),
+            "low": min(item["low"] for item in minute_rows),
+            "close": minute_rows[-1]["close"],
+            "volume": math.fsum(item["volume"] for item in minute_rows),
+            "quote_volume": math.fsum(item["quote_volume"] for item in minute_rows),
+            "taker_buy_volume": math.fsum(item["taker_buy_volume"] for item in minute_rows),
+            "taker_buy_quote_volume": math.fsum(item["taker_buy_quote_volume"] for item in minute_rows),
+        })
+    return [item for item in result if start_ms <= item["open_time_ms"] <= end_ms]
+
+
+def read_historical_metric_context(project_root, start_ms, end_ms):
+    """Read stored OI, funding and Top Trader history without synthesizing missing samples."""
+    root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
+    start_ms, end_ms = int(start_ms), int(end_ms)
+    output = {
+        "open_interest_15m": [],
+        "funding": [],
+        "top_trader_positions_1h": [],
+        "top_trader_accounts_1h": [],
+    }
+    mappings = (
+        ("open_interest_value_5m", "open_interest_15m", "BINANCE_USDM_FUTURES",
+         "timestamp", "sumOpenInterestValue"),
+        ("funding_rate", "funding", "BINANCE_USDM_FUTURES",
+         "fundingTime", "fundingRate"),
+        ("top_trader_positions", "top_trader_positions_1h", "BINANCE_USDM_FUTURES",
+         "timestamp", "longShortRatio"),
+        ("top_trader_accounts", "top_trader_accounts_1h", "BINANCE_USDM_FUTURES",
+         "timestamp", "longShortRatio"),
+    )
+    gathered = {key: {} for _metric, key, _market, _ts, _value in mappings}
+    for path in sorted(root.glob("*/*.db")):
+        if not path.is_file():
+            continue
+        try:
+            conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
+            try:
+                for metric_id, output_key, market, timestamp_key, value_key in mappings:
+                    rows = conn.execute("""
+                        SELECT observed_at_ms,value_num,status
+                        FROM metric_snapshots
+                        WHERE symbol=? AND metric_id=? AND market=?
+                          AND observed_at_ms>=? AND observed_at_ms<=?
+                          AND value_num IS NOT NULL
+                          AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
+                        ORDER BY observed_at_ms
+                    """, ("BTCUSDT", metric_id, market, start_ms, end_ms)).fetchall()
+                    for stamp, value, status in rows:
+                        try:
+                            stamp, value = int(stamp), float(value)
+                            if not math.isfinite(value):
+                                continue
+                            item = {timestamp_key: stamp, value_key: value}
+                            if output_key == "funding":
+                                item["rateType"] = "Regular"
+                            gathered[output_key][stamp] = item
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+    for output_key, by_stamp in gathered.items():
+        output[output_key] = [by_stamp[stamp] for stamp in sorted(by_stamp)]
+    return output
+
+
 def restore_recent_months(project_root, token, repository=DATABASE_REPOSITORY, count=2):
     """Restore the current and preceding monthly release partitions before backfill."""
     manager = MonthlyMarketDatabase(project_root)
