@@ -5347,6 +5347,110 @@ class ReplaySignalGapAndCoverageTests(unittest.TestCase):
         self.assertEqual(case["interpretation"], "OHLC_CONFIRMS_TARGET_BEFORE_ENTRY")
         self.assertEqual(case["target_before_entry_audit"]["candle_close_time_ms"], 900)
 
+    def test_ambiguous_early_target_1m_cohort_includes_invalidated_and_expired_setups(self):
+        first_close_ms = (1_800_000_000_000 // (15 * 60_000) + 1) * (15 * 60_000) - 1
+        second_close_ms = first_close_ms + 15 * 60_000
+
+        def stamp(close_ms):
+            return datetime.fromtimestamp(
+                close_ms / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        events = []
+        for setup_id, final_state, close_ms, terminal_outcome in (
+            ("LONG-0104", "EARLY_ENTRY_INVALIDATED", first_close_ms, "INVALIDATED"),
+            ("LONG-0121", "EARLY_ENTRY_EXPIRED", second_close_ms, "EXPIRED"),
+        ):
+            ambiguous_audit = {
+                "target_touched_before_entry": False,
+                "state": "AMBIGUOUS_TARGET_AND_ENTRY_SAME_15M_CANDLE",
+                "classification": "SAME_CANDLE_ORDER_UNKNOWN",
+                "target": 110.0,
+                "source": "CLOSED_15M_HIGH_LOW_SAME_ENTRY_CANDLE",
+                "candle_close_time_ms": close_ms,
+            }
+            ready_time = stamp(close_ms - 30 * 60_000)
+            audit_time = stamp(close_ms)
+            common = {
+                "event_type": "REVERSAL_SETUP",
+                "direction": "LONG",
+                "setup_id": setup_id,
+                "signal": "BULLISH_SPRING_CANDIDATE",
+                "level": 105.0,
+                "early_entry_min": 100.0,
+                "early_entry_max": 101.0,
+                "early_take_profit_1": 110.0,
+                "early_stop_loss": 95.0,
+                "early_terminal": False,
+                "confirmed_terminal": False,
+                "state": "SETUP_ACTIVE",
+            }
+            events.append({
+                **common,
+                "time_utc": ready_time,
+                "price": 105.0,
+                "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "early_structural_state": "EARLY_ENTRY_READY",
+            })
+            events.append({
+                **common,
+                "time_utc": audit_time,
+                "price": 105.0,
+                "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
+                "early_structural_state": "EARLY_ENTRY_READY",
+                "early_target_before_entry_audit": ambiguous_audit,
+            })
+            events.append({
+                "event_type": "REVERSAL_SETUP",
+                "time_utc": stamp(close_ms + 15 * 60_000),
+                "price": 106.0,
+                "direction": "LONG",
+                "setup_id": setup_id,
+                "state": "SETUP_CLOSED",
+                "early_state": final_state,
+                "early_structural_state": final_state,
+                "early_terminal": True,
+                "confirmed_terminal": False,
+                "terminal_outcome": terminal_outcome,
+            })
+
+        summary = APP.HistoricalReplayEngine._summarize_reversal_setup_events(events)
+        candidates = summary["early_ready_ambiguous_target_1m_cases"]
+        self.assertEqual(
+            {item["setup_id"] for item in candidates},
+            {"LONG-0104", "LONG-0121"},
+        )
+        self.assertEqual(
+            {item["final_lane_state"] for item in candidates},
+            {"EARLY_ENTRY_INVALIDATED", "EARLY_ENTRY_EXPIRED"},
+        )
+        # Keep the final target-before-entry lifecycle count separate from
+        # the broader cohort that needs same-15M-candle ordering analysis.
+        self.assertEqual(summary["early_ready_target_before_entry_instances"], 0)
+
+        first_minutes = self._target_bar_minutes(first_close_ms, {
+            2: (111.0, 102.0),  # LONG-0104: TP1 first
+            7: (105.0, 100.5),  # Entry zone later
+        })
+        second_minutes = self._target_bar_minutes(second_close_ms, {
+            2: (105.0, 100.5),  # LONG-0121: Entry zone first
+            7: (111.0, 102.0),  # TP1 later
+        })
+        audit_summary = APP.HistoricalReplayEngine._audit_early_reversal_target_order_1m(
+            summary,
+            first_minutes + second_minutes,
+            execution_window_end_ms=second_close_ms,
+        )
+        self.assertEqual(audit_summary["candidate_count"], 2)
+        self.assertEqual(audit_summary["audited_count"], 2)
+        self.assertEqual(
+            audit_summary["outcome_counts"],
+            {
+                "ENTRY_BEFORE_TARGET_CONFIRMED_1M": 1,
+                "TARGET_BEFORE_ENTRY_CONFIRMED_1M": 1,
+            },
+        )
+
     def test_reversal_gap_persists_target_before_entry_ohlc_evidence(self):
         prior_lanes = {
             "early_state": "EARLY_ENTRY_WAIT_LIVE_PRICE",
