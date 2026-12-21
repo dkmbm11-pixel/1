@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-21T00:00:00+00:00",
-    "selected_end_utc": "2026-12-21T08:38:58.445000+00:00",
+    "selected_end_utc": "2026-12-21T08:49:20.741000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -28,13 +28,13 @@
         "status": "UNAVAILABLE",
         "record_count": 0,
         "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-        "source_window_start_ms": 1795250338446
+        "source_window_start_ms": 1795250960742
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797842338445,
+        "requested_end_ms": 1797842960741,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -50,15 +50,15 @@
           "status": "UNAVAILABLE",
           "record_count": 0,
           "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-          "source_window_start_ms": 1795250338446
+          "source_window_start_ms": 1795250960742
         },
         "accounts": {
           "status": "UNAVAILABLE",
           "record_count": 0,
           "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-          "source_window_start_ms": 1795250338446
+          "source_window_start_ms": 1795250960742
         },
-        "source_window_start_ms": 1795250338446
+        "source_window_start_ms": 1795250960742
       }
     },
     "data_quality_scope": {
@@ -76,8 +76,8 @@
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "c7b15bbcb20598c8aae979cf8ea2272c48ba0198cf997d78b7135e39ed2299c3",
-      "embedded_replay_engine_sha256": "0face9a49d31665a0bdd1d47b2e324fb2b700da05b9ee7edff12b703591217eb",
+      "binance_1_0_py_sha256": "9f9e7f3263b97adb2baff7fddeb9ace0cc1ca520dc116e1cd777c195b63d5ce3",
+      "embedded_replay_engine_sha256": "7b336440cf9738184407b66ea3b311790beeb237000a44f3cb0f46f47021ff82",
       "binance_decision_engine_py_sha256": "e97bbec6f9eed690fe8c414774ef355e473c41aa4a1558b045fcc38909af2065"
     },
     "source_fingerprint_paths": {
@@ -112,12 +112,12 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2914,
+    "replay_bars_15m": 2915,
     "historical_context_available_bars": {
       "open_interest_delta_15m": 0,
       "open_interest_delta_1h": 0,
       "open_interest_delta_4h": 0,
-      "funding": 2914,
+      "funding": 2915,
       "top_trader_positions": 0,
       "top_trader_accounts": 0
     },
@@ -126,13 +126,13 @@
         "status": "UNAVAILABLE",
         "record_count": 0,
         "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-        "source_window_start_ms": 1795250338446
+        "source_window_start_ms": 1795250960742
       },
       "historical_funding": {
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795219200000,
-        "requested_end_ms": 1797842338445,
+        "requested_end_ms": 1797842960741,
         "first_timestamp_ms": 1795219200002,
         "last_timestamp_ms": 1797840000001,
         "expected_cadence_ms": 28800000,
@@ -148,25 +148,25 @@
           "status": "UNAVAILABLE",
           "record_count": 0,
           "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-          "source_window_start_ms": 1795250338446
+          "source_window_start_ms": 1795250960742
         },
         "accounts": {
           "status": "UNAVAILABLE",
           "record_count": 0,
           "error": "https://fapi.binance.com: HTTPError: HTTP Error 400:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
-          "source_window_start_ms": 1795250338446
+          "source_window_start_ms": 1795250960742
         },
-        "source_window_start_ms": 1795250338446
+        "source_window_start_ms": 1795250960742
       }
     },
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
-      "STRUCTURAL_CANDIDATE": 237,
+      "STRUCTURAL_CANDIDATE": 238,
       "WAIT_SETUP": 2677
     },
     "decision_engine_v2_entry_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
       "WAIT_NO_VALID_ENTRY": 2677
     },
     "decision_engine_v2_reversal_long_state_counts": {
@@ -175,11 +175,11 @@
       "INVALIDATED": 67,
       "STALE_REVERSAL_EVENT": 549,
       "SWEEP_RECLAIM_WATCH": 148,
-      "WAIT_SWEEP": 2051
+      "WAIT_SWEEP": 2052
     },
     "decision_engine_v2_reversal_short_state_counts": {
       "CONFIRMED_REVERSAL": 10,
-      "EARLY_TRIGGERED": 96,
+      "EARLY_TRIGGERED": 97,
       "INVALIDATED": 42,
       "STALE_REVERSAL_EVENT": 569,
       "SWEEP_RECLAIM_WATCH": 182,
@@ -189,7 +189,7 @@
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
-      "NO_COMPRESSION": 1967,
+      "NO_COMPRESSION": 1968,
       "PRE_BREAKOUT_WATCH": 835
     },
     "decision_engine_v2_trend_state_counts": {
@@ -198,10 +198,10 @@
       "WAIT_1H_4H_ALIGNMENT": 1648,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 2,
-      "WAIT_SPOT_FUTURES_FLOW": 413,
+      "WAIT_SPOT_FUTURES_FLOW": 414,
       "WAIT_TARGET_CONFIRMATION": 9
     },
-    "decision_engine_v2_candidate_bars": 237,
+    "decision_engine_v2_candidate_bars": 238,
     "decision_engine_v2_pre_breakout_watch_events": 37,
     "decision_engine_v2_pre_breakout_watch_instances": 37,
     "decision_engine_v2_pre_breakout_watch_softened_periods": 46,
@@ -2347,12 +2347,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2879,
+      "NOT_EVALUATED": 2880,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2879,
+      "NOT_EVALUATED": 2880,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -2561,6 +2561,147 @@
       "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_24H": 3,
       "SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_2H": 4
     },
+    "decision_engine_v2_pre_breakout_match_audit_prior_watch_handoff_count": 9,
+    "decision_engine_v2_pre_breakout_match_audit_prior_watch_handoff_class_counts": {
+      "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH": 9
+    },
+    "decision_engine_v2_pre_breakout_match_audit_prior_watch_handoff_events": [
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0002",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-11-24T18:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-11-24T21:59:59.999000+00:00",
+        "prior_watch_end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+        "gap_after_prior_watch_end_minutes": 255.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 249.59,
+        "matched_watch_id": "PRE-BREAKOUT-0003",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-11-24T23:14:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0006",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-11-25T09:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-11-25T11:44:59.999000+00:00",
+        "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+        "gap_after_prior_watch_end_minutes": 30.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 207.57,
+        "matched_watch_id": "PRE-BREAKOUT-0007",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-11-25T11:59:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0007",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-11-25T11:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-11-25T12:14:59.999000+00:00",
+        "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+        "gap_after_prior_watch_end_minutes": 90.0,
+        "prior_watch_edge_distance": 173.0,
+        "prior_watch_edge_tolerance": 207.57,
+        "matched_watch_id": "PRE-BREAKOUT-0008",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-11-25T12:29:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0014",
+        "prior_watch_tier": "CORE",
+        "prior_watch_start_time_utc": "2026-12-02T08:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-12-02T12:59:59.999000+00:00",
+        "prior_watch_end_reason": "MAX_WATCH_AGE_EXPIRED",
+        "gap_after_prior_watch_end_minutes": 75.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 200.39,
+        "matched_watch_id": "PRE-BREAKOUT-0015",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0015",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-12-02T14:14:59.999000+00:00",
+        "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+        "gap_after_prior_watch_end_minutes": 60.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 191.48,
+        "matched_watch_id": "PRE-BREAKOUT-0016",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-12-02T14:44:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0017",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-12-02T17:14:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-12-02T19:59:59.999000+00:00",
+        "prior_watch_end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+        "gap_after_prior_watch_end_minutes": 120.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 194.03,
+        "matched_watch_id": "PRE-BREAKOUT-0018",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-12-02T20:59:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0025",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-12-13T02:44:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-12-13T04:44:59.999000+00:00",
+        "prior_watch_end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+        "gap_after_prior_watch_end_minutes": 30.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 117.1,
+        "matched_watch_id": "PRE-BREAKOUT-0026",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-12-13T04:59:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0028",
+        "prior_watch_tier": "CORE",
+        "prior_watch_start_time_utc": "2026-12-14T03:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-12-14T07:59:59.999000+00:00",
+        "prior_watch_end_reason": "MAX_WATCH_AGE_EXPIRED",
+        "gap_after_prior_watch_end_minutes": 30.0,
+        "prior_watch_edge_distance": 0.0,
+        "prior_watch_edge_tolerance": 162.2,
+        "matched_watch_id": "PRE-BREAKOUT-0029",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-12-14T07:59:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      },
+      {
+        "prior_watch_id": "PRE-BREAKOUT-0032",
+        "prior_watch_tier": "EARLY",
+        "prior_watch_start_time_utc": "2026-12-14T17:59:59.999000+00:00",
+        "prior_watch_end_time_utc": "2026-12-14T21:14:59.999000+00:00",
+        "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+        "gap_after_prior_watch_end_minutes": 45.0,
+        "prior_watch_edge_distance": 33.9,
+        "prior_watch_edge_tolerance": 169.36,
+        "matched_watch_id": "PRE-BREAKOUT-0033",
+        "matched_watch_tier": "EARLY",
+        "matched_watch_start_time_utc": "2026-12-14T21:44:59.999000+00:00",
+        "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+        "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+      }
+    ],
     "decision_engine_v2_pre_breakout_match_audit_events": [
       {
         "direction": "BULLISH",
@@ -2587,7 +2728,22 @@
         "watch_id": "PRE-BREAKOUT-0003",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-11-24T23:14:59.999000+00:00",
-        "lead_hours": 3.0
+        "lead_hours": 3.0,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0002",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-11-24T18:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-11-24T21:59:59.999000+00:00",
+          "prior_watch_end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "gap_after_prior_watch_end_minutes": 255.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 249.59,
+          "matched_watch_id": "PRE-BREAKOUT-0003",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-11-24T23:14:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2623,7 +2779,22 @@
         "watch_id": "PRE-BREAKOUT-0007",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-11-25T11:59:59.999000+00:00",
-        "lead_hours": 0.25
+        "lead_hours": 0.25,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0006",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-11-25T09:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-11-25T11:44:59.999000+00:00",
+          "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+          "gap_after_prior_watch_end_minutes": 30.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 207.57,
+          "matched_watch_id": "PRE-BREAKOUT-0007",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-11-25T11:59:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2635,7 +2806,22 @@
         "watch_id": "PRE-BREAKOUT-0008",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-11-25T12:29:59.999000+00:00",
-        "lead_hours": 1.25
+        "lead_hours": 1.25,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0007",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-11-25T11:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-11-25T12:14:59.999000+00:00",
+          "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+          "gap_after_prior_watch_end_minutes": 90.0,
+          "prior_watch_edge_distance": 173.0,
+          "prior_watch_edge_tolerance": 207.57,
+          "matched_watch_id": "PRE-BREAKOUT-0008",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-11-25T12:29:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BULLISH",
@@ -2778,7 +2964,22 @@
         "watch_id": "PRE-BREAKOUT-0015",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-12-02T12:59:59.999000+00:00",
-        "lead_hours": 1.25
+        "lead_hours": 1.25,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0014",
+          "prior_watch_tier": "CORE",
+          "prior_watch_start_time_utc": "2026-12-02T08:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-12-02T12:59:59.999000+00:00",
+          "prior_watch_end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "gap_after_prior_watch_end_minutes": 75.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 200.39,
+          "matched_watch_id": "PRE-BREAKOUT-0015",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2790,7 +2991,22 @@
         "watch_id": "PRE-BREAKOUT-0016",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-12-02T14:44:59.999000+00:00",
-        "lead_hours": 0.5
+        "lead_hours": 0.5,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0015",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-12-02T12:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-12-02T14:14:59.999000+00:00",
+          "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+          "gap_after_prior_watch_end_minutes": 60.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 191.48,
+          "matched_watch_id": "PRE-BREAKOUT-0016",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-12-02T14:44:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2802,7 +3018,22 @@
         "watch_id": "PRE-BREAKOUT-0018",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-12-02T20:59:59.999000+00:00",
-        "lead_hours": 1.0
+        "lead_hours": 1.0,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0017",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-12-02T17:14:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-12-02T19:59:59.999000+00:00",
+          "prior_watch_end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "gap_after_prior_watch_end_minutes": 120.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 194.03,
+          "matched_watch_id": "PRE-BREAKOUT-0018",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-12-02T20:59:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2920,7 +3151,22 @@
         "watch_id": "PRE-BREAKOUT-0026",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-12-13T04:59:59.999000+00:00",
-        "lead_hours": 0.25
+        "lead_hours": 0.25,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0025",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-12-13T02:44:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-12-13T04:44:59.999000+00:00",
+          "prior_watch_end_reason": "DIRECTION_PRESSURE_LOST_TIMEOUT",
+          "gap_after_prior_watch_end_minutes": 30.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 117.1,
+          "matched_watch_id": "PRE-BREAKOUT-0026",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-12-13T04:59:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2944,7 +3190,22 @@
         "watch_id": "PRE-BREAKOUT-0029",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-12-14T07:59:59.999000+00:00",
-        "lead_hours": 0.5
+        "lead_hours": 0.5,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0028",
+          "prior_watch_tier": "CORE",
+          "prior_watch_start_time_utc": "2026-12-14T03:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-12-14T07:59:59.999000+00:00",
+          "prior_watch_end_reason": "MAX_WATCH_AGE_EXPIRED",
+          "gap_after_prior_watch_end_minutes": 30.0,
+          "prior_watch_edge_distance": 0.0,
+          "prior_watch_edge_tolerance": 162.2,
+          "matched_watch_id": "PRE-BREAKOUT-0029",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-12-14T07:59:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -2968,7 +3229,22 @@
         "watch_id": "PRE-BREAKOUT-0033",
         "watch_tier": "EARLY",
         "pre_alert_time_utc": "2026-12-14T21:44:59.999000+00:00",
-        "lead_hours": 0.25
+        "lead_hours": 0.25,
+        "prior_watch_handoff": {
+          "prior_watch_id": "PRE-BREAKOUT-0032",
+          "prior_watch_tier": "EARLY",
+          "prior_watch_start_time_utc": "2026-12-14T17:59:59.999000+00:00",
+          "prior_watch_end_time_utc": "2026-12-14T21:14:59.999000+00:00",
+          "prior_watch_end_reason": "BREAKOUT_ALREADY_MOVED",
+          "gap_after_prior_watch_end_minutes": 45.0,
+          "prior_watch_edge_distance": 33.9,
+          "prior_watch_edge_tolerance": 169.36,
+          "matched_watch_id": "PRE-BREAKOUT-0033",
+          "matched_watch_tier": "EARLY",
+          "matched_watch_start_time_utc": "2026-12-14T21:44:59.999000+00:00",
+          "handoff_class": "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH",
+          "authority": "POST_REPLAY_AUDIT_ONLY_NO_ENTRY"
+        }
       },
       {
         "direction": "BEARISH",
@@ -3255,7 +3531,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2914
+      "WAIT_NO_VALID_ENTRY": 2915
     },
     "pre_breakout_watch_events": 45,
     "pre_breakout_watch_instances": 45,
@@ -4633,9 +4909,9 @@
       }
     ],
     "failed_breakout_state_events": 70,
-    "reversal_pre_alert_events": 3077,
-    "reversal_setup_events": 2344,
-    "reversal_setup_lifecycle_events": 2344,
+    "reversal_pre_alert_events": 3079,
+    "reversal_setup_events": 2345,
+    "reversal_setup_lifecycle_events": 2345,
     "reversal_setup_instances": 615,
     "reversal_setup_active_instances": 1,
     "reversal_setup_terminal_outcomes": {
@@ -4671,8 +4947,8 @@
       "EARLY_ENTRY_EXPIRED": 74,
       "EARLY_ENTRY_INVALIDATED": 28,
       "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 25,
-      "EARLY_ENTRY_WAIT_LIVE_PRICE": 12,
-      "EARLY_ENTRY_WAIT_RETEST": 7,
+      "EARLY_ENTRY_WAIT_LIVE_PRICE": 11,
+      "EARLY_ENTRY_WAIT_RETEST": 8,
       "INVALIDATED": 14,
       "SIGNAL_LOST_TIMEOUT": 33,
       "TARGET_REACHED_BEFORE_ENTRY": 1
@@ -5378,7 +5654,7 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 207,
-      "WAIT_DAILY_BIAS": 1322,
+      "WAIT_DAILY_BIAS": 1323,
       "WAIT_FLOW": 1199,
       "WAIT_FLOW_CONFIRMATION": 64,
       "WAIT_LIQUIDITY_TARGET": 1
@@ -5387,7 +5663,7 @@
       "ALIGNED": 186,
       "COUNTER_DAILY_TREND": 207,
       "DAILY_BIAS_UNAVAILABLE": 1097,
-      "DAILY_STRUCTURE_MIXED": 225,
+      "DAILY_STRUCTURE_MIXED": 226,
       "NOT_CHECKED": 1199
     },
     "trend_trade_gate_reason_counts": {
@@ -5395,52 +5671,52 @@
       "Có nến rejection nhưng chưa có cụm liquidation hợp lệ nằm phía trước Entry để làm TP.": 1,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 225,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 226,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1097,
       "Directional flow chưa có một hướng trọng số rõ ràng.": 1199,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 64,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 207
     },
     "entry_decision_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
       "WAIT_NO_VALID_ENTRY": 2677
     },
     "entry_decision_selected_side_counts": {
       "LONG": 100,
-      "SHORT": 137
+      "SHORT": 138
     },
     "entry_decision_selected_source_counts": {
       "BREAKOUT_EARLY": 43,
       "BREAKOUT_RETEST": 4,
       "REVERSAL_CONFIRMED": 15,
-      "REVERSAL_EARLY": 160,
+      "REVERSAL_EARLY": 161,
       "TREND": 15
     },
-    "entry_decision_replay_audit_selection_bars": 237,
+    "entry_decision_replay_audit_selection_bars": 238,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11462,
-      "NO_PLAN_AVAILABLE": 11580,
-      "SELECTED_STRUCTURAL_CANDIDATE": 237,
+      "PLAN_NOT_STRUCTURALLY_READY": 11465,
+      "NO_PLAN_AVAILABLE": 11584,
+      "SELECTED_STRUCTURAL_CANDIDATE": 238,
       "TARGET_NOT_MARKET_VALIDATED": 9,
       "LOWER_PRIORITY_SAME_DIRECTION": 24
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5828,
-      "REVERSAL_EARLY": 5828,
-      "BREAKOUT_RETEST": 2914,
-      "BREAKOUT_EARLY": 2914,
-      "BREAKOUT_NO_RETEST": 2914,
-      "TREND": 2914
+      "REVERSAL_CONFIRMED": 5830,
+      "REVERSAL_EARLY": 5830,
+      "BREAKOUT_RETEST": 2915,
+      "BREAKOUT_EARLY": 2915,
+      "BREAKOUT_NO_RETEST": 2915,
+      "TREND": 2915
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
-      "REVERSAL_EARLY": 179,
+      "REVERSAL_EARLY": 180,
       "TREND": 18,
       "REVERSAL_CONFIRMED": 15,
       "BREAKOUT_EARLY": 44,
       "BREAKOUT_RETEST": 5
     },
     "entry_decision_unique_candidate_setup_count": 123,
-    "entry_decision_candidate_setup_repeat_bars": 114,
+    "entry_decision_candidate_setup_repeat_bars": 115,
     "entry_decision_unique_candidate_setup_side_counts": {
       "LONG": 46,
       "SHORT": 77
@@ -7051,24 +7327,25 @@
         "side": "SHORT",
         "first_source": "REVERSAL_CONFIRMED",
         "first_time_utc": "2026-12-21T08:14:59.999000+00:00",
-        "last_time_utc": "2026-12-21T08:29:59.999000+00:00",
+        "last_time_utc": "2026-12-21T08:44:59.999000+00:00",
         "first_price": 45726.2,
-        "last_price": 45572.0,
-        "bars": 2,
+        "last_price": 45679.8,
+        "bars": 3,
         "source_counts": {
-          "REVERSAL_CONFIRMED": 2
+          "REVERSAL_CONFIRMED": 2,
+          "REVERSAL_EARLY": 1
         }
       }
     ],
     "entry_decision_opposing_conflict_bars": 0,
-    "entry_decision_structural_candidate_bars": 237,
+    "entry_decision_structural_candidate_bars": 238,
     "entry_decision_historical_input_wait_bars": 0,
     "entry_decision_fill_simulation_bars": 0,
-    "event_count": 12749,
+    "event_count": 12755,
     "first_replay_time_utc": "2026-11-21T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-21T08:29:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-21T08:44:59.999000+00:00",
     "first_price": 58970.4,
-    "last_price": 45572.0
+    "last_price": 45679.8
   },
   "events": [
     {
@@ -188967,6 +189244,88 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 45788.1,
       "details": "signal BEARISH_CHOCH_RETEST · level 45788.1 · early EARLY_ENTRY_WAIT_LIVE_PRICE · confirmed CONFIRMED_ENTRY_WAIT_RETEST · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T08:44:59.999000+00:00",
+      "price": 45679.8,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 45358.5–47450.0 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-21T08:44:59.999000+00:00",
+      "price": 45679.8,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback NoneH · range None–None · score None"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T08:44:59.999000+00:00",
+      "price": 45679.8,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45358.5 · score 52 · OBSERVATION ZONE LONG: $45,358.5 cách giá 0.70% · approach 27/55 · candle reversal evidence 15/50 · flow context 10/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-21T08:44:59.999000+00:00",
+      "price": 45679.8,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 46066.0 · score 33 · OBSERVATION ZONE SHORT: $46,066.0 cách giá 0.85% · approach 18/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-21T08:44:59.999000+00:00",
+      "price": 45679.8,
+      "direction": "SHORT",
+      "setup_id": "SHORT-0318",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "CONFIRMED_ENTRY_WAIT_RETEST",
+      "early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_structural_state": "CONFIRMED_ENTRY_WAIT_RETEST",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 45358.5,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BEARISH_CHOCH_RETEST",
+      "level": 45788.1,
+      "details": "signal BEARISH_CHOCH_RETEST · level 45788.1 · early EARLY_ENTRY_WAIT_RETEST · confirmed CONFIRMED_ENTRY_WAIT_RETEST · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "DECISION_ENGINE_V2_STATE",
+      "time_utc": "2026-12-21T08:44:59.999000+00:00",
+      "price": 45679.8,
+      "direction": "SHORT",
+      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
+      "candidate_count": 1,
+      "reversal_long_state": "WAIT_SWEEP",
+      "reversal_short_state": "EARLY_TRIGGERED",
+      "breakout_state": "NO_COMPRESSION",
+      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
+      "details": "Chọn candidate cấu trúc REVERSAL_EARLY SHORT · RR 4.30R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
     }
   ]
 }
