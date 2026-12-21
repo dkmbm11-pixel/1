@@ -162,10 +162,9 @@ class UpdaterIntegrityTests(unittest.TestCase):
             updater,
         )
         self.assertIn(
-            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import')",
+            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import','daily_bias_v2 = str(v2_market.get(''daily_bias'') or ''UNKNOWN'')')",
             updater,
         )
-        self.assertIn("daily_bias_v2 = str(v2_market.get(", updater)
         self.assertIn("$source=[System.IO.File]::ReadAllText($x.Temp)", updater)
         self.assertIn("$installed=[System.IO.File]::ReadAllText($x.Target)", updater)
         self.assertIn("pre_update.bak", updater)
