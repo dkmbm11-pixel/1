@@ -739,7 +739,7 @@ def upload_replay_reports_to_github(token, files, *,
                                     repository=GITHUB_REPORT_REPOSITORY,
                                     branch=GITHUB_REPORT_BRANCH,
                                     folder="binance_replay_reports", opener=None):
-    """Upload one Replay JSON + CSV pair into a dedicated repository folder."""
+    """Replace the stable latest Replay JSON + CSV pair in the repository folder."""
     token = str(token or "").strip()
     files = files if isinstance(files, dict) else {}
     if not token:
@@ -769,8 +769,13 @@ def upload_replay_reports_to_github(token, files, *,
         raise ValueError("Replay JSON và CSV không cùng một lượt Replay.")
 
     uploaded = []
-    for local_path, _suffix in local_files:
-        remote_path = f"{folder}/{local_path.name}"
+    remote_names = {
+        ".json": "BTCUSDT_LATEST_REPLAY.json",
+        ".csv": "BTCUSDT_LATEST_REPLAY.csv",
+    }
+    for local_path, suffix in local_files:
+        remote_name = remote_names[suffix]
+        remote_path = f"{folder}/{remote_name}
         if remote_path.startswith("/") or ".." in Path(remote_path).parts:
             raise ValueError("Đường dẫn Replay trên GitHub không hợp lệ.")
         api_url = (
@@ -787,7 +792,7 @@ def upload_replay_reports_to_github(token, files, *,
                 raise RuntimeError(f"GitHub không trả về blob SHA khi cập nhật {local_path.name}.")
             payload = {
                 "message": (
-                    f"Upload Binance Historical Replay {local_path.name} "
+                    f"Replace Binance Historical Replay latest {remote_name} "
                     + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
                 ),
                 "content": __import__("base64").b64encode(local_path.read_bytes()).decode("ascii"),
@@ -800,7 +805,8 @@ def upload_replay_reports_to_github(token, files, *,
             if not commit_sha:
                 raise RuntimeError(f"GitHub không xác nhận commit cho {local_path.name}.")
             uploaded.append({
-                "name": local_path.name,
+                "name": remote_name,
+                "source_name": local_path.name,
                 "path": remote_path,
                 "commit_sha": commit_sha,
                 "content_sha": (updated.get("content") or {}).get("sha"),
@@ -17144,11 +17150,14 @@ class App:
         csv_name = Path(str(files["csv_path"])).name
         confirmed = messagebox.askyesno(
             "UPLOAD REPLAY REPORT TO GITHUB",
-            "Sẽ upload cả hai file JSON + CSV timeline của lượt Replay gần nhất:\n\n"
-            f"JSON: {json_name}\nCSV: {csv_name}\n\n"
-            "Repository: dkmbm11-pixel/1\nBranch: main\n"
-            "Folder: binance_replay_reports/\n\n"
-            "GitHub sẽ lưu lịch sử commit. Tiếp tục upload?"
+            "Sẽ upload cặp JSON + CSV của lượt Replay gần nhất và GHI ĐÈ file latest hiện có trên GitHub:\n\n"
+            f"JSON nguồn: {json_name}\nCSV nguồn: {csv_name}\n\n"
+            "ĐÍCH GHI ĐÈ:\n"
+            "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json\n"
+            "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv\n\n"
+            "Repository: dkmbm11-pixel/1 · Branch: main\n"
+            "Mỗi lần upload thay thế cặp latest trên; lịch sử commit vẫn được GitHub giữ lại.\n\n"
+            "Tiếp tục upload?"
         )
         if not confirmed:
             return False
@@ -17181,7 +17190,7 @@ class App:
         self._github_upload_active = True
         self._refresh_github_upload_buttons()
         self._refresh_replay_upload_button()
-        self.status.set("GitHub: đang upload JSON + CSV Historical Replay lên binance_replay_reports/…")
+        self.status.set("GitHub: đang ghi đè cặp BTCUSDT_LATEST_REPLAY JSON + CSV…")
         threading.Thread(
             target=self._github_replay_upload_worker,
             args=(token, dict(files)),
@@ -17617,7 +17626,7 @@ class App:
         # Daily location and swing progress are decision-critical: render them
         # directly on the landing dashboard instead of keeping populated hidden vars.
         self.dashboard_daily_cycle_card = ttk.LabelFrame(
-            self.dashboard_content, text="DAILY SWING / MARKET LOCATION", padding=8,
+            self.dashboard_content, text="V2 MARKET LOCATION / SWING CONTEXT", padding=8,
         )
         self.dashboard_daily_cycle_card.pack(fill="x", pady=(0, 8))
         daily_cycle_title_label = ttk.Label(
@@ -17663,11 +17672,11 @@ class App:
         self.dashboard_columns.columnconfigure(1, weight=1, uniform="dashboard_decision")
 
         self.dashboard_entry_card = ttk.LabelFrame(
-            self.dashboard_columns, text="ENTRY TRADE", padding=10,
+            self.dashboard_columns, text="V2 ENTRY DECISION", padding=10,
         )
         self.dashboard_entry_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.dashboard_alert_card = ttk.LabelFrame(
-            self.dashboard_columns, text="1D ALERTS", padding=10,
+            self.dashboard_columns, text="V2 REVERSAL / BREAKOUT / TREND", padding=10,
         )
         self.dashboard_alert_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         # Local aliases keep the card-construction block readable after the
@@ -17756,11 +17765,11 @@ class App:
         self.dashboard_daily_alert_widgets = {}
         self.dashboard_radar_wrap_labels = []
         alert_rows = (
-            ("top", "SẮP ĐỈNH · SHORT TURN"),
-            ("bottom", "SẮP ĐÁY · LONG TURN"),
-            ("breakout", "BREAKOUT · DAILY 1D"),
-            ("bull_continue", "TĂNG TIẾP DIỄN · 1D"),
-            ("bear_continue", "GIẢM TIẾP DIỄN · 1D"),
+            ("top", "V2 REVERSAL · LONG"),
+            ("bottom", "V2 REVERSAL · SHORT"),
+            ("breakout", "V2 PRE-BREAKOUT"),
+            ("bull_continue", "V2 TREND CONTEXT"),
+            ("bear_continue", "V2 ENTRY DECISION"),
         )
         for key, label in alert_rows:
             alert_frame = ttk.Frame(alert_radar_card)
@@ -17787,7 +17796,7 @@ class App:
             alert_frame.pack_forget()
 
         self.dashboard_no_active_alert_var = tk.StringVar(
-            value="NO ACTIVE 1D ALERT · Chưa có điều kiện cảnh báo Daily đủ chuẩn."
+            value="V2 WATCH · Chạy ANALYZE để cập nhật Reversal / Breakout / Trend."
         )
         self.dashboard_no_active_alert_label = ttk.Label(
             self.dashboard_alert_card, textvariable=self.dashboard_no_active_alert_var,
@@ -20636,9 +20645,11 @@ class App:
         radar = reversal.get("prediction_radar") or {}
         daily_swing = radar.get("daily_swing_cycle") or {}
         cycle_snapshot = self._dashboard_cycle_snapshot(daily_swing)
-        daily_title = cycle_snapshot["title"]
-        if " · " in daily_title:
-            daily_title = daily_title.rsplit(" · ", 1)[0]  # Hide diagnostic score on the landing page.
+        daily_title = (
+            f"V2 MARKET LOCATION · {v2_market.get('trend_regime', 'UNKNOWN')} · "
+            f"DAILY {v2_market.get('daily_bias', 'UNKNOWN')} · "
+            "Daily is context/risk modifier, not a Reversal veto."
+        )
         self.dashboard_daily_cycle_title_var.set(daily_title)
         self.dashboard_daily_cycle_explanation_var.set("")
         self.dashboard_daily_cycle_progress_var.set("")
@@ -20651,30 +20662,24 @@ class App:
         structure = daily_swing.get("structure") or {}
         assessment = daily_swing.get("market_assessment") or swing_snapshot.get("assessment") or {}
         self.dashboard_swing_progress_var.set(
-            f"DAILY CYCLE CONTEXT · TREND {assessment.get('trend_strength', 'UNRESOLVED')} "
-            f"{assessment.get('trend_direction', 'UNRESOLVED')} "
-            f"{assessment.get('trend_strength_score', 0)}/100 · "
-            f"MACRO {assessment.get('macro_regime_direction', assessment.get('trend_direction', 'UNKNOWN'))} · "
-            f"1D STRUCTURE {assessment.get('daily_structure_bias', assessment.get('daily_bias', 'UNKNOWN'))} · "
-            f"LEG {assessment.get('current_leg_direction', current_leg)}  |  "
-            f"REVERSAL RISK · {assessment.get('reversal_risk', 'UNAVAILABLE')} "
+            f"LEGACY 1D CYCLE CONTEXT · REFERENCE ONLY · "
+            f"TREND {assessment.get('trend_strength', 'UNRESOLVED')} "
+            f"{assessment.get('trend_direction', 'UNRESOLVED')} · "
+            f"REVERSAL RISK {assessment.get('reversal_risk', 'UNAVAILABLE')} "
             f"{assessment.get('reversal_side') or '—'} "
             f"{assessment.get('reversal_risk_score', 0)}/100"
         )
         self.dashboard_swing_detail_var.set(
-            f"CURRENT LEG · {current_leg}  |  4H {structure.get('4h', '—')} · "
-            f"1H {structure.get('1h', '—')} · 15M {structure.get('15m', '—')}"
+            f"V2 MTF · 1D {v2_market.get('daily_bias', 'UNKNOWN')} · " + structures
         )
         if hasattr(self, "dashboard_swing_detail_label") and not self.dashboard_swing_detail_label.winfo_manager():
             self.dashboard_swing_detail_label.pack(anchor="w", pady=(0, 1), before=self.dashboard_swing_next_label)
-        turn_radar = daily_swing.get("liquidity_turn_radar") or {}
-        top_turn_state = str((turn_radar.get("TOP") or {}).get("state") or "WAIT")
-        bottom_turn_state = str((turn_radar.get("BOTTOM") or {}).get("state") or "WAIT")
+        v2_next_action = str(
+            v2_decision.get("reason")
+            or (v2_breakout.get("evidence") or ["Chờ V2 Reversal / Breakout xác nhận."])[0]
+        )
         self.dashboard_swing_next_var.set(
-            self._compact_dashboard_text(
-                f"TURN RADAR · TOP {top_turn_state} | BOTTOM {bottom_turn_state} · NEXT {swing_snapshot['next']}",
-                155
-            )
+            self._compact_dashboard_text("V2 NEXT · " + v2_next_action, 155)
         )
 
         entry_snapshot = self._dashboard_entry_trade_snapshot(report)
@@ -20694,8 +20699,7 @@ class App:
             self.dashboard_entry_levels_var.set("")
             self.dashboard_entry_levels_label.pack_forget()
 
-        # Daily alert snapshots remain context-only; V2 owns all directional Entry decisions.
-        daily_alerts = self._dashboard_daily_alert_snapshot(daily_swing, radar)
+        # V2 is authoritative for the dashboard's directional watches and Entry decision.
         v2_reversal = v2.get("reversal") or {}
         v2_breakout = v2.get("breakout") or {}
         v2_trend = v2.get("trend") or {}
@@ -20740,26 +20744,86 @@ class App:
         self.dashboard_prepare_text_var.set(
             self._dashboard_compact_preparation_text(prepare_snapshot_v2)
         )
+        def reversal_dashboard_row(side):
+            lane = v2_reversal.get(side) or {}
+            early = lane.get("early") or {}
+            confirmed = lane.get("confirmed") or {}
+            flow_lane = lane.get("flow") or {}
+            evidence = " · ".join(str(item) for item in (lane.get("evidence") or [])[:2])
+            detail = (
+                f"Zone {fmt(lane.get('level'))} · trigger {fmt(lane.get('trigger'))} · "
+                f"invalidation {fmt(lane.get('invalidation'))} · flow {flow_lane.get('state', 'UNKNOWN')}"
+            )
+            if evidence:
+                detail += " · " + evidence
+            state = (
+                f"{lane.get('state', 'WAIT_SWEEP')} · score {lane.get('score', 0)}/100 · "
+                f"EARLY {early.get('status', 'WAIT')} · CONFIRMED {confirmed.get('status', 'WAIT')}"
+            )
+            return {"title": f"V2 REVERSAL · {side}", "state": state, "detail": detail}
+
+        breakout_tier = str(v2_breakout.get("watch_tier") or "—")
+        breakout_evidence = " · ".join(str(item) for item in (v2_breakout.get("evidence") or [])[:2])
+        breakout_detail = (
+            f"Range {fmt(v2_breakout.get('range_low'))}–{fmt(v2_breakout.get('range_high'))} · "
+            f"trigger ↑ {fmt(v2_breakout.get('trigger_up'))} / ↓ {fmt(v2_breakout.get('trigger_down'))} · "
+            f"invalidation {fmt(v2_breakout.get('invalidation'))}"
+        )
+        if breakout_evidence:
+            breakout_detail += " · " + breakout_evidence
+        breakout_row = {
+            "title": "V2 PRE-BREAKOUT / BREAKOUT",
+            "state": (
+                f"{v2_breakout.get('state', 'UNKNOWN')} · {v2_breakout.get('direction', 'UNRESOLVED')} · "
+                f"TIER {breakout_tier} · score {v2_breakout.get('watch_score', '—')}/100 · "
+                f"edge tests {v2_breakout.get('edge_touches', '—')}"
+            ),
+            "detail": breakout_detail,
+        }
+        trend_row = {
+            "title": "V2 TREND CONTEXT",
+            "state": f"{v2_trend.get('state', 'UNKNOWN')} · {v2_trend.get('direction') or '—'}",
+            "detail": (
+                f"Daily {v2_market.get('daily_bias', 'UNKNOWN')} · "
+                f"4H/1H structure from V2 · trend is a separate candidate lane."
+            ),
+        }
+        selected_v2 = v2_decision.get("selected") or {}
+        selected_plan_v2 = selected_v2.get("plan") or {}
+        entry_row = {
+            "title": "V2 ENTRY DECISION",
+            "state": (
+                f"{v2_decision.get('state', 'WAIT_NO_VALID_ENTRY')} · "
+                f"{selected_v2.get('side', 'NO SIDE')} · {selected_v2.get('source_code', 'NO QUALIFIED SOURCE')}"
+            ),
+            "detail": (
+                f"Entry {fmt(selected_plan_v2.get('entry'))} · SL {fmt(selected_plan_v2.get('stop_loss'))} · "
+                f"TP1 {fmt(selected_plan_v2.get('take_profit_1'))} · RR {selected_v2.get('effective_rr', '—')}"
+                if selected_v2 else str(v2_decision.get('reason') or "Chưa có setup đủ điều kiện.")
+            ),
+        }
+        v2_dashboard_rows = {
+            "top": reversal_dashboard_row("LONG"),
+            "bottom": reversal_dashboard_row("SHORT"),
+            "breakout": breakout_row,
+            "bull_continue": trend_row,
+            "bear_continue": entry_row,
+        }
         alert_order = ("top", "bottom", "breakout", "bull_continue", "bear_continue")
         for alert_key in alert_order:
             widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
             frame = widgets.get("frame")
             if frame is not None:
                 frame.pack_forget()
-        for alert_key in alert_order:
-            alert_snapshot = daily_alerts.get(alert_key)
-            if not alert_snapshot:
-                continue
+            row = v2_dashboard_rows[alert_key]
             variables = self.dashboard_daily_alert_vars.get(alert_key) or {}
             if "title" in variables:
-                variables["title"].set(alert_snapshot.get("title", "—"))
+                variables["title"].set(row["title"])
             if "state" in variables:
-                raw_state = str(alert_snapshot.get("state", "ACTIVE"))
-                compact_state = raw_state.replace(" · NOT ENTRY", "").replace(" · CHƯA XÁC NHẬN ĐỈNH 1D", "")
-                variables["state"].set(self._compact_dashboard_text(compact_state, 78))
+                variables["state"].set(self._compact_dashboard_text(row["state"], 92))
             if "detail" in variables:
-                variables["detail"].set(self._compact_dashboard_text(alert_snapshot.get("detail", "—"), 105))
-        active_alert_keys = [key for key in alert_order if key in daily_alerts][:2]
+                variables["detail"].set(self._compact_dashboard_text(row["detail"], 145))
+        active_alert_keys = list(alert_order)
         for index, alert_key in enumerate(active_alert_keys):
             widgets = (getattr(self, "dashboard_daily_alert_widgets", {}) or {}).get(alert_key) or {}
             frame = widgets.get("frame")
@@ -20773,13 +20837,8 @@ class App:
                     separator.pack_forget()
         empty_label = getattr(self, "dashboard_no_active_alert_label", None)
         if empty_label is not None:
-            if active_alert_keys:
-                empty_label.pack_forget()
-            else:
-                empty_label.pack(anchor="w")
+            empty_label.pack_forget()
 
-        selected_v2 = v2_decision.get("selected") or {}
-        selected_plan_v2 = selected_v2.get("plan") or {}
         long_v2 = v2_reversal.get("LONG") or {}
         short_v2 = v2_reversal.get("SHORT") or {}
         breakout_v2 = v2.get("breakout") or {}
@@ -20940,50 +20999,69 @@ class App:
             radar_summary + "  |  " + breakout_summary + "  |  " +
             continuation_summary + "  |  " + daily_swing_summary + "  |  " + previous_alert_evidence
         )
-        alert_summary_lines = []
-        for key in ("top", "bottom", "breakout", "bull_continue", "bear_continue"):
-            item = daily_alerts.get(key)
-            if item and len(alert_summary_lines) < 2:
-                state_text = str(item.get("state", "ACTIVE"))
-                state_text = state_text.replace(" · NOT ENTRY", "").replace(" · CHƯA XÁC NHẬN ĐỈNH 1D", "")
-                alert_summary_lines.append(
-                    f"{item.get('title', key)} · "
-                    f"{self._compact_dashboard_text(state_text, 58)} · "
-                    f"{self._compact_dashboard_text(item.get('detail', '—'), 82)}"
-                )
-        if not alert_summary_lines:
-            alert_summary_lines.append("Không có cảnh báo Daily nổi bật.")
+        def summary_reversal_line(side):
+            lane = v2_reversal.get(side) or {}
+            early = lane.get("early") or {}
+            confirmed = lane.get("confirmed") or {}
+            flow_lane = lane.get("flow") or {}
+            evidence = " · ".join(str(item) for item in (lane.get("evidence") or [])[:2])
+            line = (
+                f"{side} · {lane.get('state', 'WAIT_SWEEP')} · score {lane.get('score', 0)}/100 · "
+                f"zone {fmt(lane.get('level'))} · trigger {fmt(lane.get('trigger'))} · "
+                f"invalidation {fmt(lane.get('invalidation'))} · flow {flow_lane.get('state', 'UNKNOWN')} · "
+                f"EARLY {early.get('status', 'WAIT')} / CONFIRMED {confirmed.get('status', 'WAIT')}"
+            )
+            return line + (f" · {evidence}" if evidence else "")
+
+        summary_entry = (
+            f"{v2_decision.get('state', 'WAIT_NO_VALID_ENTRY')} · {selected_v2.get('side')} · "
+            f"{selected_v2.get('source_code')} · RR {selected_v2.get('effective_rr', '—')}R"
+            if selected_v2 else
+            f"{v2_decision.get('state', 'WAIT_NO_VALID_ENTRY')} · "
+            f"{v2_decision.get('reason') or 'Chưa có setup đạt đủ điều kiện.'}"
+        )
+        summary_entry_levels = (
+            f"ENTRY {fmt(selected_plan_v2.get('entry'))} · SL {fmt(selected_plan_v2.get('stop_loss'))} · "
+            f"TP1 {fmt(selected_plan_v2.get('take_profit_1'))} · TP2 {fmt(selected_plan_v2.get('take_profit_2'))}"
+            if selected_v2 else "Chưa có Entry/SL/TP được V2 lựa chọn."
+        )
+        summary_breakout = (
+            f"{v2_breakout.get('state', 'UNKNOWN')} · {v2_breakout.get('direction', 'UNRESOLVED')} · "
+            f"TIER {v2_breakout.get('watch_tier', '—')} · score {v2_breakout.get('watch_score', '—')}/100 · "
+            f"edge tests {v2_breakout.get('edge_touches', '—')} · "
+            f"range {fmt(v2_breakout.get('range_low'))}–{fmt(v2_breakout.get('range_high'))} · "
+            f"trigger ↑ {fmt(v2_breakout.get('trigger_up'))} / ↓ {fmt(v2_breakout.get('trigger_down'))}"
+        )
+        summary_trend = (
+            f"{v2_trend.get('state', 'UNKNOWN')} · {v2_trend.get('direction') or '—'} · "
+            f"Daily context {v2_market.get('daily_bias', 'UNKNOWN')}"
+        )
         self.analysis_summary_text = "\n".join([
-            "BINANCE "+APP_VERSION+" · BTC DECISION",
+            "BINANCE " + APP_VERSION + " · BTC DECISION · V2 AUTHORITATIVE",
+            f"ENGINE · {v2.get('engine_id', DECISION_ENGINE_ID)} · {v2.get('engine_version', DECISION_ENGINE_VERSION)} · "
+            f"STATUS {v2.get('status', 'UNKNOWN')}",
             self.dashboard_price_var.get(),
-            self.dashboard_market_var.get(),
             self.dashboard_execution_var.get(),
             "",
-            "MARKET · " + daily_swing_summary,
-            "DAILY CYCLE CONTEXT · LEGACY RADAR ONLY",
-            self.dashboard_swing_progress_var.get(),
-            self.dashboard_swing_detail_var.get(),
-            self.dashboard_swing_next_var.get(),
+            "1) MARKET LOCATION",
+            daily_swing_summary,
+            "MTF · " + structures,
+            "LEGACY DAILY CYCLE · CONTEXT ONLY · " + self.dashboard_swing_progress_var.get(),
             "",
-            "ENTRY · " + self.dashboard_entry_title_var.get(),
-            self.dashboard_entry_state_var.get(),
-            self.dashboard_entry_levels_var.get(),
+            "2) MAJOR REVERSAL WATCH",
+            summary_reversal_line("LONG"),
+            summary_reversal_line("SHORT"),
             "",
-            *([
-                ("" if self.dashboard_setup_title_var.get().startswith("LAST SETUP · HISTORICAL")
-                 else "ACTIVE SETUP · ") + self.dashboard_setup_title_var.get(),
-                self.dashboard_setup_state_var.get(),
-                self.dashboard_expiry_var.get(),
-                self.dashboard_setup_levels_var.get(),
-                self.dashboard_setup_note_var.get(),
-                "",
-            ] if active_setup_snapshot["show"] else []),
-            "PREPARE",
+            "3) BREAKOUT / TREND",
+            "V2 BREAKOUT · " + summary_breakout,
+            "V2 TREND · " + summary_trend,
+            "",
+            "4) ENTRY DECISION",
+            summary_entry,
+            summary_entry_levels,
+            "",
+            "5) PREPARE / NEXT ACTION",
             self.dashboard_prepare_text_var.get(),
-            "",
-            "1D ALERT",
-            *alert_summary_lines,
-            "",
             "NEXT · " + self.dashboard_action_var.get(),
         ])
 
@@ -22482,10 +22560,10 @@ class App:
                     commits = ", ".join(
                         str(item.get("commit_sha") or "")[:12] for item in uploaded_files
                     )
-                    self.status.set("Đã upload Historical Replay JSON + CSV lên GitHub.")
+                    self.status.set("Đã ghi đè cặp BTCUSDT_LATEST_REPLAY JSON + CSV trên GitHub.")
                     messagebox.showinfo(
                         "UPLOAD REPLAY REPORT · SUCCESS",
-                        f"Upload thành công {len(uploaded_files)}/2 file.\n\n"
+                        f"Upload thành công {len(uploaded_files)}/2 file vào cặp latest (file cũ đã được ghi đè nếu tồn tại).\n\n"
                         f"Commit: {commits}\n\n{links}",
                     )
                 elif kind == "github_replay_upload_error":
