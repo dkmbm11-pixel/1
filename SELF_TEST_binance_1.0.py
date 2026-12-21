@@ -3748,6 +3748,55 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertIn("1 week", message)
         self.assertIn("không tạo báo cáo mới", message)
 
+    def test_report_upload_buttons_enable_when_dashboard_summary_was_not_retained(self):
+        class FakeVar:
+            def __init__(self):
+                self.value = None
+
+            def set(self, value):
+                self.value = value
+
+        class FakeButton:
+            def __init__(self):
+                self.state = None
+
+            def configure(self, **kwargs):
+                self.state = kwargs.get("state", self.state)
+
+        app = object.__new__(APP.App)
+        app.analysis_last_report = {
+            "report_text": "FULL ENGINE REPORT",
+            "btc_price": 87500,
+            "flow": {"bias": "BULLISH", "stage": "MARKUP"},
+            "data_quality": {"status": "READY", "fresh_metrics": 15, "expected_metrics": 15},
+            "decision_engine_v2": {
+                "engine_id": "BINANCE_DECISION_ENGINE_V2",
+                "engine_version": "2.0",
+                "status": "READY",
+                "market_location": {
+                    "daily_bias": "BULLISH",
+                    "trend_regime": "TRENDING",
+                    "structures": {"1d": {"state": "UP"}, "4h": {"state": "UP"}},
+                },
+                "reversal": {"LONG": {"state": "WAIT_SWEEP", "score": 10}},
+            },
+            "entry_decision": {"state": "WAIT_NO_VALID_ENTRY", "reason": "Chờ trigger"},
+        }
+        app.analysis_summary_text = ""
+        app._analysis_report_stale = False
+        app._github_upload_active = False
+        app.report_freshness_var = FakeVar()
+        app.report_freshness_label = None
+        app.upload_report_button = FakeButton()
+        app.upload_report_page_button = FakeButton()
+
+        APP.App._refresh_github_upload_buttons(app)
+
+        self.assertIn("BTC DECISION SUMMARY", app.analysis_summary_text)
+        self.assertIn("MAJOR REVERSAL WATCH", app.analysis_summary_text)
+        self.assertEqual(app.upload_report_button.state, "normal")
+        self.assertEqual(app.upload_report_page_button.state, "normal")
+
     def test_stale_report_is_retained_but_upload_buttons_are_disabled(self):
         class FakeVar:
             def __init__(self):
