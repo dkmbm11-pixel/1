@@ -1656,8 +1656,10 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
         # Desktop 4h-only snapshots are stored but are not relabelled as 5m samples.
         (("open_interest_value_5m",), "open_interest_15m",
          "timestamp", "sumOpenInterestValue"),
-        (("funding_rate", "funding_4h"), "funding",
-         "fundingTime", "fundingRate"),
+        # Only collector rows have the exchange's actual fundingTime. Desktop
+        # funding_4h metrics are latest-value observations timestamped at ANALYZE;
+        # they must not be relabelled as historical settlement events.
+        (("funding_rate",), "funding", "fundingTime", "fundingRate"),
         (("top_trader_positions", "top_trader_1h"), "top_trader_positions_1h",
          "timestamp", "longShortRatio"),
         (("top_trader_accounts", "top_trader_accounts_1h"), "top_trader_accounts_1h",
