@@ -16207,6 +16207,202 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _summarize_v2_pre_breakout_post_watch_recovery_audit(
+        timeline, watch_episodes, breakout_match_audit_events=None,
+        rearm_events=None, score_threshold=55.0,
+    ):
+        """Audit every V2 timeout episode without changing re-arm eligibility.
+
+        Only DIRECTION_PRESSURE_LOST_TIMEOUT is eligible for the existing
+        two-hour recovery lane. MAX_WATCH_AGE_EXPIRED episodes are still
+        surfaced here so a Replay report cannot silently omit them.
+        All score diagnostics use the V2 breakout watch score, never the
+        legacy baseline radar_score.
+        """
+        timeout_reasons = {
+            "DIRECTION_PRESSURE_LOST_TIMEOUT",
+            "MAX_WATCH_AGE_EXPIRED",
+        }
+        episodes = [
+            dict(item) for item in (watch_episodes or [])
+            if isinstance(item, dict)
+            and str(item.get("end_reason") or "").upper() in timeout_reasons
+        ]
+        by_watch_id = {}
+        for row in timeline or []:
+            if not isinstance(row, dict):
+                continue
+            watch_id = str(
+                row.get("decision_engine_v2_post_watch_continuation_from_watch_id") or ""
+            ).strip()
+            if watch_id and watch_id != "—":
+                by_watch_id.setdefault(watch_id, []).append(row)
+
+        breakout_events = [
+            dict(item) for item in (breakout_match_audit_events or [])
+            if isinstance(item, dict)
+        ]
+        rearm_records = [
+            dict(item) for item in (rearm_events or [])
+            if isinstance(item, dict)
+        ]
+
+        def counts(rows, field):
+            result = {}
+            for row in rows:
+                value = str(row.get(field) or "UNKNOWN")
+                result[value] = result.get(value, 0) + 1
+            return dict(sorted(result.items()))
+
+        def numeric(value):
+            try:
+                result = float(value)
+            except (TypeError, ValueError, OverflowError):
+                return None
+            return result if math.isfinite(result) else None
+
+        watch_audits = []
+        monitored_rows = []
+        end_reason_counts = {}
+        for episode in episodes:
+            watch_id = str(episode.get("watch_id") or "")
+            end_reason = str(episode.get("end_reason") or "UNKNOWN").upper()
+            end_reason_counts[end_reason] = end_reason_counts.get(end_reason, 0) + 1
+            rows = by_watch_id.get(watch_id, [])
+            monitored_rows.extend(rows)
+
+            direction = str(episode.get("direction") or "UNRESOLVED").upper()
+            aligned_rows = []
+            v2_scores = []
+            for row in rows:
+                score = numeric(row.get("decision_engine_v2_breakout_watch_score"))
+                if score is not None:
+                    v2_scores.append(score)
+                flows = (
+                    row.get("flow_spot_15m"),
+                    row.get("flow_spot_1h"),
+                    row.get("flow_futures_15m"),
+                    row.get("flow_futures_1h"),
+                )
+                if direction in {"BULLISH", "BEARISH"} and all(
+                    str(value or "UNKNOWN").strip().upper() == direction
+                    for value in flows
+                ):
+                    aligned_rows.append(row)
+
+            matched_breakouts = [
+                {
+                    "time_utc": item.get("breakout_time_utc"),
+                    "direction": item.get("direction"),
+                    "audit_class": item.get("audit_class"),
+                    "gap_after_end_minutes": item.get("gap_after_end_minutes"),
+                    "breakout_level": item.get("breakout_level"),
+                }
+                for item in breakout_events
+                if str(item.get("watch_id") or "") == watch_id
+            ]
+            rearmed = [
+                {
+                    "time_utc": item.get("time_utc"),
+                    "watch_id": item.get("watch_id"),
+                    "rearm_mode": item.get("rearm_mode"),
+                    "score_gate_state": item.get("score_gate_state"),
+                    "flow_gate_state": item.get("flow_gate_state"),
+                }
+                for item in rearm_records
+                if str(item.get("prior_watch_id") or "") == watch_id
+            ]
+
+            if end_reason == "MAX_WATCH_AGE_EXPIRED":
+                monitor_status = "NOT_MONITORED_MAX_WATCH_AGE_POLICY"
+            elif rows:
+                monitor_status = "MONITORED"
+            else:
+                monitor_status = "NO_POST_TIMEOUT_ROWS"
+
+            both_gate_pass_rows = [
+                row for row in rows
+                if str(row.get("decision_engine_v2_post_watch_continuation_score_gate_state") or "").upper() == "PASS"
+                and str(row.get("decision_engine_v2_post_watch_continuation_flow_gate_state") or "").upper() == "PASS"
+            ]
+            watch_audits.append({
+                "watch_id": watch_id,
+                "direction": direction,
+                "watch_tier": episode.get("watch_tier"),
+                "end_time_utc": episode.get("end_time_utc"),
+                "end_reason": end_reason,
+                "monitor_status": monitor_status,
+                "post_watch_bar_count": len(rows),
+                "post_watch_state_counts": counts(rows, "decision_engine_v2_post_watch_continuation_state"),
+                "post_watch_reason_counts": counts(rows, "decision_engine_v2_post_watch_continuation_reason"),
+                "score_gate_counts": counts(rows, "decision_engine_v2_post_watch_continuation_score_gate_state"),
+                "flow_gate_counts": counts(rows, "decision_engine_v2_post_watch_continuation_flow_gate_state"),
+                "full_four_lane_flow_aligned_bars": len(aligned_rows),
+                "full_flow_and_score_gate_pass_bars": len(both_gate_pass_rows),
+                "score_below_threshold_with_full_flow_bars": sum(
+                    1 for row in aligned_rows
+                    if str(row.get("decision_engine_v2_post_watch_continuation_score_gate_state") or "").upper() == "BLOCKED"
+                    and str(row.get("decision_engine_v2_post_watch_continuation_flow_gate_state") or "").upper() == "PASS"
+                ),
+                "max_v2_breakout_watch_score": max(v2_scores) if v2_scores else None,
+                "max_v2_score_with_full_flow": max(
+                    (
+                        score for row in aligned_rows
+                        for score in [numeric(row.get("decision_engine_v2_breakout_watch_score"))]
+                        if score is not None
+                    ),
+                    default=None,
+                ),
+                "first_full_flow_aligned_time_utc": (
+                    aligned_rows[0].get("time_utc") if aligned_rows else None
+                ),
+                "first_score_and_flow_gate_pass_time_utc": (
+                    both_gate_pass_rows[0].get("time_utc") if both_gate_pass_rows else None
+                ),
+                "rearm_events": rearmed,
+                "same_watch_breakout_audit": matched_breakouts,
+            })
+
+        monitored_count = sum(
+            1 for item in watch_audits if item["monitor_status"] == "MONITORED"
+        )
+        not_monitored_max_age_count = sum(
+            1 for item in watch_audits
+            if item["monitor_status"] == "NOT_MONITORED_MAX_WATCH_AGE_POLICY"
+        )
+        return {
+            "timeout_watch_count": len(watch_audits),
+            "timeout_end_reason_counts": dict(sorted(end_reason_counts.items())),
+            "monitored_watch_count": monitored_count,
+            "not_monitored_max_watch_age_count": not_monitored_max_age_count,
+            "post_watch_monitor_bar_count": len(monitored_rows),
+            "post_watch_state_counts": counts(
+                monitored_rows, "decision_engine_v2_post_watch_continuation_state",
+            ),
+            "post_watch_reason_counts": counts(
+                monitored_rows, "decision_engine_v2_post_watch_continuation_reason",
+            ),
+            "score_gate_counts": counts(
+                monitored_rows, "decision_engine_v2_post_watch_continuation_score_gate_state",
+            ),
+            "flow_gate_counts": counts(
+                monitored_rows, "decision_engine_v2_post_watch_continuation_flow_gate_state",
+            ),
+            "full_four_lane_flow_aligned_bars": sum(
+                item["full_four_lane_flow_aligned_bars"] for item in watch_audits
+            ),
+            "full_flow_and_score_gate_pass_bars": sum(
+                item["full_flow_and_score_gate_pass_bars"] for item in watch_audits
+            ),
+            "score_below_threshold_with_full_flow_bars": sum(
+                item["score_below_threshold_with_full_flow_bars"] for item in watch_audits
+            ),
+            "score_threshold": float(score_threshold),
+            "rearm_window_hours": HistoricalReplayEngine.V2_PRE_BREAKOUT_REARM_MAX_GAP_HOURS,
+            "watch_audits": watch_audits,
+        }
+
+    @staticmethod
     def _summarize_reversal_setup_events(events):
         """Count setup episodes and audit outcomes of each lane after structural readiness."""
         last_by_id = {}
@@ -17436,6 +17632,13 @@ class HistoricalReplayEngine:
             max_lead_hours=cls.PRE_BREAKOUT_MAX_LEAD_HOURS,
         )
         cls._attach_v2_pre_breakout_audits_to_timeline(timeline, v2_breakout_match_audit)
+        v2_post_watch_recovery_audit = cls._summarize_v2_pre_breakout_post_watch_recovery_audit(
+            timeline,
+            v2_watch_summary.get("episodes", []),
+            v2_breakout_match_audit.get("events", []),
+            v2_rearm_events,
+            cls.V2_PRE_BREAKOUT_CONTINUATION_MIN_RADAR_SCORE,
+        )
 
         def timeline_state_counts(field):
             return {
@@ -17486,6 +17689,7 @@ class HistoricalReplayEngine:
             "decision_engine_v2_pre_breakout_watch_tier_counts": v2_watch_summary["watch_tier_counts"],
             "decision_engine_v2_pre_breakout_watch_end_reason_counts": v2_watch_summary["end_reason_counts"],
             "decision_engine_v2_pre_breakout_watch_episodes": v2_watch_summary["episodes"],
+            "decision_engine_v2_pre_breakout_post_watch_recovery_audit": v2_post_watch_recovery_audit,
             "decision_engine_v2_breakout_setup_count": len(v2_breakout_ids),
             "decision_engine_v2_breakout_same_candle_level_variations_suppressed": v2_breakout_same_candle_level_variations_suppressed,
             "decision_engine_v2_breakout_detection_events": len(v2_breakout_detection_events),
