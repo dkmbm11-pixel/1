@@ -69,7 +69,14 @@ def _fetch_paged(bases, path, params, *, api_key=None, timestamp_field=0, limit=
         stamps = []
         for row in rows:
             try:
-                stamp = int(row[timestamp_field] if isinstance(row, (list, tuple)) else row["timestamp"])
+                if isinstance(row, (list, tuple)):
+                    stamp = int(row[int(timestamp_field)])
+                else:
+                    field = str(timestamp_field) if isinstance(timestamp_field, str) else "timestamp"
+                    stamp_value = row.get(field)
+                    if stamp_value is None and field == "timestamp":
+                        stamp_value = row.get("fundingTime")
+                    stamp = int(stamp_value)
                 stamps.append(stamp)
             except (TypeError, ValueError, KeyError, IndexError):
                 continue
@@ -168,7 +175,7 @@ def _collect_funding(manager, now_ms):
     rows, pages = _fetch_paged(
         FUTURES_BASES, "/fapi/v1/fundingRate",
         {"symbol": SYMBOL, "startTime": start, "endTime": now_ms, "limit": 1000},
-        timestamp_field="timestamp", limit=1000,
+        timestamp_field="fundingTime", limit=1000,
     )
     metrics = []
     latest = watermark
