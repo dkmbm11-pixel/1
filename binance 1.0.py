@@ -17521,10 +17521,15 @@ const eventTypes=[...new Set((D.system_events||[]).map(x=>x.event_type||"UNKNOWN
 eventTypes.forEach(type=>{const option=document.createElement("option");option.value=type;option.textContent=type+" ("+((D.event_counts||{})[type]||0)+")";eventType.appendChild(option);});
 function openEventInChart(event){
  const rows=D.detail_15m||[];if(!rows.length)return;
- let target=rows.find(x=>x.candles&&x.candles.length&&event.time_ms>=x.candles[0].time_ms&&event.time_ms<=x.candles[x.candles.length-1].time_ms);
+ let target=rows.find(x=>Number.isFinite(x.candle_start_ms)&&Number.isFinite(x.candle_end_ms)&&event.time_ms>=x.candle_start_ms&&event.time_ms<=x.candle_end_ms);
  if(!target){
   let best=Infinity;
-  rows.forEach(x=>{if(!x.candles||!x.candles.length)return;const center=(x.candles[0].time_ms+x.candles[x.candles.length-1].time_ms)/2;const distance=Math.abs(center-event.time_ms);if(distance<best){best=distance;target=x;}});
+  rows.forEach(x=>{
+   if(!Number.isFinite(x.candle_start_ms)||!Number.isFinite(x.candle_end_ms))return;
+   const center=(x.candle_start_ms+x.candle_end_ms)/2;
+   const distance=Math.abs(center-event.time_ms);
+   if(distance<best){best=distance;target=x;}
+  });
  }
  if(!target)return;
  $("view").value="15m";refresh();$("window").value=target.id;draw();canvas.scrollIntoView({behavior:"smooth",block:"center"});
