@@ -17386,6 +17386,22 @@ class HistoricalReplayEngine:
                 "mae_r_full_observed_window": case.get("price_path_mae_r_full_observed_window"),
                 "tp1_progress_pct_to_first_event": case.get("price_path_tp1_progress_pct_to_first_event"),
                 "first_event_matches_execution_audit": case.get("price_path_first_event_matches_execution_audit"),
+                "stop_time_ms": stamp((case.get("entry_failure_diagnosis") or {}).get("stop_time_ms")),
+                "post_stop_tp1_reached": (case.get("entry_failure_diagnosis") or {}).get("post_stop_tp1_reached"),
+                "post_stop_first_tp1_time_ms": stamp((case.get("entry_failure_diagnosis") or {}).get("post_stop_first_tp1_time_ms")),
+                "post_stop_minutes_to_tp1_from_stop": (case.get("entry_failure_diagnosis") or {}).get("post_stop_minutes_to_tp1_from_stop"),
+                "post_stop_stop_level_reclaimed": (case.get("entry_failure_diagnosis") or {}).get("post_stop_stop_level_reclaimed"),
+                "post_stop_stop_level_reclaim_time_ms": stamp((case.get("entry_failure_diagnosis") or {}).get("post_stop_stop_level_reclaim_time_ms")),
+                "post_stop_minutes_to_stop_level_reclaim": (case.get("entry_failure_diagnosis") or {}).get("post_stop_minutes_to_stop_level_reclaim"),
+                "post_stop_entry_level_reclaimed": (case.get("entry_failure_diagnosis") or {}).get("post_stop_entry_level_reclaimed"),
+                "post_stop_entry_level_reclaim_time_ms": stamp((case.get("entry_failure_diagnosis") or {}).get("post_stop_entry_level_reclaim_time_ms")),
+                "post_stop_minutes_to_entry_level_reclaim": (case.get("entry_failure_diagnosis") or {}).get("post_stop_minutes_to_entry_level_reclaim"),
+                "post_stop_favorable_close_count": (case.get("entry_failure_diagnosis") or {}).get("post_stop_favorable_close_count", 0),
+                "post_stop_adverse_close_count": (case.get("entry_failure_diagnosis") or {}).get("post_stop_adverse_close_count", 0),
+                "entry_failure_diagnosis": (
+                    dict(case.get("entry_failure_diagnosis"))
+                    if isinstance(case.get("entry_failure_diagnosis"), dict) else None
+                ),
                 "entry_precondition_snapshot": pre_entry_snapshot,
                 "verified_fill": False,
             })
@@ -17657,6 +17673,78 @@ class HistoricalReplayEngine:
                 "execution_outcome": item.get("outcome"),
             })
 
+        # Dedicated extended windows make Stop -> TP1 continuation cases
+        # directly inspectable. They remain OHLC diagnostics, not fill evidence.
+        for item in path_cases:
+            if item.get("post_stop_tp1_reached") is not True:
+                continue
+            entry_ms = item.get("entry_time_ms")
+            stop_ms = item.get("stop_time_ms")
+            tp1_ms = item.get("post_stop_first_tp1_time_ms")
+            if entry_ms is None or stop_ms is None or tp1_ms is None:
+                continue
+            lo = entry_ms - 60 * 60_000
+            hi = tp1_ms + 15 * 60_000
+            left, right = bisect_right(minute_stamps, lo - 1), bisect_right(minute_stamps, hi)
+            bars = minute_rows[left:right]
+            if not bars:
+                continue
+            markers = []
+            if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
+                markers.append({
+                    "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
+                    "label": "V2 Candidate", "kind": "candidate",
+                })
+            if item.get("entry_price") is not None:
+                markers.append({
+                    "time_ms": entry_ms, "price": item["entry_price"],
+                    "label": "Estimated Entry", "kind": "entry",
+                })
+            if item.get("stop_loss") is not None:
+                markers.append({
+                    "time_ms": stop_ms, "price": item["stop_loss"],
+                    "label": "Stop touch", "kind": "stop",
+                })
+            if item.get("post_stop_stop_level_reclaimed") is True and item.get("post_stop_stop_level_reclaim_time_ms") is not None:
+                markers.append({
+                    "time_ms": item["post_stop_stop_level_reclaim_time_ms"],
+                    "price": item["stop_loss"], "label": "Post-Stop SL-level close reclaim",
+                    "kind": "reclaim",
+                })
+            if item.get("post_stop_entry_level_reclaimed") is True and item.get("post_stop_entry_level_reclaim_time_ms") is not None:
+                markers.append({
+                    "time_ms": item["post_stop_entry_level_reclaim_time_ms"],
+                    "price": item["entry_price"], "label": "Post-Stop Entry-level close reclaim",
+                    "kind": "reclaim",
+                })
+            if item.get("take_profit_1") is not None:
+                markers.append({
+                    "time_ms": tp1_ms, "price": item["take_profit_1"],
+                    "label": "TP1 reached after Stop", "kind": "tp1_hit",
+                })
+            lines = []
+            for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1")):
+                level = num(item.get(field))
+                if level is not None:
+                    lines.append({"price": level, "label": label, "kind": label.lower()})
+            delay = item.get("post_stop_minutes_to_tp1_from_stop")
+            detail_1m.append({
+                "id": "RECOVERY1M|" + str(item["setup_id"]),
+                "title": (
+                    "STOP → TP1 Recovery · " + str(item.get("source") or "V2")
+                    + " · " + str(item.get("side") or "") + " · "
+                    + str(item["setup_id"]) + " · +" + str(delay) + "m after Stop"
+                ),
+                "panel_type": "POST_STOP_RECOVERY", "setup_id": item["setup_id"],
+                "event_start_ms": lo, "event_end_ms": hi,
+                "candles": bars, "markers": markers, "price_lines": lines,
+                "path_status": "TP1_REACHED_AFTER_STOP",
+                "post_stop_minutes_to_tp1_from_stop": delay,
+                "post_stop_stop_level_reclaimed": item.get("post_stop_stop_level_reclaimed"),
+                "post_stop_entry_level_reclaimed": item.get("post_stop_entry_level_reclaimed"),
+                "execution_outcome": item.get("outcome"),
+            })
+
         def pack_panel_candles(panels, source_rows, stamps):
             included_times = set()
             for panel in panels:
@@ -17707,10 +17795,16 @@ class HistoricalReplayEngine:
                 "event_group_counts": dict(sorted(event_group_counts.items())),
                 "15m_window_candle_count_unique": len(shared_15m_candles),
                 "1m_window_candle_count_unique": len(shared_1m_candles),
-                "15m_detail_panel_count": len(detail_15m), "1m_entry_detail_panel_count": len(detail_1m),
+                "15m_detail_panel_count": len(detail_15m),
+                "1m_entry_detail_panel_count": sum(1 for x in detail_1m if x.get("panel_type") == "ENTRY_CASE"),
+                "1m_post_stop_recovery_detail_panel_count": sum(1 for x in detail_1m if x.get("panel_type") == "POST_STOP_RECOVERY"),
             },
             "cases": path_cases,
             "entry_quality_cohort_audit": entry_quality_audit,
+            "post_stop_recovery_audit": (
+                (audit.get("entry_failure_diagnosis") or {}).get("post_stop_recovery_audit")
+                if isinstance(audit.get("entry_failure_diagnosis"), dict) else None
+            ),
             "limitations": [
                 "This is a retrospective OHLC visualization and price-path audit, not a live signal or Entry authority.",
                 "MFE/MAE use closed candles after the estimated Entry candle and do not represent verified exchange fills.",
@@ -17732,6 +17826,7 @@ class HistoricalReplayEngine:
             "candles_15m": shared_15m_candles, "candles_1m": shared_1m_candles,
             "detail_15m": detail_15m, "detail_1m": detail_1m, "path_cases": path_cases,
             "entry_quality_audit": entry_quality_audit,
+            "post_stop_recovery_audit": path_audit.get("post_stop_recovery_audit") or {},
         }
         return path_audit, chart_data
 
@@ -17747,7 +17842,8 @@ class HistoricalReplayEngine:
             + " · System events: " + str(len(chart_data.get("system_events") or []))
             + " · V2 cases: " + str(len(chart_data.get("path_cases") or []))
             + " · 15M detail windows: " + str(len(chart_data.get("detail_15m") or []))
-            + " · 1M Entry windows: " + str(len(chart_data.get("detail_1m") or []))
+            + " · 1M Entry / recovery windows: " + str(len(chart_data.get("detail_1m") or []))
+            + " · STOP→TP1 recovery cases: " + str(len((chart_data.get("post_stop_recovery_audit") or {}).get("cases") or []))
             + " · Major Turn cases: " + str(((audit.get("entry_quality_cohort_audit") or {}).get("by_major_context") or {}).get("MAJOR_TURN", {}).get("case_count", 0))
             + " · Major Structure Break cases: " + str(((audit.get("entry_quality_cohort_audit") or {}).get("by_major_context") or {}).get("MAJOR_STRUCTURE_BREAK", {}).get("case_count", 0))
             + " · Measured paths: " + str(audit.get("measured_path_count", 0))
@@ -17777,7 +17873,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="muted">API OHLC → all system events → case-specific 15M/1M inspection → post-Entry price-path metrics. Diagnostic only; V2 Entry authority is unchanged.</div>
 <div class="panel"><div id="summary" class="muted">__SUMMARY__</div></div>
 <div class="toolbar">
-<label>View <select id="view"><option value="4h">4H · full replay overview</option><option value="15m">15M · all Entry cases + Major pivots</option><option value="1m">1M · every Entry execution window</option></select></label>
+<label>View <select id="view"><option value="4h">4H · full replay overview</option><option value="15m">15M · all Entry cases + Major pivots</option><option value="1m">1M · Entry + Stop→TP1 recovery windows</option></select></label>
 <label>Window <select id="window"></select></label>
 <label>Event type <select id="eventType"><option value="">All event types</option></select></label>
 <input id="eventSearch" type="search" placeholder="Search event state, setup, watch or details">
@@ -17798,12 +17894,15 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><canvas id="chart" width="1600" height="680"></canvas><div class="legend">
 <span><i class="dot" style="background:#eab308"></i>Major</span><span><i class="dot" style="background:#a78bfa"></i>Intermediate</span>
 <span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span><span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>
+<span><i class="dot" style="background:#fb7185"></i>Stop touch</span><span><i class="dot" style="background:#facc15"></i>Post-Stop reclaim close</span><span><i class="dot" style="background:#34d399"></i>TP1 after Stop</span>
 <span><i class="dot" style="background:#fb7185"></i>Reversal / system event (category colors)</span></div><div id="caption" class="muted"></div></div>
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
 <div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Entry quality cohorts</h2><div id="qualitySummary" class="muted"></div>
 <div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>STOP → TP1 recovery audit</h2><div id="recoverySummary" class="muted"></div>
+<div class="tablewrap"><table id="recoveryTable"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Minutes Stop→TP1</th><th>SL level reclaimed</th><th>Entry reclaimed</th><th>Favorable closes</th><th>Adverse closes</th><th>Post-Stop MFE R</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
@@ -17811,7 +17910,7 @@ const D=__DATA__, $=id=>document.getElementById(id), canvas=$("chart"),ctx=canva
 $("summary").textContent="__SUMMARY__";
 const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
 const categoryEnabled=category=>{const el=document.querySelector('[data-event-category="'+category+'"]');return !!(el&&el.checked);};
-const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316"}[x.kind]||"#94a3b8");
+const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316",stop:"#fb7185",reclaim:"#facc15",tp1_hit:"#34d399"}[x.kind]||"#94a3b8");
 function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="system"||categoryEnabled(x.category));}
 function config(){
  const mode=$("view").value;
@@ -17842,7 +17941,7 @@ function draw(){
  const step=W/Math.max(1,bars.length),body=Math.max(2,Math.min(16,step*.68));
  bars.forEach(x=>{const px=xp(x.time_ms),up=x.close>=x.open,co=up?"#22c55e":"#ef4444";ctx.strokeStyle=co;ctx.beginPath();ctx.moveTo(px,yp(x.high));ctx.lineTo(px,yp(x.low));ctx.stroke();ctx.fillStyle=co;ctx.fillRect(px-body/2,Math.min(yp(x.open),yp(x.close)),body,Math.max(1,Math.abs(yp(x.open)-yp(x.close))));});
  (c.lines||[]).forEach(x=>{const y=yp(x.price);ctx.strokeStyle=x.kind==="sl"?"#fb7185":(x.kind==="tp1"||x.kind==="tp2")?"#34d399":"#eab308";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+W,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(x.label+" "+Number(x.price).toFixed(2),L+8,Math.max(T+12,y-5));});
- (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=markerColor(x);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:4),0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="entry"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
+ (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=markerColor(x);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:4),0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
  ctx.fillStyle="#9fb0c5";for(let i=0;i<=5;i++){const d=new Date(first+span*i/5);ctx.fillText(d.toISOString().slice(0,16).replace("T"," "),L+W*i/5-34,T+H+26);}
 }
 function refresh(){
@@ -17860,11 +17959,30 @@ $("clearEvents").addEventListener("click",()=>{document.querySelectorAll("[data-
 refresh();
 
 function openEntryCase(item){
- const rows=D.detail_1m||[],target=rows.find(x=>x.setup_id===item.setup_id);
+ const rows=D.detail_1m||[],target=rows.find(x=>x.id==="ENTRY1M|"+item.setup_id);
  if(!target)return;
  $("view").value="1m";refresh();$("window").value=target.id;draw();
  canvas.scrollIntoView({behavior:"smooth",block:"center"});
 }
+function openRecoveryCase(item){
+ const rows=D.detail_1m||[],target=rows.find(x=>x.id==="RECOVERY1M|"+item.setup_id);
+ if(!target)return;
+ $("view").value="1m";refresh();$("window").value=target.id;draw();
+ canvas.scrollIntoView({behavior:"smooth",block:"center"});
+}
+const recoveryRows=(D.path_cases||[]).filter(x=>x.post_stop_tp1_reached===true&&Number.isFinite(x.post_stop_first_tp1_time_ms));
+const recoverySummary=$("recoverySummary"),recoveryBody=$("recoveryTable").querySelector("tbody");
+recoverySummary.textContent=recoveryRows.length+" STOP→TP1 cases have a contiguous post-Stop 1M path. Reclaim means a closed candle returned beyond the SL/Entry level in the favorable direction; wick touches alone do not count. Select a row to inspect its extended chart window.";
+recoveryRows.forEach(x=>{
+ const row=document.createElement("tr");row.className="clickable";row.title="Open the extended 1M Stop-to-TP1 recovery window";
+ const values=[x.setup_id,x.side,x.source,x.post_stop_minutes_to_tp1_from_stop,
+  x.post_stop_stop_level_reclaimed===true?"YES":x.post_stop_stop_level_reclaimed===false?"NO":"UNKNOWN",
+  x.post_stop_entry_level_reclaimed===true?"YES":x.post_stop_entry_level_reclaimed===false?"NO":"UNKNOWN",
+  x.post_stop_favorable_close_count,x.post_stop_adverse_close_count,
+  x.entry_failure_diagnosis?.post_stop_mfe_r];
+ values.forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+ row.addEventListener("click",()=>openRecoveryCase(x));recoveryBody.appendChild(row);
+});
 const caseBody=$("cases").querySelector("tbody");
 (D.path_cases||[]).forEach(x=>{
  const row=document.createElement("tr");row.className="clickable";row.title="Click to open this case in the 1M Entry chart";
@@ -20308,6 +20426,14 @@ renderEventHistory();
                 diagnostic.get("tp1_distance_progress_before_stop_pct")
             )
             origin["entry_decision_failure_post_stop_tp1_reached"] = diagnostic.get("post_stop_tp1_reached")
+            origin["entry_decision_failure_post_stop_first_tp1_time_ms"] = diagnostic.get("post_stop_first_tp1_time_ms")
+            origin["entry_decision_failure_post_stop_minutes_to_tp1_from_stop"] = diagnostic.get("post_stop_minutes_to_tp1_from_stop")
+            origin["entry_decision_failure_post_stop_stop_level_reclaimed"] = diagnostic.get("post_stop_stop_level_reclaimed")
+            origin["entry_decision_failure_post_stop_minutes_to_stop_level_reclaim"] = diagnostic.get("post_stop_minutes_to_stop_level_reclaim")
+            origin["entry_decision_failure_post_stop_entry_level_reclaimed"] = diagnostic.get("post_stop_entry_level_reclaimed")
+            origin["entry_decision_failure_post_stop_minutes_to_entry_level_reclaim"] = diagnostic.get("post_stop_minutes_to_entry_level_reclaim")
+            origin["entry_decision_failure_post_stop_favorable_close_count"] = diagnostic.get("post_stop_favorable_close_count")
+            origin["entry_decision_failure_post_stop_adverse_close_count"] = diagnostic.get("post_stop_adverse_close_count")
             origin["entry_decision_failure_entry_delay_minutes"] = diagnostic.get("entry_delay_minutes")
             origin["entry_decision_failure_entry_timing_finding"] = diagnostic.get("entry_timing_finding")
             origin["entry_decision_failure_pre_entry_mfe_r"] = diagnostic.get("pre_entry_mfe_r")
@@ -20495,6 +20621,9 @@ renderEventHistory();
                     round((stop_ms - entry_ms) / 60_000.0, 2)
                     if entry_ms is not None and stop_ms is not None else None
                 ),
+                "entry_price": round(entry, 8) if entry is not None else None,
+                "stop_price": round(stop, 8) if stop is not None else None,
+                "tp1_price": round(target, 8) if target is not None else None,
                 "risk_distance_abs": round(risk, 8) if risk is not None else None,
                 "tp1_distance_abs": round(reward, 8) if reward is not None else None,
                 "risk_reward_1": (
@@ -20515,6 +20644,23 @@ renderEventHistory();
                 "post_stop_mfe_r": None,
                 "post_stop_tp1_reached": None,
                 "post_stop_path_state": "NOT_EVALUATED",
+                "post_stop_first_tp1_time_ms": None,
+                "post_stop_first_tp1_time_utc": None,
+                "post_stop_minutes_to_tp1_from_stop": None,
+                "post_stop_minutes_to_tp1_from_entry": None,
+                "post_stop_first_tp1_candle_high": None,
+                "post_stop_first_tp1_candle_low": None,
+                "post_stop_first_tp1_candle_close": None,
+                "post_stop_stop_level_reclaimed": None,
+                "post_stop_stop_level_reclaim_time_ms": None,
+                "post_stop_minutes_to_stop_level_reclaim": None,
+                "post_stop_entry_level_reclaimed": None,
+                "post_stop_entry_level_reclaim_time_ms": None,
+                "post_stop_minutes_to_entry_level_reclaim": None,
+                "post_stop_stop_level_reclaim_close_count": 0,
+                "post_stop_entry_level_reclaim_close_count": 0,
+                "post_stop_favorable_close_count": 0,
+                "post_stop_adverse_close_count": 0,
                 "pre_candidate_baseline_count": 0,
                 "median_pre_candidate_1m_range": None,
                 "risk_to_median_1m_range_multiple": None,
@@ -20674,7 +20820,14 @@ renderEventHistory();
             post_end = min(horizon_end, tape_end or horizon_end)
             post_gap = False
             post_tp1 = False
+            post_tp1_candle = None
             post_favourable = 0.0
+            post_stop_stop_reclaim_time_ms = None
+            post_stop_entry_reclaim_time_ms = None
+            post_stop_stop_reclaim_close_count = 0
+            post_stop_entry_reclaim_close_count = 0
+            post_stop_favorable_close_count = 0
+            post_stop_adverse_close_count = 0
             while post_expected <= post_end:
                 candle = minute_by_stamp.get(post_expected)
                 if candle is None:
@@ -20687,12 +20840,33 @@ renderEventHistory();
                     else max(0.0, entry - candle["low"])
                 )
                 post_favourable = max(post_favourable, move)
+                stop_level_reclaimed = (
+                    candle["close"] > stop if side == "LONG"
+                    else candle["close"] < stop
+                )
+                entry_level_reclaimed = (
+                    candle["close"] > entry if side == "LONG"
+                    else candle["close"] < entry
+                )
+                if stop_level_reclaimed:
+                    post_stop_stop_reclaim_close_count += 1
+                    if post_stop_stop_reclaim_time_ms is None:
+                        post_stop_stop_reclaim_time_ms = candle["time_ms"]
+                if entry_level_reclaimed:
+                    post_stop_entry_reclaim_close_count += 1
+                    if post_stop_entry_reclaim_time_ms is None:
+                        post_stop_entry_reclaim_time_ms = candle["time_ms"]
+                    post_stop_favorable_close_count += 1
+                elif directional_move(side, candle["close"], entry) < 0:
+                    post_stop_adverse_close_count += 1
+
                 target_touch = (
                     candle["high"] >= target if side == "LONG"
                     else candle["low"] <= target
                 )
                 if target_touch:
                     post_tp1 = True
+                    post_tp1_candle = candle
                     break
                 post_expected += 60_000
 
@@ -20702,8 +20876,43 @@ renderEventHistory();
                 and post_expected > horizon_end
             )
             if post_rows:
-                record["post_stop_observation_count"] = len(post_rows)
-                record["post_stop_mfe_r"] = round(post_favourable / risk, 4)
+                record.update({
+                    "post_stop_observation_count": len(post_rows),
+                    "post_stop_mfe_r": round(post_favourable / risk, 4),
+                    "post_stop_stop_level_reclaimed": bool(post_stop_stop_reclaim_close_count),
+                    "post_stop_stop_level_reclaim_time_ms": post_stop_stop_reclaim_time_ms,
+                    "post_stop_minutes_to_stop_level_reclaim": (
+                        round((post_stop_stop_reclaim_time_ms - stop_ms) / 60_000.0, 2)
+                        if post_stop_stop_reclaim_time_ms is not None else None
+                    ),
+                    "post_stop_entry_level_reclaimed": bool(post_stop_entry_reclaim_close_count),
+                    "post_stop_entry_level_reclaim_time_ms": post_stop_entry_reclaim_time_ms,
+                    "post_stop_minutes_to_entry_level_reclaim": (
+                        round((post_stop_entry_reclaim_time_ms - stop_ms) / 60_000.0, 2)
+                        if post_stop_entry_reclaim_time_ms is not None else None
+                    ),
+                    "post_stop_stop_level_reclaim_close_count": post_stop_stop_reclaim_close_count,
+                    "post_stop_entry_level_reclaim_close_count": post_stop_entry_reclaim_close_count,
+                    "post_stop_favorable_close_count": post_stop_favorable_close_count,
+                    "post_stop_adverse_close_count": post_stop_adverse_close_count,
+                })
+            if post_tp1 and post_tp1_candle is not None:
+                first_tp1_ms = post_tp1_candle["time_ms"]
+                record.update({
+                    "post_stop_first_tp1_time_ms": first_tp1_ms,
+                    "post_stop_first_tp1_time_utc": datetime.fromtimestamp(
+                        first_tp1_ms / 1000.0, timezone.utc,
+                    ).isoformat(),
+                    "post_stop_minutes_to_tp1_from_stop": round(
+                        (first_tp1_ms - stop_ms) / 60_000.0, 2
+                    ),
+                    "post_stop_minutes_to_tp1_from_entry": round(
+                        (first_tp1_ms - entry_ms) / 60_000.0, 2
+                    ),
+                    "post_stop_first_tp1_candle_high": post_tp1_candle["high"],
+                    "post_stop_first_tp1_candle_low": post_tp1_candle["low"],
+                    "post_stop_first_tp1_candle_close": post_tp1_candle["close"],
+                })
             if post_tp1:
                 record["post_stop_tp1_reached"] = True
                 record["post_stop_path_state"] = "TP1_REACHED_AFTER_STOP"
@@ -20897,6 +21106,80 @@ renderEventHistory();
             key = str(record.get("diagnosis") or "INSUFFICIENT_EVIDENCE")
             by_diagnosis.setdefault(key, []).append(item)
         aggregate = summarize(stop_cases)
+        post_stop_recovery_cases = []
+        for item in stop_cases:
+            record = item.get("entry_failure_diagnosis") or {}
+            if record.get("post_stop_tp1_reached") is not True:
+                continue
+            post_stop_recovery_cases.append({
+                "setup_id": record.get("setup_id"),
+                "source": record.get("source"),
+                "side": record.get("side"),
+                "entry_time_ms": record.get("entry_time_ms"),
+                "stop_time_ms": record.get("stop_time_ms"),
+                "first_tp1_time_ms": record.get("post_stop_first_tp1_time_ms"),
+                "first_tp1_time_utc": record.get("post_stop_first_tp1_time_utc"),
+                "minutes_to_tp1_from_stop": record.get("post_stop_minutes_to_tp1_from_stop"),
+                "minutes_to_tp1_from_entry": record.get("post_stop_minutes_to_tp1_from_entry"),
+                "entry_price": record.get("entry_price"),
+                "stop_price": record.get("stop_price"),
+                "tp1_price": record.get("tp1_price"),
+                "stop_level_reclaimed": record.get("post_stop_stop_level_reclaimed"),
+                "stop_level_reclaim_time_ms": record.get("post_stop_stop_level_reclaim_time_ms"),
+                "minutes_to_stop_level_reclaim": record.get("post_stop_minutes_to_stop_level_reclaim"),
+                "entry_level_reclaimed": record.get("post_stop_entry_level_reclaimed"),
+                "entry_level_reclaim_time_ms": record.get("post_stop_entry_level_reclaim_time_ms"),
+                "minutes_to_entry_level_reclaim": record.get("post_stop_minutes_to_entry_level_reclaim"),
+                "stop_level_reclaim_close_count": record.get("post_stop_stop_level_reclaim_close_count", 0),
+                "entry_level_reclaim_close_count": record.get("post_stop_entry_level_reclaim_close_count", 0),
+                "favorable_close_count": record.get("post_stop_favorable_close_count", 0),
+                "adverse_close_count": record.get("post_stop_adverse_close_count", 0),
+                "post_stop_mfe_r": record.get("post_stop_mfe_r"),
+                "first_tp1_candle_high": record.get("post_stop_first_tp1_candle_high"),
+                "first_tp1_candle_low": record.get("post_stop_first_tp1_candle_low"),
+                "first_tp1_candle_close": record.get("post_stop_first_tp1_candle_close"),
+            })
+        post_stop_recovery_audit = {
+            "version": "POST_STOP_RECOVERY_AUDIT_1.0",
+            "status": "READY" if post_stop_recovery_cases else (
+                "NO_POST_STOP_TP1_CASES" if stop_cases else "NO_STOP_CASES"
+            ),
+            "diagnostic_only": True,
+            "stop_case_count": len(stop_cases),
+            "tp1_reached_after_stop_count": len(post_stop_recovery_cases),
+            "stop_level_reclaimed_count": sum(
+                1 for item in post_stop_recovery_cases if item.get("stop_level_reclaimed") is True
+            ),
+            "entry_level_reclaimed_count": sum(
+                1 for item in post_stop_recovery_cases if item.get("entry_level_reclaimed") is True
+            ),
+            "both_levels_reclaimed_count": sum(
+                1 for item in post_stop_recovery_cases
+                if item.get("stop_level_reclaimed") is True and item.get("entry_level_reclaimed") is True
+            ),
+            "median_minutes_to_tp1_from_stop": median([
+                item.get("minutes_to_tp1_from_stop") for item in post_stop_recovery_cases
+            ]),
+            "median_minutes_to_stop_level_reclaim": median([
+                item.get("minutes_to_stop_level_reclaim") for item in post_stop_recovery_cases
+            ]),
+            "median_minutes_to_entry_level_reclaim": median([
+                item.get("minutes_to_entry_level_reclaim") for item in post_stop_recovery_cases
+            ]),
+            "cases": sorted(
+                post_stop_recovery_cases,
+                key=lambda item: (
+                    item.get("stop_time_ms") if item.get("stop_time_ms") is not None else 0,
+                    item.get("setup_id") or "",
+                ),
+            ),
+            "interpretation_policy": (
+                "Only contiguous closed 1M candles strictly after the Stop-touch candle are used. "
+                "A level reclaim means a later candle close returned to the favorable side of that level; "
+                "a wick touch alone does not count. TP1-after-Stop is a retrospective OHLC sequence, "
+                "not proof of a real fill, causal Stop error, or executable alternative."
+            ),
+        }
         return {
             "status": (
                 "READY" if stop_cases and any(
@@ -20923,6 +21206,7 @@ renderEventHistory();
             "by_source": by_source,
             "by_side": by_side,
             "by_source_side": by_source_side,
+            "post_stop_recovery_audit": post_stop_recovery_audit,
             "cases": [
                 item.get("entry_failure_diagnosis") for item in stop_cases
             ],
