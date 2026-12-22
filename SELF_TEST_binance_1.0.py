@@ -9887,6 +9887,8 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         self.assertEqual(recovered["context_ready_counts"]["15m"], 1)
         self.assertEqual(recovered["context_ready_counts"]["1h"], 1)
         self.assertEqual(no_tp1["context_ready_counts"]["both_timeframes"], 1)
+        self.assertTrue(recovered["post_stop_path_descriptive"]["not_for_stop_context_comparison"])
+        self.assertIn("Variable-length", recovered["post_stop_path_descriptive"]["observation_window_note"])
 
         pattern_comparison = audit["factor_comparison"]["15m.pattern"]
         self.assertEqual(pattern_comparison["context_ready_recovered_count"], 1)
@@ -9903,6 +9905,15 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
             if item["resolved_comparison_count"]:
                 self.assertIsNotNone(item["recovery_rate_wilson_95_ci_pct"])
                 self.assertEqual(len(item["recovery_rate_wilson_95_ci_pct"]), 2)
+                self.assertIn(item["sample_size_tier"], {"VERY_SMALL", "SMALL", "MODERATE", "LARGE"})
+                self.assertEqual(item["small_sample_flag"], item["resolved_comparison_count"] < 20)
+
+        chart_html = APP.HistoricalReplayEngine._render_replay_chart_html(
+            {"post_stop_recovery_audit": {"comparative_cohort_audit": audit}},
+            path_audit={},
+        )
+        self.assertIn('id="recoveryFactorTable"', chart_html)
+        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.0", chart_html)
 
         self.assertEqual(
             cases[0]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
