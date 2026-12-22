@@ -17385,8 +17385,7 @@ class HistoricalReplayEngine:
             key: summarize(group) for key, group in sorted(by_side_source.items())
         }
 
-        factor_fields = (
-            "v2_reversal_long_state", "v2_reversal_short_state",
+        common_factor_fields = (
             "structure_15m", "structure_1h", "structure_4h",
             "v2_daily_bias", "v2_breakout_state", "v2_trend_state",
             "v2_major_wave_context_status",
@@ -17406,7 +17405,11 @@ class HistoricalReplayEngine:
                     and path_resolution(item) == resolution
                 ]
                 side_factors = {}
-                for field in factor_fields:
+                side_factor_fields = common_factor_fields + (
+                    ("v2_reversal_long_state",) if side == "LONG"
+                    else ("v2_reversal_short_state",)
+                )
+                for field in side_factor_fields:
                     buckets = {}
                     for item in side_rows:
                         snapshot = item.get("entry_precondition_snapshot") or {}
