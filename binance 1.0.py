@@ -1022,6 +1022,13 @@ def replay_report_uploadable(replay_result, upload_active=False):
             and json_path.suffix.lower() == ".json"
             and csv_path.suffix.lower() == ".csv"
             and json_path.stem == csv_path.stem
+            and (
+                not files.get("chart_html_path")
+                or (
+                    Path(str(files["chart_html_path"])).is_file()
+                    and Path(str(files["chart_html_path"])).suffix.lower() == ".html"
+                )
+            )
         )
     except (OSError, TypeError, ValueError):
         return False
@@ -1043,8 +1050,12 @@ def upload_replay_reports_to_github(token, files, *,
         raise ValueError("Đường dẫn thư mục Replay trên GitHub không hợp lệ.")
 
     local_files = []
-    for key, expected_suffix in (("json_path", ".json"), ("csv_path", ".csv")):
+    for key, expected_suffix in (
+        ("json_path", ".json"), ("csv_path", ".csv"), ("chart_html_path", ".html"),
+    ):
         value = files.get(key)
+        if not value and key == "chart_html_path":
+            continue
         if not value:
             raise ValueError(f"Thiếu Replay {expected_suffix.upper()} report.")
         local_path = Path(str(value))
@@ -1052,18 +1063,19 @@ def upload_replay_reports_to_github(token, files, *,
             raise ValueError(f"File Replay không tồn tại hoặc sai định dạng: {local_path.name}")
         if key == "json_path" and local_path.stat().st_size <= 0:
             raise ValueError("Replay JSON report đang trống.")
-        if len(local_files) == 1 and local_path.stem != local_files[0][0].stem:
+        if key in ("json_path", "csv_path") and len(local_files) == 1 and local_path.stem != local_files[0][0].stem:
             raise ValueError("Replay JSON và CSV không cùng một lượt Replay.")
         if local_path.stat().st_size > 95 * 1024 * 1024:
             raise ValueError(f"File {local_path.name} vượt giới hạn an toàn 95 MB cho GitHub Contents API.")
         local_files.append((local_path, expected_suffix))
-    if local_files[0][0].stem != local_files[1][0].stem:
+    if len(local_files) < 2 or local_files[0][0].stem != local_files[1][0].stem:
         raise ValueError("Replay JSON và CSV không cùng một lượt Replay.")
 
     uploaded = []
     remote_names = {
         ".json": "BTCUSDT_LATEST_REPLAY.json",
         ".csv": "BTCUSDT_LATEST_REPLAY.csv",
+        ".html": "BTCUSDT_LATEST_REPLAY_CHART.html",
     }
     for local_path, suffix in local_files:
         remote_name = remote_names[suffix]
@@ -16575,6 +16587,520 @@ class HistoricalReplayEngine:
                 })
         return scorecard
 
+
+    @staticmethod
+    def _build_replay_chart_price_path_audit(
+        timeline, execution_audit, execution_candles_1m=None,
+        candles_15m=None, candles_4h=None, swing_events=None,
+        system_events=None, start_ms=None, end_ms=None,
+        major_extreme_scorecard=None, path_horizon_minutes=480,
+    ):
+        """Build chart-ready OHLC/event data and strictly post-Entry path metrics."""
+        from bisect import bisect_right
+
+        def stamp(value):
+            if isinstance(value, bool) or value is None:
+                return None
+            if isinstance(value, (int, float)):
+                try:
+                    numeric = float(value)
+                    return int(numeric) if math.isfinite(numeric) else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return int(parsed.timestamp() * 1000)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def num(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def clean_candles(items, interval_ms, lower=None, upper=None):
+            result = []
+            for item in items or []:
+                if not isinstance(item, dict):
+                    continue
+                close_ms = stamp(item.get("close_time_ms") or item.get("time_ms"))
+                values = {key: num(item.get(key)) for key in ("open", "high", "low", "close")}
+                if close_ms is None or any(value is None for value in values.values()):
+                    continue
+                o, high, low, close = values["open"], values["high"], values["low"], values["close"]
+                if low <= 0 or high < max(o, close, low) or low > min(o, close):
+                    continue
+                if lower is not None and close_ms < lower:
+                    continue
+                if upper is not None and close_ms > upper:
+                    continue
+                result.append({
+                    "time_ms": close_ms,
+                    "open_time_ms": stamp(item.get("open_time_ms")) or close_ms - interval_ms + 1,
+                    **values,
+                })
+            result.sort(key=lambda item: item["time_ms"])
+            return result
+
+        try:
+            horizon = max(60, min(1440, int(path_horizon_minutes)))
+        except (TypeError, ValueError, OverflowError):
+            horizon = 480
+        minute_rows = clean_candles(execution_candles_1m, 60_000)
+        minute_stamps = [item["time_ms"] for item in minute_rows]
+        fifteen_rows = clean_candles(candles_15m, 15 * 60_000)
+        fifteen_stamps = [item["time_ms"] for item in fifteen_rows]
+        timeline_by_setup = {}
+        for row in timeline or []:
+            if isinstance(row, dict):
+                setup = str(row.get("entry_decision_candidate_setup_id") or "").strip()
+                if setup and setup not in timeline_by_setup:
+                    timeline_by_setup[setup] = row
+
+        audit = execution_audit if isinstance(execution_audit, dict) else {}
+        raw_cases = audit.get("cases") or []
+        path_cases, path_status_counts, first_event_counts = [], {}, {}
+        mfe_values, mae_values = [], []
+        measured_count = 0
+        for case in raw_cases:
+            if not isinstance(case, dict):
+                continue
+            setup = str(case.get("setup_id") or "")
+            side = str(case.get("side") or "").upper()
+            entry_ms = stamp(case.get("entry_time_ms")) or stamp(case.get("entry_time_utc"))
+            entry = num(case.get("estimated_fill_price"))
+            stop, tp1 = num(case.get("stop_loss")), num(case.get("take_profit_1"))
+            outcome = str(case.get("outcome") or "UNKNOWN").upper()
+            risk = entry - stop if side == "LONG" and entry is not None and stop is not None else (
+                stop - entry if side == "SHORT" and entry is not None and stop is not None else None
+            )
+            path, gap, source, complete = [], False, None, False
+            status = "NO_ESTIMATED_ENTRY_TOUCH"
+            first_event, first_event_ms = None, None
+            mfe_event = mae_event = mfe_full = mae_full = 0.0
+
+            if entry_ms is not None and entry is not None and entry > 0:
+                if "AMBIGUOUS" in outcome or "SAME_CANDLE" in outcome:
+                    status = "AMBIGUOUS_ENTRY_TOUCH_NO_FILL_ASSUMPTION"
+                elif risk is None or risk <= 0 or tp1 is None:
+                    status = "INVALID_ENTRY_RISK_OR_TARGET_REFERENCE"
+                else:
+                    left = bisect_right(minute_stamps, entry_ms)
+                    available = minute_rows[left:left + horizon]
+                    if available:
+                        expected = entry_ms + 60_000
+                        for candle in available:
+                            if candle["time_ms"] != expected:
+                                gap = True
+                                break
+                            path.append(candle)
+                            expected += 60_000
+                        source = "BINANCE_USDM_FUTURES_1M_OHLC"
+                        complete = len(path) == horizon and not gap
+                        status = "COMPLETE_1M_PATH" if complete else (
+                            "1M_PATH_GAP" if gap else "PARTIAL_1M_PATH"
+                        )
+                    else:
+                        left = bisect_right(fifteen_stamps, entry_ms)
+                        available = fifteen_rows[left:left + max(1, horizon // 15)]
+                        if available:
+                            path = available
+                            source = "BINANCE_USDM_FUTURES_15M_OHLC_FALLBACK"
+                            complete = len(path) == max(1, horizon // 15)
+                            status = "COMPLETE_15M_FALLBACK_PATH" if complete else "PARTIAL_15M_FALLBACK_PATH"
+                        else:
+                            status = "NO_POST_ENTRY_OHLC"
+
+                    if path:
+                        for candle in path:
+                            if side == "LONG":
+                                favourable = max(0.0, candle["high"] - entry)
+                                adverse = max(0.0, entry - candle["low"])
+                                stop_touch, target_touch = candle["low"] <= stop, candle["high"] >= tp1
+                            else:
+                                favourable = max(0.0, entry - candle["low"])
+                                adverse = max(0.0, candle["high"] - entry)
+                                stop_touch, target_touch = candle["high"] >= stop, candle["low"] <= tp1
+                            mfe_full, mae_full = max(mfe_full, favourable), max(mae_full, adverse)
+                            if first_event is None:
+                                mfe_event, mae_event = max(mfe_event, favourable), max(mae_event, adverse)
+                                if stop_touch and target_touch:
+                                    first_event, first_event_ms = "STOP_AND_TP1_SAME_CANDLE_AMBIGUOUS", candle["time_ms"]
+                                elif stop_touch:
+                                    first_event, first_event_ms = "STOP", candle["time_ms"]
+                                elif target_touch:
+                                    first_event, first_event_ms = "TP1", candle["time_ms"]
+
+                        mfe_r, mae_r = round(mfe_event / risk, 4), round(mae_event / risk, 4)
+                        mfe_full_r, mae_full_r = round(mfe_full / risk, 4), round(mae_full / risk, 4)
+                        measured_count += 1
+                        mfe_values.append(mfe_r)
+                        mae_values.append(mae_r)
+                        first_key = first_event or "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH"
+                        first_event_counts[first_key] = first_event_counts.get(first_key, 0) + 1
+                        expected_event = (
+                            "STOP" if outcome == "STOP_BEFORE_TP1"
+                            else "TP1" if ("TP1_REACHED" in outcome or "TP2_REACHED" in outcome or "TP1_THEN_STOP" in outcome)
+                            else None
+                        )
+                        matches = (
+                            first_event == expected_event
+                            if expected_event and first_event in ("STOP", "TP1") else None
+                        )
+                        case.update({
+                            "price_path_status": status,
+                            "price_path_source": source,
+                            "price_path_horizon_minutes": horizon,
+                            "price_path_observed_bars": len(path),
+                            "price_path_observed_minutes": len(path) if source == "BINANCE_USDM_FUTURES_1M_OHLC" else len(path) * 15,
+                            "price_path_complete": complete,
+                            "price_path_data_gap": gap,
+                            "price_path_first_event": first_key,
+                            "price_path_first_event_time_ms": first_event_ms,
+                            "price_path_first_event_time_utc": (
+                                datetime.fromtimestamp(first_event_ms / 1000, timezone.utc).isoformat()
+                                if first_event_ms is not None else None
+                            ),
+                            "price_path_mfe_r_to_first_event": mfe_r,
+                            "price_path_mae_r_to_first_event": mae_r,
+                            "price_path_mfe_r_full_observed_window": mfe_full_r,
+                            "price_path_mae_r_full_observed_window": mae_full_r,
+                            "price_path_tp1_progress_pct_to_first_event": (
+                                round(mfe_event / abs(tp1 - entry) * 100, 2) if tp1 != entry else None
+                            ),
+                            "price_path_first_event_matches_execution_audit": matches,
+                            "price_path_start_time_ms": path[0]["time_ms"],
+                            "price_path_end_time_ms": path[-1]["time_ms"],
+                            "price_path_entry_candle_excluded": True,
+                        })
+                    else:
+                        case.update({
+                            "price_path_status": status, "price_path_source": source,
+                            "price_path_horizon_minutes": horizon, "price_path_observed_bars": 0,
+                            "price_path_observed_minutes": 0, "price_path_complete": False,
+                            "price_path_data_gap": gap, "price_path_entry_candle_excluded": True,
+                        })
+            else:
+                case.update({
+                    "price_path_status": status, "price_path_source": None,
+                    "price_path_horizon_minutes": horizon, "price_path_observed_bars": 0,
+                    "price_path_observed_minutes": 0, "price_path_complete": False,
+                    "price_path_data_gap": False, "price_path_entry_candle_excluded": True,
+                })
+
+            status = str(case.get("price_path_status") or status)
+            path_status_counts[status] = path_status_counts.get(status, 0) + 1
+            origin = timeline_by_setup.get(setup)
+            if origin is not None and origin.get("entry_decision_candidate_setup_is_new") is True:
+                origin.update({
+                    "entry_decision_price_path_status": status,
+                    "entry_decision_price_path_source": case.get("price_path_source"),
+                    "entry_decision_price_path_mfe_r": case.get("price_path_mfe_r_to_first_event"),
+                    "entry_decision_price_path_mae_r": case.get("price_path_mae_r_to_first_event"),
+                    "entry_decision_price_path_first_event": case.get("price_path_first_event"),
+                    "entry_decision_price_path_complete": case.get("price_path_complete", False),
+                })
+            path_cases.append({
+                "setup_id": setup, "side": side, "source": str(case.get("source") or "UNKNOWN"),
+                "candidate_time_ms": stamp(case.get("candidate_time_ms")),
+                "candidate_price": num(case.get("candidate_price")),
+                "entry_time_ms": entry_ms, "entry_price": entry,
+                "stop_loss": stop, "take_profit_1": tp1, "take_profit_2": num(case.get("take_profit_2")),
+                "outcome": outcome, "path_status": status, "path_source": case.get("price_path_source"),
+                "path_observed_minutes": case.get("price_path_observed_minutes", 0),
+                "path_complete": case.get("price_path_complete", False),
+                "path_first_event": case.get("price_path_first_event"),
+                "mfe_r_to_first_event": case.get("price_path_mfe_r_to_first_event"),
+                "mae_r_to_first_event": case.get("price_path_mae_r_to_first_event"),
+                "mfe_r_full_observed_window": case.get("price_path_mfe_r_full_observed_window"),
+                "mae_r_full_observed_window": case.get("price_path_mae_r_full_observed_window"),
+                "tp1_progress_pct_to_first_event": case.get("price_path_tp1_progress_pct_to_first_event"),
+                "first_event_matches_execution_audit": case.get("price_path_first_event_matches_execution_audit"),
+                "verified_fill": False,
+            })
+
+        def median(values):
+            clean = sorted(float(v) for v in values if v is not None and math.isfinite(float(v)))
+            if not clean:
+                return None
+            mid = len(clean) // 2
+            return round(clean[mid] if len(clean) % 2 else (clean[mid - 1] + clean[mid]) / 2, 4)
+
+        def cohort(field):
+            groups = {}
+            for key in sorted({str(item.get(field) or "UNKNOWN") for item in path_cases}):
+                rows = [x for x in path_cases if str(x.get(field) or "UNKNOWN") == key]
+                measured = [x for x in rows if x.get("mfe_r_to_first_event") is not None]
+                groups[key] = {
+                    "case_count": len(rows), "measured_path_count": len(measured),
+                    "complete_path_count": sum(1 for x in measured if x.get("path_complete")),
+                    "median_mfe_r_to_first_event": median([x.get("mfe_r_to_first_event") for x in measured]),
+                    "median_mae_r_to_first_event": median([x.get("mae_r_to_first_event") for x in measured]),
+                    "first_event_counts": {
+                        event: sum(1 for x in measured if x.get("path_first_event") == event)
+                        for event in sorted({str(x.get("path_first_event") or "UNKNOWN") for x in measured})
+                    },
+                }
+            return groups
+
+        lower, upper = stamp(start_ms), stamp(end_ms)
+        chart_4h = clean_candles(candles_4h, 4 * 60 * 60 * 1000, lower, upper)
+        chart_15m = clean_candles(candles_15m, 15 * 60_000, lower, upper)
+        swings = []
+        for event in swing_events or []:
+            if not isinstance(event, dict):
+                continue
+            swing = event.get("swing") if isinstance(event.get("swing"), dict) else event
+            layer = str(swing.get("layer") or event.get("state") or "").upper()
+            pivot_ms, price = stamp(swing.get("pivot_time_ms")), num(swing.get("price"))
+            if layer in ("MAJOR", "INTERMEDIATE") and pivot_ms is not None and price is not None:
+                swings.append({
+                    "swing_id": str(swing.get("swing_id") or ""), "time_ms": pivot_ms,
+                    "confirmed_at_ms": stamp(swing.get("confirmed_at_ms")), "price": price,
+                    "type": str(swing.get("type") or "").upper(), "layer": layer,
+                    "role": str(swing.get("role") or ""),
+                })
+        swings.sort(key=lambda item: item["time_ms"])
+
+        entry_markers = []
+        for item in path_cases:
+            if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
+                entry_markers.append({
+                    "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
+                    "label": "V2 Candidate " + item["setup_id"], "kind": "candidate",
+                })
+            if item.get("entry_time_ms") is not None and item.get("entry_price") is not None:
+                entry_markers.append({
+                    "time_ms": item["entry_time_ms"], "price": item["entry_price"],
+                    "label": "Estimated Entry " + item["setup_id"], "kind": "entry",
+                })
+
+        relevant_types = {"BREAKOUT_DETECTED", "V2_BREAKOUT_DETECTED", "REVERSAL_SETUP", "REVERSAL_SETUP_SIGNAL_RESTORED"}
+        chart_events, all_event_counts = [], {}
+        for event in system_events or []:
+            if not isinstance(event, dict):
+                continue
+            event_type = str(event.get("event_type") or "")
+            all_event_counts[event_type] = all_event_counts.get(event_type, 0) + 1
+            if event_type not in relevant_types:
+                continue
+            event_ms, price = stamp(event.get("time_utc") or event.get("time_ms")), num(event.get("price"))
+            if event_ms is not None and price is not None:
+                chart_events.append({
+                    "time_ms": event_ms, "price": price, "label": event_type,
+                    "kind": "system", "direction": event.get("direction"), "state": event.get("state"),
+                })
+
+        scorecard = major_extreme_scorecard if isinstance(major_extreme_scorecard, dict) else {}
+        score_extremes = scorecard.get("extremes") or []
+        case_by_id = {item["setup_id"]: item for item in path_cases if item.get("setup_id")}
+        detail_15m = []
+        for swing in swings:
+            if swing["layer"] != "MAJOR":
+                continue
+            if lower is not None and swing["time_ms"] < lower:
+                continue
+            if upper is not None and swing["time_ms"] > upper:
+                continue
+            lo, hi = swing["time_ms"] - 12 * 3600_000, swing["time_ms"] + 12 * 3600_000
+            bars = [x for x in chart_15m if lo <= x["time_ms"] <= hi]
+            if not bars:
+                continue
+            markers = [{
+                "time_ms": swing["time_ms"], "price": swing["price"],
+                "label": swing["role"] or swing["type"], "kind": "major",
+            }]
+            lines = [{"price": swing["price"], "label": "Major pivot", "kind": "pivot"}]
+            nearby = [
+                x for x in path_cases
+                if (x.get("candidate_time_ms") is not None and lo <= x["candidate_time_ms"] <= hi)
+                or (x.get("entry_time_ms") is not None and lo <= x["entry_time_ms"] <= hi)
+            ]
+            for item in nearby:
+                if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
+                    markers.append({"time_ms": item["candidate_time_ms"], "price": item["candidate_price"], "label": "Candidate " + item["setup_id"], "kind": "candidate"})
+                if item.get("entry_time_ms") is not None and item.get("entry_price") is not None:
+                    markers.append({"time_ms": item["entry_time_ms"], "price": item["entry_price"], "label": "Entry " + item["setup_id"], "kind": "entry"})
+                for field, label in (("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
+                    level = num(item.get(field))
+                    if level is not None and not any(abs(line["price"] - level) < 1e-9 for line in lines):
+                        lines.append({"price": level, "label": label + " " + item["setup_id"], "kind": label.lower()})
+            markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
+            detail_15m.append({
+                "id": swing["swing_id"], "title": swing["role"] + " · " + swing["type"] + " · " + str(round(swing["price"], 2)),
+                "candles": bars, "markers": markers, "price_lines": lines,
+                "nearby_entry_case_count": len(nearby),
+            })
+
+        detail_1m, seen_setups = [], set()
+        for extreme in score_extremes:
+            if not isinstance(extreme, dict) or extreme.get("match_status") != "MATCHED":
+                continue
+            setup = str(extreme.get("matched_setup_id") or "")
+            item = case_by_id.get(setup)
+            entry_ms = stamp(extreme.get("entry_time_ms"))
+            if not item or entry_ms is None or setup in seen_setups:
+                continue
+            seen_setups.add(setup)
+            lo, hi = entry_ms - 60 * 60_000, entry_ms + 120 * 60_000
+            left, right = bisect_right(minute_stamps, lo - 1), bisect_right(minute_stamps, hi)
+            bars = minute_rows[left:right]
+            if not bars:
+                continue
+            markers = []
+            if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
+                markers.append({"time_ms": item["candidate_time_ms"], "price": item["candidate_price"], "label": "V2 Candidate", "kind": "candidate"})
+            markers.append({"time_ms": entry_ms, "price": item["entry_price"], "label": "Estimated Entry", "kind": "entry"})
+            lines = []
+            for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
+                level = num(item.get(field))
+                if level is not None:
+                    lines.append({"price": level, "label": label, "kind": label.lower()})
+            detail_1m.append({
+                "id": setup, "title": str(extreme.get("role") or "MAJOR") + " · " + item["side"] + " · Entry " + str(round(item["entry_price"], 2)),
+                "candles": bars, "markers": markers, "price_lines": lines,
+                "path_status": item.get("path_status"), "mfe_r": item.get("mfe_r_to_first_event"),
+                "mae_r": item.get("mae_r_to_first_event"), "first_event": item.get("path_first_event"),
+                "execution_outcome": item.get("outcome"),
+            })
+
+        path_audit = {
+            "status": "READY" if path_cases else "NO_EXECUTION_CASES",
+            "version": "CHART_PRICE_PATH_AUDIT_1.0",
+            "diagnostic_only": True,
+            "chart_artifact": "BTCUSDT_LATEST_REPLAY_CHART.html",
+            "price_source": "BINANCE_USDM_FUTURES_API_KLINES",
+            "entry_case_count": len(path_cases),
+            "entry_touch_case_count": sum(1 for x in path_cases if x.get("entry_time_ms") is not None),
+            "measured_path_count": measured_count,
+            "complete_path_count": sum(1 for x in path_cases if x.get("path_complete")),
+            "path_status_counts": dict(sorted(path_status_counts.items())),
+            "first_event_counts": dict(sorted(first_event_counts.items())),
+            "median_mfe_r_to_first_event": median(mfe_values),
+            "median_mae_r_to_first_event": median(mae_values),
+            "by_side": cohort("side"),
+            "by_source": cohort("source"),
+            "path_horizon_minutes": horizon,
+            "path_scope": "MFE/MAE to first SL/TP1 touch after estimated Entry; full observed-window excursions are reported separately.",
+            "lookahead_control": (
+                "Only closed 1M candles with close_time_ms strictly greater than the estimated Entry candle close are used; "
+                "the Entry-touch candle is excluded. If 1M data is unavailable, the next closed 15M candles are used as an explicit fallback."
+            ),
+            "execution_fill_status": "ESTIMATED_OHLC_TOUCH_NOT_VERIFIED_EXCHANGE_FILL",
+            "verified_fill_count": 0,
+            "candles": {
+                "4h_overview_count": len(chart_4h), "15m_source_count": len(chart_15m),
+                "1m_source_count": len(minute_rows),
+                "major_swing_count": sum(1 for x in swings if x["layer"] == "MAJOR"),
+                "intermediate_swing_count": sum(1 for x in swings if x["layer"] == "INTERMEDIATE"),
+                "system_event_counts": dict(sorted(all_event_counts.items())),
+                "15m_detail_panel_count": len(detail_15m), "1m_entry_detail_panel_count": len(detail_1m),
+            },
+            "cases": path_cases,
+            "limitations": [
+                "This is a retrospective OHLC visualization and price-path audit, not a live signal or Entry authority.",
+                "MFE/MAE use closed candles after the estimated Entry candle and do not represent verified exchange fills.",
+                "The first SL/TP1 touch is ambiguous when both levels occur inside one 1M candle.",
+                "Paths shorter than 480 minutes are partial and must not be compared as complete observations.",
+                "Major pivots are drawn at pivot time but become observable only after their confirmation time.",
+                "15M and 1M detail panels are generated around Major pivots and their matched setups; the CSV retains the full timeline.",
+            ],
+        }
+        chart_data = {
+            "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
+            "market": "BINANCE_USDM_FUTURES", "candles_4h": chart_4h,
+            "swings": swings, "entry_markers": entry_markers, "system_events": chart_events,
+            "detail_15m": detail_15m, "detail_1m": detail_1m, "path_cases": path_cases,
+        }
+        return path_audit, chart_data
+
+    @staticmethod
+    def _render_replay_chart_html(chart_data, path_audit=None):
+        """Render an offline, self-contained 4H/15M/1M Replay chart."""
+        if not isinstance(chart_data, dict):
+            return ""
+        data = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        audit = path_audit if isinstance(path_audit, dict) else {}
+        summary = (
+            "4H candles: " + str(len(chart_data.get("candles_4h") or []))
+            + " · Swing markers: " + str(len(chart_data.get("swings") or []))
+            + " · V2 cases: " + str(len(chart_data.get("path_cases") or []))
+            + " · Measured paths: " + str(audit.get("measured_path_count", 0))
+            + " · Verified fills: 0"
+        )
+        return r"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTCUSDT Binance 1.0 Chart Replay Audit</title>
+<style>
+body{margin:0;padding:20px;background:#08111f;color:#e5edf7;font:14px Segoe UI,Arial,sans-serif}
+h1{font-size:22px;margin:0 0 6px}.muted{color:#9fb0c5;font-size:12px;line-height:1.5}
+.panel{background:#101d30;border:1px solid #263b57;border-radius:10px;padding:14px;margin:14px 0}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}select{background:#162338;color:#e5edf7;border:1px solid #34455f;border-radius:6px;padding:8px;min-width:230px}
+canvas{width:100%;height:auto;background:#0b1728;border:1px solid #283b55;border-radius:8px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:#b9c7d8;font-size:12px;margin:10px 0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:7px 9px;border-bottom:1px solid #27374e;text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#17263b}.tablewrap{overflow:auto;max-height:520px}.good{color:#83d6a3}.warn{color:#f5c16c}
+</style></head><body>
+<h1>BTCUSDT · Binance 1.0 Chart Replay Audit</h1>
+<div class="muted">API OHLC → event overlays → visual review → post-Entry price-path metrics. Diagnostic only; V2 Entry authority is unchanged.</div>
+<div class="panel"><div id="summary" class="muted">__SUMMARY__</div></div>
+<div class="toolbar">
+<label>View <select id="view"><option value="4h">4H · full replay overview</option><option value="15m">15M · around Major pivots</option><option value="1m">1M · Entry execution detail</option></select></label>
+<label>Window <select id="window"></select></label></div>
+<div class="panel"><canvas id="chart" width="1600" height="680"></canvas><div class="legend">
+<span><i class="dot" style="background:#eab308"></i>Major</span><span><i class="dot" style="background:#a78bfa"></i>Intermediate</span>
+<span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span><span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>
+<span><i class="dot" style="background:#fb7185"></i>System event</span></div><div id="caption" class="muted"></div></div>
+<div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate.</div>
+<div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
+<script>
+const D=__DATA__, $=id=>document.getElementById(id), canvas=$("chart"),ctx=canvas.getContext("2d");
+$("summary").textContent="__SUMMARY__";
+const color=k=>({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316",system:"#fb7185"}[k]||"#94a3b8");
+function config(){
+ const mode=$("view").value;
+ if(mode==="4h"){
+  const markers=[];
+  (D.swings||[]).forEach(x=>markers.push({time_ms:x.time_ms,price:x.price,label:x.role+" "+x.type,kind:x.layer==="MAJOR"?"major":"intermediate"}));
+  (D.entry_markers||[]).forEach(x=>markers.push(x));(D.system_events||[]).forEach(x=>markers.push(x));
+  return {candles:D.candles_4h||[],markers,lines:[],caption:"4H API candles. Pivot markers are retrospective labels; they are knowable only at confirmed_at."};
+ }
+ const rows=mode==="15m"?(D.detail_15m||[]):(D.detail_1m||[]);
+ const selected=rows.find(x=>x.id===$("window").value)||rows[0];
+ if(!selected)return {candles:[],markers:[],lines:[],caption:"No detail candles available."};
+ return {candles:selected.candles||[],markers:selected.markers||[],lines:selected.price_lines||[],
+ caption:selected.title+" · "+(selected.path_status||"")+" · MFE "+(selected.mfe_r??"—")+"R · MAE "+(selected.mae_r??"—")+"R · "+(selected.first_event||"")};
+}
+function draw(){
+ const c=config(),bars=c.candles||[];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="#0b1728";ctx.fillRect(0,0,canvas.width,canvas.height);$("caption").textContent=c.caption||"";
+ if(!bars.length){ctx.fillStyle="#fff";ctx.fillText("No candles available.",60,80);return;}
+ const L=92,R=28,T=38,B=58,W=canvas.width-L-R,H=canvas.height-T-B;
+ const lo=Math.min(...bars.map(x=>x.low),...(c.lines||[]).map(x=>x.price)),hi=Math.max(...bars.map(x=>x.high),...(c.lines||[]).map(x=>x.price)),pad=Math.max((hi-lo)*.06,hi*.0005),min=lo-pad,max=hi+pad;
+ const first=bars[0].time_ms,last=bars[bars.length-1].time_ms,span=Math.max(1,last-first),xp=t=>L+(t-first)/span*W,yp=p=>T+(max-p)/(max-min)*H;
+ ctx.font="12px Segoe UI";ctx.strokeStyle="#25364d";ctx.fillStyle="#9fb0c5";
+ for(let i=0;i<=5;i++){const y=T+H*i/5,p=max-(max-min)*i/5;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+W,y);ctx.stroke();ctx.fillText(p.toFixed(1),8,y+4);}
+ const step=W/Math.max(1,bars.length),body=Math.max(2,Math.min(16,step*.68));
+ bars.forEach(x=>{const px=xp(x.time_ms),up=x.close>=x.open,co=up?"#22c55e":"#ef4444";ctx.strokeStyle=co;ctx.beginPath();ctx.moveTo(px,yp(x.high));ctx.lineTo(px,yp(x.low));ctx.stroke();ctx.fillStyle=co;ctx.fillRect(px-body/2,Math.min(yp(x.open),yp(x.close)),body,Math.max(1,Math.abs(yp(x.open)-yp(x.close))));});
+ (c.lines||[]).forEach(x=>{const y=yp(x.price);ctx.strokeStyle=x.kind==="sl"?"#fb7185":(x.kind==="tp1"||x.kind==="tp2")?"#34d399":"#eab308";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+W,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(x.label+" "+Number(x.price).toFixed(2),L+8,Math.max(T+12,y-5));});
+ (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=color(x.kind);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:4,0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="entry"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
+ ctx.fillStyle="#9fb0c5";for(let i=0;i<=5;i++){const d=new Date(first+span*i/5);ctx.fillText(d.toISOString().slice(0,16).replace("T"," "),L+W*i/5-34,T+H+26);}
+}
+function refresh(){
+ const mode=$("view").value,sel=$("window");sel.innerHTML="";
+ if(mode==="4h"){sel.disabled=true;draw();return;}
+ sel.disabled=false;const rows=mode==="15m"?(D.detail_15m||[]):(D.detail_1m||[]);
+ rows.forEach((x,i)=>{const o=document.createElement("option");o.value=x.id;o.textContent=(i+1)+". "+x.title;sel.appendChild(o);});draw();
+}
+$("view").addEventListener("change",refresh);$("window").addEventListener("change",draw);refresh();
+const body=$("cases").querySelector("tbody");
+(D.path_cases||[]).forEach(x=>{const row=document.createElement("tr");[x.setup_id,x.side,x.source,x.outcome,x.path_status,x.mfe_r_to_first_event,x.mae_r_to_first_event,x.path_first_event,x.path_observed_minutes].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===4)td.className=String(v).includes("COMPLETE")?"good":"warn";row.appendChild(td);});body.appendChild(row);});
+</script></body></html>""".replace("__DATA__", data).replace("__SUMMARY__", summary)
+
     @staticmethod
     def _build_4h_multilayer_swing_map(candles, engine_cls, as_of_ms=None):
         """Build a causal 4H swing hierarchy from confirmed 2-left/2-right pivots.
@@ -25861,6 +26387,18 @@ class HistoricalReplayEngine:
             timeline=timeline,
             max_time_window_hours=24,
         )
+        four_hour_swing_events = [
+            event for event in events if event.get("event_type") == "4H_SWING_CONFIRMED"
+        ]
+        chart_price_path_audit, chart_data = cls._build_replay_chart_price_path_audit(
+            timeline, execution_audit,
+            execution_candles_1m=dataset.get("execution_candles_1m") or [],
+            candles_15m=c15_all, candles_4h=c4h_all,
+            swing_events=four_hour_swing_events, system_events=events,
+            start_ms=start_ms, end_ms=end_ms,
+            major_extreme_scorecard=major_extreme_entry_scorecard,
+            path_horizon_minutes=480,
+        )
 
         def timeline_state_counts(field):
             return {
@@ -26230,6 +26768,7 @@ class HistoricalReplayEngine:
             "first_price": timeline[0]["price"],
             "last_price": timeline[-1]["price"],
         }
+        summary["chart_price_path_audit"] = chart_price_path_audit
         # Replay is implemented inside this application file. Fingerprint the
         # exact embedded classes used by this run instead of looking for an optional
         # binance_replay.py sidecar that is not shipped by the standalone updater.
@@ -26406,7 +26945,10 @@ class HistoricalReplayEngine:
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp and validated Key Levels snapshots with captured_at_ms <= replay timestamp are supplied; last_seen_at_ms is never used.",
             "missing_historical_inputs": unavailable_historical_inputs,
         }
-        return {"metadata": metadata, "summary": summary, "events": events, "timeline": timeline}
+        return {
+            "metadata": metadata, "summary": summary, "events": events,
+            "timeline": timeline, "chart_data": chart_data,
+        }
 
     @staticmethod
     def _timeline_csv_fieldnames(rows):
@@ -26436,6 +26978,17 @@ class HistoricalReplayEngine:
         csv_path = output_dir / "BTCUSDT_LATEST_REPLAY.csv"
         json_tmp = output_dir / (json_path.name + ".tmp")
         csv_tmp = output_dir / (csv_path.name + ".tmp")
+        chart_path = output_dir / "BTCUSDT_LATEST_REPLAY_CHART.html"
+        chart_tmp = output_dir / (chart_path.name + ".tmp")
+        chart_html = HistoricalReplayEngine._render_replay_chart_html(
+            result.get("chart_data"),
+            (result.get("summary") or {}).get("chart_price_path_audit"),
+        )
+        chart_written = bool(chart_html)
+        if chart_written:
+            chart_audit = result.setdefault("summary", {}).setdefault("chart_price_path_audit", {})
+            chart_audit["chart_artifact"] = chart_path.name
+            chart_audit["chart_artifact_status"] = "SAVED"
         json_payload = {
             "metadata": result.get("metadata") or {},
             "summary": result.get("summary") or {},
@@ -26443,6 +26996,8 @@ class HistoricalReplayEngine:
         }
         rows = result.get("timeline") or []
         try:
+            if chart_written:
+                chart_tmp.write_text(chart_html, encoding="utf-8")
             json_tmp.write_text(
                 json.dumps(json_payload, ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -26458,8 +27013,12 @@ class HistoricalReplayEngine:
                 csv_tmp.write_text("", encoding="utf-8-sig")
             os.replace(json_tmp, json_path)
             os.replace(csv_tmp, csv_path)
+            if chart_written:
+                os.replace(chart_tmp, chart_path)
+            else:
+                chart_path.unlink(missing_ok=True)
         finally:
-            for temporary_path in (json_tmp, csv_tmp):
+            for temporary_path in (json_tmp, csv_tmp, chart_tmp):
                 try:
                     temporary_path.unlink(missing_ok=True)
                 except OSError:
@@ -26477,7 +27036,10 @@ class HistoricalReplayEngine:
                         f"Đã lưu Replay latest nhưng không dọn được file cũ "
                         f"{legacy_path.name}: {exc}"
                     ) from exc
-        return {"json_path": str(json_path), "csv_path": str(csv_path)}
+        saved_files = {"json_path": str(json_path), "csv_path": str(csv_path)}
+        if chart_written and chart_path.is_file():
+            saved_files["chart_html_path"] = str(chart_path)
+        return saved_files
 
 
 class App:
@@ -27053,11 +27615,13 @@ class App:
         csv_name = Path(str(files["csv_path"])).name
         confirmed = messagebox.askyesno(
             "UPLOAD REPLAY REPORT TO GITHUB",
-            "Sẽ upload cặp JSON + CSV của lượt Replay gần nhất và GHI ĐÈ file latest hiện có trên GitHub:\n\n"
-            f"JSON nguồn: {json_name}\nCSV nguồn: {csv_name}\n\n"
-            "ĐÍCH GHI ĐÈ:\n"
+            "Sẽ upload JSON + CSV và Chart HTML nếu có của lượt Replay gần nhất; các file latest tương ứng trên GitHub sẽ bị ghi đè:\n\n"
+            f"JSON nguồn: {json_name}\nCSV nguồn: {csv_name}\n"
+            + (f"Chart nguồn: {Path(str(files['chart_html_path'])).name}\n" if files.get("chart_html_path") else "")
+            + "\nĐÍCH GHI ĐÈ:\n"
             "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json\n"
-            "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv\n\n"
+            "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv\n"
+            "binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html (nếu có)\n\n"
             "Repository: dkmbm11-pixel/1 · Branch: main\n"
             "Mỗi lần upload thay thế cặp latest trên; lịch sử commit vẫn được GitHub giữ lại.\n\n"
             "Tiếp tục upload?"
@@ -27141,7 +27705,8 @@ class App:
         lines = [
             f"REPLAY COMPLETE · {metadata.get('selected_start_utc')} → {metadata.get('selected_end_utc')}",
             f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
-            f"Pre-breakout watches: {summary.get('pre_breakout_watch_events', 0)} · "
+            + ("Chart Replay: " + str((result.get("files") or {}).get("chart_html_path") or "not generated") + " · ")
+            + f"Pre-breakout watches: {summary.get('pre_breakout_watch_events', 0)} · "
             f"New breakouts: {summary.get('breakout_detected_events', summary.get('breakout_events', 0))} "
             f"(Early: {(summary.get('breakout_detection_state_counts') or {}).get('EARLY_BREAKOUT', 0)}, "
             f"Confirmed: {(summary.get('breakout_detection_state_counts') or {}).get('CONFIRMED_BREAKOUT', 0)}) · "
