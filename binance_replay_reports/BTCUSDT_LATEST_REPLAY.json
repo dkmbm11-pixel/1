@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-22T00:00:00+00:00",
-    "selected_end_utc": "2026-12-22T02:02:38.436000+00:00",
+    "selected_end_utc": "2026-12-22T04:44:55.959000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -24,11 +24,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8405,
+        "record_count": 8415,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797904958436,
+        "requested_end_ms": 1797914695959,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797904800000,
+        "last_timestamp_ms": 1797913800000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -41,10 +41,10 @@
           "api_rows_returned": 2784,
           "database_rows_available": 8353,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 52,
-          "api_rows_overlapping_database": 2732,
-          "database_rows_added_to_api": 5621,
-          "merged_unique_rows": 8405,
+          "api_rows_new_to_database": 62,
+          "api_rows_overlapping_database": 2722,
+          "database_rows_added_to_api": 5631,
+          "merged_unique_rows": 8415,
           "database_records_used": true,
           "api_records_used": true,
           "database_fallback_requested": true,
@@ -55,7 +55,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797904958436,
+        "requested_end_ms": 1797914695959,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -86,11 +86,11 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 709,
+          "record_count": 711,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797904958436,
+          "requested_end_ms": 1797914695959,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797904800000,
+          "last_timestamp_ms": 1797912000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -103,10 +103,10 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
@@ -115,11 +115,11 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 709,
+          "record_count": 711,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797904958436,
+          "requested_end_ms": 1797914695959,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797904800000,
+          "last_timestamp_ms": 1797912000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -132,17 +132,17 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795399358437,
+        "source_window_start_ms": 1795409095960,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -152,10 +152,10 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
@@ -168,10 +168,10 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
@@ -903,7 +903,7 @@
           }
         },
         "query_start_ms": 1794700800000,
-        "query_end_ms": 1797904958436,
+        "query_end_ms": 1797914695959,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -920,13 +920,13 @@
           "interval": "15m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 3656,
-          "expected_rows": 3656,
+          "api_rows_returned": 3666,
+          "expected_rows": 3666,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 3656,
+          "merged_rows": 3666,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -936,13 +936,13 @@
           "interval": "1h",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 914,
-          "expected_rows": 914,
+          "api_rows_returned": 916,
+          "expected_rows": 916,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 914,
+          "merged_rows": 916,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -952,13 +952,13 @@
           "interval": "4h",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 390,
-          "expected_rows": 390,
+          "api_rows_returned": 391,
+          "expected_rows": 391,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 390,
+          "merged_rows": 391,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -984,13 +984,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8736,
-          "expected_rows": 8736,
+          "api_rows_returned": 8768,
+          "expected_rows": 8768,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8736,
+          "merged_rows": 8768,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1000,13 +1000,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8736,
-          "expected_rows": 8736,
+          "api_rows_returned": 8769,
+          "expected_rows": 8769,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8736,
+          "merged_rows": 8769,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1016,13 +1016,13 @@
           "interval": "1m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 43322,
-          "expected_rows": 43322,
+          "api_rows_returned": 43484,
+          "expected_rows": 43484,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 43322,
+          "merged_rows": 43484,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1032,10 +1032,10 @@
         "status": "READY",
         "interval": "1m",
         "max_range_days": 45,
-        "record_count": 43322,
-        "expected_rows": 43322,
+        "record_count": 43484,
+        "expected_rows": 43484,
         "first_close_time_ms": 1795305659999,
-        "last_close_time_ms": 1797904919999,
+        "last_close_time_ms": 1797914639999,
         "gap_count": 0,
         "source_mode": "API_ONLY"
       },
@@ -1061,13 +1061,13 @@
       "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_1M_CANDLE",
       "pnl_and_fees": "NOT_SIMULATED"
     },
-    "source_revision": "LOCAL_SHA256:8f66d848884f5c9a03091425b764b1df60ed02b523ced099ca3e80f14d8c6da2",
+    "source_revision": "LOCAL_SHA256:d6d82f9a06693ad0f6cfd84fb1f836f33b66e426b2caa74db199a03bd432d793",
     "source_revision_kind": "LOCAL_SOURCE_SHA256",
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "8f66d848884f5c9a03091425b764b1df60ed02b523ced099ca3e80f14d8c6da2",
-      "embedded_replay_engine_sha256": "b77fd6512634ad538a0eb210e61d4862b8a617f04fa74b65ad6cef8002a6eee6",
+      "binance_1_0_py_sha256": "d6d82f9a06693ad0f6cfd84fb1f836f33b66e426b2caa74db199a03bd432d793",
+      "embedded_replay_engine_sha256": "e2d8bb67d39f12cfa2e9eca41ac3b7df0e81b0ce4ae1de64d186b74a2cff7de3",
       "binance_decision_engine_py_sha256": "2240c53e9c6b1461af11358a508c9a338b9573cf2b38d26581fb2275f2590b4b",
       "binance_market_database_py_sha256": "035e80bcb153a2835954a81934b9c878fb02414dc7c967da8cf7c96751da9713"
     },
@@ -1106,14 +1106,14 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2888,
+    "replay_bars_15m": 2898,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2835,
-      "open_interest_delta_1h": 2832,
-      "open_interest_delta_4h": 2820,
-      "funding": 2888,
-      "top_trader_positions": 2832,
-      "top_trader_accounts": 2832
+      "open_interest_delta_15m": 2845,
+      "open_interest_delta_1h": 2842,
+      "open_interest_delta_4h": 2830,
+      "funding": 2898,
+      "top_trader_positions": 2842,
+      "top_trader_accounts": 2842
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 33,
@@ -1155,14 +1155,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 63,
+      "bars_with_any_valid_range": 73,
       "bars_by_range": {
-        "24h": 63,
-        "3d": 63,
-        "7d": 63
+        "24h": 73,
+        "3d": 73,
+        "7d": 73
       },
-      "bars_with_long_zones": 63,
-      "bars_with_short_zones": 63,
+      "bars_with_long_zones": 73,
+      "bars_with_short_zones": 73,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -1174,11 +1174,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8405,
+        "record_count": 8415,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797904958436,
+        "requested_end_ms": 1797914695959,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797904800000,
+        "last_timestamp_ms": 1797913800000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -1191,10 +1191,10 @@
           "api_rows_returned": 2784,
           "database_rows_available": 8353,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 52,
-          "api_rows_overlapping_database": 2732,
-          "database_rows_added_to_api": 5621,
-          "merged_unique_rows": 8405,
+          "api_rows_new_to_database": 62,
+          "api_rows_overlapping_database": 2722,
+          "database_rows_added_to_api": 5631,
+          "merged_unique_rows": 8415,
           "database_records_used": true,
           "api_records_used": true,
           "database_fallback_requested": true,
@@ -1205,7 +1205,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797904958436,
+        "requested_end_ms": 1797914695959,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -1236,11 +1236,11 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 709,
+          "record_count": 711,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797904958436,
+          "requested_end_ms": 1797914695959,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797904800000,
+          "last_timestamp_ms": 1797912000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -1253,10 +1253,10 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
@@ -1265,11 +1265,11 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 709,
+          "record_count": 711,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797904958436,
+          "requested_end_ms": 1797914695959,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797904800000,
+          "last_timestamp_ms": 1797912000000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -1282,17 +1282,17 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795399358437,
+        "source_window_start_ms": 1795409095960,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -1302,10 +1302,10 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
@@ -1318,10 +1318,10 @@
             "api_rows_returned": 696,
             "database_rows_available": 698,
             "database_rows_before_merge": 698,
-            "api_rows_new_to_database": 11,
-            "api_rows_overlapping_database": 685,
-            "database_rows_added_to_api": 13,
-            "merged_unique_rows": 709,
+            "api_rows_new_to_database": 13,
+            "api_rows_overlapping_database": 683,
+            "database_rows_added_to_api": 15,
+            "merged_unique_rows": 711,
             "database_records_used": true,
             "api_records_used": true,
             "database_fallback_requested": true,
@@ -1334,11 +1334,11 @@
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 237,
-      "WAIT_SETUP": 2651
+      "WAIT_SETUP": 2661
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
-      "WAIT_NO_VALID_ENTRY": 2651
+      "WAIT_NO_VALID_ENTRY": 2661
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
@@ -1346,7 +1346,7 @@
       "INVALIDATED": 74,
       "STALE_REVERSAL_EVENT": 549,
       "SWEEP_RECLAIM_WATCH": 148,
-      "WAIT_SWEEP": 2025
+      "WAIT_SWEEP": 2035
     },
     "decision_engine_v2_reversal_short_state_counts": {
       "CONFIRMED_REVERSAL": 11,
@@ -1354,22 +1354,22 @@
       "INVALIDATED": 41,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 1979
+      "WAIT_SWEEP": 1989
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
       "NO_COMPRESSION": 1940,
-      "PRE_BREAKOUT_WATCH": 836
+      "PRE_BREAKOUT_WATCH": 846
     },
     "decision_engine_v2_trend_state_counts": {
       "ENTRY_CANDIDATE": 23,
       "WAIT_15M_PULLBACK": 54,
-      "WAIT_1H_4H_ALIGNMENT": 1604,
+      "WAIT_1H_4H_ALIGNMENT": 1611,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 4,
-      "WAIT_SPOT_FUTURES_FLOW": 428,
+      "WAIT_SPOT_FUTURES_FLOW": 431,
       "WAIT_TARGET_CONFIRMATION": 7
     },
     "decision_engine_v2_candidate_bars": 237,
@@ -3518,12 +3518,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2853,
+      "NOT_EVALUATED": 2863,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2853,
+      "NOT_EVALUATED": 2863,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -4702,7 +4702,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2888
+      "WAIT_NO_VALID_ENTRY": 2898
     },
     "pre_breakout_watch_events": 46,
     "pre_breakout_watch_instances": 46,
@@ -5918,22 +5918,22 @@
         "duration_minutes": 60.0
       }
     ],
-    "breakout_events": 64,
-    "breakout_detected_events": 64,
-    "breakout_lifecycle_events": 353,
-    "breakout_timeframe_detected_events": 68,
+    "breakout_events": 65,
+    "breakout_detected_events": 65,
+    "breakout_lifecycle_events": 354,
+    "breakout_timeframe_detected_events": 69,
     "breakout_timeframe_detection_state_counts": {
-      "15m:EARLY_BREAKOUT": 47,
+      "15m:EARLY_BREAKOUT": 48,
       "1h:EARLY_BREAKOUT": 15,
       "4h:CONFIRMED_BREAKOUT": 5,
       "1d:CONFIRMED_BREAKOUT": 1
     },
-    "breakout_timeframe_lifecycle_events": 507,
+    "breakout_timeframe_lifecycle_events": 509,
     "breakout_timeframe_state_counts": {
       "4h:RETEST_HOLD_CONTINUATION": 11,
       "1d:SECOND_LEG": 2,
-      "15m:EARLY_BREAKOUT": 47,
-      "15m:SECOND_LEG": 55,
+      "15m:EARLY_BREAKOUT": 48,
+      "15m:SECOND_LEG": 56,
       "4h:FAILED_BREAKOUT": 5,
       "15m:RETEST_HOLD_CONTINUATION": 74,
       "15m:BREAKOUT_CONTINUATION": 27,
@@ -5958,7 +5958,7 @@
     },
     "breakout_detection_state_counts": {
       "CONFIRMED_BREAKOUT": 6,
-      "EARLY_BREAKOUT": 58
+      "EARLY_BREAKOUT": 59
     },
     "breakout_lifecycle_state_counts": {
       "BREAKOUT_CONTINUATION": 42,
@@ -5966,21 +5966,21 @@
       "FAILED_BREAKOUT": 68,
       "RETEST_HOLD_CONTINUATION": 90,
       "RETEST_IN_PROGRESS": 48,
-      "SECOND_LEG": 61
+      "SECOND_LEG": 62
     },
     "breakout_state_event_counts": {
       "BREAKOUT_CONTINUATION": 42,
       "BREAKOUT_HOLDING": 44,
       "CONFIRMED_BREAKOUT": 6,
-      "EARLY_BREAKOUT": 58,
+      "EARLY_BREAKOUT": 59,
       "FAILED_BREAKOUT": 68,
       "RETEST_HOLD_CONTINUATION": 90,
       "RETEST_IN_PROGRESS": 48,
-      "SECOND_LEG": 61
+      "SECOND_LEG": 62
     },
     "pre_breakout_max_valid_lead_hours": 24,
     "pre_breakout_matched_breakouts": 2,
-    "pre_breakout_unmatched_breakouts": 62,
+    "pre_breakout_unmatched_breakouts": 63,
     "pre_breakout_lead_times": [
       {
         "direction": "BEARISH",
@@ -6004,7 +6004,7 @@
       }
     ],
     "pre_breakout_timeframe_matched_detections": 4,
-    "pre_breakout_timeframe_unmatched_detections": 64,
+    "pre_breakout_timeframe_unmatched_detections": 65,
     "pre_breakout_timeframe_lead_times": [
       {
         "direction": "BEARISH",
@@ -6105,30 +6105,30 @@
       }
     ],
     "failed_breakout_state_events": 68,
-    "reversal_pre_alert_events": 3083,
-    "reversal_setup_events": 2341,
-    "reversal_setup_lifecycle_events": 2341,
-    "reversal_setup_instances": 615,
+    "reversal_pre_alert_events": 3093,
+    "reversal_setup_events": 2347,
+    "reversal_setup_lifecycle_events": 2347,
+    "reversal_setup_instances": 617,
     "reversal_setup_active_instances": 0,
     "reversal_setup_terminal_outcomes": {
-      "BOTH_LANES_TERMINAL": 56,
+      "BOTH_LANES_TERMINAL": 57,
       "EXPIRED": 140,
-      "INVALIDATED": 217,
+      "INVALIDATED": 218,
       "SIGNAL_LOST_TIMEOUT": 98,
       "SUPERSEDED": 98,
       "TARGET_REACHED_BEFORE_ENTRY": 6
     },
     "reversal_setup_early_lane_terminal_outcomes": {
       "EARLY_ENTRY_EXPIRED": 147,
-      "EARLY_ENTRY_INVALIDATED": 171,
-      "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 86,
+      "EARLY_ENTRY_INVALIDATED": 172,
+      "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 87,
       "INVALIDATED": 46,
       "SIGNAL_LOST_TIMEOUT": 76,
       "TARGET_REACHED_BEFORE_ENTRY": 4
     },
     "reversal_setup_confirmed_lane_terminal_outcomes": {
-      "CONFIRMED_ENTRY_EXPIRED": 169,
-      "CONFIRMED_ENTRY_INVALIDATED": 185,
+      "CONFIRMED_ENTRY_EXPIRED": 170,
+      "CONFIRMED_ENTRY_INVALIDATED": 186,
       "CONFIRMED_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 13,
       "INVALIDATED": 52,
       "SIGNAL_LOST_TIMEOUT": 98,
@@ -8239,30 +8239,30 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 183,
-      "WAIT_DAILY_BIAS": 1363,
-      "WAIT_FLOW": 1187,
+      "WAIT_DAILY_BIAS": 1366,
+      "WAIT_FLOW": 1194,
       "WAIT_FLOW_CONFIRMATION": 53
     },
     "trend_trade_daily_alignment_status_counts": {
       "ALIGNED": 155,
       "COUNTER_DAILY_TREND": 183,
       "DAILY_BIAS_UNAVAILABLE": 1095,
-      "DAILY_STRUCTURE_MIXED": 268,
-      "NOT_CHECKED": 1187
+      "DAILY_STRUCTURE_MIXED": 271,
+      "NOT_CHECKED": 1194
     },
     "trend_trade_gate_reason_counts": {
       "Chưa có nến 15m rejection tại swing 1H phù hợp; không dùng riêng bias/liquidation để tạo Entry.": 16,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 268,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 271,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1095,
-      "Directional flow chưa có một hướng trọng số rõ ràng.": 1187,
+      "Directional flow chưa có một hướng trọng số rõ ràng.": 1194,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 53,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 183
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
-      "WAIT_NO_VALID_ENTRY": 2651
+      "WAIT_NO_VALID_ENTRY": 2661
     },
     "entry_decision_selected_side_counts": {
       "LONG": 94,
@@ -8277,19 +8277,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 237,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11363,
-      "NO_PLAN_AVAILABLE": 11473,
+      "PLAN_NOT_STRUCTURALLY_READY": 11403,
+      "NO_PLAN_AVAILABLE": 11513,
       "SELECTED_STRUCTURAL_CANDIDATE": 237,
       "LOWER_PRIORITY_SAME_DIRECTION": 24,
       "TARGET_NOT_MARKET_VALIDATED": 7
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5776,
-      "REVERSAL_EARLY": 5776,
-      "BREAKOUT_RETEST": 2888,
-      "BREAKOUT_EARLY": 2888,
-      "BREAKOUT_NO_RETEST": 2888,
-      "TREND": 2888
+      "REVERSAL_CONFIRMED": 5796,
+      "REVERSAL_EARLY": 5796,
+      "BREAKOUT_RETEST": 2898,
+      "BREAKOUT_EARLY": 2898,
+      "BREAKOUT_NO_RETEST": 2898,
+      "TREND": 2898
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "TREND": 23,
@@ -9979,8 +9979,8 @@
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "execution_timeframe": "1m",
-      "execution_candles_loaded": 43322,
-      "execution_window_end_ms": 1797904919999,
+      "execution_candles_loaded": 43484,
+      "execution_window_end_ms": 1797914639999,
       "max_forward_bars_15m": 32,
       "max_forward_minutes": 480,
       "candidate_setups": 127,
@@ -9991,8 +9991,7 @@
       "outcome_counts": {
         "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
         "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 18,
-        "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-        "STOP_BEFORE_TP1": 81,
+        "STOP_BEFORE_TP1": 82,
         "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 9,
         "TP1_THEN_STOP_BEFORE_TP2": 6,
         "TP2_REACHED_AFTER_TP1": 11
@@ -10106,22 +10105,21 @@
             "estimated_entry_zone_touched_count": 17,
             "outcome_counts": {
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 1,
-              "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-              "STOP_BEFORE_TP1": 13,
+              "STOP_BEFORE_TP1": 14,
               "TP1_THEN_STOP_BEFORE_TP2": 2
             },
-            "stop_before_tp1_count": 13,
+            "stop_before_tp1_count": 14,
             "tp1_reached_count": 2,
             "tp2_reached_count": 0,
             "ambiguous_count": 0,
-            "unresolved_after_touch_count": 2,
+            "unresolved_after_touch_count": 1,
             "no_entry_touch_count": 0,
             "invalid_plan_count": 0,
-            "resolved_directional_outcome_count": 15,
+            "resolved_directional_outcome_count": 16,
             "rates_pct": {
               "entry_touch_rate_of_valid_plans": 100.0,
-              "tp1_reached_rate_of_resolved_outcomes": 13.33,
-              "stop_before_tp1_rate_of_resolved_outcomes": 86.67,
+              "tp1_reached_rate_of_resolved_outcomes": 12.5,
+              "stop_before_tp1_rate_of_resolved_outcomes": 87.5,
               "tp2_reached_rate_of_tp1_reached": 0.0
             }
           }
@@ -10160,24 +10158,23 @@
             "outcome_counts": {
               "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 11,
-              "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-              "STOP_BEFORE_TP1": 54,
+              "STOP_BEFORE_TP1": 55,
               "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 5,
               "TP1_THEN_STOP_BEFORE_TP2": 3,
               "TP2_REACHED_AFTER_TP1": 8
             },
-            "stop_before_tp1_count": 54,
+            "stop_before_tp1_count": 55,
             "tp1_reached_count": 16,
             "tp2_reached_count": 8,
             "ambiguous_count": 1,
-            "unresolved_after_touch_count": 12,
+            "unresolved_after_touch_count": 11,
             "no_entry_touch_count": 0,
             "invalid_plan_count": 0,
-            "resolved_directional_outcome_count": 70,
+            "resolved_directional_outcome_count": 71,
             "rates_pct": {
               "entry_touch_rate_of_valid_plans": 100.0,
-              "tp1_reached_rate_of_resolved_outcomes": 22.86,
-              "stop_before_tp1_rate_of_resolved_outcomes": 77.14,
+              "tp1_reached_rate_of_resolved_outcomes": 22.54,
+              "stop_before_tp1_rate_of_resolved_outcomes": 77.46,
               "tp2_reached_rate_of_tp1_reached": 50.0
             }
           }
@@ -10382,22 +10379,21 @@
             "estimated_entry_zone_touched_count": 17,
             "outcome_counts": {
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 1,
-              "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-              "STOP_BEFORE_TP1": 13,
+              "STOP_BEFORE_TP1": 14,
               "TP1_THEN_STOP_BEFORE_TP2": 2
             },
-            "stop_before_tp1_count": 13,
+            "stop_before_tp1_count": 14,
             "tp1_reached_count": 2,
             "tp2_reached_count": 0,
             "ambiguous_count": 0,
-            "unresolved_after_touch_count": 2,
+            "unresolved_after_touch_count": 1,
             "no_entry_touch_count": 0,
             "invalid_plan_count": 0,
-            "resolved_directional_outcome_count": 15,
+            "resolved_directional_outcome_count": 16,
             "rates_pct": {
               "entry_touch_rate_of_valid_plans": 100.0,
-              "tp1_reached_rate_of_resolved_outcomes": 13.33,
-              "stop_before_tp1_rate_of_resolved_outcomes": 86.67,
+              "tp1_reached_rate_of_resolved_outcomes": 12.5,
+              "stop_before_tp1_rate_of_resolved_outcomes": 87.5,
               "tp2_reached_rate_of_tp1_reached": 0.0
             }
           }
@@ -17388,6 +17384,983 @@
               "small_sample_flag": false
             }
           }
+        },
+        "by_mtf_flow_stability": {
+          "LONG": {
+            "INSUFFICIENT_DATA|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 3,
+              "stop_before_tp1": 3,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 43.85,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 3,
+              "weeks_stop_majority": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 3,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "INSUFFICIENT_DATA|MIXED": {
+              "candidate_count": 4,
+              "stop_before_tp1": 1,
+              "tp1_reached": 2,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct": 33.33,
+              "stop_rate_wilson_95_ci_lower_pct": 6.15,
+              "stop_rate_wilson_95_ci_upper_pct": 79.23,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 3,
+              "weeks_stop_majority": [
+                "2026-W48"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_tp1_majority_count": 2,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 33.33,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 66.67,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "INSUFFICIENT_DATA|OPPOSITION_MAJORITY": {
+              "candidate_count": 2,
+              "stop_before_tp1": 2,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 34.24,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W51"
+              ],
+              "weeks_present_count": 2,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W48",
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 2,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "MIXED|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 2,
+              "stop_before_tp1": 1,
+              "tp1_reached": 1,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct": 50.0,
+              "stop_rate_wilson_95_ci_lower_pct": 9.45,
+              "stop_rate_wilson_95_ci_upper_pct": 90.55,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49"
+              ],
+              "weeks_present_count": 2,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W49"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [
+                "2026-W48"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 50.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 50.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "MIXED|MIXED": {
+              "candidate_count": 2,
+              "stop_before_tp1": 2,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 34.24,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W50"
+              ],
+              "weeks_present_count": 2,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W48",
+                "2026-W50"
+              ],
+              "weeks_stop_majority_count": 2,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "MIXED|SUPPORT_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 0,
+              "stop_rate_pct": null,
+              "stop_rate_wilson_95_ci_lower_pct": null,
+              "stop_rate_wilson_95_ci_upper_pct": null,
+              "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [],
+              "weeks_with_resolved_outcomes_count": 0,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [
+                "2026-W48"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": null,
+              "weeks_tp1_majority_pct_of_resolved_weeks": null,
+              "weeks_tied_pct_of_resolved_weeks": null
+            },
+            "OPPOSITION_MAJORITY|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 5,
+              "stop_before_tp1": 2,
+              "tp1_reached": 1,
+              "unresolved_or_ambiguous_excluded": 2,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct": 66.67,
+              "stop_rate_wilson_95_ci_lower_pct": 20.77,
+              "stop_rate_wilson_95_ci_upper_pct": 93.85,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W49",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W49"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [
+                "2026-W51"
+              ],
+              "weeks_tied_count": 1,
+              "weeks_without_resolved_outcomes": [
+                "2026-W50"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": 50.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 50.0
+            },
+            "OPPOSITION_MAJORITY|MIXED": {
+              "candidate_count": 6,
+              "stop_before_tp1": 6,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 6,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 60.97,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "SMALL",
+              "small_sample_flag": false,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_present_count": 4,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 4,
+              "weeks_stop_majority": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 4,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "OPPOSITION_MAJORITY|OPPOSITION_MAJORITY": {
+              "candidate_count": 3,
+              "stop_before_tp1": 2,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 34.24,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_present_count": 2,
+              "weeks_with_resolved_outcomes": [
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_stop_majority_count": 2,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "OPPOSITION_MAJORITY|SUPPORT_MAJORITY": {
+              "candidate_count": 5,
+              "stop_before_tp1": 2,
+              "tp1_reached": 3,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 5,
+              "stop_rate_pct": 40.0,
+              "stop_rate_wilson_95_ci_lower_pct": 11.76,
+              "stop_rate_wilson_95_ci_upper_pct": 76.93,
+              "sample_size_tier": "SMALL",
+              "small_sample_flag": false,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 3,
+              "weeks_stop_majority": [
+                "2026-W50"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [
+                "2026-W51"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [
+                "2026-W48"
+              ],
+              "weeks_tied_count": 1,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 33.33,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 33.33,
+              "weeks_tied_pct_of_resolved_weeks": 33.33
+            },
+            "SUPPORT_MAJORITY|SUPPORT_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 0,
+              "stop_rate_pct": null,
+              "stop_rate_wilson_95_ci_lower_pct": null,
+              "stop_rate_wilson_95_ci_upper_pct": null,
+              "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [],
+              "weeks_with_resolved_outcomes_count": 0,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [
+                "2026-W48"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": null,
+              "weeks_tp1_majority_pct_of_resolved_weeks": null,
+              "weeks_tied_pct_of_resolved_weeks": null
+            }
+          },
+          "SHORT": {
+            "INSUFFICIENT_DATA|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 1,
+              "stop_before_tp1": 1,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 20.65,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [
+                "2026-W48"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "INSUFFICIENT_DATA|MIXED": {
+              "candidate_count": 5,
+              "stop_before_tp1": 1,
+              "tp1_reached": 2,
+              "unresolved_or_ambiguous_excluded": 2,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct": 33.33,
+              "stop_rate_wilson_95_ci_lower_pct": 6.15,
+              "stop_rate_wilson_95_ci_upper_pct": 79.23,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 3,
+              "weeks_stop_majority": [
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [
+                "2026-W48",
+                "2026-W49"
+              ],
+              "weeks_tp1_majority_count": 2,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 33.33,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 66.67,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "INSUFFICIENT_DATA|OPPOSITION_MAJORITY": {
+              "candidate_count": 4,
+              "stop_before_tp1": 1,
+              "tp1_reached": 2,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct": 33.33,
+              "stop_rate_wilson_95_ci_lower_pct": 6.15,
+              "stop_rate_wilson_95_ci_upper_pct": 79.23,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_present_count": 2,
+              "weeks_with_resolved_outcomes": [
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [
+                "2026-W50"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [
+                "2026-W51"
+              ],
+              "weeks_tied_count": 1,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 50.0,
+              "weeks_tied_pct_of_resolved_weeks": 50.0
+            },
+            "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 1,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 20.65,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W49"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W49"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [
+                "2026-W49"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "MIXED|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 1,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 0.0,
+              "stop_rate_wilson_95_ci_lower_pct": 0.0,
+              "stop_rate_wilson_95_ci_upper_pct": 79.35,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [
+                "2026-W48"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "MIXED|MIXED": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 0,
+              "stop_rate_pct": null,
+              "stop_rate_wilson_95_ci_lower_pct": null,
+              "stop_rate_wilson_95_ci_upper_pct": null,
+              "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W49"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [],
+              "weeks_with_resolved_outcomes_count": 0,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [
+                "2026-W49"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": null,
+              "weeks_tp1_majority_pct_of_resolved_weeks": null,
+              "weeks_tied_pct_of_resolved_weeks": null
+            },
+            "MIXED|OPPOSITION_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 1,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 20.65,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W51"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "MIXED|SUPPORT_MAJORITY": {
+              "candidate_count": 6,
+              "stop_before_tp1": 3,
+              "tp1_reached": 3,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 6,
+              "stop_rate_pct": 50.0,
+              "stop_rate_wilson_95_ci_lower_pct": 18.76,
+              "stop_rate_wilson_95_ci_upper_pct": 81.24,
+              "sample_size_tier": "SMALL",
+              "small_sample_flag": false,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_present_count": 4,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 4,
+              "weeks_stop_majority": [
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [
+                "2026-W48"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [
+                "2026-W49",
+                "2026-W50"
+              ],
+              "weeks_tied_count": 2,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 25.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 25.0,
+              "weeks_tied_pct_of_resolved_weeks": 50.0
+            },
+            "OPPOSITION_MAJORITY|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 5,
+              "stop_before_tp1": 4,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 4,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 51.01,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W50",
+                "2026-W51"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W48",
+                "2026-W50"
+              ],
+              "weeks_stop_majority_count": 2,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [
+                "2026-W51"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "OPPOSITION_MAJORITY|MIXED": {
+              "candidate_count": 5,
+              "stop_before_tp1": 3,
+              "tp1_reached": 1,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 4,
+              "stop_rate_pct": 75.0,
+              "stop_rate_wilson_95_ci_lower_pct": 30.06,
+              "stop_rate_wilson_95_ci_upper_pct": 95.44,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_present_count": 3,
+              "weeks_with_resolved_outcomes": [
+                "2026-W48",
+                "2026-W49",
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 3,
+              "weeks_stop_majority": [
+                "2026-W48",
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 2,
+              "weeks_tp1_majority": [
+                "2026-W49"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 66.67,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 33.33,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "OPPOSITION_MAJORITY|SUPPORT_MAJORITY": {
+              "candidate_count": 2,
+              "stop_before_tp1": 1,
+              "tp1_reached": 1,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct": 50.0,
+              "stop_rate_wilson_95_ci_lower_pct": 9.45,
+              "stop_rate_wilson_95_ci_upper_pct": 90.55,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W47",
+                "2026-W50"
+              ],
+              "weeks_present_count": 2,
+              "weeks_with_resolved_outcomes": [
+                "2026-W47",
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 2,
+              "weeks_stop_majority": [
+                "2026-W47"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [
+                "2026-W50"
+              ],
+              "weeks_tp1_majority_count": 1,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 50.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 50.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "SUPPORT_MAJORITY|ALL_KNOWN_LANES_SUPPORT": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 0,
+              "stop_rate_pct": null,
+              "stop_rate_wilson_95_ci_lower_pct": null,
+              "stop_rate_wilson_95_ci_upper_pct": null,
+              "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W50"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [],
+              "weeks_with_resolved_outcomes_count": 0,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [
+                "2026-W50"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": null,
+              "weeks_tp1_majority_pct_of_resolved_weeks": null,
+              "weeks_tied_pct_of_resolved_weeks": null
+            },
+            "SUPPORT_MAJORITY|MIXED": {
+              "candidate_count": 1,
+              "stop_before_tp1": 1,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 20.65,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W51"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W51"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [
+                "2026-W51"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "SUPPORT_MAJORITY|OPPOSITION_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 1,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 20.65,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W50"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [
+                "2026-W50"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "SUPPORT_MAJORITY|SUPPORT_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 1,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 0,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct": 100.0,
+              "stop_rate_wilson_95_ci_lower_pct": 20.65,
+              "stop_rate_wilson_95_ci_upper_pct": 100.0,
+              "sample_size_tier": "VERY_SMALL",
+              "small_sample_flag": true,
+              "weeks_present": [
+                "2026-W50"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [
+                "2026-W50"
+              ],
+              "weeks_with_resolved_outcomes_count": 1,
+              "weeks_stop_majority": [
+                "2026-W50"
+              ],
+              "weeks_stop_majority_count": 1,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [],
+              "weeks_without_resolved_outcomes_count": 0,
+              "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+              "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+              "weeks_tied_pct_of_resolved_weeks": 0.0
+            }
+          }
+        },
+        "multiweek_stability_policy": {
+          "aggregation": "Pooled outcomes across UTC ISO week buckets for each side and intraday_structure_alignment_state x flow_alignment_state group.",
+          "week_direction": "A resolved week is STOP-majority, TP1-majority or TIED based only on its STOP_BEFORE_TP1 and unambiguous TP1 counts.",
+          "unknown_time": "UNKNOWN_TIME cases remain in pooled candidate/outcome counts and unknown_time_candidate_count, but are not counted as a calendar week.",
+          "interpretation": "Descriptive aggregation only; pooled cases and adjacent weekly cohorts may be dependent. This output does not alter Entry eligibility or V2 gates."
         },
         "temporal_stability_policy": {
           "bucket": "UTC ISO calendar week derived from frozen candidate_context.snapshot_time_utc.",
@@ -26410,11 +27383,11 @@
           "take_profit_2": 43541.67,
           "estimated_fill_price": 44885.81,
           "entry_time_utc": "2026-12-21T23:30:59.999+00:00",
-          "outcome_time_utc": null,
+          "outcome_time_utc": "2026-12-22T02:22:59.999+00:00",
           "bars_to_entry": 1,
-          "bars_to_outcome": null,
-          "observation_bars": 152,
-          "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+          "bars_to_outcome": 173,
+          "observation_bars": 173,
+          "outcome": "STOP_BEFORE_TP1",
           "execution_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
           "verified_fill": false,
           "execution_timeframe": "1m",
@@ -26442,8 +27415,7 @@
     "entry_decision_ohlc_execution_audit_outcome_counts": {
       "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
       "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 18,
-      "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-      "STOP_BEFORE_TP1": 81,
+      "STOP_BEFORE_TP1": 82,
       "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 9,
       "TP1_THEN_STOP_BEFORE_TP2": 6,
       "TP2_REACHED_AFTER_TP1": 11
@@ -35142,11 +36114,11 @@
         "take_profit_2": 43541.67,
         "estimated_fill_price": 44885.81,
         "entry_time_utc": "2026-12-21T23:30:59.999+00:00",
-        "outcome_time_utc": null,
+        "outcome_time_utc": "2026-12-22T02:22:59.999+00:00",
         "bars_to_entry": 1,
-        "bars_to_outcome": null,
-        "observation_bars": 152,
-        "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+        "bars_to_outcome": 173,
+        "observation_bars": 173,
+        "outcome": "STOP_BEFORE_TP1",
         "execution_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
         "verified_fill": false,
         "execution_timeframe": "1m",
@@ -35264,22 +36236,21 @@
           "estimated_entry_zone_touched_count": 17,
           "outcome_counts": {
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 1,
-            "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-            "STOP_BEFORE_TP1": 13,
+            "STOP_BEFORE_TP1": 14,
             "TP1_THEN_STOP_BEFORE_TP2": 2
           },
-          "stop_before_tp1_count": 13,
+          "stop_before_tp1_count": 14,
           "tp1_reached_count": 2,
           "tp2_reached_count": 0,
           "ambiguous_count": 0,
-          "unresolved_after_touch_count": 2,
+          "unresolved_after_touch_count": 1,
           "no_entry_touch_count": 0,
           "invalid_plan_count": 0,
-          "resolved_directional_outcome_count": 15,
+          "resolved_directional_outcome_count": 16,
           "rates_pct": {
             "entry_touch_rate_of_valid_plans": 100.0,
-            "tp1_reached_rate_of_resolved_outcomes": 13.33,
-            "stop_before_tp1_rate_of_resolved_outcomes": 86.67,
+            "tp1_reached_rate_of_resolved_outcomes": 12.5,
+            "stop_before_tp1_rate_of_resolved_outcomes": 87.5,
             "tp2_reached_rate_of_tp1_reached": 0.0
           }
         }
@@ -35318,24 +36289,23 @@
           "outcome_counts": {
             "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 11,
-            "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-            "STOP_BEFORE_TP1": 54,
+            "STOP_BEFORE_TP1": 55,
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 5,
             "TP1_THEN_STOP_BEFORE_TP2": 3,
             "TP2_REACHED_AFTER_TP1": 8
           },
-          "stop_before_tp1_count": 54,
+          "stop_before_tp1_count": 55,
           "tp1_reached_count": 16,
           "tp2_reached_count": 8,
           "ambiguous_count": 1,
-          "unresolved_after_touch_count": 12,
+          "unresolved_after_touch_count": 11,
           "no_entry_touch_count": 0,
           "invalid_plan_count": 0,
-          "resolved_directional_outcome_count": 70,
+          "resolved_directional_outcome_count": 71,
           "rates_pct": {
             "entry_touch_rate_of_valid_plans": 100.0,
-            "tp1_reached_rate_of_resolved_outcomes": 22.86,
-            "stop_before_tp1_rate_of_resolved_outcomes": 77.14,
+            "tp1_reached_rate_of_resolved_outcomes": 22.54,
+            "stop_before_tp1_rate_of_resolved_outcomes": 77.46,
             "tp2_reached_rate_of_tp1_reached": 50.0
           }
         }
@@ -35540,22 +36510,21 @@
           "estimated_entry_zone_touched_count": 17,
           "outcome_counts": {
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 1,
-            "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
-            "STOP_BEFORE_TP1": 13,
+            "STOP_BEFORE_TP1": 14,
             "TP1_THEN_STOP_BEFORE_TP2": 2
           },
-          "stop_before_tp1_count": 13,
+          "stop_before_tp1_count": 14,
           "tp1_reached_count": 2,
           "tp2_reached_count": 0,
           "ambiguous_count": 0,
-          "unresolved_after_touch_count": 2,
+          "unresolved_after_touch_count": 1,
           "no_entry_touch_count": 0,
           "invalid_plan_count": 0,
-          "resolved_directional_outcome_count": 15,
+          "resolved_directional_outcome_count": 16,
           "rates_pct": {
             "entry_touch_rate_of_valid_plans": 100.0,
-            "tp1_reached_rate_of_resolved_outcomes": 13.33,
-            "stop_before_tp1_rate_of_resolved_outcomes": 86.67,
+            "tp1_reached_rate_of_resolved_outcomes": 12.5,
+            "stop_before_tp1_rate_of_resolved_outcomes": 87.5,
             "tp2_reached_rate_of_tp1_reached": 0.0
           }
         }
@@ -42547,6 +43516,983 @@
           }
         }
       },
+      "by_mtf_flow_stability": {
+        "LONG": {
+          "INSUFFICIENT_DATA|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 3,
+            "stop_before_tp1": 3,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 3,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 43.85,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 3,
+            "weeks_stop_majority": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 3,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "INSUFFICIENT_DATA|MIXED": {
+            "candidate_count": 4,
+            "stop_before_tp1": 1,
+            "tp1_reached": 2,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 3,
+            "stop_rate_pct": 33.33,
+            "stop_rate_wilson_95_ci_lower_pct": 6.15,
+            "stop_rate_wilson_95_ci_upper_pct": 79.23,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 3,
+            "weeks_stop_majority": [
+              "2026-W48"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_tp1_majority_count": 2,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 33.33,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 66.67,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "INSUFFICIENT_DATA|OPPOSITION_MAJORITY": {
+            "candidate_count": 2,
+            "stop_before_tp1": 2,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 2,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 34.24,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W51"
+            ],
+            "weeks_present_count": 2,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W48",
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 2,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "MIXED|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 2,
+            "stop_before_tp1": 1,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 2,
+            "stop_rate_pct": 50.0,
+            "stop_rate_wilson_95_ci_lower_pct": 9.45,
+            "stop_rate_wilson_95_ci_upper_pct": 90.55,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49"
+            ],
+            "weeks_present_count": 2,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W49"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [
+              "2026-W48"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 50.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 50.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "MIXED|MIXED": {
+            "candidate_count": 2,
+            "stop_before_tp1": 2,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 2,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 34.24,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W50"
+            ],
+            "weeks_present_count": 2,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W48",
+              "2026-W50"
+            ],
+            "weeks_stop_majority_count": 2,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "MIXED|SUPPORT_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 0,
+            "stop_rate_pct": null,
+            "stop_rate_wilson_95_ci_lower_pct": null,
+            "stop_rate_wilson_95_ci_upper_pct": null,
+            "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [],
+            "weeks_with_resolved_outcomes_count": 0,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [
+              "2026-W48"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": null,
+            "weeks_tp1_majority_pct_of_resolved_weeks": null,
+            "weeks_tied_pct_of_resolved_weeks": null
+          },
+          "OPPOSITION_MAJORITY|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 5,
+            "stop_before_tp1": 2,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 2,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 3,
+            "stop_rate_pct": 66.67,
+            "stop_rate_wilson_95_ci_lower_pct": 20.77,
+            "stop_rate_wilson_95_ci_upper_pct": 93.85,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W49",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W49"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [
+              "2026-W51"
+            ],
+            "weeks_tied_count": 1,
+            "weeks_without_resolved_outcomes": [
+              "2026-W50"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": 50.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 50.0
+          },
+          "OPPOSITION_MAJORITY|MIXED": {
+            "candidate_count": 6,
+            "stop_before_tp1": 6,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 6,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 60.97,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": false,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_present_count": 4,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 4,
+            "weeks_stop_majority": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 4,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "OPPOSITION_MAJORITY|OPPOSITION_MAJORITY": {
+            "candidate_count": 3,
+            "stop_before_tp1": 2,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 2,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 34.24,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_present_count": 2,
+            "weeks_with_resolved_outcomes": [
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_stop_majority_count": 2,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "OPPOSITION_MAJORITY|SUPPORT_MAJORITY": {
+            "candidate_count": 5,
+            "stop_before_tp1": 2,
+            "tp1_reached": 3,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 5,
+            "stop_rate_pct": 40.0,
+            "stop_rate_wilson_95_ci_lower_pct": 11.76,
+            "stop_rate_wilson_95_ci_upper_pct": 76.93,
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": false,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 3,
+            "weeks_stop_majority": [
+              "2026-W50"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [
+              "2026-W51"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [
+              "2026-W48"
+            ],
+            "weeks_tied_count": 1,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 33.33,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 33.33,
+            "weeks_tied_pct_of_resolved_weeks": 33.33
+          },
+          "SUPPORT_MAJORITY|SUPPORT_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 0,
+            "stop_rate_pct": null,
+            "stop_rate_wilson_95_ci_lower_pct": null,
+            "stop_rate_wilson_95_ci_upper_pct": null,
+            "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [],
+            "weeks_with_resolved_outcomes_count": 0,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [
+              "2026-W48"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": null,
+            "weeks_tp1_majority_pct_of_resolved_weeks": null,
+            "weeks_tied_pct_of_resolved_weeks": null
+          }
+        },
+        "SHORT": {
+          "INSUFFICIENT_DATA|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 1,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 20.65,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [
+              "2026-W48"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "INSUFFICIENT_DATA|MIXED": {
+            "candidate_count": 5,
+            "stop_before_tp1": 1,
+            "tp1_reached": 2,
+            "unresolved_or_ambiguous_excluded": 2,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 3,
+            "stop_rate_pct": 33.33,
+            "stop_rate_wilson_95_ci_lower_pct": 6.15,
+            "stop_rate_wilson_95_ci_upper_pct": 79.23,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 3,
+            "weeks_stop_majority": [
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [
+              "2026-W48",
+              "2026-W49"
+            ],
+            "weeks_tp1_majority_count": 2,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 33.33,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 66.67,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "INSUFFICIENT_DATA|OPPOSITION_MAJORITY": {
+            "candidate_count": 4,
+            "stop_before_tp1": 1,
+            "tp1_reached": 2,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 3,
+            "stop_rate_pct": 33.33,
+            "stop_rate_wilson_95_ci_lower_pct": 6.15,
+            "stop_rate_wilson_95_ci_upper_pct": 79.23,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_present_count": 2,
+            "weeks_with_resolved_outcomes": [
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [
+              "2026-W50"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [
+              "2026-W51"
+            ],
+            "weeks_tied_count": 1,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 50.0,
+            "weeks_tied_pct_of_resolved_weeks": 50.0
+          },
+          "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 20.65,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W49"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W49"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [
+              "2026-W49"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "MIXED|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 0.0,
+            "stop_rate_wilson_95_ci_lower_pct": 0.0,
+            "stop_rate_wilson_95_ci_upper_pct": 79.35,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [
+              "2026-W48"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "MIXED|MIXED": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 0,
+            "stop_rate_pct": null,
+            "stop_rate_wilson_95_ci_lower_pct": null,
+            "stop_rate_wilson_95_ci_upper_pct": null,
+            "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W49"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [],
+            "weeks_with_resolved_outcomes_count": 0,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [
+              "2026-W49"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": null,
+            "weeks_tp1_majority_pct_of_resolved_weeks": null,
+            "weeks_tied_pct_of_resolved_weeks": null
+          },
+          "MIXED|OPPOSITION_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 20.65,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W51"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "MIXED|SUPPORT_MAJORITY": {
+            "candidate_count": 6,
+            "stop_before_tp1": 3,
+            "tp1_reached": 3,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 6,
+            "stop_rate_pct": 50.0,
+            "stop_rate_wilson_95_ci_lower_pct": 18.76,
+            "stop_rate_wilson_95_ci_upper_pct": 81.24,
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": false,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_present_count": 4,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 4,
+            "weeks_stop_majority": [
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [
+              "2026-W48"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [
+              "2026-W49",
+              "2026-W50"
+            ],
+            "weeks_tied_count": 2,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 25.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 25.0,
+            "weeks_tied_pct_of_resolved_weeks": 50.0
+          },
+          "OPPOSITION_MAJORITY|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 5,
+            "stop_before_tp1": 4,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 4,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 51.01,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W50",
+              "2026-W51"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W48",
+              "2026-W50"
+            ],
+            "weeks_stop_majority_count": 2,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [
+              "2026-W51"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "OPPOSITION_MAJORITY|MIXED": {
+            "candidate_count": 5,
+            "stop_before_tp1": 3,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 4,
+            "stop_rate_pct": 75.0,
+            "stop_rate_wilson_95_ci_lower_pct": 30.06,
+            "stop_rate_wilson_95_ci_upper_pct": 95.44,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_present_count": 3,
+            "weeks_with_resolved_outcomes": [
+              "2026-W48",
+              "2026-W49",
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 3,
+            "weeks_stop_majority": [
+              "2026-W48",
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 2,
+            "weeks_tp1_majority": [
+              "2026-W49"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 66.67,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 33.33,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "OPPOSITION_MAJORITY|SUPPORT_MAJORITY": {
+            "candidate_count": 2,
+            "stop_before_tp1": 1,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 2,
+            "stop_rate_pct": 50.0,
+            "stop_rate_wilson_95_ci_lower_pct": 9.45,
+            "stop_rate_wilson_95_ci_upper_pct": 90.55,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W47",
+              "2026-W50"
+            ],
+            "weeks_present_count": 2,
+            "weeks_with_resolved_outcomes": [
+              "2026-W47",
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 2,
+            "weeks_stop_majority": [
+              "2026-W47"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [
+              "2026-W50"
+            ],
+            "weeks_tp1_majority_count": 1,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 50.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 50.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "SUPPORT_MAJORITY|ALL_KNOWN_LANES_SUPPORT": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 0,
+            "stop_rate_pct": null,
+            "stop_rate_wilson_95_ci_lower_pct": null,
+            "stop_rate_wilson_95_ci_upper_pct": null,
+            "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W50"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [],
+            "weeks_with_resolved_outcomes_count": 0,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [
+              "2026-W50"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": null,
+            "weeks_tp1_majority_pct_of_resolved_weeks": null,
+            "weeks_tied_pct_of_resolved_weeks": null
+          },
+          "SUPPORT_MAJORITY|MIXED": {
+            "candidate_count": 1,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 20.65,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W51"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W51"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [
+              "2026-W51"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "SUPPORT_MAJORITY|OPPOSITION_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 20.65,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W50"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [
+              "2026-W50"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "SUPPORT_MAJORITY|SUPPORT_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 0,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 1,
+            "stop_rate_pct": 100.0,
+            "stop_rate_wilson_95_ci_lower_pct": 20.65,
+            "stop_rate_wilson_95_ci_upper_pct": 100.0,
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true,
+            "weeks_present": [
+              "2026-W50"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [
+              "2026-W50"
+            ],
+            "weeks_with_resolved_outcomes_count": 1,
+            "weeks_stop_majority": [
+              "2026-W50"
+            ],
+            "weeks_stop_majority_count": 1,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [],
+            "weeks_without_resolved_outcomes_count": 0,
+            "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
+            "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
+            "weeks_tied_pct_of_resolved_weeks": 0.0
+          }
+        }
+      },
+      "multiweek_stability_policy": {
+        "aggregation": "Pooled outcomes across UTC ISO week buckets for each side and intraday_structure_alignment_state x flow_alignment_state group.",
+        "week_direction": "A resolved week is STOP-majority, TP1-majority or TIED based only on its STOP_BEFORE_TP1 and unambiguous TP1 counts.",
+        "unknown_time": "UNKNOWN_TIME cases remain in pooled candidate/outcome counts and unknown_time_candidate_count, but are not counted as a calendar week.",
+        "interpretation": "Descriptive aggregation only; pooled cases and adjacent weekly cohorts may be dependent. This output does not alter Entry eligibility or V2 gates."
+      },
       "temporal_stability_policy": {
         "bucket": "UTC ISO calendar week derived from frozen candidate_context.snapshot_time_utc.",
         "grouping": [
@@ -42874,11 +44820,11 @@
         "Execution outcomes remain closed-OHLC touch proxies, not verified exchange fills; fees, slippage and PnL are not modeled."
       ]
     },
-    "event_count": 12694,
+    "event_count": 12735,
     "first_replay_time_utc": "2026-11-22T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-22T01:59:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-22T04:29:59.999000+00:00",
     "first_price": 60283.7,
-    "last_price": 45064.6
+    "last_price": 45685.1
   },
   "events": [
     {
@@ -230727,6 +232673,551 @@
       "breakout_state": "PRE_BREAKOUT_WATCH",
       "trend_state": "WAIT_SPOT_FUTURES_FLOW",
       "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:14:59.999000+00:00",
+      "price": 45032.5,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:14:59.999000+00:00",
+      "price": 45032.5,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T02:14:59.999000+00:00",
+      "price": 45032.5,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44786.0 · score 52 · OBSERVATION ZONE LONG: $44,786.0 cách giá 0.55% · approach 27/55 · candle reversal evidence 15/50 · flow context 10/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T02:14:59.999000+00:00",
+      "price": 45032.5,
+      "direction": "SHORT",
+      "state": "PRE_REVERSAL_ALERT",
+      "details": "Level 45158.4 · score 65 · PRE-REVERSAL ALERT SHORT: vùng $45,158.4 cách giá 0.28% · total 65/100; chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T02:14:59.999000+00:00",
+      "price": 45032.5,
+      "direction": "SHORT",
+      "setup_id": "SHORT-0322",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "CONFIRMED_ENTRY_WAIT_TRIGGER",
+      "early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_structural_state": "CONFIRMED_ENTRY_WAIT_TRIGGER",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 45133.63,
+      "early_entry_max": 45159.95,
+      "early_take_profit_1": null,
+      "early_stop_loss": 45208.71,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 44663.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BEARISH_RESISTANCE_REJECTION",
+      "level": 45158.4,
+      "details": "signal BEARISH_RESISTANCE_REJECTION · level 45158.4 · early EARLY_ENTRY_WAIT_RETEST · confirmed CONFIRMED_ENTRY_WAIT_TRIGGER · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 33"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "BREAKOUT_DETECTED",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "breakout_candle_time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "BULLISH",
+      "state": "EARLY_BREAKOUT",
+      "details": "Detected 2026-12-22T02:29:59.999000+00:00 · source candle close 2026-12-22T02:29:59.999000+00:00 · TF 15m · level 45250.0 · trigger 45268.13 · score 85"
+    },
+    {
+      "event_type": "BREAKOUT_TIMEFRAME_DETECTED",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "BULLISH",
+      "state": "EARLY_BREAKOUT",
+      "timeframe": "15m",
+      "breakout_time_ms": 1797906599999,
+      "breakout_level": 45250.0,
+      "trigger": 45268.13,
+      "invalidation": 45182.12,
+      "details": "Independent 15m breakout detection · source close 1797906599999 · level 45250.0 · age 0"
+    },
+    {
+      "event_type": "BREAKOUT_TIMEFRAME_LIFECYCLE",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "BULLISH",
+      "state": "EARLY_BREAKOUT",
+      "timeframe": "15m",
+      "breakout_time_ms": 1797906599999,
+      "breakout_level": 45250.0,
+      "trigger": 45268.13,
+      "invalidation": 45182.12,
+      "details": "Independent 15m lifecycle · source close 1797906599999 · level 45250.0 · age 0"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45516.0 · score 55 · OBSERVATION ZONE SHORT: $45,516.0 cách giá 0.41% · approach 55/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "LONG",
+      "setup_id": "LONG-0295",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 45470.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 45156.64,
+      "early_entry_max": 45186.63,
+      "early_take_profit_1": 45470.0,
+      "early_stop_loss": 44992.98,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 46066.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_CHOCH_RETEST",
+      "level": 45158.4,
+      "details": "signal BULLISH_CHOCH_RETEST · level 45158.4 · early EARLY_ENTRY_WAIT_RETEST · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T02:29:59.999000+00:00",
+      "price": 45328.5,
+      "direction": "SHORT",
+      "setup_id": "SHORT-0322",
+      "state": "SETUP_CLOSED",
+      "early_state": "EARLY_ENTRY_INVALIDATED",
+      "confirmed_state": "CONFIRMED_ENTRY_INVALIDATED",
+      "early_structural_state": "EARLY_ENTRY_INVALIDATED",
+      "confirmed_structural_state": "CONFIRMED_ENTRY_INVALIDATED",
+      "early_terminal": true,
+      "confirmed_terminal": true,
+      "terminal_outcome": "INVALIDATED",
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 45130.17,
+      "early_entry_max": 45160.16,
+      "early_take_profit_1": null,
+      "early_stop_loss": 45215.74,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 44663.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BEARISH_RESISTANCE_REJECTION",
+      "level": 45158.4,
+      "details": "signal BEARISH_RESISTANCE_REJECTION · level 45158.4 · early EARLY_ENTRY_INVALIDATED · confirmed CONFIRMED_ENTRY_INVALIDATED · early_terminal True · confirmed_terminal True"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:44:59.999000+00:00",
+      "price": 45530.8,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 33"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:44:59.999000+00:00",
+      "price": 45530.8,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "BREAKOUT_LIFECYCLE",
+      "time_utc": "2026-12-22T02:44:59.999000+00:00",
+      "price": 45530.8,
+      "direction": "BULLISH",
+      "state": "SECOND_LEG",
+      "details": "Selected TF 15m · level 45250.0"
+    },
+    {
+      "event_type": "BREAKOUT_TIMEFRAME_LIFECYCLE",
+      "time_utc": "2026-12-22T02:44:59.999000+00:00",
+      "price": 45530.8,
+      "direction": "BULLISH",
+      "state": "SECOND_LEG",
+      "timeframe": "15m",
+      "breakout_time_ms": 1797906599999,
+      "breakout_level": 45250.0,
+      "trigger": 45268.13,
+      "invalidation": 45182.12,
+      "details": "Independent 15m lifecycle · source close 1797906599999 · level 45250.0 · age 1"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T02:44:59.999000+00:00",
+      "price": 45530.8,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45545.0 · score 45 · OBSERVATION ZONE SHORT: $45,545.0 cách giá 0.03% · approach 45/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T02:44:59.999000+00:00",
+      "price": 45530.8,
+      "direction": "LONG",
+      "setup_id": "LONG-0295",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": true,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": true,
+        "state": "TARGET_REACHED_BEFORE_ENTRY",
+        "classification": "TARGET_BEFORE_ENTRY_CONFIRMED",
+        "entry_ready": false,
+        "entry_candle_offset": null,
+        "target": 45470.0,
+        "source": "CLOSED_15M_HIGH_LOW",
+        "observed_price": 45595.9,
+        "candle_offset": 1,
+        "candle_close_time_ms": 1797907499999
+      },
+      "early_entry_min": 45156.53,
+      "early_entry_max": 45188.28,
+      "early_take_profit_1": 45470.0,
+      "early_stop_loss": 44992.46,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 46066.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_CHOCH_RETEST",
+      "level": 45158.4,
+      "details": "signal BULLISH_CHOCH_RETEST · level 45158.4 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed WAIT_CONFIRMATION · early_terminal True · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:59:59.999000+00:00",
+      "price": 45450.7,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T02:59:59.999000+00:00",
+      "price": 45450.7,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T02:59:59.999000+00:00",
+      "price": 45450.7,
+      "direction": "SHORT",
+      "state": "PRE_REVERSAL_ALERT",
+      "details": "Level 45516.0 · score 80 · PRE-REVERSAL ALERT SHORT: vùng $45,516.0 cách giá 0.14% · total 80/100; chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:14:59.999000+00:00",
+      "price": 45697.5,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:14:59.999000+00:00",
+      "price": 45697.5,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T03:14:59.999000+00:00",
+      "price": 45697.5,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 46110.0 · score 18 · OBSERVATION ZONE SHORT: $46,110.0 cách giá 0.90% · approach 18/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T03:14:59.999000+00:00",
+      "price": 45697.5,
+      "direction": "LONG",
+      "setup_id": "LONG-0295",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": true,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": true,
+        "state": "TARGET_REACHED_BEFORE_ENTRY",
+        "classification": "TARGET_BEFORE_ENTRY_CONFIRMED",
+        "entry_ready": false,
+        "entry_candle_offset": null,
+        "target": 45470.0,
+        "source": "CLOSED_15M_HIGH_LOW",
+        "observed_price": 45595.9,
+        "candle_offset": 1,
+        "candle_close_time_ms": 1797907499999
+      },
+      "early_entry_min": 45156.41,
+      "early_entry_max": 45190.22,
+      "early_take_profit_1": 45470.0,
+      "early_stop_loss": 44991.86,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 46066.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_CHOCH_RETEST",
+      "level": 45158.4,
+      "details": "signal BULLISH_CHOCH_RETEST · level 45158.4 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed WAIT_CONFIRMATION · early_terminal True · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:29:59.999000+00:00",
+      "price": 45643.1,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:29:59.999000+00:00",
+      "price": 45643.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T03:29:59.999000+00:00",
+      "price": 45643.1,
+      "direction": "LONG",
+      "setup_id": "LONG-0295",
+      "state": "SETUP_CLOSED",
+      "early_state": "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY",
+      "confirmed_state": "CONFIRMED_ENTRY_EXPIRED",
+      "early_structural_state": "EARLY_ENTRY_EXPIRED",
+      "confirmed_structural_state": "CONFIRMED_ENTRY_EXPIRED",
+      "early_terminal": true,
+      "confirmed_terminal": true,
+      "terminal_outcome": "BOTH_LANES_TERMINAL",
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": true,
+        "state": "TARGET_REACHED_BEFORE_ENTRY",
+        "classification": "TARGET_BEFORE_ENTRY_CONFIRMED",
+        "entry_ready": false,
+        "entry_candle_offset": null,
+        "target": 45470.0,
+        "source": "CLOSED_15M_HIGH_LOW",
+        "observed_price": 45595.9,
+        "candle_offset": 1,
+        "candle_close_time_ms": 1797907499999
+      },
+      "early_entry_min": 45156.32,
+      "early_entry_max": 45191.66,
+      "early_take_profit_1": 45470.0,
+      "early_stop_loss": 44991.41,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 46066.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_CHOCH_RETEST",
+      "level": 45158.4,
+      "details": "signal BULLISH_CHOCH_RETEST · level 45158.4 · early EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY · confirmed CONFIRMED_ENTRY_EXPIRED · early_terminal True · confirmed_terminal True"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:44:59.999000+00:00",
+      "price": 45694.1,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:44:59.999000+00:00",
+      "price": 45694.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46205.1 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T03:44:59.999000+00:00",
+      "price": 45694.1,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 46110.0 · score 33 · OBSERVATION ZONE SHORT: $46,110.0 cách giá 0.91% · approach 18/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:59:59.999000+00:00",
+      "price": 45828.6,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 23"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T03:59:59.999000+00:00",
+      "price": 45828.6,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T03:59:59.999000+00:00",
+      "price": 45828.6,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 46110.0 · score 27 · OBSERVATION ZONE SHORT: $46,110.0 cách giá 0.61% · approach 27/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T04:14:59.999000+00:00",
+      "price": 45862.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 23"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T04:14:59.999000+00:00",
+      "price": 45862.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T04:14:59.999000+00:00",
+      "price": 45862.1,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 46110.0 · score 42 · OBSERVATION ZONE SHORT: $46,110.0 cách giá 0.54% · approach 27/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T04:29:59.999000+00:00",
+      "price": 45685.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 41"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T04:29:59.999000+00:00",
+      "price": 45685.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T04:29:59.999000+00:00",
+      "price": 45685.1,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 46110.0 · score 18 · OBSERVATION ZONE SHORT: $46,110.0 cách giá 0.93% · approach 18/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
     }
   ]
 }
