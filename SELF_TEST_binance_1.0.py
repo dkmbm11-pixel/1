@@ -3482,8 +3482,90 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(result["event_time_ms"], candles[27]["close_time_ms"])
         self.assertEqual(result["event_age_15m_bars"], 2)
         self.assertIsNone(result["choch_confirmed"])
-        self.assertEqual(result["choch_evaluation_state"], "NOT_EVALUATED_BY_REVERSAL_LANE")
+        self.assertEqual(result["choch_evaluation_state"], "INSUFFICIENT_PRE_EVENT_SWING_HISTORY")
+        self.assertEqual(result["choch_timeframe"], "15m")
         self.assertEqual(result["sweep_detection_scope"], "LAST_14_CLOSED_15M_CANDLES")
+
+    def test_reversal_choch_requires_opposite_structure_and_a_later_closed_15m_break(self):
+        candles = [
+            {
+                "open": 101.0, "high": 102.0, "low": 100.0, "close": 101.0,
+                "close_time_ms": 1_800_000_000_000 + index * 900_000,
+            }
+            for index in range(30)
+        ]
+        event_index = 25
+        bearish_highs = [
+            {"index": 10, "price": 112.0, "time": candles[10]["close_time_ms"]},
+            {"index": 20, "price": 105.0, "time": candles[20]["close_time_ms"]},
+        ]
+        bearish_lows = [
+            {"index": 12, "price": 100.0, "time": candles[12]["close_time_ms"]},
+            {"index": 21, "price": 95.0, "time": candles[21]["close_time_ms"]},
+        ]
+        candles[26]["close"] = 106.0
+        with patch.object(V2_CORE, "_pivots", return_value=(bearish_highs, bearish_lows)):
+            long_result = V2_CORE._reversal_choch_evidence("LONG", candles, event_index, 2.0)
+        self.assertIs(long_result["choch_confirmed"], True)
+        self.assertEqual(long_result["choch_evaluation_state"], "CONFIRMED_CLOSED_15M_SWING_BREAK")
+        self.assertEqual(long_result["choch_pre_event_structure"], "BEARISH_LH_LL")
+        self.assertEqual(long_result["choch_level"], 105.0)
+        self.assertEqual(long_result["choch_time_ms"], candles[26]["close_time_ms"])
+
+        bullish_highs = [
+            {"index": 10, "price": 100.0, "time": candles[10]["close_time_ms"]},
+            {"index": 20, "price": 110.0, "time": candles[20]["close_time_ms"]},
+        ]
+        bullish_lows = [
+            {"index": 12, "price": 90.0, "time": candles[12]["close_time_ms"]},
+            {"index": 21, "price": 95.0, "time": candles[21]["close_time_ms"]},
+        ]
+        short_candles = [dict(item) for item in candles]
+        short_candles[26]["close"] = 94.0
+        with patch.object(V2_CORE, "_pivots", return_value=(bullish_highs, bullish_lows)):
+            short_result = V2_CORE._reversal_choch_evidence("SHORT", short_candles, event_index, 2.0)
+        self.assertIs(short_result["choch_confirmed"], True)
+        self.assertEqual(short_result["choch_pre_event_structure"], "BULLISH_HH_HL")
+        self.assertEqual(short_result["choch_level"], 95.0)
+
+    def test_reversal_choch_stays_false_or_unknown_without_valid_closed_break(self):
+        candles = [
+            {
+                "open": 101.0, "high": 102.0, "low": 100.0, "close": 101.0,
+                "close_time_ms": 1_800_000_000_000 + index * 900_000,
+            }
+            for index in range(30)
+        ]
+        highs = [
+            {"index": 10, "price": 112.0, "time": candles[10]["close_time_ms"]},
+            {"index": 20, "price": 105.0, "time": candles[20]["close_time_ms"]},
+        ]
+        lows = [
+            {"index": 12, "price": 100.0, "time": candles[12]["close_time_ms"]},
+            {"index": 21, "price": 95.0, "time": candles[21]["close_time_ms"]},
+        ]
+        with patch.object(V2_CORE, "_pivots", return_value=(highs, lows)):
+            not_broken = V2_CORE._reversal_choch_evidence("LONG", candles, 25, 2.0)
+        self.assertIs(not_broken["choch_confirmed"], False)
+        self.assertEqual(not_broken["choch_evaluation_state"], "WAITING_FOR_CLOSED_15M_SWING_BREAK")
+
+        bullish_highs = [
+            {"index": 10, "price": 100.0, "time": candles[10]["close_time_ms"]},
+            {"index": 20, "price": 110.0, "time": candles[20]["close_time_ms"]},
+        ]
+        bullish_lows = [
+            {"index": 12, "price": 90.0, "time": candles[12]["close_time_ms"]},
+            {"index": 21, "price": 95.0, "time": candles[21]["close_time_ms"]},
+        ]
+        with patch.object(V2_CORE, "_pivots", return_value=(bullish_highs, bullish_lows)):
+            wrong_structure = V2_CORE._reversal_choch_evidence("LONG", candles, 25, 2.0)
+        self.assertIs(wrong_structure["choch_confirmed"], False)
+        self.assertEqual(wrong_structure["choch_evaluation_state"], "PRE_EVENT_STRUCTURE_NOT_OPPOSITE")
+
+        with patch.object(V2_CORE, "_pivots", return_value=([], [])):
+            insufficient = V2_CORE._reversal_choch_evidence("LONG", candles, 25, 2.0)
+        self.assertIsNone(insufficient["choch_confirmed"])
+        self.assertEqual(insufficient["choch_evaluation_state"], "INSUFFICIENT_PRE_EVENT_SWING_HISTORY")
 
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
@@ -3517,7 +3599,10 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(context["daily_bias"], "BEARISH")
         self.assertEqual(context["reversal_event_type"], "BULLISH_SPRING_RECLAIM")
         self.assertEqual(context["liquidity_sweep_confirmed"], "TRUE")
-        self.assertEqual(context["choch_confirmed"], "TRUE")
+        # A legacy plan flag is not sufficient proof of CHoCH; only the V2 lane's
+        # closed-candle detector may populate this field.
+        self.assertEqual(context["choch_confirmed"], "UNKNOWN")
+        self.assertEqual(context["choch_evaluation_state"], "NOT_EVALUATED_NO_V2_LANE_EVIDENCE")
         self.assertEqual(context["sweep_reclaim_evidence_state"], "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION")
 
         incomplete = APP.HistoricalReplayEngine._reversal_early_candidate_context(

@@ -97,6 +97,85 @@ def _pivots(candles, left=2, right=2):
     return highs, lows
 
 
+def _reversal_choch_evidence(side, candles15, event_index, atr15):
+    """Evaluate post-sweep CHoCH using only confirmed swings and closed 15M candles."""
+    side = str(side or "").strip().upper()
+    result = {
+        "choch_confirmed": None,
+        "choch_evaluation_state": "INSUFFICIENT_PRE_EVENT_SWING_HISTORY",
+        "choch_timeframe": "15m",
+        "choch_time_ms": None,
+        "choch_level": None,
+        "choch_reference_swing_time_ms": None,
+        "choch_pre_event_structure": "UNKNOWN",
+    }
+    candles = list(candles15 or [])
+    try:
+        event_index = int(event_index)
+    except (TypeError, ValueError, OverflowError):
+        return result
+    if side not in ("LONG", "SHORT") or event_index < 1 or event_index >= len(candles):
+        return result
+
+    # _pivots confirms a swing only after its two right-hand candles have closed.
+    # Restrict this structural read to bars strictly before the sweep candle.
+    pre_event = candles[:event_index]
+    highs, lows = _pivots(pre_event)
+    if len(highs) < 2 or len(lows) < 2:
+        return result
+
+    if side == "LONG":
+        pre_event_opposite = (
+            highs[-1]["price"] < highs[-2]["price"]
+            and lows[-1]["price"] < lows[-2]["price"]
+        )
+        result["choch_pre_event_structure"] = "BEARISH_LH_LL"
+        reference_swing = highs[-1]
+        crossed = lambda close, level, buffer: close > level + buffer
+    else:
+        pre_event_opposite = (
+            highs[-1]["price"] > highs[-2]["price"]
+            and lows[-1]["price"] > lows[-2]["price"]
+        )
+        result["choch_pre_event_structure"] = "BULLISH_HH_HL"
+        reference_swing = lows[-1]
+        crossed = lambda close, level, buffer: close < level - buffer
+
+    if not pre_event_opposite:
+        result.update({
+            "choch_confirmed": False,
+            "choch_evaluation_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+        })
+        return result
+
+    level = _num(reference_swing.get("price"))
+    if level is None:
+        return result
+    current_close = _num(candles[-1].get("close"), 0.0) or 0.0
+    atr_value = _num(atr15, 0.0) or 0.0
+    break_buffer = max(atr_value * 0.025, abs(current_close) * 0.00005)
+    result["choch_level"] = round(level, 8)
+    result["choch_reference_swing_time_ms"] = reference_swing.get("time")
+
+    # The sweep candle itself is excluded: a later closed 15M candle must break
+    # the prior opposite-trend swing, so the event and structure break are ordered.
+    for candle in candles[event_index + 1:]:
+        close = _num(candle.get("close"))
+        if close is not None and crossed(close, level, break_buffer):
+            result.update({
+                "choch_confirmed": True,
+                "choch_evaluation_state": "CONFIRMED_CLOSED_15M_SWING_BREAK",
+                "choch_time_ms": candle.get("close_time_ms"),
+            })
+            return result
+
+    result.update({
+        "choch_confirmed": False,
+        "choch_evaluation_state": "WAITING_FOR_CLOSED_15M_SWING_BREAK",
+    })
+    return result
+
+
 def _structure(candles):
     if len(candles) < 20:
         return {
@@ -397,6 +476,11 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         "sweep_extreme": None,
         "choch_confirmed": None,
         "choch_evaluation_state": "NOT_EVALUATED_BY_REVERSAL_LANE",
+        "choch_timeframe": "15m",
+        "choch_time_ms": None,
+        "choch_level": None,
+        "choch_reference_swing_time_ms": None,
+        "choch_pre_event_structure": "UNKNOWN",
         "sweep_detection_scope": "LAST_14_CLOSED_15M_CANDLES",
     }
     if len(candles15) < 25:
@@ -451,6 +535,7 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         "choch_confirmed": None,
         "choch_evaluation_state": "NOT_EVALUATED_BY_REVERSAL_LANE",
     })
+    result.update(_reversal_choch_evidence(side, candles15, event["index"], atr15))
     if event_age > 4:
         result.update({
             "state": "STALE_REVERSAL_EVENT",
@@ -503,6 +588,16 @@ def _reversal_lane(side, candles15, structures, flow, liquidation, price,
         f"Flow {flow_result['state']}",
         f"1H structure {structure1h}; 4H structure {structure4h}",
     ]
+    if result.get("choch_confirmed") is True:
+        evidence.append(
+            f"Closed 15M {result.get('choch_pre_event_structure')} CHoCH above/below "
+            f"{result.get('choch_level')} at {result.get('choch_time_ms')}"
+        )
+    else:
+        evidence.append(
+            f"15M CHoCH: {result.get('choch_evaluation_state')}"
+        )
+    # CHoCH is recorded as independent evidence only; Entry gates are unchanged.
     daily_counter = (
         (side == "LONG" and daily_bias == "BEARISH") or
         (side == "SHORT" and daily_bias == "BULLISH")

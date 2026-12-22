@@ -15884,7 +15884,7 @@ class HistoricalReplayEngine:
             sweep_reclaim_evidence_state = "EVIDENCE_FIELDS_INCOMPLETE"
         choch_evaluation_state = label(
             origin.get(v2_lane_prefix + "_choch_evaluation_state")
-            or ("EXPLICIT_PLAN_BOOLEAN_AVAILABLE" if choch_confirmed is not None else "NOT_EVALUATED")
+            or ("EXPLICIT_V2_LANE_BOOLEAN_AVAILABLE" if choch_confirmed is not None else "NOT_EVALUATED_NO_V2_LANE_EVIDENCE")
         )
         v2_event_type = label(
             origin.get(v2_lane_prefix + "_event_type")
@@ -15920,6 +15920,11 @@ class HistoricalReplayEngine:
             "liquidity_sweep_confirmed": label(sweep_detected),
             "choch_confirmed": label(choch_confirmed),
             "choch_evaluation_state": choch_evaluation_state,
+            "choch_timeframe": label(origin.get(v2_lane_prefix + "_choch_timeframe")),
+            "choch_time_ms": origin.get(v2_lane_prefix + "_choch_time_ms"),
+            "choch_level": origin.get(v2_lane_prefix + "_choch_level"),
+            "choch_reference_swing_time_ms": origin.get(v2_lane_prefix + "_choch_reference_swing_time_ms"),
+            "choch_pre_event_structure": label(origin.get(v2_lane_prefix + "_choch_pre_event_structure")),
             "sweep_detection_scope": label(origin.get(v2_lane_prefix + "_sweep_detection_scope")),
             "sweep_reclaim_evidence_state": sweep_reclaim_evidence_state,
             "reversal_event_time_ms": origin.get(v2_lane_prefix + "_event_time_ms"),
@@ -15989,6 +15994,7 @@ class HistoricalReplayEngine:
             "event_candle_closed", "zone_reaction_confirmed", "sweep_detected",
             "reclaim_confirmed", "directional_rejection_confirmed",
             "liquidity_sweep_confirmed", "choch_confirmed", "choch_evaluation_state",
+            "choch_timeframe", "choch_pre_event_structure",
             "sweep_detection_scope", "flow_supportive",
             "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
             "flow_futures_15m", "flow_futures_1h",
@@ -16184,7 +16190,11 @@ class HistoricalReplayEngine:
             "event_evidence_policy": (
                 "Spring/UTAD sweep, reclaim, directional rejection, event close, event time and "
                 "event age are copied from the V2 reversal lane at the candidate timestamp. CHoCH "
-                "is not evaluated by that lane and remains UNKNOWN with explicit NOT_EVALUATED status."
+                "is independently evaluated after the sweep using closed 15M candles: LONG requires "
+                "pre-event LH/LL structure and a later close above the latest confirmed swing high; "
+                "SHORT requires pre-event HH/HL structure and a later close below the latest confirmed "
+                "swing low. Insufficient swing history remains UNKNOWN. CHoCH is diagnostic only and "
+                "does not change Entry gates."
             ),
             "multi_timeframe_policy": (
                 "Structure segments use only closed 15M/1H/4H/1D structure labels attached to the "
@@ -20765,6 +20775,8 @@ class HistoricalReplayEngine:
                     "directional_rejection_confirmed", "event_candle_closed",
                     "event_time_ms", "event_age_15m_bars", "event_reference",
                     "sweep_extreme", "choch_confirmed", "choch_evaluation_state",
+                    "choch_timeframe", "choch_time_ms", "choch_level",
+                    "choch_reference_swing_time_ms", "choch_pre_event_structure",
                     "sweep_detection_scope",
                 ):
                     row[reversal_prefix + "_" + lane_field] = reversal_lane.get(lane_field)
