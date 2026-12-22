@@ -9888,7 +9888,7 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         self.assertEqual(recovered["context_ready_counts"]["1h"], 1)
         self.assertEqual(no_tp1["context_ready_counts"]["both_timeframes"], 1)
         self.assertTrue(recovered["post_stop_path_descriptive"]["not_for_stop_context_comparison"])
-        self.assertIn("Variable-length", recovered["post_stop_path_descriptive"]["observation_window_note"])
+        self.assertIn("first TP1", recovered["post_stop_path_descriptive"]["observation_window_note"])
 
         pattern_comparison = audit["factor_comparison"]["15m.pattern"]
         self.assertEqual(pattern_comparison["context_ready_recovered_count"], 1)
