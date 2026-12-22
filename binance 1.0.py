@@ -16949,7 +16949,19 @@ class HistoricalReplayEngine:
         snapshot["metric_timestamp_integrity"] = metric_timestamp_integrity
 
         def flow_sign(value):
-            parsed = finite_number(value)
+            # Flow snapshots can be categorical labels (BULLISH/BEARISH) rather
+            # than signed numeric deltas. Preserve those labels for cohort analysis.
+            if isinstance(value, str):
+                label = value.strip().upper()
+                categorical = {
+                    "BULLISH", "BEARISH", "NEUTRAL", "UNKNOWN",
+                    "MISSING", "UNAVAILABLE", "NOT_AVAILABLE",
+                }
+                if label in categorical:
+                    return label
+                parsed = finite_number(label)
+            else:
+                parsed = finite_number(value)
             if parsed is None:
                 return "UNKNOWN"
             if parsed > 0:
