@@ -15936,15 +15936,28 @@ class HistoricalReplayEngine:
             "waiting_at_replay_end_count": 0,
             "context_applied_candidate_count": 0,
             "context_applied_bars": 0,
+            # Legacy counters mean same-side only; raw and mismatch counts are explicit.
             "trend_entry_candidate_bars": 0,
+            "trend_entry_candidate_any_side_bars": 0,
+            "trend_entry_candidate_opposite_side_bars": 0,
+            "trend_entry_candidate_unclassified_side_bars": 0,
             "trend_selected_entry_bars": 0,
+            "trend_selected_entry_any_side_bars": 0,
+            "trend_selected_entry_opposite_side_bars": 0,
+            "trend_selected_entry_unclassified_side_bars": 0,
+            "retested_then_zone_broken_count": 0,
+            "zone_broken_before_retest_count": 0,
+            "retest_after_prior_zone_break_count": 0,
             "trend_plan_bars": 0,
         }
+        trend_side_mismatch_samples = []
 
         for swing_id, candidate in sorted(
             candidates.items(), key=lambda item: (item[1]["confirmed_at_ms"], item[0])
         ):
             active = candidate_rows.get(swing_id) or []
+            retest_precedes_break = False
+            break_precedes_retest = False
             if not active:
                 status = "NOT_OBSERVED_AS_ACTIVE_CANDIDATE"
                 expiry_reason = "NO_ACTIVE_TIMELINE_ROWS"
@@ -15972,10 +15985,48 @@ class HistoricalReplayEngine:
                 for _, row, _, _, _, _ in active:
                     trend_state = str(row.get("decision_engine_v2_trend_state") or "UNKNOWN")
                     trend_states[trend_state] = trend_states.get(trend_state, 0) + 1
-                    if trend_state == "ENTRY_CANDIDATE":
-                        totals["trend_entry_candidate_bars"] += 1
-                    if str(row.get("decision_engine_v2_entry_source") or "").upper() == "TREND":
-                        totals["trend_selected_entry_bars"] += 1
+                    candidate_side = str(candidate.get("side") or "").upper()
+                    selected_side = str(row.get("decision_engine_v2_entry_side") or "").upper()
+                    selected_source = str(row.get("decision_engine_v2_entry_source") or "").upper()
+                    has_trend_candidate = trend_state == "ENTRY_CANDIDATE"
+                    has_selected_trend_entry = selected_source == "TREND"
+
+                    if has_trend_candidate:
+                        totals["trend_entry_candidate_any_side_bars"] += 1
+                        if selected_side == candidate_side and selected_side in ("LONG", "SHORT"):
+                            totals["trend_entry_candidate_bars"] += 1
+                        elif selected_side in ("LONG", "SHORT"):
+                            totals["trend_entry_candidate_opposite_side_bars"] += 1
+                        else:
+                            totals["trend_entry_candidate_unclassified_side_bars"] += 1
+
+                    if has_selected_trend_entry:
+                        totals["trend_selected_entry_any_side_bars"] += 1
+                        if selected_side == candidate_side and selected_side in ("LONG", "SHORT"):
+                            totals["trend_selected_entry_bars"] += 1
+                        elif selected_side in ("LONG", "SHORT"):
+                            totals["trend_selected_entry_opposite_side_bars"] += 1
+                        else:
+                            totals["trend_selected_entry_unclassified_side_bars"] += 1
+
+                    if (
+                        (has_trend_candidate or has_selected_trend_entry)
+                        and selected_side in ("LONG", "SHORT")
+                        and candidate_side in ("LONG", "SHORT")
+                        and selected_side != candidate_side
+                        and len(trend_side_mismatch_samples) < 20
+                    ):
+                        trend_side_mismatch_samples.append({
+                            "time_utc": row.get("time_utc"),
+                            "intermediate_side": candidate_side,
+                            "trend_entry_side": selected_side,
+                            "trend_state": trend_state,
+                            "entry_source": selected_source or "—",
+                            "price": row.get("price"),
+                            "trend_plan_entry": row.get("decision_engine_v2_trend_plan_entry"),
+                            "trend_plan_stop_loss": row.get("decision_engine_v2_trend_plan_stop_loss"),
+                            "trend_plan_risk_reward_1": row.get("decision_engine_v2_trend_plan_risk_reward_1"),
+                        })
                     if bool(row.get("decision_engine_v2_major_wave_context_applied")):
                         totals["context_applied_bars"] += 1
                         plan_samples.append({
@@ -16017,16 +16068,24 @@ class HistoricalReplayEngine:
                     else:
                         expiry_reason = "ACTIVE_CANDIDATE_TIMELINE_GAP"
 
-                if first_retest:
+                retest_precedes_break = bool(
+                    first_retest and first_break and first_retest[0] < first_break[0]
+                )
+                break_precedes_retest = bool(
+                    first_retest and first_break and first_break[0] < first_retest[0]
+                )
+
+                if retest_precedes_break:
+                    status = "RETESTED_THEN_ZONE_BROKEN"
+                    totals["retest_candidate_count"] += 1
+                    totals["retested_then_zone_broken_count"] += 1
+                elif break_precedes_retest:
+                    status = "ZONE_BROKEN_BEFORE_RETEST"
+                    totals["zone_broken_before_retest_count"] += 1
+                    totals["retest_after_prior_zone_break_count"] += 1
+                elif first_retest:
                     status = "RETEST_CONFIRMED"
                     totals["retest_candidate_count"] += 1
-                    retest_row = first_retest[1]
-                    applied = bool(retest_row.get("decision_engine_v2_major_wave_context_applied"))
-                    blocker = (
-                        "CONTEXT_APPLIED_TO_TREND_STOP_REFERENCE" if applied else
-                        str(retest_row.get("decision_engine_v2_trend_state") or "UNKNOWN")
-                    )
-                    blocker_counts[blocker] = blocker_counts.get(blocker, 0) + 1
                 elif first_break:
                     status = "ZONE_BROKEN_WITHOUT_RETEST"
                     totals["zone_broken_without_retest_count"] += 1
@@ -16036,6 +16095,17 @@ class HistoricalReplayEngine:
                 else:
                     status = "EXPIRED_WITHOUT_RETEST"
                     totals["expired_without_retest_count"] += 1
+
+                # A retest after a prior zone break is historical evidence, not a valid
+                # pre-break retest blocker for the V2 context application.
+                if first_retest and not break_precedes_retest:
+                    retest_row = first_retest[1]
+                    applied = bool(retest_row.get("decision_engine_v2_major_wave_context_applied"))
+                    blocker = (
+                        "CONTEXT_APPLIED_TO_TREND_STOP_REFERENCE" if applied else
+                        str(retest_row.get("decision_engine_v2_trend_state") or "UNKNOWN")
+                    )
+                    blocker_counts[blocker] = blocker_counts.get(blocker, 0) + 1
 
                 applied_on_candidate = any(
                     bool(row.get("decision_engine_v2_major_wave_context_applied"))
@@ -16084,6 +16154,12 @@ class HistoricalReplayEngine:
                 "expiry_reason": expiry_reason,
                 "first_retest": first_retest_payload,
                 "first_zone_break": first_break_payload,
+                "first_zone_break_relation_to_retest": (
+                    "AFTER_FIRST_RETEST" if retest_precedes_break else
+                    "BEFORE_FIRST_RETEST" if break_precedes_retest else
+                    "NO_RETEST" if first_break else "NO_ZONE_BREAK"
+                ),
+                "lifecycle_state": status,
                 "trend_state_counts_while_active": dict(sorted(trend_states.items())),
                 "trend_plan_samples_after_context_application": plan_samples,
             })
@@ -16110,6 +16186,13 @@ class HistoricalReplayEngine:
             "candidate_status_counts": dict(sorted(candidate_status_counts.items())),
             "bar_state_counts": dict(sorted(bar_state_counts.items())),
             "v2_blocker_at_first_retest_counts": dict(sorted(blocker_counts.items())),
+            "trend_entry_side_alignment_policy": (
+                "trend_entry_candidate_bars and trend_selected_entry_bars count same-side only, "
+                "using the Intermediate candidate side versus decision_engine_v2_entry_side. "
+                "Any-side, opposite-side and unclassified counts are reported separately. "
+                "This is diagnostic only and does not affect V2 Entry selection."
+            ),
+            "trend_side_mismatch_samples": trend_side_mismatch_samples,
             "candidates": candidate_details,
             "verified_fill_count": 0,
         }
