@@ -17582,7 +17582,11 @@ class HistoricalReplayEngine:
                         )
                     else:
                         left = bisect_right(fifteen_stamps, entry_ms)
-                        available = fifteen_rows[left:left + max(1, horizon // 15)]
+                        available = [
+                            candle for candle in fifteen_rows[left:]
+                            if candle.get("open_time_ms") is not None
+                            and candle["open_time_ms"] > entry_ms
+                        ][:max(1, horizon // 15)]
                         if available:
                             path = available
                             source = "BINANCE_USDM_FUTURES_15M_OHLC_FALLBACK"
