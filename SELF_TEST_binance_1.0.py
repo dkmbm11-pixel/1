@@ -3615,6 +3615,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     "side": "SHORT", "choch_confirmed": "TRUE",
                     "choch_evaluation_state": "CONFIRMED_CLOSED_15M_SWING_BREAK",
                     "choch_event_order_state": "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER",
+                    "structure_15m": "BEARISH_LH_LL",
                     "choch_reference_lead_15m_bars": 1,
                     "choch_confirmation_lag_15m_bars": 1,
                     "choch_candidate_age_15m_bars": 0,
@@ -3628,6 +3629,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     "side": "LONG", "choch_confirmed": "TRUE",
                     "choch_evaluation_state": "CONFIRMED_CLOSED_15M_SWING_BREAK",
                     "choch_event_order_state": "CHOCH_AFTER_CANDIDATE_SNAPSHOT",
+                    "structure_15m": "BULLISH_HH_HL",
                 },
             },
             {
@@ -3638,6 +3640,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     "side": "SHORT", "choch_confirmed": "FALSE",
                     "choch_evaluation_state": "WAITING_FOR_CLOSED_15M_SWING_BREAK",
                     "choch_event_order_state": "NOT_CONFIRMED",
+                    "structure_15m": "BEARISH_LH_LL",
                 },
             },
         ]
@@ -3656,6 +3659,17 @@ class HistoricalReplayTests(unittest.TestCase):
             segment["SHORT|FALSE|WAITING_FOR_CLOSED_15M_SWING_BREAK|NOT_CONFIRMED"]["tp1_reached"],
             1,
         )
+        # Side-specific feature cohorts must not mix LONG and SHORT outcomes.
+        short_structure = diagnostic["by_side"]["SHORT"]["by_feature"]["structure_15m"]["BEARISH_LH_LL"]
+        self.assertEqual(short_structure["stop_before_tp1"], 1)
+        self.assertEqual(short_structure["tp1_reached"], 1)
+        self.assertEqual(short_structure["stop_rate_pct"], 50.0)
+        self.assertEqual(short_structure["small_sample_flag"], True)
+        long_structure = diagnostic["by_side"]["LONG"]["by_feature"]["structure_15m"]["BULLISH_HH_HL"]
+        self.assertEqual(long_structure["stop_before_tp1"], 1)
+        self.assertEqual(long_structure["tp1_reached"], 0)
+        self.assertEqual(long_structure["stop_rate_pct"], 100.0)
+        self.assertEqual(long_structure["small_sample_flag"], True)
 
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {

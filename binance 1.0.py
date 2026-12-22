@@ -16063,29 +16063,38 @@ class HistoricalReplayEngine:
             "oi_15m_status", "oi_1h_status", "oi_4h_status", "funding_status",
             "top_trader_positions_status", "top_trader_accounts_status",
         )
-        by_feature = {}
-        for field in feature_fields:
-            groups = {}
-            for item in resolved_cases:
-                context = item.get("candidate_context") or {}
-                value = str(context.get(field) or "UNKNOWN").strip().upper()
-                group = groups.setdefault(value, {"stop_before_tp1": 0, "tp1_reached": 0})
-                if item.get("outcome") == "STOP_BEFORE_TP1":
-                    group["stop_before_tp1"] += 1
-                else:
-                    group["tp1_reached"] += 1
-            for group in groups.values():
-                denominator = group["stop_before_tp1"] + group["tp1_reached"]
-                group["resolved_count"] = denominator
-                group["stop_rate_pct"] = (
-                    round(100.0 * group["stop_before_tp1"] / denominator, 2)
-                    if denominator else None
-                )
-            by_feature[field] = dict(sorted(groups.items()))
+        def summarize_features(items):
+            feature_summary = {}
+            for field in feature_fields:
+                groups = {}
+                for item in items:
+                    outcome = item.get("outcome")
+                    if outcome != "STOP_BEFORE_TP1" and outcome not in tp1_outcomes:
+                        continue
+                    context = item.get("candidate_context") or {}
+                    value = str(context.get(field) or "UNKNOWN").strip().upper()
+                    group = groups.setdefault(value, {"stop_before_tp1": 0, "tp1_reached": 0})
+                    if outcome == "STOP_BEFORE_TP1":
+                        group["stop_before_tp1"] += 1
+                    else:
+                        group["tp1_reached"] += 1
+                for group in groups.values():
+                    denominator = group["stop_before_tp1"] + group["tp1_reached"]
+                    group["resolved_count"] = denominator
+                    group["stop_rate_pct"] = (
+                        round(100.0 * group["stop_before_tp1"] / denominator, 2)
+                        if denominator else None
+                    )
+                    group["small_sample_flag"] = denominator < 5
+                feature_summary[field] = dict(sorted(groups.items()))
 
-        # Keep the original summary key for older report readers while exposing
-        # the source explicitly as LEGACY in the new field name.
-        by_feature["signal"] = by_feature["legacy_signal"]
+            # Keep the original summary key for older report readers while exposing
+            # the source explicitly as LEGACY in the new field name.
+            feature_summary["signal"] = feature_summary["legacy_signal"]
+            return feature_summary
+
+        by_feature = summarize_features(resolved_cases)
+
 
         def segment_key(context, fields):
             return "|".join(
