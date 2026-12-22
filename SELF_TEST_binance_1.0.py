@@ -2032,6 +2032,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
 
         long_case = {
             "setup_id": "EVENT-LONG-1", "side": "LONG", "source": "REVERSAL_EARLY",
+            "path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
             "entry_time_ms": 1_800_400_000_000, "entry_price": 100.0,
             "candidate_time_ms": 1_800_399_000_000,
             "entry_precondition_snapshot": {
@@ -2050,6 +2051,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         duplicate = {**long_case, "source": "DUPLICATE_SHOULD_NOT_COUNT"}
         short_case = {
             "setup_id": "EVENT-SHORT-1", "side": "SHORT", "source": "REVERSAL_CONFIRMED",
+            "path_source": "BINANCE_USDM_FUTURES_15M_OHLC_FALLBACK",
             "entry_time_ms": 1_800_500_000_000, "entry_price": 100.0,
             "candidate_time_ms": 1_800_499_000_000,
             "entry_precondition_snapshot": {"lookahead_safe": False, "v2_reversal_short_state": "TRIGGERED"},
@@ -2071,10 +2073,10 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertEqual(study["estimated_entry_touch_case_count"], 2)
         self.assertEqual(study["lookahead_safe_candidate_snapshot_count"], 1)
         self.assertEqual(study["missing_or_rejected_candidate_snapshot_count"], 1)
-        self.assertIn("LONG|REVERSAL_EARLY", study["by_side_source"])
-        self.assertIn("SHORT|REVERSAL_CONFIRMED", study["by_side_source"])
-        long_stats = study["by_side_source"]["LONG|REVERSAL_EARLY"]["horizons"]["15m"]
-        short_stats = study["by_side_source"]["SHORT|REVERSAL_CONFIRMED"]["horizons"]["15m"]
+        self.assertIn("LONG|REVERSAL_EARLY|1M", study["by_side_source"])
+        self.assertIn("SHORT|REVERSAL_CONFIRMED|15M_FALLBACK", study["by_side_source"])
+        long_stats = study["by_side_source"]["LONG|REVERSAL_EARLY|1M"]["horizons"]["15m"]
+        short_stats = study["by_side_source"]["SHORT|REVERSAL_CONFIRMED|15M_FALLBACK"]["horizons"]["15m"]
         self.assertEqual(long_stats["profit_1r_first_count"], 1)
         self.assertEqual(long_stats["loss_1r_first_count"], 0)
         self.assertEqual(long_stats["profit_1r_first_rate_pct_of_resolved_barriers"], 100.0)
@@ -2082,9 +2084,9 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertEqual(short_stats["loss_1r_first_count"], 1)
         self.assertIn(
             "EARLY_TRIGGERED",
-            study["factor_comparison_by_side"]["LONG"]["v2_reversal_long_state"],
+            study["factor_comparison_by_side_and_resolution"]["LONG"]["1M"]["v2_reversal_long_state"],
         )
-        self.assertEqual(study["factor_comparison_by_side"]["SHORT"], {})
+        self.assertNotIn("SHORT", study["factor_comparison_by_side_and_resolution"])
 
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
