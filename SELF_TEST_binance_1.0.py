@@ -1214,7 +1214,7 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         ])
         result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
             [self.delayed_case()], timeline, execution,
-            max_forward_bars=1, execution_window_end_ms=confirmation_ms + 240_000,
+            max_forward_bars=2, execution_window_end_ms=confirmation_ms + 240_000,
         )
         paths = result["cases_by_depth"]
         shallow = paths["PULLBACK_25P"][0]
