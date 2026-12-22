@@ -2940,7 +2940,7 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(result["verified_fill_count"], 0)
         recovery = result["post_stop_recovery_audit"]
-        self.assertEqual(recovery["version"], "POST_STOP_RECOVERY_AUDIT_1.0")
+        self.assertEqual(recovery["version"], "POST_STOP_RECOVERY_AUDIT_1.1")
         self.assertEqual(recovery["tp1_reached_after_stop_count"], 1)
         self.assertEqual(recovery["both_levels_reclaimed_count"], 1)
         self.assertEqual(recovery["median_minutes_to_tp1_from_stop"], 2.0)
