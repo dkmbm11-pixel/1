@@ -1574,6 +1574,72 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(captured["api_key_header"], "LOCAL_READ_ONLY_KEY")
         self.assertNotIn("LOCAL_READ_ONLY_KEY", captured["url"])
 
+    def test_hybrid_entry_audit_compares_same_setup_early_and_delayed_execution(self):
+        candidate_ms = 900_000
+
+        def stamp(offset_ms):
+            return datetime.fromtimestamp(
+                (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        def candle(offset_ms, open_, high, low, close):
+            return {
+                "time_ms": candidate_ms + offset_ms,
+                "time_utc": stamp(offset_ms),
+                "open": open_, "high": high, "low": low, "close": close,
+            }
+
+        early = {
+            "setup_id": "REVERSAL:LONG:900000",
+            "side": "LONG",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(60_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 90.0,
+            "take_profit_1": 120.0,
+            "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        }
+        delayed = {
+            "setup_id": early["setup_id"],
+            "side": "LONG",
+            "estimated_entry_time_utc": stamp(240_000),
+            "estimated_entry_price": 99.0,
+            "risk_reward_1": 21.0 / 9.0,
+            "max_adverse_excursion_r": 0.8,
+            "max_favorable_excursion_after_entry_bar_r": 1.2,
+            "outcome": "STOP_BEFORE_TP1",
+        }
+        minutes = [
+            candle(60_000, 100.0, 102.0, 99.0, 101.0),
+            candle(120_000, 101.0, 105.0, 99.0, 104.0),
+            candle(180_000, 104.0, 121.0, 103.0, 120.0),
+            candle(240_000, 120.0, 121.0, 98.0, 100.0),
+            candle(300_000, 100.0, 102.0, 99.0, 101.0),
+        ]
+
+        result = APP.HistoricalReplayEngine._build_hybrid_entry_audit(
+            [early],
+            {"PULLBACK_25": {"cases": [delayed]}},
+            minutes,
+            horizon=1,
+            tape_end_ms=candidate_ms + 300_000,
+        )
+        summary = result["by_depth"]["PULLBACK_25"]
+        record = result["cases_by_setup"][early["setup_id"]]["PULLBACK_25"]
+
+        self.assertEqual(summary["paired_entry_touch_count"], 1)
+        self.assertEqual(summary["paired_resolved_outcome_count"], 1)
+        self.assertEqual(
+            summary["paired_outcome_transitions"],
+            {"EARLY_TP1_TO_DELAYED_STOP": 1},
+        )
+        self.assertAlmostEqual(record["entry_price_improvement_r"], 0.1, places=4)
+        self.assertAlmostEqual(record["early_risk_reward_1"], 2.0, places=4)
+        self.assertAlmostEqual(record["risk_reward_1_delta"], (21.0 / 9.0) - 2.0, places=4)
+        self.assertEqual(record["early_outcome_consistent_with_baseline"], True)
+        self.assertEqual(result["verified_fill_count"], 0)
+
     def test_replay_requests_public_top_trader_history_without_api_key(self):
         now_ms = 1_800_000_000_000
         start_ms = now_ms - 6 * 60 * 60 * 1000

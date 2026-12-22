@@ -17690,6 +17690,510 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _build_hybrid_entry_audit(
+        early_cases, detailed_by_depth, minute_rows, horizon, tape_end_ms,
+    ):
+        """Compare Early and Delayed entries on the same reversal setup IDs.
+
+        Diagnostic-only. Early excursions are recomputed from the same closed 1M
+        tape and terminal-event policy as Delayed MAE/MFE. Entry-touch candles
+        remain unsequenced proxies and are excluded from primary MAE/MFE.
+        """
+        from bisect import bisect_right
+
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def stamp_ms(value):
+            if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                return int(value)
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return int(round(parsed.timestamp() * 1000.0))
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def outcome_class(value):
+            raw = str(value or "").strip().upper()
+            if "STOP_BEFORE_TP1" in raw:
+                return "STOP"
+            if "TP1" in raw or "TP2_REACHED" in raw:
+                return "TP1"
+            return "UNRESOLVED"
+
+        def median(values):
+            clean = sorted(
+                float(value) for value in values
+                if value is not None and math.isfinite(float(value))
+            )
+            if not clean:
+                return None
+            middle = len(clean) // 2
+            value = clean[middle] if len(clean) % 2 else (
+                clean[middle - 1] + clean[middle]
+            ) / 2.0
+            return round(value, 4)
+
+        clean_minutes = [
+            item for item in (minute_rows or [])
+            if isinstance(item, dict) and stamp_ms(item.get("time_ms")) is not None
+        ]
+        clean_minutes.sort(key=lambda item: int(item["time_ms"]))
+        minute_by_stamp = {int(item["time_ms"]): item for item in clean_minutes}
+        minute_stamps = sorted(minute_by_stamp)
+        clean_minutes = [minute_by_stamp[stamp] for stamp in minute_stamps]
+
+        try:
+            horizon_minutes = max(1, min(96, int(horizon))) * 15
+        except (TypeError, ValueError, OverflowError):
+            horizon_minutes = 32 * 15
+        try:
+            tape_end = int(tape_end_ms or (minute_stamps[-1] if minute_stamps else 0))
+        except (TypeError, ValueError, OverflowError):
+            tape_end = minute_stamps[-1] if minute_stamps else 0
+
+        def measure_early(case):
+            side = str(case.get("side") or "").strip().upper()
+            entry = number(case.get("estimated_fill_price"))
+            stop = number(case.get("stop_loss"))
+            target = number(case.get("take_profit_1"))
+            entry_ms = stamp_ms(case.get("entry_time_utc"))
+            candidate_ms = stamp_ms(case.get("candidate_time_ms"))
+            if candidate_ms is None:
+                candidate_ms = stamp_ms(case.get("candidate_time_utc"))
+            if (
+                side not in {"LONG", "SHORT"}
+                or None in (entry, stop, target, entry_ms, candidate_ms)
+            ):
+                return {
+                    "entry_touch": False,
+                    "entry_price": entry,
+                    "entry_time_ms": entry_ms,
+                    "risk_reward_1": None,
+                    "entry_bar_mae_proxy_r": None,
+                    "mae_after_entry_bar_r": None,
+                    "mfe_after_entry_bar_r": None,
+                    "post_entry_observation_bars": 0,
+                    "post_entry_state": "INVALID_OR_INCOMPLETE_EARLY_ENTRY",
+                    "post_entry_data_gap": False,
+                    "outcome_consistent_with_baseline": None,
+                }
+
+            risk = entry - stop if side == "LONG" else stop - entry
+            reward = target - entry if side == "LONG" else entry - target
+            if risk <= 0 or reward <= 0:
+                return {
+                    "entry_touch": False,
+                    "entry_price": entry,
+                    "entry_time_ms": entry_ms,
+                    "risk_reward_1": None,
+                    "entry_bar_mae_proxy_r": None,
+                    "mae_after_entry_bar_r": None,
+                    "mfe_after_entry_bar_r": None,
+                    "post_entry_observation_bars": 0,
+                    "post_entry_state": "INVALID_EARLY_ENTRY_GEOMETRY",
+                    "post_entry_data_gap": False,
+                    "outcome_consistent_with_baseline": None,
+                }
+
+            rr1 = reward / risk
+            entry_bar = minute_by_stamp.get(entry_ms)
+            entry_proxy = None
+            if entry_bar is not None:
+                adverse = (
+                    entry - float(entry_bar["low"])
+                    if side == "LONG"
+                    else float(entry_bar["high"]) - entry
+                )
+                entry_proxy = round(max(0.0, adverse) / risk, 4)
+
+            horizon_end = candidate_ms + horizon_minutes * 60_000
+            end_ms = min(horizon_end, tape_end)
+            left = bisect_right(minute_stamps, entry_ms)
+            right = bisect_right(minute_stamps, end_ms)
+            selected = clean_minutes[left:right]
+            expected = entry_ms + 60_000
+            contiguous = []
+            data_gap = False
+            for candle in selected:
+                stamp = int(candle["time_ms"])
+                if stamp != expected:
+                    data_gap = True
+                    break
+                contiguous.append(candle)
+                expected += 60_000
+
+            mae_r = 0.0
+            mfe_r = 0.0
+            state = "UNRESOLVED"
+            observation_count = 0
+            for candle in contiguous:
+                observation_count += 1
+                stop_hit = (
+                    float(candle["low"]) <= stop
+                    if side == "LONG"
+                    else float(candle["high"]) >= stop
+                )
+                target_hit = (
+                    float(candle["high"]) >= target
+                    if side == "LONG"
+                    else float(candle["low"]) <= target
+                )
+                if stop_hit and target_hit:
+                    state = "AMBIGUOUS_STOP_AND_TP1_SAME_1M_CANDLE"
+                    break
+                if stop_hit:
+                    # The stop level is known (1R); the terminal wick order is not.
+                    mae_r = max(mae_r, 1.0)
+                    state = "STOP"
+                    break
+                if target_hit:
+                    # TP1 is known; exclude the terminal candle's unsequenced wick.
+                    mfe_r = max(mfe_r, rr1)
+                    state = "TP1"
+                    break
+
+                if side == "LONG":
+                    adverse = entry - float(candle["low"])
+                    favourable = float(candle["high"]) - entry
+                else:
+                    adverse = float(candle["high"]) - entry
+                    favourable = entry - float(candle["low"])
+                mae_r = max(mae_r, max(0.0, adverse) / risk)
+                mfe_r = max(mfe_r, max(0.0, favourable) / risk)
+
+            observed_class = state if state in {"STOP", "TP1"} else "UNRESOLVED"
+            baseline_class = outcome_class(case.get("outcome"))
+            consistency = (
+                observed_class == baseline_class
+                if observed_class in {"STOP", "TP1"}
+                and baseline_class in {"STOP", "TP1"}
+                else None
+            )
+            return {
+                "entry_touch": entry_bar is not None,
+                "entry_price": round(entry, 8),
+                "entry_time_ms": entry_ms,
+                "risk_reward_1": round(rr1, 4),
+                "entry_bar_mae_proxy_r": entry_proxy,
+                "mae_after_entry_bar_r": round(mae_r, 4),
+                "mfe_after_entry_bar_r": round(mfe_r, 4),
+                "post_entry_observation_bars": observation_count,
+                "post_entry_state": state,
+                "post_entry_data_gap": data_gap,
+                "outcome_consistent_with_baseline": consistency,
+            }
+
+        early_by_setup = {}
+        early_metrics_by_setup = {}
+        for case in early_cases or []:
+            if not isinstance(case, dict):
+                continue
+            setup_id = str(case.get("setup_id") or "UNKNOWN")
+            early_by_setup[setup_id] = case
+            early_metrics_by_setup[setup_id] = measure_early(case)
+
+        summaries_by_depth = {}
+        cases_by_setup = {}
+        for depth_key, detail in (detailed_by_depth or {}).items():
+            delayed_cases = detail.get("cases", []) if isinstance(detail, dict) else []
+            delayed_by_setup = {
+                str(item.get("setup_id") or "UNKNOWN"): item
+                for item in delayed_cases if isinstance(item, dict)
+            }
+            setup_ids = sorted(set(early_by_setup) | set(delayed_by_setup))
+            records = []
+            price_improvements = []
+            rr_deltas = []
+            mae_deltas = []
+            mfe_deltas = []
+            delay_deltas = []
+            transitions = {}
+            early_maes = []
+            delayed_maes = []
+            early_mfes = []
+            delayed_mfes = []
+            better_price = equal_price = worse_price = 0
+            higher_rr = equal_rr = lower_rr = 0
+            lower_mae = equal_mae = higher_mae = 0
+            higher_mfe = equal_mfe = lower_mfe = 0
+            paired_entries = early_only = delayed_only = 0
+            resolved_pairs = 0
+            delayed_win_transitions = delayed_loss_transitions = 0
+            consistency_known = consistency_match = 0
+
+            for setup_id in setup_ids:
+                early_case = early_by_setup.get(setup_id)
+                delayed_case = delayed_by_setup.get(setup_id)
+                early_metrics = early_metrics_by_setup.get(setup_id, {})
+                early_entry = (
+                    early_metrics.get("entry_touch")
+                    and early_metrics.get("entry_price") is not None
+                )
+                delayed_price = number(
+                    delayed_case.get("estimated_entry_price")
+                    if delayed_case else None
+                )
+                delayed_entry = delayed_price is not None
+                if early_entry and delayed_entry:
+                    paired_entries += 1
+                elif early_entry:
+                    early_only += 1
+                elif delayed_entry:
+                    delayed_only += 1
+
+                side = str(
+                    (early_case or delayed_case or {}).get("side") or ""
+                ).strip().upper()
+                early_price = early_metrics.get("entry_price")
+                early_risk = None
+                if early_case and early_price is not None:
+                    stop = number(early_case.get("stop_loss"))
+                    if stop is not None:
+                        early_risk = (
+                            early_price - stop if side == "LONG"
+                            else stop - early_price
+                        )
+                early_rr = early_metrics.get("risk_reward_1")
+                delayed_rr = number(
+                    delayed_case.get("risk_reward_1") if delayed_case else None
+                )
+                price_improvement = None
+                rr_delta = None
+                delay_delta = None
+                mae_delta = None
+                mfe_delta = None
+                if early_entry and delayed_entry and early_risk and early_risk > 0:
+                    directional_difference = (
+                        early_price - delayed_price
+                        if side == "LONG"
+                        else delayed_price - early_price
+                    )
+                    price_improvement = round(directional_difference / early_risk, 4)
+                    price_improvements.append(price_improvement)
+                    if price_improvement > 0.0001:
+                        better_price += 1
+                    elif price_improvement < -0.0001:
+                        worse_price += 1
+                    else:
+                        equal_price += 1
+                if early_entry and delayed_entry and early_rr is not None and delayed_rr is not None:
+                    rr_delta = round(delayed_rr - early_rr, 4)
+                    rr_deltas.append(rr_delta)
+                    if rr_delta > 0.0001:
+                        higher_rr += 1
+                    elif rr_delta < -0.0001:
+                        lower_rr += 1
+                    else:
+                        equal_rr += 1
+                if early_entry and delayed_entry:
+                    early_entry_ms = early_metrics.get("entry_time_ms")
+                    delayed_entry_ms = stamp_ms(delayed_case.get("estimated_entry_time_utc"))
+                    if early_entry_ms is not None and delayed_entry_ms is not None:
+                        delay_delta = round((delayed_entry_ms - early_entry_ms) / 60_000.0, 2)
+                        delay_deltas.append(delay_delta)
+
+                early_mae = early_metrics.get("mae_after_entry_bar_r")
+                early_mfe = early_metrics.get("mfe_after_entry_bar_r")
+                delayed_mae = number(
+                    delayed_case.get("max_adverse_excursion_r") if delayed_case else None
+                )
+                delayed_mfe = number(
+                    delayed_case.get("max_favorable_excursion_after_entry_bar_r")
+                    if delayed_case else None
+                )
+                if early_entry and early_mae is not None:
+                    early_maes.append(early_mae)
+                if delayed_entry and delayed_mae is not None:
+                    delayed_maes.append(delayed_mae)
+                if early_entry and early_mfe is not None:
+                    early_mfes.append(early_mfe)
+                if delayed_entry and delayed_mfe is not None:
+                    delayed_mfes.append(delayed_mfe)
+                if early_entry and delayed_entry and early_mae is not None and delayed_mae is not None:
+                    mae_delta = round(delayed_mae - early_mae, 4)
+                    mae_deltas.append(mae_delta)
+                    if mae_delta < -0.0001:
+                        lower_mae += 1
+                    elif mae_delta > 0.0001:
+                        higher_mae += 1
+                    else:
+                        equal_mae += 1
+                if early_entry and delayed_entry and early_mfe is not None and delayed_mfe is not None:
+                    mfe_delta = round(delayed_mfe - early_mfe, 4)
+                    mfe_deltas.append(mfe_delta)
+                    if mfe_delta > 0.0001:
+                        higher_mfe += 1
+                    elif mfe_delta < -0.0001:
+                        lower_mfe += 1
+                    else:
+                        equal_mfe += 1
+
+                early_outcome = outcome_class(
+                    early_case.get("outcome") if early_case else None
+                )
+                delayed_outcome = outcome_class(
+                    delayed_case.get("outcome") if delayed_case else None
+                )
+                transition = "NOT_PAIRED"
+                if early_entry and delayed_entry and early_outcome in {"STOP", "TP1"} and delayed_outcome in {"STOP", "TP1"}:
+                    transition = f"EARLY_{early_outcome}_TO_DELAYED_{delayed_outcome}"
+                    transitions[transition] = transitions.get(transition, 0) + 1
+                    resolved_pairs += 1
+                    if early_outcome == "STOP" and delayed_outcome == "TP1":
+                        delayed_win_transitions += 1
+                    elif early_outcome == "TP1" and delayed_outcome == "STOP":
+                        delayed_loss_transitions += 1
+
+                if early_entry and early_metrics.get("outcome_consistent_with_baseline") is not None:
+                    consistency_known += 1
+                    if early_metrics["outcome_consistent_with_baseline"]:
+                        consistency_match += 1
+
+                record = {
+                    "side": side or "UNKNOWN",
+                    "early_entry_touch": bool(early_entry),
+                    "delayed_entry_touch": bool(delayed_entry),
+                    "early_entry_time_utc": (
+                        early_case.get("entry_time_utc") if early_case else None
+                    ),
+                    "early_entry_price": early_price,
+                    "early_risk_reward_1": early_rr,
+                    "early_outcome": (
+                        early_case.get("outcome") if early_case else None
+                    ),
+                    "early_outcome_class": early_outcome,
+                    "early_mae_after_entry_bar_r": early_mae,
+                    "early_mfe_after_entry_bar_r": early_mfe,
+                    "early_entry_bar_mae_proxy_r": early_metrics.get("entry_bar_mae_proxy_r"),
+                    "early_outcome_consistent_with_baseline": (
+                        early_metrics.get("outcome_consistent_with_baseline")
+                    ),
+                    "delayed_entry_time_utc": (
+                        delayed_case.get("estimated_entry_time_utc") if delayed_case else None
+                    ),
+                    "delayed_entry_price": delayed_price,
+                    "delayed_risk_reward_1": delayed_rr,
+                    "delayed_outcome": (
+                        delayed_case.get("outcome") if delayed_case else None
+                    ),
+                    "delayed_outcome_class": delayed_outcome,
+                    "delayed_mae_after_entry_bar_r": delayed_mae,
+                    "delayed_mfe_after_entry_bar_r": delayed_mfe,
+                    "entry_price_improvement_r": price_improvement,
+                    "risk_reward_1_delta": rr_delta,
+                    "entry_delay_delta_minutes": delay_delta,
+                    "mae_delta_r": mae_delta,
+                    "mfe_delta_r": mfe_delta,
+                    "outcome_transition": transition,
+                }
+                records.append(record)
+                cases_by_setup.setdefault(setup_id, {})[depth_key] = record
+
+            median_price = median(price_improvements)
+            median_rr_delta = median(rr_deltas)
+            median_mae_delta = median(mae_deltas)
+            median_mfe_delta = median(mfe_deltas)
+            sample_tier = (
+                "PRELIMINARY" if paired_entries >= 30 and resolved_pairs >= 20
+                else ("SMALL_SAMPLE" if paired_entries < 20 else "LIMITED_OUTCOME_SAMPLE")
+            )
+            leader = "MIXED_OR_NO_CLEAR_LEADER"
+            if paired_entries < 20:
+                leader = "INSUFFICIENT_PAIRED_ENTRY_SAMPLE"
+            elif (
+                median_price is not None and median_rr_delta is not None
+                and median_mae_delta is not None
+                and median_price > 0 and median_rr_delta > 0
+                and median_mae_delta <= 0
+                and delayed_win_transitions >= delayed_loss_transitions
+            ):
+                leader = "DELAYED_ENTRY_QUALITY_EDGE"
+            elif (
+                median_price is not None and median_rr_delta is not None
+                and median_mae_delta is not None
+                and median_price < 0 and median_rr_delta < 0
+                and median_mae_delta >= 0
+                and delayed_loss_transitions >= delayed_win_transitions
+            ):
+                leader = "EARLY_ENTRY_QUALITY_EDGE"
+
+            summaries_by_depth[depth_key] = {
+                "candidate_count": len(setup_ids),
+                "early_entry_touch_count": sum(
+                    1 for item in early_metrics_by_setup.values()
+                    if item.get("entry_touch")
+                ),
+                "delayed_entry_touch_count": sum(
+                    1 for item in delayed_cases
+                    if item.get("estimated_entry_price") is not None
+                ),
+                "paired_entry_touch_count": paired_entries,
+                "early_only_entry_count": early_only,
+                "delayed_only_entry_count": delayed_only,
+                "paired_resolved_outcome_count": resolved_pairs,
+                "paired_outcome_transitions": dict(sorted(transitions.items())),
+                "delayed_win_transition_count": delayed_win_transitions,
+                "delayed_loss_transition_count": delayed_loss_transitions,
+                "median_delayed_entry_price_improvement_r_vs_early": median_price,
+                "delayed_better_price_count": better_price,
+                "delayed_equal_price_count": equal_price,
+                "delayed_worse_price_count": worse_price,
+                "median_risk_reward_1_delta_delayed_minus_early": median_rr_delta,
+                "delayed_higher_rr_count": higher_rr,
+                "delayed_equal_rr_count": equal_rr,
+                "delayed_lower_rr_count": lower_rr,
+                "median_early_post_entry_mae_r": median(early_maes),
+                "median_delayed_post_entry_mae_r": median(delayed_maes),
+                "median_mae_delta_r_delayed_minus_early": median_mae_delta,
+                "delayed_lower_mae_count": lower_mae,
+                "delayed_equal_mae_count": equal_mae,
+                "delayed_higher_mae_count": higher_mae,
+                "median_early_post_entry_mfe_r": median(early_mfes),
+                "median_delayed_post_entry_mfe_r": median(delayed_mfes),
+                "median_mfe_delta_r_delayed_minus_early": median_mfe_delta,
+                "delayed_higher_mfe_count": higher_mfe,
+                "delayed_equal_mfe_count": equal_mfe,
+                "delayed_lower_mfe_count": lower_mfe,
+                "median_additional_entry_delay_minutes": median(delay_deltas),
+                "early_outcome_consistency_check_count": consistency_known,
+                "early_outcome_consistency_match_count": consistency_match,
+                "comparison_sample_tier": sample_tier,
+                "provisional_entry_quality_leader": leader,
+                "leader_policy": (
+                    "A provisional leader requires at least 20 matched entry touches and concordant "
+                    "price, RR1 and MAE direction; this is diagnostic only, not live Entry authority. "
+                    "Price improvement and RR1 are related measures, not independent evidence."
+                ),
+            }
+
+        return {
+            "status": "READY" if early_by_setup else "NO_REVERSAL_EARLY_CANDIDATES",
+            "comparison_model": "SAME_SETUP_IDS_SHARED_CLOSED_1M_OHLC_TOUCH_PROXY",
+            "comparison_policy": (
+                "Early and Delayed entries use the same original setup, side, SL and TP1, the same "
+                "closed 1M tape and the same candidate-anchored forward horizon. Early post-entry MAE/MFE "
+                "excludes its unsequenced entry-touch candle; stop terminal bars contribute exactly 1R "
+                "without excess wick; TP1 and ambiguous terminal bars are excluded from excursion wicks. "
+                "Neither method represents a verified exchange fill."
+            ),
+            "mae_mfe_policy": (
+                "Early excursion metrics are measured from the first complete 1M candle strictly after "
+                "the Early entry-touch candle. Delayed values reuse the existing delayed-entry MAE/MFE audit. "
+                "Unsequenced entry-bar adverse excursion is reported separately."
+            ),
+            "by_depth": summaries_by_depth,
+            "cases_by_setup": cases_by_setup,
+            "verified_fill_count": 0,
+        }
+
+    @staticmethod
     def _simulate_delayed_pullback_entry_research(
         cases, timeline, execution_rows_1m, max_forward_bars=32,
         execution_window_end_ms=None, pullback_depths=(0.25, 0.382, 0.50),
@@ -18480,6 +18984,18 @@ class HistoricalReplayEngine:
             for path_case in path_cases:
                 research_by_setup.setdefault(path_case["setup_id"], {})[depth_key] = path_case
 
+        hybrid_entry_audit = HistoricalReplayEngine._build_hybrid_entry_audit(
+            early_cases,
+            detailed_by_depth,
+            minute_rows,
+            horizon,
+            tape_end_ms,
+        )
+        for depth_key, hybrid_summary in hybrid_entry_audit.get("by_depth", {}).items():
+            if depth_key in detailed_by_depth:
+                detailed_by_depth[depth_key]["hybrid_entry_comparison"] = hybrid_summary
+                summaries_by_depth[depth_key]["hybrid_entry_comparison"] = hybrid_summary
+
         # Export delayed-entry and 1H structure evidence onto each candidate's 15M CSV row.
         for setup_id, candidate_index in candidate_index_by_setup.items():
             if candidate_index is None or not (0 <= candidate_index < len(rows)):
@@ -18504,6 +19020,34 @@ class HistoricalReplayEngine:
             row["entry_decision_delayed_pullback_research_json"] = json.dumps(
                 setup_research, ensure_ascii=False, separators=(",", ":"),
             )
+            hybrid_setup_research = (
+                hybrid_entry_audit.get("cases_by_setup", {}).get(setup_id, {})
+            )
+            row["entry_decision_hybrid_entry_audit_json"] = json.dumps(
+                hybrid_setup_research, ensure_ascii=False, separators=(",", ":"),
+            )
+            for depth_key, prefix in (
+                ("PULLBACK_25", "entry_decision_hybrid_pullback_25"),
+                ("PULLBACK_38P2", "entry_decision_hybrid_pullback_38p2"),
+                ("PULLBACK_50", "entry_decision_hybrid_pullback_50"),
+            ):
+                hybrid_case = hybrid_setup_research.get(depth_key) or {}
+                for suffix, source_key in (
+                    ("early_entry_price", "early_entry_price"),
+                    ("delayed_entry_price", "delayed_entry_price"),
+                    ("early_rr1", "early_risk_reward_1"),
+                    ("delayed_rr1", "delayed_risk_reward_1"),
+                    ("entry_price_improvement_r", "entry_price_improvement_r"),
+                    ("rr1_delta", "risk_reward_1_delta"),
+                    ("early_mae_after_entry_bar_r", "early_mae_after_entry_bar_r"),
+                    ("early_mfe_after_entry_bar_r", "early_mfe_after_entry_bar_r"),
+                    ("delayed_mae_after_entry_bar_r", "delayed_mae_after_entry_bar_r"),
+                    ("delayed_mfe_after_entry_bar_r", "delayed_mfe_after_entry_bar_r"),
+                    ("mae_delta_r", "mae_delta_r"),
+                    ("mfe_delta_r", "mfe_delta_r"),
+                    ("outcome_transition", "outcome_transition"),
+                ):
+                    row[f"{prefix}_{suffix}"] = hybrid_case.get(source_key)
             for depth_key, prefix in (
                 ("PULLBACK_25", "entry_decision_delayed_pullback_25"),
                 ("PULLBACK_38P2", "entry_decision_delayed_pullback_38p2"),
@@ -18536,6 +19080,7 @@ class HistoricalReplayEngine:
             "max_forward_bars_15m": horizon,
             "max_forward_minutes": horizon * 15,
             "pullback_depths": summaries_by_depth,
+            "hybrid_entry_audit": hybrid_entry_audit,
             "cases_by_depth": {
                 key: value["cases"] for key, value in detailed_by_depth.items()
             },
