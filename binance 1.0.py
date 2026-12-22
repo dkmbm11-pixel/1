@@ -19985,7 +19985,7 @@ renderEventHistory();
     @staticmethod
     def _simulate_v2_candidate_execution_audit(
         timeline, max_forward_bars=32, execution_candles=None, execution_window_end_ms=None,
-        context_candles_1h=None,
+        context_candles_1h=None, context_candles_15m=None,
     ):
         """Audit candidate Entry-zone/SL/TP touches using 1m OHLC when available, else 15M.
 
@@ -20422,8 +20422,8 @@ renderEventHistory();
             execution_rows_1m,
             max_forward_bars=horizon,
             execution_window_end_ms=execution_window_end_ms,
-            candles_15m=c15_all,
-            candles_1h=c1h_all,
+            candles_15m=context_candles_15m,
+            candles_1h=context_candles_1h,
         )
         for case in cases:
             diagnostic = case.get("entry_failure_diagnosis")
@@ -27772,6 +27772,7 @@ renderEventHistory();
             execution_candles=dataset.get("execution_candles_1m") or [],
             execution_window_end_ms=execution_1m_coverage.get("last_close_time_ms"),
             context_candles_1h=c1h_all,
+            context_candles_15m=c15_all,
         )
         major_extreme_entry_scorecard = cls._build_major_extreme_entry_scorecard(
             [
