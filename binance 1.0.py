@@ -17152,6 +17152,292 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _calculate_replay_fixed_horizon_path_metrics(
+        path, side, entry_price, risk, entry_time_ms, interval_ms=60_000,
+    ):
+        """Measure 1R barriers and excursions over fixed, strictly post-Entry horizons."""
+        side = str(side or "").upper()
+        try:
+            entry = float(entry_price)
+            risk_value = float(risk)
+            interval = int(interval_ms)
+            entry_ms = int(entry_time_ms)
+        except (TypeError, ValueError, OverflowError):
+            return {}
+        if (
+            side not in ("LONG", "SHORT") or not math.isfinite(entry)
+            or not math.isfinite(risk_value) or risk_value <= 0 or interval <= 0
+        ):
+            return {}
+
+        horizons = {"15m": 15, "1h": 60, "4h": 240, "8h": 480}
+        profit_level = entry + risk_value if side == "LONG" else entry - risk_value
+        loss_level = entry - risk_value if side == "LONG" else entry + risk_value
+        result = {}
+        rows = list(path or [])
+        for label, minutes in horizons.items():
+            required_bars = int((minutes * 60_000) // interval)
+            observed = rows[:required_bars]
+            contiguous = len(observed) == required_bars
+            if contiguous:
+                expected = entry_ms + interval
+                for candle in observed:
+                    try:
+                        stamp = int(candle.get("time_ms"))
+                    except (TypeError, ValueError, OverflowError):
+                        contiguous = False
+                        break
+                    if stamp != expected:
+                        contiguous = False
+                        break
+                    expected += interval
+
+            mfe = mae = 0.0
+            first_barrier = None
+            first_barrier_time_ms = None
+            for candle in observed:
+                try:
+                    high, low = float(candle["high"]), float(candle["low"])
+                    stamp = int(candle["time_ms"])
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+                if side == "LONG":
+                    mfe = max(mfe, high - entry)
+                    mae = max(mae, entry - low)
+                    profit_touch = high >= profit_level
+                    loss_touch = low <= loss_level
+                else:
+                    mfe = max(mfe, entry - low)
+                    mae = max(mae, high - entry)
+                    profit_touch = low <= profit_level
+                    loss_touch = high >= loss_level
+                if first_barrier is None:
+                    if profit_touch and loss_touch:
+                        first_barrier = "SAME_CANDLE_1R_BARRIER_AMBIGUOUS"
+                        first_barrier_time_ms = stamp
+                    elif profit_touch:
+                        first_barrier = "PROFIT_1R_FIRST"
+                        first_barrier_time_ms = stamp
+                    elif loss_touch:
+                        first_barrier = "LOSS_1R_FIRST"
+                        first_barrier_time_ms = stamp
+
+            complete = bool(contiguous)
+            if first_barrier is not None:
+                barrier_state = first_barrier
+            elif complete:
+                barrier_state = "NO_1R_BARRIER_IN_COMPLETE_HORIZON"
+            else:
+                barrier_state = "UNKNOWN_INCOMPLETE_HORIZON"
+            result[label] = {
+                "horizon_minutes": minutes,
+                "interval_ms": interval,
+                "required_bars": required_bars,
+                "observed_bars": len(observed),
+                "complete": complete,
+                "barrier_state": barrier_state,
+                "first_barrier": first_barrier,
+                "first_barrier_time_ms": first_barrier_time_ms,
+                "mfe_r": round(max(0.0, mfe) / risk_value, 4) if complete else None,
+                "mae_r": round(max(0.0, mae) / risk_value, 4) if complete else None,
+                "partial_mfe_r": round(max(0.0, mfe) / risk_value, 4) if not complete and observed else None,
+                "partial_mae_r": round(max(0.0, mae) / risk_value, 4) if not complete and observed else None,
+            }
+        return result
+
+    @staticmethod
+    def _build_entry_signal_event_study(path_cases):
+        """Summarize one unique V2 setup per cohort; diagnostic, not an Entry rule."""
+        def median(values):
+            clean = sorted(
+                float(value) for value in values
+                if value is not None and math.isfinite(float(value))
+            )
+            if not clean:
+                return None
+            middle = len(clean) // 2
+            return round(
+                clean[middle] if len(clean) % 2 else (clean[middle - 1] + clean[middle]) / 2,
+                4,
+            )
+
+        def wilson(successes, total):
+            if total <= 0:
+                return None
+            z = 1.96
+            rate = successes / total
+            denominator = 1 + z * z / total
+            center = (rate + z * z / (2 * total)) / denominator
+            margin = z * math.sqrt(
+                rate * (1 - rate) / total + z * z / (4 * total * total)
+            ) / denominator
+            return [round(max(0.0, center - margin) * 100, 2),
+                    round(min(1.0, center + margin) * 100, 2)]
+
+        def sample_tier(count):
+            if count < 5:
+                return "VERY_SMALL_N"
+            if count < 20:
+                return "SMALL_N"
+            if count < 50:
+                return "MODERATE_N"
+            return "LARGER_SAMPLE"
+
+        unique, duplicate_count, missing_setup_count = {}, 0, 0
+        for item in path_cases or []:
+            if not isinstance(item, dict):
+                continue
+            setup_id = str(item.get("setup_id") or "").strip()
+            if not setup_id:
+                missing_setup_count += 1
+                continue
+            if setup_id in unique:
+                duplicate_count += 1
+                continue
+            unique[setup_id] = item
+
+        rows = list(unique.values())
+        entry_rows = [
+            item for item in rows
+            if item.get("entry_time_ms") is not None and item.get("entry_price") is not None
+        ]
+
+        def summarize(group):
+            horizons = {}
+            for horizon in ("15m", "1h", "4h", "8h"):
+                metrics = [
+                    (item.get("fixed_horizon_metrics") or {}).get(horizon) or {}
+                    for item in group
+                ]
+                complete = [value for value in metrics if value.get("complete") is True]
+                profit = sum(1 for value in metrics if value.get("first_barrier") == "PROFIT_1R_FIRST")
+                loss = sum(1 for value in metrics if value.get("first_barrier") == "LOSS_1R_FIRST")
+                ambiguous = sum(
+                    1 for value in metrics
+                    if value.get("first_barrier") == "SAME_CANDLE_1R_BARRIER_AMBIGUOUS"
+                )
+                no_touch = sum(
+                    1 for value in metrics
+                    if value.get("barrier_state") == "NO_1R_BARRIER_IN_COMPLETE_HORIZON"
+                )
+                unknown = sum(
+                    1 for value in metrics
+                    if value.get("barrier_state") == "UNKNOWN_INCOMPLETE_HORIZON"
+                )
+                resolved = profit + loss
+                horizons[horizon] = {
+                    "case_count": len(group),
+                    "complete_horizon_count": len(complete),
+                    "incomplete_horizon_count": len(group) - len(complete),
+                    "profit_1r_first_count": profit,
+                    "loss_1r_first_count": loss,
+                    "same_candle_ambiguous_count": ambiguous,
+                    "no_1r_touch_complete_horizon_count": no_touch,
+                    "unknown_incomplete_no_barrier_count": unknown,
+                    "resolved_first_barrier_count": resolved,
+                    "profit_1r_first_rate_pct_of_resolved_barriers": (
+                        round(profit / resolved * 100, 2) if resolved else None
+                    ),
+                    "profit_1r_first_wilson_95_ci_pct": wilson(profit, resolved),
+                    "sample_size_tier": sample_tier(resolved),
+                    "median_mfe_r_complete_horizon": median([value.get("mfe_r") for value in complete]),
+                    "median_mae_r_complete_horizon": median([value.get("mae_r") for value in complete]),
+                }
+            return {
+                "case_count": len(group),
+                "horizons": horizons,
+            }
+
+        def grouped(field):
+            keys = sorted({str(item.get(field) or "UNKNOWN").upper() for item in entry_rows})
+            return {
+                key: summarize([
+                    item for item in entry_rows
+                    if str(item.get(field) or "UNKNOWN").upper() == key
+                ])
+                for key in keys
+            }
+
+        by_side_source = {}
+        for item in entry_rows:
+            key = (
+                str(item.get("side") or "UNKNOWN").upper()
+                + "|" + str(item.get("source") or "UNKNOWN").upper()
+            )
+            by_side_source.setdefault(key, []).append(item)
+        by_side_source = {
+            key: summarize(group) for key, group in sorted(by_side_source.items())
+        }
+
+        factor_fields = (
+            "v2_reversal_long_state", "v2_reversal_short_state",
+            "structure_15m", "structure_1h", "structure_4h",
+            "v2_daily_bias", "v2_breakout_state", "v2_trend_state",
+            "v2_major_wave_context_status",
+        )
+        ready_rows = [
+            item for item in entry_rows
+            if isinstance(item.get("entry_precondition_snapshot"), dict)
+            and item["entry_precondition_snapshot"].get("lookahead_safe") is True
+        ]
+        factor_comparison_by_side = {}
+        for side in ("LONG", "SHORT"):
+            side_rows = [item for item in ready_rows if str(item.get("side") or "").upper() == side]
+            side_factors = {}
+            for field in factor_fields:
+                buckets = {}
+                for item in side_rows:
+                    snapshot = item.get("entry_precondition_snapshot") or {}
+                    raw = snapshot.get(field)
+                    value = str(raw).strip().upper() if raw not in (None, "") else "UNKNOWN"
+                    buckets.setdefault(value, []).append(item)
+                if buckets:
+                    side_factors[field] = {
+                        value: summarize(group) for value, group in sorted(buckets.items())
+                    }
+            factor_comparison_by_side[side] = side_factors
+
+        return {
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.0",
+            "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
+            "diagnostic_only": True,
+            "decision_engine_v2_changed": False,
+            "unit_of_analysis": "ONE_UNIQUE_SETUP_ID; repeated chart rows do not increase sample size",
+            "unique_setup_count": len(rows),
+            "duplicate_setup_rows_discarded": duplicate_count,
+            "rows_without_setup_id_excluded": missing_setup_count,
+            "estimated_entry_touch_case_count": len(entry_rows),
+            "candidate_setups_without_estimated_entry_touch_count": len(rows) - len(entry_rows),
+            "lookahead_safe_candidate_snapshot_count": len(ready_rows),
+            "missing_or_rejected_candidate_snapshot_count": len(entry_rows) - len(ready_rows),
+            "by_side": grouped("side"),
+            "by_source": grouped("source"),
+            "by_side_source": by_side_source,
+            "factor_comparison_by_side": factor_comparison_by_side,
+            "horizon_policy": (
+                "15M, 1H, 4H and 8H horizons start strictly after the estimated Entry-touch candle. "
+                "Only contiguous closed OHLC bars at the same resolution count as a complete horizon. "
+                "A +1R/-1R first touch is decisive only when it occurs before the other barrier; "
+                "both barriers in one candle are ambiguous. No-touch counts require a complete horizon; "
+                "partial windows without a barrier remain UNKNOWN."
+            ),
+            "denominator_policy": (
+                "The +1R-first percentage is conditional on an observed, non-ambiguous +1R or -1R first barrier. "
+                "Complete-window no-touch cases and incomplete paths are reported separately, not silently "
+                "treated as wins or losses. MFE/MAE medians use complete horizons only."
+            ),
+            "execution_limitations": (
+                "Entry price is an estimated OHLC zone touch, not a verified exchange fill. "
+                "No fees, spread, slippage, queue position or partial fills are modeled."
+            ),
+            "interpretation": (
+                "This is a descriptive event study of existing V2 setups, not a new signal or validated strategy. "
+                "Factors use only candidate-time snapshots marked lookahead-safe. Cohorts are unadjusted and "
+                "must not change V2 Entry gates without chronological out-of-sample validation."
+            ),
+        }
+
+    @staticmethod
     def _build_replay_chart_price_path_audit(
         timeline, execution_audit, execution_candles_1m=None,
         candles_15m=None, candles_4h=None, swing_events=None,
@@ -17242,6 +17528,7 @@ class HistoricalReplayEngine:
                 stop - entry if side == "SHORT" and entry is not None and stop is not None else None
             )
             path, gap, source, complete = [], False, None, False
+            fixed_horizon_metrics = {}
             status = "NO_ESTIMATED_ENTRY_TOUCH"
             first_event, first_event_ms = None, None
             mfe_event = mae_event = mfe_full = mae_full = 0.0
@@ -17300,6 +17587,10 @@ class HistoricalReplayEngine:
 
                         mfe_r, mae_r = round(mfe_event / risk, 4), round(mae_event / risk, 4)
                         mfe_full_r, mae_full_r = round(mfe_full / risk, 4), round(mae_full / risk, 4)
+                        fixed_horizon_metrics = HistoricalReplayEngine._calculate_replay_fixed_horizon_path_metrics(
+                            path, side, entry, risk, entry_ms,
+                            interval_ms=60_000 if source == "BINANCE_USDM_FUTURES_1M_OHLC" else 15 * 60_000,
+                        )
                         measured_count += 1
                         mfe_values.append(mfe_r)
                         mae_values.append(mae_r)
@@ -17339,6 +17630,7 @@ class HistoricalReplayEngine:
                             "price_path_start_time_ms": path[0]["time_ms"],
                             "price_path_end_time_ms": path[-1]["time_ms"],
                             "price_path_entry_candle_excluded": True,
+                            "price_path_fixed_horizon_metrics": fixed_horizon_metrics,
                         })
                     else:
                         case.update({
@@ -17346,6 +17638,7 @@ class HistoricalReplayEngine:
                             "price_path_horizon_minutes": horizon, "price_path_observed_bars": 0,
                             "price_path_observed_minutes": 0, "price_path_complete": False,
                             "price_path_data_gap": gap, "price_path_entry_candle_excluded": True,
+                            "price_path_fixed_horizon_metrics": {},
                         })
             else:
                 case.update({
@@ -17379,6 +17672,7 @@ class HistoricalReplayEngine:
                 "outcome": outcome, "path_status": status, "path_source": case.get("price_path_source"),
                 "path_observed_minutes": case.get("price_path_observed_minutes", 0),
                 "path_complete": case.get("price_path_complete", False),
+                "fixed_horizon_metrics": case.get("price_path_fixed_horizon_metrics") or {},
                 "path_first_event": case.get("price_path_first_event"),
                 "mfe_r_to_first_event": case.get("price_path_mfe_r_to_first_event"),
                 "mae_r_to_first_event": case.get("price_path_mae_r_to_first_event"),
@@ -17406,6 +17700,8 @@ class HistoricalReplayEngine:
                 "entry_precondition_snapshot": pre_entry_snapshot,
                 "verified_fill": False,
             })
+
+        entry_signal_event_study = HistoricalReplayEngine._build_entry_signal_event_study(path_cases)
 
         def median(values):
             clean = sorted(float(v) for v in values if v is not None and math.isfinite(float(v)))
@@ -17809,6 +18105,7 @@ class HistoricalReplayEngine:
                 "1m_post_stop_recovery_detail_panel_count": sum(1 for x in detail_1m if x.get("panel_type") == "POST_STOP_RECOVERY"),
             },
             "cases": path_cases,
+            "entry_signal_event_study": entry_signal_event_study,
             "entry_quality_cohort_audit": entry_quality_audit,
             "post_stop_recovery_audit": (
                 (audit.get("entry_failure_diagnosis") or {}).get("post_stop_recovery_audit")
@@ -17835,6 +18132,7 @@ class HistoricalReplayEngine:
             "candles_15m": shared_15m_candles, "candles_1m": shared_1m_candles,
             "detail_15m": detail_15m, "detail_1m": detail_1m, "path_cases": path_cases,
             "entry_quality_audit": entry_quality_audit,
+            "entry_signal_event_study": entry_signal_event_study,
             "post_stop_recovery_audit": path_audit.get("post_stop_recovery_audit") or {},
         }
         return path_audit, chart_data
@@ -17908,6 +18206,11 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
 <div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>Entry Signal Event Study · 1.0</h2><div id="entryStudySummary" class="muted"></div>
+<h3>By side and V2 source · fixed horizons</h3>
+<div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
+<h3>Candidate-time factors · split by side</h3>
+<div class="tablewrap"><table id="entryStudyFactorTable"><thead><tr><th>Side</th><th>Factor</th><th>As-of value</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>+1R first %</th><th>Median MFE R</th><th>Median MAE R</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Entry quality cohorts</h2><div id="qualitySummary" class="muted"></div>
 <div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>STOP → TP1 recovery audit</h2><div id="recoverySummary" class="muted"></div>
@@ -18105,6 +18408,49 @@ function renderQualityCohorts(){
  });
 }
 renderQualityCohorts();
+
+const entryStudy=D.entry_signal_event_study||{};
+const entryStudySummary=$("entryStudySummary");
+entryStudySummary.textContent=
+ "Unique setup IDs: "+(entryStudy.unique_setup_count||0)+
+ " · Estimated Entry touches: "+(entryStudy.estimated_entry_touch_case_count||0)+
+ " · Duplicate rows discarded: "+(entryStudy.duplicate_setup_rows_discarded||0)+
+ " · Lookahead-safe candidate snapshots: "+(entryStudy.lookahead_safe_candidate_snapshot_count||0)+
+ " · Missing/rejected snapshots: "+(entryStudy.missing_or_rejected_candidate_snapshot_count||0)+
+ ". +1R/-1R rate is conditional on a resolved first barrier; complete no-touch and incomplete horizons are separate. MFE/MAE use complete horizons only. "+(entryStudy.interpretation||"");
+const entryStudyBody=$("entryStudyTable").querySelector("tbody");
+function appendEntryStudyRow(body,cohort,horizon,stats){
+ const ci=stats.profit_1r_first_wilson_95_ci_pct;
+ const values=[cohort,horizon,stats.complete_horizon_count,stats.profit_1r_first_count,
+  stats.loss_1r_first_count,stats.same_candle_ambiguous_count,
+  stats.no_1r_touch_complete_horizon_count,stats.unknown_incomplete_no_barrier_count,
+  stats.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":stats.profit_1r_first_rate_pct_of_resolved_barriers+"%",
+  stats.median_mfe_r_complete_horizon,stats.median_mae_r_complete_horizon,
+  Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—"];
+ const row=document.createElement("tr");
+ values.forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+ body.appendChild(row);
+}
+Object.entries(entryStudy.by_side_source||{}).forEach(([cohort,group])=>{
+ Object.entries(group.horizons||{}).forEach(([horizon,stats])=>appendEntryStudyRow(entryStudyBody,cohort,horizon,stats));
+});
+const factorStudyBody=$("entryStudyFactorTable").querySelector("tbody");
+Object.entries(entryStudy.factor_comparison_by_side||{}).forEach(([side,factors])=>{
+ Object.entries(factors||{}).forEach(([factor,values])=>{
+  Object.entries(values||{}).forEach(([state,group])=>{
+   ["15m","1h","4h","8h"].forEach(horizon=>{
+    const stats=(group.horizons||{})[horizon];if(!stats)return;
+    const row=document.createElement("tr");
+    [side,factor,state,horizon,stats.complete_horizon_count,stats.profit_1r_first_count,
+     stats.loss_1r_first_count,
+     stats.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":stats.profit_1r_first_rate_pct_of_resolved_barriers+"%",
+     stats.median_mfe_r_complete_horizon,stats.median_mae_r_complete_horizon]
+    .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+    factorStudyBody.appendChild(row);
+   });
+  });
+ });
+});
 
 const eventBody=$("events").querySelector("tbody"),eventType=$("eventType"),eventSearch=$("eventSearch");
 const eventTypes=[...new Set((D.system_events||[]).map(x=>x.event_type||"UNKNOWN"))].sort();
