@@ -1232,6 +1232,73 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertGreaterEqual(shallow["max_adverse_excursion_r"], 0.0)
         self.assertEqual(result["verified_fill_count"], 0)
 
+
+    def test_delayed_pullback_mae_excludes_uncertain_entry_touch_candle_wick(self):
+        candidate_ms = 900_000
+        confirmation_ms = candidate_ms + 900_000
+        timeline = [
+            {
+                "close_time_ms": candidate_ms,
+                "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+            },
+            {
+                "close_time_ms": confirmation_ms,
+                "replay_high": 112.0, "replay_low": 106.0, "replay_close": 110.0,
+            },
+        ]
+        execution = []
+        for minute in range(1, 16):
+            stamp = candidate_ms + minute * 60_000
+            if minute == 15:
+                execution.append(self.delayed_minute(stamp, 108.0, 112.0, 107.0, 110.0))
+            else:
+                execution.append(self.delayed_minute(stamp, 104.0, 105.0, 103.0, 104.0))
+        execution.extend([
+            self.delayed_minute(confirmation_ms + 60_000, 111.0, 112.5, 110.5, 111.0),
+            self.delayed_minute(confirmation_ms + 120_000, 111.0, 111.5, 90.0, 106.0),
+            self.delayed_minute(confirmation_ms + 180_000, 108.0, 109.0, 106.5, 108.0),
+        ])
+        result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            [self.delayed_case()], timeline, execution,
+            max_forward_bars=2, execution_window_end_ms=confirmation_ms + 180_000,
+        )
+        path = result["cases_by_depth"]["PULLBACK_25"][0]
+        self.assertEqual(path["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
+        self.assertAlmostEqual(path["estimated_entry_price"], 106.875, places=3)
+        self.assertAlmostEqual(path["entry_bar_adverse_excursion_proxy"], 16.875, places=3)
+        self.assertAlmostEqual(path["max_adverse_excursion"], 0.375, places=3)
+        self.assertLess(path["max_adverse_excursion_r"], 0.03)
+        self.assertEqual(path["post_entry_observation_bars"], 1)
+        self.assertIsNone(path["max_adverse_excursion_after_15m_r"])
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_delayed_pullback_exports_searchable_fields_to_candidate_csv_row(self):
+        candidate_ms = 900_000
+        confirmation_ms = candidate_ms + 900_000
+        timeline = [
+            {
+                "close_time_ms": candidate_ms,
+                "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+            },
+            {
+                "close_time_ms": confirmation_ms,
+                "replay_high": 108.0, "replay_low": 100.0, "replay_close": 104.8,
+            },
+        ]
+        execution = [
+            self.delayed_minute(candidate_ms + minute * 60_000, 104.0, 105.0, 103.0, 104.0)
+            for minute in range(1, 16)
+        ]
+        result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            [self.delayed_case()], timeline, execution,
+            max_forward_bars=1, execution_window_end_ms=confirmation_ms,
+        )
+        self.assertIn("entry_decision_delayed_pullback_research_json", timeline[0])
+        payload = json.loads(timeline[0]["entry_decision_delayed_pullback_research_json"])
+        self.assertIn("PULLBACK_25", payload)
+        self.assertIn("entry_decision_delayed_pullback_25_outcome", timeline[0])
+        self.assertEqual(result["verified_fill_count"], 0)
+
     def test_delayed_pullback_is_invalidated_when_stop_is_touched_before_confirmation(self):
         candidate_ms = 900_000
         confirmation_ms = candidate_ms + 900_000

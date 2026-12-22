@@ -17719,6 +17719,10 @@ class HistoricalReplayEngine:
             if isinstance(item, dict)
             and str(item.get("source") or "").strip().upper() == "REVERSAL_EARLY"
         ]
+        baseline_outcome_by_setup = {
+            str(item.get("setup_id") or "UNKNOWN"): str(item.get("outcome") or "UNKNOWN")
+            for item in early_cases
+        }
         depth_items = []
         for depth in pullback_depths or ():
             value = number(depth)
@@ -17824,15 +17828,19 @@ class HistoricalReplayEngine:
             return round((clean[middle - 1] + clean[middle]) / 2.0, 4)
 
         candidate_index_by_case = {}
+        candidate_index_by_setup = {}
         for case in early_cases:
             try:
                 stamp = int(case.get("candidate_time_ms"))
             except (TypeError, ValueError, OverflowError):
                 continue
-            candidate_index_by_case[id(case)] = index_by_close_time.get(stamp)
+            candidate_index = index_by_close_time.get(stamp)
+            candidate_index_by_case[id(case)] = candidate_index
+            candidate_index_by_setup[str(case.get("setup_id") or "UNKNOWN")] = candidate_index
 
         detailed_by_depth = {}
         summaries_by_depth = {}
+        research_by_setup = {}
         confirmation_policy = (
             "LONG requires a later closed 15M close strictly above the candidate 15M high; "
             "SHORT requires a later closed 15M close strictly below the candidate 15M low. "
@@ -17879,9 +17887,19 @@ class HistoricalReplayEngine:
                     "estimated_entry_price": None,
                     "entry_delay_minutes": None,
                     "risk_reward_1": None,
+                    "baseline_outcome": baseline_outcome_by_setup.get(setup_id, "UNKNOWN"),
+                    "entry_bar_adverse_excursion_proxy": None,
+                    "entry_bar_adverse_excursion_proxy_r": None,
+                    "entry_bar_excursion_order": "UNKNOWN_WITHIN_ENTRY_1M_CANDLE",
+                    "post_entry_observation_bars": 0,
                     "max_adverse_excursion": None,
                     "max_adverse_excursion_pct": None,
                     "max_adverse_excursion_r": None,
+                    "max_adverse_excursion_after_15m_r": None,
+                    "max_adverse_excursion_after_60m_r": None,
+                    "max_adverse_excursion_after_4h_r": None,
+                    "max_favorable_excursion_after_entry_bar": None,
+                    "max_favorable_excursion_after_entry_bar_r": None,
                     "outcome": None,
                     "execution_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
                     "verified_fill": False,
@@ -18104,10 +18122,17 @@ class HistoricalReplayEngine:
                 )
                 path["risk_reward_1"] = round(reward / risk, 4)
 
-                max_adverse = (
+                # The entry-touch candle is not ordered relative to the estimated
+                # touch inside OHLC. Preserve its wick as an unresolved proxy, but
+                # do not mix it into measured post-entry MAE.
+                entry_bar_adverse_proxy = (
                     max(0.0, entry_price - entry_bar["low"])
                     if side == "LONG"
                     else max(0.0, entry_bar["high"] - entry_price)
+                )
+                path["entry_bar_adverse_excursion_proxy"] = round(entry_bar_adverse_proxy, 8)
+                path["entry_bar_adverse_excursion_proxy_r"] = round(
+                    entry_bar_adverse_proxy / risk, 4,
                 )
                 stop_hit = stop_touched(side, entry_bar, stop)
                 target_hit = target_touched(side, entry_bar, target1)
@@ -18120,31 +18145,110 @@ class HistoricalReplayEngine:
                 else:
                     outcome = None
 
+                max_adverse_after_entry_bar = 0.0
+                max_favorable_after_entry_bar = 0.0
+                post_entry_observation_bars = 0
+                max_adverse_by_window = {15: 0.0, 60: 0.0, 240: 0.0}
+                last_complete_elapsed_minutes = 0
+                terminal_elapsed_minutes = None
+                terminal_resolved = False
+
                 if outcome is None:
                     for minute in post_rows[entry_position + 1:]:
+                        elapsed_minutes = max(
+                            1,
+                            int((minute["time_ms"] - entry_bar["time_ms"]) // 60_000),
+                        )
+                        stop_hit = stop_touched(side, minute, stop)
+                        target_hit = target_touched(side, minute, target1)
+
+                        # Exclude terminal-candle OHLC: its intrabar order is unknown.
+                        if stop_hit and target_hit:
+                            outcome = "STOP_AND_TP1_SAME_1M_CANDLE_AMBIGUOUS"
+                            terminal_elapsed_minutes = elapsed_minutes
+                            break
+                        if stop_hit:
+                            # The stop level itself establishes a 1R adverse move.
+                            max_adverse_after_entry_bar = max(
+                                max_adverse_after_entry_bar, risk,
+                            )
+                            for window in max_adverse_by_window:
+                                if elapsed_minutes <= window:
+                                    max_adverse_by_window[window] = max(
+                                        max_adverse_by_window[window], 1.0,
+                                    )
+                            outcome = "STOP_BEFORE_TP1"
+                            terminal_elapsed_minutes = elapsed_minutes
+                            terminal_resolved = True
+                            break
+                        if target_hit:
+                            outcome = "TP1_REACHED"
+                            terminal_elapsed_minutes = elapsed_minutes
+                            terminal_resolved = True
+                            break
+
                         adverse = (
                             max(0.0, entry_price - minute["low"])
                             if side == "LONG"
                             else max(0.0, minute["high"] - entry_price)
                         )
-                        max_adverse = max(max_adverse, adverse)
-                        stop_hit = stop_touched(side, minute, stop)
-                        target_hit = target_touched(side, minute, target1)
-                        if stop_hit and target_hit:
-                            outcome = "STOP_AND_TP1_SAME_1M_CANDLE_AMBIGUOUS"
-                            break
-                        if stop_hit:
-                            outcome = "STOP_BEFORE_TP1"
-                            break
-                        if target_hit:
-                            outcome = "TP1_REACHED"
-                            break
+                        favourable = (
+                            max(0.0, minute["high"] - entry_price)
+                            if side == "LONG"
+                            else max(0.0, entry_price - minute["low"])
+                        )
+                        max_adverse_after_entry_bar = max(
+                            max_adverse_after_entry_bar, adverse,
+                        )
+                        max_favorable_after_entry_bar = max(
+                            max_favorable_after_entry_bar, favourable,
+                        )
+                        post_entry_observation_bars += 1
+                        last_complete_elapsed_minutes = elapsed_minutes
+                        for window in max_adverse_by_window:
+                            if elapsed_minutes <= window:
+                                max_adverse_by_window[window] = max(
+                                    max_adverse_by_window[window], adverse / risk,
+                                )
 
-                path["max_adverse_excursion"] = round(max_adverse, 8)
-                path["max_adverse_excursion_pct"] = round(
-                    max_adverse / entry_price * 100.0, 4,
-                ) if entry_price > 0 else None
-                path["max_adverse_excursion_r"] = round(max_adverse / risk, 4)
+                path["post_entry_observation_bars"] = post_entry_observation_bars
+                has_post_entry_mae = post_entry_observation_bars > 0 or outcome == "STOP_BEFORE_TP1"
+                path["max_adverse_excursion"] = (
+                    round(max_adverse_after_entry_bar, 8) if has_post_entry_mae else None
+                )
+                path["max_adverse_excursion_pct"] = (
+                    round(max_adverse_after_entry_bar / entry_price * 100.0, 4)
+                    if has_post_entry_mae and entry_price > 0 else None
+                )
+                path["max_adverse_excursion_r"] = (
+                    round(max_adverse_after_entry_bar / risk, 4)
+                    if has_post_entry_mae and risk > 0 else None
+                )
+                path["max_favorable_excursion_after_entry_bar"] = (
+                    round(max_favorable_after_entry_bar, 8)
+                    if post_entry_observation_bars > 0 else None
+                )
+                path["max_favorable_excursion_after_entry_bar_r"] = (
+                    round(max_favorable_after_entry_bar / risk, 4)
+                    if post_entry_observation_bars > 0 and risk > 0 else None
+                )
+                for window, field in (
+                    (15, "max_adverse_excursion_after_15m_r"),
+                    (60, "max_adverse_excursion_after_60m_r"),
+                    (240, "max_adverse_excursion_after_4h_r"),
+                ):
+                    window_complete = (
+                        last_complete_elapsed_minutes >= window
+                        or (
+                            terminal_resolved
+                            and terminal_elapsed_minutes is not None
+                            and terminal_elapsed_minutes <= window
+                        )
+                    )
+                    path[field] = (
+                        round(max_adverse_by_window[window], 4)
+                        if window_complete else None
+                    )
                 if outcome:
                     path["outcome"] = outcome
                 elif post_gap:
@@ -18162,63 +18266,98 @@ class HistoricalReplayEngine:
                 outcome = str(item.get("outcome") or "UNKNOWN")
                 outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
 
+            def directional_outcome(value):
+                value = str(value or "").strip().upper()
+                if value == "STOP_BEFORE_TP1":
+                    return "STOP"
+                if value in {
+                    "TP1_REACHED",
+                    "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                    "TP1_THEN_STOP_BEFORE_TP2",
+                    "TP2_REACHED_AFTER_TP1",
+                }:
+                    return "TP1"
+                return None
+
             def summarize(items):
                 stop_count = sum(1 for item in items if item.get("outcome") == "STOP_BEFORE_TP1")
                 target_count = sum(1 for item in items if item.get("outcome") == "TP1_REACHED")
                 resolved = stop_count + target_count
-                entry_cases = [
-                    item for item in items
-                    if item.get("estimated_entry_price") is not None
-                ]
-                maes = [
-                    item.get("max_adverse_excursion_r")
-                    for item in entry_cases
-                    if item.get("max_adverse_excursion_r") is not None
-                ]
+                entry_cases = [item for item in items if item.get("estimated_entry_price") is not None]
+                maes = [item.get("max_adverse_excursion_r") for item in entry_cases
+                        if item.get("max_adverse_excursion_r") is not None]
+                entry_bar_mae_proxies = [item.get("entry_bar_adverse_excursion_proxy_r") for item in entry_cases
+                                         if item.get("entry_bar_adverse_excursion_proxy_r") is not None]
                 delays = [item.get("entry_delay_minutes") for item in entry_cases]
                 rrs = [item.get("risk_reward_1") for item in entry_cases]
+                mae_15m = [item.get("max_adverse_excursion_after_15m_r") for item in entry_cases
+                           if item.get("max_adverse_excursion_after_15m_r") is not None]
+                mae_60m = [item.get("max_adverse_excursion_after_60m_r") for item in entry_cases
+                           if item.get("max_adverse_excursion_after_60m_r") is not None]
+                mae_4h = [item.get("max_adverse_excursion_after_4h_r") for item in entry_cases
+                          if item.get("max_adverse_excursion_after_4h_r") is not None]
+                pair_transitions = {}
+                for item in items:
+                    baseline_class = directional_outcome(item.get("baseline_outcome"))
+                    delayed_class = directional_outcome(item.get("outcome"))
+                    if baseline_class is None or delayed_class is None:
+                        continue
+                    key = f"BASELINE_{baseline_class}_TO_DELAYED_{delayed_class}"
+                    pair_transitions[key] = pair_transitions.get(key, 0) + 1
+                paired_resolved = sum(pair_transitions.values())
                 return {
                     "candidate_count": len(items),
-                    "confirmation_count": sum(
-                        1 for item in items if item.get("confirmation_time_ms") is not None
-                    ),
+                    "confirmation_count": sum(1 for item in items if item.get("confirmation_time_ms") is not None),
                     "entry_touch_count": len(entry_cases),
                     "stop_before_tp1_count": stop_count,
                     "tp1_reached_count": target_count,
                     "resolved_count": resolved,
                     "stop_rate_pct": round(stop_count / resolved * 100.0, 2) if resolved else None,
-                    "no_confirmation_count": sum(
-                        1 for item in items
-                        if str(item.get("outcome") or "").startswith("NO_15M_CONFIRMATION")
-                    ),
-                    "invalidated_before_confirmation_count": sum(
-                        1 for item in items if item.get("outcome") == "INVALIDATED_BEFORE_CONFIRMATION"
-                    ),
-                    "invalidated_before_entry_count": sum(
-                        1 for item in items if item.get("outcome") == "INVALIDATED_BEFORE_PULLBACK_ENTRY"
-                    ),
-                    "tp1_before_entry_count": sum(
-                        1 for item in items
-                        if item.get("outcome") in {
-                            "TP1_REACHED_BEFORE_CONFIRMATION",
-                            "TP1_REACHED_BEFORE_PULLBACK_ENTRY",
-                        }
-                    ),
-                    "no_shallow_pullback_count": sum(
-                        1 for item in items
-                        if str(item.get("outcome") or "").startswith("NO_SHALLOW_PULLBACK")
-                    ),
-                    "data_gap_count": sum(
-                        1 for item in items if "DATA_GAP" in str(item.get("outcome") or "")
-                        or "TAPE_ENDS" in str(item.get("outcome") or "")
-                    ),
-                    "ambiguous_count": sum(
-                        1 for item in items if "AMBIGUOUS" in str(item.get("outcome") or "")
-                    ),
+                    "no_confirmation_count": sum(1 for item in items
+                        if str(item.get("outcome") or "").startswith("NO_15M_CONFIRMATION")),
+                    "invalidated_before_confirmation_count": sum(1 for item in items
+                        if item.get("outcome") == "INVALIDATED_BEFORE_CONFIRMATION"),
+                    "invalidated_before_entry_count": sum(1 for item in items
+                        if item.get("outcome") == "INVALIDATED_BEFORE_PULLBACK_ENTRY"),
+                    "tp1_before_entry_count": sum(1 for item in items
+                        if item.get("outcome") in {"TP1_REACHED_BEFORE_CONFIRMATION",
+                                                   "TP1_REACHED_BEFORE_PULLBACK_ENTRY"}),
+                    "no_shallow_pullback_count": sum(1 for item in items
+                        if str(item.get("outcome") or "").startswith("NO_SHALLOW_PULLBACK")),
+                    "data_gap_count": sum(1 for item in items
+                        if "DATA_GAP" in str(item.get("outcome") or "")
+                        or "TAPE_ENDS" in str(item.get("outcome") or "")),
+                    "ambiguous_count": sum(1 for item in items
+                        if "AMBIGUOUS" in str(item.get("outcome") or "")),
                     "median_entry_delay_minutes": percentile_median(delays),
                     "median_risk_reward_1": percentile_median(rrs),
-                    "median_max_adverse_excursion_r": percentile_median(maes),
-                    "mae_over_0_5r_count": sum(1 for value in maes if value > 0.5),
+                    "mae_measurement_count": len(maes),
+                    "median_max_adverse_excursion_after_entry_bar_r": percentile_median(maes),
+                    "mae_after_entry_bar_over_0_25r_count": sum(1 for value in maes if value > 0.25),
+                    "mae_after_entry_bar_over_0_5r_count": sum(1 for value in maes if value > 0.5),
+                    "mae_after_entry_bar_over_1r_count": sum(1 for value in maes if value > 1.0),
+                    "mae_after_entry_bar_over_0_5r_pct": (
+                        round(sum(1 for value in maes if value > 0.5) / len(maes) * 100.0, 2) if maes else None
+                    ),
+                    "entry_bar_mae_proxy_count": len(entry_bar_mae_proxies),
+                    "median_entry_bar_mae_proxy_r_unsequenced": percentile_median(entry_bar_mae_proxies),
+                    "mae_first_15m_coverage_count": len(mae_15m),
+                    "median_mae_first_15m_r": percentile_median(mae_15m),
+                    "mae_first_60m_coverage_count": len(mae_60m),
+                    "median_mae_first_60m_r": percentile_median(mae_60m),
+                    "mae_first_4h_coverage_count": len(mae_4h),
+                    "median_mae_first_4h_r": percentile_median(mae_4h),
+                    "median_max_favorable_excursion_after_entry_bar_r": percentile_median([
+                        item.get("max_favorable_excursion_after_entry_bar_r") for item in entry_cases
+                    ]),
+                    "paired_resolved_count": paired_resolved,
+                    "paired_outcome_transitions": dict(sorted(pair_transitions.items())),
+                    "paired_comparison_policy": (
+                        "Only setups with a resolved baseline outcome and a resolved delayed outcome are paired. "
+                        "Baseline TP1 includes TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON, "
+                        "TP1_THEN_STOP_BEFORE_TP2 and TP2_REACHED_AFTER_TP1. "
+                        "Unresolved, no-entry, invalidated and ambiguous pairs are excluded."
+                    ),
                 }
 
             by_side = {
@@ -18239,6 +18378,52 @@ class HistoricalReplayEngine:
             summaries_by_depth[depth_key] = {
                 key: value for key, value in detail.items() if key != "cases"
             }
+            for path_case in path_cases:
+                research_by_setup.setdefault(path_case["setup_id"], {})[depth_key] = path_case
+
+        # Export delayed-entry and 1H structure evidence onto each candidate's 15M CSV row.
+        for setup_id, candidate_index in candidate_index_by_setup.items():
+            if candidate_index is None or not (0 <= candidate_index < len(rows)):
+                continue
+            row = rows[candidate_index]
+            matching_case = next(
+                (item for item in early_cases if str(item.get("setup_id") or "UNKNOWN") == setup_id),
+                None,
+            )
+            if matching_case is None:
+                continue
+            context = matching_case.get("candidate_context") or {}
+            row["entry_decision_choch_1h_confirmed"] = context.get("choch_1h_confirmed")
+            row["entry_decision_choch_1h_evaluation_state"] = context.get("choch_1h_evaluation_state")
+            row["entry_decision_choch_1h_pre_event_structure"] = context.get("choch_1h_pre_event_structure")
+            row["entry_decision_choch_1h_level"] = context.get("choch_1h_level")
+            row["entry_decision_choch_1h_confirmation_time_utc"] = (
+                utc_text(int(context["choch_1h_time_ms"]))
+                if context.get("choch_1h_time_ms") is not None else ""
+            )
+            setup_research = research_by_setup.get(setup_id, {})
+            row["entry_decision_delayed_pullback_research_json"] = json.dumps(
+                setup_research, ensure_ascii=False, separators=(",", ":"),
+            )
+            for depth_key, prefix in (
+                ("PULLBACK_25", "entry_decision_delayed_pullback_25"),
+                ("PULLBACK_38P2", "entry_decision_delayed_pullback_38p2"),
+                ("PULLBACK_50", "entry_decision_delayed_pullback_50"),
+            ):
+                item = setup_research.get(depth_key) or {}
+                for suffix, source_key in (
+                    ("outcome", "outcome"),
+                    ("entry_time_utc", "estimated_entry_time_utc"),
+                    ("entry_price", "estimated_entry_price"),
+                    ("entry_delay_minutes", "entry_delay_minutes"),
+                    ("risk_reward_1", "risk_reward_1"),
+                    ("mae_after_entry_bar_r", "max_adverse_excursion_r"),
+                    ("entry_bar_mae_proxy_r", "entry_bar_adverse_excursion_proxy_r"),
+                    ("mae_first_15m_r", "max_adverse_excursion_after_15m_r"),
+                    ("mae_first_60m_r", "max_adverse_excursion_after_60m_r"),
+                    ("mae_first_4h_r", "max_adverse_excursion_after_4h_r"),
+                ):
+                    row[f"{prefix}_{suffix}"] = item.get(source_key)
 
         return {
             "status": "READY" if early_cases else "NO_REVERSAL_EARLY_CANDIDATES",
@@ -18261,6 +18446,18 @@ class HistoricalReplayEngine:
                 "The original candidate SL and TP1 are retained for comparability. A stop or TP1 reached before "
                 "pullback entry prevents a late chase. Entry/SL/TP1 interactions inside the same 1M candle remain ambiguous."
             ),
+            "mae_measurement_policy": (
+                "Primary MAE starts with the first complete 1M candle strictly after the estimated entry-touch candle. "
+                "The entry-touch candle's full OHLC range has unknown intrabar order and is stored separately as "
+                "entry_bar_adverse_excursion_proxy_r; it is not mixed into primary MAE. A terminal STOP candle contributes "
+                "the known 1R stop level but not any wick beyond it. A terminal TP1 or ambiguous candle is excluded "
+                "from post-entry wick MAE because intrabar ordering is unknown. 15M/60M/4H MAE windows are emitted only "
+                "when that window is fully observed or a resolved terminal event occurs within it."
+            ),
+            "paired_comparison_policy": (
+                "Matched setup IDs compare only resolved STOP_BEFORE_TP1 versus TP1 outcomes in both the baseline "
+                "candidate-plan execution audit and the delayed-entry research. All other outcomes are excluded."
+            ),
             "verified_fill_count": 0,
             "limitations": [
                 "Diagnostic-only research; it does not alter Decision Engine V2 Entry authority or live authorization.",
@@ -18269,6 +18466,8 @@ class HistoricalReplayEngine:
                 "The original candidate stop and TP1 are reused; this is a controlled comparison, not a newly optimized trade plan.",
                 "1M OHLC touches are not verified exchange fills and do not include queue priority, fees, spread or slippage.",
                 "Cases with missing execution minutes or ambiguous same-candle ordering are not treated as resolved wins or losses.",
+                "The estimated entry-touch candle is excluded from primary post-entry MAE; its range is retained separately as an unsequenced proxy.",
+                "MAE windows are reported only when fully observed or terminated by a resolved STOP/TP1 event within the window.",
             ],
         }
 
