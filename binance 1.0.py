@@ -16063,6 +16063,44 @@ class HistoricalReplayEngine:
             "oi_15m_status", "oi_1h_status", "oi_4h_status", "funding_status",
             "top_trader_positions_status", "top_trader_accounts_status",
         )
+        def add_rate_statistics(group):
+            denominator = group["stop_before_tp1"] + group["tp1_reached"]
+            group["resolved_count"] = denominator
+            group["stop_rate_pct"] = (
+                round(100.0 * group["stop_before_tp1"] / denominator, 2)
+                if denominator else None
+            )
+            if denominator > 0:
+                z = 1.959963984540054  # Two-sided 95% Wilson score interval.
+                p = group["stop_before_tp1"] / denominator
+                z2 = z * z
+                scale = 1.0 + z2 / denominator
+                center = (p + z2 / (2.0 * denominator)) / scale
+                margin = (
+                    z * math.sqrt(
+                        (p * (1.0 - p) + z2 / (4.0 * denominator)) / denominator
+                    ) / scale
+                )
+                lower = max(0.0, center - margin)
+                upper = min(1.0, center + margin)
+                group["stop_rate_wilson_95_ci_lower_pct"] = round(lower * 100.0, 2)
+                group["stop_rate_wilson_95_ci_upper_pct"] = round(upper * 100.0, 2)
+                if denominator < 5:
+                    tier = "VERY_SMALL"
+                elif denominator < 20:
+                    tier = "SMALL"
+                elif denominator < 50:
+                    tier = "MODERATE"
+                else:
+                    tier = "LARGE"
+            else:
+                group["stop_rate_wilson_95_ci_lower_pct"] = None
+                group["stop_rate_wilson_95_ci_upper_pct"] = None
+                tier = "NO_RESOLVED_OUTCOMES"
+            group["sample_size_tier"] = tier
+            # Retained for compatibility with report readers that use the original flag.
+            group["small_sample_flag"] = denominator < 5
+
         def summarize_features(items):
             feature_summary = {}
             for field in feature_fields:
@@ -16079,13 +16117,7 @@ class HistoricalReplayEngine:
                     else:
                         group["tp1_reached"] += 1
                 for group in groups.values():
-                    denominator = group["stop_before_tp1"] + group["tp1_reached"]
-                    group["resolved_count"] = denominator
-                    group["stop_rate_pct"] = (
-                        round(100.0 * group["stop_before_tp1"] / denominator, 2)
-                        if denominator else None
-                    )
-                    group["small_sample_flag"] = denominator < 5
+                    add_rate_statistics(group)
                 feature_summary[field] = dict(sorted(groups.items()))
 
             # Keep the original summary key for older report readers while exposing
@@ -16150,13 +16182,7 @@ class HistoricalReplayEngine:
                     else:
                         group["unresolved_or_ambiguous_excluded"] += 1
                 for group in groups.values():
-                    denominator = group["stop_before_tp1"] + group["tp1_reached"]
-                    group["resolved_count"] = denominator
-                    group["stop_rate_pct"] = (
-                        round(100.0 * group["stop_before_tp1"] / denominator, 2)
-                        if denominator else None
-                    )
-                    group["small_sample_flag"] = denominator < 5
+                    add_rate_statistics(group)
                 segment_summary[segment_name] = dict(sorted(groups.items()))
             return segment_summary
 
@@ -16345,7 +16371,28 @@ class HistoricalReplayEngine:
                 "Structure segments use only closed 15M/1H/4H/1D structure labels attached to the "
                 "candidate row. Missing timeframe labels remain UNKNOWN."
             ),
-            "segment_interpretation": "All groups are descriptive. Unresolved/ambiguous cases are counted separately and excluded from stop_rate_pct. Groups with fewer than 5 resolved cases are flagged small_sample_flag=true.",
+            "statistical_reliability": {
+                "stop_rate_denominator": "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes only.",
+                "confidence_interval_method": "WILSON_SCORE_95_PERCENT",
+                "sample_size_tiers": {
+                    "NO_RESOLVED_OUTCOMES": "0 resolved outcomes",
+                    "VERY_SMALL": "1-4 resolved outcomes",
+                    "SMALL": "5-19 resolved outcomes",
+                    "MODERATE": "20-49 resolved outcomes",
+                    "LARGE": "50 or more resolved outcomes",
+                },
+                "interpretation": (
+                    "Wilson intervals are descriptive binomial uncertainty bounds. They do not adjust "
+                    "for temporal dependence, overlapping or repeated setups, selection bias, or multiple "
+                    "feature comparisons; they are not causal or out-of-sample predictive confidence."
+                ),
+                "legacy_flag": "small_sample_flag remains true when resolved_count < 5 for backward compatibility.",
+            },
+            "segment_interpretation": (
+                "All groups are descriptive. Unresolved/ambiguous cases are counted separately and excluded "
+                "from stop_rate_pct. Wilson 95% intervals and sample_size_tier expose uncertainty; "
+                "small_sample_flag remains true when fewer than 5 resolved cases are present."
+            ),
             "numeric_by_outcome": numeric_by_outcome,
             "limitations": [
                 "Candidate context is frozen from the closed 15M row that first emitted the selected V2 candidate; no post-candidate indicators are used.",

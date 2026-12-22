@@ -848,6 +848,9 @@ class ExecutionReplayAuditTests(unittest.TestCase):
                 "unresolved_or_ambiguous_excluded": 1,
                 "resolved_count": 1,
                 "stop_rate_pct": 100.0,
+                "stop_rate_wilson_95_ci_lower_pct": 20.65,
+                "stop_rate_wilson_95_ci_upper_pct": 100.0,
+                "sample_size_tier": "VERY_SMALL",
                 "small_sample_flag": True,
             },
         )
@@ -3664,12 +3667,69 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(short_structure["stop_before_tp1"], 1)
         self.assertEqual(short_structure["tp1_reached"], 1)
         self.assertEqual(short_structure["stop_rate_pct"], 50.0)
+        self.assertEqual(short_structure["stop_rate_wilson_95_ci_lower_pct"], 9.45)
+        self.assertEqual(short_structure["stop_rate_wilson_95_ci_upper_pct"], 90.55)
+        self.assertEqual(short_structure["sample_size_tier"], "VERY_SMALL")
         self.assertEqual(short_structure["small_sample_flag"], True)
         long_structure = diagnostic["by_side"]["LONG"]["by_feature"]["structure_15m"]["BULLISH_HH_HL"]
         self.assertEqual(long_structure["stop_before_tp1"], 1)
         self.assertEqual(long_structure["tp1_reached"], 0)
         self.assertEqual(long_structure["stop_rate_pct"], 100.0)
         self.assertEqual(long_structure["small_sample_flag"], True)
+
+    def test_reversal_early_quality_adds_wilson_intervals_and_sample_size_tiers(self):
+        cases = []
+        expected_tiers = (
+            (1, "VERY_SMALL"),
+            (5, "SMALL"),
+            (20, "MODERATE"),
+            (50, "LARGE"),
+        )
+        for sample_size, tier in expected_tiers:
+            for _ in range(sample_size):
+                cases.append({
+                    "source": "REVERSAL_EARLY",
+                    "side": "LONG",
+                    "outcome": "STOP_BEFORE_TP1",
+                    "candidate_context": {
+                        "side": "LONG",
+                        "legacy_signal": tier,
+                    },
+                })
+        cases.append({
+            "source": "REVERSAL_EARLY",
+            "side": "LONG",
+            "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+            "candidate_context": {
+                "side": "LONG",
+                "intraday_structure_alignment_state": "NO_RESOLVED",
+                "flow_alignment_state": "NO_RESOLVED",
+            },
+        })
+
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        lower_bounds = []
+        for sample_size, tier in expected_tiers:
+            group = diagnostic["by_feature"]["legacy_signal"][tier]
+            self.assertEqual(group["resolved_count"], sample_size)
+            self.assertEqual(group["sample_size_tier"], tier)
+            self.assertEqual(group["stop_rate_pct"], 100.0)
+            self.assertEqual(group["stop_rate_wilson_95_ci_upper_pct"], 100.0)
+            self.assertIsNotNone(group["stop_rate_wilson_95_ci_lower_pct"])
+            lower_bounds.append(group["stop_rate_wilson_95_ci_lower_pct"])
+
+        self.assertEqual(lower_bounds, sorted(lower_bounds))
+        self.assertEqual(lower_bounds[0], 20.65)
+        no_resolved = diagnostic["by_segment"]["intraday_structure_x_flow_alignment"][
+            "NO_RESOLVED|NO_RESOLVED"
+        ]
+        self.assertEqual(no_resolved["resolved_count"], 0)
+        self.assertIsNone(no_resolved["stop_rate_wilson_95_ci_lower_pct"])
+        self.assertIsNone(no_resolved["stop_rate_wilson_95_ci_upper_pct"])
+        self.assertEqual(no_resolved["sample_size_tier"], "NO_RESOLVED_OUTCOMES")
+        self.assertEqual(no_resolved["small_sample_flag"], True)
+        self.assertIn("statistical_reliability", diagnostic)
+        self.assertIn("temporal dependence", diagnostic["statistical_reliability"]["interpretation"])
 
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
