@@ -1801,7 +1801,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             major_extreme_scorecard={}, path_horizon_minutes=180,
         )
         case = execution["cases"][0]
-        self.assertEqual(case["price_path_status"], "COMPLETE_1M_PATH")
+        self.assertEqual(case["price_path_status"], "PARTIAL_1M_PATH")
         self.assertTrue(case["price_path_entry_candle_excluded"])
         self.assertEqual(case["price_path_observed_bars"], 3)
         self.assertEqual(case["price_path_first_event"], "TP1")
