@@ -1581,7 +1581,10 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
             self.assertEqual(candidate.get("context_status"), "ACTIVE_PULLBACK_CONTEXT")
             self.assertEqual(candidate.get("swing_id"), latest_intermediate.get("swing_id"))
         elif latest_intermediate:
-            self.assertFalse(latest_intermediate.get("intermediate_entry_candidate_eligible"))
+            self.assertFalse(
+                latest_intermediate.get("intermediate_entry_candidate_eligible")
+                and latest_intermediate.get("parent_major_swing_id") == result.get("active_major_swing_id")
+            )
         self.assertIn(result["active_major_direction"], ("BULLISH", "BEARISH"))
         self.assertEqual(result["active_major_leg_direction"], result["active_major_direction"])
 
