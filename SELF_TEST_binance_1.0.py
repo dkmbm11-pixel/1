@@ -1772,7 +1772,7 @@ class HistoricalReplayTests(unittest.TestCase):
 
         rows = [
             make_row(confirmed + 15 * 60 * 1000, broken_swing["swing_id"], "MAJOR_A",
-                     low=97.0, high=105.0, close=99.0),
+                     low=97.0, high=105.0, close=101.0),
             make_row(confirmed + 30 * 60 * 1000, waiting_swing["swing_id"], "MAJOR_B",
                      low=116.0, high=117.0, close=116.5),
             make_row(confirmed + 45 * 60 * 1000, "", "MAJOR_B",
