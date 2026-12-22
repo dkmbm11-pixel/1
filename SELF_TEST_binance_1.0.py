@@ -2020,6 +2020,58 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIsNone(metrics["1h"]["mfe_r"])
         self.assertEqual(metrics["1h"]["barrier_state"], "PROFIT_1R_FIRST")
 
+        short_path = [
+            {
+                "time_ms": entry_ms + index * 60_000,
+                "open": 100.0, "high": 106.0 if index == 1 else 102.0,
+                "low": 99.0, "close": 101.0,
+            }
+            for index in range(1, 16)
+        ]
+        short_metrics = APP.HistoricalReplayEngine._calculate_replay_fixed_horizon_path_metrics(
+            short_path, "SHORT", 100.0, 5.0, entry_ms, interval_ms=60_000,
+        )
+        self.assertEqual(short_metrics["15m"]["first_barrier"], "LOSS_1R_FIRST")
+
+        ambiguous_path = [
+            {
+                "time_ms": entry_ms + index * 60_000,
+                "open": 100.0, "high": 106.0 if index == 1 else 102.0,
+                "low": 94.0 if index == 1 else 99.0, "close": 100.0,
+            }
+            for index in range(1, 16)
+        ]
+        ambiguous_metrics = APP.HistoricalReplayEngine._calculate_replay_fixed_horizon_path_metrics(
+            ambiguous_path, "LONG", 100.0, 5.0, entry_ms, interval_ms=60_000,
+        )
+        self.assertEqual(
+            ambiguous_metrics["15m"]["first_barrier"],
+            "SAME_CANDLE_1R_BARRIER_AMBIGUOUS",
+        )
+
+        gap_path = [item for index, item in enumerate(path) if index != 9]
+        gap_metrics = APP.HistoricalReplayEngine._calculate_replay_fixed_horizon_path_metrics(
+            gap_path, "LONG", 100.0, 5.0, entry_ms, interval_ms=60_000,
+        )
+        self.assertFalse(gap_metrics["15m"]["complete"])
+        self.assertEqual(gap_metrics["15m"]["first_barrier"], "PROFIT_1R_FIRST")
+        self.assertIsNone(gap_metrics["15m"]["mfe_r"])
+
+        quiet_gap_path = [
+            {
+                "time_ms": entry_ms + index * 60_000,
+                "open": 100.0, "high": 102.0, "low": 99.0, "close": 100.0,
+            }
+            for index in range(1, 16) if index != 9
+        ]
+        quiet_gap_metrics = APP.HistoricalReplayEngine._calculate_replay_fixed_horizon_path_metrics(
+            quiet_gap_path, "LONG", 100.0, 5.0, entry_ms, interval_ms=60_000,
+        )
+        self.assertEqual(
+            quiet_gap_metrics["15m"]["barrier_state"],
+            "UNKNOWN_INCOMPLETE_HORIZON",
+        )
+
     def test_entry_signal_event_study_deduplicates_and_splits_long_short_context(self):
         def metric(first_barrier, mfe, mae):
             return {
