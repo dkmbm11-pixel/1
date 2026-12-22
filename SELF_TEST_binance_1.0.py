@@ -1367,6 +1367,59 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             self.assertEqual(audit["interpretation_policy"][:8], "Baseline")
 
 
+class FourHourSwingHierarchyTests(unittest.TestCase):
+    @staticmethod
+    def _candles(values):
+        interval_ms = 4 * 60 * 60 * 1000
+        rows = []
+        for index, close in enumerate(values):
+            close = float(close)
+            rows.append({
+                "open": close,
+                "high": close + 0.6,
+                "low": close - 0.6,
+                "close": close,
+                "volume": 1.0,
+                "close_time_ms": (index + 1) * interval_ms - 1,
+            })
+        return rows
+
+    def test_pivot_is_not_visible_until_both_right_4h_candles_are_closed(self):
+        rows = self._candles([
+            100, 98, 96, 99, 103, 108, 116, 110, 104, 97, 88,
+            92, 98, 103, 98, 92, 84, 90, 96, 101, 98, 94, 90,
+        ])
+        engine = APP.HistoricalReplayEngine
+        before = engine._build_4h_multilayer_swing_map(rows[:8], APP.BTCAnalysisEngine)
+        after = engine._build_4h_multilayer_swing_map(rows[:9], APP.BTCAnalysisEngine)
+        before_ids = {item["swing_id"] for item in before.get("confirmed_turns", [])}
+        after_by_id = {item["swing_id"]: item for item in after.get("confirmed_turns", [])}
+        expected_id = f"4H:HIGH:{rows[6]['close_time_ms']}"
+        self.assertNotIn(expected_id, before_ids)
+        self.assertIn(expected_id, after_by_id)
+        self.assertEqual(after_by_id[expected_id]["confirmed_at_ms"], rows[8]["close_time_ms"])
+        self.assertEqual(after_by_id[expected_id]["confirmation_delay_4h_bars"], 2)
+
+    def test_intermediate_swings_are_linked_to_the_latest_major_leg(self):
+        rows = self._candles([
+            100, 98, 96, 99, 103, 108, 116, 110, 104, 97, 88,
+            92, 98, 103, 98, 92, 84, 90, 96, 101, 98, 94, 90,
+            93, 97, 101, 98, 94, 92, 96, 100,
+        ])
+        result = APP.HistoricalReplayEngine._build_4h_multilayer_swing_map(
+            rows, APP.BTCAnalysisEngine,
+        )
+        turns = result.get("confirmed_turns") or []
+        intermediates = [item for item in turns if item.get("layer") == "INTERMEDIATE"]
+        majors = [item for item in turns if item.get("layer") == "MAJOR"]
+        self.assertEqual(result["status"], "READY")
+        self.assertGreaterEqual(len(majors), 1)
+        self.assertGreaterEqual(len(intermediates), 1)
+        self.assertTrue(any(item.get("parent_major_swing_id") for item in intermediates))
+        self.assertTrue(all(item.get("entry_authority") == "NONE_DIAGNOSTIC_ONLY" for item in turns))
+        self.assertIn(result["active_major_direction"], ("BULLISH", "BEARISH"))
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}

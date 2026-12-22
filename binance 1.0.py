@@ -15628,6 +15628,208 @@ class HistoricalReplayEngine:
         "7d": "1 week",
     }
 
+    @staticmethod
+    def _build_4h_multilayer_swing_map(candles, engine_cls, as_of_ms=None):
+        """Build a causal 4H swing hierarchy from confirmed 2-left/2-right pivots.
+
+        ATR multiples are provisional audit thresholds, not trade-entry gates.
+        A pivot becomes observable only after both right-hand 4H candles close.
+        """
+        major_atr_multiple = 4.0
+        intermediate_atr_multiple = 1.5
+        right_bars = 2
+        blank = {
+            "status": "WAIT_4H_HISTORY",
+            "method": "4H_CONFIRMED_FRACTAL_ATR_HIERARCHY",
+            "thresholds": {
+                "major_atr_multiple": major_atr_multiple,
+                "intermediate_atr_multiple": intermediate_atr_multiple,
+                "calibration_status": "PROVISIONAL_REPLAY_AUDIT_ONLY",
+            },
+            "bar_count": 0,
+            "confirmed_major_count": 0,
+            "confirmed_intermediate_count": 0,
+            "confirmed_micro_count": 0,
+            "active_major_swing_id": None,
+            "active_major_type": None,
+            "active_major_direction": "UNRESOLVED",
+            "latest_pivot": None,
+            "latest_intermediate": None,
+            "confirmed_turns": [],
+        }
+        rows = []
+        for item in candles or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                close_ms = int(item.get("close_time_ms"))
+                high = float(item.get("high"))
+                low = float(item.get("low"))
+                close = float(item.get("close"))
+            except (TypeError, ValueError, OverflowError):
+                return {**blank, "status": "BLOCKED_INVALID_4H_OHLC"}
+            if as_of_ms is not None and close_ms > int(as_of_ms):
+                continue
+            if (
+                close_ms <= 0 or low <= 0 or high < low
+                or not all(math.isfinite(value) for value in (high, low, close))
+                or close < low or close > high
+            ):
+                return {**blank, "status": "BLOCKED_INVALID_4H_OHLC"}
+            rows.append(item)
+        rows.sort(key=lambda item: int(item.get("close_time_ms") or 0))
+        blank["bar_count"] = len(rows)
+        if len(rows) < 7:
+            return blank
+
+        pivot_builder = getattr(engine_cls, "_confirmed_swings", None)
+        atr_builder = getattr(engine_cls, "_atr", None)
+        if not callable(pivot_builder) or not callable(atr_builder):
+            return {**blank, "status": "BLOCKED_SWING_HELPER_UNAVAILABLE"}
+        try:
+            highs, lows = pivot_builder(rows, left=2, right=right_bars)
+        except Exception:
+            return {**blank, "status": "BLOCKED_SWING_PIVOT_ERROR"}
+
+        by_index = {}
+        for kind, items in (("HIGH", highs), ("LOW", lows)):
+            for item in items or []:
+                try:
+                    index = int(item.get("index"))
+                    price = float(item.get("price"))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if index < 0 or index + right_bars >= len(rows) or price <= 0 or not math.isfinite(price):
+                    continue
+                by_index.setdefault(index, []).append({
+                    "type": kind,
+                    "index": index,
+                    "price": price,
+                    "time_ms": int(rows[index].get("close_time_ms") or 0),
+                    "confirmed_at_ms": int(rows[index + right_bars].get("close_time_ms") or 0),
+                })
+
+        raw_turns = []
+        for index in sorted(by_index):
+            candidates = by_index[index]
+            if len(candidates) != 1:
+                continue
+            raw_turns.append(candidates[0])
+
+        alternating = []
+        for pivot in raw_turns:
+            if not alternating or alternating[-1]["type"] != pivot["type"]:
+                alternating.append(pivot)
+                continue
+            previous = alternating[-1]
+            more_extreme = (
+                pivot["price"] > previous["price"]
+                if pivot["type"] == "HIGH"
+                else pivot["price"] < previous["price"]
+            )
+            if more_extreme:
+                alternating[-1] = pivot
+
+        classified = []
+        active_major = None
+        layer_counts = {"MAJOR": 0, "INTERMEDIATE": 0, "MICRO": 0, "BASELINE": 0}
+        for pivot in alternating:
+            previous = classified[-1] if classified else None
+            excursion = abs(pivot["price"] - previous["price"]) if previous else None
+            try:
+                atr = atr_builder(rows[:pivot["index"] + 1])
+                atr = float(atr) if atr is not None else None
+            except (TypeError, ValueError, OverflowError):
+                atr = None
+            atr_multiple = (
+                excursion / atr
+                if excursion is not None and atr is not None and atr > 0
+                else None
+            )
+            if previous is None:
+                layer = "BASELINE"
+            elif atr_multiple is None:
+                layer = "MICRO"
+            elif atr_multiple >= major_atr_multiple:
+                layer = "MAJOR"
+            elif atr_multiple >= intermediate_atr_multiple:
+                layer = "INTERMEDIATE"
+            else:
+                layer = "MICRO"
+
+            swing_id = f"4H:{pivot['type']}:{pivot['time_ms']}"
+            parent_major_id = active_major.get("swing_id") if active_major else None
+            major_leg_direction = (
+                "BULLISH" if active_major and active_major.get("type") == "LOW"
+                else "BEARISH" if active_major else "UNRESOLVED"
+            )
+            if layer == "MAJOR":
+                role = "MAJOR_TURN_" + pivot["type"]
+            elif layer == "INTERMEDIATE" and active_major:
+                if major_leg_direction == "BULLISH":
+                    role = "ADVANCE_HIGH" if pivot["type"] == "HIGH" else "PULLBACK_LOW"
+                else:
+                    role = "DECLINE_LOW" if pivot["type"] == "LOW" else "PULLBACK_HIGH"
+            elif layer == "INTERMEDIATE":
+                role = "INTERMEDIATE_SWING_UNANCHORED"
+            else:
+                role = "MICRO_NOISE" if layer == "MICRO" else "INITIAL_BASELINE"
+
+            record = {
+                "swing_id": swing_id,
+                "type": pivot["type"],
+                "layer": layer,
+                "role": role,
+                "index": pivot["index"],
+                "price": round(pivot["price"], 8),
+                "pivot_time_ms": pivot["time_ms"],
+                "confirmed_at_ms": pivot["confirmed_at_ms"],
+                "confirmation_delay_4h_bars": right_bars,
+                "previous_swing_id": previous.get("swing_id") if previous else None,
+                "previous_swing_type": previous.get("type") if previous else None,
+                "excursion_abs": round(excursion, 8) if excursion is not None else None,
+                "excursion_pct": (
+                    round(excursion / previous["price"] * 100.0, 4)
+                    if excursion is not None and previous and previous["price"] > 0 else None
+                ),
+                "atr_at_pivot": round(atr, 8) if atr is not None else None,
+                "excursion_atr_multiple": round(atr_multiple, 4) if atr_multiple is not None else None,
+                "parent_major_swing_id": parent_major_id,
+                "major_leg_direction": major_leg_direction,
+                "evidence_state": "CONFIRMED_4H_PIVOT",
+                "entry_authority": "NONE_DIAGNOSTIC_ONLY",
+            }
+            classified.append(record)
+            layer_counts[layer] = layer_counts.get(layer, 0) + 1
+            if layer == "MAJOR":
+                active_major = record
+
+        if not classified:
+            return {**blank, "status": "WAIT_CONFIRMED_4H_PIVOTS"}
+        latest = classified[-1]
+        latest_intermediate = next(
+            (item for item in reversed(classified) if item.get("layer") == "INTERMEDIATE"),
+            None,
+        )
+        active_direction = (
+            "BULLISH" if active_major and active_major.get("type") == "LOW"
+            else "BEARISH" if active_major else "UNRESOLVED"
+        )
+        return {
+            **blank,
+            "status": "READY",
+            "bar_count": len(rows),
+            "confirmed_major_count": layer_counts["MAJOR"],
+            "confirmed_intermediate_count": layer_counts["INTERMEDIATE"],
+            "confirmed_micro_count": layer_counts["MICRO"],
+            "active_major_swing_id": active_major.get("swing_id") if active_major else None,
+            "active_major_type": active_major.get("type") if active_major else None,
+            "active_major_direction": active_direction,
+            "latest_pivot": latest,
+            "latest_intermediate": latest_intermediate,
+            "confirmed_turns": classified[-32:],
+        }
+
     @classmethod
     def _historical_liquidation_context(cls, active_snapshots, as_of_ms, price, engine_cls):
         """Build liquidation zones only from validated snapshots already captured as-of this bar.
@@ -22738,6 +22940,9 @@ class HistoricalReplayEngine:
         active_setup_missing_bars = {}
         active_setup_plan_levels = {}
         candidate_setup_registry = {}
+        cached_4h_swing_close_ms = None
+        cached_4h_swing_map = {"status": "WAIT_4H_HISTORY", "confirmed_turns": []}
+        seen_4h_swing_ids = set()
         total = sum(start_ms <= int(c.get("close_time_ms", 0)) <= end_ms for c in c15_all)
         processed = 0
         last_progress = 0
@@ -22754,6 +22959,15 @@ class HistoricalReplayEngine:
             c15 = c15_all[max(0, i - 219):i + 1]
             c1h = c1h_all[max(0, positions["1h"] - 179):positions["1h"]]
             c4h = c4h_all[max(0, positions["4h"] - 179):positions["4h"]]
+            c4h_swing = c4h_all[max(0, positions["4h"] - 719):positions["4h"]]
+            latest_4h_close_ms = (
+                int(c4h_swing[-1].get("close_time_ms") or 0) if c4h_swing else None
+            )
+            if latest_4h_close_ms != cached_4h_swing_close_ms:
+                cached_4h_swing_map = cls._build_4h_multilayer_swing_map(
+                    c4h_swing, engine_cls, as_of_ms=stamp,
+                )
+                cached_4h_swing_close_ms = latest_4h_close_ms
             c1d = c1d_all[max(0, positions["1d"] - 399):positions["1d"]]
             price = float(current15["close"])
             spot_cut = spot_all[:positions["spot"]]
@@ -22898,6 +23112,24 @@ class HistoricalReplayEngine:
                 "structure_15m": engine_cls._market_structure(c15).get("state", "—") if len(c15) >= 40 else "—",
                 "structure_1h": engine_cls._market_structure(c1h).get("state", "—") if len(c1h) >= 40 else "—",
                 "structure_4h": engine_cls._market_structure(c4h).get("state", "—") if len(c4h) >= 40 else "—",
+                "structure_4h_swing_map_status": cached_4h_swing_map.get("status", "—"),
+                "structure_4h_major_swing_count": cached_4h_swing_map.get("confirmed_major_count", 0),
+                "structure_4h_intermediate_swing_count": cached_4h_swing_map.get("confirmed_intermediate_count", 0),
+                "structure_4h_micro_swing_count": cached_4h_swing_map.get("confirmed_micro_count", 0),
+                "structure_4h_active_major_swing_id": cached_4h_swing_map.get("active_major_swing_id"),
+                "structure_4h_active_major_direction": cached_4h_swing_map.get("active_major_direction", "UNRESOLVED"),
+                "structure_4h_latest_swing_id": (cached_4h_swing_map.get("latest_pivot") or {}).get("swing_id"),
+                "structure_4h_latest_swing_type": (cached_4h_swing_map.get("latest_pivot") or {}).get("type"),
+                "structure_4h_latest_swing_layer": (cached_4h_swing_map.get("latest_pivot") or {}).get("layer"),
+                "structure_4h_latest_swing_role": (cached_4h_swing_map.get("latest_pivot") or {}).get("role"),
+                "structure_4h_latest_swing_price": (cached_4h_swing_map.get("latest_pivot") or {}).get("price"),
+                "structure_4h_latest_swing_pivot_time_ms": (cached_4h_swing_map.get("latest_pivot") or {}).get("pivot_time_ms"),
+                "structure_4h_latest_swing_confirmed_at_ms": (cached_4h_swing_map.get("latest_pivot") or {}).get("confirmed_at_ms"),
+                "structure_4h_latest_swing_parent_major_id": (cached_4h_swing_map.get("latest_pivot") or {}).get("parent_major_swing_id"),
+                "structure_4h_swing_hierarchy_json": json.dumps(
+                    cached_4h_swing_map.get("confirmed_turns") or [],
+                    ensure_ascii=False, separators=(",", ":"),
+                ),
                 "structure_1d": engine_cls._market_structure(c1d).get("state", "—") if len(c1d) >= 20 else "—",
                 "daily_bias": daily.get("daily_bias") or daily.get("bias") or "—",
                 "radar_status": breakout.get("status", "—"),
@@ -23581,6 +23813,45 @@ class HistoricalReplayEngine:
             # reversal lifecycle fields have been attached to this row.
             timeline.append(row)
 
+            # Emit each confirmed pivot once at the first 15M Replay snapshot
+            # where both right-hand 4H candles have closed.
+            for swing in cached_4h_swing_map.get("confirmed_turns") or []:
+                swing_id = str(swing.get("swing_id") or "")
+                if not swing_id or swing_id in seen_4h_swing_ids:
+                    continue
+                seen_4h_swing_ids.add(swing_id)
+                try:
+                    confirmed_at_ms = int(swing.get("confirmed_at_ms") or 0)
+                except (TypeError, ValueError, OverflowError):
+                    confirmed_at_ms = 0
+                if confirmed_at_ms < start_ms or confirmed_at_ms > stamp:
+                    continue
+                pivot_time_ms = int(swing.get("pivot_time_ms") or 0)
+                pivot_time_utc = (
+                    datetime.fromtimestamp(pivot_time_ms / 1000.0, timezone.utc).isoformat()
+                    if pivot_time_ms > 0 else None
+                )
+                confirmed_at_utc = (
+                    datetime.fromtimestamp(confirmed_at_ms / 1000.0, timezone.utc).isoformat()
+                    if confirmed_at_ms > 0 else None
+                )
+                events.append({
+                    "event_type": "4H_SWING_CONFIRMED",
+                    "time_utc": row["time_utc"],
+                    "price": row["price"],
+                    "direction": swing.get("type"),
+                    "state": swing.get("layer"),
+                    "swing_id": swing_id,
+                    "pivot_time_utc": pivot_time_utc,
+                    "pivot_confirmed_at_utc": confirmed_at_utc,
+                    "detection_delay_minutes": round(max(0, stamp - confirmed_at_ms) / 60000.0, 2),
+                    "details": (
+                        f"{swing.get('layer')} {swing.get('type')} · role {swing.get('role')} · "
+                        f"pivot {swing.get('price')} · excursion {swing.get('excursion_atr_multiple')} ATR · "
+                        f"parent {swing.get('parent_major_swing_id') or '—'}"
+                    ),
+                })
+
             legacy_entry_decision = resolve_trade_entry_candidates(trend_setup, reversal)
             entry_decision = decision_v2.get("entry_decision") or {}
             structural_candidates_v2 = entry_decision.get("structural_candidates") or []
@@ -23904,8 +24175,43 @@ class HistoricalReplayEngine:
             "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
             "lookahead_control": "Only observations with captured_at_ms <= replay bar close are eligible.",
         }
+        four_hour_swing_events = [
+            event for event in events if event.get("event_type") == "4H_SWING_CONFIRMED"
+        ]
+        four_hour_swing_layer_event_counts = {}
+        four_hour_swing_role_event_counts = {}
+        for event in four_hour_swing_events:
+            layer = str(event.get("state") or "UNKNOWN")
+            role = str(event.get("details") or "UNKNOWN").split(" · role ", 1)[-1].split(" · ", 1)[0]
+            four_hour_swing_layer_event_counts[layer] = four_hour_swing_layer_event_counts.get(layer, 0) + 1
+            four_hour_swing_role_event_counts[role] = four_hour_swing_role_event_counts.get(role, 0) + 1
+        four_hour_swing_hierarchy_summary = {
+            "status": cached_4h_swing_map.get("status", "UNKNOWN"),
+            "method": cached_4h_swing_map.get("method", "4H_CONFIRMED_FRACTAL_ATR_HIERARCHY"),
+            "thresholds": cached_4h_swing_map.get("thresholds") or {},
+            "confirmed_major_count_latest_window": cached_4h_swing_map.get("confirmed_major_count", 0),
+            "confirmed_intermediate_count_latest_window": cached_4h_swing_map.get("confirmed_intermediate_count", 0),
+            "confirmed_micro_count_latest_window": cached_4h_swing_map.get("confirmed_micro_count", 0),
+            "replay_confirmed_swing_event_count": len(four_hour_swing_events),
+            "replay_swing_layer_event_counts": dict(sorted(four_hour_swing_layer_event_counts.items())),
+            "replay_swing_role_event_counts": dict(sorted(four_hour_swing_role_event_counts.items())),
+            "active_major_swing_id": cached_4h_swing_map.get("active_major_swing_id"),
+            "active_major_direction": cached_4h_swing_map.get("active_major_direction", "UNRESOLVED"),
+            "latest_confirmed_turns": cached_4h_swing_map.get("confirmed_turns") or [],
+            "lookahead_control": (
+                "A 4H pivot is emitted only after its two right-hand 4H candles have closed; "
+                "the first eligible Replay 15M snapshot is the event detection time."
+            ),
+            "limitations": [
+                "The 2-right-bar pivot confirmation is delayed by two 4H bars; this is a confirmed swing map, not an early reversal alert.",
+                "The 4.0 ATR Major and 1.5 ATR Intermediate cutoffs are provisional diagnostic thresholds and must be calibrated on Replay cohorts.",
+                "Major/Intermediate labels do not create Entry signals and do not alter Decision Engine V2 gates.",
+                "ATR is calculated only from candles at or before the pivot candle; no future volatility is used.",
+            ],
+        }
         summary = {
             "replay_bars_15m": len(timeline),
+            "four_hour_swing_hierarchy": four_hour_swing_hierarchy_summary,
             "historical_context_available_bars": historical_context_available_bars,
             "historical_key_liquidation_coverage": key_level_coverage,
             "historical_metric_coverage": dataset.get("historical_metric_coverage") or {},
