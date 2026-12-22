@@ -9804,10 +9804,16 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
             candidate_ms = stop_ms - 2 * minute_ms
             entry_ms = stop_ms - minute_ms
             stop_times.append(stop_ms)
+            case_side = {"RECOVERED": "LONG", "NO_TP1": "SHORT", "GAP": "LONG"}[outcome]
+            case_source = {
+                "RECOVERED": "REVERSAL_EARLY",
+                "NO_TP1": "BREAKOUT_EARLY",
+                "GAP": "TREND",
+            }[outcome]
             cases.append({
-                "setup_id": "REVERSAL:LONG:COHORT-" + outcome,
-                "source": "REVERSAL_EARLY",
-                "side": "LONG",
+                "setup_id": "REVERSAL:" + case_side + ":COHORT-" + outcome,
+                "source": case_source,
+                "side": case_side,
                 "candidate_time_ms": candidate_ms,
                 "entry_time_utc": self._stamp(entry_ms),
                 "outcome_time_utc": self._stamp(stop_ms),
@@ -9871,7 +9877,7 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         )
         audit = result["post_stop_recovery_audit"]["comparative_cohort_audit"]
 
-        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.0")
+        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.1")
         self.assertEqual(audit["cohort_counts"]["TP1_REACHED_AFTER_STOP"], 1)
         self.assertEqual(audit["cohort_counts"]["TP1_NOT_REACHED_COMPLETE_HORIZON"], 1)
         self.assertEqual(audit["cohort_counts"]["UNKNOWN_OR_INCOMPLETE"], 1)
@@ -9889,6 +9895,25 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         self.assertEqual(no_tp1["context_ready_counts"]["both_timeframes"], 1)
         self.assertTrue(recovered["post_stop_path_descriptive"]["not_for_stop_context_comparison"])
         self.assertIn("first TP1", recovered["post_stop_path_descriptive"]["observation_window_note"])
+
+        stratified = audit["stratified_comparison"]
+        long_group = stratified["by_side"]["LONG"]
+        short_group = stratified["by_side"]["SHORT"]
+        self.assertEqual(long_group["recovered_count"], 1)
+        self.assertEqual(long_group["complete_no_tp1_count"], 0)
+        self.assertEqual(long_group["recovery_rate_pct"], 100.0)
+        self.assertEqual(short_group["recovered_count"], 0)
+        self.assertEqual(short_group["complete_no_tp1_count"], 1)
+        self.assertEqual(short_group["recovery_rate_pct"], 0.0)
+        self.assertEqual(stratified["by_source"]["REVERSAL_EARLY"]["recovered_count"], 1)
+        self.assertEqual(stratified["by_source"]["BREAKOUT_EARLY"]["complete_no_tp1_count"], 1)
+        self.assertEqual(
+            stratified["by_source_side"]["REVERSAL_EARLY|LONG"]["recovered_count"], 1
+        )
+        self.assertEqual(
+            stratified["by_source_side"]["BREAKOUT_EARLY|SHORT"]["complete_no_tp1_count"], 1
+        )
+        self.assertIn("unadjusted", stratified["method_note"])
 
         pattern_comparison = audit["factor_comparison"]["15m.pattern"]
         self.assertEqual(pattern_comparison["context_ready_recovered_count"], 1)
@@ -9913,7 +9938,8 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
             path_audit={},
         )
         self.assertIn('id="recoveryFactorTable"', chart_html)
-        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.0", chart_html)
+        self.assertIn('id="recoveryStrataTable"', chart_html)
+        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.1", chart_html)
 
         self.assertEqual(
             cases[0]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
