@@ -2026,7 +2026,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         }, {"measured_path_count": 0})
         self.assertIn("4H · full replay overview", html)
         self.assertIn("15M · all Entry cases + Major pivots", html)
-        self.assertIn("1M · every Entry execution window", html)
+        self.assertIn("1M · Entry + Stop→TP1 recovery windows", html)
         self.assertIn("const D=", html)
         self.assertNotIn("cdn.", html.lower())
         self.assertIn("System event history", html)
