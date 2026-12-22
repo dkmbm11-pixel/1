@@ -17916,6 +17916,9 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div id="recoveryCohortSummary" class="muted"></div>
 <div class="tablewrap"><table id="recoveryCohortTable"><thead><tr><th>Stop outcome cohort</th><th>Cases</th><th>15M ready</th><th>15M sweep/reclaim</th><th>15M CHoCH/BOS candidate</th><th>1H ready</th><th>1H sweep/reclaim</th><th>1H CHoCH/BOS candidate</th></tr></thead><tbody></tbody></table></div>
 <h3>As-of-Stop factor recovery rates</h3><div class="tablewrap"><table id="recoveryFactorTable"><thead><tr><th>Timeframe / factor</th><th>Value</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
+<h3>As-of-Stop factor recovery rates by side</h3>
+<div id="recoveryFactorSideSummary" class="muted">Each side is evaluated separately; only READY context and complete post-Stop paths enter the denominator.</div>
+<div class="tablewrap"><table id="recoveryFactorSideTable"><thead><tr><th>Side</th><th>Timeframe / factor</th><th>Value</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
 <h3>Recovery rates stratified by side and source</h3>
 <div id="recoveryStrataSummary" class="muted">Descriptive strata; no causal or risk-adjusted interpretation.</div>
 <div class="tablewrap"><table id="recoveryStrataTable"><thead><tr><th>Stratification</th><th>Group</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
@@ -18014,6 +18017,24 @@ Object.entries(comparisonAudit.factor_comparison||{}).forEach(([factor,group])=>
    stats.resolved_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
   .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
   factorBody.appendChild(row);
+ });
+});
+const sideFactorBody=$("recoveryFactorSideTable").querySelector("tbody");
+const sideFactorSummary=$("recoveryFactorSideSummary");
+const sideFactorAudit=comparisonAudit.factor_comparison_by_side||{};
+sideFactorSummary.textContent="Side-specific structural factors are evaluated independently. Only READY 15M/1H context and complete recovered/no-TP1 post-Stop paths are included; unknown or incomplete paths are excluded. Results remain descriptive and unadjusted.";
+Object.entries(sideFactorAudit).forEach(([side,sideGroup])=>{
+ Object.entries(sideGroup.factor_comparison||{}).forEach(([factor,group])=>{
+  Object.entries(group.factors||{}).forEach(([value,stats])=>{
+   const ci=stats.recovery_rate_wilson_95_ci_pct;
+   const row=document.createElement("tr");
+   [side,factor,value,stats.recovered_count,stats.complete_no_tp1_count,
+    stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+    Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+    stats.resolved_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+   .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+   sideFactorBody.appendChild(row);
+  });
  });
 });
 const strataAudit=comparisonAudit.stratified_comparison||{};
@@ -21610,6 +21631,67 @@ renderEventHistory();
                     "factors": factor_rows,
                 }
 
+        recovery_factor_comparison_by_side = {}
+        side_values = sorted({
+            str(item.get("side") or (item.get("entry_failure_diagnosis") or {}).get("side") or "UNKNOWN").strip().upper() or "UNKNOWN"
+            for item in recovery_cohort_reached + recovery_cohort_not_reached
+        })
+        for side in side_values:
+            def matches_side(item):
+                record = item.get("entry_failure_diagnosis") or {}
+                return str(item.get("side") or record.get("side") or "UNKNOWN").strip().upper() == side
+
+            side_recovered = [item for item in recovery_cohort_reached if matches_side(item)]
+            side_no_tp1 = [item for item in recovery_cohort_not_reached if matches_side(item)]
+            side_factor_comparison = {}
+            for timeframe in ("15m", "1h"):
+                for field in ("pattern", "structure_state", "choch_state"):
+                    factor_values = set()
+                    grouped_values = {"recovered": [], "complete_no_tp1": []}
+                    for cohort_name, cohort_items in (
+                        ("recovered", side_recovered),
+                        ("complete_no_tp1", side_no_tp1),
+                    ):
+                        for item in cohort_items:
+                            record = item.get("entry_failure_diagnosis") or {}
+                            frame = (record.get("stop_structure_context") or {}).get(timeframe) or {}
+                            if frame.get("status") != "READY":
+                                continue
+                            value = str(frame.get(field) or "UNKNOWN")
+                            grouped_values[cohort_name].append(value)
+                            factor_values.add(value)
+                    factor_rows = {}
+                    for value in sorted(factor_values):
+                        recovered_count = grouped_values["recovered"].count(value)
+                        no_tp1_count = grouped_values["complete_no_tp1"].count(value)
+                        denominator = recovered_count + no_tp1_count
+                        factor_rows[value] = {
+                            "recovered_count": recovered_count,
+                            "complete_no_tp1_count": no_tp1_count,
+                            "resolved_comparison_count": denominator,
+                            "recovery_rate_pct": round(100.0 * recovered_count / denominator, 2) if denominator else None,
+                            "recovery_rate_wilson_95_ci_pct": wilson_95(recovered_count, denominator),
+                            "sample_size_tier": (
+                                "VERY_SMALL" if denominator < 5
+                                else "SMALL" if denominator < 20
+                                else "MODERATE" if denominator < 50
+                                else "LARGE"
+                            ),
+                            "small_sample_flag": denominator < 20,
+                        }
+                    side_factor_comparison[timeframe + "." + field] = {
+                        "context_ready_recovered_count": len(grouped_values["recovered"]),
+                        "context_ready_complete_no_tp1_count": len(grouped_values["complete_no_tp1"]),
+                        "context_not_ready_recovered_count": len(side_recovered) - len(grouped_values["recovered"]),
+                        "context_not_ready_complete_no_tp1_count": len(side_no_tp1) - len(grouped_values["complete_no_tp1"]),
+                        "factors": factor_rows,
+                    }
+            recovery_factor_comparison_by_side[side] = {
+                "recovered_case_count": len(side_recovered),
+                "complete_no_tp1_case_count": len(side_no_tp1),
+                "factor_comparison": side_factor_comparison,
+            }
+
         def stratified_recovery_summary(key_fn):
             grouped = {}
             for cohort_name, cohort_items in (
@@ -21674,7 +21756,7 @@ renderEventHistory();
         }
 
         comparative_cohort_audit = {
-            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.1",
+            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.2",
             "status": "READY" if recovery_cohort_reached or recovery_cohort_not_reached else "INSUFFICIENT_COMPARISON_COHORTS",
             "diagnostic_only": True,
             "stop_case_count": len(stop_cases),
@@ -21705,6 +21787,7 @@ renderEventHistory();
                 "UNKNOWN_OR_INCOMPLETE": cohort_context_summary(recovery_cohort_unknown),
             },
             "factor_comparison": recovery_factor_comparison,
+            "factor_comparison_by_side": recovery_factor_comparison_by_side,
             "stratified_comparison": stratified_recovery_comparison,
             "denominator_policy": (
                 "Only STOP_BEFORE_TP1 cases with post_stop_tp1_reached=true or false are included in the "
@@ -21712,8 +21795,9 @@ renderEventHistory();
                 "without TP1; DATA_GAP_AFTER_STOP and TRUNCATED_AT_REPLAY_END remain in UNKNOWN_OR_INCOMPLETE. "
                 "15M/1H factor rates use only READY as-of-Stop context and show Wilson 95% intervals. "
                 "Side, source, and source×side strata use the same complete-path denominator and are "
-                "descriptive, unadjusted comparisons with Wilson 95% intervals. No cohort result changes "
-                "V2 Entry authority."
+                "descriptive, unadjusted comparisons with Wilson 95% intervals. As-of-Stop factor tables "
+                "are also split by side; each side uses only READY context and the same complete-path "
+                "outcome denominator. No cohort result changes V2 Entry authority."
             ),
         }
 
