@@ -7422,6 +7422,56 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
             self.read_called = True
             return self.payload
 
+    def test_spot_bases_include_official_public_market_data_and_alternate_hosts(self):
+        hosts = {base.rsplit("/", 1)[-1] for base in MARKET_COLLECTOR.SPOT_BASES}
+        self.assertIn("data-api.binance.vision", hosts)
+        self.assertIn("api-gcp.binance.com", hosts)
+        self.assertIn("api3.binance.com", hosts)
+        self.assertIn("api4.binance.com", hosts)
+        self.assertNotIn("data-api.binance.vision", MARKET_COLLECTOR.FUTURES_BASES)
+
+    def test_geo_blocked_host_is_not_retried_for_each_dataset_in_same_run(self):
+        blocked_host = "https://blocked.example"
+        working_host = "https://working.example"
+        calls = []
+        responses = [
+            HTTPError(blocked_host + "/test", 451, "Unavailable", {}, None),
+            self.FakeResponse(200, b"[]"),
+            self.FakeResponse(200, b"[]"),
+        ]
+
+        def fake_urlopen(request, timeout):
+            calls.append(request.full_url.split("/", 3)[2])
+            response = responses[len(calls) - 1]
+            if isinstance(response, HTTPError):
+                raise response
+            return response
+
+        MARKET_COLLECTOR._reset_collector_request_state()
+        try:
+            with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=fake_urlopen):
+                first = MARKET_COLLECTOR._get_json(
+                    (blocked_host, working_host), "/api/v3/klines", {"symbol": "BTCUSDT"},
+                )
+                second = MARKET_COLLECTOR._get_json(
+                    (blocked_host, working_host), "/api/v3/klines", {"symbol": "BTCUSDT"},
+                )
+
+            self.assertEqual(first, [])
+            self.assertEqual(second, [])
+            self.assertEqual(calls, [
+                "blocked.example", "working.example", "working.example",
+            ])
+            self.assertIn(blocked_host, MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN)
+        finally:
+            MARKET_COLLECTOR._reset_collector_request_state()
+
+    def test_collection_request_state_reset_clears_previous_geo_host_blocks(self):
+        MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN.add("https://blocked.example")
+        MARKET_COLLECTOR._reset_collector_request_state()
+        self.assertEqual(MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN, set())
+
+
     def test_get_json_fails_over_after_http_451_and_non_final_202(self):
         calls = []
         responses = [

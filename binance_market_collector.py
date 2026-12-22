@@ -115,8 +115,29 @@ def collector_runtime_metadata(env=None, collector="GITHUB_ACTIONS"):
     }
 
 
-SPOT_BASES = ("https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com")
+# Official Spot REST alternatives + dedicated public-market-data host.
+# data-api.binance.vision is only used for unauthenticated Spot Klines.
+SPOT_BASES = (
+    "https://data-api.binance.vision",
+    "https://api-gcp.binance.com",
+    "https://api.binance.com",
+    "https://api1.binance.com",
+    "https://api2.binance.com",
+    "https://api3.binance.com",
+    "https://api4.binance.com",
+)
+# Keep USD-M Futures on the currently documented REST family; do not infer
+# undocumented fapi aliases from the Spot hostname list.
 FUTURES_BASES = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
+
+# A 451 is host-wide geo/policy blocking for this collection run. Remember the
+# host so each interval/dataset does not repeat a request that cannot succeed.
+GEO_BLOCKED_BASES_THIS_RUN = set()
+
+
+def _reset_collector_request_state():
+    """Clear host-level failure memory at the start of every collection run."""
+    GEO_BLOCKED_BASES_THIS_RUN.clear()
 INTERVAL_MS = {
     "1m": 60_000, "5m": 300_000, "15m": 900_000,
     "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
@@ -163,6 +184,16 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
     attempts = []
     for base in bases:
         endpoint = str(base).split("://", 1)[-1].split("/", 1)[0]
+        if base in GEO_BLOCKED_BASES_THIS_RUN:
+            attempts.append({
+                "endpoint": endpoint,
+                "http_status": 451,
+                "failure_class": "GEO_RESTRICTED",
+                "skipped": True,
+                "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+            })
+            errors.append(f"{endpoint}: skipped after earlier HTTP 451 in this collection run")
+            continue
         headers = {
             "Accept": "application/json",
             "User-Agent": "Binance-1.0-Scheduled-Market-Collector",
@@ -175,6 +206,8 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
                 status = int(getattr(response, "status", getattr(response, "code", 200)) or 200)
                 if status != 200:
                     failure_class = _binance_http_failure_class(status)
+                    if status == 451:
+                        GEO_BLOCKED_BASES_THIS_RUN.add(base)
                     attempts.append({
                         "endpoint": endpoint,
                         "http_status": status,
@@ -223,6 +256,8 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
             if retry_after:
                 attempt["retry_after"] = str(retry_after)[:80]
             attempts.append(attempt)
+            if status == 451:
+                GEO_BLOCKED_BASES_THIS_RUN.add(base)
             detail = f"{endpoint}: HTTP {status} ({failure_class})"
             if retry_after:
                 detail += f"; Retry-After={retry_after}s"
@@ -677,6 +712,8 @@ def _collect_top_trader(manager, now_ms, api_key=None):
 def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
             bootstrap_days_1m=7, bootstrap_days_ohlc=30,
             collector_source="GITHUB_ACTIONS"):
+    # A new run gets fresh attempts in case the runner location or API routing changed.
+    _reset_collector_request_state()
     now_ms = utc_now_ms()
     manager = MonthlyMarketDatabase(project_root)
     restored = restore_recent_months(project_root, token, repository, count=2)
