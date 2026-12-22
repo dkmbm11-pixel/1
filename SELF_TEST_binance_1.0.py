@@ -1643,6 +1643,63 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(record["early_outcome_consistent_with_baseline"], True)
         self.assertEqual(result["verified_fill_count"], 0)
 
+    def test_hybrid_entry_audit_does_not_resolve_ambiguous_terminal_outcomes(self):
+        candidate_ms = 900_000
+
+        def stamp(offset_ms):
+            return datetime.fromtimestamp(
+                (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        early = {
+            "setup_id": "REVERSAL:SHORT:900000",
+            "side": "SHORT",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(60_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 110.0,
+            "take_profit_1": 80.0,
+            "outcome": "TP1_THEN_STOP_BEFORE_TP2",
+        }
+        delayed = {
+            "setup_id": early["setup_id"],
+            "side": "SHORT",
+            "estimated_entry_time_utc": stamp(240_000),
+            "estimated_entry_price": 99.0,
+            "risk_reward_1": 1.9,
+            "max_adverse_excursion_r": None,
+            "max_favorable_excursion_after_entry_bar_r": None,
+            "outcome": "ENTRY_AND_TP1_SAME_1M_CANDLE_AMBIGUOUS",
+        }
+        minutes = [
+            {
+                "time_ms": candidate_ms + 60_000,
+                "time_utc": stamp(60_000),
+                "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+            },
+            {
+                "time_ms": candidate_ms + 120_000,
+                "time_utc": stamp(120_000),
+                "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0,
+            },
+        ]
+        result = APP.HistoricalReplayEngine._build_hybrid_entry_audit(
+            [early],
+            {"PULLBACK_25": {"cases": [delayed]}},
+            minutes,
+            horizon=1,
+            tape_end_ms=candidate_ms + 180_000,
+        )
+        summary = result["by_depth"]["PULLBACK_25"]
+        record = result["cases_by_setup"][early["setup_id"]]["PULLBACK_25"]
+
+        self.assertEqual(summary["paired_resolved_outcome_count"], 0)
+        self.assertEqual(summary["paired_outcome_transitions"], {})
+        self.assertEqual(record["delayed_outcome_class"], "UNRESOLVED")
+        self.assertEqual(record["outcome_transition"], "NOT_PAIRED")
+        self.assertEqual(result["verified_fill_count"], 0)
+
     def test_replay_requests_public_top_trader_history_without_api_key(self):
         now_ms = 1_800_000_000_000
         start_ms = now_ms - 6 * 60 * 60 * 1000
