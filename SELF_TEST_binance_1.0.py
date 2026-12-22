@@ -1637,6 +1637,9 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertAlmostEqual(record["entry_price_improvement_r"], 0.1, places=4)
         self.assertAlmostEqual(record["early_risk_reward_1"], 2.0, places=4)
         self.assertAlmostEqual(record["risk_reward_1_delta"], (21.0 / 9.0) - 2.0, places=4)
+        self.assertAlmostEqual(record["early_mae_after_entry_bar_r"], 0.1, places=4)
+        # The TP1 terminal candle is excluded from MFE, matching the Delayed policy.
+        self.assertAlmostEqual(record["early_mfe_after_entry_bar_r"], 0.5, places=4)
         self.assertEqual(record["early_outcome_consistent_with_baseline"], True)
         self.assertEqual(result["verified_fill_count"], 0)
 
