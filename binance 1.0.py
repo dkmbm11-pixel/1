@@ -15886,6 +15886,62 @@ class HistoricalReplayEngine:
             origin.get(v2_lane_prefix + "_choch_evaluation_state")
             or ("EXPLICIT_V2_LANE_BOOLEAN_AVAILABLE" if choch_confirmed is not None else "NOT_EVALUATED_NO_V2_LANE_EVIDENCE")
         )
+
+        def timestamp_ms(value):
+            if isinstance(value, bool) or value is None:
+                return None
+            if isinstance(value, (int, float)):
+                try:
+                    numeric = float(value)
+                    return int(numeric) if math.isfinite(numeric) else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+            text_value = str(value).strip()
+            if not text_value:
+                return None
+            try:
+                parsed = datetime.fromisoformat(text_value.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    return None
+                return int(parsed.timestamp() * 1000.0)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        BAR_15M_MS = 15 * 60 * 1000
+        event_time_ms = timestamp_ms(origin.get(v2_lane_prefix + "_event_time_ms"))
+        choch_time_ms = timestamp_ms(origin.get(v2_lane_prefix + "_choch_time_ms"))
+        swing_time_ms = timestamp_ms(origin.get(v2_lane_prefix + "_choch_reference_swing_time_ms"))
+        candidate_time_ms = timestamp_ms(origin.get("time_utc"))
+        choch_event_order_state = "NOT_EVALUATED_OR_UNKNOWN"
+        choch_reference_lead_15m_bars = None
+        choch_confirmation_lag_15m_bars = None
+        choch_candidate_age_15m_bars = None
+
+        if choch_confirmed is False:
+            choch_event_order_state = "NOT_CONFIRMED"
+        elif choch_confirmed is True:
+            if None in (swing_time_ms, event_time_ms, choch_time_ms, candidate_time_ms):
+                choch_event_order_state = "TIMESTAMP_FIELDS_INCOMPLETE"
+            elif swing_time_ms >= event_time_ms:
+                choch_event_order_state = "SWING_REFERENCE_NOT_BEFORE_EVENT"
+            elif event_time_ms >= choch_time_ms:
+                choch_event_order_state = "EVENT_NOT_BEFORE_CHOCH"
+            elif choch_time_ms > candidate_time_ms:
+                choch_event_order_state = "CHOCH_AFTER_CANDIDATE_SNAPSHOT"
+            else:
+                intervals = (
+                    event_time_ms - swing_time_ms,
+                    choch_time_ms - event_time_ms,
+                    candidate_time_ms - choch_time_ms,
+                )
+                if any(delta < 0 or delta % BAR_15M_MS for delta in intervals):
+                    choch_event_order_state = "NON_15M_TIMESTAMP_ALIGNMENT"
+                else:
+                    choch_event_order_state = "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER"
+                    choch_reference_lead_15m_bars = int(intervals[0] // BAR_15M_MS)
+                    choch_confirmation_lag_15m_bars = int(intervals[1] // BAR_15M_MS)
+                    choch_candidate_age_15m_bars = int(intervals[2] // BAR_15M_MS)
+
         v2_event_type = label(
             origin.get(v2_lane_prefix + "_event_type")
             or plan.get("reversal_event_type")
@@ -15925,6 +15981,10 @@ class HistoricalReplayEngine:
             "choch_level": origin.get(v2_lane_prefix + "_choch_level"),
             "choch_reference_swing_time_ms": origin.get(v2_lane_prefix + "_choch_reference_swing_time_ms"),
             "choch_pre_event_structure": label(origin.get(v2_lane_prefix + "_choch_pre_event_structure")),
+            "choch_event_order_state": choch_event_order_state,
+            "choch_reference_lead_15m_bars": choch_reference_lead_15m_bars,
+            "choch_confirmation_lag_15m_bars": choch_confirmation_lag_15m_bars,
+            "choch_candidate_age_15m_bars": choch_candidate_age_15m_bars,
             "sweep_detection_scope": label(origin.get(v2_lane_prefix + "_sweep_detection_scope")),
             "sweep_reclaim_evidence_state": sweep_reclaim_evidence_state,
             "reversal_event_time_ms": origin.get(v2_lane_prefix + "_event_time_ms"),
@@ -15994,7 +16054,7 @@ class HistoricalReplayEngine:
             "event_candle_closed", "zone_reaction_confirmed", "sweep_detected",
             "reclaim_confirmed", "directional_rejection_confirmed",
             "liquidity_sweep_confirmed", "choch_confirmed", "choch_evaluation_state",
-            "choch_timeframe", "choch_pre_event_structure",
+            "choch_timeframe", "choch_pre_event_structure", "choch_event_order_state",
             "sweep_detection_scope", "flow_supportive",
             "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
             "flow_futures_15m", "flow_futures_1h",
@@ -16050,6 +16110,9 @@ class HistoricalReplayEngine:
             "v2_daily_bias_x_4h_structure": ("v2_daily_bias", "structure_4h"),
             "sweep_reclaim_x_choch": (
                 "liquidity_sweep_confirmed", "choch_confirmed",
+            ),
+            "side_x_choch_timing": (
+                "side", "choch_confirmed", "choch_evaluation_state", "choch_event_order_state",
             ),
             "sweep_reclaim_x_15m_1h_structure": (
                 "sweep_reclaim_evidence_state", "structure_15m", "structure_1h",
@@ -16143,6 +16206,8 @@ class HistoricalReplayEngine:
 
         numeric_fields = (
             "risk_reward_1", "risk_pct", "score", "event_level_distance_pct",
+            "choch_reference_lead_15m_bars", "choch_confirmation_lag_15m_bars",
+            "choch_candidate_age_15m_bars",
             "open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h",
             "funding_rate_percent", "top_trader_positions_ratio", "top_trader_accounts_ratio",
         )
@@ -16153,6 +16218,71 @@ class HistoricalReplayEngine:
             }
             for field in numeric_fields
         }
+
+        def choch_timing_audit(items):
+            def truth_state(context):
+                value = str(context.get("choch_confirmed") or "UNKNOWN").strip().upper()
+                return value if value in {"TRUE", "FALSE"} else "UNKNOWN"
+
+            status_counts = {"TRUE": 0, "FALSE": 0, "UNKNOWN": 0}
+            order_counts = {}
+            confirmed_items = []
+            valid_items = []
+            invalid_items = []
+            for item in items:
+                context = item.get("candidate_context") or {}
+                status = truth_state(context)
+                status_counts[status] += 1
+                order_state = str(context.get("choch_event_order_state") or "UNKNOWN").strip().upper()
+                order_counts[order_state] = order_counts.get(order_state, 0) + 1
+                if status == "TRUE":
+                    confirmed_items.append(item)
+                    if order_state == "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER":
+                        valid_items.append(item)
+                    else:
+                        invalid_items.append(item)
+
+            by_side_audit = {}
+            for side in ("LONG", "SHORT", "UNKNOWN"):
+                side_items = [
+                    item for item in items
+                    if str(
+                        (item.get("candidate_context") or {}).get("side")
+                        or item.get("side") or "UNKNOWN"
+                    ).strip().upper() == side
+                ]
+                if side_items or side in {"LONG", "SHORT"}:
+                    by_side_audit[side] = {
+                        "candidate_count": len(side_items),
+                        "choch_state_counts": {
+                            state: sum(
+                                1 for item in side_items
+                                if truth_state(item.get("candidate_context") or {}) == state
+                            )
+                            for state in ("TRUE", "FALSE", "UNKNOWN")
+                        },
+                        "confirmed_timing_valid_count": sum(
+                            1 for item in side_items
+                            if truth_state(item.get("candidate_context") or {}) == "TRUE"
+                            and str((item.get("candidate_context") or {}).get("choch_event_order_state") or "").upper()
+                            == "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER"
+                        ),
+                    }
+
+            return {
+                "candidate_context_count": len(items),
+                "choch_state_counts": status_counts,
+                "event_order_state_counts": dict(sorted(order_counts.items())),
+                "confirmed_count": len(confirmed_items),
+                "confirmed_time_order_valid_count": len(valid_items),
+                "confirmed_time_order_invalid_or_incomplete_count": len(invalid_items),
+                "reference_to_sweep_15m_bars": distribution(confirmed_items, "choch_reference_lead_15m_bars"),
+                "sweep_to_choch_15m_bars": distribution(valid_items, "choch_confirmation_lag_15m_bars"),
+                "choch_to_candidate_15m_bars": distribution(valid_items, "choch_candidate_age_15m_bars"),
+                "by_side": by_side_audit,
+                "time_order_policy": "For confirmed CHoCH, require confirmed reference swing close < sweep event close < CHoCH close <= candidate snapshot close; all intervals must align to exact 15M bars. Missing or invalid chronology is counted, never repaired.",
+            }
+
         return {
             "status": "READY" if resolved_cases else "NO_RESOLVED_REVERSAL_EARLY_CASES",
             "method": "AS_OF_CANDIDATE_15M_CONTEXT_DESCRIPTIVE_STOP_VS_TP1_COHORTS",
@@ -16171,6 +16301,7 @@ class HistoricalReplayEngine:
             "by_feature": by_feature,
             "by_segment": by_segment,
             "by_side": by_side,
+            "choch_timing_audit": choch_timing_audit(early_cases),
             "side_split_policy": "Each REVERSAL_EARLY case is assigned using its frozen candidate_context.side; LONG and SHORT are summarized independently. UNKNOWN is retained separately when present.",
             "segment_definitions": {
                 "legacy_readiness_x_flow_alignment": ["legacy_early_structural_state", "flow_alignment_state"],
@@ -16182,6 +16313,9 @@ class HistoricalReplayEngine:
                 "daily_bias_x_4h_structure": ["daily_bias", "structure_4h"],
                 "v2_daily_bias_x_4h_structure": ["v2_daily_bias", "structure_4h"],
                 "sweep_reclaim_x_choch": ["liquidity_sweep_confirmed", "choch_confirmed"],
+                "side_x_choch_timing": [
+                    "side", "choch_confirmed", "choch_evaluation_state", "choch_event_order_state",
+                ],
                 "sweep_reclaim_x_15m_1h_structure": [
                     "sweep_reclaim_evidence_state", "structure_15m", "structure_1h",
                 ],
@@ -16193,8 +16327,9 @@ class HistoricalReplayEngine:
                 "is independently evaluated after the sweep using closed 15M candles: LONG requires "
                 "pre-event LH/LL structure and a later close above the latest confirmed swing high; "
                 "SHORT requires pre-event HH/HL structure and a later close below the latest confirmed "
-                "swing low. Insufficient swing history remains UNKNOWN. CHoCH is diagnostic only and "
-                "does not change Entry gates."
+                "swing low. Candidate context also validates the timestamp order of confirmed swing, "
+                "sweep, CHoCH and candidate snapshot, and records exact 15M-bar lags. Invalid or missing "
+                "chronology is counted explicitly. CHoCH is diagnostic only and does not change Entry gates."
             ),
             "multi_timeframe_policy": (
                 "Structure segments use only closed 15M/1H/4H/1D structure labels attached to the "

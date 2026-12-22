@@ -3567,6 +3567,96 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertIsNone(insufficient["choch_confirmed"])
         self.assertEqual(insufficient["choch_evaluation_state"], "INSUFFICIENT_PRE_EVENT_SWING_HISTORY")
 
+    def test_reversal_candidate_context_validates_choch_event_time_order_and_bar_lags(self):
+        event_ms = 1_800_000_000_000
+        swing_ms = event_ms - 900_000
+        choch_ms = event_ms + 900_000
+        snapshot_ms = event_ms + 1_800_000
+
+        def iso(ms):
+            return datetime.fromtimestamp(ms / 1000.0, timezone.utc).isoformat()
+
+        origin = {
+            "time_utc": iso(snapshot_ms),
+            "price": 100.0,
+            "decision_engine_v2_reversal_short_event_time_ms": event_ms,
+            "decision_engine_v2_reversal_short_choch_confirmed": True,
+            "decision_engine_v2_reversal_short_choch_evaluation_state": "CONFIRMED_CLOSED_15M_SWING_BREAK",
+            "decision_engine_v2_reversal_short_choch_timeframe": "15m",
+            "decision_engine_v2_reversal_short_choch_time_ms": choch_ms,
+            "decision_engine_v2_reversal_short_choch_level": 95.0,
+            "decision_engine_v2_reversal_short_choch_reference_swing_time_ms": swing_ms,
+            "decision_engine_v2_reversal_short_choch_pre_event_structure": "BULLISH_HH_HL",
+        }
+        context = APP.HistoricalReplayEngine._reversal_early_candidate_context(
+            origin, {"side": "SHORT"}, "SHORT",
+        )
+        self.assertEqual(context["choch_event_order_state"], "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER")
+        self.assertEqual(context["choch_reference_lead_15m_bars"], 1)
+        self.assertEqual(context["choch_confirmation_lag_15m_bars"], 1)
+        self.assertEqual(context["choch_candidate_age_15m_bars"], 1)
+
+        invalid_origin = dict(origin)
+        invalid_origin["decision_engine_v2_reversal_short_choch_time_ms"] = snapshot_ms + 900_000
+        invalid = APP.HistoricalReplayEngine._reversal_early_candidate_context(
+            invalid_origin, {"side": "SHORT"}, "SHORT",
+        )
+        self.assertEqual(invalid["choch_event_order_state"], "CHOCH_AFTER_CANDIDATE_SNAPSHOT")
+        self.assertIsNone(invalid["choch_confirmation_lag_15m_bars"])
+        self.assertIsNone(invalid["choch_candidate_age_15m_bars"])
+
+    def test_reversal_early_summary_reports_choch_timing_by_side_and_outcome(self):
+        cases = [
+            {
+                "source": "REVERSAL_EARLY",
+                "side": "SHORT",
+                "outcome": "STOP_BEFORE_TP1",
+                "candidate_context": {
+                    "side": "SHORT", "choch_confirmed": "TRUE",
+                    "choch_evaluation_state": "CONFIRMED_CLOSED_15M_SWING_BREAK",
+                    "choch_event_order_state": "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER",
+                    "choch_reference_lead_15m_bars": 1,
+                    "choch_confirmation_lag_15m_bars": 1,
+                    "choch_candidate_age_15m_bars": 0,
+                },
+            },
+            {
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "outcome": "STOP_BEFORE_TP1",
+                "candidate_context": {
+                    "side": "LONG", "choch_confirmed": "TRUE",
+                    "choch_evaluation_state": "CONFIRMED_CLOSED_15M_SWING_BREAK",
+                    "choch_event_order_state": "CHOCH_AFTER_CANDIDATE_SNAPSHOT",
+                },
+            },
+            {
+                "source": "REVERSAL_EARLY",
+                "side": "SHORT",
+                "outcome": "TP2_REACHED_AFTER_TP1",
+                "candidate_context": {
+                    "side": "SHORT", "choch_confirmed": "FALSE",
+                    "choch_evaluation_state": "WAITING_FOR_CLOSED_15M_SWING_BREAK",
+                    "choch_event_order_state": "NOT_CONFIRMED",
+                },
+            },
+        ]
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        timing = diagnostic["choch_timing_audit"]
+        self.assertEqual(timing["candidate_context_count"], 3)
+        self.assertEqual(timing["choch_state_counts"], {"TRUE": 2, "FALSE": 1, "UNKNOWN": 0})
+        self.assertEqual(timing["confirmed_count"], 2)
+        self.assertEqual(timing["confirmed_time_order_valid_count"], 1)
+        self.assertEqual(timing["confirmed_time_order_invalid_or_incomplete_count"], 1)
+        self.assertEqual(timing["sweep_to_choch_15m_bars"]["median"], 1.0)
+        self.assertEqual(timing["choch_to_candidate_15m_bars"]["count"], 1)
+        self.assertEqual(timing["by_side"]["SHORT"]["confirmed_timing_valid_count"], 1)
+        segment = diagnostic["by_segment"]["side_x_choch_timing"]
+        self.assertEqual(
+            segment["SHORT|FALSE|WAITING_FOR_CLOSED_15M_SWING_BREAK|NOT_CONFIRMED"]["tp1_reached"],
+            1,
+        )
+
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
             "time_utc": "2026-12-20T12:00:00+00:00",
