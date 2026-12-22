@@ -17500,8 +17500,54 @@ class HistoricalReplayEngine:
             split_timestamp_ms = min(holdout_timestamps)
             split_method = (
                 "EARLIEST_DISCOVERY_LATEST_HOLDOUT_70_30_TARGET; "
-                "IDENTICAL_CANDIDATE_TIMESTAMPS_KEPT_TOGETHER"
+                "IDENTICAL_CANDIDATE_TIMESTAMPS_KEPT_TOGETHER; "
+                "DISCOVERY_OUTCOME_WINDOW_PURGE"
             )
+
+        # Purge Discovery cases whose measured outcome window touches or crosses
+        # the first Holdout candidate timestamp. Without this, an 8H label from
+        # a late Discovery setup can contain the same market bars as Holdout.
+        def outcome_observation_end_ms(item):
+            observed_end = candidate_stamp({
+                "candidate_time_ms": item.get("path_end_time_ms")
+            })
+            entry_stamp = candidate_stamp({
+                "candidate_time_ms": item.get("entry_time_ms")
+            })
+            horizon_8h = (item.get("fixed_horizon_metrics") or {}).get("8h") or {}
+            try:
+                observed_bars = int(horizon_8h.get("observed_bars") or 0)
+                interval_ms = int(horizon_8h.get("interval_ms") or 0)
+            except (TypeError, ValueError, OverflowError):
+                observed_bars, interval_ms = 0, 0
+            if entry_stamp is not None and observed_bars > 0 and interval_ms > 0:
+                inferred_end = entry_stamp + observed_bars * interval_ms
+                observed_end = max(observed_end or inferred_end, inferred_end)
+            if entry_stamp is not None:
+                observed_end = max(observed_end or entry_stamp, entry_stamp)
+            return observed_end
+
+        discovery_pre_purge = list(chronological_discovery)
+        purged_discovery = []
+        purged_observation_ends = []
+        if split_timestamp_ms is not None:
+            retained_discovery = []
+            for item in discovery_pre_purge:
+                entry_stamp = candidate_stamp({
+                    "candidate_time_ms": item.get("entry_time_ms")
+                })
+                observation_end = outcome_observation_end_ms(item)
+                overlaps_holdout = (
+                    (entry_stamp is not None and entry_stamp >= split_timestamp_ms)
+                    or (observation_end is not None and observation_end >= split_timestamp_ms)
+                )
+                if overlaps_holdout:
+                    purged_discovery.append(item)
+                    if observation_end is not None:
+                        purged_observation_ends.append(observation_end)
+                else:
+                    retained_discovery.append(item)
+            chronological_discovery = retained_discovery
 
         def phase_summary(items):
             return {
@@ -17519,7 +17565,7 @@ class HistoricalReplayEngine:
             }
 
         chronological_validation = {
-            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.0",
+            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.1",
             "status": (
                 "READY" if len(chronological_discovery) >= 2 and len(chronological_holdout) >= 2
                 else "INSUFFICIENT_CHRONOLOGICAL_SAMPLE"
@@ -17529,17 +17575,27 @@ class HistoricalReplayEngine:
             "split_target": {"discovery_pct": 70, "holdout_pct": 30},
             "split_method": split_method,
             "timestamp_group_count": timestamp_group_count,
-            "candidate_timestamped_case_count": len(chronological_discovery) + len(chronological_holdout),
+            "candidate_timestamped_case_count": len(discovery_pre_purge) + len(chronological_holdout),
+            "discovery_pre_purge_case_count": len(discovery_pre_purge),
+            "discovery_purged_overlap_case_count": len(purged_discovery),
+            "max_purged_discovery_outcome_end_time_ms": max(purged_observation_ends, default=None),
             "missing_candidate_timestamp_case_count": missing_candidate_timestamp_count,
             "discovery_case_count": len(chronological_discovery),
             "holdout_case_count": len(chronological_holdout),
             "split_boundary_candidate_time_ms": split_timestamp_ms,
             "discovery": phase_summary(chronological_discovery),
             "holdout": phase_summary(chronological_holdout),
+            "purge_policy": (
+                "A Discovery setup is excluded from Discovery statistics when its estimated Entry time "
+                "or its latest observed post-Entry outcome candle is at or after the first Holdout "
+                "candidate timestamp. The 8H observed endpoint is inferred from observed_bars and "
+                "interval_ms when path_end_time_ms is unavailable."
+            ),
             "leakage_control": (
-                "Setups are sorted by candidate_time_ms. Every setup sharing an identical candidate close "
-                "timestamp is kept in one phase. Discovery contains only earlier timestamps; holdout "
-                "contains only later timestamps. No random shuffle and no future values enter candidate factors."
+                "Setups are sorted by candidate_time_ms and identical timestamps stay together. "
+                "Discovery cases whose estimated Entry or observed outcome window touches/crosses the "
+                "Holdout boundary are purged from Discovery statistics. Holdout contains only later "
+                "candidate timestamps. No random shuffle is used."
             ),
             "interpretation": (
                 "Chronological split is a descriptive generalization check, not a fitted or optimized strategy. "
@@ -17549,7 +17605,7 @@ class HistoricalReplayEngine:
         }
 
         return {
-            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.1",
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.2",
             "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
             "diagnostic_only": True,
             "decision_engine_v2_changed": False,
@@ -17826,6 +17882,8 @@ class HistoricalReplayEngine:
                 "entry_time_ms": entry_ms, "entry_price": entry,
                 "stop_loss": stop, "take_profit_1": tp1, "take_profit_2": num(case.get("take_profit_2")),
                 "outcome": outcome, "path_status": status, "path_source": case.get("price_path_source"),
+                "path_start_time_ms": stamp(case.get("price_path_start_time_ms")),
+                "path_end_time_ms": stamp(case.get("price_path_end_time_ms")),
                 "path_observed_minutes": case.get("price_path_observed_minutes", 0),
                 "path_complete": case.get("price_path_complete", False),
                 "fixed_horizon_metrics": case.get("price_path_fixed_horizon_metrics") or {},
@@ -18600,7 +18658,7 @@ chronologySummary.textContent=
  " · Candidate-time groups: "+(chronology.timestamp_group_count||0)+
  " · Timestamped setups: "+(chronology.candidate_timestamped_case_count||0)+
  " · Missing candidate timestamps: "+(chronology.missing_candidate_timestamp_case_count||0)+
- " · Discovery: "+(chronology.discovery_case_count||0)+
+ " · Discovery: "+(chronology.discovery_case_count||0)+" (purged "+(chronology.discovery_purged_overlap_case_count||0)+"/"+(chronology.discovery_pre_purge_case_count||0)+")"+
  " ( "+(chronology.discovery?.start_candidate_time_ms?new Date(chronology.discovery.start_candidate_time_ms).toISOString():"—")+
  " → "+(chronology.discovery?.end_candidate_time_ms?new Date(chronology.discovery.end_candidate_time_ms).toISOString():"—")+" )"+
  " · Holdout: "+(chronology.holdout_case_count||0)+
