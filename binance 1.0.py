@@ -16198,6 +16198,73 @@ class HistoricalReplayEngine:
                 "resolved_directional_denominator": side_stop + side_tp1,
             }
 
+        def summarize_utc_weekly_mtf_flow(items):
+            """Track reversal EARLY outcomes by UTC ISO week, side and MTF x flow state."""
+            weekly = {}
+            for item in items:
+                context = item.get("candidate_context") or {}
+                raw_time = context.get("snapshot_time_utc")
+                try:
+                    stamp = datetime.fromisoformat(str(raw_time or "").replace("Z", "+00:00"))
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=timezone.utc)
+                    stamp = stamp.astimezone(timezone.utc)
+                    iso = stamp.isocalendar()
+                    week_key = f"{iso.year}-W{iso.week:02d}"
+                except (TypeError, ValueError, OverflowError):
+                    week_key = "UNKNOWN_TIME"
+
+                side = str(context.get("side") or item.get("side") or "UNKNOWN").strip().upper()
+                if side not in {"LONG", "SHORT"}:
+                    side = "UNKNOWN"
+                week_bucket = weekly.setdefault(week_key, {})
+                side_bucket = week_bucket.setdefault(side, {
+                    "candidate_count": 0,
+                    "stop_before_tp1": 0,
+                    "tp1_reached": 0,
+                    "unresolved_or_ambiguous_excluded": 0,
+                    "by_mtf_flow_alignment": {},
+                })
+                side_bucket["candidate_count"] += 1
+
+                flow_key = segment_key(
+                    context,
+                    ("intraday_structure_alignment_state", "flow_alignment_state"),
+                )
+                flow_bucket = side_bucket["by_mtf_flow_alignment"].setdefault(
+                    flow_key,
+                    {
+                        "candidate_count": 0,
+                        "stop_before_tp1": 0,
+                        "tp1_reached": 0,
+                        "unresolved_or_ambiguous_excluded": 0,
+                    },
+                )
+                flow_bucket["candidate_count"] += 1
+
+                outcome = item.get("outcome")
+                if outcome == "STOP_BEFORE_TP1":
+                    side_bucket["stop_before_tp1"] += 1
+                    flow_bucket["stop_before_tp1"] += 1
+                elif outcome in tp1_outcomes:
+                    side_bucket["tp1_reached"] += 1
+                    flow_bucket["tp1_reached"] += 1
+                else:
+                    side_bucket["unresolved_or_ambiguous_excluded"] += 1
+                    flow_bucket["unresolved_or_ambiguous_excluded"] += 1
+
+            for side_map in weekly.values():
+                for side_bucket in side_map.values():
+                    add_rate_statistics(side_bucket)
+                    side_bucket["by_mtf_flow_alignment"] = dict(
+                        sorted(side_bucket["by_mtf_flow_alignment"].items())
+                    )
+                    for group in side_bucket["by_mtf_flow_alignment"].values():
+                        add_rate_statistics(group)
+            return dict(sorted(weekly.items()))
+
+        by_utc_week = summarize_utc_weekly_mtf_flow(early_cases)
+
         by_segment = summarize_segments(early_cases)
         by_side = {}
         for side in ("LONG", "SHORT", "UNKNOWN"):
@@ -16337,6 +16404,24 @@ class HistoricalReplayEngine:
             "by_feature": by_feature,
             "by_segment": by_segment,
             "by_side": by_side,
+            "by_utc_week": by_utc_week,
+            "temporal_stability_policy": {
+                "bucket": "UTC ISO calendar week derived from frozen candidate_context.snapshot_time_utc.",
+                "grouping": [
+                    "side",
+                    "intraday_structure_alignment_state",
+                    "flow_alignment_state",
+                ],
+                "outcome_denominator": (
+                    "STOP_BEFORE_TP1 plus unambiguous TP1-reached outcomes; unresolved, "
+                    "ambiguous, no-touch and invalid outcomes remain counted but excluded from rates."
+                ),
+                "missing_timestamp": "Cases without a valid candidate timestamp are retained under UNKNOWN_TIME.",
+                "interpretation": (
+                    "Weekly cohorts are descriptive stability checks, not independent samples or "
+                    "out-of-sample validation. Adjacent and repeated setups may be temporally dependent."
+                ),
+            },
             "choch_timing_audit": choch_timing_audit(early_cases),
             "side_split_policy": "Each REVERSAL_EARLY case is assigned using its frozen candidate_context.side; LONG and SHORT are summarized independently. UNKNOWN is retained separately when present.",
             "segment_definitions": {

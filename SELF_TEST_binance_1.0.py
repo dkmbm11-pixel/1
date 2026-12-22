@@ -3731,6 +3731,72 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertIn("statistical_reliability", diagnostic)
         self.assertIn("temporal dependence", diagnostic["statistical_reliability"]["interpretation"])
 
+    def test_reversal_early_weekly_mtf_flow_breakdown_uses_candidate_utc_iso_week(self):
+        def make_case(side, outcome, when, structure, flow):
+            return {
+                "source": "REVERSAL_EARLY",
+                "side": side,
+                "outcome": outcome,
+                "candidate_context": {
+                    "side": side,
+                    "snapshot_time_utc": when,
+                    "intraday_structure_alignment_state": structure,
+                    "flow_alignment_state": flow,
+                },
+            }
+
+        cases = [
+            make_case(
+                "LONG", "STOP_BEFORE_TP1", "2026-12-31T23:30:00-02:00",
+                "OPPOSITION_MAJORITY", "MIXED",
+            ),
+            make_case(
+                "LONG", "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                "2027-01-01T00:15:00+00:00", "OPPOSITION_MAJORITY", "MIXED",
+            ),
+            make_case(
+                "SHORT", "STOP_BEFORE_TP1", "2027-01-04T00:15:00+00:00",
+                "SUPPORT_MAJORITY", "OPPOSITION_MAJORITY",
+            ),
+            make_case(
+                "SHORT", "ENTRY_FILLED_OPEN_AT_REPLAY_END", "invalid-time",
+                "MIXED", "SUPPORT_MAJORITY",
+            ),
+        ]
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        weekly = diagnostic["by_utc_week"]
+
+        # 2026-12-31 at -02:00 is 2027-01-01 UTC, ISO week 2026-W53.
+        self.assertIn("2026-W53", weekly)
+        long_week = weekly["2026-W53"]["LONG"]
+        self.assertEqual(long_week["candidate_count"], 2)
+        self.assertEqual(long_week["stop_before_tp1"], 1)
+        self.assertEqual(long_week["tp1_reached"], 1)
+        self.assertEqual(long_week["resolved_count"], 2)
+        self.assertEqual(long_week["stop_rate_pct"], 50.0)
+        self.assertEqual(long_week["sample_size_tier"], "VERY_SMALL")
+        combined = long_week["by_mtf_flow_alignment"][
+            "OPPOSITION_MAJORITY|MIXED"
+        ]
+        self.assertEqual(combined["candidate_count"], 2)
+        self.assertEqual(combined["stop_rate_pct"], 50.0)
+
+        self.assertIn("2027-W01", weekly)
+        short_week = weekly["2027-W01"]["SHORT"]
+        self.assertEqual(short_week["stop_before_tp1"], 1)
+        self.assertEqual(short_week["resolved_count"], 1)
+        self.assertEqual(short_week["sample_size_tier"], "VERY_SMALL")
+
+        unknown_time = weekly["UNKNOWN_TIME"]["SHORT"]
+        self.assertEqual(unknown_time["candidate_count"], 1)
+        self.assertEqual(unknown_time["unresolved_or_ambiguous_excluded"], 1)
+        self.assertEqual(unknown_time["resolved_count"], 0)
+        self.assertEqual(unknown_time["sample_size_tier"], "NO_RESOLVED_OUTCOMES")
+        self.assertEqual(
+            diagnostic["temporal_stability_policy"]["bucket"],
+            "UTC ISO calendar week derived from frozen candidate_context.snapshot_time_utc.",
+        )
+
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
             "time_utc": "2026-12-20T12:00:00+00:00",
