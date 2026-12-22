@@ -2037,7 +2037,9 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIn("eventPageSize=100", html)
         self.assertIn("eventPrev", html)
         self.assertIn("ENTRY1M|", html)
-        self.assertIn("click any case to open its 1M entry window", html.lower())
+        self.assertIn("click any case to open its 1m entry window", html.lower())
+        self.assertIn("event.time_ms>=x.candle_start_ms", html)
+        self.assertIn("Number.isFinite(x.candle_start_ms)", html)
         self.assertIn("candles:bars", html)
 
 
