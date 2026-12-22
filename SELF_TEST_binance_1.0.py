@@ -8914,5 +8914,130 @@ class CollectorRuntimeAuditTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", source)
 
 
+class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):
+    @staticmethod
+    def _stamp(candidate_ms, offset_ms):
+        return datetime.fromtimestamp(
+            (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+        ).isoformat(timespec="milliseconds")
+
+    def test_four_efd_axes_are_independent_and_keep_replay_limits(self):
+        candidate_ms = 1_800_000
+
+        def candle(offset_ms, high, low, close=100.0):
+            return {
+                "time_ms": candidate_ms + offset_ms,
+                "time_utc": self._stamp(candidate_ms, offset_ms),
+                "open": 100.0, "high": high, "low": low, "close": close,
+            }
+
+        # Exactly 20 contiguous, strictly pre-candidate candles establish the
+        # local range baseline. No future candle contributes to this baseline.
+        minutes = [
+            {
+                "time_ms": candidate_ms - offset * 60_000,
+                "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+            }
+            for offset in range(20, 0, -1)
+        ]
+        minutes.extend([
+            candle(60_000, 101.0, 99.0, 100.0),
+            candle(120_000, 110.0, 99.0, 106.0),
+            candle(180_000, 103.0, 99.0, 101.0),  # Entry-touch candle excluded.
+            candle(240_000, 102.0, 99.0, 99.0),
+            candle(300_000, 101.0, 98.0, 98.0),
+            candle(360_000, 100.0, 88.0, 92.0),  # Stop wick below 90; close reclaims.
+            candle(420_000, 105.0, 94.0, 100.0),
+            candle(480_000, 121.0, 99.0, 120.0),  # TP1 reached after Stop.
+        ])
+        case = {
+            "setup_id": "REVERSAL:LONG:EFD-FOUR-AXES",
+            "source": "REVERSAL_EARLY",
+            "side": "LONG",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": self._stamp(candidate_ms, 180_000),
+            "outcome_time_utc": self._stamp(candidate_ms, 360_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 90.0,
+            "take_profit_1": 120.0,
+            "execution_timeframe": "1m",
+            "outcome": "STOP_BEFORE_TP1",
+        }
+
+        result = APP.HistoricalReplayEngine._diagnose_entry_failures(
+            [case], minutes, max_forward_bars=1,
+            execution_window_end_ms=candidate_ms + 900_000,
+        )
+        diagnosis = case["entry_failure_diagnosis"]
+
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(result["axes_schema_version"], "EFD_2.0_FOUR_INDEPENDENT_AXES")
+        self.assertEqual(diagnosis["entry_timing_finding"], "FAVORABLE_MOVE_BEFORE_ENTRY")
+        self.assertAlmostEqual(diagnosis["pre_entry_mfe_r"], 1.0, places=4)
+        self.assertEqual(diagnosis["stop_distance_finding"], "3_TO_10X_MEDIAN_1M_RANGE")
+        self.assertAlmostEqual(diagnosis["risk_to_median_1m_range_multiple"], 5.0, places=4)
+        self.assertAlmostEqual(diagnosis["stop_wick_penetration_r"], 0.2, places=4)
+        self.assertTrue(diagnosis["stop_close_reclaimed_level"])
+        self.assertEqual(diagnosis["target_distance_finding"], "TP1_REACHED_AFTER_STOP")
+        self.assertAlmostEqual(diagnosis["risk_reward_1"], 2.0, places=4)
+        self.assertEqual(
+            diagnosis["directional_failure_finding"],
+            "DIRECTIONAL_FAILURE_CANDIDATE",
+        )
+        self.assertEqual(
+            diagnosis["axis_findings"],
+            {
+                "ENTRY_TIMING": "FAVORABLE_MOVE_BEFORE_ENTRY",
+                "STOP_DISTANCE": "3_TO_10X_MEDIAN_1M_RANGE",
+                "TARGET_DISTANCE": "TP1_REACHED_AFTER_STOP",
+                "DIRECTIONAL_FAILURE": "DIRECTIONAL_FAILURE_CANDIDATE",
+            },
+        )
+        self.assertEqual(result["by_axis"]["ENTRY_TIMING"]["FAVORABLE_MOVE_BEFORE_ENTRY"], 1)
+        self.assertEqual(result["by_axis"]["TARGET_DISTANCE"]["TP1_REACHED_AFTER_STOP"], 1)
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_entry_timing_axis_does_not_bridge_missing_candidate_to_entry_minute(self):
+        candidate_ms = 3_600_000
+
+        def stamp(offset_ms):
+            return self._stamp(candidate_ms, offset_ms)
+
+        case = {
+            "setup_id": "TREND:SHORT:EFD-PRE-ENTRY-GAP",
+            "source": "TREND",
+            "side": "SHORT",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(180_000),
+            "outcome_time_utc": stamp(360_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 110.0,
+            "take_profit_1": 80.0,
+            "execution_timeframe": "1m",
+            "outcome": "STOP_BEFORE_TP1",
+        }
+        minutes = [
+            # +60s exists but +120s is missing; +180s is the Entry candle.
+            {"time_ms": candidate_ms + 60_000, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0},
+            {"time_ms": candidate_ms + 180_000, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0},
+            {"time_ms": candidate_ms + 240_000, "open": 100.0, "high": 101.0, "low": 99.0, "close": 101.0},
+            {"time_ms": candidate_ms + 300_000, "open": 100.0, "high": 102.0, "low": 99.0, "close": 102.0},
+            {"time_ms": candidate_ms + 360_000, "open": 100.0, "high": 111.0, "low": 99.0, "close": 109.0},
+        ]
+
+        APP.HistoricalReplayEngine._diagnose_entry_failures(
+            [case], minutes, max_forward_bars=1,
+            execution_window_end_ms=candidate_ms + 360_000,
+        )
+        diagnosis = case["entry_failure_diagnosis"]
+
+        self.assertEqual(diagnosis["pre_entry_path_state"], "DATA_GAP_BEFORE_ENTRY")
+        self.assertEqual(diagnosis["entry_timing_finding"], "INSUFFICIENT_PRE_ENTRY_TAPE")
+        self.assertIsNone(diagnosis["pre_entry_mfe_r"])
+        self.assertEqual(diagnosis["pre_entry_observation_count"], 0)
+        self.assertEqual(diagnosis["axis_findings"]["ENTRY_TIMING"], "INSUFFICIENT_PRE_ENTRY_TAPE")
+        self.assertNotEqual(diagnosis["entry_timing_finding"], "NO_MATERIAL_PRE_ENTRY_MOVE")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
