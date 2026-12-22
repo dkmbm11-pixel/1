@@ -17387,6 +17387,7 @@ class HistoricalReplayEngine:
                 "tp1_progress_pct_to_first_event": case.get("price_path_tp1_progress_pct_to_first_event"),
                 "first_event_matches_execution_audit": case.get("price_path_first_event_matches_execution_audit"),
                 "stop_time_ms": stamp((case.get("entry_failure_diagnosis") or {}).get("stop_time_ms")),
+                "stop_structure_context": (case.get("entry_failure_diagnosis") or {}).get("stop_structure_context") or {},
                 "post_stop_tp1_reached": (case.get("entry_failure_diagnosis") or {}).get("post_stop_tp1_reached"),
                 "post_stop_first_tp1_time_ms": stamp((case.get("entry_failure_diagnosis") or {}).get("post_stop_first_tp1_time_ms")),
                 "post_stop_minutes_to_tp1_from_stop": (case.get("entry_failure_diagnosis") or {}).get("post_stop_minutes_to_tp1_from_stop"),
@@ -17727,6 +17728,13 @@ class HistoricalReplayEngine:
                 level = num(item.get(field))
                 if level is not None:
                     lines.append({"price": level, "label": label, "kind": label.lower()})
+            stop_context = item.get("stop_structure_context") or {}
+            for timeframe in ("15m", "1h"):
+                timeframe_context = stop_context.get(timeframe) or {}
+                for field, suffix in (("prior_range_high", "prior range high"), ("prior_range_low", "prior range low")):
+                    level = num(timeframe_context.get(field))
+                    if level is not None:
+                        lines.append({"price": level, "label": timeframe.upper() + " " + suffix, "kind": "context"})
             delay = item.get("post_stop_minutes_to_tp1_from_stop")
             detail_1m.append({
                 "id": "RECOVERY1M|" + str(item["setup_id"]),
@@ -17740,6 +17748,7 @@ class HistoricalReplayEngine:
                 "candles": bars, "markers": markers, "price_lines": lines,
                 "path_status": "TP1_REACHED_AFTER_STOP",
                 "post_stop_minutes_to_tp1_from_stop": delay,
+                "stop_structure_context": stop_context,
                 "post_stop_stop_level_reclaimed": item.get("post_stop_stop_level_reclaimed"),
                 "post_stop_entry_level_reclaimed": item.get("post_stop_entry_level_reclaimed"),
                 "execution_outcome": item.get("outcome"),
@@ -17902,7 +17911,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>Entry quality cohorts</h2><div id="qualitySummary" class="muted"></div>
 <div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>STOP → TP1 recovery audit</h2><div id="recoverySummary" class="muted"></div>
-<div class="tablewrap"><table id="recoveryTable"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Minutes Stop→TP1</th><th>SL level reclaimed</th><th>Entry reclaimed</th><th>Favorable closes</th><th>Adverse closes</th><th>Post-Stop MFE R</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tablewrap"><table id="recoveryTable"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Minutes Stop→TP1</th><th>SL level reclaimed</th><th>Entry reclaimed</th><th>Favorable closes</th><th>Adverse closes</th><th>Post-Stop MFE R</th><th>15M pattern at Stop</th><th>1H pattern at Stop</th><th>15M CHoCH</th><th>1H CHoCH</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
@@ -17972,14 +17981,18 @@ function openRecoveryCase(item){
 }
 const recoveryRows=(D.path_cases||[]).filter(x=>x.post_stop_tp1_reached===true&&Number.isFinite(x.post_stop_first_tp1_time_ms));
 const recoverySummary=$("recoverySummary"),recoveryBody=$("recoveryTable").querySelector("tbody");
-recoverySummary.textContent=recoveryRows.length+" STOP→TP1 cases have a contiguous post-Stop 1M path. Reclaim means a closed candle returned beyond the SL/Entry level in the favorable direction; wick touches alone do not count. Select a row to inspect its extended chart window.";
+recoverySummary.textContent=recoveryRows.length+" STOP→TP1 cases have a contiguous post-Stop 1M path. The 15M/1H context uses only completed candles available by Stop; range baselines exclude the current candle and swing pivots require two closed right-side candles. Reclaim means a closed candle returned beyond the SL/Entry level; wick touches alone do not count. Select a row to inspect the extended chart window.";
 recoveryRows.forEach(x=>{
  const row=document.createElement("tr");row.className="clickable";row.title="Open the extended 1M Stop-to-TP1 recovery window";
  const values=[x.setup_id,x.side,x.source,x.post_stop_minutes_to_tp1_from_stop,
   x.post_stop_stop_level_reclaimed===true?"YES":x.post_stop_stop_level_reclaimed===false?"NO":"UNKNOWN",
   x.post_stop_entry_level_reclaimed===true?"YES":x.post_stop_entry_level_reclaimed===false?"NO":"UNKNOWN",
   x.post_stop_favorable_close_count,x.post_stop_adverse_close_count,
-  x.entry_failure_diagnosis?.post_stop_mfe_r];
+  x.entry_failure_diagnosis?.post_stop_mfe_r,
+  x.stop_structure_context?.["15m"]?.pattern,
+  x.stop_structure_context?.["1h"]?.pattern,
+  x.stop_structure_context?.["15m"]?.choch_state,
+  x.stop_structure_context?.["1h"]?.choch_state];
  values.forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
  row.addEventListener("click",()=>openRecoveryCase(x));recoveryBody.appendChild(row);
 });
@@ -20409,6 +20422,8 @@ renderEventHistory();
             execution_rows_1m,
             max_forward_bars=horizon,
             execution_window_end_ms=execution_window_end_ms,
+            candles_15m=c15_all,
+            candles_1h=c1h_all,
         )
         for case in cases:
             diagnostic = case.get("entry_failure_diagnosis")
@@ -20434,6 +20449,18 @@ renderEventHistory();
             origin["entry_decision_failure_post_stop_minutes_to_entry_level_reclaim"] = diagnostic.get("post_stop_minutes_to_entry_level_reclaim")
             origin["entry_decision_failure_post_stop_favorable_close_count"] = diagnostic.get("post_stop_favorable_close_count")
             origin["entry_decision_failure_post_stop_adverse_close_count"] = diagnostic.get("post_stop_adverse_close_count")
+            stop_context = diagnostic.get("stop_structure_context") or {}
+            for timeframe in ("15m", "1h"):
+                timeframe_context = stop_context.get(timeframe) or {}
+                prefix = "entry_decision_failure_stop_" + timeframe + "_"
+                origin[prefix + "context_status"] = timeframe_context.get("status")
+                origin[prefix + "pattern"] = timeframe_context.get("pattern")
+                origin[prefix + "structure_state"] = timeframe_context.get("structure_state")
+                origin[prefix + "choch_state"] = timeframe_context.get("choch_state")
+                origin[prefix + "bar_age_minutes"] = timeframe_context.get("bar_age_minutes_at_stop")
+                origin[prefix + "prior_range_high"] = timeframe_context.get("prior_range_high")
+                origin[prefix + "prior_range_low"] = timeframe_context.get("prior_range_low")
+                origin[prefix + "close_location_pct"] = timeframe_context.get("close_location_pct")
             origin["entry_decision_failure_entry_delay_minutes"] = diagnostic.get("entry_delay_minutes")
             origin["entry_decision_failure_entry_timing_finding"] = diagnostic.get("entry_timing_finding")
             origin["entry_decision_failure_pre_entry_mfe_r"] = diagnostic.get("pre_entry_mfe_r")
@@ -20498,8 +20525,212 @@ renderEventHistory();
         }
 
     @staticmethod
+    def _build_stop_structure_context(stop_time_ms, candles_15m=None, candles_1h=None):
+        """Build a price-only, as-of-Stop structure snapshot from closed 15M/1H candles.
+
+        Range sweep/reclaim uses the preceding completed bars only. Swing pivots
+        require two closed right-side candles, so their confirmation is never
+        backdated into the Stop decision. This is diagnostic context, not V2
+        structure authority or an Entry rule.
+        """
+        from bisect import bisect_right
+
+        try:
+            stop_ms = int(stop_time_ms)
+        except (TypeError, ValueError, OverflowError):
+            stop_ms = 0
+        if stop_ms <= 0:
+            return {
+                "version": "STOP_STRUCTURE_CONTEXT_1.0",
+                "status": "MISSING_STOP_TIMESTAMP",
+                "15m": {"status": "MISSING_STOP_TIMESTAMP"},
+                "1h": {"status": "MISSING_STOP_TIMESTAMP"},
+                "lookahead_policy": "Only candles with close_time_ms <= stop_time_ms are eligible.",
+            }
+
+        def analyze(rows, timeframe, interval_ms, range_lookback, structure_lookback):
+            cleaned = []
+            for row in rows or []:
+                if not isinstance(row, dict):
+                    continue
+                try:
+                    close_ms = int(row.get("close_time_ms", row.get("time_ms", 0)))
+                    values = {key: float(row.get(key)) for key in ("open", "high", "low", "close")}
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                o, high, low, close = values["open"], values["high"], values["low"], values["close"]
+                if (
+                    close_ms <= 0
+                    or not all(math.isfinite(value) for value in values.values())
+                    or min(o, high, low, close) <= 0
+                    or high < max(o, close, low)
+                    or low > min(o, close)
+                ):
+                    continue
+                cleaned.append({"time_ms": close_ms, **values})
+            cleaned.sort(key=lambda item: item["time_ms"])
+            eligible = [item for item in cleaned if item["time_ms"] <= stop_ms]
+            future_excluded = len(cleaned) - len(eligible)
+            duplicate_stamps = any(
+                left["time_ms"] == right["time_ms"]
+                for left, right in zip(eligible, eligible[1:])
+            )
+            result = {
+                "timeframe": timeframe, "status": "NO_CLOSED_CANDLE_AT_STOP",
+                "pattern": "UNKNOWN", "structure_status": "UNKNOWN",
+                "structure_state": "UNKNOWN", "choch_state": "UNKNOWN",
+                "stop_time_ms": stop_ms, "future_candles_excluded": future_excluded,
+                "lookback_bars": range_lookback, "structure_lookback_bars": structure_lookback,
+                "bar_time_ms": None, "bar_age_minutes_at_stop": None,
+                "prior_range_high": None, "prior_range_low": None,
+                "close_location_pct": None, "body_pct_of_range": None,
+                "upper_wick_pct_of_range": None, "lower_wick_pct_of_range": None,
+            }
+            if not eligible:
+                return result
+            if duplicate_stamps:
+                result["status"] = "DUPLICATE_CANDLE_TIMESTAMPS"
+                result["structure_status"] = "DUPLICATE_CANDLE_TIMESTAMPS"
+                return result
+
+            stamps = [item["time_ms"] for item in eligible]
+            current_index = bisect_right(stamps, stop_ms) - 1
+            current = eligible[current_index]
+            age_ms = stop_ms - current["time_ms"]
+            result.update({
+                "bar_time_ms": current["time_ms"],
+                "bar_age_minutes_at_stop": round(age_ms / 60_000.0, 2),
+                "bar_ohlc": {key: round(current[key], 8) for key in ("open", "high", "low", "close")},
+            })
+            if age_ms >= interval_ms * 2:
+                result["status"] = "STALE_LAST_CLOSED_CANDLE"
+                result["structure_status"] = "STALE_LAST_CLOSED_CANDLE"
+                return result
+            if current_index < range_lookback:
+                result["status"] = "INSUFFICIENT_RANGE_LOOKBACK"
+                result["structure_status"] = "INSUFFICIENT_RANGE_LOOKBACK"
+                return result
+
+            range_rows = eligible[current_index - range_lookback:current_index]
+            range_and_current = range_rows + [current]
+            if any(right["time_ms"] - left["time_ms"] != interval_ms
+                   for left, right in zip(range_and_current, range_and_current[1:])):
+                result["status"] = "DATA_GAP_IN_RANGE_LOOKBACK"
+                result["structure_status"] = "DATA_GAP_IN_RANGE_LOOKBACK"
+                return result
+
+            prior_high = max(item["high"] for item in range_rows)
+            prior_low = min(item["low"] for item in range_rows)
+            current_range = max(0.0, current["high"] - current["low"])
+            upper_break = current["high"] > prior_high
+            lower_break = current["low"] < prior_low
+            upper_reclaim = upper_break and current["close"] <= prior_high
+            lower_reclaim = lower_break and current["close"] >= prior_low
+            if upper_reclaim and lower_reclaim:
+                pattern = "BOTH_SIDES_SWEEP_RECLAIM"
+            elif lower_reclaim:
+                pattern = "LOWER_SWEEP_RECLAIM"
+            elif upper_reclaim:
+                pattern = "UPPER_SWEEP_RECLAIM"
+            elif upper_break and current["close"] > prior_high:
+                pattern = "RANGE_BREAK_UP_CLOSE"
+            elif lower_break and current["close"] < prior_low:
+                pattern = "RANGE_BREAK_DOWN_CLOSE"
+            else:
+                pattern = "NO_RANGE_BREAK"
+            close_location = (current["close"] - current["low"]) / current_range * 100.0 if current_range > 0 else None
+            body_pct = abs(current["close"] - current["open"]) / current_range * 100.0 if current_range > 0 else None
+            upper_wick_pct = (current["high"] - max(current["open"], current["close"])) / current_range * 100.0 if current_range > 0 else None
+            lower_wick_pct = (min(current["open"], current["close"]) - current["low"]) / current_range * 100.0 if current_range > 0 else None
+            result.update({
+                "status": "READY", "pattern": pattern,
+                "prior_range_high": round(prior_high, 8), "prior_range_low": round(prior_low, 8),
+                "close_location_pct": round(close_location, 2) if close_location is not None else None,
+                "body_pct_of_range": round(body_pct, 2) if body_pct is not None else None,
+                "upper_wick_pct_of_range": round(upper_wick_pct, 2) if upper_wick_pct is not None else None,
+                "lower_wick_pct_of_range": round(lower_wick_pct, 2) if lower_wick_pct is not None else None,
+            })
+
+            structure_start = max(0, current_index - structure_lookback + 1)
+            structure_rows = eligible[structure_start:current_index + 1]
+            result["structure_candle_count"] = len(structure_rows)
+            if len(structure_rows) < structure_lookback:
+                result["structure_status"] = "INSUFFICIENT_STRUCTURE_LOOKBACK"
+                return result
+            if any(right["time_ms"] - left["time_ms"] != interval_ms
+                   for left, right in zip(structure_rows, structure_rows[1:])):
+                result["structure_status"] = "DATA_GAP_IN_STRUCTURE_LOOKBACK"
+                return result
+
+            pivot_highs, pivot_lows = [], []
+            for pivot_index in range(2, len(structure_rows) - 2):
+                pivot = structure_rows[pivot_index]
+                left = structure_rows[pivot_index - 2:pivot_index]
+                right = structure_rows[pivot_index + 1:pivot_index + 3]
+                if all(pivot["high"] > item["high"] for item in left + right):
+                    pivot_highs.append({
+                        "time_ms": pivot["time_ms"], "confirmed_at_ms": right[-1]["time_ms"],
+                        "price": round(pivot["high"], 8),
+                    })
+                if all(pivot["low"] < item["low"] for item in left + right):
+                    pivot_lows.append({
+                        "time_ms": pivot["time_ms"], "confirmed_at_ms": right[-1]["time_ms"],
+                        "price": round(pivot["low"], 8),
+                    })
+            result["confirmed_pivot_high_count"] = len(pivot_highs)
+            result["confirmed_pivot_low_count"] = len(pivot_lows)
+            if len(pivot_highs) < 2 or len(pivot_lows) < 2:
+                result["structure_status"] = "INSUFFICIENT_CONFIRMED_PIVOTS"
+                return result
+
+            previous_high, latest_high = pivot_highs[-2:]
+            previous_low, latest_low = pivot_lows[-2:]
+            higher_high = latest_high["price"] > previous_high["price"]
+            lower_high = latest_high["price"] < previous_high["price"]
+            higher_low = latest_low["price"] > previous_low["price"]
+            lower_low = latest_low["price"] < previous_low["price"]
+            if higher_high and higher_low:
+                structure_state = "BULLISH_SEQUENCE"
+            elif lower_high and lower_low:
+                structure_state = "BEARISH_SEQUENCE"
+            else:
+                structure_state = "MIXED_SEQUENCE"
+
+            choch_state = "NO_CHOCH_CLOSE_BREAK"
+            if structure_state == "BEARISH_SEQUENCE" and current["close"] > latest_high["price"]:
+                choch_state = "BULLISH_CHOCH_CANDIDATE"
+            elif structure_state == "BULLISH_SEQUENCE" and current["close"] < latest_low["price"]:
+                choch_state = "BEARISH_CHOCH_CANDIDATE"
+            elif structure_state == "BULLISH_SEQUENCE" and current["close"] > latest_high["price"]:
+                choch_state = "BULLISH_BOS_CANDIDATE"
+            elif structure_state == "BEARISH_SEQUENCE" and current["close"] < latest_low["price"]:
+                choch_state = "BEARISH_BOS_CANDIDATE"
+            result.update({
+                "structure_status": "READY", "structure_state": structure_state,
+                "choch_state": choch_state, "latest_confirmed_pivot_high": latest_high,
+                "latest_confirmed_pivot_low": latest_low,
+                "pivot_confirmation_policy": "Two closed candles to the right; confirmed_at_ms must be <= stop_time_ms.",
+            })
+            return result
+
+        context_15m = analyze(candles_15m, "15m", 15 * 60_000, 16, 60)
+        context_1h = analyze(candles_1h, "1h", 60 * 60_000, 12, 36)
+        return {
+            "version": "STOP_STRUCTURE_CONTEXT_1.0",
+            "status": "READY" if any(item.get("status") == "READY" for item in (context_15m, context_1h)) else "INSUFFICIENT_EVIDENCE",
+            "15m": context_15m, "1h": context_1h,
+            "lookahead_policy": (
+                "Only closed 15M/1H candles with close_time_ms <= stop_time_ms are used. "
+                "Range baselines exclude the current candle. Swing pivots require two closed "
+                "right-side candles and are included only after their confirmation time; "
+                "missing cadence or incomplete lookback stays unknown."
+            ),
+        }
+
+    @staticmethod
     def _diagnose_entry_failures(
         cases, execution_rows_1m, max_forward_bars=32, execution_window_end_ms=None,
+        candles_15m=None, candles_1h=None,
     ):
         """Measure four independent, price-only Entry failure dimensions.
 
@@ -20613,6 +20844,9 @@ renderEventHistory();
                 "candidate_time_ms": candidate_ms,
                 "entry_time_ms": entry_ms,
                 "stop_time_ms": stop_ms,
+                "stop_structure_context": HistoricalReplayEngine._build_stop_structure_context(
+                    stop_ms, candles_15m=candles_15m, candles_1h=candles_1h,
+                ),
                 "entry_delay_minutes": (
                     round((entry_ms - candidate_ms) / 60_000.0, 2)
                     if candidate_ms is not None and entry_ms is not None else None
@@ -21138,13 +21372,40 @@ renderEventHistory();
                 "first_tp1_candle_high": record.get("post_stop_first_tp1_candle_high"),
                 "first_tp1_candle_low": record.get("post_stop_first_tp1_candle_low"),
                 "first_tp1_candle_close": record.get("post_stop_first_tp1_candle_close"),
+                "stop_structure_context": record.get("stop_structure_context") or {},
             })
         post_stop_recovery_audit = {
-            "version": "POST_STOP_RECOVERY_AUDIT_1.0",
+            "version": "POST_STOP_RECOVERY_AUDIT_1.1",
             "status": "READY" if post_stop_recovery_cases else (
                 "NO_POST_STOP_TP1_CASES" if stop_cases else "NO_STOP_CASES"
             ),
             "diagnostic_only": True,
+            "stop_structure_context_version": "STOP_STRUCTURE_CONTEXT_1.0",
+            "stop_structure_context_audit": {
+                timeframe: {
+                    "ready_count": sum(1 for item in post_stop_recovery_cases
+                        if ((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("status") == "READY"),
+                    "status_counts": {
+                        status: sum(1 for item in post_stop_recovery_cases
+                            if ((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("status") == status)
+                        for status in sorted({str(((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("status") or "UNKNOWN")
+                            for item in post_stop_recovery_cases})
+                    },
+                    "pattern_counts": {
+                        pattern: sum(1 for item in post_stop_recovery_cases
+                            if ((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("pattern") == pattern)
+                        for pattern in sorted({str(((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("pattern") or "UNKNOWN")
+                            for item in post_stop_recovery_cases})
+                    },
+                    "choch_state_counts": {
+                        state: sum(1 for item in post_stop_recovery_cases
+                            if ((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("choch_state") == state)
+                        for state in sorted({str(((item.get("stop_structure_context") or {}).get(timeframe) or {}).get("choch_state") or "UNKNOWN")
+                            for item in post_stop_recovery_cases})
+                    },
+                }
+                for timeframe in ("15m", "1h")
+            },
             "stop_case_count": len(stop_cases),
             "tp1_reached_after_stop_count": len(post_stop_recovery_cases),
             "stop_level_reclaimed_count": sum(
