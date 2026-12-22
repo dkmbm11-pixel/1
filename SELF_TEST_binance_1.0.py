@@ -1400,6 +1400,41 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
         self.assertEqual(after_by_id[expected_id]["confirmed_at_ms"], rows[8]["close_time_ms"])
         self.assertEqual(after_by_id[expected_id]["confirmation_delay_4h_bars"], 2)
 
+    def test_timeline_swing_fields_are_compact_and_event_keeps_full_record(self):
+        swing = {
+            "swing_id": "4H:LOW:1710000000000",
+            "type": "LOW",
+            "layer": "INTERMEDIATE",
+            "role": "PULLBACK_LOW",
+            "price": 62000.5,
+            "pivot_time_ms": 1710000000000,
+            "confirmed_at_ms": 1710028800000,
+            "parent_major_swing_id": "4H:LOW:1709900000000",
+            "excursion_atr_multiple": 2.25,
+            "entry_authority": "NONE_DIAGNOSTIC_ONLY",
+        }
+        engine = APP.HistoricalReplayEngine
+        fields = engine._four_hour_swing_timeline_fields({
+            "status": "READY",
+            "confirmed_major_count": 3,
+            "confirmed_intermediate_count": 4,
+            "confirmed_micro_count": 5,
+            "active_major_swing_id": "4H:LOW:1709900000000",
+            "active_major_direction": "BULLISH",
+            "latest_pivot": swing,
+            "confirmed_turns": [swing],
+        })
+        self.assertNotIn("structure_4h_swing_hierarchy_json", fields)
+        self.assertEqual(fields["structure_4h_intermediate_swing_count"], 4)
+        self.assertEqual(fields["structure_4h_latest_swing_id"], swing["swing_id"])
+        event = engine._build_4h_swing_confirmed_event(
+            swing, "2024-03-09T08:15:00+00:00", 62100.0, 1710058500000,
+        )
+        self.assertEqual(event["event_type"], "4H_SWING_CONFIRMED")
+        self.assertEqual(event["swing"], swing)
+        self.assertEqual(event["swing"]["parent_major_swing_id"], swing["parent_major_swing_id"])
+        self.assertEqual(event["detection_delay_minutes"], 495.0)
+
     def test_intermediate_swings_are_linked_to_the_latest_major_leg(self):
         rows = self._candles([
             100, 99, 98, 99, 100, 101, 100, 99, 98, 99,

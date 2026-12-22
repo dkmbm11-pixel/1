@@ -15629,6 +15629,70 @@ class HistoricalReplayEngine:
     }
 
     @staticmethod
+    def _four_hour_swing_timeline_fields(swing_map):
+        """Return compact per-15M swing columns; full pivot records live in JSON events."""
+        swing_map = swing_map if isinstance(swing_map, dict) else {}
+        latest = swing_map.get("latest_pivot") or {}
+        return {
+            "structure_4h_swing_map_status": swing_map.get("status", "—"),
+            "structure_4h_major_swing_count": swing_map.get("confirmed_major_count", 0),
+            "structure_4h_intermediate_swing_count": swing_map.get("confirmed_intermediate_count", 0),
+            "structure_4h_micro_swing_count": swing_map.get("confirmed_micro_count", 0),
+            "structure_4h_active_major_swing_id": swing_map.get("active_major_swing_id"),
+            "structure_4h_active_major_direction": swing_map.get("active_major_direction", "UNRESOLVED"),
+            "structure_4h_latest_swing_id": latest.get("swing_id"),
+            "structure_4h_latest_swing_type": latest.get("type"),
+            "structure_4h_latest_swing_layer": latest.get("layer"),
+            "structure_4h_latest_swing_role": latest.get("role"),
+            "structure_4h_latest_swing_price": latest.get("price"),
+            "structure_4h_latest_swing_pivot_time_ms": latest.get("pivot_time_ms"),
+            "structure_4h_latest_swing_confirmed_at_ms": latest.get("confirmed_at_ms"),
+            "structure_4h_latest_swing_parent_major_id": latest.get("parent_major_swing_id"),
+        }
+
+    @staticmethod
+    def _build_4h_swing_confirmed_event(swing, replay_time_utc, replay_price, replay_time_ms):
+        """Store each complete 4H swing exactly once in the JSON event stream."""
+        swing = dict(swing) if isinstance(swing, dict) else {}
+        try:
+            pivot_time_ms = int(swing.get("pivot_time_ms") or 0)
+        except (TypeError, ValueError, OverflowError):
+            pivot_time_ms = 0
+        try:
+            confirmed_at_ms = int(swing.get("confirmed_at_ms") or 0)
+        except (TypeError, ValueError, OverflowError):
+            confirmed_at_ms = 0
+        try:
+            detection_time_ms = int(replay_time_ms)
+        except (TypeError, ValueError, OverflowError):
+            detection_time_ms = confirmed_at_ms
+        pivot_time_utc = (
+            datetime.fromtimestamp(pivot_time_ms / 1000.0, timezone.utc).isoformat()
+            if pivot_time_ms > 0 else None
+        )
+        confirmed_at_utc = (
+            datetime.fromtimestamp(confirmed_at_ms / 1000.0, timezone.utc).isoformat()
+            if confirmed_at_ms > 0 else None
+        )
+        return {
+            "event_type": "4H_SWING_CONFIRMED",
+            "time_utc": replay_time_utc,
+            "price": replay_price,
+            "direction": swing.get("type"),
+            "state": swing.get("layer"),
+            "swing_id": swing.get("swing_id"),
+            "pivot_time_utc": pivot_time_utc,
+            "pivot_confirmed_at_utc": confirmed_at_utc,
+            "detection_delay_minutes": round(max(0, detection_time_ms - confirmed_at_ms) / 60000.0, 2),
+            "details": (
+                f"{swing.get('layer')} {swing.get('type')} · role {swing.get('role')} · "
+                f"pivot {swing.get('price')} · excursion {swing.get('excursion_atr_multiple')} ATR · "
+                f"parent {swing.get('parent_major_swing_id') or '—'}"
+            ),
+            "swing": swing,
+        }
+
+    @staticmethod
     def _build_4h_multilayer_swing_map(candles, engine_cls, as_of_ms=None):
         """Build a causal 4H swing hierarchy from confirmed 2-left/2-right pivots.
 
@@ -23112,24 +23176,7 @@ class HistoricalReplayEngine:
                 "structure_15m": engine_cls._market_structure(c15).get("state", "—") if len(c15) >= 40 else "—",
                 "structure_1h": engine_cls._market_structure(c1h).get("state", "—") if len(c1h) >= 40 else "—",
                 "structure_4h": engine_cls._market_structure(c4h).get("state", "—") if len(c4h) >= 40 else "—",
-                "structure_4h_swing_map_status": cached_4h_swing_map.get("status", "—"),
-                "structure_4h_major_swing_count": cached_4h_swing_map.get("confirmed_major_count", 0),
-                "structure_4h_intermediate_swing_count": cached_4h_swing_map.get("confirmed_intermediate_count", 0),
-                "structure_4h_micro_swing_count": cached_4h_swing_map.get("confirmed_micro_count", 0),
-                "structure_4h_active_major_swing_id": cached_4h_swing_map.get("active_major_swing_id"),
-                "structure_4h_active_major_direction": cached_4h_swing_map.get("active_major_direction", "UNRESOLVED"),
-                "structure_4h_latest_swing_id": (cached_4h_swing_map.get("latest_pivot") or {}).get("swing_id"),
-                "structure_4h_latest_swing_type": (cached_4h_swing_map.get("latest_pivot") or {}).get("type"),
-                "structure_4h_latest_swing_layer": (cached_4h_swing_map.get("latest_pivot") or {}).get("layer"),
-                "structure_4h_latest_swing_role": (cached_4h_swing_map.get("latest_pivot") or {}).get("role"),
-                "structure_4h_latest_swing_price": (cached_4h_swing_map.get("latest_pivot") or {}).get("price"),
-                "structure_4h_latest_swing_pivot_time_ms": (cached_4h_swing_map.get("latest_pivot") or {}).get("pivot_time_ms"),
-                "structure_4h_latest_swing_confirmed_at_ms": (cached_4h_swing_map.get("latest_pivot") or {}).get("confirmed_at_ms"),
-                "structure_4h_latest_swing_parent_major_id": (cached_4h_swing_map.get("latest_pivot") or {}).get("parent_major_swing_id"),
-                "structure_4h_swing_hierarchy_json": json.dumps(
-                    cached_4h_swing_map.get("confirmed_turns") or [],
-                    ensure_ascii=False, separators=(",", ":"),
-                ),
+                **cls._four_hour_swing_timeline_fields(cached_4h_swing_map),
                 "structure_1d": engine_cls._market_structure(c1d).get("state", "—") if len(c1d) >= 20 else "—",
                 "daily_bias": daily.get("daily_bias") or daily.get("bias") or "—",
                 "radar_status": breakout.get("status", "—"),
@@ -23826,31 +23873,9 @@ class HistoricalReplayEngine:
                     confirmed_at_ms = 0
                 if confirmed_at_ms < start_ms or confirmed_at_ms > stamp:
                     continue
-                pivot_time_ms = int(swing.get("pivot_time_ms") or 0)
-                pivot_time_utc = (
-                    datetime.fromtimestamp(pivot_time_ms / 1000.0, timezone.utc).isoformat()
-                    if pivot_time_ms > 0 else None
-                )
-                confirmed_at_utc = (
-                    datetime.fromtimestamp(confirmed_at_ms / 1000.0, timezone.utc).isoformat()
-                    if confirmed_at_ms > 0 else None
-                )
-                events.append({
-                    "event_type": "4H_SWING_CONFIRMED",
-                    "time_utc": row["time_utc"],
-                    "price": row["price"],
-                    "direction": swing.get("type"),
-                    "state": swing.get("layer"),
-                    "swing_id": swing_id,
-                    "pivot_time_utc": pivot_time_utc,
-                    "pivot_confirmed_at_utc": confirmed_at_utc,
-                    "detection_delay_minutes": round(max(0, stamp - confirmed_at_ms) / 60000.0, 2),
-                    "details": (
-                        f"{swing.get('layer')} {swing.get('type')} · role {swing.get('role')} · "
-                        f"pivot {swing.get('price')} · excursion {swing.get('excursion_atr_multiple')} ATR · "
-                        f"parent {swing.get('parent_major_swing_id') or '—'}"
-                    ),
-                })
+                events.append(cls._build_4h_swing_confirmed_event(
+                    swing, row["time_utc"], row["price"], stamp,
+                ))
 
             legacy_entry_decision = resolve_trade_entry_candidates(trend_setup, reversal)
             entry_decision = decision_v2.get("entry_decision") or {}
@@ -24198,6 +24223,10 @@ class HistoricalReplayEngine:
             "active_major_swing_id": cached_4h_swing_map.get("active_major_swing_id"),
             "active_major_direction": cached_4h_swing_map.get("active_major_direction", "UNRESOLVED"),
             "latest_confirmed_turns": cached_4h_swing_map.get("confirmed_turns") or [],
+            "full_swing_record_storage": (
+                "Every complete 4H swing record is stored once in its 4H_SWING_CONFIRMED event under event.swing; "
+                "the 15M timeline carries compact swing fields only."
+            ),
             "lookahead_control": (
                 "A 4H pivot is emitted only after its two right-hand 4H candles have closed; "
                 "the first eligible Replay 15M snapshot is the event detection time."
