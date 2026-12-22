@@ -7406,6 +7406,13 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
 
 
 class BinanceMarketCollectorRequestTests(unittest.TestCase):
+    def setUp(self):
+        # Keep host-level 451 circuit state isolated between test cases.
+        MARKET_COLLECTOR._reset_collector_request_state()
+
+    def tearDown(self):
+        MARKET_COLLECTOR._reset_collector_request_state()
+
     class FakeResponse:
         def __init__(self, status, payload=b"[]"):
             self.status = status
