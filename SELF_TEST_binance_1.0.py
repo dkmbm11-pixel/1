@@ -1679,7 +1679,7 @@ class HistoricalReplayTests(unittest.TestCase):
         }
 
         def row(offset, low, close, *, trend="WAIT_SPOT_FUTURES_FLOW", applied=False,
-                stop=None, rr=None, base_stop=95.0, base_rr=2.0):
+                stop=None, rr=None, base_stop=95.0, base_rr=2.0, entry_side=None):
             stamp = confirmed + offset
             return {
                 "close_time_ms": stamp,
@@ -1699,6 +1699,7 @@ class HistoricalReplayTests(unittest.TestCase):
                 "decision_engine_v2_major_wave_context_applied": applied,
                 "decision_engine_v2_entry_state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
                 "decision_engine_v2_entry_source": "TREND" if applied else "—",
+                "decision_engine_v2_entry_side": entry_side or ("LONG" if applied else "—"),
                 "decision_engine_v2_daily_bias": "BULLISH",
                 "structure_1h": "BULLISH_HH_HL",
                 "structure_4h": "BULLISH_HH_HL",
@@ -1718,19 +1719,36 @@ class HistoricalReplayTests(unittest.TestCase):
         rows = [
             row(15 * 60 * 1000, 103.0, 104.0),
             row(30 * 60 * 1000, 102.0, 106.0),
+            # Intermediate candidate is LONG, but V2 selects a SHORT Trend plan here.
             row(45 * 60 * 1000, 100.5, 106.0, trend="ENTRY_CANDIDATE",
-                applied=True, stop=93.0, rr=1.67, base_stop=95.0, base_rr=2.0),
+                applied=True, stop=107.0, rr=1.67, base_stop=105.0, base_rr=2.0,
+                entry_side="SHORT"),
+            # A separate same-side Trend candidate must remain counted as aligned.
+            row(60 * 60 * 1000, 101.0, 106.0, trend="ENTRY_CANDIDATE",
+                applied=True, stop=93.0, rr=1.67, base_stop=95.0, base_rr=2.0,
+                entry_side="LONG"),
+            # Zone break after the retest must update the candidate lifecycle.
+            row(75 * 60 * 1000, 97.0, 99.0, trend="WAIT_1H_4H_ALIGNMENT"),
         ]
         audit = APP.HistoricalReplayEngine._build_intermediate_pullback_replay_audit(
             rows, [{"event_type": "4H_SWING_CONFIRMED", "swing": swing}],
         )
         candidate = audit["candidates"][0]
-        self.assertEqual(candidate["status"], "RETEST_CONFIRMED")
+        self.assertEqual(candidate["status"], "RETESTED_THEN_ZONE_BROKEN")
+        self.assertEqual(candidate["lifecycle_state"], "RETESTED_THEN_ZONE_BROKEN")
+        self.assertEqual(candidate["first_zone_break_relation_to_retest"], "AFTER_FIRST_RETEST")
         self.assertEqual(candidate["first_retest"]["trend_state"], "WAIT_SPOT_FUTURES_FLOW")
         self.assertFalse(candidate["first_retest"]["major_wave_context_applied"])
+        self.assertEqual(candidate["first_retest"]["time_utc"], rows[1]["time_utc"])
+        self.assertEqual(candidate["first_zone_break"]["time_utc"], rows[4]["time_utc"])
         self.assertEqual(audit["context_applied_candidate_count"], 1)
         self.assertEqual(audit["trend_entry_candidate_bars"], 1)
+        self.assertEqual(audit["trend_entry_candidate_any_side_bars"], 2)
+        self.assertEqual(audit["trend_entry_candidate_opposite_side_bars"], 1)
         self.assertEqual(audit["trend_selected_entry_bars"], 1)
+        self.assertEqual(audit["trend_selected_entry_any_side_bars"], 2)
+        self.assertEqual(audit["trend_selected_entry_opposite_side_bars"], 1)
+        self.assertEqual(len(audit["trend_side_mismatch_samples"]), 1)
         self.assertAlmostEqual(
             candidate["trend_plan_samples_after_context_application"][0]["risk_reward_delta"],
             -0.33, places=6,
@@ -1738,6 +1756,9 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(rows[1]["intermediate_replay_zone_state"], "RETEST_CONFIRMED_THIS_BAR")
         self.assertEqual(rows[1]["intermediate_replay_v2_blocker"], "WAIT_SPOT_FUTURES_FLOW")
         self.assertEqual(rows[2]["intermediate_replay_zone_state"], "RETEST_CONFIRMED_THIS_BAR")
+        self.assertEqual(rows[3]["intermediate_replay_zone_state"], "RETEST_CONFIRMED_THIS_BAR")
+        self.assertEqual(rows[4]["intermediate_replay_zone_state"], "ZONE_BROKEN_THIS_BAR")
+        self.assertEqual(audit["retested_then_zone_broken_count"], 1)
         self.assertEqual(audit["verified_fill_count"], 0)
 
     def test_intermediate_pullback_replay_audit_distinguishes_zone_break_and_expiry(self):
