@@ -2245,6 +2245,54 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(chosen["selected_reward_r_proxy"], -1.0)
         self.assertEqual(result["verified_fill_count"], 0)
 
+    def test_adaptive_hybrid_entry_batches_candidates_with_same_timestamp(self):
+        strategies = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+        rows = []
+        for index in range(12):
+            rows.append({
+                "setup_id": f"PRIOR-{index:03d}",
+                "candidate_time_ms": (index + 1) * 900_000,
+                "strategies": {
+                    "EARLY": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                    "PULLBACK_25": {"reward_r": 2.0, "trade_entered": True, "outcome_class": "TP1"},
+                    "PULLBACK_38P2": {"reward_r": 0.0, "trade_entered": False, "outcome_class": "NO_ENTRY"},
+                    "PULLBACK_50": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                },
+            })
+
+        shared_timestamp = 13 * 900_000
+        # The first peer has an intentionally extreme Early reward. It must not
+        # enter the training history before the second peer at this same timestamp.
+        for setup_id, early_reward in (("SAME-TIME-A", 100.0), ("SAME-TIME-B", -1.0)):
+            rows.append({
+                "setup_id": setup_id,
+                "candidate_time_ms": shared_timestamp,
+                "strategies": {
+                    "EARLY": {
+                        "reward_r": early_reward, "trade_entered": True,
+                        "outcome_class": "TP1" if early_reward > 0 else "STOP",
+                    },
+                    "PULLBACK_25": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                    "PULLBACK_38P2": {"reward_r": 0.0, "trade_entered": False, "outcome_class": "NO_ENTRY"},
+                    "PULLBACK_50": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                },
+            })
+
+        result = APP.HistoricalReplayEngine._walk_forward_adaptive_entry_audit(rows)
+        first = result["cases_by_setup"]["SAME-TIME-A"]
+        second = result["cases_by_setup"]["SAME-TIME-B"]
+
+        self.assertEqual(first["selected_method"], "PULLBACK_25")
+        self.assertEqual(second["selected_method"], "PULLBACK_25")
+        self.assertEqual(first["training_observation_count"], 12)
+        self.assertEqual(second["training_observation_count"], 12)
+        self.assertAlmostEqual(second["qualified_method_scores"]["PULLBACK_25"], 2.0, places=4)
+        self.assertAlmostEqual(second["qualified_method_scores"]["EARLY"], -1.0, places=4)
+        self.assertEqual(result["same_timestamp_candidate_group_count"], 1)
+        self.assertEqual(result["same_timestamp_candidate_count"], 2)
+        self.assertEqual(result["max_same_timestamp_group_size"], 2)
+        self.assertEqual(result["verified_fill_count"], 0)
+
     def test_adaptive_hybrid_entry_chooses_no_trade_when_all_prior_expectancies_non_positive(self):
         strategies = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
         rows = []
