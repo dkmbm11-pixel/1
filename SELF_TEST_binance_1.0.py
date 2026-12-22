@@ -1773,6 +1773,163 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
         self.assertEqual(result["active_major_leg_direction"], "BEARISH")
 
 
+class MajorExtremeEntryScorecardTests(unittest.TestCase):
+    def test_scorecard_matches_major_extremes_one_to_one_and_marks_timing(self):
+        hour = 60 * 60 * 1000
+        base = 1_800_000_000_000
+
+        def pivot(swing_id, kind, offset_hours, price, atr, confirmed_delay=8):
+            stamp = base + offset_hours * hour
+            return {
+                "event_type": "4H_SWING_CONFIRMED",
+                "swing": {
+                    "swing_id": swing_id,
+                    "layer": "MAJOR",
+                    "type": kind,
+                    "role": "MAJOR_TURN_" + kind,
+                    "price": price,
+                    "atr_at_pivot": atr,
+                    "pivot_time_ms": stamp,
+                    "confirmed_at_ms": stamp + confirmed_delay * hour,
+                },
+            }
+
+        events = [
+            pivot("LOW-A", "LOW", 0, 100.0, 10.0),
+            pivot("LOW-B", "LOW", 12, 98.0, 10.0),
+            pivot("HIGH-A", "HIGH", 36, 120.0, 20.0),
+            pivot("LOW-MISSED", "LOW", 72, 90.0, 10.0),
+        ]
+        cases = [
+            {
+                "setup_id": "REVERSAL:LONG:A",
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "candidate_time_ms": base + 3 * hour,
+                "candidate_price": 102.0,
+                "entry_time_utc": base + 4 * hour,
+                "estimated_fill_price": 104.0,
+                "outcome": "STOP_BEFORE_TP1",
+            },
+            {
+                "setup_id": "TREND:LONG:B",
+                "source": "TREND",
+                "side": "LONG",
+                "candidate_time_ms": base + 13 * hour,
+                "candidate_price": 99.0,
+                "entry_time_utc": base + 13 * hour,
+                "estimated_fill_price": 99.0,
+                "outcome": "TP2_REACHED_AFTER_TP1",
+            },
+            {
+                "setup_id": "REVERSAL:SHORT:C",
+                "source": "REVERSAL_CONFIRMED",
+                "side": "SHORT",
+                "candidate_time_ms": base + 45 * hour,
+                "candidate_price": 119.5,
+                "entry_time_utc": base + 45 * hour,
+                "estimated_fill_price": 119.0,
+                "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+            },
+        ]
+        timeline = [
+            {"entry_decision_candidate_setup_id": "REVERSAL:LONG:A", "entry_decision_candidate_setup_is_new": True},
+            {"entry_decision_candidate_setup_id": "TREND:LONG:B", "entry_decision_candidate_setup_is_new": True},
+            {"entry_decision_candidate_setup_id": "REVERSAL:SHORT:C", "entry_decision_candidate_setup_is_new": True},
+        ]
+
+        result = APP.HistoricalReplayEngine._build_major_extreme_entry_scorecard(
+            events, {"cases": cases}, timeline=timeline, max_time_window_hours=24,
+        )
+        by_id = {item["swing_id"]: item for item in result["extremes"]}
+
+        self.assertEqual(result["status"], "READY")
+        self.assertTrue(result["diagnostic_only"])
+        self.assertEqual(result["scorecard_version"], "MAJOR_EXTREME_ENTRY_SCORECARD_1.0")
+        self.assertEqual(result["major_extreme_count"], 4)
+        self.assertEqual(result["matched_extreme_count"], 3)
+        self.assertEqual(result["unmatched_extreme_count"], 1)
+        self.assertEqual(result["matched_entry_count"], 3)
+        self.assertEqual(result["coverage_pct"], 75.0)
+
+        low_a = by_id["LOW-A"]
+        self.assertEqual(low_a["matched_setup_id"], "REVERSAL:LONG:A")
+        self.assertAlmostEqual(low_a["entry_distance_atr"], 0.4, places=4)
+        self.assertEqual(low_a["entry_distance_bucket"], "WITHIN_0_5_ATR")
+        self.assertEqual(low_a["entry_timing_relation"], "ENTRY_AFTER_PIVOT_BEFORE_CONFIRMATION")
+        self.assertAlmostEqual(low_a["entry_time_offset_minutes_from_pivot"], 240.0, places=2)
+
+        low_b = by_id["LOW-B"]
+        self.assertEqual(low_b["matched_setup_id"], "TREND:LONG:B")
+        self.assertAlmostEqual(low_b["entry_distance_atr"], 0.1, places=4)
+        self.assertEqual(low_b["entry_timing_relation"], "ENTRY_AFTER_PIVOT_BEFORE_CONFIRMATION")
+
+        high_a = by_id["HIGH-A"]
+        self.assertEqual(high_a["matched_setup_id"], "REVERSAL:SHORT:C")
+        self.assertAlmostEqual(high_a["entry_distance_atr"], 0.05, places=4)
+        self.assertEqual(high_a["entry_timing_relation"], "ENTRY_AFTER_PIVOT_CONFIRMATION")
+
+        missed = by_id["LOW-MISSED"]
+        self.assertEqual(missed["match_status"], "UNMATCHED")
+        self.assertEqual(missed["unmatched_reason"], "NO_CANDIDATE_WITHIN_TIME_WINDOW")
+        self.assertEqual(result["by_side"]["LONG"]["extreme_count"], 3)
+        self.assertEqual(result["by_side"]["SHORT"]["matched_count"], 1)
+        self.assertEqual(result["verified_fill_count"], 0)
+
+        # The audit is attached only to the candidate's first timeline row.
+        self.assertTrue(timeline[0]["major_extreme_scorecard_matched"])
+        self.assertEqual(timeline[0]["major_extreme_scorecard_swing_id"], "LOW-A")
+        self.assertEqual(timeline[0]["major_extreme_scorecard_timing_relation"], "ENTRY_AFTER_PIVOT_BEFORE_CONFIRMATION")
+        self.assertTrue(timeline[1]["major_extreme_scorecard_matched"])
+        self.assertTrue(timeline[2]["major_extreme_scorecard_matched"])
+
+    def test_scorecard_does_not_reuse_an_entry_or_match_wrong_side(self):
+        base = 1_800_000_000_000
+        hour = 60 * 60 * 1000
+        events = [
+            {"event_type": "4H_SWING_CONFIRMED", "swing": {
+                "swing_id": "LOW-1", "layer": "MAJOR", "type": "LOW",
+                "price": 100.0, "atr_at_pivot": 10.0,
+                "pivot_time_ms": base, "confirmed_at_ms": base + 8 * hour,
+            }},
+            {"event_type": "4H_SWING_CONFIRMED", "swing": {
+                "swing_id": "LOW-2", "layer": "MAJOR", "type": "LOW",
+                "price": 101.0, "atr_at_pivot": 10.0,
+                "pivot_time_ms": base + hour, "confirmed_at_ms": base + 9 * hour,
+            }},
+        ]
+        cases = [{
+            "setup_id": "ONLY-ONE-LONG",
+            "source": "REVERSAL_EARLY",
+            "side": "LONG",
+            "entry_time_utc": base + 2 * hour,
+            "estimated_fill_price": 100.5,
+            "outcome": "STOP_BEFORE_TP1",
+        }, {
+            "setup_id": "WRONG-SIDE-SHORT",
+            "source": "TREND",
+            "side": "SHORT",
+            "entry_time_utc": base + 2 * hour,
+            "estimated_fill_price": 100.0,
+            "outcome": "STOP_BEFORE_TP1",
+        }]
+
+        result = APP.HistoricalReplayEngine._build_major_extreme_entry_scorecard(
+            events, {"cases": cases}, max_time_window_hours=24,
+        )
+        self.assertEqual(result["matched_extreme_count"], 1)
+        self.assertEqual(result["matched_entry_count"], 1)
+        self.assertEqual(result["unmatched_extreme_count"], 1)
+        self.assertEqual(
+            result["unmatched_extreme_reasons"],
+            {"CANDIDATES_ASSIGNED_TO_CLOSER_EXTREMES": 1},
+        )
+        matched = [item for item in result["extremes"] if item["match_status"] == "MATCHED"]
+        self.assertEqual(matched[0]["matched_side"], "LONG")
+        self.assertEqual(matched[0]["matched_setup_id"], "ONLY-ONE-LONG")
+
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_intermediate_pullback_replay_audit_detects_retest_blocker_and_stop_rr_impact(self):
         confirmed = 1_700_000_000_000
