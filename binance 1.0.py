@@ -16811,6 +16811,335 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _build_replay_entry_precondition_snapshot(origin, case):
+        """Capture only the V2 candidate-time context; reject future or unaligned rows."""
+        def to_ms(value):
+            if value is None or isinstance(value, bool):
+                return None
+            if isinstance(value, (int, float)):
+                try:
+                    return int(value) if math.isfinite(float(value)) else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return int(parsed.timestamp() * 1000)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def finite_number(value):
+            try:
+                parsed = float(value)
+                return parsed if math.isfinite(parsed) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        candidate_ms = to_ms((case or {}).get("candidate_time_ms"))
+        snapshot = {
+            "status": "MISSING_CANDIDATE_SNAPSHOT",
+            "candidate_time_ms": candidate_ms,
+            "as_of_time_ms": None,
+            "snapshot_age_ms": None,
+            "lookahead_safe": False,
+        }
+        if not isinstance(origin, dict):
+            return snapshot
+
+        origin_ms = to_ms(origin.get("close_time_ms") or origin.get("time_utc"))
+        snapshot["as_of_time_ms"] = origin_ms
+        if candidate_ms is None or origin_ms is None:
+            snapshot["status"] = "MISSING_CANDIDATE_TIMESTAMP"
+            return snapshot
+        if origin_ms > candidate_ms:
+            snapshot["status"] = "FUTURE_SNAPSHOT_REJECTED"
+            return snapshot
+        if origin.get("entry_decision_candidate_setup_is_new") is not True:
+            snapshot["status"] = "NOT_CANDIDATE_CREATION_ROW"
+            return snapshot
+
+        snapshot["status"] = (
+            "AS_OF_CANDIDATE_SNAPSHOT" if origin_ms == candidate_ms
+            else "AS_OF_PRIOR_CANDIDATE_SNAPSHOT"
+        )
+        snapshot["snapshot_age_ms"] = max(0, candidate_ms - origin_ms)
+        snapshot["lookahead_safe"] = True
+
+        fields = {
+            "v2_state": "decision_engine_v2_state",
+            "v2_entry_state": "decision_engine_v2_entry_state",
+            "v2_entry_side": "decision_engine_v2_entry_side",
+            "v2_entry_source": "decision_engine_v2_entry_source",
+            "v2_daily_bias": "decision_engine_v2_daily_bias",
+            "v2_trend_regime": "decision_engine_v2_trend_regime",
+            "structure_15m": "structure_15m",
+            "structure_1h": "structure_1h",
+            "structure_4h": "structure_4h",
+            "structure_1d": "structure_1d",
+            "v2_trend_state": "decision_engine_v2_trend_state",
+            "v2_breakout_state": "decision_engine_v2_breakout_state",
+            "v2_breakout_direction": "decision_engine_v2_breakout_direction",
+            "v2_reversal_long_state": "decision_engine_v2_reversal_long_state",
+            "v2_reversal_short_state": "decision_engine_v2_reversal_short_state",
+            "v2_trend_plan_structural_ready": "decision_engine_v2_trend_plan_structural_ready",
+            "v2_trend_plan_risk_reward_1": "decision_engine_v2_trend_plan_risk_reward_1",
+            "v2_trend_stop_risk_expansion": "decision_engine_v2_trend_stop_risk_expansion",
+            "v2_major_wave_context_status": "decision_engine_v2_major_wave_context_status",
+            "v2_major_wave_context_applied": "decision_engine_v2_major_wave_context_applied",
+            "v2_market_context_role": "decision_engine_v2_market_context_role",
+            "v2_crowding_risk": "decision_engine_v2_crowding_risk",
+            "v2_funding_direction": "decision_engine_v2_funding_direction",
+            "v2_funding_rate_percent": "decision_engine_v2_funding_rate_percent",
+            "v2_open_interest_delta_15m": "decision_engine_v2_open_interest_delta_15m",
+            "v2_open_interest_delta_1h": "decision_engine_v2_open_interest_delta_1h",
+            "v2_open_interest_delta_4h": "decision_engine_v2_open_interest_delta_4h",
+            "v2_top_trader_positions_ratio": "decision_engine_v2_top_trader_positions_ratio",
+            "v2_top_trader_accounts_ratio": "decision_engine_v2_top_trader_accounts_ratio",
+            "v2_oi_15m_status": "decision_engine_v2_oi_15m_status",
+            "v2_oi_1h_status": "decision_engine_v2_oi_1h_status",
+            "v2_oi_4h_status": "decision_engine_v2_oi_4h_status",
+            "v2_funding_status": "decision_engine_v2_funding_status",
+            "v2_top_trader_positions_status": "decision_engine_v2_top_trader_positions_status",
+            "v2_top_trader_accounts_status": "decision_engine_v2_top_trader_accounts_status",
+            "spot_flow_15m": "flow_spot_15m",
+            "spot_flow_1h": "flow_spot_1h",
+            "spot_flow_4h": "flow_spot_4h",
+            "futures_flow_15m": "flow_futures_15m",
+            "futures_flow_1h": "flow_futures_1h",
+            "intermediate_zone_state": "intermediate_replay_zone_state",
+            "intermediate_zone_low": "intermediate_replay_zone_low",
+            "intermediate_zone_high": "intermediate_replay_zone_high",
+            "intermediate_v2_blocker": "intermediate_replay_v2_blocker",
+            "key_liquidation_usable_ranges": "key_liquidation_usable_ranges",
+            "key_liquidation_long_zone_count": "key_liquidation_long_zone_count",
+            "key_liquidation_short_zone_count": "key_liquidation_short_zone_count",
+            "candidate_setup_bars_seen": "entry_decision_candidate_setup_bars_seen",
+        }
+        for alias, source_key in fields.items():
+            snapshot[alias] = origin.get(source_key)
+
+        # External historical metrics are admitted only when their own observation
+        # timestamp is known and no later than the candidate's 15M close.
+        metric_times = (
+            ("v2_open_interest_delta_15m", "decision_engine_v2_oi_15m_timestamp_ms", "v2_oi_15m_status"),
+            ("v2_open_interest_delta_1h", "decision_engine_v2_oi_1h_timestamp_ms", "v2_oi_1h_status"),
+            ("v2_open_interest_delta_4h", "decision_engine_v2_oi_4h_timestamp_ms", "v2_oi_4h_status"),
+            ("v2_funding_rate_percent", "decision_engine_v2_funding_timestamp_ms", "v2_funding_status"),
+            ("v2_top_trader_positions_ratio", "decision_engine_v2_top_trader_positions_timestamp_ms", "v2_top_trader_positions_status"),
+            ("v2_top_trader_accounts_ratio", "decision_engine_v2_top_trader_accounts_timestamp_ms", "v2_top_trader_accounts_status"),
+        )
+        metric_timestamp_integrity = {}
+        for value_key, timestamp_key, status_key in metric_times:
+            value = snapshot.get(value_key)
+            if value is None:
+                metric_timestamp_integrity[value_key] = "NO_VALUE"
+                continue
+            metric_ms = to_ms(origin.get(timestamp_key))
+            if metric_ms is None:
+                snapshot[value_key] = None
+                snapshot[status_key] = "UNKNOWN_AS_OF_TIMESTAMP"
+                metric_timestamp_integrity[value_key] = "UNKNOWN_AS_OF_TIMESTAMP"
+            elif metric_ms > candidate_ms:
+                snapshot[value_key] = None
+                snapshot[status_key] = "FUTURE_TIMESTAMP_REJECTED"
+                metric_timestamp_integrity[value_key] = "FUTURE_TIMESTAMP_REJECTED"
+            else:
+                metric_timestamp_integrity[value_key] = "AS_OF_CANDIDATE"
+        snapshot["metric_timestamp_integrity"] = metric_timestamp_integrity
+
+        def flow_sign(value):
+            parsed = finite_number(value)
+            if parsed is None:
+                return "UNKNOWN"
+            if parsed > 0:
+                return "POSITIVE"
+            if parsed < 0:
+                return "NEGATIVE"
+            return "ZERO"
+
+        snapshot["spot_flow_15m_sign"] = flow_sign(snapshot.get("spot_flow_15m"))
+        snapshot["spot_flow_1h_sign"] = flow_sign(snapshot.get("spot_flow_1h"))
+        snapshot["futures_flow_15m_sign"] = flow_sign(snapshot.get("futures_flow_15m"))
+        snapshot["futures_flow_1h_sign"] = flow_sign(snapshot.get("futures_flow_1h"))
+
+        try:
+            raw_audit = json.loads(origin.get("entry_decision_candidate_audit_json") or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            raw_audit = []
+        snapshot["candidate_audit"] = []
+        for audit_row in raw_audit if isinstance(raw_audit, list) else []:
+            if not isinstance(audit_row, dict):
+                continue
+            snapshot["candidate_audit"].append({
+                key: audit_row.get(key)
+                for key in ("source_code", "eligible", "reason", "reason_code", "side", "score", "state")
+                if key in audit_row
+            })
+        return snapshot
+
+    @staticmethod
+    def _build_replay_entry_precondition_audit(path_cases):
+        """Compare candidate-time context across STOP/TP1 outcomes; audit-only."""
+        def number(value):
+            try:
+                parsed = float(value)
+                return parsed if math.isfinite(parsed) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def median(values):
+            clean = sorted(value for value in (number(item) for item in values) if value is not None)
+            if not clean:
+                return None
+            mid = len(clean) // 2
+            return round(clean[mid] if len(clean) % 2 else (clean[mid - 1] + clean[mid]) / 2, 6)
+
+        rows = [item for item in (path_cases or []) if isinstance(item, dict)]
+        valid = [
+            item for item in rows
+            if isinstance(item.get("entry_precondition_snapshot"), dict)
+            and item["entry_precondition_snapshot"].get("lookahead_safe") is True
+        ]
+        rejected = [
+            item for item in rows
+            if not (
+                isinstance(item.get("entry_precondition_snapshot"), dict)
+                and item["entry_precondition_snapshot"].get("lookahead_safe") is True
+            )
+        ]
+        factor_fields = (
+            "v2_daily_bias", "structure_1h", "structure_4h", "v2_trend_state",
+            "v2_breakout_state", "v2_crowding_risk", "v2_funding_direction",
+            "v2_oi_15m_status", "v2_oi_1h_status", "v2_major_wave_context_status",
+            "intermediate_zone_state", "spot_flow_15m_sign", "spot_flow_1h_sign",
+            "futures_flow_15m_sign",
+        )
+        numeric_fields = (
+            "v2_trend_plan_risk_reward_1", "v2_trend_stop_risk_expansion",
+            "v2_funding_rate_percent", "v2_open_interest_delta_15m",
+            "v2_open_interest_delta_1h", "v2_open_interest_delta_4h",
+            "v2_top_trader_positions_ratio", "v2_top_trader_accounts_ratio",
+            "spot_flow_15m", "spot_flow_1h", "futures_flow_15m", "futures_flow_1h",
+        )
+
+        def outcome(item):
+            event = str(item.get("path_first_event") or "").upper()
+            return "STOP_FIRST" if event == "STOP" else (
+                "TP1_FIRST" if event == "TP1" else "UNRESOLVED_OR_OTHER"
+            )
+
+        def stats(items):
+            stop_count = sum(1 for item in items if outcome(item) == "STOP_FIRST")
+            tp1_count = sum(1 for item in items if outcome(item) == "TP1_FIRST")
+            resolved = stop_count + tp1_count
+            event_counts = {}
+            for item in items:
+                event = str(item.get("path_first_event") or "UNKNOWN")
+                event_counts[event] = event_counts.get(event, 0) + 1
+            return {
+                "case_count": len(items),
+                "measured_path_count": sum(1 for item in items if item.get("mfe_r_to_first_event") is not None),
+                "complete_path_count": sum(1 for item in items if item.get("path_complete")),
+                "stop_first_count": stop_count,
+                "tp1_first_count": tp1_count,
+                "no_sl_tp1_touch_count": sum(1 for item in items if item.get("path_first_event") == "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH"),
+                "first_event_counts": dict(sorted(event_counts.items())),
+                "resolved_stop_or_tp1_count": resolved,
+                "tp1_first_rate_pct_of_resolved": round(tp1_count / resolved * 100, 2) if resolved else None,
+                "median_mfe_r_to_first_event": median([item.get("mfe_r_to_first_event") for item in items]),
+                "median_mae_r_to_first_event": median([item.get("mae_r_to_first_event") for item in items]),
+            }
+
+        modules = sorted({str(item.get("source") or "UNKNOWN").upper() for item in rows})
+        by_module = {
+            module: stats([item for item in rows if str(item.get("source") or "UNKNOWN").upper() == module])
+            for module in modules
+        }
+        by_module_and_factor = {}
+        for module in modules:
+            module_rows = [
+                item for item in valid
+                if str(item.get("source") or "UNKNOWN").upper() == module
+            ]
+            by_module_and_factor[module] = {}
+            for field in factor_fields:
+                buckets = {}
+                for item in module_rows:
+                    snapshot = item["entry_precondition_snapshot"]
+                    raw = snapshot.get(field)
+                    key = str(raw).strip().upper() if raw not in (None, "") else "UNKNOWN"
+                    buckets.setdefault(key, []).append(item)
+                if buckets:
+                    by_module_and_factor[module][field] = {
+                        key: stats(group) for key, group in sorted(buckets.items())
+                    }
+
+        numeric_metrics = {}
+        for module in modules:
+            numeric_metrics[module] = {}
+            module_rows = [
+                item for item in valid
+                if str(item.get("source") or "UNKNOWN").upper() == module
+            ]
+            for label in ("STOP_FIRST", "TP1_FIRST", "UNRESOLVED_OR_OTHER"):
+                subset = [item for item in module_rows if outcome(item) == label]
+                numeric_metrics[module][label] = {
+                    field: {
+                        "sample_count": sum(
+                            1 for item in subset
+                            if number((item.get("entry_precondition_snapshot") or {}).get(field)) is not None
+                        ),
+                        "median": median([
+                            (item.get("entry_precondition_snapshot") or {}).get(field)
+                            for item in subset
+                        ]),
+                    }
+                    for field in numeric_fields
+                }
+
+        candidate_audit_reasons = {}
+        for item in valid:
+            module = str(item.get("source") or "UNKNOWN").upper()
+            result = outcome(item)
+            reasons = candidate_audit_reasons.setdefault(module, {})
+            bucket = reasons.setdefault(result, {})
+            snapshot = item.get("entry_precondition_snapshot") or {}
+            for audit_row in snapshot.get("candidate_audit") or []:
+                reason = str(audit_row.get("reason") or audit_row.get("reason_code") or "UNKNOWN")
+                bucket[reason] = bucket.get(reason, 0) + 1
+
+        snapshot_status_counts = {}
+        for item in rows:
+            snapshot = item.get("entry_precondition_snapshot") or {}
+            status = str(snapshot.get("status") or "UNKNOWN")
+            snapshot_status_counts[status] = snapshot_status_counts.get(status, 0) + 1
+
+        return {
+            "version": "ENTRY_PRECONDITION_AUDIT_1.0",
+            "status": "READY" if rows else "NO_ENTRY_CASES",
+            "diagnostic_only": True,
+            "decision_engine_v2_changed": False,
+            "entry_case_count": len(rows),
+            "candidate_time_snapshot_count": len(valid),
+            "missing_or_rejected_snapshot_count": len(rejected),
+            "snapshot_status_counts": dict(sorted(snapshot_status_counts.items())),
+            "lookahead_policy": (
+                "Snapshot must come from the setup's first candidate row and have close_time_ms <= candidate_time_ms. "
+                "External OI, funding and Top Trader values are individually removed when their observation timestamp "
+                "is missing or later than the candidate timestamp. No post-candidate or post-Entry fields feed this audit."
+            ),
+            "by_module": by_module,
+            "by_module_and_factor": by_module_and_factor,
+            "numeric_metrics_by_module_outcome": numeric_metrics,
+            "candidate_audit_reasons_by_module_outcome": candidate_audit_reasons,
+            "interpretation": (
+                "STOP_FIRST and TP1_FIRST are unambiguous post-Entry OHLC path labels, not verified fills or win rates. "
+                "Factor buckets are descriptive cohort counts; small samples and missing historical inputs must remain visible."
+            ),
+        }
+
+    @staticmethod
     def _build_replay_chart_price_path_audit(
         timeline, execution_audit, execution_candles_1m=None,
         candles_15m=None, candles_4h=None, swing_events=None,
@@ -17026,6 +17355,9 @@ class HistoricalReplayEngine:
                     "entry_decision_price_path_first_event": case.get("price_path_first_event"),
                     "entry_decision_price_path_complete": case.get("price_path_complete", False),
                 })
+            pre_entry_snapshot = HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
+                origin, case,
+            )
             path_cases.append({
                 "setup_id": setup, "side": side, "source": str(case.get("source") or "UNKNOWN"),
                 "candidate_time_ms": stamp(case.get("candidate_time_ms")),
@@ -17042,6 +17374,7 @@ class HistoricalReplayEngine:
                 "mae_r_full_observed_window": case.get("price_path_mae_r_full_observed_window"),
                 "tp1_progress_pct_to_first_event": case.get("price_path_tp1_progress_pct_to_first_event"),
                 "first_event_matches_execution_audit": case.get("price_path_first_event_matches_execution_audit"),
+                "entry_precondition_snapshot": pre_entry_snapshot,
                 "verified_fill": False,
             })
 
@@ -17148,6 +17481,8 @@ class HistoricalReplayEngine:
             path_cases, major_extreme_scorecard=major_extreme_scorecard,
             intermediate_replay_audit=intermediate_replay_audit,
         )
+        pre_entry_audit = HistoricalReplayEngine._build_replay_entry_precondition_audit(path_cases)
+        entry_quality_audit["pre_entry_context"] = pre_entry_audit
         for item in path_cases:
             origin = timeline_by_setup.get(str(item.get("setup_id") or ""))
             if origin is not None and origin.get("entry_decision_candidate_setup_is_new") is True:
@@ -17158,6 +17493,34 @@ class HistoricalReplayEngine:
                     "entry_decision_intermediate_context_status": item.get("intermediate_context_status"),
                     "entry_decision_intermediate_context_swing_id": item.get("intermediate_context_swing_id"),
                     "entry_decision_intermediate_context_lifecycle": item.get("intermediate_context_lifecycle"),
+                    "entry_decision_precondition_audit_status": (
+                        (item.get("entry_precondition_snapshot") or {}).get("status")
+                    ),
+                    "entry_decision_precondition_as_of_ms": (
+                        (item.get("entry_precondition_snapshot") or {}).get("as_of_time_ms")
+                    ),
+                    "entry_decision_precondition_lookahead_safe": (
+                        (item.get("entry_precondition_snapshot") or {}).get("lookahead_safe", False)
+                    ),
+                    "entry_decision_precondition_snapshot_json": json.dumps(
+                        item.get("entry_precondition_snapshot") or {},
+                        ensure_ascii=False, separators=(",", ":"),
+                    ),
+                    "entry_decision_precondition_daily_bias": (
+                        (item.get("entry_precondition_snapshot") or {}).get("v2_daily_bias")
+                    ),
+                    "entry_decision_precondition_structure_1h": (
+                        (item.get("entry_precondition_snapshot") or {}).get("structure_1h")
+                    ),
+                    "entry_decision_precondition_structure_4h": (
+                        (item.get("entry_precondition_snapshot") or {}).get("structure_4h")
+                    ),
+                    "entry_decision_precondition_trend_state": (
+                        (item.get("entry_precondition_snapshot") or {}).get("v2_trend_state")
+                    ),
+                    "entry_decision_precondition_breakout_state": (
+                        (item.get("entry_precondition_snapshot") or {}).get("v2_breakout_state")
+                    ),
                 })
 
         detail_15m = []
@@ -17506,6 +17869,15 @@ function renderQualityCohorts(){
  const rows=[];
  Object.entries(qualityAudit.by_entry_module||{}).forEach(([name,value])=>rows.push(["Module · "+name,value]));
  Object.entries(qualityAudit.by_major_context||{}).forEach(([name,value])=>rows.push(["Major · "+name,value]));
+ const preEntry=qualityAudit.pre_entry_context||{};
+ Object.entries(preEntry.by_module_and_factor||{}).forEach(([module,factors])=>{
+  Object.entries(factors||{}).forEach(([factor,buckets])=>{
+   Object.entries(buckets||{}).forEach(([state,value])=>{
+    rows.push(["Pre-entry · "+module+" · "+factor+"="+state,value]);
+   });
+  });
+ });
+ qualitySummary.textContent+=" Candidate-time snapshots: "+(preEntry.candidate_time_snapshot_count||0)+"/"+(preEntry.entry_case_count||0)+"; missing/rejected: "+(preEntry.missing_or_rejected_snapshot_count||0)+". V2 gates unchanged.";
  qualityBody.innerHTML="";
  rows.forEach(([name,value])=>{
   const tr=document.createElement("tr");
@@ -27237,6 +27609,9 @@ renderEventHistory();
         }
         summary["chart_price_path_audit"] = chart_price_path_audit
         summary["entry_quality_cohort_audit"] = chart_price_path_audit.get("entry_quality_cohort_audit") or {}
+        summary["entry_precondition_audit"] = (
+            summary["entry_quality_cohort_audit"].get("pre_entry_context") or {}
+        )
         # Replay is implemented inside this application file. Fingerprint the
         # exact embedded classes used by this run instead of looking for an optional
         # binance_replay.py sidecar that is not shipped by the standalone updater.
