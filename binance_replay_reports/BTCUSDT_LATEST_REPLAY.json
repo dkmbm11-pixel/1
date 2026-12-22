@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-22T00:00:00+00:00",
-    "selected_end_utc": "2026-12-22T05:51:17.475000+00:00",
+    "selected_end_utc": "2026-12-22T06:07:18.920000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -24,11 +24,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8420,
+        "record_count": 8421,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797918677475,
+        "requested_end_ms": 1797919638920,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797918300000,
+        "last_timestamp_ms": 1797919200000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -47,10 +47,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 67,
-          "api_rows_overlapping_database": 2717,
-          "database_rows_added_to_api": 5636,
-          "merged_unique_rows": 8420,
+          "api_rows_new_to_database": 68,
+          "api_rows_overlapping_database": 2716,
+          "database_rows_added_to_api": 5637,
+          "merged_unique_rows": 8421,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -70,7 +70,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797918677475,
+        "requested_end_ms": 1797919638920,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -116,11 +116,11 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 712,
+          "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797918677475,
+          "requested_end_ms": 1797919638920,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797915600000,
+          "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -139,10 +139,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -160,11 +160,11 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 712,
+          "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797918677475,
+          "requested_end_ms": 1797919638920,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797915600000,
+          "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -183,10 +183,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -202,7 +202,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795413077476,
+        "source_window_start_ms": 1795414038921,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -218,10 +218,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -249,10 +249,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -302,7 +302,7 @@
           "database_rows_available": 8353,
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
-          "merged_unique_rows": 8420
+          "merged_unique_rows": 8421
         },
         "top_trader_accounts_1h": {
           "status": "PASS",
@@ -316,7 +316,7 @@
           "database_rows_available": 699,
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
-          "merged_unique_rows": 712
+          "merged_unique_rows": 713
         },
         "top_trader_positions_1h": {
           "status": "PASS",
@@ -330,7 +330,7 @@
           "database_rows_available": 699,
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
-          "merged_unique_rows": 712
+          "merged_unique_rows": 713
         }
       },
       "policy": "Unique source timestamps are reconciled across API and DB fallback. Raw duplicate rows and rows with invalid timestamps are reported separately; API values continue to win exact-timestamp merges. This audit checks source accounting only and does not establish coverage completeness or signal quality."
@@ -356,7 +356,7 @@
         "partition_count": 4,
         "integrity_ok_count": 4,
         "integrity_error_count": 0,
-        "total_file_size_bytes": 19169280,
+        "total_file_size_bytes": 19177472,
         "total_table_counts": {
           "ohlcv_candles": 32781,
           "metric_snapshots": 18316,
@@ -364,34 +364,16 @@
           "key_liquidation_observations": 36,
           "source_watermarks": 13,
           "collection_gaps": 0,
-          "capture_runs": 24
+          "capture_runs": 25
         },
         "capture_run_status_counts": {
           "ANALYZE_SUCCESS": 12,
-          "COLLECTOR_PARTIAL": 10,
+          "COLLECTOR_PARTIAL": 11,
           "COLLECTOR_SUCCESS": 2
         },
         "latest_capture_run": {
-          "run_id": "5b6f3867283a4397b36d285018bfde03",
-          "captured_at_ms": 1797915540410,
-          "status": "ANALYZE_SUCCESS",
-          "details": {
-            "heatmap_persisted": false,
-            "key_liquidation_levels": {
-              "observations_recorded": 3,
-              "observations_refreshed": 0,
-              "ranges_received": 3,
-              "snapshots_inserted": 3,
-              "unchanged_skipped": 0
-            },
-            "liquidation_results_received": true,
-            "ohlc_source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · no API key",
-            "ohlc_status": "READY"
-          }
-        },
-        "latest_collector_run": {
-          "run_id": "bc086aea21c74f3da3df6c39e9485b99",
-          "captured_at_ms": 1797904671773,
+          "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
+          "captured_at_ms": 1797919402971,
           "status": "COLLECTOR_PARTIAL",
           "details": {
             "collector": "GITHUB_ACTIONS",
@@ -416,65 +398,227 @@
             ],
             "results": [
               {
+                "api_failure_class": "GEO_RESTRICTED",
                 "dataset": "BINANCE_SPOT:1m",
-                "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "api.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "api1.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "api2.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  }
+                ],
+                "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "BINANCE_USDM_FUTURES:1m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "BINANCE_USDM_FUTURES:5m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "BINANCE_USDM_FUTURES:15m",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "BINANCE_USDM_FUTURES:1h",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "BINANCE_USDM_FUTURES:4h",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "BINANCE_USDM_FUTURES:1d",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "funding_rate",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
-                "api_window_start_ms": 1795399071773,
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "api_window_start_ms": 1795413802971,
                 "dataset": "open_interest",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "history_window_truncated": false,
                 "inserted": 0,
                 "months": [],
@@ -482,23 +626,373 @@
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "top_trader_positions",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                 "dataset": "top_trader_accounts",
-                "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               }
             ],
             "runtime": {
-              "github_event_name": "schedule",
-              "github_run_id": "50949406747",
+              "github_event_name": "push",
+              "github_run_id": "50986494162",
+              "runner_arch": "X64",
+              "runner_environment": "github-hosted",
+              "runner_os": "Linux"
+            }
+          }
+        },
+        "latest_collector_run": {
+          "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
+          "captured_at_ms": 1797919402971,
+          "status": "COLLECTOR_PARTIAL",
+          "details": {
+            "collector": "GITHUB_ACTIONS",
+            "failed_datasets": [
+              "BINANCE_SPOT:1m",
+              "BINANCE_USDM_FUTURES:1m",
+              "BINANCE_USDM_FUTURES:5m",
+              "BINANCE_USDM_FUTURES:15m",
+              "BINANCE_USDM_FUTURES:1h",
+              "BINANCE_USDM_FUTURES:4h",
+              "BINANCE_USDM_FUTURES:1d",
+              "funding_rate",
+              "open_interest",
+              "top_trader_positions",
+              "top_trader_accounts"
+            ],
+            "heatmap_stored": false,
+            "partial": true,
+            "restored_months": [
+              "2026-11",
+              "2026-12"
+            ],
+            "results": [
+              {
+                "api_failure_class": "GEO_RESTRICTED",
+                "dataset": "BINANCE_SPOT:1m",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "api.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "api1.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "api2.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  }
+                ],
+                "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "BINANCE_USDM_FUTURES:1m",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "BINANCE_USDM_FUTURES:5m",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "BINANCE_USDM_FUTURES:15m",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "BINANCE_USDM_FUTURES:1h",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "BINANCE_USDM_FUTURES:4h",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "BINANCE_USDM_FUTURES:1d",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "funding_rate",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "api_window_start_ms": 1795413802971,
+                "dataset": "open_interest",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "history_window_truncated": false,
+                "inserted": 0,
+                "months": [],
+                "requested_start_ms": 1797858600001,
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "top_trader_positions",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              },
+              {
+                "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                "dataset": "top_trader_accounts",
+                "endpoint_attempts": [
+                  {
+                    "endpoint": "fapi.binance.com",
+                    "failure_class": "GEO_RESTRICTED",
+                    "http_status": 451
+                  },
+                  {
+                    "endpoint": "fapi1.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  },
+                  {
+                    "endpoint": "fapi2.binance.com",
+                    "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                    "http_status": 202
+                  }
+                ],
+                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "inserted": 0,
+                "months": [],
+                "status": "UNAVAILABLE"
+              }
+            ],
+            "runtime": {
+              "github_event_name": "push",
+              "github_run_id": "50986494162",
               "runner_arch": "X64",
               "runner_environment": "github-hosted",
               "runner_os": "Linux"
@@ -599,7 +1093,7 @@
           },
           {
             "month": "2026-12",
-            "file_size_bytes": 15003648,
+            "file_size_bytes": 15011840,
             "integrity_check": "ok",
             "schema_version": "3",
             "table_counts": {
@@ -609,7 +1103,7 @@
               "key_liquidation_observations": 36,
               "source_watermarks": 13,
               "collection_gaps": 0,
-              "capture_runs": 24
+              "capture_runs": 25
             },
             "ohlcv_by_market_interval": {
               "BINANCE_SPOT:1m": 10085,
@@ -668,30 +1162,12 @@
             "collection_gap_status_counts": {},
             "capture_run_status_counts": {
               "ANALYZE_SUCCESS": 12,
-              "COLLECTOR_PARTIAL": 10,
+              "COLLECTOR_PARTIAL": 11,
               "COLLECTOR_SUCCESS": 2
             },
             "latest_capture_run": {
-              "run_id": "5b6f3867283a4397b36d285018bfde03",
-              "captured_at_ms": 1797915540410,
-              "status": "ANALYZE_SUCCESS",
-              "details": {
-                "heatmap_persisted": false,
-                "key_liquidation_levels": {
-                  "observations_recorded": 3,
-                  "observations_refreshed": 0,
-                  "ranges_received": 3,
-                  "snapshots_inserted": 3,
-                  "unchanged_skipped": 0
-                },
-                "liquidation_results_received": true,
-                "ohlc_source": "Binance USDⓈ-M Futures public Klines · BTCUSDT · no API key",
-                "ohlc_status": "READY"
-              }
-            },
-            "latest_collector_run": {
-              "run_id": "bc086aea21c74f3da3df6c39e9485b99",
-              "captured_at_ms": 1797904671773,
+              "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
+              "captured_at_ms": 1797919402971,
               "status": "COLLECTOR_PARTIAL",
               "details": {
                 "collector": "GITHUB_ACTIONS",
@@ -716,65 +1192,227 @@
                 ],
                 "results": [
                   {
+                    "api_failure_class": "GEO_RESTRICTED",
                     "dataset": "BINANCE_SPOT:1m",
-                    "error": "RuntimeError: https://api.binance.com: HTTPError: HTTP Error 451:  | https://api1.binance.com: HTTPError: HTTP Error 451:  | https://api2.binance.com: HTTPError: HTTP Error 451: ",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "api.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "api1.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "api2.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "BINANCE_USDM_FUTURES:1m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "BINANCE_USDM_FUTURES:5m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "BINANCE_USDM_FUTURES:15m",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "BINANCE_USDM_FUTURES:1h",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "BINANCE_USDM_FUTURES:4h",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "BINANCE_USDM_FUTURES:1d",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "funding_rate",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
-                    "api_window_start_ms": 1795399071773,
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "api_window_start_ms": 1795413802971,
                     "dataset": "open_interest",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "history_window_truncated": false,
                     "inserted": 0,
                     "months": [],
@@ -782,23 +1420,373 @@
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "top_trader_positions",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
                     "dataset": "top_trader_accounts",
-                    "error": "RuntimeError: https://fapi.binance.com: HTTPError: HTTP Error 451:  | https://fapi1.binance.com: RuntimeError: HTTP 202 | https://fapi2.binance.com: RuntimeError: HTTP 202",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   }
                 ],
                 "runtime": {
-                  "github_event_name": "schedule",
-                  "github_run_id": "50949406747",
+                  "github_event_name": "push",
+                  "github_run_id": "50986494162",
+                  "runner_arch": "X64",
+                  "runner_environment": "github-hosted",
+                  "runner_os": "Linux"
+                }
+              }
+            },
+            "latest_collector_run": {
+              "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
+              "captured_at_ms": 1797919402971,
+              "status": "COLLECTOR_PARTIAL",
+              "details": {
+                "collector": "GITHUB_ACTIONS",
+                "failed_datasets": [
+                  "BINANCE_SPOT:1m",
+                  "BINANCE_USDM_FUTURES:1m",
+                  "BINANCE_USDM_FUTURES:5m",
+                  "BINANCE_USDM_FUTURES:15m",
+                  "BINANCE_USDM_FUTURES:1h",
+                  "BINANCE_USDM_FUTURES:4h",
+                  "BINANCE_USDM_FUTURES:1d",
+                  "funding_rate",
+                  "open_interest",
+                  "top_trader_positions",
+                  "top_trader_accounts"
+                ],
+                "heatmap_stored": false,
+                "partial": true,
+                "restored_months": [
+                  "2026-11",
+                  "2026-12"
+                ],
+                "results": [
+                  {
+                    "api_failure_class": "GEO_RESTRICTED",
+                    "dataset": "BINANCE_SPOT:1m",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "api.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "api1.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "api2.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "BINANCE_USDM_FUTURES:1m",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "BINANCE_USDM_FUTURES:5m",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "BINANCE_USDM_FUTURES:15m",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "BINANCE_USDM_FUTURES:1h",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "BINANCE_USDM_FUTURES:4h",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "BINANCE_USDM_FUTURES:1d",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "funding_rate",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "api_window_start_ms": 1795413802971,
+                    "dataset": "open_interest",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "history_window_truncated": false,
+                    "inserted": 0,
+                    "months": [],
+                    "requested_start_ms": 1797858600001,
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "top_trader_positions",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  },
+                  {
+                    "api_failure_class": "MIXED_ENDPOINT_FAILURE",
+                    "dataset": "top_trader_accounts",
+                    "endpoint_attempts": [
+                      {
+                        "endpoint": "fapi.binance.com",
+                        "failure_class": "GEO_RESTRICTED",
+                        "http_status": 451
+                      },
+                      {
+                        "endpoint": "fapi1.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      },
+                      {
+                        "endpoint": "fapi2.binance.com",
+                        "failure_class": "NON_FINAL_HTTP_RESPONSE",
+                        "http_status": 202
+                      }
+                    ],
+                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "inserted": 0,
+                    "months": [],
+                    "status": "UNAVAILABLE"
+                  }
+                ],
+                "runtime": {
+                  "github_event_name": "push",
+                  "github_run_id": "50986494162",
                   "runner_arch": "X64",
                   "runner_environment": "github-hosted",
                   "runner_os": "Linux"
@@ -862,7 +1850,7 @@
           }
         },
         "query_start_ms": 1794700800000,
-        "query_end_ms": 1797918677475,
+        "query_end_ms": 1797919638920,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -879,13 +1867,13 @@
           "interval": "15m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 3671,
-          "expected_rows": 3671,
+          "api_rows_returned": 3672,
+          "expected_rows": 3672,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 3671,
+          "merged_rows": 3672,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -895,13 +1883,13 @@
           "interval": "1h",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 917,
-          "expected_rows": 917,
+          "api_rows_returned": 918,
+          "expected_rows": 918,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 917,
+          "merged_rows": 918,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -943,13 +1931,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8782,
-          "expected_rows": 8782,
+          "api_rows_returned": 8785,
+          "expected_rows": 8785,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8782,
+          "merged_rows": 8785,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -959,13 +1947,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8782,
-          "expected_rows": 8782,
+          "api_rows_returned": 8785,
+          "expected_rows": 8785,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8782,
+          "merged_rows": 8785,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -975,13 +1963,13 @@
           "interval": "1m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 43551,
-          "expected_rows": 43551,
+          "api_rows_returned": 43567,
+          "expected_rows": 43567,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 43551,
+          "merged_rows": 43567,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -991,10 +1979,10 @@
         "status": "READY",
         "interval": "1m",
         "max_range_days": 45,
-        "record_count": 43551,
-        "expected_rows": 43551,
+        "record_count": 43567,
+        "expected_rows": 43567,
         "first_close_time_ms": 1795305659999,
-        "last_close_time_ms": 1797918659999,
+        "last_close_time_ms": 1797919619999,
         "gap_count": 0,
         "source_mode": "API_ONLY"
       },
@@ -1065,14 +2053,14 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2903,
+    "replay_bars_15m": 2904,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2850,
-      "open_interest_delta_1h": 2847,
-      "open_interest_delta_4h": 2835,
-      "funding": 2903,
-      "top_trader_positions": 2847,
-      "top_trader_accounts": 2847
+      "open_interest_delta_15m": 2851,
+      "open_interest_delta_1h": 2848,
+      "open_interest_delta_4h": 2836,
+      "funding": 2904,
+      "top_trader_positions": 2848,
+      "top_trader_accounts": 2848
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 36,
@@ -1114,14 +2102,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 78,
+      "bars_with_any_valid_range": 79,
       "bars_by_range": {
-        "24h": 78,
-        "3d": 78,
-        "7d": 78
+        "24h": 79,
+        "3d": 79,
+        "7d": 79
       },
-      "bars_with_long_zones": 78,
-      "bars_with_short_zones": 78,
+      "bars_with_long_zones": 79,
+      "bars_with_short_zones": 79,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -1133,11 +2121,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8420,
+        "record_count": 8421,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797918677475,
+        "requested_end_ms": 1797919638920,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797918300000,
+        "last_timestamp_ms": 1797919200000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -1156,10 +2144,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 67,
-          "api_rows_overlapping_database": 2717,
-          "database_rows_added_to_api": 5636,
-          "merged_unique_rows": 8420,
+          "api_rows_new_to_database": 68,
+          "api_rows_overlapping_database": 2716,
+          "database_rows_added_to_api": 5637,
+          "merged_unique_rows": 8421,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -1179,7 +2167,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797918677475,
+        "requested_end_ms": 1797919638920,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -1225,11 +2213,11 @@
         "status": "PARTIAL",
         "positions": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 712,
+          "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797918677475,
+          "requested_end_ms": 1797919638920,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797915600000,
+          "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -1248,10 +2236,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -1269,11 +2257,11 @@
         },
         "accounts": {
           "status": "PARTIAL_WINDOW",
-          "record_count": 712,
+          "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797918677475,
+          "requested_end_ms": 1797919638920,
           "first_timestamp_ms": 1795356000000,
-          "last_timestamp_ms": 1797915600000,
+          "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
           "gap_count": 0,
           "gaps": [],
@@ -1292,10 +2280,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -1311,7 +2299,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795413077476,
+        "source_window_start_ms": 1795414038921,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -1327,10 +2315,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -1358,10 +2346,10 @@
             "database_rows_invalid_timestamp": 0,
             "database_duplicate_timestamp_rows": 0,
             "database_rows_before_merge": 699,
-            "api_rows_new_to_database": 13,
-            "api_rows_overlapping_database": 683,
-            "database_rows_added_to_api": 16,
-            "merged_unique_rows": 712,
+            "api_rows_new_to_database": 14,
+            "api_rows_overlapping_database": 682,
+            "database_rows_added_to_api": 17,
+            "merged_unique_rows": 713,
             "database_records_used": true,
             "api_records_used": true,
             "integrity_status": "PASS",
@@ -1383,11 +2371,11 @@
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 237,
-      "WAIT_SETUP": 2666
+      "WAIT_SETUP": 2667
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
-      "WAIT_NO_VALID_ENTRY": 2666
+      "WAIT_NO_VALID_ENTRY": 2667
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
@@ -1395,7 +2383,7 @@
       "INVALIDATED": 74,
       "STALE_REVERSAL_EVENT": 549,
       "SWEEP_RECLAIM_WATCH": 148,
-      "WAIT_SWEEP": 2040
+      "WAIT_SWEEP": 2041
     },
     "decision_engine_v2_reversal_short_state_counts": {
       "CONFIRMED_REVERSAL": 11,
@@ -1403,14 +2391,14 @@
       "INVALIDATED": 41,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 1994
+      "WAIT_SWEEP": 1995
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
       "NO_COMPRESSION": 1940,
-      "PRE_BREAKOUT_WATCH": 851
+      "PRE_BREAKOUT_WATCH": 852
     },
     "decision_engine_v2_trend_state_counts": {
       "ENTRY_CANDIDATE": 23,
@@ -1418,7 +2406,7 @@
       "WAIT_1H_4H_ALIGNMENT": 1616,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 4,
-      "WAIT_SPOT_FUTURES_FLOW": 431,
+      "WAIT_SPOT_FUTURES_FLOW": 432,
       "WAIT_TARGET_CONFIRMATION": 7
     },
     "decision_engine_v2_candidate_bars": 237,
@@ -3567,12 +4555,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2868,
+      "NOT_EVALUATED": 2869,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2868,
+      "NOT_EVALUATED": 2869,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -4751,7 +5739,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2903
+      "WAIT_NO_VALID_ENTRY": 2904
     },
     "pre_breakout_watch_events": 46,
     "pre_breakout_watch_instances": 46,
@@ -6154,11 +7142,11 @@
       }
     ],
     "failed_breakout_state_events": 69,
-    "reversal_pre_alert_events": 3098,
-    "reversal_setup_events": 2347,
-    "reversal_setup_lifecycle_events": 2347,
-    "reversal_setup_instances": 617,
-    "reversal_setup_active_instances": 0,
+    "reversal_pre_alert_events": 3099,
+    "reversal_setup_events": 2348,
+    "reversal_setup_lifecycle_events": 2348,
+    "reversal_setup_instances": 618,
+    "reversal_setup_active_instances": 1,
     "reversal_setup_terminal_outcomes": {
       "BOTH_LANES_TERMINAL": 57,
       "EXPIRED": 140,
@@ -8288,7 +9276,7 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 183,
-      "WAIT_DAILY_BIAS": 1371,
+      "WAIT_DAILY_BIAS": 1372,
       "WAIT_FLOW": 1194,
       "WAIT_FLOW_CONFIRMATION": 53
     },
@@ -8296,14 +9284,14 @@
       "ALIGNED": 155,
       "COUNTER_DAILY_TREND": 183,
       "DAILY_BIAS_UNAVAILABLE": 1095,
-      "DAILY_STRUCTURE_MIXED": 276,
+      "DAILY_STRUCTURE_MIXED": 277,
       "NOT_CHECKED": 1194
     },
     "trend_trade_gate_reason_counts": {
       "Chưa có nến 15m rejection tại swing 1H phù hợp; không dùng riêng bias/liquidation để tạo Entry.": 16,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 276,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 277,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1095,
       "Directional flow chưa có một hướng trọng số rõ ràng.": 1194,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 53,
@@ -8311,7 +9299,7 @@
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
-      "WAIT_NO_VALID_ENTRY": 2666
+      "WAIT_NO_VALID_ENTRY": 2667
     },
     "entry_decision_selected_side_counts": {
       "LONG": 94,
@@ -8326,19 +9314,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 237,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11423,
-      "NO_PLAN_AVAILABLE": 11533,
+      "PLAN_NOT_STRUCTURALLY_READY": 11427,
+      "NO_PLAN_AVAILABLE": 11537,
       "SELECTED_STRUCTURAL_CANDIDATE": 237,
       "LOWER_PRIORITY_SAME_DIRECTION": 24,
       "TARGET_NOT_MARKET_VALIDATED": 7
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5806,
-      "REVERSAL_EARLY": 5806,
-      "BREAKOUT_RETEST": 2903,
-      "BREAKOUT_EARLY": 2903,
-      "BREAKOUT_NO_RETEST": 2903,
-      "TREND": 2903
+      "REVERSAL_CONFIRMED": 5808,
+      "REVERSAL_EARLY": 5808,
+      "BREAKOUT_RETEST": 2904,
+      "BREAKOUT_EARLY": 2904,
+      "BREAKOUT_NO_RETEST": 2904,
+      "TREND": 2904
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "TREND": 23,
@@ -10028,8 +11016,8 @@
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "execution_timeframe": "1m",
-      "execution_candles_loaded": 43551,
-      "execution_window_end_ms": 1797918659999,
+      "execution_candles_loaded": 43567,
+      "execution_window_end_ms": 1797919619999,
       "max_forward_bars_15m": 32,
       "max_forward_minutes": 480,
       "candidate_setups": 127,
@@ -46453,11 +47441,11 @@
         "Execution outcomes remain closed-OHLC touch proxies, not verified exchange fills; fees, slippage and PnL are not modeled."
       ]
     },
-    "event_count": 12752,
+    "event_count": 12756,
     "first_replay_time_utc": "2026-11-22T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-22T05:44:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-22T05:59:59.999000+00:00",
     "first_price": 60283.7,
-    "last_price": 44888.9
+    "last_price": 44783.1
   },
   "events": [
     {
@@ -234992,6 +235980,70 @@
       "direction": "SHORT",
       "state": "OBSERVATION_ZONE",
       "details": "Level 45250.0 · score 18 · OBSERVATION ZONE SHORT: $45,250.0 cách giá 0.80% · approach 18/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T05:59:59.999000+00:00",
+      "price": 44783.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 35"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T05:59:59.999000+00:00",
+      "price": 44783.1,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T05:59:59.999000+00:00",
+      "price": 44783.1,
+      "direction": "LONG",
+      "state": "PRE_REVERSAL_ALERT",
+      "details": "Level 44786.0 · score 65 · PRE-REVERSAL ALERT LONG: vùng $44,786.0 cách giá 0.01% · total 65/100; chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T05:59:59.999000+00:00",
+      "price": 44783.1,
+      "direction": "SHORT",
+      "setup_id": "SHORT-0323",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_ARMED",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_ARMED",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 44746.62,
+      "early_entry_max": 44788.46,
+      "early_take_profit_1": null,
+      "early_stop_loss": 45079.61,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 43653.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BEARISH_CHOCH_RETEST",
+      "level": 44786.0,
+      "details": "signal BEARISH_CHOCH_RETEST · level 44786.0 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
     }
   ]
 }
