@@ -16261,6 +16261,8 @@ class HistoricalReplayEngine:
             "confirmed_major_count": 0,
             "confirmed_intermediate_count": 0,
             "confirmed_micro_count": 0,
+            "major_structure_break_count": 0,
+            "major_anchor_sweep_count": 0,
             "active_major_swing_id": None,
             "active_major_type": None,
             "active_major_direction": "UNRESOLVED",
@@ -16351,6 +16353,8 @@ class HistoricalReplayEngine:
         classified = []
         active_major = None
         layer_counts = {"MAJOR": 0, "INTERMEDIATE": 0, "MICRO": 0, "BASELINE": 0}
+        major_structure_break_count = 0
+        major_anchor_sweep_count = 0
         for pivot in alternating:
             previous = classified[-1] if classified else None
             excursion = abs(pivot["price"] - previous["price"]) if previous else None
@@ -16366,22 +16370,76 @@ class HistoricalReplayEngine:
             )
             if previous is None:
                 layer = "BASELINE"
+                layer_reason = "INITIAL_BASELINE"
             elif atr_multiple is None:
                 layer = "MICRO"
+                layer_reason = "ATR_UNAVAILABLE"
             elif atr_multiple >= major_atr_multiple:
                 layer = "MAJOR"
+                layer_reason = "ATR_THRESHOLD"
             elif atr_multiple >= intermediate_atr_multiple:
                 layer = "INTERMEDIATE"
+                layer_reason = "ATR_THRESHOLD"
             else:
                 layer = "MICRO"
+                layer_reason = "ATR_THRESHOLD"
 
             swing_id = f"4H:{pivot['type']}:{pivot['time_ms']}"
             parent_major_id = active_major.get("swing_id") if active_major else None
+            major_anchor_price = (
+                float(active_major.get("price"))
+                if active_major and active_major.get("price") is not None else None
+            )
             major_leg_direction = (
                 "BULLISH" if active_major and active_major.get("type") == "LOW"
                 else "BEARISH" if active_major else "UNRESOLVED"
             )
-            if layer == "MAJOR":
+            try:
+                pivot_close = float(rows[pivot["index"]].get("close"))
+            except (TypeError, ValueError, OverflowError, IndexError):
+                pivot_close = None
+
+            # A same-side breach of the active Major anchor is a structural
+            # regime break. It must not be hidden as an Intermediate pullback
+            # merely because the pivot-to-pivot move falls just below 4 ATR.
+            anchor_breach_state = "NO_ACTIVE_MAJOR_ANCHOR"
+            anchor_break_bias = None
+            anchor_wick_only = False
+            structural_anchor_break = False
+            if active_major and major_anchor_price is not None:
+                if active_major.get("type") == "LOW" and pivot["type"] == "LOW" and pivot["price"] < major_anchor_price:
+                    if pivot_close is not None and pivot_close < major_anchor_price:
+                        anchor_breach_state = "CONFIRMED_CLOSE_BREAK"
+                        anchor_break_bias = "BEARISH"
+                        structural_anchor_break = True
+                    else:
+                        anchor_breach_state = "WICK_ONLY_SWEEP"
+                        anchor_wick_only = True
+                elif active_major.get("type") == "HIGH" and pivot["type"] == "HIGH" and pivot["price"] > major_anchor_price:
+                    if pivot_close is not None and pivot_close > major_anchor_price:
+                        anchor_breach_state = "CONFIRMED_CLOSE_BREAK"
+                        anchor_break_bias = "BULLISH"
+                        structural_anchor_break = True
+                    else:
+                        anchor_breach_state = "WICK_ONLY_SWEEP"
+                        anchor_wick_only = True
+                else:
+                    anchor_breach_state = "NO_BREACH"
+
+            if structural_anchor_break:
+                layer = "MAJOR"
+                layer_reason = "MAJOR_ANCHOR_CLOSE_BREAK"
+                major_structure_break_count += 1
+            elif anchor_wick_only:
+                # A wick through the anchor may be a liquidity sweep. It is
+                # neither a trend pullback Entry reference nor a confirmed break.
+                major_anchor_sweep_count += 1
+
+            if structural_anchor_break:
+                role = "MAJOR_STRUCTURE_BREAK_" + pivot["type"]
+            elif anchor_wick_only:
+                role = "SWEEP_BELOW_MAJOR_ANCHOR" if pivot["type"] == "LOW" else "SWEEP_ABOVE_MAJOR_ANCHOR"
+            elif layer == "MAJOR":
                 role = "MAJOR_TURN_" + pivot["type"]
             elif layer == "INTERMEDIATE" and active_major:
                 if major_leg_direction == "BULLISH":
@@ -16394,7 +16452,9 @@ class HistoricalReplayEngine:
                 role = "MICRO_NOISE" if layer == "MICRO" else "INITIAL_BASELINE"
 
             intermediate_entry_candidate_eligible = bool(
-                layer == "INTERMEDIATE" and (
+                not structural_anchor_break
+                and not anchor_wick_only
+                and layer == "INTERMEDIATE" and (
                     (major_leg_direction == "BULLISH" and pivot["type"] == "LOW" and role == "PULLBACK_LOW")
                     or
                     (major_leg_direction == "BEARISH" and pivot["type"] == "HIGH" and role == "PULLBACK_HIGH")
@@ -16409,6 +16469,8 @@ class HistoricalReplayEngine:
                 if intermediate_entry_candidate_eligible and intermediate_entry_candidate_side == "LONG"
                 else "PULLBACK_HIGH_WITHIN_ACTIVE_BEARISH_MAJOR_LEG"
                 if intermediate_entry_candidate_eligible and intermediate_entry_candidate_side == "SHORT"
+                else "MAJOR_ANCHOR_BREACH_NOT_PULLBACK"
+                if structural_anchor_break or anchor_wick_only
                 else "NOT_A_COUNTER_LEG_MAJOR_PULLBACK"
             )
 
@@ -16416,9 +16478,11 @@ class HistoricalReplayEngine:
                 "swing_id": swing_id,
                 "type": pivot["type"],
                 "layer": layer,
+                "layer_reason": layer_reason,
                 "role": role,
                 "index": pivot["index"],
                 "price": round(pivot["price"], 8),
+                "pivot_close": round(pivot_close, 8) if pivot_close is not None else None,
                 "pivot_time_ms": pivot["time_ms"],
                 "confirmed_at_ms": pivot["confirmed_at_ms"],
                 "confirmation_delay_4h_bars": right_bars,
@@ -16432,7 +16496,14 @@ class HistoricalReplayEngine:
                 "atr_at_pivot": round(atr, 8) if atr is not None else None,
                 "excursion_atr_multiple": round(atr_multiple, 4) if atr_multiple is not None else None,
                 "parent_major_swing_id": parent_major_id,
+                "major_anchor_price": round(major_anchor_price, 8) if major_anchor_price is not None else None,
+                "major_anchor_breach_state": anchor_breach_state,
+                "structure_break_bias": anchor_break_bias,
                 "major_leg_direction": major_leg_direction,
+                "major_leg_direction_after_pivot": (
+                    ("BULLISH" if pivot["type"] == "LOW" else "BEARISH")
+                    if layer == "MAJOR" else major_leg_direction
+                ),
                 "intermediate_entry_candidate_eligible": intermediate_entry_candidate_eligible,
                 "intermediate_entry_candidate_side": intermediate_entry_candidate_side,
                 "intermediate_entry_candidate_reason": intermediate_entry_candidate_reason,
@@ -16471,6 +16542,8 @@ class HistoricalReplayEngine:
             "confirmed_major_count": layer_counts["MAJOR"],
             "confirmed_intermediate_count": layer_counts["INTERMEDIATE"],
             "confirmed_micro_count": layer_counts["MICRO"],
+            "major_structure_break_count": major_structure_break_count,
+            "major_anchor_sweep_count": major_anchor_sweep_count,
             "intermediate_entry_candidate_count": sum(
                 1 for item in classified
                 if item.get("intermediate_entry_candidate_eligible") is True
@@ -25537,6 +25610,8 @@ class HistoricalReplayEngine:
             "confirmed_major_count_latest_window": cached_4h_swing_map.get("confirmed_major_count", 0),
             "confirmed_intermediate_count_latest_window": cached_4h_swing_map.get("confirmed_intermediate_count", 0),
             "confirmed_micro_count_latest_window": cached_4h_swing_map.get("confirmed_micro_count", 0),
+            "major_structure_break_count": cached_4h_swing_map.get("major_structure_break_count", 0),
+            "major_anchor_sweep_count": cached_4h_swing_map.get("major_anchor_sweep_count", 0),
             "replay_confirmed_swing_event_count": len(four_hour_swing_events),
             "replay_swing_layer_event_counts": dict(sorted(four_hour_swing_layer_event_counts.items())),
             "replay_swing_role_event_counts": dict(sorted(four_hour_swing_role_event_counts.items())),
@@ -25573,6 +25648,8 @@ class HistoricalReplayEngine:
                 "The Intermediate pullback reference can only widen the V2 trend stop beyond the confirmed 4H correction extreme; it cannot create Entry, change Market Bias, or bypass 1D/4H/1H/15M, flow, target, or minimum-RR gates.",
                 "A pullback reference expires when a newer Intermediate continuation swing or a new Major pivot becomes active; only the latest eligible correction under the active Major is passed to V2.",
                 "The 4H active Major leg direction describes the leg from its pivot, not the overall Market Bias.",
+                "A confirmed 4H close beyond the active Major same-side anchor forces a MAJOR_STRUCTURE_BREAK pivot even below the ATR threshold; a wick-only breach is labeled as a sweep and cannot become an Intermediate Entry reference.",
+                "Major anchor breaks are detected only after the pivot's two right-hand 4H candles close; the break candle close is checked against the prior active Major anchor.",
                 "ATR is calculated only from candles at or before the pivot candle; no future volatility is used.",
             ],
         }
