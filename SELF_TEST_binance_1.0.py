@@ -1998,6 +1998,94 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertEqual(chart["entry_quality_audit"]["entry_case_count"], 2)
         self.assertTrue(all(marker["kind"] != "system" for marker in chart["detail_1m"][0]["markers"]))
 
+    def test_fixed_horizon_event_metrics_measure_1r_barriers_without_entry_candle(self):
+        entry_ms = 1_800_300_000_000
+        path = []
+        for index in range(1, 16):
+            high, low = (106.0, 99.0) if index == 2 else (102.0, 99.0)
+            path.append({
+                "time_ms": entry_ms + index * 60_000,
+                "open": 100.0, "high": high, "low": low, "close": 101.0,
+            })
+        metrics = APP.HistoricalReplayEngine._calculate_replay_fixed_horizon_path_metrics(
+            path, "LONG", 100.0, 5.0, entry_ms, interval_ms=60_000,
+        )
+        self.assertTrue(metrics["15m"]["complete"])
+        self.assertEqual(metrics["15m"]["first_barrier"], "PROFIT_1R_FIRST")
+        self.assertEqual(metrics["15m"]["first_barrier_time_ms"], entry_ms + 120_000)
+        self.assertAlmostEqual(metrics["15m"]["mfe_r"], 1.2)
+        self.assertAlmostEqual(metrics["15m"]["mae_r"], 0.2)
+        self.assertFalse(metrics["1h"]["complete"])
+        self.assertEqual(metrics["1h"]["first_barrier"], "PROFIT_1R_FIRST")
+        self.assertIsNone(metrics["1h"]["mfe_r"])
+        self.assertEqual(metrics["1h"]["barrier_state"], "PROFIT_1R_FIRST")
+
+    def test_entry_signal_event_study_deduplicates_and_splits_long_short_context(self):
+        def metric(first_barrier, mfe, mae):
+            return {
+                "complete": True,
+                "first_barrier": first_barrier,
+                "barrier_state": first_barrier,
+                "mfe_r": mfe,
+                "mae_r": mae,
+            }
+
+        long_case = {
+            "setup_id": "EVENT-LONG-1", "side": "LONG", "source": "REVERSAL_EARLY",
+            "entry_time_ms": 1_800_400_000_000, "entry_price": 100.0,
+            "candidate_time_ms": 1_800_399_000_000,
+            "entry_precondition_snapshot": {
+                "lookahead_safe": True, "v2_reversal_long_state": "EARLY_TRIGGERED",
+                "v2_reversal_short_state": "BLOCKED", "structure_1h": "BEARISH_LH_LL",
+            },
+            "fixed_horizon_metrics": {
+                horizon: metric(
+                    "PROFIT_1R_FIRST" if horizon == "15m" else None,
+                    1.2 if horizon == "15m" else None,
+                    0.2 if horizon == "15m" else None,
+                )
+                for horizon in ("15m", "1h", "4h", "8h")
+            },
+        }
+        duplicate = {**long_case, "source": "DUPLICATE_SHOULD_NOT_COUNT"}
+        short_case = {
+            "setup_id": "EVENT-SHORT-1", "side": "SHORT", "source": "REVERSAL_CONFIRMED",
+            "entry_time_ms": 1_800_500_000_000, "entry_price": 100.0,
+            "candidate_time_ms": 1_800_499_000_000,
+            "entry_precondition_snapshot": {"lookahead_safe": False, "v2_reversal_short_state": "TRIGGERED"},
+            "fixed_horizon_metrics": {
+                horizon: metric(
+                    "LOSS_1R_FIRST" if horizon == "15m" else None,
+                    0.1 if horizon == "15m" else None,
+                    1.0 if horizon == "15m" else None,
+                )
+                for horizon in ("15m", "1h", "4h", "8h")
+            },
+        }
+        study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
+            [long_case, duplicate, short_case]
+        )
+        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.0")
+        self.assertEqual(study["unique_setup_count"], 2)
+        self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
+        self.assertEqual(study["estimated_entry_touch_case_count"], 2)
+        self.assertEqual(study["lookahead_safe_candidate_snapshot_count"], 1)
+        self.assertEqual(study["missing_or_rejected_candidate_snapshot_count"], 1)
+        self.assertIn("LONG|REVERSAL_EARLY", study["by_side_source"])
+        self.assertIn("SHORT|REVERSAL_CONFIRMED", study["by_side_source"])
+        long_stats = study["by_side_source"]["LONG|REVERSAL_EARLY"]["horizons"]["15m"]
+        short_stats = study["by_side_source"]["SHORT|REVERSAL_CONFIRMED"]["horizons"]["15m"]
+        self.assertEqual(long_stats["profit_1r_first_count"], 1)
+        self.assertEqual(long_stats["loss_1r_first_count"], 0)
+        self.assertEqual(long_stats["profit_1r_first_rate_pct_of_resolved_barriers"], 100.0)
+        self.assertEqual(short_stats["profit_1r_first_count"], 0)
+        self.assertEqual(short_stats["loss_1r_first_count"], 1)
+        self.assertIn(
+            "EARLY_TRIGGERED",
+            study["factor_comparison_by_side"]["LONG"]["v2_reversal_long_state"],
+        )
+        self.assertEqual(study["factor_comparison_by_side"]["SHORT"], {})
+
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
             "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
