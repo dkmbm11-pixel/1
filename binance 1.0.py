@@ -17348,7 +17348,11 @@ class HistoricalReplayEngine:
                 "side": side or "UNKNOWN",
                 "source": str(plan.get("source_code") or origin.get("entry_decision_source") or "UNKNOWN"),
                 "candidate_time_utc": origin.get("time_utc"),
+                "candidate_time_ms": origin.get("close_time_ms") or origin.get("time_ms"),
                 "candidate_price": number(origin.get("price")),
+                "candidate_candle_high": number(origin.get("replay_high")),
+                "candidate_candle_low": number(origin.get("replay_low")),
+                "candidate_candle_close": number(origin.get("replay_close")),
                 "entry_min": entry_min,
                 "entry_max": entry_max,
                 "stop_loss": stop,
@@ -17640,6 +17644,13 @@ class HistoricalReplayEngine:
         reversal_early_quality_diagnostic = (
             HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
         )
+        delayed_entry_research = HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            cases,
+            rows,
+            execution_rows_1m,
+            max_forward_bars=horizon,
+            execution_window_end_ms=execution_window_end_ms,
+        )
 
         return {
             "model": (
@@ -17661,6 +17672,7 @@ class HistoricalReplayEngine:
             "outcome_counts": dict(sorted(outcome_counts.items())),
             "cohort_breakdowns": cohort_breakdowns,
             "reversal_early_quality_diagnostic": reversal_early_quality_diagnostic,
+            "delayed_entry_research": delayed_entry_research,
             "cases": cases,
             "limitations": [
                 (
@@ -17674,6 +17686,588 @@ class HistoricalReplayEngine:
                 "No queue position, spread, slippage, fees, partial fills or PnL are simulated.",
                 "SL is not moved after TP1; no trade-management assumptions are imposed.",
                 "Cohort TP1/stop rates use only resolved directional outcomes; ambiguous, unresolved, no-touch and invalid plans are excluded.",
+            ],
+        }
+
+    @staticmethod
+    def _simulate_delayed_pullback_entry_research(
+        cases, timeline, execution_rows_1m, max_forward_bars=32,
+        execution_window_end_ms=None, pullback_depths=(0.25, 0.382, 0.50),
+    ):
+        """Research delayed pullback entries after a later closed 15M candidate-extreme break.
+
+        This is diagnostic-only. It never changes V2 Entry authority and never
+        represents an exchange fill. Confirmation uses a later closed 15M candle;
+        pullback levels use only the favourable extreme known before each 1M candle.
+        """
+        from bisect import bisect_right
+
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        try:
+            horizon = max(1, min(96, int(max_forward_bars)))
+        except (TypeError, ValueError, OverflowError):
+            horizon = 32
+
+        early_cases = [
+            item for item in (cases or [])
+            if isinstance(item, dict)
+            and str(item.get("source") or "").strip().upper() == "REVERSAL_EARLY"
+        ]
+        depth_items = []
+        for depth in pullback_depths or ():
+            value = number(depth)
+            if value is not None and 0.0 < value < 1.0 and value not in depth_items:
+                depth_items.append(value)
+        if not depth_items:
+            depth_items = [0.25, 0.382, 0.50]
+
+        rows = list(timeline or [])
+        index_by_close_time = {}
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            stamp = row.get("close_time_ms")
+            if stamp is None:
+                stamp = row.get("time_ms")
+            try:
+                stamp = int(stamp)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            index_by_close_time[stamp] = index
+
+        minute_rows = []
+        for item in execution_rows_1m or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                stamp = int(item.get("time_ms"))
+                o, high, low, close = (
+                    float(item.get("replay_" + key))
+                    for key in ("open", "high", "low", "close")
+                )
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if (
+                stamp <= 0
+                or not all(math.isfinite(value) for value in (o, high, low, close))
+                or min(o, high, low, close) <= 0
+                or high < max(o, close, low)
+                or low > min(o, close)
+            ):
+                continue
+            minute_rows.append({
+                "time_ms": stamp,
+                "time_utc": item.get("time_utc"),
+                "open": o,
+                "high": high,
+                "low": low,
+                "close": close,
+            })
+        minute_rows.sort(key=lambda item: item["time_ms"])
+        # Keep one deterministic observation per closed 1M timestamp.
+        minute_by_stamp = {item["time_ms"]: item for item in minute_rows}
+        minute_rows = [minute_by_stamp[key] for key in sorted(minute_by_stamp)]
+        minute_stamps = [item["time_ms"] for item in minute_rows]
+        try:
+            tape_end_ms = int(
+                execution_window_end_ms
+                if execution_window_end_ms is not None
+                else (minute_stamps[-1] if minute_stamps else 0)
+            )
+        except (TypeError, ValueError, OverflowError):
+            tape_end_ms = minute_stamps[-1] if minute_stamps else 0
+
+        def minute_window(start_exclusive_ms, end_inclusive_ms):
+            if end_inclusive_ms <= start_exclusive_ms:
+                return [], False
+            delta = end_inclusive_ms - start_exclusive_ms
+            if delta % 60_000:
+                return [], True
+            expected_count = delta // 60_000
+            left = bisect_right(minute_stamps, start_exclusive_ms)
+            right = bisect_right(minute_stamps, end_inclusive_ms)
+            selected = minute_rows[left:right]
+            contiguous = []
+            expected = start_exclusive_ms + 60_000
+            for item in selected:
+                if item["time_ms"] != expected:
+                    return contiguous, True
+                contiguous.append(item)
+                expected += 60_000
+            return contiguous, len(contiguous) != expected_count
+
+        def stop_touched(side, candle, stop):
+            return candle["low"] <= stop if side == "LONG" else candle["high"] >= stop
+
+        def target_touched(side, candle, target):
+            return candle["high"] >= target if side == "LONG" else candle["low"] <= target
+
+        def entry_touched(side, candle, level):
+            return candle["low"] <= level if side == "LONG" else candle["high"] >= level
+
+        def utc_text(stamp):
+            return datetime.fromtimestamp(stamp / 1000.0, timezone.utc).isoformat(timespec="milliseconds")
+
+        def percentile_median(values):
+            clean = sorted(value for value in values if value is not None and math.isfinite(value))
+            if not clean:
+                return None
+            middle = len(clean) // 2
+            if len(clean) % 2:
+                return round(clean[middle], 4)
+            return round((clean[middle - 1] + clean[middle]) / 2.0, 4)
+
+        candidate_index_by_case = {}
+        for case in early_cases:
+            try:
+                stamp = int(case.get("candidate_time_ms"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            candidate_index_by_case[id(case)] = index_by_close_time.get(stamp)
+
+        detailed_by_depth = {}
+        summaries_by_depth = {}
+        confirmation_policy = (
+            "LONG requires a later closed 15M close strictly above the candidate 15M high; "
+            "SHORT requires a later closed 15M close strictly below the candidate 15M low. "
+            "The candidate candle itself cannot confirm."
+        )
+        pullback_policy = (
+            "After confirmation, the retracement level is calculated from the sweep extreme "
+            "to the best favourable extreme observed before the current 1M candle. A new "
+            "favourable extreme updates levels only for subsequent candles, preventing intrabar look-ahead."
+        )
+
+        for depth in depth_items:
+            depth_key = f"PULLBACK_{str(round(depth * 1000) / 10).replace('.', 'P')}"
+            path_cases = []
+            for case in early_cases:
+                side = str(case.get("side") or "").strip().upper()
+                setup_id = str(case.get("setup_id") or "UNKNOWN")
+                context = case.get("candidate_context") or {}
+                candidate_ms = case.get("candidate_time_ms")
+                try:
+                    candidate_ms = int(candidate_ms)
+                except (TypeError, ValueError, OverflowError):
+                    candidate_ms = None
+                candidate_index = candidate_index_by_case.get(id(case))
+                candidate_high = number(case.get("candidate_candle_high"))
+                candidate_low = number(case.get("candidate_candle_low"))
+                sweep_extreme = number(context.get("sweep_extreme"))
+                stop = number(case.get("stop_loss"))
+                target1 = number(case.get("take_profit_1"))
+                path = {
+                    "setup_id": setup_id,
+                    "side": side if side in {"LONG", "SHORT"} else "UNKNOWN",
+                    "pullback_depth_fraction": depth,
+                    "pullback_depth_pct": round(depth * 100.0, 2),
+                    "candidate_time_utc": case.get("candidate_time_utc"),
+                    "candidate_time_ms": candidate_ms,
+                    "confirmation_time_utc": None,
+                    "confirmation_time_ms": None,
+                    "confirmation_close": None,
+                    "sweep_extreme": sweep_extreme,
+                    "entry_level": None,
+                    "estimated_entry_time_utc": None,
+                    "estimated_entry_price": None,
+                    "entry_delay_minutes": None,
+                    "risk_reward_1": None,
+                    "max_adverse_excursion": None,
+                    "max_adverse_excursion_pct": None,
+                    "max_adverse_excursion_r": None,
+                    "outcome": None,
+                    "execution_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+                    "verified_fill": False,
+                }
+                if (
+                    side not in {"LONG", "SHORT"}
+                    or candidate_ms is None
+                    or candidate_index is None
+                    or candidate_high is None
+                    or candidate_low is None
+                    or sweep_extreme is None
+                    or stop is None
+                    or target1 is None
+                    or stop <= 0
+                    or target1 <= 0
+                ):
+                    path["outcome"] = "INVALID_OR_INCOMPLETE_RESEARCH_INPUTS"
+                    path_cases.append(path)
+                    continue
+
+                origin = rows[candidate_index]
+                origin_close = number(origin.get("replay_close"))
+                if origin_close is None:
+                    origin_close = number(case.get("candidate_candle_close"))
+                if origin_close is None:
+                    origin_close = number(case.get("candidate_price"))
+                if origin_close is None:
+                    path["outcome"] = "INVALID_OR_INCOMPLETE_RESEARCH_INPUTS"
+                    path_cases.append(path)
+                    continue
+
+                horizon_end_ms = candidate_ms + horizon * 15 * 60_000
+                confirmation = None
+                previous_15m_ms = candidate_ms
+                structural_gap = False
+                last_index = min(len(rows) - 1, candidate_index + horizon)
+                for row_index in range(candidate_index + 1, last_index + 1):
+                    row = rows[row_index]
+                    stamp = row.get("close_time_ms")
+                    if stamp is None:
+                        stamp = row.get("time_ms")
+                    try:
+                        stamp = int(stamp)
+                    except (TypeError, ValueError, OverflowError):
+                        structural_gap = True
+                        break
+                    if stamp - previous_15m_ms != 15 * 60_000:
+                        structural_gap = True
+                        break
+                    previous_15m_ms = stamp
+                    high = number(row.get("replay_high"))
+                    low = number(row.get("replay_low"))
+                    close = number(row.get("replay_close"))
+                    if None in (high, low, close):
+                        structural_gap = True
+                        break
+                    confirmed = close > candidate_high if side == "LONG" else close < candidate_low
+                    if confirmed:
+                        confirmation = {
+                            "time_ms": stamp,
+                            "high": high,
+                            "low": low,
+                            "close": close,
+                        }
+                        break
+
+                if confirmation is None:
+                    path["outcome"] = (
+                        "15M_CONFIRMATION_DATA_GAP"
+                        if structural_gap
+                        else (
+                            "NO_15M_CONFIRMATION_WITHIN_HORIZON"
+                            if candidate_index + horizon < len(rows)
+                            else "NO_15M_CONFIRMATION_BY_REPLAY_END"
+                        )
+                    )
+                    path_cases.append(path)
+                    continue
+
+                confirmation_ms = confirmation["time_ms"]
+                path["confirmation_time_ms"] = confirmation_ms
+                path["confirmation_time_utc"] = utc_text(confirmation_ms)
+                path["confirmation_close"] = confirmation["close"]
+
+                if tape_end_ms < confirmation_ms:
+                    path["outcome"] = "EXECUTION_TAPE_ENDS_BEFORE_CONFIRMATION"
+                    path_cases.append(path)
+                    continue
+
+                # Require a complete 1M audit from candidate close through confirmation close.
+                preconfirm_rows, preconfirm_gap = minute_window(candidate_ms, confirmation_ms)
+                if preconfirm_gap:
+                    path["outcome"] = "EXECUTION_DATA_GAP_BEFORE_CONFIRMATION"
+                    path_cases.append(path)
+                    continue
+
+                preconfirm_state = None
+                for minute in preconfirm_rows:
+                    stop_hit = stop_touched(side, minute, stop)
+                    target_hit = target_touched(side, minute, target1)
+                    if stop_hit and target_hit:
+                        preconfirm_state = "STOP_AND_TP1_BEFORE_CONFIRMATION_AMBIGUOUS"
+                    elif stop_hit:
+                        preconfirm_state = "INVALIDATED_BEFORE_CONFIRMATION"
+                    elif target_hit:
+                        preconfirm_state = "TP1_REACHED_BEFORE_CONFIRMATION"
+                    if preconfirm_state:
+                        break
+                if preconfirm_state:
+                    path["outcome"] = preconfirm_state
+                    path_cases.append(path)
+                    continue
+
+                if side == "LONG":
+                    running_extreme = max(sweep_extreme, confirmation["high"])
+                    impulse = running_extreme - sweep_extreme
+                else:
+                    running_extreme = min(sweep_extreme, confirmation["low"])
+                    impulse = sweep_extreme - running_extreme
+                if not math.isfinite(impulse) or impulse <= 0:
+                    path["outcome"] = "INVALID_POST_CONFIRMATION_IMPULSE"
+                    path_cases.append(path)
+                    continue
+
+                bounded_end_ms = min(horizon_end_ms, tape_end_ms)
+                post_rows, post_gap = minute_window(confirmation_ms, bounded_end_ms)
+                entry_position = None
+                terminal_before_entry = None
+                selected_level = None
+                for position, minute in enumerate(post_rows):
+                    current_impulse = (
+                        running_extreme - sweep_extreme
+                        if side == "LONG"
+                        else sweep_extreme - running_extreme
+                    )
+                    if current_impulse <= 0:
+                        terminal_before_entry = "INVALID_POST_CONFIRMATION_IMPULSE"
+                        break
+                    level = (
+                        running_extreme - depth * current_impulse
+                        if side == "LONG"
+                        else running_extreme + depth * current_impulse
+                    )
+                    stop_hit = stop_touched(side, minute, stop)
+                    target_hit = target_touched(side, minute, target1)
+                    entry_hit = entry_touched(side, minute, level)
+
+                    if stop_hit and entry_hit:
+                        terminal_before_entry = "ENTRY_AND_STOP_SAME_1M_CANDLE_AMBIGUOUS"
+                        entry_position = position
+                        selected_level = level
+                        break
+                    if target_hit and entry_hit:
+                        terminal_before_entry = "ENTRY_AND_TP1_SAME_1M_CANDLE_AMBIGUOUS"
+                        entry_position = position
+                        selected_level = level
+                        break
+                    if stop_hit:
+                        terminal_before_entry = "INVALIDATED_BEFORE_PULLBACK_ENTRY"
+                        break
+                    if target_hit:
+                        terminal_before_entry = "TP1_REACHED_BEFORE_PULLBACK_ENTRY"
+                        break
+
+                    geometry_ok = (
+                        stop < level < target1 if side == "LONG"
+                        else target1 < level < stop
+                    )
+                    if not geometry_ok:
+                        terminal_before_entry = "EXTENDED_NO_VALID_PULLBACK_ENTRY_GEOMETRY"
+                        break
+                    if entry_hit:
+                        entry_position = position
+                        selected_level = level
+                        break
+
+                    if side == "LONG":
+                        running_extreme = max(running_extreme, minute["high"])
+                    else:
+                        running_extreme = min(running_extreme, minute["low"])
+
+                if terminal_before_entry:
+                    path["outcome"] = terminal_before_entry
+                    if entry_position is not None and selected_level is not None:
+                        path["entry_level"] = round(selected_level, 8)
+                        path["estimated_entry_price"] = round(selected_level, 8)
+                        path["estimated_entry_time_utc"] = post_rows[entry_position]["time_utc"]
+                        path["entry_delay_minutes"] = round(
+                            (post_rows[entry_position]["time_ms"] - candidate_ms) / 60_000.0, 2,
+                        )
+                    path_cases.append(path)
+                    continue
+
+                if entry_position is None:
+                    path["outcome"] = (
+                        "EXECUTION_DATA_GAP_BEFORE_PULLBACK_ENTRY"
+                        if post_gap
+                        else (
+                            "NO_SHALLOW_PULLBACK_WITHIN_HORIZON"
+                            if bounded_end_ms >= horizon_end_ms
+                            else "NO_SHALLOW_PULLBACK_BY_REPLAY_END"
+                        )
+                    )
+                    path_cases.append(path)
+                    continue
+
+                entry_bar = post_rows[entry_position]
+                entry_price = selected_level
+                risk = abs(entry_price - stop)
+                reward = abs(target1 - entry_price)
+                if risk <= 0 or reward <= 0:
+                    path["outcome"] = "INVALID_DYNAMIC_ENTRY_GEOMETRY"
+                    path_cases.append(path)
+                    continue
+                path["entry_level"] = round(entry_price, 8)
+                path["estimated_entry_price"] = round(entry_price, 8)
+                path["estimated_entry_time_utc"] = entry_bar["time_utc"]
+                path["entry_delay_minutes"] = round(
+                    (entry_bar["time_ms"] - candidate_ms) / 60_000.0, 2,
+                )
+                path["risk_reward_1"] = round(reward / risk, 4)
+
+                max_adverse = (
+                    max(0.0, entry_price - entry_bar["low"])
+                    if side == "LONG"
+                    else max(0.0, entry_bar["high"] - entry_price)
+                )
+                stop_hit = stop_touched(side, entry_bar, stop)
+                target_hit = target_touched(side, entry_bar, target1)
+                if stop_hit and target_hit:
+                    outcome = "ENTRY_BAR_STOP_AND_TP1_AMBIGUOUS"
+                elif stop_hit:
+                    outcome = "ENTRY_BAR_STOP_AMBIGUOUS"
+                elif target_hit:
+                    outcome = "ENTRY_BAR_TP1_AMBIGUOUS"
+                else:
+                    outcome = None
+
+                if outcome is None:
+                    for minute in post_rows[entry_position + 1:]:
+                        adverse = (
+                            max(0.0, entry_price - minute["low"])
+                            if side == "LONG"
+                            else max(0.0, minute["high"] - entry_price)
+                        )
+                        max_adverse = max(max_adverse, adverse)
+                        stop_hit = stop_touched(side, minute, stop)
+                        target_hit = target_touched(side, minute, target1)
+                        if stop_hit and target_hit:
+                            outcome = "STOP_AND_TP1_SAME_1M_CANDLE_AMBIGUOUS"
+                            break
+                        if stop_hit:
+                            outcome = "STOP_BEFORE_TP1"
+                            break
+                        if target_hit:
+                            outcome = "TP1_REACHED"
+                            break
+
+                path["max_adverse_excursion"] = round(max_adverse, 8)
+                path["max_adverse_excursion_pct"] = round(
+                    max_adverse / entry_price * 100.0, 4,
+                ) if entry_price > 0 else None
+                path["max_adverse_excursion_r"] = round(max_adverse / risk, 4)
+                if outcome:
+                    path["outcome"] = outcome
+                elif post_gap:
+                    path["outcome"] = "EXECUTION_DATA_GAP_AFTER_ENTRY"
+                else:
+                    path["outcome"] = (
+                        "NO_TP1_OR_STOP_WITHIN_HORIZON"
+                        if bounded_end_ms >= horizon_end_ms
+                        else "NO_TP1_OR_STOP_BY_REPLAY_END"
+                    )
+                path_cases.append(path)
+
+            outcome_counts = {}
+            for item in path_cases:
+                outcome = str(item.get("outcome") or "UNKNOWN")
+                outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
+
+            def summarize(items):
+                stop_count = sum(1 for item in items if item.get("outcome") == "STOP_BEFORE_TP1")
+                target_count = sum(1 for item in items if item.get("outcome") == "TP1_REACHED")
+                resolved = stop_count + target_count
+                entry_cases = [
+                    item for item in items
+                    if item.get("estimated_entry_price") is not None
+                ]
+                maes = [
+                    item.get("max_adverse_excursion_r")
+                    for item in entry_cases
+                    if item.get("max_adverse_excursion_r") is not None
+                ]
+                delays = [item.get("entry_delay_minutes") for item in entry_cases]
+                rrs = [item.get("risk_reward_1") for item in entry_cases]
+                return {
+                    "candidate_count": len(items),
+                    "confirmation_count": sum(
+                        1 for item in items if item.get("confirmation_time_ms") is not None
+                    ),
+                    "entry_touch_count": len(entry_cases),
+                    "stop_before_tp1_count": stop_count,
+                    "tp1_reached_count": target_count,
+                    "resolved_count": resolved,
+                    "stop_rate_pct": round(stop_count / resolved * 100.0, 2) if resolved else None,
+                    "no_confirmation_count": sum(
+                        1 for item in items
+                        if str(item.get("outcome") or "").startswith("NO_15M_CONFIRMATION")
+                    ),
+                    "invalidated_before_confirmation_count": sum(
+                        1 for item in items if item.get("outcome") == "INVALIDATED_BEFORE_CONFIRMATION"
+                    ),
+                    "invalidated_before_entry_count": sum(
+                        1 for item in items if item.get("outcome") == "INVALIDATED_BEFORE_PULLBACK_ENTRY"
+                    ),
+                    "tp1_before_entry_count": sum(
+                        1 for item in items
+                        if item.get("outcome") in {
+                            "TP1_REACHED_BEFORE_CONFIRMATION",
+                            "TP1_REACHED_BEFORE_PULLBACK_ENTRY",
+                        }
+                    ),
+                    "no_shallow_pullback_count": sum(
+                        1 for item in items
+                        if str(item.get("outcome") or "").startswith("NO_SHALLOW_PULLBACK")
+                    ),
+                    "data_gap_count": sum(
+                        1 for item in items if "DATA_GAP" in str(item.get("outcome") or "")
+                        or "TAPE_ENDS" in str(item.get("outcome") or "")
+                    ),
+                    "ambiguous_count": sum(
+                        1 for item in items if "AMBIGUOUS" in str(item.get("outcome") or "")
+                    ),
+                    "median_entry_delay_minutes": percentile_median(delays),
+                    "median_risk_reward_1": percentile_median(rrs),
+                    "median_max_adverse_excursion_r": percentile_median(maes),
+                    "mae_over_0_5r_count": sum(1 for value in maes if value > 0.5),
+                }
+
+            by_side = {
+                side: summarize([item for item in path_cases if item.get("side") == side])
+                for side in ("LONG", "SHORT")
+            }
+            summary = summarize(path_cases)
+            detail = {
+                "strategy_id": depth_key,
+                "pullback_depth_fraction": depth,
+                "pullback_depth_pct": round(depth * 100.0, 2),
+                **summary,
+                "outcome_counts": dict(sorted(outcome_counts.items())),
+                "by_side": by_side,
+                "cases": path_cases,
+            }
+            detailed_by_depth[depth_key] = detail
+            summaries_by_depth[depth_key] = {
+                key: value for key, value in detail.items() if key != "cases"
+            }
+
+        return {
+            "status": "READY" if early_cases else "NO_REVERSAL_EARLY_CANDIDATES",
+            "model": "LATER_CLOSED_15M_CANDIDATE_EXTREME_BREAK_THEN_DYNAMIC_1M_PULLBACK_TOUCH_PROXY",
+            "candidate_count": len(early_cases),
+            "max_forward_bars_15m": horizon,
+            "max_forward_minutes": horizon * 15,
+            "pullback_depths": summaries_by_depth,
+            "cases_by_depth": {
+                key: value["cases"] for key, value in detailed_by_depth.items()
+            },
+            "confirmation_policy": confirmation_policy,
+            "pullback_policy": pullback_policy,
+            "lookahead_policy": (
+                "Candidate candle is excluded from confirmation. Only closed 15M candles after the candidate "
+                "can confirm; 1M pullback levels use the favourable extreme known before the current 1M candle. "
+                "The current candle can touch a precomputed level but cannot move that level until the next candle."
+            ),
+            "execution_policy": (
+                "The original candidate SL and TP1 are retained for comparability. A stop or TP1 reached before "
+                "pullback entry prevents a late chase. Entry/SL/TP1 interactions inside the same 1M candle remain ambiguous."
+            ),
+            "verified_fill_count": 0,
+            "limitations": [
+                "Diagnostic-only research; it does not alter Decision Engine V2 Entry authority or live authorization.",
+                "Confirmation is a closed 15M close beyond the candidate candle extreme, not proof of a full multi-timeframe trend reversal.",
+                "Pullback levels are dynamic retracements from the sweep extreme to the best favourable extreme known before each 1M candle.",
+                "The original candidate stop and TP1 are reused; this is a controlled comparison, not a newly optimized trade plan.",
+                "1M OHLC touches are not verified exchange fills and do not include queue priority, fees, spread or slippage.",
+                "Cases with missing execution minutes or ambiguous same-candle ordering are not treated as resolved wins or losses.",
             ],
         }
 
@@ -22224,6 +22818,9 @@ class HistoricalReplayEngine:
             "entry_decision_ohlc_execution_audit_cohort_breakdowns": execution_audit.get("cohort_breakdowns") or {},
             "entry_decision_ohlc_execution_audit_reversal_early_diagnostic": (
                 execution_audit.get("reversal_early_quality_diagnostic") or {}
+            ),
+            "entry_decision_ohlc_execution_audit_delayed_entry_research": (
+                execution_audit.get("delayed_entry_research") or {}
             ),
             "pre_breakout_lead_times": leads,
             "event_count": len(events),

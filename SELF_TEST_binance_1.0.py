@@ -1130,6 +1130,138 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertFalse(case["verified_fill"])
 
 
+    @staticmethod
+    def delayed_case(candidate_ms=900_000, side="LONG"):
+        return {
+            "setup_id": "DELAYED-" + side,
+            "side": side,
+            "source": "REVERSAL_EARLY",
+            "candidate_time_ms": candidate_ms,
+            "candidate_time_utc": "2026-12-20T00:15:00+00:00",
+            "candidate_price": 104.0,
+            "candidate_candle_high": 105.0,
+            "candidate_candle_low": 95.0,
+            "candidate_candle_close": 104.0,
+            "stop_loss": 88.0 if side == "LONG" else 112.0,
+            "take_profit_1": 130.0 if side == "LONG" else 70.0,
+            "candidate_context": {"sweep_extreme": 90.0 if side == "LONG" else 110.0},
+        }
+
+    @staticmethod
+    def delayed_minute(stamp, open_, high, low, close):
+        return {
+            "time_ms": stamp,
+            "time_utc": "2026-12-20T00:00:00+00:00",
+            "replay_open": open_,
+            "replay_high": high,
+            "replay_low": low,
+            "replay_close": close,
+        }
+
+    def test_delayed_pullback_requires_a_later_closed_15m_break_and_excludes_candidate_candle(self):
+        candidate_ms = 900_000
+        timeline = [
+            {
+                "close_time_ms": candidate_ms,
+                "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+            },
+            {
+                "close_time_ms": candidate_ms + 900_000,
+                "replay_high": 106.0, "replay_low": 100.0, "replay_close": 104.5,
+            },
+            {
+                "close_time_ms": candidate_ms + 1_800_000,
+                "replay_high": 108.0, "replay_low": 100.0, "replay_close": 104.8,
+            },
+        ]
+        result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            [self.delayed_case()], timeline, [], max_forward_bars=1,
+        )
+        paths = result["cases_by_depth"]
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(
+            paths["PULLBACK_25P"][0]["outcome"],
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON",
+        )
+        self.assertIsNone(paths["PULLBACK_25P"][0]["estimated_entry_price"])
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_delayed_pullback_compares_25_38_2_and_50_percent_after_confirmation(self):
+        candidate_ms = 900_000
+        confirmation_ms = candidate_ms + 900_000
+        timeline = [
+            {
+                "close_time_ms": candidate_ms,
+                "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+            },
+            {
+                "close_time_ms": confirmation_ms,
+                "replay_high": 112.0, "replay_low": 106.0, "replay_close": 110.0,
+            },
+        ]
+        execution = []
+        for minute in range(1, 16):
+            stamp = candidate_ms + minute * 60_000
+            if minute == 15:
+                execution.append(self.delayed_minute(stamp, 108.0, 112.0, 107.0, 110.0))
+            else:
+                execution.append(self.delayed_minute(stamp, 104.0, 105.0, 103.0, 104.0))
+        execution.extend([
+            self.delayed_minute(confirmation_ms + 60_000, 111.0, 112.5, 110.5, 111.0),
+            self.delayed_minute(confirmation_ms + 120_000, 111.0, 111.5, 106.4, 108.0),
+            self.delayed_minute(confirmation_ms + 180_000, 108.0, 109.0, 103.5, 104.0),
+            self.delayed_minute(confirmation_ms + 240_000, 104.0, 105.0, 100.9, 102.0),
+        ])
+        result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            [self.delayed_case()], timeline, execution,
+            max_forward_bars=1, execution_window_end_ms=confirmation_ms + 240_000,
+        )
+        paths = result["cases_by_depth"]
+        shallow = paths["PULLBACK_25P"][0]
+        middle = paths["PULLBACK_38P2"][0]
+        deep = paths["PULLBACK_50P"][0]
+        self.assertEqual(shallow["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
+        self.assertEqual(middle["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
+        self.assertEqual(deep["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
+        self.assertAlmostEqual(shallow["estimated_entry_price"], 106.875, places=3)
+        self.assertAlmostEqual(middle["estimated_entry_price"], 103.905, places=3)
+        self.assertAlmostEqual(deep["estimated_entry_price"], 101.25, places=3)
+        self.assertEqual(shallow["entry_delay_minutes"], 17.0)
+        self.assertEqual(middle["entry_delay_minutes"], 18.0)
+        self.assertEqual(deep["entry_delay_minutes"], 19.0)
+        self.assertGreaterEqual(shallow["max_adverse_excursion_r"], 0.0)
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_delayed_pullback_is_invalidated_when_stop_is_touched_before_confirmation(self):
+        candidate_ms = 900_000
+        confirmation_ms = candidate_ms + 900_000
+        timeline = [
+            {
+                "close_time_ms": candidate_ms,
+                "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+            },
+            {
+                "close_time_ms": confirmation_ms,
+                "replay_high": 112.0, "replay_low": 106.0, "replay_close": 110.0,
+            },
+        ]
+        execution = []
+        for minute in range(1, 16):
+            stamp = candidate_ms + minute * 60_000
+            if minute == 4:
+                execution.append(self.delayed_minute(stamp, 90.0, 91.0, 87.0, 89.0))
+            elif minute == 15:
+                execution.append(self.delayed_minute(stamp, 108.0, 112.0, 106.0, 110.0))
+            else:
+                execution.append(self.delayed_minute(stamp, 104.0, 105.0, 103.0, 104.0))
+        result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            [self.delayed_case()], timeline, execution,
+            max_forward_bars=1, execution_window_end_ms=confirmation_ms,
+        )
+        for path in result["cases_by_depth"].values():
+            self.assertEqual(path[0]["outcome"], "INVALIDATED_BEFORE_CONFIRMATION")
+            self.assertIsNone(path[0]["estimated_entry_price"])
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}
