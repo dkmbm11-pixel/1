@@ -17845,7 +17845,8 @@ class HistoricalReplayEngine:
         )
 
         for depth in depth_items:
-            depth_key = f"PULLBACK_{str(round(depth * 1000) / 10).replace('.', 'P')}"
+            depth_label = f"{depth * 100:.1f}".rstrip("0").rstrip(".").replace(".", "P")
+            depth_key = f"PULLBACK_{depth_label}"
             path_cases = []
             for case in early_cases:
                 side = str(case.get("side") or "").strip().upper()
