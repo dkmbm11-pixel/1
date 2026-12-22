@@ -9880,7 +9880,7 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         )
         audit = result["post_stop_recovery_audit"]["comparative_cohort_audit"]
 
-        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.1")
+        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.2")
         self.assertEqual(audit["cohort_counts"]["TP1_REACHED_AFTER_STOP"], 1)
         self.assertEqual(audit["cohort_counts"]["TP1_NOT_REACHED_COMPLETE_HORIZON"], 1)
         self.assertEqual(audit["cohort_counts"]["UNKNOWN_OR_INCOMPLETE"], 1)
@@ -9918,6 +9918,27 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         )
         self.assertIn("unadjusted", stratified["method_note"])
 
+        side_factor_comparison = audit["factor_comparison_by_side"]
+        self.assertEqual(side_factor_comparison["LONG"]["recovered_case_count"], 1)
+        self.assertEqual(side_factor_comparison["LONG"]["complete_no_tp1_case_count"], 0)
+        self.assertEqual(side_factor_comparison["SHORT"]["recovered_case_count"], 0)
+        self.assertEqual(side_factor_comparison["SHORT"]["complete_no_tp1_case_count"], 1)
+        for side, expected_recovered, expected_no_tp1 in (
+            ("LONG", 1, 0),
+            ("SHORT", 0, 1),
+        ):
+            pattern_group = side_factor_comparison[side]["factor_comparison"]["15m.pattern"]
+            self.assertEqual(pattern_group["context_ready_recovered_count"], expected_recovered)
+            self.assertEqual(pattern_group["context_ready_complete_no_tp1_count"], expected_no_tp1)
+            self.assertEqual(
+                sum(row["recovered_count"] for row in pattern_group["factors"].values()),
+                expected_recovered,
+            )
+            self.assertEqual(
+                sum(row["complete_no_tp1_count"] for row in pattern_group["factors"].values()),
+                expected_no_tp1,
+            )
+
         pattern_comparison = audit["factor_comparison"]["15m.pattern"]
         self.assertEqual(pattern_comparison["context_ready_recovered_count"], 1)
         self.assertEqual(pattern_comparison["context_ready_complete_no_tp1_count"], 1)
@@ -9941,8 +9962,9 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
             path_audit={},
         )
         self.assertIn('id="recoveryFactorTable"', chart_html)
+        self.assertIn('id="recoveryFactorSideTable"', chart_html)
         self.assertIn('id="recoveryStrataTable"', chart_html)
-        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.1", chart_html)
+        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.2", chart_html)
 
         self.assertEqual(
             cases[0]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
