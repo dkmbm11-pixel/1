@@ -2134,10 +2134,9 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertEqual(long_stats["profit_1r_first_rate_pct_of_resolved_barriers"], 100.0)
         self.assertEqual(short_stats["profit_1r_first_count"], 0)
         self.assertEqual(short_stats["loss_1r_first_count"], 1)
-        self.assertIn(
-            "EARLY_TRIGGERED",
-            study["factor_comparison_by_side_and_resolution"]["LONG"]["1M"]["v2_reversal_long_state"],
-        )
+        long_factors = study["factor_comparison_by_side_and_resolution"]["LONG"]["1M"]
+        self.assertIn("EARLY_TRIGGERED", long_factors["v2_reversal_long_state"])
+        self.assertNotIn("v2_reversal_short_state", long_factors)
         self.assertNotIn("SHORT", study["factor_comparison_by_side_and_resolution"])
 
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
