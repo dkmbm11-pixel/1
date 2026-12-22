@@ -17912,6 +17912,9 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>STOP → TP1 recovery audit</h2><div id="recoverySummary" class="muted"></div>
 <div class="tablewrap"><table id="recoveryTable"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Minutes Stop→TP1</th><th>SL level reclaimed</th><th>Entry reclaimed</th><th>Favorable closes</th><th>Adverse closes</th><th>Post-Stop MFE R</th><th>15M pattern at Stop</th><th>1H pattern at Stop</th><th>15M CHoCH</th><th>1H CHoCH</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>Stop outcome cohort comparison</h2>
+<div id="recoveryCohortSummary" class="muted"></div>
+<div class="tablewrap"><table id="recoveryCohortTable"><thead><tr><th>Stop outcome cohort</th><th>Cases</th><th>15M ready</th><th>15M sweep/reclaim</th><th>15M CHoCH/BOS candidate</th><th>1H ready</th><th>1H sweep/reclaim</th><th>1H CHoCH/BOS candidate</th><th>SL reclaimed</th><th>Entry reclaimed</th><th>Median fav closes</th><th>Median adverse closes</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
@@ -17979,6 +17982,25 @@ function openRecoveryCase(item){
  $("view").value="1m";refresh();$("window").value=target.id;draw();
  canvas.scrollIntoView({behavior:"smooth",block:"center"});
 }
+const comparisonAudit=(D.post_stop_recovery_audit||{}).comparative_cohort_audit||{};
+const comparisonSummary=$("recoveryCohortSummary"),comparisonBody=$("recoveryCohortTable").querySelector("tbody");
+const comparisonSpecs=[
+ ["TP1 reached after Stop","TP1_REACHED_AFTER_STOP"],
+ ["No TP1 · complete post-Stop horizon","TP1_NOT_REACHED_COMPLETE_HORIZON"],
+ ["Unknown / incomplete horizon","UNKNOWN_OR_INCOMPLETE"]
+];
+comparisonSummary.textContent="Comparison uses only STOP_BEFORE_TP1 cases. A no-TP1 case enters the comparison only after a complete, gap-free post-Stop horizon; gaps and replay-end truncations are excluded from recovery-rate denominators. Structure is measured as-of Stop, and each timeframe's factor rates require READY context.";
+comparisonSpecs.forEach(([label,key])=>{
+ const value=(comparisonAudit.by_cohort||{})[key]||{};
+ const ready=value.context_ready_counts||{},sweep=value.sweep_reclaim_counts||{},choch=value.choch_candidate_counts||{};
+ const row=document.createElement("tr");
+ [label,value.case_count||0,ready["15m"]||0,sweep["15m"]||0,choch["15m"]||0,
+  ready["1h"]||0,sweep["1h"]||0,choch["1h"]||0,
+  value.stop_level_reclaimed_count||0,value.entry_level_reclaimed_count||0,
+  value.median_favorable_close_count,value.median_adverse_close_count]
+ .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+ comparisonBody.appendChild(row);
+});
 const recoveryRows=(D.path_cases||[]).filter(x=>x.post_stop_tp1_reached===true&&Number.isFinite(x.post_stop_first_tp1_time_ms));
 const recoverySummary=$("recoverySummary"),recoveryBody=$("recoveryTable").querySelector("tbody");
 recoverySummary.textContent=recoveryRows.length+" STOP→TP1 cases have a contiguous post-Stop 1M path. The 15M/1H context uses only completed candles available by Stop; range baselines exclude the current candle and swing pivots require two closed right-side candles. Reclaim means a closed candle returned beyond the SL/Entry level; wick touches alone do not count. Select a row to inspect the extended chart window.";
@@ -20441,6 +20463,8 @@ renderEventHistory();
                 diagnostic.get("tp1_distance_progress_before_stop_pct")
             )
             origin["entry_decision_failure_post_stop_tp1_reached"] = diagnostic.get("post_stop_tp1_reached")
+            origin["entry_decision_failure_post_stop_path_state"] = diagnostic.get("post_stop_path_state")
+            origin["entry_decision_failure_post_stop_comparison_cohort"] = diagnostic.get("post_stop_comparison_cohort")
             origin["entry_decision_failure_post_stop_first_tp1_time_ms"] = diagnostic.get("post_stop_first_tp1_time_ms")
             origin["entry_decision_failure_post_stop_minutes_to_tp1_from_stop"] = diagnostic.get("post_stop_minutes_to_tp1_from_stop")
             origin["entry_decision_failure_post_stop_stop_level_reclaimed"] = diagnostic.get("post_stop_stop_level_reclaimed")
@@ -20878,6 +20902,7 @@ renderEventHistory();
                 "post_stop_mfe_r": None,
                 "post_stop_tp1_reached": None,
                 "post_stop_path_state": "NOT_EVALUATED",
+                "post_stop_comparison_cohort": "UNKNOWN_OR_INCOMPLETE",
                 "post_stop_first_tp1_time_ms": None,
                 "post_stop_first_tp1_time_utc": None,
                 "post_stop_minutes_to_tp1_from_stop": None,
@@ -21160,6 +21185,12 @@ renderEventHistory();
                 record["post_stop_tp1_reached"] = None
                 record["post_stop_path_state"] = "TRUNCATED_AT_REPLAY_END"
 
+            record["post_stop_comparison_cohort"] = (
+                "TP1_REACHED_AFTER_STOP" if record.get("post_stop_tp1_reached") is True
+                else "TP1_NOT_REACHED_COMPLETE_HORIZON" if record.get("post_stop_tp1_reached") is False
+                else "UNKNOWN_OR_INCOMPLETE"
+            )
+
             if pre_path_complete and pre_rows:
                 if side == "LONG":
                     favourable = max(max(0.0, item["high"] - entry) for item in pre_rows)
@@ -21374,6 +21405,205 @@ renderEventHistory();
                 "first_tp1_candle_close": record.get("post_stop_first_tp1_candle_close"),
                 "stop_structure_context": record.get("stop_structure_context") or {},
             })
+        recovery_cohort_reached = [
+            item for item in stop_cases
+            if (item.get("entry_failure_diagnosis") or {}).get("post_stop_tp1_reached") is True
+        ]
+        recovery_cohort_not_reached = [
+            item for item in stop_cases
+            if (item.get("entry_failure_diagnosis") or {}).get("post_stop_tp1_reached") is False
+        ]
+        recovery_cohort_unknown = [
+            item for item in stop_cases
+            if (item.get("entry_failure_diagnosis") or {}).get("post_stop_tp1_reached") is None
+        ]
+
+        def cohort_context_summary(items):
+            records = [item.get("entry_failure_diagnosis") or {} for item in items]
+            contexts = [record.get("stop_structure_context") or {} for record in records]
+            ready_counts = {
+                timeframe: sum(
+                    1 for context in contexts
+                    if (context.get(timeframe) or {}).get("status") == "READY"
+                )
+                for timeframe in ("15m", "1h")
+            }
+            ready_counts["both_timeframes"] = sum(
+                1 for context in contexts
+                if all((context.get(tf) or {}).get("status") == "READY" for tf in ("15m", "1h"))
+            )
+
+            def context_counts(timeframe, field):
+                counts = {}
+                for context in contexts:
+                    frame = context.get(timeframe) or {}
+                    key = str(frame.get(field) or "UNKNOWN")
+                    counts[key] = counts.get(key, 0) + 1
+                return dict(sorted(counts.items()))
+
+            pattern_counts = {
+                timeframe: context_counts(timeframe, "pattern")
+                for timeframe in ("15m", "1h")
+            }
+            structure_state_counts = {
+                timeframe: context_counts(timeframe, "structure_state")
+                for timeframe in ("15m", "1h")
+            }
+            choch_state_counts = {
+                timeframe: context_counts(timeframe, "choch_state")
+                for timeframe in ("15m", "1h")
+            }
+            sweep_reclaim_counts = {
+                timeframe: sum(
+                    1 for context in contexts
+                    if str((context.get(timeframe) or {}).get("pattern") or "").endswith("_SWEEP_RECLAIM")
+                )
+                for timeframe in ("15m", "1h")
+            }
+            choch_candidate_counts = {
+                timeframe: sum(
+                    1 for context in contexts
+                    if "CANDIDATE" in str((context.get(timeframe) or {}).get("choch_state") or "")
+                )
+                for timeframe in ("15m", "1h")
+            }
+            sl_reclaimed = sum(
+                1 for record in records if record.get("post_stop_stop_level_reclaimed") is True
+            )
+            entry_reclaimed = sum(
+                1 for record in records if record.get("post_stop_entry_level_reclaimed") is True
+            )
+            return {
+                "case_count": len(records),
+                "context_ready_counts": ready_counts,
+                "pattern_counts": pattern_counts,
+                "structure_state_counts": structure_state_counts,
+                "choch_state_counts": choch_state_counts,
+                "sweep_reclaim_counts": sweep_reclaim_counts,
+                "choch_candidate_counts": choch_candidate_counts,
+                "stop_level_reclaimed_count": sl_reclaimed,
+                "stop_level_reclaimed_rate_pct": round(100.0 * sl_reclaimed / len(records), 2) if records else None,
+                "entry_level_reclaimed_count": entry_reclaimed,
+                "entry_level_reclaimed_rate_pct": round(100.0 * entry_reclaimed / len(records), 2) if records else None,
+                "median_minutes_to_stop_level_reclaim": median([
+                    record.get("post_stop_minutes_to_stop_level_reclaim") for record in records
+                ]),
+                "median_minutes_to_entry_level_reclaim": median([
+                    record.get("post_stop_minutes_to_entry_level_reclaim") for record in records
+                ]),
+                "median_minutes_to_tp1_from_stop": median([
+                    record.get("post_stop_minutes_to_tp1_from_stop") for record in records
+                ]),
+                "median_favorable_close_count": median([
+                    record.get("post_stop_favorable_close_count") for record in records
+                ]),
+                "median_adverse_close_count": median([
+                    record.get("post_stop_adverse_close_count") for record in records
+                ]),
+                "source_counts": dict(sorted({
+                    source: sum(1 for record in records if str(record.get("source") or "UNKNOWN") == source)
+                    for source in {str(record.get("source") or "UNKNOWN") for record in records}
+                }.items())),
+                "side_counts": dict(sorted({
+                    side: sum(1 for record in records if str(record.get("side") or "UNKNOWN") == side)
+                    for side in {str(record.get("side") or "UNKNOWN") for record in records}
+                }.items())),
+            }
+
+        def wilson_95(successes, total):
+            if total <= 0:
+                return None
+            z = 1.96
+            p = successes / total
+            denominator = 1.0 + z * z / total
+            center = (p + z * z / (2.0 * total)) / denominator
+            margin = (
+                z * math.sqrt((p * (1.0 - p) / total) + (z * z / (4.0 * total * total)))
+                / denominator
+            )
+            return [round(max(0.0, center - margin) * 100.0, 2),
+                    round(min(1.0, center + margin) * 100.0, 2)]
+
+        recovery_factor_comparison = {}
+        for timeframe in ("15m", "1h"):
+            for field in ("pattern", "structure_state", "choch_state"):
+                factor_values = set()
+                grouped_values = {}
+                for cohort_name, cohort_items in (
+                    ("recovered", recovery_cohort_reached),
+                    ("complete_no_tp1", recovery_cohort_not_reached),
+                ):
+                    values = []
+                    for item in cohort_items:
+                        record = item.get("entry_failure_diagnosis") or {}
+                        frame = (record.get("stop_structure_context") or {}).get(timeframe) or {}
+                        if frame.get("status") != "READY":
+                            continue
+                        value = str(frame.get(field) or "UNKNOWN")
+                        values.append(value)
+                        factor_values.add(value)
+                    grouped_values[cohort_name] = values
+                factor_rows = {}
+                for value in sorted(factor_values):
+                    recovered_count = grouped_values["recovered"].count(value)
+                    no_tp1_count = grouped_values["complete_no_tp1"].count(value)
+                    denominator = recovered_count + no_tp1_count
+                    factor_rows[value] = {
+                        "recovered_count": recovered_count,
+                        "complete_no_tp1_count": no_tp1_count,
+                        "resolved_comparison_count": denominator,
+                        "recovery_rate_pct": round(100.0 * recovered_count / denominator, 2) if denominator else None,
+                        "recovery_rate_wilson_95_ci_pct": wilson_95(recovered_count, denominator),
+                    }
+                recovery_factor_comparison[timeframe + "." + field] = {
+                    "context_ready_recovered_count": len(grouped_values["recovered"]),
+                    "context_ready_complete_no_tp1_count": len(grouped_values["complete_no_tp1"]),
+                    "context_not_ready_recovered_count": len(recovery_cohort_reached) - len(grouped_values["recovered"]),
+                    "context_not_ready_complete_no_tp1_count": len(recovery_cohort_not_reached) - len(grouped_values["complete_no_tp1"]),
+                    "factors": factor_rows,
+                }
+
+        comparative_cohort_audit = {
+            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.0",
+            "status": "READY" if recovery_cohort_reached or recovery_cohort_not_reached else "INSUFFICIENT_COMPARISON_COHORTS",
+            "diagnostic_only": True,
+            "stop_case_count": len(stop_cases),
+            "eligible_comparison_case_count": len(recovery_cohort_reached) + len(recovery_cohort_not_reached),
+            "excluded_unknown_or_incomplete_count": len(recovery_cohort_unknown),
+            "cohort_counts": {
+                "TP1_REACHED_AFTER_STOP": len(recovery_cohort_reached),
+                "TP1_NOT_REACHED_COMPLETE_HORIZON": len(recovery_cohort_not_reached),
+                "UNKNOWN_OR_INCOMPLETE": len(recovery_cohort_unknown),
+            },
+            "case_ids_by_cohort": {
+                "TP1_REACHED_AFTER_STOP": sorted(
+                    str((item.get("entry_failure_diagnosis") or {}).get("setup_id") or "UNKNOWN")
+                    for item in recovery_cohort_reached
+                ),
+                "TP1_NOT_REACHED_COMPLETE_HORIZON": sorted(
+                    str((item.get("entry_failure_diagnosis") or {}).get("setup_id") or "UNKNOWN")
+                    for item in recovery_cohort_not_reached
+                ),
+                "UNKNOWN_OR_INCOMPLETE": sorted(
+                    str((item.get("entry_failure_diagnosis") or {}).get("setup_id") or "UNKNOWN")
+                    for item in recovery_cohort_unknown
+                ),
+            },
+            "by_cohort": {
+                "TP1_REACHED_AFTER_STOP": cohort_context_summary(recovery_cohort_reached),
+                "TP1_NOT_REACHED_COMPLETE_HORIZON": cohort_context_summary(recovery_cohort_not_reached),
+                "UNKNOWN_OR_INCOMPLETE": cohort_context_summary(recovery_cohort_unknown),
+            },
+            "factor_comparison": recovery_factor_comparison,
+            "denominator_policy": (
+                "Only STOP_BEFORE_TP1 cases with post_stop_tp1_reached=true or false are included in the "
+                "recovery-rate comparison. False means the full post-Stop horizon was continuously observed "
+                "without TP1; DATA_GAP_AFTER_STOP and TRUNCATED_AT_REPLAY_END remain in UNKNOWN_OR_INCOMPLETE. "
+                "15M/1H factor rates use only READY as-of-Stop context and show Wilson 95% intervals. "
+                "No cohort result changes V2 Entry authority."
+            ),
+        }
+
         post_stop_recovery_audit = {
             "version": "POST_STOP_RECOVERY_AUDIT_1.1",
             "status": "READY" if post_stop_recovery_cases else (
@@ -21381,6 +21611,7 @@ renderEventHistory();
             ),
             "diagnostic_only": True,
             "stop_structure_context_version": "STOP_STRUCTURE_CONTEXT_1.0",
+            "comparative_cohort_audit": comparative_cohort_audit,
             "stop_structure_context_audit": {
                 timeframe: {
                     "ready_count": sum(1 for item in post_stop_recovery_cases
