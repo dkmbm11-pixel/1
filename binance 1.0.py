@@ -17721,9 +17721,16 @@ class HistoricalReplayEngine:
 
         def outcome_class(value):
             raw = str(value or "").strip().upper()
-            if "STOP_BEFORE_TP1" in raw:
+            if "AMBIGUOUS" in raw or "DATA_GAP" in raw or raw.startswith("INVALID_"):
+                return "UNRESOLVED"
+            if raw == "STOP_BEFORE_TP1":
                 return "STOP"
-            if "TP1" in raw or "TP2_REACHED" in raw:
+            if raw in {
+                "TP1_REACHED",
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                "TP1_THEN_STOP_BEFORE_TP2",
+                "TP2_REACHED_AFTER_TP1",
+            }:
                 return "TP1"
             return "UNRESOLVED"
 
