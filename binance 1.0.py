@@ -10354,7 +10354,11 @@ class BTCAnalysisEngine:
             role = context.get("intermediate_role") or "—"
             side = context.get("entry_side") or "—"
             pivot = context.get("pivot_price")
-            pivot_text = f"{float(pivot):,.2f}" if _num(pivot) is not None else "—"
+            try:
+                pivot_value = float(pivot)
+                pivot_text = f"{pivot_value:,.2f}" if math.isfinite(pivot_value) else "—"
+            except (TypeError, ValueError, OverflowError):
+                pivot_text = "—"
             lines = [
                 f"MAJOR WAVE PULLBACK · {direction} · Major {major_id} · "
                 f"Intermediate {intermediate_id} {role} @ {pivot_text} · side {side} · CONTEXT ONLY"
