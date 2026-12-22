@@ -17348,14 +17348,29 @@ class HistoricalReplayEngine:
                 "horizons": horizons,
             }
 
+        def path_resolution(item):
+            source_name = str(item.get("path_source") or "").upper()
+            if source_name == "BINANCE_USDM_FUTURES_1M_OHLC":
+                return "1M"
+            if source_name == "BINANCE_USDM_FUTURES_15M_OHLC_FALLBACK":
+                return "15M_FALLBACK"
+            return "UNKNOWN_RESOLUTION"
+
         def grouped(field):
-            keys = sorted({str(item.get(field) or "UNKNOWN").upper() for item in entry_rows})
+            keys = sorted({
+                (
+                    str(item.get(field) or "UNKNOWN").upper(),
+                    path_resolution(item),
+                )
+                for item in entry_rows
+            })
             return {
-                key: summarize([
+                value + "|" + resolution: summarize([
                     item for item in entry_rows
-                    if str(item.get(field) or "UNKNOWN").upper() == key
+                    if str(item.get(field) or "UNKNOWN").upper() == value
+                    and path_resolution(item) == resolution
                 ])
-                for key in keys
+                for value, resolution in keys
             }
 
         by_side_source = {}
@@ -17363,6 +17378,7 @@ class HistoricalReplayEngine:
             key = (
                 str(item.get("side") or "UNKNOWN").upper()
                 + "|" + str(item.get("source") or "UNKNOWN").upper()
+                + "|" + path_resolution(item)
             )
             by_side_source.setdefault(key, []).append(item)
         by_side_source = {
@@ -17380,22 +17396,29 @@ class HistoricalReplayEngine:
             if isinstance(item.get("entry_precondition_snapshot"), dict)
             and item["entry_precondition_snapshot"].get("lookahead_safe") is True
         ]
-        factor_comparison_by_side = {}
+        factor_comparison_by_side_and_resolution = {}
         for side in ("LONG", "SHORT"):
-            side_rows = [item for item in ready_rows if str(item.get("side") or "").upper() == side]
-            side_factors = {}
-            for field in factor_fields:
-                buckets = {}
-                for item in side_rows:
-                    snapshot = item.get("entry_precondition_snapshot") or {}
-                    raw = snapshot.get(field)
-                    value = str(raw).strip().upper() if raw not in (None, "") else "UNKNOWN"
-                    buckets.setdefault(value, []).append(item)
-                if buckets:
-                    side_factors[field] = {
-                        value: summarize(group) for value, group in sorted(buckets.items())
-                    }
-            factor_comparison_by_side[side] = side_factors
+            factor_comparison_by_side_and_resolution[side] = {}
+            for resolution in ("1M", "15M_FALLBACK", "UNKNOWN_RESOLUTION"):
+                side_rows = [
+                    item for item in ready_rows
+                    if str(item.get("side") or "").upper() == side
+                    and path_resolution(item) == resolution
+                ]
+                side_factors = {}
+                for field in factor_fields:
+                    buckets = {}
+                    for item in side_rows:
+                        snapshot = item.get("entry_precondition_snapshot") or {}
+                        raw = snapshot.get(field)
+                        value = str(raw).strip().upper() if raw not in (None, "") else "UNKNOWN"
+                        buckets.setdefault(value, []).append(item)
+                    if buckets:
+                        side_factors[field] = {
+                            value: summarize(group) for value, group in sorted(buckets.items())
+                        }
+                if side_factors:
+                    factor_comparison_by_side_and_resolution[side][resolution] = side_factors
 
         return {
             "version": "ENTRY_SIGNAL_EVENT_STUDY_1.0",
@@ -17413,7 +17436,7 @@ class HistoricalReplayEngine:
             "by_side": grouped("side"),
             "by_source": grouped("source"),
             "by_side_source": by_side_source,
-            "factor_comparison_by_side": factor_comparison_by_side,
+            "factor_comparison_by_side_and_resolution": factor_comparison_by_side_and_resolution,
             "horizon_policy": (
                 "15M, 1H, 4H and 8H horizons start strictly after the estimated Entry-touch candle. "
                 "Only contiguous closed OHLC bars at the same resolution count as a complete horizon. "
@@ -18210,7 +18233,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <h3>By side and V2 source · fixed horizons</h3>
 <div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Candidate-time factors · split by side</h3>
-<div class="tablewrap"><table id="entryStudyFactorTable"><thead><tr><th>Side</th><th>Factor</th><th>As-of value</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>+1R first %</th><th>Median MFE R</th><th>Median MAE R</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tablewrap"><table id="entryStudyFactorTable"><thead><tr><th>Side</th><th>Resolution</th><th>Factor</th><th>As-of value</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>+1R first %</th><th>Median MFE R</th><th>Median MAE R</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Entry quality cohorts</h2><div id="qualitySummary" class="muted"></div>
 <div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>STOP → TP1 recovery audit</h2><div id="recoverySummary" class="muted"></div>
@@ -18417,7 +18440,7 @@ entryStudySummary.textContent=
  " · Duplicate rows discarded: "+(entryStudy.duplicate_setup_rows_discarded||0)+
  " · Lookahead-safe candidate snapshots: "+(entryStudy.lookahead_safe_candidate_snapshot_count||0)+
  " · Missing/rejected snapshots: "+(entryStudy.missing_or_rejected_candidate_snapshot_count||0)+
- ". +1R/-1R rate is conditional on a resolved first barrier; complete no-touch and incomplete horizons are separate. MFE/MAE use complete horizons only. "+(entryStudy.interpretation||"");
+ ". Cohorts are split by 1M versus 15M fallback resolution. +1R/-1R rate is conditional on a resolved first barrier; complete no-touch and incomplete horizons are separate. MFE/MAE use complete horizons only. "+(entryStudy.interpretation||"");
 const entryStudyBody=$("entryStudyTable").querySelector("tbody");
 function appendEntryStudyRow(body,cohort,horizon,stats){
  const ci=stats.profit_1r_first_wilson_95_ci_pct;
@@ -18435,18 +18458,20 @@ Object.entries(entryStudy.by_side_source||{}).forEach(([cohort,group])=>{
  Object.entries(group.horizons||{}).forEach(([horizon,stats])=>appendEntryStudyRow(entryStudyBody,cohort,horizon,stats));
 });
 const factorStudyBody=$("entryStudyFactorTable").querySelector("tbody");
-Object.entries(entryStudy.factor_comparison_by_side||{}).forEach(([side,factors])=>{
- Object.entries(factors||{}).forEach(([factor,values])=>{
-  Object.entries(values||{}).forEach(([state,group])=>{
-   ["15m","1h","4h","8h"].forEach(horizon=>{
-    const stats=(group.horizons||{})[horizon];if(!stats)return;
-    const row=document.createElement("tr");
-    [side,factor,state,horizon,stats.complete_horizon_count,stats.profit_1r_first_count,
-     stats.loss_1r_first_count,
-     stats.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":stats.profit_1r_first_rate_pct_of_resolved_barriers+"%",
-     stats.median_mfe_r_complete_horizon,stats.median_mae_r_complete_horizon]
-    .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
-    factorStudyBody.appendChild(row);
+Object.entries(entryStudy.factor_comparison_by_side_and_resolution||{}).forEach(([side,resolutions])=>{
+ Object.entries(resolutions||{}).forEach(([resolution,factors])=>{
+  Object.entries(factors||{}).forEach(([factor,values])=>{
+   Object.entries(values||{}).forEach(([state,group])=>{
+    ["15m","1h","4h","8h"].forEach(horizon=>{
+     const stats=(group.horizons||{})[horizon];if(!stats)return;
+     const row=document.createElement("tr");
+     [side,resolution,factor,state,horizon,stats.complete_horizon_count,stats.profit_1r_first_count,
+      stats.loss_1r_first_count,
+      stats.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":stats.profit_1r_first_rate_pct_of_resolved_barriers+"%",
+      stats.median_mfe_r_complete_horizon,stats.median_mae_r_complete_horizon]
+     .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+     factorStudyBody.appendChild(row);
+    });
    });
   });
  });
