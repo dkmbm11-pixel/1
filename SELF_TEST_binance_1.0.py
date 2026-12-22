@@ -1660,6 +1660,119 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
         self.assertEqual(result["active_major_leg_direction"], result["active_major_direction"])
 
 
+    @staticmethod
+    def _fixed_pivot_engine(high_pivots, low_pivots, atr=1000.0):
+        class FixedPivotEngine:
+            @staticmethod
+            def _confirmed_swings(rows, left=2, right=2):
+                return (
+                    [{"index": index, "price": price} for index, price in high_pivots],
+                    [{"index": index, "price": price} for index, price in low_pivots],
+                )
+
+            @staticmethod
+            def _atr(rows):
+                return atr
+
+        return FixedPivotEngine
+
+    @staticmethod
+    def _fixed_pivot_rows(count=22, override_closes=None):
+        interval_ms = 4 * 60 * 60 * 1000
+        override_closes = override_closes or {}
+        rows = []
+        for index in range(count):
+            close = float(override_closes.get(index, 53000.0))
+            rows.append({
+                "open": close,
+                "high": close + 500.0,
+                "low": close - 500.0,
+                "close": close,
+                "volume": 1.0,
+                "close_time_ms": (index + 1) * interval_ms - 1,
+            })
+        return rows
+
+    def test_close_break_below_active_major_low_forces_major_structure_break(self):
+        # The lower low is only 3 ATR from the immediately previous swing,
+        # below the ordinary 4 ATR Major threshold, but it closes below the
+        # active Major Low anchor. It must invalidate the old bullish anchor.
+        rows = self._fixed_pivot_rows(override_closes={15: 49500.0})
+        engine_cls = self._fixed_pivot_engine(
+            high_pivots=[(6, 56000.0), (12, 52000.0)],
+            low_pivots=[(3, 50800.0), (9, 50000.0), (15, 49000.0)],
+        )
+
+        result = APP.HistoricalReplayEngine._build_4h_multilayer_swing_map(
+            rows, engine_cls,
+        )
+        turns = {item["index"]: item for item in result["confirmed_turns"]}
+        broken = turns[15]
+
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(broken["excursion_atr_multiple"], 3.0)
+        self.assertEqual(broken["layer"], "MAJOR")
+        self.assertEqual(broken["layer_reason"], "MAJOR_ANCHOR_CLOSE_BREAK")
+        self.assertEqual(broken["role"], "MAJOR_STRUCTURE_BREAK_LOW")
+        self.assertEqual(broken["major_anchor_breach_state"], "CONFIRMED_CLOSE_BREAK")
+        self.assertEqual(broken["major_anchor_price"], 50000.0)
+        self.assertEqual(broken["structure_break_bias"], "BEARISH")
+        self.assertEqual(broken["parent_major_swing_id"], turns[9]["swing_id"])
+        self.assertFalse(broken["intermediate_entry_candidate_eligible"])
+        self.assertEqual(result["major_structure_break_count"], 1)
+        self.assertEqual(result["active_major_swing_id"], broken["swing_id"])
+        self.assertEqual(result["active_major_leg_direction"], "BULLISH")
+
+    def test_wick_only_break_below_major_anchor_is_sweep_not_pullback_entry(self):
+        # The pivot wick penetrates the old Major Low, but the 4H close
+        # reclaims the anchor. Keep the parent Major intact and suppress the
+        # Intermediate Long pullback reference.
+        rows = self._fixed_pivot_rows(override_closes={15: 50500.0})
+        engine_cls = self._fixed_pivot_engine(
+            high_pivots=[(6, 56000.0), (12, 52000.0)],
+            low_pivots=[(3, 50800.0), (9, 50000.0), (15, 49000.0)],
+        )
+
+        result = APP.HistoricalReplayEngine._build_4h_multilayer_swing_map(
+            rows, engine_cls,
+        )
+        turns = {item["index"]: item for item in result["confirmed_turns"]}
+        swept = turns[15]
+
+        self.assertEqual(swept["layer"], "INTERMEDIATE")
+        self.assertEqual(swept["role"], "SWEEP_BELOW_MAJOR_ANCHOR")
+        self.assertEqual(swept["major_anchor_breach_state"], "WICK_ONLY_SWEEP")
+        self.assertFalse(swept["intermediate_entry_candidate_eligible"])
+        self.assertEqual(swept["intermediate_entry_candidate_reason"], "MAJOR_ANCHOR_BREACH_NOT_PULLBACK")
+        self.assertEqual(result["major_structure_break_count"], 0)
+        self.assertEqual(result["major_anchor_sweep_count"], 1)
+        self.assertEqual(result["active_major_swing_id"], turns[9]["swing_id"])
+
+    def test_close_break_above_active_major_high_forces_major_structure_break(self):
+        # Symmetric bearish-anchor test: a higher high closing above the
+        # active Major High must flip the structural reference even below 4 ATR.
+        rows = self._fixed_pivot_rows(override_closes={12: 56500.0})
+        engine_cls = self._fixed_pivot_engine(
+            high_pivots=[(6, 56000.0), (12, 57000.0)],
+            low_pivots=[(3, 50000.0), (9, 54000.0)],
+        )
+
+        result = APP.HistoricalReplayEngine._build_4h_multilayer_swing_map(
+            rows, engine_cls,
+        )
+        turns = {item["index"]: item for item in result["confirmed_turns"]}
+        broken = turns[12]
+
+        self.assertEqual(broken["excursion_atr_multiple"], 3.0)
+        self.assertEqual(broken["layer"], "MAJOR")
+        self.assertEqual(broken["role"], "MAJOR_STRUCTURE_BREAK_HIGH")
+        self.assertEqual(broken["major_anchor_breach_state"], "CONFIRMED_CLOSE_BREAK")
+        self.assertEqual(broken["structure_break_bias"], "BULLISH")
+        self.assertEqual(result["major_structure_break_count"], 1)
+        self.assertEqual(result["active_major_swing_id"], broken["swing_id"])
+        self.assertEqual(result["active_major_leg_direction"], "BEARISH")
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_intermediate_pullback_replay_audit_detects_retest_blocker_and_stop_rr_impact(self):
         confirmed = 1_700_000_000_000
