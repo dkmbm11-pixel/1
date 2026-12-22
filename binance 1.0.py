@@ -18362,7 +18362,10 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
 <div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
-<div class="panel"><h2>Entry Signal Event Study · 1.0</h2><div id="entryStudySummary" class="muted"></div>
+<div class="panel"><h2>Entry Signal Event Study · 1.1</h2><div id="entryStudySummary" class="muted"></div>
+<h3>Chronological discovery vs later holdout · 70/30 target</h3>
+<div id="entryStudyChronologySummary" class="muted"></div>
+<div class="tablewrap"><table id="entryStudyChronologyTable"><thead><tr><th>Phase</th><th>Cohort</th><th>Setups</th><th>1H complete</th><th>1H +1R</th><th>1H -1R</th><th>1H ambiguous</th><th>1H no touch</th><th>1H +1R %</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no touch</th><th>4H +1R %</th><th>4H Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
 <h3>By side and V2 source · fixed horizons</h3>
 <div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Candidate-time factors · split by side</h3>
@@ -18589,6 +18592,45 @@ function appendEntryStudyRow(body,cohort,horizon,stats){
 }
 Object.entries(entryStudy.by_side_source||{}).forEach(([cohort,group])=>{
  Object.entries(group.horizons||{}).forEach(([horizon,stats])=>appendEntryStudyRow(entryStudyBody,cohort,horizon,stats));
+});
+const chronology=entryStudy.chronological_validation||{};
+const chronologySummary=$("entryStudyChronologySummary");
+chronologySummary.textContent=
+ "Status: "+(chronology.status||"UNAVAILABLE")+
+ " · Candidate-time groups: "+(chronology.timestamp_group_count||0)+
+ " · Timestamped setups: "+(chronology.candidate_timestamped_case_count||0)+
+ " · Missing candidate timestamps: "+(chronology.missing_candidate_timestamp_case_count||0)+
+ " · Discovery: "+(chronology.discovery_case_count||0)+
+ " ( "+(chronology.discovery?.start_candidate_time_ms?new Date(chronology.discovery.start_candidate_time_ms).toISOString():"—")+
+ " → "+(chronology.discovery?.end_candidate_time_ms?new Date(chronology.discovery.end_candidate_time_ms).toISOString():"—")+" )"+
+ " · Holdout: "+(chronology.holdout_case_count||0)+
+ " ( "+(chronology.holdout?.start_candidate_time_ms?new Date(chronology.holdout.start_candidate_time_ms).toISOString():"—")+
+ " → "+(chronology.holdout?.end_candidate_time_ms?new Date(chronology.holdout.end_candidate_time_ms).toISOString():"—")+" ). "+
+ (chronology.split_method||"No chronological split.")+
+ ". Same candidate timestamps remain in one phase. This is a descriptive holdout, not a fitted strategy; no thresholds were selected on discovery.";
+const chronologyBody=$("entryStudyChronologyTable").querySelector("tbody");
+function appendChronologyRow(phase,cohort,group){
+ const one=(group.horizons||{})["1h"]||{},four=(group.horizons||{})["4h"]||{};
+ const ci=four.profit_1r_first_wilson_95_ci_pct;
+ const values=[phase,cohort,group.case_count,
+  one.complete_horizon_count,one.profit_1r_first_count,one.loss_1r_first_count,
+  one.same_candle_ambiguous_count,one.no_1r_touch_complete_horizon_count,
+  one.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":one.profit_1r_first_rate_pct_of_resolved_barriers+"%",
+  four.complete_horizon_count,four.profit_1r_first_count,four.loss_1r_first_count,
+  four.same_candle_ambiguous_count,four.no_1r_touch_complete_horizon_count,
+  four.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":four.profit_1r_first_rate_pct_of_resolved_barriers+"%",
+  Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—"];
+ const tr=document.createElement("tr");
+ values.forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);tr.appendChild(td);});
+ chronologyBody.appendChild(tr);
+}
+[["DISCOVERY","discovery"],["HOLDOUT","holdout"]].forEach(([label,key])=>{
+ const phase=chronology[key]||{};
+ if(!phase.case_count)return;
+ appendChronologyRow(label,"ALL",phase.overall||{case_count:phase.case_count,horizons:{}});
+ Object.entries(phase.by_side_source_resolution||{}).forEach(([cohort,group])=>{
+  appendChronologyRow(label,cohort,group);
+ });
 });
 const factorStudyBody=$("entryStudyFactorTable").querySelector("tbody");
 Object.entries(entryStudy.factor_comparison_by_side_and_resolution||{}).forEach(([side,resolutions])=>{
