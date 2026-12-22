@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-22T00:00:00+00:00",
-    "selected_end_utc": "2026-12-22T07:48:08.768000+00:00",
+    "selected_end_utc": "2026-12-22T07:59:18.102000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -26,7 +26,7 @@
         "status": "PARTIAL_WINDOW",
         "record_count": 8428,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797925688768,
+        "requested_end_ms": 1797926358102,
         "first_timestamp_ms": 1795353000000,
         "last_timestamp_ms": 1797925500000,
         "expected_cadence_ms": 900000,
@@ -70,7 +70,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797925688768,
+        "requested_end_ms": 1797926358102,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -118,7 +118,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 714,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797925688768,
+          "requested_end_ms": 1797926358102,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797922800000,
           "expected_cadence_ms": 3600000,
@@ -162,7 +162,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 714,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797925688768,
+          "requested_end_ms": 1797926358102,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797922800000,
           "expected_cadence_ms": 3600000,
@@ -202,7 +202,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795420088769,
+        "source_window_start_ms": 1795420758103,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -1866,7 +1866,7 @@
           }
         },
         "query_start_ms": 1794700800000,
-        "query_end_ms": 1797925688768,
+        "query_end_ms": 1797926358102,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -1947,13 +1947,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8805,
-          "expected_rows": 8805,
+          "api_rows_returned": 8807,
+          "expected_rows": 8807,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8805,
+          "merged_rows": 8807,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1963,13 +1963,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8805,
-          "expected_rows": 8805,
+          "api_rows_returned": 8807,
+          "expected_rows": 8807,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8805,
+          "merged_rows": 8807,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1979,13 +1979,13 @@
           "interval": "1m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 43668,
-          "expected_rows": 43668,
+          "api_rows_returned": 43679,
+          "expected_rows": 43679,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 43668,
+          "merged_rows": 43679,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1995,10 +1995,10 @@
         "status": "READY",
         "interval": "1m",
         "max_range_days": 45,
-        "record_count": 43668,
-        "expected_rows": 43668,
+        "record_count": 43679,
+        "expected_rows": 43679,
         "first_close_time_ms": 1795305659999,
-        "last_close_time_ms": 1797925679999,
+        "last_close_time_ms": 1797926339999,
         "gap_count": 0,
         "source_mode": "API_ONLY"
       },
@@ -2024,13 +2024,13 @@
       "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_1M_CANDLE",
       "pnl_and_fees": "NOT_SIMULATED"
     },
-    "source_revision": "LOCAL_SHA256:0dd434c5027616f0a43a0f8a5ba098d88c69ebcb86ba0676ce4b74f9d4861992",
+    "source_revision": "LOCAL_SHA256:cd5756c09d97ab2681d34816419242a8f1752ed00cc1ab67a8459d3a9d62a8e7",
     "source_revision_kind": "LOCAL_SOURCE_SHA256",
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "0dd434c5027616f0a43a0f8a5ba098d88c69ebcb86ba0676ce4b74f9d4861992",
-      "embedded_replay_engine_sha256": "cf1cbdc0014f8c227ea1f94fdbc4ed91bc8e5e457a352aa3b7f498a535e8b76f",
+      "binance_1_0_py_sha256": "cd5756c09d97ab2681d34816419242a8f1752ed00cc1ab67a8459d3a9d62a8e7",
+      "embedded_replay_engine_sha256": "c8899a2d72605fb4cb7f82a3d000dec8aed539d7f627d3ebeebf0b83b0634988",
       "binance_decision_engine_py_sha256": "2240c53e9c6b1461af11358a508c9a338b9573cf2b38d26581fb2275f2590b4b",
       "binance_market_database_py_sha256": "035e80bcb153a2835954a81934b9c878fb02414dc7c967da8cf7c96751da9713"
     },
@@ -2139,7 +2139,7 @@
         "status": "PARTIAL_WINDOW",
         "record_count": 8428,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797925688768,
+        "requested_end_ms": 1797926358102,
         "first_timestamp_ms": 1795353000000,
         "last_timestamp_ms": 1797925500000,
         "expected_cadence_ms": 900000,
@@ -2183,7 +2183,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797925688768,
+        "requested_end_ms": 1797926358102,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -2231,7 +2231,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 714,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797925688768,
+          "requested_end_ms": 1797926358102,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797922800000,
           "expected_cadence_ms": 3600000,
@@ -2275,7 +2275,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 714,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797925688768,
+          "requested_end_ms": 1797926358102,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797922800000,
           "expected_cadence_ms": 3600000,
@@ -2315,7 +2315,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795420088769,
+        "source_window_start_ms": 1795420758103,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -11045,8 +11045,8 @@
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "execution_timeframe": "1m",
-      "execution_candles_loaded": 43668,
-      "execution_window_end_ms": 1797925679999,
+      "execution_candles_loaded": 43679,
+      "execution_window_end_ms": 1797926339999,
       "max_forward_bars_15m": 32,
       "max_forward_minutes": 480,
       "candidate_setups": 128,
@@ -21086,6 +21086,64 @@
             "mae_first_4h_coverage_count": 45,
             "median_mae_first_4h_r": 0.81,
             "median_max_favorable_excursion_after_entry_bar_r": 0.6642,
+            "exclusion_cohort_audit": {
+              "entry_touched_count": 46,
+              "excluded_setup_count": 25,
+              "excluded_baseline_resolved_count": 25,
+              "excluded_baseline_stop_count": 21,
+              "excluded_baseline_tp1_count": 4,
+              "excluded_baseline_unresolved_count": 0,
+              "excluded_baseline_stop_rate_pct": 84.0,
+              "by_exclusion_reason": {
+                "INVALIDATED_BEFORE_CONFIRMATION": {
+                  "candidate_count": 6,
+                  "baseline_resolved_count": 6,
+                  "baseline_stop_count": 6,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "STOP_BEFORE_TP1": 6
+                  },
+                  "baseline_stop_rate_pct": 100.0
+                },
+                "NO_CONFIRMATION": {
+                  "candidate_count": 15,
+                  "baseline_resolved_count": 15,
+                  "baseline_stop_count": 15,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "STOP_BEFORE_TP1": 15
+                  },
+                  "baseline_stop_rate_pct": 100.0
+                },
+                "TP1_BEFORE_CONFIRMATION": {
+                  "candidate_count": 1,
+                  "baseline_resolved_count": 1,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 1,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "TP1_THEN_STOP_BEFORE_TP2": 1
+                  },
+                  "baseline_stop_rate_pct": 0.0
+                },
+                "TP1_BEFORE_PULLBACK": {
+                  "candidate_count": 3,
+                  "baseline_resolved_count": 3,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 3,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                    "TP1_THEN_STOP_BEFORE_TP2": 1,
+                    "TP2_REACHED_AFTER_TP1": 1
+                  },
+                  "baseline_stop_rate_pct": 0.0
+                }
+              },
+              "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+            },
             "paired_resolved_count": 33,
             "paired_outcome_transitions": {
               "BASELINE_STOP_TO_DELAYED_STOP": 20,
@@ -21135,6 +21193,62 @@
                 "mae_first_4h_coverage_count": 23,
                 "median_mae_first_4h_r": 0.7171,
                 "median_max_favorable_excursion_after_entry_bar_r": 0.598,
+                "exclusion_cohort_audit": {
+                  "entry_touched_count": 23,
+                  "excluded_setup_count": 12,
+                  "excluded_baseline_resolved_count": 12,
+                  "excluded_baseline_stop_count": 10,
+                  "excluded_baseline_tp1_count": 2,
+                  "excluded_baseline_unresolved_count": 0,
+                  "excluded_baseline_stop_rate_pct": 83.33,
+                  "by_exclusion_reason": {
+                    "INVALIDATED_BEFORE_CONFIRMATION": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 2,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 2
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_CONFIRMATION": {
+                      "candidate_count": 8,
+                      "baseline_resolved_count": 8,
+                      "baseline_stop_count": 8,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 8
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "TP1_BEFORE_CONFIRMATION": {
+                      "candidate_count": 1,
+                      "baseline_resolved_count": 1,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 1,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP1_THEN_STOP_BEFORE_TP2": 1
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    },
+                    "TP1_BEFORE_PULLBACK": {
+                      "candidate_count": 1,
+                      "baseline_resolved_count": 1,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 1,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP2_REACHED_AFTER_TP1": 1
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    }
+                  },
+                  "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+                },
                 "paired_resolved_count": 17,
                 "paired_outcome_transitions": {
                   "BASELINE_STOP_TO_DELAYED_STOP": 12,
@@ -21174,6 +21288,52 @@
                 "mae_first_4h_coverage_count": 22,
                 "median_mae_first_4h_r": 0.8153,
                 "median_max_favorable_excursion_after_entry_bar_r": 1.024,
+                "exclusion_cohort_audit": {
+                  "entry_touched_count": 23,
+                  "excluded_setup_count": 13,
+                  "excluded_baseline_resolved_count": 13,
+                  "excluded_baseline_stop_count": 11,
+                  "excluded_baseline_tp1_count": 2,
+                  "excluded_baseline_unresolved_count": 0,
+                  "excluded_baseline_stop_rate_pct": 84.62,
+                  "by_exclusion_reason": {
+                    "INVALIDATED_BEFORE_CONFIRMATION": {
+                      "candidate_count": 4,
+                      "baseline_resolved_count": 4,
+                      "baseline_stop_count": 4,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 4
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_CONFIRMATION": {
+                      "candidate_count": 7,
+                      "baseline_resolved_count": 7,
+                      "baseline_stop_count": 7,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 7
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "TP1_BEFORE_PULLBACK": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 2,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                        "TP1_THEN_STOP_BEFORE_TP2": 1
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    }
+                  },
+                  "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+                },
                 "paired_resolved_count": 16,
                 "paired_outcome_transitions": {
                   "BASELINE_STOP_TO_DELAYED_STOP": 8,
@@ -21218,6 +21378,64 @@
             "mae_first_4h_coverage_count": 42,
             "median_mae_first_4h_r": 0.8386,
             "median_max_favorable_excursion_after_entry_bar_r": 0.6413,
+            "exclusion_cohort_audit": {
+              "entry_touched_count": 45,
+              "excluded_setup_count": 26,
+              "excluded_baseline_resolved_count": 26,
+              "excluded_baseline_stop_count": 21,
+              "excluded_baseline_tp1_count": 5,
+              "excluded_baseline_unresolved_count": 0,
+              "excluded_baseline_stop_rate_pct": 80.77,
+              "by_exclusion_reason": {
+                "INVALIDATED_BEFORE_CONFIRMATION": {
+                  "candidate_count": 6,
+                  "baseline_resolved_count": 6,
+                  "baseline_stop_count": 6,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "STOP_BEFORE_TP1": 6
+                  },
+                  "baseline_stop_rate_pct": 100.0
+                },
+                "NO_CONFIRMATION": {
+                  "candidate_count": 15,
+                  "baseline_resolved_count": 15,
+                  "baseline_stop_count": 15,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "STOP_BEFORE_TP1": 15
+                  },
+                  "baseline_stop_rate_pct": 100.0
+                },
+                "TP1_BEFORE_CONFIRMATION": {
+                  "candidate_count": 1,
+                  "baseline_resolved_count": 1,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 1,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "TP1_THEN_STOP_BEFORE_TP2": 1
+                  },
+                  "baseline_stop_rate_pct": 0.0
+                },
+                "TP1_BEFORE_PULLBACK": {
+                  "candidate_count": 4,
+                  "baseline_resolved_count": 4,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 4,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                    "TP1_THEN_STOP_BEFORE_TP2": 1,
+                    "TP2_REACHED_AFTER_TP1": 2
+                  },
+                  "baseline_stop_rate_pct": 0.0
+                }
+              },
+              "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+            },
             "paired_resolved_count": 32,
             "paired_outcome_transitions": {
               "BASELINE_STOP_TO_DELAYED_STOP": 20,
@@ -21267,6 +21485,62 @@
                 "mae_first_4h_coverage_count": 22,
                 "median_mae_first_4h_r": 0.8477,
                 "median_max_favorable_excursion_after_entry_bar_r": 0.662,
+                "exclusion_cohort_audit": {
+                  "entry_touched_count": 22,
+                  "excluded_setup_count": 13,
+                  "excluded_baseline_resolved_count": 13,
+                  "excluded_baseline_stop_count": 10,
+                  "excluded_baseline_tp1_count": 3,
+                  "excluded_baseline_unresolved_count": 0,
+                  "excluded_baseline_stop_rate_pct": 76.92,
+                  "by_exclusion_reason": {
+                    "INVALIDATED_BEFORE_CONFIRMATION": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 2,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 2
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_CONFIRMATION": {
+                      "candidate_count": 8,
+                      "baseline_resolved_count": 8,
+                      "baseline_stop_count": 8,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 8
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "TP1_BEFORE_CONFIRMATION": {
+                      "candidate_count": 1,
+                      "baseline_resolved_count": 1,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 1,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP1_THEN_STOP_BEFORE_TP2": 1
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    },
+                    "TP1_BEFORE_PULLBACK": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 2,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP2_REACHED_AFTER_TP1": 2
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    }
+                  },
+                  "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+                },
                 "paired_resolved_count": 16,
                 "paired_outcome_transitions": {
                   "BASELINE_STOP_TO_DELAYED_STOP": 12,
@@ -21306,6 +21580,52 @@
                 "mae_first_4h_coverage_count": 20,
                 "median_mae_first_4h_r": 0.8386,
                 "median_max_favorable_excursion_after_entry_bar_r": 0.6377,
+                "exclusion_cohort_audit": {
+                  "entry_touched_count": 23,
+                  "excluded_setup_count": 13,
+                  "excluded_baseline_resolved_count": 13,
+                  "excluded_baseline_stop_count": 11,
+                  "excluded_baseline_tp1_count": 2,
+                  "excluded_baseline_unresolved_count": 0,
+                  "excluded_baseline_stop_rate_pct": 84.62,
+                  "by_exclusion_reason": {
+                    "INVALIDATED_BEFORE_CONFIRMATION": {
+                      "candidate_count": 4,
+                      "baseline_resolved_count": 4,
+                      "baseline_stop_count": 4,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 4
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_CONFIRMATION": {
+                      "candidate_count": 7,
+                      "baseline_resolved_count": 7,
+                      "baseline_stop_count": 7,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 7
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "TP1_BEFORE_PULLBACK": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 2,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                        "TP1_THEN_STOP_BEFORE_TP2": 1
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    }
+                  },
+                  "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+                },
                 "paired_resolved_count": 16,
                 "paired_outcome_transitions": {
                   "BASELINE_STOP_TO_DELAYED_STOP": 8,
@@ -21350,6 +21670,75 @@
             "mae_first_4h_coverage_count": 39,
             "median_mae_first_4h_r": 0.9268,
             "median_max_favorable_excursion_after_entry_bar_r": 0.756,
+            "exclusion_cohort_audit": {
+              "entry_touched_count": 40,
+              "excluded_setup_count": 31,
+              "excluded_baseline_resolved_count": 28,
+              "excluded_baseline_stop_count": 21,
+              "excluded_baseline_tp1_count": 7,
+              "excluded_baseline_unresolved_count": 3,
+              "excluded_baseline_stop_rate_pct": 75.0,
+              "by_exclusion_reason": {
+                "INVALIDATED_BEFORE_CONFIRMATION": {
+                  "candidate_count": 6,
+                  "baseline_resolved_count": 6,
+                  "baseline_stop_count": 6,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "STOP_BEFORE_TP1": 6
+                  },
+                  "baseline_stop_rate_pct": 100.0
+                },
+                "NO_CONFIRMATION": {
+                  "candidate_count": 15,
+                  "baseline_resolved_count": 15,
+                  "baseline_stop_count": 15,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "STOP_BEFORE_TP1": 15
+                  },
+                  "baseline_stop_rate_pct": 100.0
+                },
+                "NO_PULLBACK": {
+                  "candidate_count": 3,
+                  "baseline_resolved_count": 0,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 0,
+                  "baseline_unresolved_count": 3,
+                  "baseline_outcome_counts": {
+                    "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 3
+                  },
+                  "baseline_stop_rate_pct": null
+                },
+                "TP1_BEFORE_CONFIRMATION": {
+                  "candidate_count": 1,
+                  "baseline_resolved_count": 1,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 1,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "TP1_THEN_STOP_BEFORE_TP2": 1
+                  },
+                  "baseline_stop_rate_pct": 0.0
+                },
+                "TP1_BEFORE_PULLBACK": {
+                  "candidate_count": 6,
+                  "baseline_resolved_count": 6,
+                  "baseline_stop_count": 0,
+                  "baseline_tp1_count": 6,
+                  "baseline_unresolved_count": 0,
+                  "baseline_outcome_counts": {
+                    "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                    "TP1_THEN_STOP_BEFORE_TP2": 1,
+                    "TP2_REACHED_AFTER_TP1": 4
+                  },
+                  "baseline_stop_rate_pct": 0.0
+                }
+              },
+              "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+            },
             "paired_resolved_count": 30,
             "paired_outcome_transitions": {
               "BASELINE_STOP_TO_DELAYED_STOP": 20,
@@ -21400,6 +21789,73 @@
                 "mae_first_4h_coverage_count": 21,
                 "median_mae_first_4h_r": 1.0,
                 "median_max_favorable_excursion_after_entry_bar_r": 0.995,
+                "exclusion_cohort_audit": {
+                  "entry_touched_count": 21,
+                  "excluded_setup_count": 14,
+                  "excluded_baseline_resolved_count": 13,
+                  "excluded_baseline_stop_count": 10,
+                  "excluded_baseline_tp1_count": 3,
+                  "excluded_baseline_unresolved_count": 1,
+                  "excluded_baseline_stop_rate_pct": 76.92,
+                  "by_exclusion_reason": {
+                    "INVALIDATED_BEFORE_CONFIRMATION": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 2,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 2
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_CONFIRMATION": {
+                      "candidate_count": 8,
+                      "baseline_resolved_count": 8,
+                      "baseline_stop_count": 8,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 8
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_PULLBACK": {
+                      "candidate_count": 1,
+                      "baseline_resolved_count": 0,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 1,
+                      "baseline_outcome_counts": {
+                        "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 1
+                      },
+                      "baseline_stop_rate_pct": null
+                    },
+                    "TP1_BEFORE_CONFIRMATION": {
+                      "candidate_count": 1,
+                      "baseline_resolved_count": 1,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 1,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP1_THEN_STOP_BEFORE_TP2": 1
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    },
+                    "TP1_BEFORE_PULLBACK": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 2,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 2,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP2_REACHED_AFTER_TP1": 2
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    }
+                  },
+                  "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+                },
                 "paired_resolved_count": 16,
                 "paired_outcome_transitions": {
                   "BASELINE_STOP_TO_DELAYED_STOP": 12,
@@ -21439,6 +21895,64 @@
                 "mae_first_4h_coverage_count": 18,
                 "median_mae_first_4h_r": 0.8779,
                 "median_max_favorable_excursion_after_entry_bar_r": 0.494,
+                "exclusion_cohort_audit": {
+                  "entry_touched_count": 19,
+                  "excluded_setup_count": 17,
+                  "excluded_baseline_resolved_count": 15,
+                  "excluded_baseline_stop_count": 11,
+                  "excluded_baseline_tp1_count": 4,
+                  "excluded_baseline_unresolved_count": 2,
+                  "excluded_baseline_stop_rate_pct": 73.33,
+                  "by_exclusion_reason": {
+                    "INVALIDATED_BEFORE_CONFIRMATION": {
+                      "candidate_count": 4,
+                      "baseline_resolved_count": 4,
+                      "baseline_stop_count": 4,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 4
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_CONFIRMATION": {
+                      "candidate_count": 7,
+                      "baseline_resolved_count": 7,
+                      "baseline_stop_count": 7,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "STOP_BEFORE_TP1": 7
+                      },
+                      "baseline_stop_rate_pct": 100.0
+                    },
+                    "NO_PULLBACK": {
+                      "candidate_count": 2,
+                      "baseline_resolved_count": 0,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 0,
+                      "baseline_unresolved_count": 2,
+                      "baseline_outcome_counts": {
+                        "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 2
+                      },
+                      "baseline_stop_rate_pct": null
+                    },
+                    "TP1_BEFORE_PULLBACK": {
+                      "candidate_count": 4,
+                      "baseline_resolved_count": 4,
+                      "baseline_stop_count": 0,
+                      "baseline_tp1_count": 4,
+                      "baseline_unresolved_count": 0,
+                      "baseline_outcome_counts": {
+                        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                        "TP1_THEN_STOP_BEFORE_TP2": 1,
+                        "TP2_REACHED_AFTER_TP1": 2
+                      },
+                      "baseline_stop_rate_pct": 0.0
+                    }
+                  },
+                  "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+                },
                 "paired_resolved_count": 14,
                 "paired_outcome_transitions": {
                   "BASELINE_STOP_TO_DELAYED_STOP": 8,
@@ -58334,6 +58848,64 @@
           "mae_first_4h_coverage_count": 45,
           "median_mae_first_4h_r": 0.81,
           "median_max_favorable_excursion_after_entry_bar_r": 0.6642,
+          "exclusion_cohort_audit": {
+            "entry_touched_count": 46,
+            "excluded_setup_count": 25,
+            "excluded_baseline_resolved_count": 25,
+            "excluded_baseline_stop_count": 21,
+            "excluded_baseline_tp1_count": 4,
+            "excluded_baseline_unresolved_count": 0,
+            "excluded_baseline_stop_rate_pct": 84.0,
+            "by_exclusion_reason": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 15,
+                "baseline_resolved_count": 15,
+                "baseline_stop_count": 15,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 15
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 3,
+                "baseline_resolved_count": 3,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 3,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            },
+            "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+          },
           "paired_resolved_count": 33,
           "paired_outcome_transitions": {
             "BASELINE_STOP_TO_DELAYED_STOP": 20,
@@ -58383,6 +58955,62 @@
               "mae_first_4h_coverage_count": 23,
               "median_mae_first_4h_r": 0.7171,
               "median_max_favorable_excursion_after_entry_bar_r": 0.598,
+              "exclusion_cohort_audit": {
+                "entry_touched_count": 23,
+                "excluded_setup_count": 12,
+                "excluded_baseline_resolved_count": 12,
+                "excluded_baseline_stop_count": 10,
+                "excluded_baseline_tp1_count": 2,
+                "excluded_baseline_unresolved_count": 0,
+                "excluded_baseline_stop_rate_pct": 83.33,
+                "by_exclusion_reason": {
+                  "INVALIDATED_BEFORE_CONFIRMATION": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 2,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 2
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_CONFIRMATION": {
+                    "candidate_count": 8,
+                    "baseline_resolved_count": 8,
+                    "baseline_stop_count": 8,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 8
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "TP1_BEFORE_CONFIRMATION": {
+                    "candidate_count": 1,
+                    "baseline_resolved_count": 1,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 1,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP1_THEN_STOP_BEFORE_TP2": 1
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  },
+                  "TP1_BEFORE_PULLBACK": {
+                    "candidate_count": 1,
+                    "baseline_resolved_count": 1,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 1,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP2_REACHED_AFTER_TP1": 1
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  }
+                },
+                "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+              },
               "paired_resolved_count": 17,
               "paired_outcome_transitions": {
                 "BASELINE_STOP_TO_DELAYED_STOP": 12,
@@ -58422,6 +59050,52 @@
               "mae_first_4h_coverage_count": 22,
               "median_mae_first_4h_r": 0.8153,
               "median_max_favorable_excursion_after_entry_bar_r": 1.024,
+              "exclusion_cohort_audit": {
+                "entry_touched_count": 23,
+                "excluded_setup_count": 13,
+                "excluded_baseline_resolved_count": 13,
+                "excluded_baseline_stop_count": 11,
+                "excluded_baseline_tp1_count": 2,
+                "excluded_baseline_unresolved_count": 0,
+                "excluded_baseline_stop_rate_pct": 84.62,
+                "by_exclusion_reason": {
+                  "INVALIDATED_BEFORE_CONFIRMATION": {
+                    "candidate_count": 4,
+                    "baseline_resolved_count": 4,
+                    "baseline_stop_count": 4,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 4
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_CONFIRMATION": {
+                    "candidate_count": 7,
+                    "baseline_resolved_count": 7,
+                    "baseline_stop_count": 7,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 7
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "TP1_BEFORE_PULLBACK": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 2,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                      "TP1_THEN_STOP_BEFORE_TP2": 1
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  }
+                },
+                "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+              },
               "paired_resolved_count": 16,
               "paired_outcome_transitions": {
                 "BASELINE_STOP_TO_DELAYED_STOP": 8,
@@ -58466,6 +59140,64 @@
           "mae_first_4h_coverage_count": 42,
           "median_mae_first_4h_r": 0.8386,
           "median_max_favorable_excursion_after_entry_bar_r": 0.6413,
+          "exclusion_cohort_audit": {
+            "entry_touched_count": 45,
+            "excluded_setup_count": 26,
+            "excluded_baseline_resolved_count": 26,
+            "excluded_baseline_stop_count": 21,
+            "excluded_baseline_tp1_count": 5,
+            "excluded_baseline_unresolved_count": 0,
+            "excluded_baseline_stop_rate_pct": 80.77,
+            "by_exclusion_reason": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 15,
+                "baseline_resolved_count": 15,
+                "baseline_stop_count": 15,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 15
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 4,
+                "baseline_resolved_count": 4,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 4,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 2
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            },
+            "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+          },
           "paired_resolved_count": 32,
           "paired_outcome_transitions": {
             "BASELINE_STOP_TO_DELAYED_STOP": 20,
@@ -58515,6 +59247,62 @@
               "mae_first_4h_coverage_count": 22,
               "median_mae_first_4h_r": 0.8477,
               "median_max_favorable_excursion_after_entry_bar_r": 0.662,
+              "exclusion_cohort_audit": {
+                "entry_touched_count": 22,
+                "excluded_setup_count": 13,
+                "excluded_baseline_resolved_count": 13,
+                "excluded_baseline_stop_count": 10,
+                "excluded_baseline_tp1_count": 3,
+                "excluded_baseline_unresolved_count": 0,
+                "excluded_baseline_stop_rate_pct": 76.92,
+                "by_exclusion_reason": {
+                  "INVALIDATED_BEFORE_CONFIRMATION": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 2,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 2
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_CONFIRMATION": {
+                    "candidate_count": 8,
+                    "baseline_resolved_count": 8,
+                    "baseline_stop_count": 8,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 8
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "TP1_BEFORE_CONFIRMATION": {
+                    "candidate_count": 1,
+                    "baseline_resolved_count": 1,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 1,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP1_THEN_STOP_BEFORE_TP2": 1
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  },
+                  "TP1_BEFORE_PULLBACK": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 2,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP2_REACHED_AFTER_TP1": 2
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  }
+                },
+                "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+              },
               "paired_resolved_count": 16,
               "paired_outcome_transitions": {
                 "BASELINE_STOP_TO_DELAYED_STOP": 12,
@@ -58554,6 +59342,52 @@
               "mae_first_4h_coverage_count": 20,
               "median_mae_first_4h_r": 0.8386,
               "median_max_favorable_excursion_after_entry_bar_r": 0.6377,
+              "exclusion_cohort_audit": {
+                "entry_touched_count": 23,
+                "excluded_setup_count": 13,
+                "excluded_baseline_resolved_count": 13,
+                "excluded_baseline_stop_count": 11,
+                "excluded_baseline_tp1_count": 2,
+                "excluded_baseline_unresolved_count": 0,
+                "excluded_baseline_stop_rate_pct": 84.62,
+                "by_exclusion_reason": {
+                  "INVALIDATED_BEFORE_CONFIRMATION": {
+                    "candidate_count": 4,
+                    "baseline_resolved_count": 4,
+                    "baseline_stop_count": 4,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 4
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_CONFIRMATION": {
+                    "candidate_count": 7,
+                    "baseline_resolved_count": 7,
+                    "baseline_stop_count": 7,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 7
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "TP1_BEFORE_PULLBACK": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 2,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                      "TP1_THEN_STOP_BEFORE_TP2": 1
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  }
+                },
+                "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+              },
               "paired_resolved_count": 16,
               "paired_outcome_transitions": {
                 "BASELINE_STOP_TO_DELAYED_STOP": 8,
@@ -58598,6 +59432,75 @@
           "mae_first_4h_coverage_count": 39,
           "median_mae_first_4h_r": 0.9268,
           "median_max_favorable_excursion_after_entry_bar_r": 0.756,
+          "exclusion_cohort_audit": {
+            "entry_touched_count": 40,
+            "excluded_setup_count": 31,
+            "excluded_baseline_resolved_count": 28,
+            "excluded_baseline_stop_count": 21,
+            "excluded_baseline_tp1_count": 7,
+            "excluded_baseline_unresolved_count": 3,
+            "excluded_baseline_stop_rate_pct": 75.0,
+            "by_exclusion_reason": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 15,
+                "baseline_resolved_count": 15,
+                "baseline_stop_count": 15,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 15
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_PULLBACK": {
+                "candidate_count": 3,
+                "baseline_resolved_count": 0,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 3,
+                "baseline_outcome_counts": {
+                  "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 3
+                },
+                "baseline_stop_rate_pct": null
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 6,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 4
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            },
+            "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+          },
           "paired_resolved_count": 30,
           "paired_outcome_transitions": {
             "BASELINE_STOP_TO_DELAYED_STOP": 20,
@@ -58648,6 +59551,73 @@
               "mae_first_4h_coverage_count": 21,
               "median_mae_first_4h_r": 1.0,
               "median_max_favorable_excursion_after_entry_bar_r": 0.995,
+              "exclusion_cohort_audit": {
+                "entry_touched_count": 21,
+                "excluded_setup_count": 14,
+                "excluded_baseline_resolved_count": 13,
+                "excluded_baseline_stop_count": 10,
+                "excluded_baseline_tp1_count": 3,
+                "excluded_baseline_unresolved_count": 1,
+                "excluded_baseline_stop_rate_pct": 76.92,
+                "by_exclusion_reason": {
+                  "INVALIDATED_BEFORE_CONFIRMATION": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 2,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 2
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_CONFIRMATION": {
+                    "candidate_count": 8,
+                    "baseline_resolved_count": 8,
+                    "baseline_stop_count": 8,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 8
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_PULLBACK": {
+                    "candidate_count": 1,
+                    "baseline_resolved_count": 0,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 1,
+                    "baseline_outcome_counts": {
+                      "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 1
+                    },
+                    "baseline_stop_rate_pct": null
+                  },
+                  "TP1_BEFORE_CONFIRMATION": {
+                    "candidate_count": 1,
+                    "baseline_resolved_count": 1,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 1,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP1_THEN_STOP_BEFORE_TP2": 1
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  },
+                  "TP1_BEFORE_PULLBACK": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 2,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 2,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP2_REACHED_AFTER_TP1": 2
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  }
+                },
+                "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+              },
               "paired_resolved_count": 16,
               "paired_outcome_transitions": {
                 "BASELINE_STOP_TO_DELAYED_STOP": 12,
@@ -58687,6 +59657,64 @@
               "mae_first_4h_coverage_count": 18,
               "median_mae_first_4h_r": 0.8779,
               "median_max_favorable_excursion_after_entry_bar_r": 0.494,
+              "exclusion_cohort_audit": {
+                "entry_touched_count": 19,
+                "excluded_setup_count": 17,
+                "excluded_baseline_resolved_count": 15,
+                "excluded_baseline_stop_count": 11,
+                "excluded_baseline_tp1_count": 4,
+                "excluded_baseline_unresolved_count": 2,
+                "excluded_baseline_stop_rate_pct": 73.33,
+                "by_exclusion_reason": {
+                  "INVALIDATED_BEFORE_CONFIRMATION": {
+                    "candidate_count": 4,
+                    "baseline_resolved_count": 4,
+                    "baseline_stop_count": 4,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 4
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_CONFIRMATION": {
+                    "candidate_count": 7,
+                    "baseline_resolved_count": 7,
+                    "baseline_stop_count": 7,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "STOP_BEFORE_TP1": 7
+                    },
+                    "baseline_stop_rate_pct": 100.0
+                  },
+                  "NO_PULLBACK": {
+                    "candidate_count": 2,
+                    "baseline_resolved_count": 0,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 0,
+                    "baseline_unresolved_count": 2,
+                    "baseline_outcome_counts": {
+                      "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 2
+                    },
+                    "baseline_stop_rate_pct": null
+                  },
+                  "TP1_BEFORE_PULLBACK": {
+                    "candidate_count": 4,
+                    "baseline_resolved_count": 4,
+                    "baseline_stop_count": 0,
+                    "baseline_tp1_count": 4,
+                    "baseline_unresolved_count": 0,
+                    "baseline_outcome_counts": {
+                      "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                      "TP1_THEN_STOP_BEFORE_TP2": 1,
+                      "TP2_REACHED_AFTER_TP1": 2
+                    },
+                    "baseline_stop_rate_pct": 0.0
+                  }
+                },
+                "interpretation_policy": "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. Unresolved baseline outcomes remain separately counted."
+              },
               "paired_resolved_count": 14,
               "paired_outcome_transitions": {
                 "BASELINE_STOP_TO_DELAYED_STOP": 8,
