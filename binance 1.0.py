@@ -18651,147 +18651,168 @@ class HistoricalReplayEngine:
         adaptive_tp1_count = 0
         adaptive_cumulative_reward = 0.0
 
-        for row in rows:
-            scores = {}
-            training_details = {}
-            for method_name in methods:
-                trailing = history[method_name][-window:]
-                known = [item for item in trailing if item.get("reward_r") is not None]
-                trades = [item for item in known if item.get("trade_entered")]
-                cumulative = sum(float(item["reward_r"]) for item in known)
-                expectancy = cumulative / len(known) if known else None
-                qualified = (
-                    len(known) >= minimum_observations
-                    and len(trades) >= minimum_trades
-                )
-                training_details[method_name] = {
-                    "history_candidate_count": len(trailing),
-                    "known_outcome_count": len(known),
-                    "resolved_trade_count": len(trades),
-                    "cumulative_reward_r_proxy": round(cumulative, 4) if known else None,
-                    "mean_reward_r_proxy_per_candidate": (
-                        round(expectancy, 4) if expectancy is not None else None
-                    ),
-                    "qualified": qualified,
-                }
-                if qualified:
-                    scores[method_name] = expectancy
-
-            selected = "NO_TRADE_WARMUP"
-            decision_state = "WARMUP_INSUFFICIENT_PRIOR_OUTCOMES"
-            eligible_decision = False
-            if scores:
-                eligible_decision = True
-                decision_count += 1
-                best_score = max(scores.values())
-                if best_score <= 0.0:
-                    selected = "NO_TRADE_NON_POSITIVE_EXPECTANCY"
-                    decision_state = "NO_TRADE_ALL_QUALIFIED_EXPECTANCIES_NON_POSITIVE"
-                else:
-                    tied = [
-                        name for name, value in scores.items()
-                        if abs(value - best_score) <= 1e-9
-                    ]
-                    selected = min(tied, key=lambda name: tie_priority[name])
-                    decision_state = "SELECTED_HIGHEST_PRIOR_WALK_FORWARD_EXPECTANCY"
-            else:
-                warmup_count += 1
-            selected_counts[selected] = selected_counts.get(selected, 0) + 1
-
-            current = row["strategies"]
-            if selected == "NO_TRADE_NON_POSITIVE_EXPECTANCY":
-                selected_reward = 0.0
-                selected_trade = False
-                selected_missed_tp1 = False
-                selected_outcome = "NO_TRADE_NON_POSITIVE_EXPECTANCY"
-                selected_known = True
-            elif selected == "NO_TRADE_WARMUP":
-                selected_reward = None
-                selected_trade = False
-                selected_missed_tp1 = False
-                selected_outcome = "NO_TRADE_WARMUP"
-                selected_known = False
-            else:
-                current_result = current[selected]
-                selected_reward = current_result.get("reward_r")
-                selected_trade = bool(current_result.get("trade_entered"))
-                selected_missed_tp1 = bool(current_result.get("missed_tp1"))
-                selected_outcome = current_result.get("outcome_class") or "UNRESOLVED"
-                selected_known = selected_reward is not None
-
-            if eligible_decision:
+        # Candidates sharing a timestamp are simultaneous observations. Score all
+        # peers against strictly earlier history, then append every peer outcome.
+        same_timestamp_candidate_group_count = 0
+        same_timestamp_candidate_count = 0
+        max_same_timestamp_group_size = 0
+        cursor = 0
+        while cursor < len(rows):
+            timestamp = rows[cursor]["candidate_time_ms"]
+            group_end = cursor + 1
+            while (
+                group_end < len(rows)
+                and rows[group_end]["candidate_time_ms"] == timestamp
+            ):
+                group_end += 1
+            same_timestamp_rows = rows[cursor:group_end]
+            group_size = len(same_timestamp_rows)
+            max_same_timestamp_group_size = max(max_same_timestamp_group_size, group_size)
+            if group_size > 1:
+                same_timestamp_candidate_group_count += 1
+                same_timestamp_candidate_count += group_size
+            for row in same_timestamp_rows:
+                training_details = {}
                 for method_name in methods:
-                    result = current[method_name]
-                    reward = result.get("reward_r")
-                    if reward is None:
-                        continue
-                    stats = benchmark[method_name]
-                    stats["known_candidate_count"] += 1
-                    stats["cumulative_reward_r_proxy"] += reward
-                    if result.get("trade_entered"):
-                        stats["trade_count"] += 1
-                        if result.get("outcome_class") == "STOP":
-                            stats["stop_count"] += 1
-                        elif result.get("outcome_class") == "TP1":
-                            stats["tp1_count"] += 1
+                    trailing = history[method_name][-window:]
+                    known = [item for item in trailing if item.get("reward_r") is not None]
+                    trades = [item for item in known if item.get("trade_entered")]
+                    cumulative = sum(float(item["reward_r"]) for item in known)
+                    expectancy = cumulative / len(known) if known else None
+                    qualified = (
+                        len(known) >= minimum_observations
+                        and len(trades) >= minimum_trades
+                    )
+                    training_details[method_name] = {
+                        "history_candidate_count": len(trailing),
+                        "known_outcome_count": len(known),
+                        "resolved_trade_count": len(trades),
+                        "cumulative_reward_r_proxy": round(cumulative, 4) if known else None,
+                        "mean_reward_r_proxy_per_candidate": (
+                            round(expectancy, 4) if expectancy is not None else None
+                        ),
+                        "qualified": qualified,
+                    }
+                    if qualified:
+                        scores[method_name] = expectancy
+    
+                selected = "NO_TRADE_WARMUP"
+                decision_state = "WARMUP_INSUFFICIENT_PRIOR_OUTCOMES"
+                eligible_decision = False
+                if scores:
+                    eligible_decision = True
+                    decision_count += 1
+                    best_score = max(scores.values())
+                    if best_score <= 0.0:
+                        selected = "NO_TRADE_NON_POSITIVE_EXPECTANCY"
+                        decision_state = "NO_TRADE_ALL_QUALIFIED_EXPECTANCIES_NON_POSITIVE"
                     else:
-                        stats["no_trade_count"] += 1
-                        if result.get("missed_tp1"):
-                            stats["missed_tp1_before_entry_count"] += 1
-
-                no_trade_stats = benchmark["NO_TRADE"]
-                no_trade_stats["known_candidate_count"] += 1
-                no_trade_stats["no_trade_count"] += 1
-
-                if selected_known:
-                    adaptive_known_count += 1
-                    adaptive_cumulative_reward += float(selected_reward)
-                    if selected_trade:
-                        adaptive_trade_count += 1
-                        if selected_outcome == "STOP":
-                            adaptive_stop_count += 1
-                        elif selected_outcome == "TP1":
-                            adaptive_tp1_count += 1
-                    else:
-                        adaptive_no_trade_count += 1
-                        if selected_missed_tp1:
-                            adaptive_missed_tp1_count += 1
+                        tied = [
+                            name for name, value in scores.items()
+                            if abs(value - best_score) <= 1e-9
+                        ]
+                        selected = min(tied, key=lambda name: tie_priority[name])
+                        decision_state = "SELECTED_HIGHEST_PRIOR_WALK_FORWARD_EXPECTANCY"
                 else:
-                    adaptive_unresolved_count += 1
-
-            selected_training = training_details.get(selected) or {}
-            cases_by_setup[row["setup_id"]] = {
-                "candidate_time_utc": row.get("candidate_time_utc"),
-                "candidate_time_ms": row["candidate_time_ms"],
-                "selected_method": selected,
-                "decision_state": decision_state,
-                "training_observation_count": selected_training.get("known_outcome_count", 0),
-                "training_trade_count": selected_training.get("resolved_trade_count", 0),
-                "walk_forward_evaluation_eligible": eligible_decision,
-                "history_window": window,
-                "minimum_history_observations": minimum_observations,
-                "minimum_history_trades": minimum_trades,
-                "training_scores": training_details,
-                "qualified_method_scores": {
-                    name: round(score, 6) for name, score in scores.items()
-                },
-                "selected_reward_r_proxy": (
-                    round(float(selected_reward), 4) if selected_known else None
-                ),
-                "selected_outcome_class": selected_outcome,
-                "selected_trade_entered": selected_trade,
-                "selected_missed_tp1_before_entry": selected_missed_tp1,
-                "selected_result_known": selected_known,
-                "adaptive_cumulative_reward_r_proxy_after_candidate": (
-                    round(adaptive_cumulative_reward, 4)
-                    if eligible_decision and selected_known else None
-                ),
-            }
-
-            # Append the current setup only after selection and evaluation.
-            # Therefore this setup's outcome can never influence its own Entry.
-            for method_name in methods:
-                history[method_name].append(current[method_name])
+                    warmup_count += 1
+                selected_counts[selected] = selected_counts.get(selected, 0) + 1
+    
+                current = row["strategies"]
+                if selected == "NO_TRADE_NON_POSITIVE_EXPECTANCY":
+                    selected_reward = 0.0
+                    selected_trade = False
+                    selected_missed_tp1 = False
+                    selected_outcome = "NO_TRADE_NON_POSITIVE_EXPECTANCY"
+                    selected_known = True
+                elif selected == "NO_TRADE_WARMUP":
+                    selected_reward = None
+                    selected_trade = False
+                    selected_missed_tp1 = False
+                    selected_outcome = "NO_TRADE_WARMUP"
+                    selected_known = False
+                else:
+                    current_result = current[selected]
+                    selected_reward = current_result.get("reward_r")
+                    selected_trade = bool(current_result.get("trade_entered"))
+                    selected_missed_tp1 = bool(current_result.get("missed_tp1"))
+                    selected_outcome = current_result.get("outcome_class") or "UNRESOLVED"
+                    selected_known = selected_reward is not None
+    
+                if eligible_decision:
+                    for method_name in methods:
+                        result = current[method_name]
+                        reward = result.get("reward_r")
+                        if reward is None:
+                            continue
+                        stats = benchmark[method_name]
+                        stats["known_candidate_count"] += 1
+                        stats["cumulative_reward_r_proxy"] += reward
+                        if result.get("trade_entered"):
+                            stats["trade_count"] += 1
+                            if result.get("outcome_class") == "STOP":
+                                stats["stop_count"] += 1
+                            elif result.get("outcome_class") == "TP1":
+                                stats["tp1_count"] += 1
+                        else:
+                            stats["no_trade_count"] += 1
+                            if result.get("missed_tp1"):
+                                stats["missed_tp1_before_entry_count"] += 1
+    
+                    no_trade_stats = benchmark["NO_TRADE"]
+                    no_trade_stats["known_candidate_count"] += 1
+                    no_trade_stats["no_trade_count"] += 1
+    
+                    if selected_known:
+                        adaptive_known_count += 1
+                        adaptive_cumulative_reward += float(selected_reward)
+                        if selected_trade:
+                            adaptive_trade_count += 1
+                            if selected_outcome == "STOP":
+                                adaptive_stop_count += 1
+                            elif selected_outcome == "TP1":
+                                adaptive_tp1_count += 1
+                        else:
+                            adaptive_no_trade_count += 1
+                            if selected_missed_tp1:
+                                adaptive_missed_tp1_count += 1
+                    else:
+                        adaptive_unresolved_count += 1
+    
+                selected_training = training_details.get(selected) or {}
+                cases_by_setup[row["setup_id"]] = {
+                    "candidate_time_utc": row.get("candidate_time_utc"),
+                    "candidate_time_ms": row["candidate_time_ms"],
+                    "selected_method": selected,
+                    "decision_state": decision_state,
+                    "training_observation_count": selected_training.get("known_outcome_count", 0),
+                    "training_trade_count": selected_training.get("resolved_trade_count", 0),
+                    "walk_forward_evaluation_eligible": eligible_decision,
+                    "history_window": window,
+                    "minimum_history_observations": minimum_observations,
+                    "minimum_history_trades": minimum_trades,
+                    "training_scores": training_details,
+                    "qualified_method_scores": {
+                        name: round(score, 6) for name, score in scores.items()
+                    },
+                    "selected_reward_r_proxy": (
+                        round(float(selected_reward), 4) if selected_known else None
+                    ),
+                    "selected_outcome_class": selected_outcome,
+                    "selected_trade_entered": selected_trade,
+                    "selected_missed_tp1_before_entry": selected_missed_tp1,
+                    "selected_result_known": selected_known,
+                    "adaptive_cumulative_reward_r_proxy_after_candidate": (
+                        round(adaptive_cumulative_reward, 4)
+                        if eligible_decision and selected_known else None
+                    ),
+                }
+    
+    
+            # Do not let a peer candidate at the same timestamp train another peer.
+            for timestamp_row in same_timestamp_rows:
+                for method_name in methods:
+                    history[method_name].append(timestamp_row["strategies"][method_name])
+            cursor = group_end
 
         def finalize_benchmark(stats):
             known_count = stats["known_candidate_count"]
@@ -18832,6 +18853,13 @@ class HistoricalReplayEngine:
             "minimum_history_observations": minimum_observations,
             "minimum_history_trades": minimum_trades,
             "candidate_count": len(rows),
+            "same_timestamp_candidate_group_count": same_timestamp_candidate_group_count,
+            "same_timestamp_candidate_count": same_timestamp_candidate_count,
+            "max_same_timestamp_group_size": max_same_timestamp_group_size,
+            "same_timestamp_batching_policy": (
+                "All candidates sharing candidate_time_ms are selected from identical strictly-earlier history; "
+                "all peer outcomes are appended only after every candidate at that timestamp is evaluated."
+            ),
             "warmup_candidate_count": warmup_count,
             "walk_forward_decision_count": decision_count,
             "adaptive_known_out_of_sample_count": adaptive_known_count,
