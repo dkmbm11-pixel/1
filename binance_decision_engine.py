@@ -1085,6 +1085,7 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
 
     major_wave_context_applied = False
     major_wave_stop_reference = None
+    major_wave_pullback_zone = None
     if context.get("status") == "ACTIVE_PULLBACK_CONTEXT":
         if str(context.get("entry_side") or "").upper() != side:
             result["major_wave_context_status"] = "IGNORED_DAILY_DIRECTION_MISMATCH"
@@ -1101,6 +1102,46 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
                      or (side == "SHORT" and reference_price > price))
             )
             if valid_geometry:
+                atr4h = _num((structures.get("4h") or {}).get("atr"))
+                if atr4h is None or atr4h <= 0:
+                    result["state"] = "WAIT_4H_PULLBACK_ATR"
+                    result["major_wave_context_status"] = "WAIT_4H_PULLBACK_ATR"
+                    return result
+                zone_tolerance = max(atr4h * 0.20, atr15 * 0.75, price * 0.0005)
+                zone_low = reference_price - zone_tolerance
+                zone_high = reference_price + zone_tolerance
+                latest_extreme = latest["low"] if side == "LONG" else latest["high"]
+                zone_broken = (
+                    latest_extreme < zone_low if side == "LONG"
+                    else latest_extreme > zone_high
+                )
+                zone_retested = (
+                    zone_low <= latest["low"] <= zone_high and latest["close"] > reference_price
+                    if side == "LONG" else
+                    zone_low <= latest["high"] <= zone_high and latest["close"] < reference_price
+                )
+                major_wave_pullback_zone = {
+                    "timeframe": "4h",
+                    "pivot_price": round(reference_price, 8),
+                    "zone_low": round(zone_low, 8),
+                    "zone_high": round(zone_high, 8),
+                    "tolerance_atr_4h": 0.20,
+                    "retest_time_ms": latest.get("close_time_ms") if zone_retested else None,
+                    "retest_confirmed": bool(zone_retested),
+                    "zone_broken": bool(zone_broken),
+                    "trigger_timeframe": "15m",
+                    "entry_authority": "NONE_CONTEXT_ONLY",
+                }
+                result["major_wave_pullback_zone"] = major_wave_pullback_zone
+                if zone_broken:
+                    result["state"] = "INVALIDATED_INTERMEDIATE_PULLBACK_ZONE"
+                    result["major_wave_context_status"] = "INVALIDATED_INTERMEDIATE_PULLBACK_ZONE"
+                    return result
+                if not zone_retested:
+                    result["state"] = "WAIT_INTERMEDIATE_PULLBACK_RETEST"
+                    result["major_wave_context_status"] = "WAIT_INTERMEDIATE_PULLBACK_RETEST"
+                    return result
+
                 buffer = atr15 * 0.18
                 major_wave_stop_reference = (
                     reference_price - buffer if side == "LONG" else reference_price + buffer
@@ -1137,6 +1178,7 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
         "plan": plan,
         "daily_context": "TREND_ONLY_WITH_DAILY_DIRECTION",
         "major_wave_context_applied": major_wave_context_applied,
+        "major_wave_pullback_zone": major_wave_pullback_zone,
     })
     if plan:
         plan["executable"] = bool(live_quote_valid and plan.get("structural_ready"))

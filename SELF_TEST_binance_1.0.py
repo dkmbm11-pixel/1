@@ -343,15 +343,15 @@ class DecisionEngineV2Tests(unittest.TestCase):
         candles15 = self._trend_candles(40, interval)
         previous = candles15[-2]
         latest = candles15[-1]
-        latest["low"] = previous["low"] - 0.10
-        latest["close"] = previous["close"] + 0.10
-        latest["open"] = latest["close"] - 0.05
-        latest["high"] = latest["close"] + 0.30
+        latest["low"] = 90.1
+        latest["close"] = 90.8
+        latest["open"] = 90.4
+        latest["high"] = 91.2
         price = latest["close"]
         structures = {
             "15m": {"atr": 0.8, "state": "BULLISH_CHOCH"},
             "1h": {"state": "BULLISH_HH_HL"},
-            "4h": {"state": "BULLISH_HH_HL"},
+            "4h": {"atr": 2.0, "state": "BULLISH_HH_HL"},
         }
         flow = {
             "spot_cvd_15m": "BULLISH", "spot_cvd_1h": "BULLISH",
@@ -386,6 +386,42 @@ class DecisionEngineV2Tests(unittest.TestCase):
             with_major_pullback["plan"]["major_wave_entry_context"]["entry_authority"],
             "NONE_CONTEXT_ONLY",
         )
+
+    def test_major_wave_context_waits_for_4h_intermediate_retest_before_trend_entry(self):
+        interval = 15 * 60 * 1000
+        candles15 = self._trend_candles(40, interval)
+        previous = candles15[-2]
+        latest = candles15[-1]
+        latest["low"] = previous["low"] - 0.10
+        latest["close"] = previous["close"] + 0.10
+        latest["open"] = latest["close"] - 0.05
+        latest["high"] = latest["close"] + 0.30
+        price = latest["close"]
+        structures = {
+            "15m": {"atr": 0.8, "state": "BULLISH_CHOCH"},
+            "1h": {"state": "BULLISH_HH_HL"},
+            "4h": {"atr": 2.0, "state": "BULLISH_HH_HL"},
+        }
+        flow = {
+            "spot_cvd_15m": "BULLISH", "spot_cvd_1h": "BULLISH",
+            "spot_cvd_4h": "BULLISH",
+            "futures_cvd_15m": "BULLISH", "futures_cvd_1h": "BULLISH",
+        }
+        context = V2_CORE._validated_major_wave_context(
+            self._major_wave_candidate_context(), latest["close_time_ms"],
+        )
+        result = V2_CORE._trend_analysis(
+            structures, candles15, flow,
+            {"short_zones": [{"nearest_edge_price": 130.0}]},
+            price, True, "BULLISH", context,
+        )
+        self.assertEqual(result["state"], "WAIT_INTERMEDIATE_PULLBACK_RETEST")
+        self.assertEqual(
+            result["major_wave_context_status"], "WAIT_INTERMEDIATE_PULLBACK_RETEST",
+        )
+        self.assertFalse(result["major_wave_context_applied"])
+        self.assertIsNone(result.get("plan"))
+        self.assertFalse(result["major_wave_pullback_zone"]["retest_confirmed"])
 
     def test_major_wave_context_cannot_create_entry_or_change_daily_bias(self):
         context = self._major_wave_candidate_context()
