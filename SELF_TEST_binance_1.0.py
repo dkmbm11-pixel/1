@@ -9785,5 +9785,81 @@ class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):
         self.assertNotEqual(diagnosis["entry_timing_finding"], "NO_MATERIAL_PRE_ENTRY_MOVE")
 
 
+class StopStructureContextAuditTests(unittest.TestCase):
+    @staticmethod
+    def _candles(interval_ms, count, end_ms, high=105.0, low=95.0):
+        first_ms = end_ms - (count - 1) * interval_ms
+        return [
+            {"close_time_ms": first_ms + index * interval_ms,
+             "open": 100.0, "high": high, "low": low, "close": 100.0}
+            for index in range(count)
+        ]
+
+    def test_context_uses_only_closed_bars_and_detects_range_sweeps(self):
+        interval_15m = 15 * 60_000
+        interval_1h = 60 * 60_000
+        stop_ms = 1_800_000_000_000
+        fifteen = self._candles(interval_15m, 60, stop_ms - interval_15m)
+        fifteen.append({"close_time_ms": stop_ms, "open": 99.0, "high": 104.0, "low": 94.0, "close": 98.0})
+        fifteen.append({"close_time_ms": stop_ms + interval_15m, "open": 100.0, "high": 250.0, "low": 1.0, "close": 200.0})
+        hourly = self._candles(interval_1h, 12, stop_ms - interval_1h, high=110.0, low=90.0)
+        hourly.append({"close_time_ms": stop_ms, "open": 100.0, "high": 111.0, "low": 95.0, "close": 105.0})
+        hourly.append({"close_time_ms": stop_ms + interval_1h, "open": 100.0, "high": 300.0, "low": 1.0, "close": 250.0})
+
+        context = APP.HistoricalReplayEngine._build_stop_structure_context(
+            stop_ms, candles_15m=fifteen, candles_1h=hourly,
+        )
+        self.assertEqual(context["15m"]["status"], "READY")
+        self.assertEqual(context["15m"]["pattern"], "LOWER_SWEEP_RECLAIM")
+        self.assertEqual(context["15m"]["bar_time_ms"], stop_ms)
+        self.assertEqual(context["15m"]["prior_range_high"], 105.0)
+        self.assertEqual(context["15m"]["prior_range_low"], 95.0)
+        self.assertEqual(context["15m"]["future_candles_excluded"], 1)
+        self.assertEqual(context["1h"]["status"], "READY")
+        self.assertEqual(context["1h"]["pattern"], "UPPER_SWEEP_RECLAIM")
+        self.assertEqual(context["1h"]["bar_time_ms"], stop_ms)
+        self.assertEqual(context["1h"]["future_candles_excluded"], 1)
+
+    def test_structure_choch_candidate_uses_only_pivots_confirmed_by_stop(self):
+        interval = 15 * 60_000
+        stop_ms = 1_800_000_000_000
+        start = stop_ms - 60 * interval
+        rows = []
+        for index in range(60):
+            row = {"close_time_ms": start + index * interval,
+                   "open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0}
+            if index == 10:
+                row["low"] = 95.0
+            elif index == 15:
+                row["high"] = 110.0
+            elif index == 20:
+                row["low"] = 97.0
+            elif index == 25:
+                row["high"] = 115.0
+            rows.append(row)
+        rows.append({"close_time_ms": stop_ms, "open": 100.0, "high": 102.0, "low": 94.0, "close": 96.0})
+
+        context = APP.HistoricalReplayEngine._build_stop_structure_context(
+            stop_ms, candles_15m=rows, candles_1h=[],
+        )
+        fifteen = context["15m"]
+        self.assertEqual(fifteen["structure_status"], "READY")
+        self.assertEqual(fifteen["structure_state"], "BULLISH_SEQUENCE")
+        self.assertEqual(fifteen["choch_state"], "BEARISH_CHOCH_CANDIDATE")
+        self.assertLessEqual(fifteen["latest_confirmed_pivot_low"]["confirmed_at_ms"], stop_ms)
+
+    def test_missing_candle_cadence_keeps_range_context_unknown(self):
+        interval = 15 * 60_000
+        stop_ms = 1_800_000_000_000
+        rows = self._candles(interval, 18, stop_ms)
+        rows.pop(7)
+        context = APP.HistoricalReplayEngine._build_stop_structure_context(
+            stop_ms, candles_15m=rows, candles_1h=[],
+        )
+        self.assertEqual(context["15m"]["status"], "DATA_GAP_IN_RANGE_LOOKBACK")
+        self.assertEqual(context["15m"]["pattern"], "UNKNOWN")
+        self.assertIsNone(context["15m"]["prior_range_high"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
