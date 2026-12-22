@@ -17423,8 +17423,133 @@ class HistoricalReplayEngine:
                 if side_factors:
                     factor_comparison_by_side_and_resolution[side][resolution] = side_factors
 
+        # Chronological discovery/holdout partition. All setups sharing the
+        # same candidate close timestamp stay in the same partition.
+        def candidate_stamp(item):
+            value = item.get("candidate_time_ms")
+            if isinstance(value, bool) or value is None:
+                return None
+            try:
+                parsed = float(value)
+                return int(parsed) if math.isfinite(parsed) else None
+            except (TypeError, ValueError, OverflowError):
+                try:
+                    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                    return int(parsed.timestamp() * 1000)
+                except (TypeError, ValueError, OverflowError):
+                    return None
+
+        def grouped_side_source_resolution(items):
+            buckets = {}
+            for item in items:
+                key = (
+                    str(item.get("side") or "UNKNOWN").upper()
+                    + "|" + str(item.get("source") or "UNKNOWN").upper()
+                    + "|" + path_resolution(item)
+                )
+                buckets.setdefault(key, []).append(item)
+            return {
+                key: summarize(group) for key, group in sorted(buckets.items())
+            }
+
+        timestamp_groups = {}
+        missing_candidate_timestamp_count = 0
+        for item in entry_rows:
+            timestamp = candidate_stamp(item)
+            if timestamp is None:
+                missing_candidate_timestamp_count += 1
+                continue
+            timestamp_groups.setdefault(timestamp, []).append(item)
+
+        ordered_timestamps = sorted(timestamp_groups)
+        timestamp_group_count = len(ordered_timestamps)
+        chronological_discovery = []
+        chronological_holdout = []
+        split_timestamp_ms = None
+        split_method = "NOT_SPLIT_INSUFFICIENT_DISTINCT_CANDIDATE_TIMESTAMPS"
+        if timestamp_group_count >= 2:
+            target_discovery_count = max(1, min(
+                len(entry_rows) - 1, int(math.floor(len(entry_rows) * 0.70))
+            ))
+            cumulative = 0
+            split_after_group = 1
+            best_distance = None
+            # A boundary is placed only between timestamp groups, never within one
+            # 15M candidate close. Select the whole-group boundary nearest 70%.
+            for group_index, timestamp in enumerate(ordered_timestamps[:-1], start=1):
+                cumulative += len(timestamp_groups[timestamp])
+                distance = abs(cumulative - target_discovery_count)
+                if best_distance is None or distance < best_distance:
+                    best_distance = distance
+                    split_after_group = group_index
+            discovery_timestamps = set(ordered_timestamps[:split_after_group])
+            holdout_timestamps = set(ordered_timestamps[split_after_group:])
+            for timestamp, group in timestamp_groups.items():
+                if timestamp in discovery_timestamps:
+                    chronological_discovery.extend(group)
+                elif timestamp in holdout_timestamps:
+                    chronological_holdout.extend(group)
+            chronological_discovery.sort(key=lambda item: (
+                candidate_stamp(item), str(item.get("setup_id") or "")
+            ))
+            chronological_holdout.sort(key=lambda item: (
+                candidate_stamp(item), str(item.get("setup_id") or "")
+            ))
+            split_timestamp_ms = min(holdout_timestamps)
+            split_method = (
+                "EARLIEST_DISCOVERY_LATEST_HOLDOUT_70_30_TARGET; "
+                "IDENTICAL_CANDIDATE_TIMESTAMPS_KEPT_TOGETHER"
+            )
+
+        def phase_summary(items):
+            return {
+                "case_count": len(items),
+                "overall": summarize(items),
+                "by_side_source_resolution": grouped_side_source_resolution(items),
+                "start_candidate_time_ms": min(
+                    (candidate_stamp(item) for item in items),
+                    default=None,
+                ),
+                "end_candidate_time_ms": max(
+                    (candidate_stamp(item) for item in items),
+                    default=None,
+                ),
+            }
+
+        chronological_validation = {
+            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.0",
+            "status": (
+                "READY" if len(chronological_discovery) >= 2 and len(chronological_holdout) >= 2
+                else "INSUFFICIENT_CHRONOLOGICAL_SAMPLE"
+            ),
+            "diagnostic_only": True,
+            "time_basis": "candidate_time_ms; setup detection close, not Entry fill time",
+            "split_target": {"discovery_pct": 70, "holdout_pct": 30},
+            "split_method": split_method,
+            "timestamp_group_count": timestamp_group_count,
+            "candidate_timestamped_case_count": len(chronological_discovery) + len(chronological_holdout),
+            "missing_candidate_timestamp_case_count": missing_candidate_timestamp_count,
+            "discovery_case_count": len(chronological_discovery),
+            "holdout_case_count": len(chronological_holdout),
+            "split_boundary_candidate_time_ms": split_timestamp_ms,
+            "discovery": phase_summary(chronological_discovery),
+            "holdout": phase_summary(chronological_holdout),
+            "leakage_control": (
+                "Setups are sorted by candidate_time_ms. Every setup sharing an identical candidate close "
+                "timestamp is kept in one phase. Discovery contains only earlier timestamps; holdout "
+                "contains only later timestamps. No random shuffle and no future values enter candidate factors."
+            ),
+            "interpretation": (
+                "Chronological split is a descriptive generalization check, not a fitted or optimized strategy. "
+                "No rule thresholds are selected from discovery in this version. Holdout results are not proof "
+                "of edge until a candidate method is fixed in advance and tested on additional forward data."
+            ),
+        }
+
         return {
-            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.0",
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.1",
             "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
             "diagnostic_only": True,
             "decision_engine_v2_changed": False,
@@ -17440,6 +17565,7 @@ class HistoricalReplayEngine:
             "by_source": grouped("source"),
             "by_side_source": by_side_source,
             "factor_comparison_by_side_and_resolution": factor_comparison_by_side_and_resolution,
+            "chronological_validation": chronological_validation,
             "horizon_policy": (
                 "15M, 1H, 4H and 8H horizons start strictly after the estimated Entry-touch candle. "
                 "Only contiguous closed OHLC bars at the same resolution count as a complete horizon. "
