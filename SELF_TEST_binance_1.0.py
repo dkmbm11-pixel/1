@@ -1700,6 +1700,71 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(record["outcome_transition"], "NOT_PAIRED")
         self.assertEqual(result["verified_fill_count"], 0)
 
+    def test_adaptive_hybrid_entry_uses_only_prior_resolved_outcomes(self):
+        strategies = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+        rows = []
+        for index in range(12):
+            rows.append({
+                "setup_id": f"SETUP-{index:03d}",
+                "candidate_time_ms": (index + 1) * 900_000,
+                "strategies": {
+                    "EARLY": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                    "PULLBACK_25": {"reward_r": 2.0, "trade_entered": True, "outcome_class": "TP1"},
+                    "PULLBACK_38P2": {"reward_r": 0.0, "trade_entered": False, "outcome_class": "NO_ENTRY"},
+                    "PULLBACK_50": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                },
+            })
+
+        # The current candidate has an intentionally excellent Early result and a
+        # poor 25% result. It must still select from the previous 12 outcomes only.
+        rows.append({
+            "setup_id": "SETUP-012",
+            "candidate_time_ms": 13 * 900_000,
+            "strategies": {
+                "EARLY": {"reward_r": 5.0, "trade_entered": True, "outcome_class": "TP1"},
+                "PULLBACK_25": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+                "PULLBACK_38P2": {"reward_r": 0.0, "trade_entered": False, "outcome_class": "NO_ENTRY"},
+                "PULLBACK_50": {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"},
+            },
+        })
+        result = APP.HistoricalReplayEngine._walk_forward_adaptive_entry_audit(rows)
+        chosen = result["cases_by_setup"]["SETUP-012"]
+
+        self.assertEqual(chosen["selected_method"], "PULLBACK_25")
+        self.assertEqual(chosen["decision_state"], "SELECTED_HIGHEST_PRIOR_WALK_FORWARD_EXPECTANCY")
+        self.assertEqual(chosen["training_scores"]["PULLBACK_25"]["known_outcome_count"], 12)
+        self.assertEqual(chosen["training_scores"]["PULLBACK_25"]["resolved_trade_count"], 12)
+        self.assertAlmostEqual(chosen["qualified_method_scores"]["PULLBACK_25"], 2.0, places=4)
+        self.assertEqual(chosen["selected_reward_r_proxy"], -1.0)
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_adaptive_hybrid_entry_chooses_no_trade_when_all_prior_expectancies_non_positive(self):
+        strategies = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+        rows = []
+        for index in range(12):
+            rows.append({
+                "setup_id": f"NEG-{index:03d}",
+                "candidate_time_ms": (index + 1) * 900_000,
+                "strategies": {
+                    name: {"reward_r": -1.0, "trade_entered": True, "outcome_class": "STOP"}
+                    for name in strategies
+                },
+            })
+        rows.append({
+            "setup_id": "NEG-012",
+            "candidate_time_ms": 13 * 900_000,
+            "strategies": {
+                name: {"reward_r": 1.5, "trade_entered": True, "outcome_class": "TP1"}
+                for name in strategies
+            },
+        })
+        result = APP.HistoricalReplayEngine._walk_forward_adaptive_entry_audit(rows)
+        chosen = result["cases_by_setup"]["NEG-012"]
+
+        self.assertEqual(chosen["selected_method"], "NO_TRADE_NON_POSITIVE_EXPECTANCY")
+        self.assertEqual(chosen["selected_reward_r_proxy"], 0.0)
+        self.assertEqual(chosen["decision_state"], "NO_TRADE_ALL_QUALIFIED_EXPECTANCIES_NON_POSITIVE")
+
     def test_replay_requests_public_top_trader_history_without_api_key(self):
         now_ms = 1_800_000_000_000
         start_ms = now_ms - 6 * 60 * 60 * 1000

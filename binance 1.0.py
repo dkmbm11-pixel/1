@@ -17690,6 +17690,316 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _walk_forward_adaptive_entry_audit(
+        strategy_outcomes,
+        history_window=20,
+        min_history_observations=10,
+        min_history_trades=5,
+    ):
+        """Select Early / Delayed mode using only prior resolved setup outcomes.
+
+        Reward is a diagnostic TP1-based R proxy: STOP=-1R, TP1=the setup's
+        RR1, and a fully observed no-entry candidate=0R. Open, ambiguous,
+        truncated and data-gap outcomes are excluded. This is not PnL.
+        """
+        methods = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+        tie_priority = {name: index for index, name in enumerate(methods)}
+
+        def finite_number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def clean_record(value):
+            if not isinstance(value, dict):
+                return {"reward_r": None, "trade_entered": False, "missed_tp1": False}
+            reward = finite_number(value.get("reward_r"))
+            return {
+                "reward_r": reward,
+                "trade_entered": bool(value.get("trade_entered")) and reward is not None,
+                "missed_tp1": bool(value.get("missed_tp1")),
+                "outcome_class": str(value.get("outcome_class") or "UNRESOLVED"),
+                "no_entry_reason": value.get("no_entry_reason"),
+            }
+
+        rows = []
+        for item in strategy_outcomes or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                candidate_ms = int(item.get("candidate_time_ms"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            rows.append({
+                "setup_id": str(item.get("setup_id") or "UNKNOWN"),
+                "candidate_time_ms": candidate_ms,
+                "candidate_time_utc": item.get("candidate_time_utc"),
+                "strategies": {
+                    method_name: clean_record((item.get("strategies") or {}).get(method_name))
+                    for method_name in methods
+                },
+            })
+        rows.sort(key=lambda item: (item["candidate_time_ms"], item["setup_id"]))
+
+        try:
+            window = max(5, min(100, int(history_window)))
+        except (TypeError, ValueError, OverflowError):
+            window = 20
+        try:
+            minimum_observations = max(5, min(window, int(min_history_observations)))
+        except (TypeError, ValueError, OverflowError):
+            minimum_observations = min(10, window)
+        try:
+            minimum_trades = max(3, min(window, int(min_history_trades)))
+        except (TypeError, ValueError, OverflowError):
+            minimum_trades = min(5, window)
+
+        history = {method_name: [] for method_name in methods}
+        cases_by_setup = {}
+        selected_counts = {method_name: 0 for method_name in methods}
+        selected_counts["NO_TRADE_WARMUP"] = 0
+        selected_counts["NO_TRADE_NON_POSITIVE_EXPECTANCY"] = 0
+        benchmark = {
+            method_name: {
+                "known_candidate_count": 0,
+                "trade_count": 0,
+                "no_trade_count": 0,
+                "missed_tp1_before_entry_count": 0,
+                "stop_count": 0,
+                "tp1_count": 0,
+                "cumulative_reward_r_proxy": 0.0,
+            }
+            for method_name in methods
+        }
+        benchmark["NO_TRADE"] = {
+            "known_candidate_count": 0,
+            "trade_count": 0,
+            "no_trade_count": 0,
+            "missed_tp1_before_entry_count": 0,
+            "stop_count": 0,
+            "tp1_count": 0,
+            "cumulative_reward_r_proxy": 0.0,
+        }
+
+        decision_count = 0
+        warmup_count = 0
+        adaptive_known_count = 0
+        adaptive_unresolved_count = 0
+        adaptive_trade_count = 0
+        adaptive_no_trade_count = 0
+        adaptive_missed_tp1_count = 0
+        adaptive_stop_count = 0
+        adaptive_tp1_count = 0
+        adaptive_cumulative_reward = 0.0
+
+        for row in rows:
+            scores = {}
+            training_details = {}
+            for method_name in methods:
+                trailing = history[method_name][-window:]
+                known = [item for item in trailing if item.get("reward_r") is not None]
+                trades = [item for item in known if item.get("trade_entered")]
+                cumulative = sum(float(item["reward_r"]) for item in known)
+                expectancy = cumulative / len(known) if known else None
+                qualified = (
+                    len(known) >= minimum_observations
+                    and len(trades) >= minimum_trades
+                )
+                training_details[method_name] = {
+                    "history_candidate_count": len(trailing),
+                    "known_outcome_count": len(known),
+                    "resolved_trade_count": len(trades),
+                    "cumulative_reward_r_proxy": round(cumulative, 4) if known else None,
+                    "mean_reward_r_proxy_per_candidate": (
+                        round(expectancy, 4) if expectancy is not None else None
+                    ),
+                    "qualified": qualified,
+                }
+                if qualified:
+                    scores[method_name] = expectancy
+
+            selected = "NO_TRADE_WARMUP"
+            decision_state = "WARMUP_INSUFFICIENT_PRIOR_OUTCOMES"
+            eligible_decision = False
+            if scores:
+                eligible_decision = True
+                decision_count += 1
+                best_score = max(scores.values())
+                if best_score <= 0.0:
+                    selected = "NO_TRADE_NON_POSITIVE_EXPECTANCY"
+                    decision_state = "NO_TRADE_ALL_QUALIFIED_EXPECTANCIES_NON_POSITIVE"
+                else:
+                    tied = [
+                        name for name, value in scores.items()
+                        if abs(value - best_score) <= 1e-9
+                    ]
+                    selected = min(tied, key=lambda name: tie_priority[name])
+                    decision_state = "SELECTED_HIGHEST_PRIOR_WALK_FORWARD_EXPECTANCY"
+            else:
+                warmup_count += 1
+            selected_counts[selected] = selected_counts.get(selected, 0) + 1
+
+            current = row["strategies"]
+            if selected == "NO_TRADE_NON_POSITIVE_EXPECTANCY":
+                selected_reward = 0.0
+                selected_trade = False
+                selected_missed_tp1 = False
+                selected_outcome = "NO_TRADE_NON_POSITIVE_EXPECTANCY"
+                selected_known = True
+            elif selected == "NO_TRADE_WARMUP":
+                selected_reward = None
+                selected_trade = False
+                selected_missed_tp1 = False
+                selected_outcome = "NO_TRADE_WARMUP"
+                selected_known = False
+            else:
+                current_result = current[selected]
+                selected_reward = current_result.get("reward_r")
+                selected_trade = bool(current_result.get("trade_entered"))
+                selected_missed_tp1 = bool(current_result.get("missed_tp1"))
+                selected_outcome = current_result.get("outcome_class") or "UNRESOLVED"
+                selected_known = selected_reward is not None
+
+            if eligible_decision:
+                for method_name in methods:
+                    result = current[method_name]
+                    reward = result.get("reward_r")
+                    if reward is None:
+                        continue
+                    stats = benchmark[method_name]
+                    stats["known_candidate_count"] += 1
+                    stats["cumulative_reward_r_proxy"] += reward
+                    if result.get("trade_entered"):
+                        stats["trade_count"] += 1
+                        if result.get("outcome_class") == "STOP":
+                            stats["stop_count"] += 1
+                        elif result.get("outcome_class") == "TP1":
+                            stats["tp1_count"] += 1
+                    else:
+                        stats["no_trade_count"] += 1
+                        if result.get("missed_tp1"):
+                            stats["missed_tp1_before_entry_count"] += 1
+
+                no_trade_stats = benchmark["NO_TRADE"]
+                no_trade_stats["known_candidate_count"] += 1
+                no_trade_stats["no_trade_count"] += 1
+
+                if selected_known:
+                    adaptive_known_count += 1
+                    adaptive_cumulative_reward += float(selected_reward)
+                    if selected_trade:
+                        adaptive_trade_count += 1
+                        if selected_outcome == "STOP":
+                            adaptive_stop_count += 1
+                        elif selected_outcome == "TP1":
+                            adaptive_tp1_count += 1
+                    else:
+                        adaptive_no_trade_count += 1
+                        if selected_missed_tp1:
+                            adaptive_missed_tp1_count += 1
+                else:
+                    adaptive_unresolved_count += 1
+
+            selected_training = training_details.get(selected) or {}
+            cases_by_setup[row["setup_id"]] = {
+                "candidate_time_utc": row.get("candidate_time_utc"),
+                "candidate_time_ms": row["candidate_time_ms"],
+                "selected_method": selected,
+                "decision_state": decision_state,
+                "training_observation_count": selected_training.get("known_outcome_count", 0),
+                "training_trade_count": selected_training.get("resolved_trade_count", 0),
+                "walk_forward_evaluation_eligible": eligible_decision,
+                "history_window": window,
+                "minimum_history_observations": minimum_observations,
+                "minimum_history_trades": minimum_trades,
+                "training_scores": training_details,
+                "qualified_method_scores": {
+                    name: round(score, 6) for name, score in scores.items()
+                },
+                "selected_reward_r_proxy": (
+                    round(float(selected_reward), 4) if selected_known else None
+                ),
+                "selected_outcome_class": selected_outcome,
+                "selected_trade_entered": selected_trade,
+                "selected_missed_tp1_before_entry": selected_missed_tp1,
+                "selected_result_known": selected_known,
+                "adaptive_cumulative_reward_r_proxy_after_candidate": (
+                    round(adaptive_cumulative_reward, 4)
+                    if eligible_decision and selected_known else None
+                ),
+            }
+
+            # Append the current setup only after selection and evaluation.
+            # Therefore this setup's outcome can never influence its own Entry.
+            for method_name in methods:
+                history[method_name].append(current[method_name])
+
+        def finalize_benchmark(stats):
+            known_count = stats["known_candidate_count"]
+            trades = stats["trade_count"]
+            cumulative = stats["cumulative_reward_r_proxy"]
+            return {
+                **stats,
+                "cumulative_reward_r_proxy": round(cumulative, 4),
+                "mean_reward_r_proxy_per_candidate": (
+                    round(cumulative / known_count, 4) if known_count else None
+                ),
+                "mean_reward_r_proxy_per_trade": (
+                    round(cumulative / trades, 4) if trades else None
+                ),
+            }
+
+        benchmark_summary = {
+            name: finalize_benchmark(stats)
+            for name, stats in benchmark.items()
+        }
+        return {
+            "status": "READY" if rows else "NO_CANDIDATES",
+            "selection_model": "CHRONOLOGICAL_WALK_FORWARD_TRAILING_EXPECTANCY",
+            "selection_policy": (
+                "For each candidate, select only from each method's prior rolling window. "
+                "Require at least the configured number of known candidate outcomes and resolved trades. "
+                "A known no-entry candidate contributes 0R and is separately tagged; unresolved, open, "
+                "ambiguous, truncated and data-gap cases do not train the selector. If every qualified "
+                "method has non-positive expectancy, choose NO_TRADE. Ties prefer Early, then shallower "
+                "pullbacks. Current-candidate outcomes are appended only after its selection."
+            ),
+            "reward_proxy_policy": (
+                "Diagnostic TP1-only R proxy: resolved STOP=-1R; resolved TP1=the setup's RR1; "
+                "fully observed no-entry=0R. This is not realized PnL, does not model partial exits, "
+                "TP2 management, fees, spread or slippage."
+            ),
+            "history_window": window,
+            "minimum_history_observations": minimum_observations,
+            "minimum_history_trades": minimum_trades,
+            "candidate_count": len(rows),
+            "warmup_candidate_count": warmup_count,
+            "walk_forward_decision_count": decision_count,
+            "adaptive_known_out_of_sample_count": adaptive_known_count,
+            "adaptive_unresolved_out_of_sample_count": adaptive_unresolved_count,
+            "adaptive_trade_count": adaptive_trade_count,
+            "adaptive_no_trade_count": adaptive_no_trade_count,
+            "adaptive_missed_tp1_before_entry_count": adaptive_missed_tp1_count,
+            "adaptive_stop_count": adaptive_stop_count,
+            "adaptive_tp1_count": adaptive_tp1_count,
+            "adaptive_cumulative_reward_r_proxy": round(adaptive_cumulative_reward, 4),
+            "adaptive_mean_reward_r_proxy_per_candidate": (
+                round(adaptive_cumulative_reward / adaptive_known_count, 4)
+                if adaptive_known_count else None
+            ),
+            "adaptive_mean_reward_r_proxy_per_trade": (
+                round(adaptive_cumulative_reward / adaptive_trade_count, 4)
+                if adaptive_trade_count else None
+            ),
+            "selected_method_counts": selected_counts,
+            "fixed_method_benchmarks_same_out_of_sample_cohort": benchmark_summary,
+            "cases_by_setup": cases_by_setup,
+            "verified_fill_count": 0,
+        }
+
+    @staticmethod
     def _build_hybrid_entry_audit(
         early_cases, detailed_by_depth, minute_rows, horizon, tape_end_ms,
     ):
@@ -18184,6 +18494,112 @@ class HistoricalReplayEngine:
                 ),
             }
 
+        # Build a chronological, prior-outcomes-only adaptive selector.
+        delayed_by_depth_setup = {}
+        for depth_key, detail in (detailed_by_depth or {}).items():
+            delayed_by_depth_setup[depth_key] = {
+                str(item.get("setup_id") or "UNKNOWN"): item
+                for item in (detail.get("cases", []) if isinstance(detail, dict) else [])
+                if isinstance(item, dict)
+            }
+
+        def strategy_result_from_entry(entry_metrics, early_case=None, delayed_case=None):
+            if early_case is not None:
+                if entry_metrics.get("entry_touch"):
+                    state = entry_metrics.get("post_entry_state")
+                    if state == "STOP":
+                        return {
+                            "reward_r": -1.0, "trade_entered": True,
+                            "missed_tp1": False, "outcome_class": "STOP",
+                        }
+                    if state == "TP1":
+                        rr = number(entry_metrics.get("risk_reward_1"))
+                        return {
+                            "reward_r": rr, "trade_entered": True,
+                            "missed_tp1": False, "outcome_class": "TP1",
+                        }
+                    return {
+                        "reward_r": None, "trade_entered": True,
+                        "missed_tp1": False, "outcome_class": "UNRESOLVED",
+                    }
+                return {
+                    "reward_r": None, "trade_entered": False,
+                    "missed_tp1": False, "outcome_class": "UNRESOLVED",
+                }
+
+            raw = str((delayed_case or {}).get("outcome") or "UNKNOWN").strip().upper()
+            entry_price = number((delayed_case or {}).get("estimated_entry_price"))
+            if entry_price is not None:
+                classification = outcome_class(raw)
+                if classification == "STOP":
+                    return {
+                        "reward_r": -1.0, "trade_entered": True,
+                        "missed_tp1": False, "outcome_class": "STOP",
+                    }
+                if classification == "TP1":
+                    rr = number((delayed_case or {}).get("risk_reward_1"))
+                    return {
+                        "reward_r": rr, "trade_entered": True,
+                        "missed_tp1": False, "outcome_class": "TP1",
+                    }
+                return {
+                    "reward_r": None, "trade_entered": True,
+                    "missed_tp1": False, "outcome_class": "UNRESOLVED",
+                }
+
+            known_no_entry = {
+                "INVALIDATED_BEFORE_CONFIRMATION",
+                "INVALIDATED_BEFORE_PULLBACK_ENTRY",
+                "TP1_REACHED_BEFORE_CONFIRMATION",
+                "TP1_REACHED_BEFORE_PULLBACK_ENTRY",
+                "NO_15M_CONFIRMATION_WITHIN_HORIZON",
+                "NO_SHALLOW_PULLBACK_WITHIN_HORIZON",
+                "EXTENDED_NO_VALID_PULLBACK_ENTRY_GEOMETRY",
+            }
+            if raw in known_no_entry:
+                return {
+                    "reward_r": 0.0, "trade_entered": False,
+                    "missed_tp1": raw.startswith("TP1_REACHED_BEFORE_"),
+                    "outcome_class": "NO_ENTRY_TP1_MISSED" if raw.startswith("TP1_REACHED_BEFORE_") else "NO_ENTRY",
+                    "no_entry_reason": raw,
+                }
+            return {
+                "reward_r": None, "trade_entered": False,
+                "missed_tp1": False, "outcome_class": "UNRESOLVED",
+                "no_entry_reason": raw,
+            }
+
+        adaptive_candidates = []
+        for setup_id, early_case in early_by_setup.items():
+            metrics = early_metrics_by_setup.get(setup_id, {})
+            try:
+                candidate_ms = int(early_case.get("candidate_time_ms"))
+            except (TypeError, ValueError, OverflowError):
+                candidate_ms = None
+            if candidate_ms is None:
+                continue
+            strategies = {
+                "EARLY": strategy_result_from_entry(metrics, early_case=early_case),
+            }
+            for depth_key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50"):
+                delayed_case = delayed_by_depth_setup.get(depth_key, {}).get(setup_id)
+                strategies[depth_key] = strategy_result_from_entry(
+                    None, delayed_case=delayed_case,
+                )
+            adaptive_candidates.append({
+                "setup_id": setup_id,
+                "candidate_time_ms": candidate_ms,
+                "candidate_time_utc": early_case.get("candidate_time_utc"),
+                "strategies": strategies,
+            })
+
+        adaptive_walk_forward = HistoricalReplayEngine._walk_forward_adaptive_entry_audit(
+            adaptive_candidates,
+            history_window=20,
+            min_history_observations=10,
+            min_history_trades=5,
+        )
+
         return {
             "status": "READY" if early_by_setup else "NO_REVERSAL_EARLY_CANDIDATES",
             "comparison_model": "SAME_SETUP_IDS_SHARED_CLOSED_1M_OHLC_TOUCH_PROXY",
@@ -18201,6 +18617,11 @@ class HistoricalReplayEngine:
             ),
             "by_depth": summaries_by_depth,
             "cases_by_setup": cases_by_setup,
+            "adaptive_walk_forward": {
+                key: value for key, value in adaptive_walk_forward.items()
+                if key != "cases_by_setup"
+            },
+            "adaptive_cases_by_setup": adaptive_walk_forward.get("cases_by_setup", {}),
             "verified_fill_count": 0,
         }
 
@@ -19036,6 +19457,30 @@ class HistoricalReplayEngine:
             )
             row["entry_decision_hybrid_entry_audit_json"] = json.dumps(
                 hybrid_setup_research, ensure_ascii=False, separators=(",", ":"),
+            )
+            adaptive_setup_research = (
+                hybrid_entry_audit.get("adaptive_cases_by_setup", {}).get(setup_id, {})
+            )
+            row["entry_decision_adaptive_hybrid_audit_json"] = json.dumps(
+                adaptive_setup_research, ensure_ascii=False, separators=(",", ":"),
+            )
+            adaptive_case = adaptive_setup_research or {}
+            for suffix, source_key in (
+                ("selected_method", "selected_method"),
+                ("decision_state", "decision_state"),
+                ("training_observation_count", "training_observation_count"),
+                ("training_trade_count", "training_trade_count"),
+                ("selected_reward_r_proxy", "selected_reward_r_proxy"),
+                ("selected_outcome_class", "selected_outcome_class"),
+                ("selected_trade_entered", "selected_trade_entered"),
+                ("selected_missed_tp1_before_entry", "selected_missed_tp1_before_entry"),
+                ("selected_result_known", "selected_result_known"),
+                ("adaptive_cumulative_reward_r_proxy", "adaptive_cumulative_reward_r_proxy_after_candidate"),
+            ):
+                row[f"entry_decision_adaptive_hybrid_{suffix}"] = adaptive_case.get(source_key)
+            row["entry_decision_adaptive_hybrid_training_scores_json"] = json.dumps(
+                adaptive_case.get("qualified_method_scores", {}),
+                ensure_ascii=False, separators=(",", ":"),
             )
             for depth_key, prefix in (
                 ("PULLBACK_25", "entry_decision_hybrid_pullback_25"),
