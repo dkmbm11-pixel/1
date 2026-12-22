@@ -2231,6 +2231,39 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertFalse(future["lookahead_safe"])
         self.assertNotIn("v2_daily_bias", future)
 
+    def test_entry_precondition_snapshot_preserves_categorical_flow_and_numeric_signs(self):
+        origin = {
+            "close_time_ms": 1_800_000_000_000,
+            "entry_decision_candidate_setup_is_new": True,
+            "flow_spot_15m": "BULLISH",
+            "flow_spot_1h": "BEARISH",
+            "flow_futures_15m": "BULLISH",
+            "flow_futures_1h": "BEARISH",
+        }
+        case = {"candidate_time_ms": 1_800_000_000_000}
+        snapshot = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
+            origin, case,
+        )
+        self.assertEqual(snapshot["spot_flow_15m_sign"], "BULLISH")
+        self.assertEqual(snapshot["spot_flow_1h_sign"], "BEARISH")
+        self.assertEqual(snapshot["futures_flow_15m_sign"], "BULLISH")
+        self.assertEqual(snapshot["futures_flow_1h_sign"], "BEARISH")
+
+        numeric_origin = {
+            **origin,
+            "flow_spot_15m": 12.5,
+            "flow_spot_1h": -7,
+            "flow_futures_15m": "0",
+            "flow_futures_1h": "-2.5",
+        }
+        numeric = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
+            numeric_origin, case,
+        )
+        self.assertEqual(numeric["spot_flow_15m_sign"], "POSITIVE")
+        self.assertEqual(numeric["spot_flow_1h_sign"], "NEGATIVE")
+        self.assertEqual(numeric["futures_flow_15m_sign"], "ZERO")
+        self.assertEqual(numeric["futures_flow_1h_sign"], "NEGATIVE")
+
     def test_entry_precondition_audit_compares_stop_and_tp1_by_asof_factor(self):
         cases = [
             {
