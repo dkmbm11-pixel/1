@@ -2207,6 +2207,174 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(record["outcome_transition"], "NOT_PAIRED")
         self.assertEqual(result["verified_fill_count"], 0)
 
+    def test_entry_failure_diagnosis_measures_excursions_and_post_stop_tp1(self):
+        candidate_ms = 900_000
+
+        def stamp(offset_ms):
+            return datetime.fromtimestamp(
+                (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        def candle(offset_ms, high, low, close=100.0):
+            return {
+                "time_ms": candidate_ms + offset_ms,
+                "time_utc": stamp(offset_ms),
+                "replay_open": 100.0,
+                "replay_high": high,
+                "replay_low": low,
+                "replay_close": close,
+            }
+
+        case = {
+            "setup_id": "REVERSAL:LONG:EFD-1",
+            "source": "REVERSAL_EARLY",
+            "side": "LONG",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(60_000),
+            "outcome_time_utc": stamp(240_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 90.0,
+            "take_profit_1": 120.0,
+            "execution_timeframe": "1m",
+            "outcome": "STOP_BEFORE_TP1",
+        }
+        # Entry and Stop candles deliberately contain extreme wicks. They must
+        # not leak into the pre-stop MFE/MAE because intrabar order is unknown.
+        minutes = [
+            candle(60_000, 115.0, 80.0),
+            candle(120_000, 104.0, 97.0),
+            candle(180_000, 105.0, 98.0),
+            candle(240_000, 110.0, 89.0),
+            candle(300_000, 110.0, 98.0),
+            candle(360_000, 121.0, 100.0),
+        ]
+
+        result = APP.HistoricalReplayEngine._diagnose_entry_failures(
+            [case], minutes, max_forward_bars=1,
+            execution_window_end_ms=candidate_ms + 360_000,
+        )
+        diagnosis = case["entry_failure_diagnosis"]
+
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(result["stop_case_count"], 1)
+        self.assertEqual(diagnosis["diagnosis"], "STOP_TOO_TIGHT_OR_SWEEP")
+        self.assertEqual(diagnosis["post_stop_tp1_reached"], True)
+        self.assertEqual(diagnosis["evidence_state"], "PRE_STOP_AND_POST_STOP_TAPE_READY")
+        self.assertEqual(diagnosis["pre_stop_observation_count"], 2)
+        self.assertAlmostEqual(diagnosis["mfe_before_stop_r"], 0.5, places=4)
+        self.assertAlmostEqual(diagnosis["mae_before_stop_r"], 0.3, places=4)
+        self.assertAlmostEqual(diagnosis["tp1_distance_progress_before_stop_pct"], 25.0, places=2)
+        self.assertEqual(result["by_source"]["REVERSAL_EARLY"]["stop_case_count"], 1)
+        self.assertEqual(result["by_side"]["LONG"]["stop_case_count"], 1)
+        self.assertEqual(
+            result["by_source_side"]["REVERSAL_EARLY|LONG"]["post_stop_tp1_reached_count"],
+            1,
+        )
+        self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_entry_failure_diagnosis_does_not_bridge_a_missing_minute(self):
+        candidate_ms = 900_000
+
+        def stamp(offset_ms):
+            return datetime.fromtimestamp(
+                (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        case = {
+            "setup_id": "REVERSAL:SHORT:EFD-GAP",
+            "source": "REVERSAL_CONFIRMED",
+            "side": "SHORT",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(60_000),
+            "outcome_time_utc": stamp(180_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 110.0,
+            "take_profit_1": 80.0,
+            "execution_timeframe": "1m",
+            "outcome": "STOP_BEFORE_TP1",
+        }
+        minutes = [
+            {
+                "time_ms": candidate_ms + 60_000,
+                "replay_open": 100.0, "replay_high": 101.0,
+                "replay_low": 99.0, "replay_close": 100.0,
+            },
+            # The +120s candle is intentionally missing.
+            {
+                "time_ms": candidate_ms + 180_000,
+                "replay_open": 100.0, "replay_high": 111.0,
+                "replay_low": 98.0, "replay_close": 101.0,
+            },
+        ]
+
+        result = APP.HistoricalReplayEngine._diagnose_entry_failures(
+            [case], minutes, max_forward_bars=1,
+            execution_window_end_ms=candidate_ms + 180_000,
+        )
+        diagnosis = case["entry_failure_diagnosis"]
+
+        self.assertEqual(result["status"], "INSUFFICIENT_EVIDENCE")
+        self.assertEqual(diagnosis["diagnosis"], "INSUFFICIENT_EVIDENCE")
+        self.assertEqual(diagnosis["evidence_state"], "INSUFFICIENT_EVIDENCE")
+        self.assertIsNone(diagnosis["mfe_before_stop_r"])
+        self.assertEqual(result["insufficient_evidence_count"], 1)
+
+    def test_entry_failure_diagnosis_keeps_post_stop_truncation_unknown(self):
+        candidate_ms = 900_000
+
+        def stamp(offset_ms):
+            return datetime.fromtimestamp(
+                (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        case = {
+            "setup_id": "TREND:LONG:EFD-TRUNCATED",
+            "source": "TREND",
+            "side": "LONG",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(60_000),
+            "outcome_time_utc": stamp(180_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 90.0,
+            "take_profit_1": 120.0,
+            "execution_timeframe": "1m",
+            "outcome": "STOP_BEFORE_TP1",
+        }
+        minutes = [
+            {
+                "time_ms": candidate_ms + 60_000,
+                "replay_open": 100.0, "replay_high": 110.0,
+                "replay_low": 89.0, "replay_close": 100.0,
+            },
+            {
+                "time_ms": candidate_ms + 120_000,
+                "replay_open": 100.0, "replay_high": 101.0,
+                "replay_low": 99.0, "replay_close": 100.0,
+            },
+            {
+                "time_ms": candidate_ms + 180_000,
+                "replay_open": 100.0, "replay_high": 101.0,
+                "replay_low": 89.0, "replay_close": 90.0,
+            },
+            {
+                "time_ms": candidate_ms + 240_000,
+                "replay_open": 90.0, "replay_high": 95.0,
+                "replay_low": 89.0, "replay_close": 92.0,
+            },
+        ]
+
+        result = APP.HistoricalReplayEngine._diagnose_entry_failures(
+            [case], minutes, max_forward_bars=1,
+            execution_window_end_ms=candidate_ms + 240_000,
+        )
+        diagnosis = case["entry_failure_diagnosis"]
+
+        self.assertEqual(diagnosis["diagnosis"], "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE")
+        self.assertEqual(diagnosis["post_stop_tp1_reached"], None)
+        self.assertEqual(diagnosis["post_stop_path_state"], "TRUNCATED_AT_REPLAY_END")
+        self.assertEqual(diagnosis["evidence_state"], "PRE_STOP_PATH_READY_POST_STOP_INCOMPLETE")
+        self.assertEqual(result["by_source"]["TREND"]["post_stop_tp1_unknown_count"], 1)
+
     def test_adaptive_hybrid_entry_uses_only_prior_resolved_outcomes(self):
         strategies = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
         rows = []
