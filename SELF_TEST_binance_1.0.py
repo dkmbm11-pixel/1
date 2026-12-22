@@ -9818,8 +9818,8 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
                 "entry_time_utc": self._stamp(entry_ms),
                 "outcome_time_utc": self._stamp(stop_ms),
                 "estimated_fill_price": 100.0,
-                "stop_loss": 95.0,
-                "take_profit_1": 120.0,
+                "stop_loss": 105.0 if case_side == "SHORT" else 95.0,
+                "take_profit_1": 80.0 if case_side == "SHORT" else 120.0,
                 "execution_timeframe": "1m",
                 "outcome": "STOP_BEFORE_TP1",
             })
@@ -9834,9 +9834,12 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
                 "time_ms": entry_ms, "open": 100.0, "high": 101.0,
                 "low": 99.0, "close": 100.0,
             })
+            is_short = case_side == "SHORT"
             minute_rows.append({
-                "time_ms": stop_ms, "open": 100.0, "high": 101.0,
-                "low": 94.0, "close": 94.5,
+                "time_ms": stop_ms, "open": 100.0,
+                "high": 106.0 if is_short else 101.0,
+                "low": 99.0 if is_short else 94.0,
+                "close": 105.5 if is_short else 94.5,
             })
             for offset in range(1, 14):
                 if outcome == "GAP" and offset == 2:
@@ -9845,8 +9848,8 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
                 minute_rows.append({
                     "time_ms": stop_ms + offset * minute_ms,
                     "open": 100.0,
-                    "high": 121.0 if target_touch else 110.0,
-                    "low": 99.0,
+                    "high": 110.0 if is_short else (121.0 if target_touch else 110.0),
+                    "low": (79.0 if target_touch else 90.0) if is_short else 99.0,
                     "close": 101.0,
                 })
 
