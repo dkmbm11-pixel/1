@@ -955,8 +955,99 @@ def _trend_pullback_anchor(candles15, side, lookback=8):
     )
 
 
-def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_valid, daily_bias):
-    result = {"state": "WAIT_ALIGNMENT", "direction": None, "daily_bias": daily_bias, "plan": None}
+def _validated_major_wave_context(raw_context, as_of_ms):
+    """Validate one active 4H Intermediate pullback reference without granting Entry authority."""
+    empty = {
+        "status": "NO_ACTIVE_PULLBACK_CANDIDATE",
+        "entry_side": None,
+        "authority": "CONTEXT_ONLY",
+        "entry_authority": "NONE_CONTEXT_ONLY",
+    }
+    if not isinstance(raw_context, dict) or str(raw_context.get("status") or "").upper() != "READY":
+        return {**empty, "status": "MAJOR_WAVE_CONTEXT_UNAVAILABLE"}
+
+    active_major_id = str(raw_context.get("active_major_swing_id") or "")
+    active_major_type = str(raw_context.get("active_major_type") or "").upper()
+    major_direction = str(
+        raw_context.get("active_major_leg_direction")
+        or raw_context.get("active_major_direction")
+        or ""
+    ).upper()
+    expected_direction = (
+        "BULLISH" if active_major_type == "LOW" else
+        "BEARISH" if active_major_type == "HIGH" else None
+    )
+    if not active_major_id or not expected_direction or major_direction != expected_direction:
+        return {**empty, "status": "INVALID_ACTIVE_MAJOR_CONTEXT"}
+
+    candidate = raw_context.get("latest_intermediate_entry_candidate")
+    if not isinstance(candidate, dict):
+        return {**empty, "active_major_swing_id": active_major_id}
+    candidate_type = str(candidate.get("type") or "").upper()
+    candidate_role = str(candidate.get("role") or "").upper()
+    expected_type = "LOW" if expected_direction == "BULLISH" else "HIGH"
+    expected_role = "PULLBACK_LOW" if expected_direction == "BULLISH" else "PULLBACK_HIGH"
+    expected_side = "LONG" if expected_direction == "BULLISH" else "SHORT"
+    if (
+        str(candidate.get("layer") or "").upper() != "INTERMEDIATE"
+        or candidate.get("intermediate_entry_candidate_eligible") is not True
+        or str(candidate.get("parent_major_swing_id") or "") != active_major_id
+        or candidate_type != expected_type
+        or candidate_role != expected_role
+        or str(candidate.get("intermediate_entry_candidate_side") or "").upper() != expected_side
+    ):
+        return {**empty, "active_major_swing_id": active_major_id}
+
+    try:
+        as_of = int(as_of_ms)
+        pivot_time = int(candidate.get("pivot_time_ms"))
+        confirmed_at = int(candidate.get("confirmed_at_ms"))
+        pivot_price = float(candidate.get("price"))
+    except (TypeError, ValueError, OverflowError):
+        return {**empty, "status": "INVALID_PULLBACK_CANDIDATE_TIME_OR_PRICE",
+                "active_major_swing_id": active_major_id}
+    if (
+        as_of <= 0 or pivot_time <= 0 or confirmed_at < pivot_time
+        or confirmed_at > as_of or pivot_price <= 0 or not math.isfinite(pivot_price)
+    ):
+        return {**empty, "status": "PULLBACK_CANDIDATE_NOT_CONFIRMED_AS_OF",
+                "active_major_swing_id": active_major_id}
+
+    return {
+        "status": "ACTIVE_PULLBACK_CONTEXT",
+        "active_major_swing_id": active_major_id,
+        "major_leg_direction": expected_direction,
+        "intermediate_swing_id": str(candidate.get("swing_id") or ""),
+        "intermediate_type": candidate_type,
+        "intermediate_role": candidate_role,
+        "parent_major_swing_id": active_major_id,
+        "entry_side": expected_side,
+        "pivot_price": round(pivot_price, 8),
+        "pivot_time_ms": pivot_time,
+        "confirmed_at_ms": confirmed_at,
+        "candidate_reason": str(candidate.get("intermediate_entry_candidate_reason") or ""),
+        "authority": "CONTEXT_ONLY",
+        "entry_authority": "NONE_CONTEXT_ONLY",
+    }
+
+
+def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_valid, daily_bias, major_wave_context=None):
+    context = dict(major_wave_context) if isinstance(major_wave_context, dict) else {
+        "status": "MAJOR_WAVE_CONTEXT_UNAVAILABLE",
+        "entry_side": None,
+        "authority": "CONTEXT_ONLY",
+        "entry_authority": "NONE_CONTEXT_ONLY",
+    }
+    result = {
+        "state": "WAIT_ALIGNMENT", "direction": None, "daily_bias": daily_bias, "plan": None,
+        "major_wave_context": context,
+        "major_wave_context_status": (
+            "ACTIVE_PULLBACK_CONTEXT_AVAILABLE"
+            if context.get("status") == "ACTIVE_PULLBACK_CONTEXT"
+            else str(context.get("status") or "NO_ACTIVE_PULLBACK_CANDIDATE")
+        ),
+        "major_wave_context_applied": False,
+    }
     direction = "BULLISH" if daily_bias == "BULLISH" else "BEARISH" if daily_bias == "BEARISH" else None
     if not direction:
         result["state"] = "WAIT_DAILY_STRUCTURE"
@@ -991,10 +1082,50 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
     setup_event_time_ms, setup_anchor_price, setup_anchor_type = _trend_pullback_anchor(
         candles15, side, lookback=8,
     )
+
+    major_wave_context_applied = False
+    major_wave_stop_reference = None
+    if context.get("status") == "ACTIVE_PULLBACK_CONTEXT":
+        if str(context.get("entry_side") or "").upper() != side:
+            result["major_wave_context_status"] = "IGNORED_DAILY_DIRECTION_MISMATCH"
+        else:
+            reference_price = _num(context.get("pivot_price"))
+            pivot_time_ms = _num(context.get("pivot_time_ms"))
+            latest_15m_time_ms = _num(latest.get("close_time_ms"))
+            valid_geometry = (
+                reference_price is not None
+                and pivot_time_ms is not None
+                and latest_15m_time_ms is not None
+                and pivot_time_ms < latest_15m_time_ms
+                and ((side == "LONG" and reference_price < price)
+                     or (side == "SHORT" and reference_price > price))
+            )
+            if valid_geometry:
+                buffer = atr15 * 0.18
+                major_wave_stop_reference = (
+                    reference_price - buffer if side == "LONG" else reference_price + buffer
+                )
+                # The 4H correction extreme may only widen the structural stop; it never tightens risk.
+                stop = (
+                    min(stop, major_wave_stop_reference)
+                    if side == "LONG" else max(stop, major_wave_stop_reference)
+                )
+                major_wave_context_applied = True
+                result["major_wave_context_status"] = "APPLIED_TO_TREND_STOP_REFERENCE"
+            else:
+                result["major_wave_context_status"] = "IGNORED_INVALID_PULLBACK_GEOMETRY"
+
+    rationale = (
+        "1D trend context + aligned 4H/1H structure + confirmed Spot/Futures flow + 15M pullback response."
+    )
+    if major_wave_context_applied:
+        rationale += (
+            " Active 4H Intermediate pullback is used as the major-wave structural stop reference; "
+            "it cannot create an Entry by itself."
+        )
     plan = _make_plan(
         side, "TREND", "READY_CONDITIONAL_ENTRY", price, stop, structures,
-        liquidation, atr15, 72 + flow_result["points"] // 2, "1d", None,
-        "1D trend context + aligned 4H/1H structure + confirmed Spot/Futures flow + 15M pullback response.",
+        liquidation, atr15, 72 + flow_result["points"] // 2, "1d", None, rationale,
     )
     result.update({
         "state": (
@@ -1005,6 +1136,7 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
         "flow": flow_result,
         "plan": plan,
         "daily_context": "TREND_ONLY_WITH_DAILY_DIRECTION",
+        "major_wave_context_applied": major_wave_context_applied,
     })
     if plan:
         plan["executable"] = bool(live_quote_valid and plan.get("structural_ready"))
@@ -1020,6 +1152,27 @@ def _trend_analysis(structures, candles15, flow, liquidation, price, live_quote_
         plan["setup_anchor_type"] = setup_anchor_type
         plan["setup_anchor_price"] = round(setup_anchor_price, 8) if setup_anchor_price is not None else None
         plan["daily_alignment_status"] = "ALIGNED"
+        if major_wave_context_applied:
+            plan["major_wave_entry_context"] = {
+                "major_swing_id": context.get("active_major_swing_id"),
+                "major_leg_direction": context.get("major_leg_direction"),
+                "intermediate_swing_id": context.get("intermediate_swing_id"),
+                "intermediate_role": context.get("intermediate_role"),
+                "intermediate_pivot_price": context.get("pivot_price"),
+                "intermediate_pivot_time_ms": context.get("pivot_time_ms"),
+                "intermediate_confirmed_at_ms": context.get("confirmed_at_ms"),
+                "entry_side": side,
+                "authority": "CONTEXT_ONLY",
+                "entry_authority": "NONE_CONTEXT_ONLY",
+            }
+            plan["major_wave_stop_reference_timeframe"] = "4h"
+            plan["major_wave_stop_reference_type"] = context.get("intermediate_role")
+            plan["major_wave_stop_reference_price"] = round(
+                _num(context.get("pivot_price")), 8
+            )
+            plan["major_wave_stop_price_with_buffer"] = round(
+                major_wave_stop_reference, 8
+            )
     return result
 
 class DecisionEngineV2:
@@ -1039,6 +1192,9 @@ class DecisionEngineV2:
         live_quote_valid = bool(snapshot.get("live_quote_valid"))
         flow = _flow_map(snapshot.get("flow"), snapshot.get("metrics"))
         market_context = _market_context(snapshot.get("metrics"))
+        major_wave_context = _validated_major_wave_context(
+            snapshot.get("major_wave_context"), as_of_ms,
+        )
         structures = {tf: _structure(candles[tf]) for tf in TIMEFRAMES}
         daily_state = structures["1d"]["state"]
         if daily_state.startswith("BULLISH"):
@@ -1052,7 +1208,10 @@ class DecisionEngineV2:
             return {
                 "engine_id": ENGINE_ID, "engine_version": ENGINE_VERSION,
                 "status": "WAIT_OHLC", "as_of_ms": as_of_ms,
-                "market_location": {"daily_bias": daily_bias, "structures": structures},
+                "market_location": {
+                    "daily_bias": daily_bias, "structures": structures,
+                    "major_wave_context": major_wave_context,
+                },
                 "flow": flow, "market_context": market_context,
                 "reversal": {"LONG": {}, "SHORT": {}},
                 "breakout": {"state": "INSUFFICIENT_OHLC"},
@@ -1087,7 +1246,7 @@ class DecisionEngineV2:
         )
         trend = _trend_analysis(
             structures, candles["15m"], flow, liquidation, price,
-            live_quote_valid, daily_bias,
+            live_quote_valid, daily_bias, major_wave_context,
         )
 
         candidates = []
@@ -1291,6 +1450,7 @@ class DecisionEngineV2:
             "market_location": {
                 "daily_bias": daily_bias,
                 "structures": structures,
+                "major_wave_context": major_wave_context,
                 "trend_regime": (
                     "BULLISH" if all(structures[tf]["state"].startswith("BULLISH") for tf in ("1d", "4h", "1h")) else
                     "BEARISH" if all(structures[tf]["state"].startswith("BEARISH") for tf in ("1d", "4h", "1h")) else
@@ -1307,6 +1467,8 @@ class DecisionEngineV2:
             "audit": {
                 "closed_ohlc_only": True,
                 "daily_is_context_not_reversal_veto": True,
+                "major_wave_context_cannot_create_entry": True,
+                "major_wave_context_cannot_change_market_bias": True,
                 "min_executable_rr": MIN_EXECUTABLE_RR,
                 "tp1_target_policy": TARGET_POLICY,
                 "liquidation_context_available": bool(

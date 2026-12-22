@@ -5322,9 +5322,13 @@ class BTCAnalysisEngine:
                 (int(item.get("close_time_ms") or 0) for item in v2_frames["15m"]),
                 default=None,
             )
+            major_wave_context_v2 = HistoricalReplayEngine._build_4h_multilayer_swing_map(
+                v2_frames.get("4h") or [], cls, as_of_ms=v2_stamp,
+            )
             v2_result = DecisionEngineV2.analyze({
                 "as_of_ms": v2_stamp,
                 "price": execution_price_v2,
+                "major_wave_context": major_wave_context_v2,
                 "live_quote_valid": live_quote_valid_v2,
                 "candles": v2_frames,
                 "flow": {"spot": spot_direction_map, "futures": futures_direction_map},
@@ -15640,6 +15644,27 @@ class HistoricalReplayEngine:
             "structure_4h_micro_swing_count": swing_map.get("confirmed_micro_count", 0),
             "structure_4h_active_major_swing_id": swing_map.get("active_major_swing_id"),
             "structure_4h_active_major_direction": swing_map.get("active_major_direction", "UNRESOLVED"),
+            "structure_4h_active_major_leg_direction": swing_map.get(
+                "active_major_leg_direction", swing_map.get("active_major_direction", "UNRESOLVED")
+            ),
+            "structure_4h_latest_intermediate_entry_candidate_id": (
+                swing_map.get("latest_intermediate_entry_candidate") or {}
+            ).get("swing_id"),
+            "structure_4h_latest_intermediate_entry_candidate_side": (
+                swing_map.get("latest_intermediate_entry_candidate") or {}
+            ).get("intermediate_entry_candidate_side"),
+            "structure_4h_latest_intermediate_entry_candidate_price": (
+                swing_map.get("latest_intermediate_entry_candidate") or {}
+            ).get("price"),
+            "structure_4h_latest_intermediate_entry_candidate_pivot_time_ms": (
+                swing_map.get("latest_intermediate_entry_candidate") or {}
+            ).get("pivot_time_ms"),
+            "structure_4h_latest_intermediate_entry_candidate_confirmed_at_ms": (
+                swing_map.get("latest_intermediate_entry_candidate") or {}
+            ).get("confirmed_at_ms"),
+            "structure_4h_latest_intermediate_entry_candidate_parent_major_id": (
+                swing_map.get("latest_intermediate_entry_candidate") or {}
+            ).get("parent_major_swing_id"),
             "structure_4h_latest_swing_id": latest.get("swing_id"),
             "structure_4h_latest_swing_type": latest.get("type"),
             "structure_4h_latest_swing_layer": latest.get("layer"),
@@ -15717,8 +15742,15 @@ class HistoricalReplayEngine:
             "active_major_swing_id": None,
             "active_major_type": None,
             "active_major_direction": "UNRESOLVED",
+            "active_major_leg_direction": "UNRESOLVED",
+            "intermediate_entry_candidate_count": 0,
             "latest_pivot": None,
             "latest_intermediate": None,
+            "latest_intermediate_entry_candidate": None,
+            "intermediate_entry_policy": (
+                "Only the latest Intermediate counter-leg pullback inside the active Major leg "
+                "is passed to V2 as context; it has no standalone Entry or Market Bias authority."
+            ),
             "confirmed_turns": [],
         }
         rows = []
@@ -15839,6 +15871,25 @@ class HistoricalReplayEngine:
             else:
                 role = "MICRO_NOISE" if layer == "MICRO" else "INITIAL_BASELINE"
 
+            intermediate_entry_candidate_eligible = bool(
+                layer == "INTERMEDIATE" and (
+                    (major_leg_direction == "BULLISH" and pivot["type"] == "LOW" and role == "PULLBACK_LOW")
+                    or
+                    (major_leg_direction == "BEARISH" and pivot["type"] == "HIGH" and role == "PULLBACK_HIGH")
+                )
+            )
+            intermediate_entry_candidate_side = (
+                "LONG" if major_leg_direction == "BULLISH" else
+                "SHORT" if major_leg_direction == "BEARISH" else None
+            ) if intermediate_entry_candidate_eligible else None
+            intermediate_entry_candidate_reason = (
+                "PULLBACK_LOW_WITHIN_ACTIVE_BULLISH_MAJOR_LEG"
+                if intermediate_entry_candidate_eligible and intermediate_entry_candidate_side == "LONG"
+                else "PULLBACK_HIGH_WITHIN_ACTIVE_BEARISH_MAJOR_LEG"
+                if intermediate_entry_candidate_eligible and intermediate_entry_candidate_side == "SHORT"
+                else "NOT_A_COUNTER_LEG_MAJOR_PULLBACK"
+            )
+
             record = {
                 "swing_id": swing_id,
                 "type": pivot["type"],
@@ -15860,6 +15911,9 @@ class HistoricalReplayEngine:
                 "excursion_atr_multiple": round(atr_multiple, 4) if atr_multiple is not None else None,
                 "parent_major_swing_id": parent_major_id,
                 "major_leg_direction": major_leg_direction,
+                "intermediate_entry_candidate_eligible": intermediate_entry_candidate_eligible,
+                "intermediate_entry_candidate_side": intermediate_entry_candidate_side,
+                "intermediate_entry_candidate_reason": intermediate_entry_candidate_reason,
                 "evidence_state": "CONFIRMED_4H_PIVOT",
                 "entry_authority": "NONE_DIAGNOSTIC_ONLY",
             }
@@ -15875,10 +15929,19 @@ class HistoricalReplayEngine:
             (item for item in reversed(classified) if item.get("layer") == "INTERMEDIATE"),
             None,
         )
-        active_direction = (
+        active_major_leg_direction = (
             "BULLISH" if active_major and active_major.get("type") == "LOW"
             else "BEARISH" if active_major else "UNRESOLVED"
         )
+        latest_intermediate_entry_candidate = None
+        if (
+            latest_intermediate
+            and latest_intermediate.get("intermediate_entry_candidate_eligible") is True
+            and active_major
+            and latest_intermediate.get("parent_major_swing_id") == active_major.get("swing_id")
+        ):
+            latest_intermediate_entry_candidate = dict(latest_intermediate)
+            latest_intermediate_entry_candidate["context_status"] = "ACTIVE_PULLBACK_CONTEXT"
         return {
             **blank,
             "status": "READY",
@@ -15886,11 +15949,17 @@ class HistoricalReplayEngine:
             "confirmed_major_count": layer_counts["MAJOR"],
             "confirmed_intermediate_count": layer_counts["INTERMEDIATE"],
             "confirmed_micro_count": layer_counts["MICRO"],
+            "intermediate_entry_candidate_count": sum(
+                1 for item in classified
+                if item.get("intermediate_entry_candidate_eligible") is True
+            ),
             "active_major_swing_id": active_major.get("swing_id") if active_major else None,
             "active_major_type": active_major.get("type") if active_major else None,
-            "active_major_direction": active_direction,
+            "active_major_direction": active_major_leg_direction,
+            "active_major_leg_direction": active_major_leg_direction,
             "latest_pivot": latest,
             "latest_intermediate": latest_intermediate,
+            "latest_intermediate_entry_candidate": latest_intermediate_entry_candidate,
             "confirmed_turns": classified[-32:],
         }
 
@@ -23097,6 +23166,7 @@ class HistoricalReplayEngine:
             decision_v2 = DecisionEngineV2.analyze({
                 "as_of_ms": stamp,
                 "price": price,
+                "major_wave_context": cached_4h_swing_map,
                 "live_quote_valid": False,
                 "candles": {"15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
                 "flow": flow_snapshot,
@@ -23177,6 +23247,18 @@ class HistoricalReplayEngine:
                 "structure_1h": engine_cls._market_structure(c1h).get("state", "—") if len(c1h) >= 40 else "—",
                 "structure_4h": engine_cls._market_structure(c4h).get("state", "—") if len(c4h) >= 40 else "—",
                 **cls._four_hour_swing_timeline_fields(cached_4h_swing_map),
+                "decision_engine_v2_major_wave_context_status": (
+                    (decision_v2.get("trend") or {}).get("major_wave_context_status", "—")
+                ),
+                "decision_engine_v2_major_wave_context_applied": bool(
+                    (decision_v2.get("trend") or {}).get("major_wave_context_applied")
+                ),
+                "decision_engine_v2_major_wave_intermediate_swing_id": (
+                    ((decision_v2.get("trend") or {}).get("major_wave_context") or {}).get("intermediate_swing_id")
+                ),
+                "decision_engine_v2_major_wave_stop_reference_price": (
+                    ((decision_v2.get("trend") or {}).get("plan") or {}).get("major_wave_stop_reference_price")
+                ),
                 "structure_1d": engine_cls._market_structure(c1d).get("state", "—") if len(c1d) >= 20 else "—",
                 "daily_bias": daily.get("daily_bias") or daily.get("bias") or "—",
                 "radar_status": breakout.get("status", "—"),
@@ -24222,6 +24304,20 @@ class HistoricalReplayEngine:
             "replay_swing_role_event_counts": dict(sorted(four_hour_swing_role_event_counts.items())),
             "active_major_swing_id": cached_4h_swing_map.get("active_major_swing_id"),
             "active_major_direction": cached_4h_swing_map.get("active_major_direction", "UNRESOLVED"),
+            "active_major_leg_direction": cached_4h_swing_map.get(
+                "active_major_leg_direction", cached_4h_swing_map.get("active_major_direction", "UNRESOLVED")
+            ),
+            "active_major_direction_semantics": (
+                "Direction from the active Major pivot into its current leg; this is NOT overall Market Bias."
+            ),
+            "intermediate_entry_policy": cached_4h_swing_map.get("intermediate_entry_policy"),
+            "intermediate_entry_candidate_count_latest_window": cached_4h_swing_map.get(
+                "intermediate_entry_candidate_count", 0
+            ),
+            "latest_intermediate_entry_candidate": (
+                cached_4h_swing_map.get("latest_intermediate_entry_candidate")
+            ),
+            "entry_authority": "DECISION_ENGINE_V2_ONLY",
             "latest_confirmed_turns": cached_4h_swing_map.get("confirmed_turns") or [],
             "full_swing_record_storage": (
                 "Every complete 4H swing record is stored once in its 4H_SWING_CONFIRMED event under event.swing; "
@@ -24234,7 +24330,10 @@ class HistoricalReplayEngine:
             "limitations": [
                 "The 2-right-bar pivot confirmation is delayed by two 4H bars; this is a confirmed swing map, not an early reversal alert.",
                 "The 4.0 ATR Major and 1.5 ATR Intermediate cutoffs are provisional diagnostic thresholds and must be calibrated on Replay cohorts.",
-                "Major/Intermediate labels do not create Entry signals and do not alter Decision Engine V2 gates.",
+                "Intermediate is used only as the active Major counter-leg pullback reference for the V2 trend Entry lane; continuation swings and unanchored pivots are not Entry candidates.",
+                "The Intermediate pullback reference can only widen the V2 trend stop beyond the confirmed 4H correction extreme; it cannot create Entry, change Market Bias, or bypass 1D/4H/1H/15M, flow, target, or minimum-RR gates.",
+                "A pullback reference expires when a newer Intermediate continuation swing or a new Major pivot becomes active; only the latest eligible correction under the active Major is passed to V2.",
+                "The 4H active Major leg direction describes the leg from its pivot, not the overall Market Bias.",
                 "ATR is calculated only from candles at or before the pivot candle; no future volatility is used.",
             ],
         }

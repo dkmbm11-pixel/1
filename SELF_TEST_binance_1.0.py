@@ -291,6 +291,120 @@ class DecisionEngineV2Tests(unittest.TestCase):
             },
         }
 
+    @staticmethod
+    def _major_wave_candidate_context(*, side="LONG", parent_matches=True, confirmed_at_ms=1_700_000_000_000):
+        major_id = "4H:LOW:1699990000000" if side == "LONG" else "4H:HIGH:1699990000000"
+        candidate = {
+            "swing_id": "4H:LOW:1700000000000" if side == "LONG" else "4H:HIGH:1700000000000",
+            "type": "LOW" if side == "LONG" else "HIGH",
+            "layer": "INTERMEDIATE",
+            "role": "PULLBACK_LOW" if side == "LONG" else "PULLBACK_HIGH",
+            "price": 90.0 if side == "LONG" else 110.0,
+            "pivot_time_ms": 1_699_999_000_000,
+            "confirmed_at_ms": confirmed_at_ms,
+            "parent_major_swing_id": major_id if parent_matches else "4H:HIGH:OTHER",
+            "intermediate_entry_candidate_eligible": True,
+            "intermediate_entry_candidate_side": side,
+            "intermediate_entry_candidate_reason": (
+                "PULLBACK_LOW_WITHIN_ACTIVE_BULLISH_MAJOR_LEG"
+                if side == "LONG" else "PULLBACK_HIGH_WITHIN_ACTIVE_BEARISH_MAJOR_LEG"
+            ),
+        }
+        return {
+            "status": "READY",
+            "active_major_swing_id": major_id,
+            "active_major_type": "LOW" if side == "LONG" else "HIGH",
+            "active_major_direction": "BULLISH" if side == "LONG" else "BEARISH",
+            "active_major_leg_direction": "BULLISH" if side == "LONG" else "BEARISH",
+            "latest_intermediate_entry_candidate": candidate,
+        }
+
+    def test_major_wave_context_accepts_only_active_confirmed_counter_leg_intermediate(self):
+        as_of = 1_700_100_000_000
+        valid = V2_CORE._validated_major_wave_context(
+            self._major_wave_candidate_context(), as_of,
+        )
+        self.assertEqual(valid["status"], "ACTIVE_PULLBACK_CONTEXT")
+        self.assertEqual(valid["entry_side"], "LONG")
+        self.assertEqual(valid["entry_authority"], "NONE_CONTEXT_ONLY")
+
+        wrong_parent = V2_CORE._validated_major_wave_context(
+            self._major_wave_candidate_context(parent_matches=False), as_of,
+        )
+        self.assertEqual(wrong_parent["status"], "NO_ACTIVE_PULLBACK_CANDIDATE")
+
+        future_confirmed = V2_CORE._validated_major_wave_context(
+            self._major_wave_candidate_context(confirmed_at_ms=as_of + 1), as_of,
+        )
+        self.assertEqual(future_confirmed["status"], "PULLBACK_CANDIDATE_NOT_CONFIRMED_AS_OF")
+
+    def test_major_wave_reference_only_widens_trend_stop_after_all_existing_gates(self):
+        interval = 15 * 60 * 1000
+        candles15 = self._trend_candles(40, interval)
+        previous = candles15[-2]
+        latest = candles15[-1]
+        latest["low"] = previous["low"] - 0.10
+        latest["close"] = previous["close"] + 0.10
+        latest["open"] = latest["close"] - 0.05
+        latest["high"] = latest["close"] + 0.30
+        price = latest["close"]
+        structures = {
+            "15m": {"atr": 0.8, "state": "BULLISH_CHOCH"},
+            "1h": {"state": "BULLISH_HH_HL"},
+            "4h": {"state": "BULLISH_HH_HL"},
+        }
+        flow = {
+            "spot_cvd_15m": "BULLISH", "spot_cvd_1h": "BULLISH",
+            "spot_cvd_4h": "BULLISH",
+            "futures_cvd_15m": "BULLISH", "futures_cvd_1h": "BULLISH",
+        }
+        liquidation = {"short_zones": [{"nearest_edge_price": 130.0}]}
+        baseline = V2_CORE._trend_analysis(
+            structures, candles15, flow, liquidation, price, True, "BULLISH",
+        )
+        context = V2_CORE._validated_major_wave_context(
+            self._major_wave_candidate_context(), latest["close_time_ms"],
+        )
+        with_major_pullback = V2_CORE._trend_analysis(
+            structures, candles15, flow, liquidation, price, True, "BULLISH", context,
+        )
+        self.assertIsNotNone(baseline.get("plan"))
+        self.assertIsNotNone(with_major_pullback.get("plan"))
+        self.assertTrue(with_major_pullback["major_wave_context_applied"])
+        self.assertEqual(
+            with_major_pullback["major_wave_context_status"],
+            "APPLIED_TO_TREND_STOP_REFERENCE",
+        )
+        self.assertLess(
+            with_major_pullback["plan"]["stop"],
+            baseline["plan"]["stop"],
+        )
+        self.assertEqual(
+            with_major_pullback["plan"]["major_wave_stop_reference_timeframe"], "4h",
+        )
+        self.assertEqual(
+            with_major_pullback["plan"]["major_wave_entry_context"]["entry_authority"],
+            "NONE_CONTEXT_ONLY",
+        )
+
+    def test_major_wave_context_cannot_create_entry_or_change_daily_bias(self):
+        context = self._major_wave_candidate_context()
+        as_of = 1_700_100_000_000
+        baseline = DecisionEngineV2.analyze({
+            "as_of_ms": as_of, "price": 100.0, "candles": {},
+        })
+        with_context = DecisionEngineV2.analyze({
+            "as_of_ms": as_of, "price": 100.0, "candles": {},
+            "major_wave_context": context,
+        })
+        self.assertEqual(
+            with_context["market_location"]["daily_bias"],
+            baseline["market_location"]["daily_bias"],
+        )
+        self.assertEqual(with_context["entry_decision"]["candidate_count"], 0)
+        self.assertTrue(with_context["audit"]["major_wave_context_cannot_create_entry"])
+        self.assertTrue(with_context["audit"]["major_wave_context_cannot_change_market_bias"])
+
     def test_v2_engine_has_independent_identity_and_single_authority(self):
         result = DecisionEngineV2.analyze({"candles": {}, "price": 100.0})
         self.assertEqual(result["engine_id"], "BINANCE_DECISION_ENGINE_V2")
@@ -1427,6 +1541,7 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
         self.assertNotIn("structure_4h_swing_hierarchy_json", fields)
         self.assertEqual(fields["structure_4h_intermediate_swing_count"], 4)
         self.assertEqual(fields["structure_4h_latest_swing_id"], swing["swing_id"])
+        self.assertIn("structure_4h_latest_intermediate_entry_candidate_id", fields)
         event = engine._build_4h_swing_confirmed_event(
             swing, "2024-03-09T08:15:00+00:00", 62100.0, 1710058500000,
         )
@@ -1453,7 +1568,21 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
         self.assertGreaterEqual(len(intermediates), 1)
         self.assertTrue(any(item.get("parent_major_swing_id") for item in intermediates))
         self.assertTrue(all(item.get("entry_authority") == "NONE_DIAGNOSTIC_ONLY" for item in turns))
+        for item in intermediates:
+            expected_candidate = item.get("role") in ("PULLBACK_LOW", "PULLBACK_HIGH")
+            self.assertEqual(item.get("intermediate_entry_candidate_eligible"), expected_candidate)
+            if expected_candidate:
+                self.assertIn(item.get("intermediate_entry_candidate_side"), ("LONG", "SHORT"))
+                self.assertEqual(item.get("parent_major_swing_id"), result.get("active_major_swing_id")
+                                 if item is result.get("latest_intermediate_entry_candidate") else
+                                 item.get("parent_major_swing_id"))
+        candidate = result.get("latest_intermediate_entry_candidate")
+        if candidate:
+            self.assertTrue(candidate.get("intermediate_entry_candidate_eligible"))
+            self.assertEqual(candidate.get("parent_major_swing_id"), result.get("active_major_swing_id"))
+            self.assertEqual(candidate.get("context_status"), "ACTIVE_PULLBACK_CONTEXT")
         self.assertIn(result["active_major_direction"], ("BULLISH", "BEARISH"))
+        self.assertEqual(result["active_major_leg_direction"], result["active_major_direction"])
 
 
 class HistoricalReplayTests(unittest.TestCase):
