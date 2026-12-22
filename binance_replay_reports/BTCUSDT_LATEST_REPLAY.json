@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-22T00:00:00+00:00",
-    "selected_end_utc": "2026-12-22T06:07:18.920000+00:00",
+    "selected_end_utc": "2026-12-22T06:35:36.247000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -24,11 +24,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8421,
+        "record_count": 8423,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797919638920,
+        "requested_end_ms": 1797921336247,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797919200000,
+        "last_timestamp_ms": 1797921000000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -47,10 +47,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 68,
-          "api_rows_overlapping_database": 2716,
-          "database_rows_added_to_api": 5637,
-          "merged_unique_rows": 8421,
+          "api_rows_new_to_database": 70,
+          "api_rows_overlapping_database": 2714,
+          "database_rows_added_to_api": 5639,
+          "merged_unique_rows": 8423,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -70,7 +70,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797919638920,
+        "requested_end_ms": 1797921336247,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -118,7 +118,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797919638920,
+          "requested_end_ms": 1797921336247,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
@@ -162,7 +162,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797919638920,
+          "requested_end_ms": 1797921336247,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
@@ -202,7 +202,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795414038921,
+        "source_window_start_ms": 1795415736248,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -302,7 +302,7 @@
           "database_rows_available": 8353,
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
-          "merged_unique_rows": 8421
+          "merged_unique_rows": 8423
         },
         "top_trader_accounts_1h": {
           "status": "PASS",
@@ -356,29 +356,28 @@
         "partition_count": 4,
         "integrity_ok_count": 4,
         "integrity_error_count": 0,
-        "total_file_size_bytes": 19177472,
+        "total_file_size_bytes": 19460096,
         "total_table_counts": {
-          "ohlcv_candles": 32781,
+          "ohlcv_candles": 33819,
           "metric_snapshots": 18316,
           "key_liquidation_snapshots": 36,
           "key_liquidation_observations": 36,
           "source_watermarks": 13,
           "collection_gaps": 0,
-          "capture_runs": 25
+          "capture_runs": 26
         },
         "capture_run_status_counts": {
           "ANALYZE_SUCCESS": 12,
-          "COLLECTOR_PARTIAL": 11,
+          "COLLECTOR_PARTIAL": 12,
           "COLLECTOR_SUCCESS": 2
         },
         "latest_capture_run": {
-          "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
-          "captured_at_ms": 1797919402971,
+          "run_id": "6f92fbc889264c548276ec7ac352dd27",
+          "captured_at_ms": 1797921103124,
           "status": "COLLECTOR_PARTIAL",
           "details": {
             "collector": "GITHUB_ACTIONS",
             "failed_datasets": [
-              "BINANCE_SPOT:1m",
               "BINANCE_USDM_FUTURES:1m",
               "BINANCE_USDM_FUTURES:5m",
               "BINANCE_USDM_FUTURES:15m",
@@ -398,29 +397,16 @@
             ],
             "results": [
               {
-                "api_failure_class": "GEO_RESTRICTED",
                 "dataset": "BINANCE_SPOT:1m",
-                "endpoint_attempts": [
-                  {
-                    "endpoint": "api.binance.com",
-                    "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
-                  },
-                  {
-                    "endpoint": "api1.binance.com",
-                    "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
-                  },
-                  {
-                    "endpoint": "api2.binance.com",
-                    "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
-                  }
+                "gap_count": 0,
+                "inserted": 1038,
+                "last_open_time_ms": 1797921000000,
+                "months": [
+                  "2026-12"
                 ],
-                "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 2,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "api_failure_class": "MIXED_ENDPOINT_FAILURE",
@@ -454,7 +440,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -467,7 +455,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -479,7 +467,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -492,7 +482,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -504,7 +494,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -517,7 +509,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -529,7 +521,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -542,7 +536,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -554,7 +548,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -567,7 +563,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -579,7 +575,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -592,20 +590,22 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
                 "api_failure_class": "MIXED_ENDPOINT_FAILURE",
-                "api_window_start_ms": 1795413802971,
+                "api_window_start_ms": 1795415503124,
                 "dataset": "open_interest",
                 "endpoint_attempts": [
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -618,7 +618,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "history_window_truncated": false,
                 "inserted": 0,
                 "months": [],
@@ -632,7 +632,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -645,7 +647,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -657,7 +659,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -670,7 +674,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -678,7 +682,7 @@
             ],
             "runtime": {
               "github_event_name": "push",
-              "github_run_id": "50986494162",
+              "github_run_id": "50991067376",
               "runner_arch": "X64",
               "runner_environment": "github-hosted",
               "runner_os": "Linux"
@@ -686,13 +690,12 @@
           }
         },
         "latest_collector_run": {
-          "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
-          "captured_at_ms": 1797919402971,
+          "run_id": "6f92fbc889264c548276ec7ac352dd27",
+          "captured_at_ms": 1797921103124,
           "status": "COLLECTOR_PARTIAL",
           "details": {
             "collector": "GITHUB_ACTIONS",
             "failed_datasets": [
-              "BINANCE_SPOT:1m",
               "BINANCE_USDM_FUTURES:1m",
               "BINANCE_USDM_FUTURES:5m",
               "BINANCE_USDM_FUTURES:15m",
@@ -712,29 +715,16 @@
             ],
             "results": [
               {
-                "api_failure_class": "GEO_RESTRICTED",
                 "dataset": "BINANCE_SPOT:1m",
-                "endpoint_attempts": [
-                  {
-                    "endpoint": "api.binance.com",
-                    "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
-                  },
-                  {
-                    "endpoint": "api1.binance.com",
-                    "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
-                  },
-                  {
-                    "endpoint": "api2.binance.com",
-                    "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
-                  }
+                "gap_count": 0,
+                "inserted": 1038,
+                "last_open_time_ms": 1797921000000,
+                "months": [
+                  "2026-12"
                 ],
-                "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
-                "inserted": 0,
-                "months": [],
-                "status": "UNAVAILABLE"
+                "pages": 2,
+                "rejected": 0,
+                "status": "READY"
               },
               {
                 "api_failure_class": "MIXED_ENDPOINT_FAILURE",
@@ -768,7 +758,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -781,7 +773,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -793,7 +785,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -806,7 +800,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -818,7 +812,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -831,7 +827,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -843,7 +839,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -856,7 +854,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -868,7 +866,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -881,7 +881,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -893,7 +893,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -906,20 +908,22 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
               },
               {
                 "api_failure_class": "MIXED_ENDPOINT_FAILURE",
-                "api_window_start_ms": 1795413802971,
+                "api_window_start_ms": 1795415503124,
                 "dataset": "open_interest",
                 "endpoint_attempts": [
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -932,7 +936,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "history_window_truncated": false,
                 "inserted": 0,
                 "months": [],
@@ -946,7 +950,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -959,7 +965,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -971,7 +977,9 @@
                   {
                     "endpoint": "fapi.binance.com",
                     "failure_class": "GEO_RESTRICTED",
-                    "http_status": 451
+                    "http_status": 451,
+                    "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                    "skipped": true
                   },
                   {
                     "endpoint": "fapi1.binance.com",
@@ -984,7 +992,7 @@
                     "http_status": 202
                   }
                 ],
-                "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                 "inserted": 0,
                 "months": [],
                 "status": "UNAVAILABLE"
@@ -992,7 +1000,7 @@
             ],
             "runtime": {
               "github_event_name": "push",
-              "github_run_id": "50986494162",
+              "github_run_id": "50991067376",
               "runner_arch": "X64",
               "runner_environment": "github-hosted",
               "runner_os": "Linux"
@@ -1093,20 +1101,20 @@
           },
           {
             "month": "2026-12",
-            "file_size_bytes": 15011840,
+            "file_size_bytes": 15294464,
             "integrity_check": "ok",
             "schema_version": "3",
             "table_counts": {
-              "ohlcv_candles": 28779,
+              "ohlcv_candles": 29817,
               "metric_snapshots": 13016,
               "key_liquidation_snapshots": 36,
               "key_liquidation_observations": 36,
               "source_watermarks": 13,
               "collection_gaps": 0,
-              "capture_runs": 25
+              "capture_runs": 26
             },
             "ohlcv_by_market_interval": {
-              "BINANCE_SPOT:1m": 10085,
+              "BINANCE_SPOT:1m": 11123,
               "BINANCE_USDM_FUTURES:15m": 2035,
               "BINANCE_USDM_FUTURES:1d": 21,
               "BINANCE_USDM_FUTURES:1h": 508,
@@ -1156,23 +1164,22 @@
               "7d": 12
             },
             "watermark_status_counts": {
-              "READY": 2,
-              "UNAVAILABLE": 11
+              "READY": 3,
+              "UNAVAILABLE": 10
             },
             "collection_gap_status_counts": {},
             "capture_run_status_counts": {
               "ANALYZE_SUCCESS": 12,
-              "COLLECTOR_PARTIAL": 11,
+              "COLLECTOR_PARTIAL": 12,
               "COLLECTOR_SUCCESS": 2
             },
             "latest_capture_run": {
-              "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
-              "captured_at_ms": 1797919402971,
+              "run_id": "6f92fbc889264c548276ec7ac352dd27",
+              "captured_at_ms": 1797921103124,
               "status": "COLLECTOR_PARTIAL",
               "details": {
                 "collector": "GITHUB_ACTIONS",
                 "failed_datasets": [
-                  "BINANCE_SPOT:1m",
                   "BINANCE_USDM_FUTURES:1m",
                   "BINANCE_USDM_FUTURES:5m",
                   "BINANCE_USDM_FUTURES:15m",
@@ -1192,29 +1199,16 @@
                 ],
                 "results": [
                   {
-                    "api_failure_class": "GEO_RESTRICTED",
                     "dataset": "BINANCE_SPOT:1m",
-                    "endpoint_attempts": [
-                      {
-                        "endpoint": "api.binance.com",
-                        "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
-                      },
-                      {
-                        "endpoint": "api1.binance.com",
-                        "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
-                      },
-                      {
-                        "endpoint": "api2.binance.com",
-                        "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
-                      }
+                    "gap_count": 0,
+                    "inserted": 1038,
+                    "last_open_time_ms": 1797921000000,
+                    "months": [
+                      "2026-12"
                     ],
-                    "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 2,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "api_failure_class": "MIXED_ENDPOINT_FAILURE",
@@ -1248,7 +1242,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1261,7 +1257,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1273,7 +1269,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1286,7 +1284,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1298,7 +1296,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1311,7 +1311,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1323,7 +1323,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1336,7 +1338,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1348,7 +1350,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1361,7 +1365,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1373,7 +1377,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1386,20 +1392,22 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
                     "api_failure_class": "MIXED_ENDPOINT_FAILURE",
-                    "api_window_start_ms": 1795413802971,
+                    "api_window_start_ms": 1795415503124,
                     "dataset": "open_interest",
                     "endpoint_attempts": [
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1412,7 +1420,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "history_window_truncated": false,
                     "inserted": 0,
                     "months": [],
@@ -1426,7 +1434,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1439,7 +1449,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1451,7 +1461,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1464,7 +1476,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1472,7 +1484,7 @@
                 ],
                 "runtime": {
                   "github_event_name": "push",
-                  "github_run_id": "50986494162",
+                  "github_run_id": "50991067376",
                   "runner_arch": "X64",
                   "runner_environment": "github-hosted",
                   "runner_os": "Linux"
@@ -1480,13 +1492,12 @@
               }
             },
             "latest_collector_run": {
-              "run_id": "d163bbe1d7a34ca9ba3ef4201d4eed3a",
-              "captured_at_ms": 1797919402971,
+              "run_id": "6f92fbc889264c548276ec7ac352dd27",
+              "captured_at_ms": 1797921103124,
               "status": "COLLECTOR_PARTIAL",
               "details": {
                 "collector": "GITHUB_ACTIONS",
                 "failed_datasets": [
-                  "BINANCE_SPOT:1m",
                   "BINANCE_USDM_FUTURES:1m",
                   "BINANCE_USDM_FUTURES:5m",
                   "BINANCE_USDM_FUTURES:15m",
@@ -1506,29 +1517,16 @@
                 ],
                 "results": [
                   {
-                    "api_failure_class": "GEO_RESTRICTED",
                     "dataset": "BINANCE_SPOT:1m",
-                    "endpoint_attempts": [
-                      {
-                        "endpoint": "api.binance.com",
-                        "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
-                      },
-                      {
-                        "endpoint": "api1.binance.com",
-                        "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
-                      },
-                      {
-                        "endpoint": "api2.binance.com",
-                        "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
-                      }
+                    "gap_count": 0,
+                    "inserted": 1038,
+                    "last_open_time_ms": 1797921000000,
+                    "months": [
+                      "2026-12"
                     ],
-                    "error": "BinanceAPIRequestError: api.binance.com: HTTP 451 (GEO_RESTRICTED) | api1.binance.com: HTTP 451 (GEO_RESTRICTED) | api2.binance.com: HTTP 451 (GEO_RESTRICTED)",
-                    "inserted": 0,
-                    "months": [],
-                    "status": "UNAVAILABLE"
+                    "pages": 2,
+                    "rejected": 0,
+                    "status": "READY"
                   },
                   {
                     "api_failure_class": "MIXED_ENDPOINT_FAILURE",
@@ -1562,7 +1560,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1575,7 +1575,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1587,7 +1587,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1600,7 +1602,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1612,7 +1614,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1625,7 +1629,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1637,7 +1641,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1650,7 +1656,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1662,7 +1668,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1675,7 +1683,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1687,7 +1695,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1700,20 +1710,22 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
                   },
                   {
                     "api_failure_class": "MIXED_ENDPOINT_FAILURE",
-                    "api_window_start_ms": 1795413802971,
+                    "api_window_start_ms": 1795415503124,
                     "dataset": "open_interest",
                     "endpoint_attempts": [
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1726,7 +1738,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "history_window_truncated": false,
                     "inserted": 0,
                     "months": [],
@@ -1740,7 +1752,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1753,7 +1767,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1765,7 +1779,9 @@
                       {
                         "endpoint": "fapi.binance.com",
                         "failure_class": "GEO_RESTRICTED",
-                        "http_status": 451
+                        "http_status": 451,
+                        "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                        "skipped": true
                       },
                       {
                         "endpoint": "fapi1.binance.com",
@@ -1778,7 +1794,7 @@
                         "http_status": 202
                       }
                     ],
-                    "error": "BinanceAPIRequestError: fapi.binance.com: HTTP 451 (GEO_RESTRICTED) | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
+                    "error": "BinanceAPIRequestError: fapi.binance.com: skipped after earlier HTTP 451 in this collection run | fapi1.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE) | fapi2.binance.com: HTTP 202 (NON_FINAL_HTTP_RESPONSE)",
                     "inserted": 0,
                     "months": [],
                     "status": "UNAVAILABLE"
@@ -1786,7 +1802,7 @@
                 ],
                 "runtime": {
                   "github_event_name": "push",
-                  "github_run_id": "50986494162",
+                  "github_run_id": "50991067376",
                   "runner_arch": "X64",
                   "runner_environment": "github-hosted",
                   "runner_os": "Linux"
@@ -1850,7 +1866,7 @@
           }
         },
         "query_start_ms": 1794700800000,
-        "query_end_ms": 1797919638920,
+        "query_end_ms": 1797921336247,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -1867,13 +1883,13 @@
           "interval": "15m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 3672,
-          "expected_rows": 3672,
+          "api_rows_returned": 3674,
+          "expected_rows": 3674,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 3672,
+          "merged_rows": 3674,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1931,13 +1947,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8785,
-          "expected_rows": 8785,
+          "api_rows_returned": 8791,
+          "expected_rows": 8791,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8785,
+          "merged_rows": 8791,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1947,13 +1963,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8785,
-          "expected_rows": 8785,
+          "api_rows_returned": 8791,
+          "expected_rows": 8791,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8785,
+          "merged_rows": 8791,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1963,13 +1979,13 @@
           "interval": "1m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 43567,
-          "expected_rows": 43567,
+          "api_rows_returned": 43595,
+          "expected_rows": 43595,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 43567,
+          "merged_rows": 43595,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1979,10 +1995,10 @@
         "status": "READY",
         "interval": "1m",
         "max_range_days": 45,
-        "record_count": 43567,
-        "expected_rows": 43567,
+        "record_count": 43595,
+        "expected_rows": 43595,
         "first_close_time_ms": 1795305659999,
-        "last_close_time_ms": 1797919619999,
+        "last_close_time_ms": 1797921299999,
         "gap_count": 0,
         "source_mode": "API_ONLY"
       },
@@ -2053,14 +2069,14 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2904,
+    "replay_bars_15m": 2906,
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2851,
-      "open_interest_delta_1h": 2848,
-      "open_interest_delta_4h": 2836,
-      "funding": 2904,
-      "top_trader_positions": 2848,
-      "top_trader_accounts": 2848
+      "open_interest_delta_15m": 2853,
+      "open_interest_delta_1h": 2850,
+      "open_interest_delta_4h": 2838,
+      "funding": 2906,
+      "top_trader_positions": 2850,
+      "top_trader_accounts": 2850
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 36,
@@ -2102,14 +2118,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 79,
+      "bars_with_any_valid_range": 81,
       "bars_by_range": {
-        "24h": 79,
-        "3d": 79,
-        "7d": 79
+        "24h": 81,
+        "3d": 81,
+        "7d": 81
       },
-      "bars_with_long_zones": 79,
-      "bars_with_short_zones": 79,
+      "bars_with_long_zones": 81,
+      "bars_with_short_zones": 81,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -2121,11 +2137,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8421,
+        "record_count": 8423,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797919638920,
+        "requested_end_ms": 1797921336247,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797919200000,
+        "last_timestamp_ms": 1797921000000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -2144,10 +2160,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 68,
-          "api_rows_overlapping_database": 2716,
-          "database_rows_added_to_api": 5637,
-          "merged_unique_rows": 8421,
+          "api_rows_new_to_database": 70,
+          "api_rows_overlapping_database": 2714,
+          "database_rows_added_to_api": 5639,
+          "merged_unique_rows": 8423,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -2167,7 +2183,7 @@
         "status": "READY",
         "record_count": 91,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797919638920,
+        "requested_end_ms": 1797921336247,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797897600001,
         "expected_cadence_ms": 28800000,
@@ -2215,7 +2231,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797919638920,
+          "requested_end_ms": 1797921336247,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
@@ -2259,7 +2275,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 713,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797919638920,
+          "requested_end_ms": 1797921336247,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797919200000,
           "expected_cadence_ms": 3600000,
@@ -2299,7 +2315,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795414038921,
+        "source_window_start_ms": 1795415736248,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -2370,20 +2386,20 @@
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
-      "STRUCTURAL_CANDIDATE": 237,
-      "WAIT_SETUP": 2667
+      "STRUCTURAL_CANDIDATE": 238,
+      "WAIT_SETUP": 2668
     },
     "decision_engine_v2_entry_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
-      "WAIT_NO_VALID_ENTRY": 2667
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
+      "WAIT_NO_VALID_ENTRY": 2668
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
-      "EARLY_TRIGGERED": 86,
+      "EARLY_TRIGGERED": 87,
       "INVALIDATED": 74,
       "STALE_REVERSAL_EVENT": 549,
       "SWEEP_RECLAIM_WATCH": 148,
-      "WAIT_SWEEP": 2041
+      "WAIT_SWEEP": 2042
     },
     "decision_engine_v2_reversal_short_state_counts": {
       "CONFIRMED_REVERSAL": 11,
@@ -2391,14 +2407,14 @@
       "INVALIDATED": 41,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 1995
+      "WAIT_SWEEP": 1997
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
       "NO_COMPRESSION": 1940,
-      "PRE_BREAKOUT_WATCH": 852
+      "PRE_BREAKOUT_WATCH": 854
     },
     "decision_engine_v2_trend_state_counts": {
       "ENTRY_CANDIDATE": 23,
@@ -2406,10 +2422,10 @@
       "WAIT_1H_4H_ALIGNMENT": 1616,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 4,
-      "WAIT_SPOT_FUTURES_FLOW": 432,
+      "WAIT_SPOT_FUTURES_FLOW": 434,
       "WAIT_TARGET_CONFIRMATION": 7
     },
-    "decision_engine_v2_candidate_bars": 237,
+    "decision_engine_v2_candidate_bars": 238,
     "decision_engine_v2_pre_breakout_watch_events": 37,
     "decision_engine_v2_pre_breakout_watch_instances": 37,
     "decision_engine_v2_pre_breakout_watch_softened_periods": 46,
@@ -4555,12 +4571,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2869,
+      "NOT_EVALUATED": 2871,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2869,
+      "NOT_EVALUATED": 2871,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -5739,7 +5755,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2904
+      "WAIT_NO_VALID_ENTRY": 2906
     },
     "pre_breakout_watch_events": 46,
     "pre_breakout_watch_instances": 46,
@@ -7142,22 +7158,22 @@
       }
     ],
     "failed_breakout_state_events": 69,
-    "reversal_pre_alert_events": 3099,
-    "reversal_setup_events": 2348,
-    "reversal_setup_lifecycle_events": 2348,
-    "reversal_setup_instances": 618,
+    "reversal_pre_alert_events": 3102,
+    "reversal_setup_events": 2351,
+    "reversal_setup_lifecycle_events": 2351,
+    "reversal_setup_instances": 619,
     "reversal_setup_active_instances": 1,
     "reversal_setup_terminal_outcomes": {
       "BOTH_LANES_TERMINAL": 57,
       "EXPIRED": 140,
-      "INVALIDATED": 218,
+      "INVALIDATED": 219,
       "SIGNAL_LOST_TIMEOUT": 98,
       "SUPERSEDED": 98,
       "TARGET_REACHED_BEFORE_ENTRY": 6
     },
     "reversal_setup_early_lane_terminal_outcomes": {
       "EARLY_ENTRY_EXPIRED": 147,
-      "EARLY_ENTRY_INVALIDATED": 172,
+      "EARLY_ENTRY_INVALIDATED": 173,
       "EARLY_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 87,
       "INVALIDATED": 46,
       "SIGNAL_LOST_TIMEOUT": 76,
@@ -7165,7 +7181,7 @@
     },
     "reversal_setup_confirmed_lane_terminal_outcomes": {
       "CONFIRMED_ENTRY_EXPIRED": 170,
-      "CONFIRMED_ENTRY_INVALIDATED": 186,
+      "CONFIRMED_ENTRY_INVALIDATED": 187,
       "CONFIRMED_ENTRY_TARGET_REACHED_BEFORE_ENTRY": 13,
       "INVALIDATED": 52,
       "SIGNAL_LOST_TIMEOUT": 98,
@@ -9276,76 +9292,76 @@
       "WAIT_1H_STRUCTURE": 55,
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 183,
-      "WAIT_DAILY_BIAS": 1372,
-      "WAIT_FLOW": 1194,
+      "WAIT_DAILY_BIAS": 1373,
+      "WAIT_FLOW": 1195,
       "WAIT_FLOW_CONFIRMATION": 53
     },
     "trend_trade_daily_alignment_status_counts": {
       "ALIGNED": 155,
       "COUNTER_DAILY_TREND": 183,
       "DAILY_BIAS_UNAVAILABLE": 1095,
-      "DAILY_STRUCTURE_MIXED": 277,
-      "NOT_CHECKED": 1194
+      "DAILY_STRUCTURE_MIXED": 278,
+      "NOT_CHECKED": 1195
     },
     "trend_trade_gate_reason_counts": {
       "Chưa có nến 15m rejection tại swing 1H phù hợp; không dùng riêng bias/liquidation để tạo Entry.": 16,
       "Cấu trúc 1H chưa xác nhận BEARISH: cần BEARISH_LH_LL.": 55,
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
-      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 277,
+      "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 278,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1095,
-      "Directional flow chưa có một hướng trọng số rõ ràng.": 1194,
+      "Directional flow chưa có một hướng trọng số rõ ràng.": 1195,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 53,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 183
     },
     "entry_decision_state_counts": {
-      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 237,
-      "WAIT_NO_VALID_ENTRY": 2667
+      "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
+      "WAIT_NO_VALID_ENTRY": 2668
     },
     "entry_decision_selected_side_counts": {
-      "LONG": 94,
+      "LONG": 95,
       "SHORT": 143
     },
     "entry_decision_selected_source_counts": {
       "BREAKOUT_EARLY": 43,
       "BREAKOUT_RETEST": 4,
       "REVERSAL_CONFIRMED": 15,
-      "REVERSAL_EARLY": 155,
+      "REVERSAL_EARLY": 156,
       "TREND": 20
     },
-    "entry_decision_replay_audit_selection_bars": 237,
+    "entry_decision_replay_audit_selection_bars": 238,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11427,
-      "NO_PLAN_AVAILABLE": 11537,
-      "SELECTED_STRUCTURAL_CANDIDATE": 237,
+      "PLAN_NOT_STRUCTURALLY_READY": 11434,
+      "NO_PLAN_AVAILABLE": 11545,
+      "SELECTED_STRUCTURAL_CANDIDATE": 238,
       "LOWER_PRIORITY_SAME_DIRECTION": 24,
       "TARGET_NOT_MARKET_VALIDATED": 7
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5808,
-      "REVERSAL_EARLY": 5808,
-      "BREAKOUT_RETEST": 2904,
-      "BREAKOUT_EARLY": 2904,
-      "BREAKOUT_NO_RETEST": 2904,
-      "TREND": 2904
+      "REVERSAL_CONFIRMED": 5812,
+      "REVERSAL_EARLY": 5812,
+      "BREAKOUT_RETEST": 2906,
+      "BREAKOUT_EARLY": 2906,
+      "BREAKOUT_NO_RETEST": 2906,
+      "TREND": 2906
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "TREND": 23,
-      "REVERSAL_EARLY": 174,
+      "REVERSAL_EARLY": 175,
       "REVERSAL_CONFIRMED": 15,
       "BREAKOUT_EARLY": 44,
       "BREAKOUT_RETEST": 5
     },
-    "entry_decision_unique_candidate_setup_count": 127,
+    "entry_decision_unique_candidate_setup_count": 128,
     "entry_decision_candidate_setup_repeat_bars": 110,
     "entry_decision_unique_candidate_setup_side_counts": {
-      "LONG": 44,
+      "LONG": 45,
       "SHORT": 83
     },
     "entry_decision_unique_candidate_setup_source_counts": {
       "BREAKOUT_EARLY": 30,
       "BREAKOUT_RETEST": 2,
       "REVERSAL_CONFIRMED": 8,
-      "REVERSAL_EARLY": 70,
+      "REVERSAL_EARLY": 71,
       "TREND": 17
     },
     "entry_decision_candidate_setup_episodes": [
@@ -11007,27 +11023,41 @@
         "source_counts": {
           "TREND": 1
         }
+      },
+      {
+        "setup_id": "REVERSAL:LONG:1797920099999",
+        "side": "LONG",
+        "first_source": "REVERSAL_EARLY",
+        "first_time_utc": "2026-12-22T06:29:59.999000+00:00",
+        "last_time_utc": "2026-12-22T06:29:59.999000+00:00",
+        "first_price": 44913.5,
+        "last_price": 44913.5,
+        "bars": 1,
+        "source_counts": {
+          "REVERSAL_EARLY": 1
+        }
       }
     ],
     "entry_decision_opposing_conflict_bars": 0,
-    "entry_decision_structural_candidate_bars": 237,
+    "entry_decision_structural_candidate_bars": 238,
     "entry_decision_historical_input_wait_bars": 0,
     "entry_decision_fill_simulation_bars": 0,
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "execution_timeframe": "1m",
-      "execution_candles_loaded": 43567,
-      "execution_window_end_ms": 1797919619999,
+      "execution_candles_loaded": 43595,
+      "execution_window_end_ms": 1797921299999,
       "max_forward_bars_15m": 32,
       "max_forward_minutes": 480,
-      "candidate_setups": 127,
-      "valid_plan_count": 127,
+      "candidate_setups": 128,
+      "valid_plan_count": 128,
       "invalid_plan_count": 0,
-      "estimated_entry_zone_touched_count": 127,
+      "estimated_entry_zone_touched_count": 128,
       "verified_fill_count": 0,
       "outcome_counts": {
         "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
         "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 18,
+        "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
         "STOP_BEFORE_TP1": 82,
         "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 9,
         "TP1_THEN_STOP_BEFORE_TP2": 6,
@@ -11111,11 +11141,12 @@
             }
           },
           "REVERSAL_EARLY": {
-            "case_count": 70,
-            "valid_plan_count": 70,
-            "estimated_entry_zone_touched_count": 70,
+            "case_count": 71,
+            "valid_plan_count": 71,
+            "estimated_entry_zone_touched_count": 71,
             "outcome_counts": {
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 13,
+              "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
               "STOP_BEFORE_TP1": 40,
               "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 7,
               "TP1_THEN_STOP_BEFORE_TP2": 2,
@@ -11125,7 +11156,7 @@
             "tp1_reached_count": 17,
             "tp2_reached_count": 8,
             "ambiguous_count": 0,
-            "unresolved_after_touch_count": 13,
+            "unresolved_after_touch_count": 14,
             "no_entry_touch_count": 0,
             "invalid_plan_count": 0,
             "resolved_directional_outcome_count": 57,
@@ -11163,11 +11194,12 @@
         },
         "by_side": {
           "LONG": {
-            "case_count": 44,
-            "valid_plan_count": 44,
-            "estimated_entry_zone_touched_count": 44,
+            "case_count": 45,
+            "valid_plan_count": 45,
+            "estimated_entry_zone_touched_count": 45,
             "outcome_counts": {
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 7,
+              "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
               "STOP_BEFORE_TP1": 27,
               "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 4,
               "TP1_THEN_STOP_BEFORE_TP2": 3,
@@ -11177,7 +11209,7 @@
             "tp1_reached_count": 10,
             "tp2_reached_count": 3,
             "ambiguous_count": 0,
-            "unresolved_after_touch_count": 7,
+            "unresolved_after_touch_count": 8,
             "no_entry_touch_count": 0,
             "invalid_plan_count": 0,
             "resolved_directional_outcome_count": 37,
@@ -11359,11 +11391,12 @@
             }
           },
           "REVERSAL_EARLY|LONG": {
-            "case_count": 34,
-            "valid_plan_count": 34,
-            "estimated_entry_zone_touched_count": 34,
+            "case_count": 35,
+            "valid_plan_count": 35,
+            "estimated_entry_zone_touched_count": 35,
             "outcome_counts": {
               "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 6,
+              "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
               "STOP_BEFORE_TP1": 21,
               "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 3,
               "TP1_THEN_STOP_BEFORE_TP2": 1,
@@ -11373,7 +11406,7 @@
             "tp1_reached_count": 7,
             "tp2_reached_count": 3,
             "ambiguous_count": 0,
-            "unresolved_after_touch_count": 6,
+            "unresolved_after_touch_count": 7,
             "no_entry_touch_count": 0,
             "invalid_plan_count": 0,
             "resolved_directional_outcome_count": 28,
@@ -11441,10 +11474,10 @@
         "status": "READY",
         "method": "AS_OF_CANDIDATE_15M_CONTEXT_DESCRIPTIVE_STOP_VS_TP1_COHORTS",
         "cohort_counts": {
-          "reversal_early_total": 70,
+          "reversal_early_total": 71,
           "stop_before_tp1": 40,
           "tp1_reached": 17,
-          "unresolved_or_ambiguous_excluded": 13,
+          "unresolved_or_ambiguous_excluded": 14,
           "resolved_directional_denominator": 57
         },
         "tp1_reached_outcomes_included": [
@@ -12659,7 +12692,7 @@
             "EARLY_ENTRY_WAIT_RETEST|SUPPORT_MAJORITY": {
               "stop_before_tp1": 2,
               "tp1_reached": 3,
-              "unresolved_or_ambiguous_excluded": 0,
+              "unresolved_or_ambiguous_excluded": 1,
               "resolved_count": 5,
               "stop_rate_pct": 40.0,
               "stop_rate_wilson_95_ci_lower_pct": 11.76,
@@ -12837,7 +12870,7 @@
             "EARLY_ENTRY_WAIT_RETEST|INSUFFICIENT_DATA": {
               "stop_before_tp1": 5,
               "tp1_reached": 2,
-              "unresolved_or_ambiguous_excluded": 1,
+              "unresolved_or_ambiguous_excluded": 2,
               "resolved_count": 7,
               "stop_rate_pct": 71.43,
               "stop_rate_wilson_95_ci_lower_pct": 35.89,
@@ -12949,7 +12982,7 @@
             "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
               "stop_before_tp1": 1,
               "tp1_reached": 0,
-              "unresolved_or_ambiguous_excluded": 0,
+              "unresolved_or_ambiguous_excluded": 1,
               "resolved_count": 1,
               "stop_rate_pct": 100.0,
               "stop_rate_wilson_95_ci_lower_pct": 20.65,
@@ -13182,7 +13215,7 @@
             "RANGE_OR_MIXED|RANGE_OR_MIXED": {
               "stop_before_tp1": 7,
               "tp1_reached": 2,
-              "unresolved_or_ambiguous_excluded": 2,
+              "unresolved_or_ambiguous_excluded": 3,
               "resolved_count": 9,
               "stop_rate_pct": 77.78,
               "stop_rate_wilson_95_ci_lower_pct": 45.26,
@@ -13283,7 +13316,7 @@
             "RANGE_OR_MIXED|RANGE_OR_MIXED": {
               "stop_before_tp1": 4,
               "tp1_reached": 1,
-              "unresolved_or_ambiguous_excluded": 2,
+              "unresolved_or_ambiguous_excluded": 3,
               "resolved_count": 5,
               "stop_rate_pct": 80.0,
               "stop_rate_wilson_95_ci_lower_pct": 37.55,
@@ -13340,7 +13373,7 @@
             "RANGE_OR_MIXED|BEARISH_LH_LL": {
               "stop_before_tp1": 7,
               "tp1_reached": 6,
-              "unresolved_or_ambiguous_excluded": 1,
+              "unresolved_or_ambiguous_excluded": 2,
               "resolved_count": 13,
               "stop_rate_pct": 53.85,
               "stop_rate_wilson_95_ci_lower_pct": 29.14,
@@ -13419,7 +13452,7 @@
             "MIXED|RANGE_OR_MIXED": {
               "stop_before_tp1": 1,
               "tp1_reached": 0,
-              "unresolved_or_ambiguous_excluded": 0,
+              "unresolved_or_ambiguous_excluded": 1,
               "resolved_count": 1,
               "stop_rate_pct": 100.0,
               "stop_rate_wilson_95_ci_lower_pct": 20.65,
@@ -13487,7 +13520,7 @@
             "BEARISH|RANGE_OR_MIXED": {
               "stop_before_tp1": 9,
               "tp1_reached": 6,
-              "unresolved_or_ambiguous_excluded": 1,
+              "unresolved_or_ambiguous_excluded": 2,
               "resolved_count": 15,
               "stop_rate_pct": 60.0,
               "stop_rate_wilson_95_ci_lower_pct": 35.75,
@@ -13533,7 +13566,7 @@
             "TRUE|FALSE": {
               "stop_before_tp1": 38,
               "tp1_reached": 17,
-              "unresolved_or_ambiguous_excluded": 13,
+              "unresolved_or_ambiguous_excluded": 14,
               "resolved_count": 55,
               "stop_rate_pct": 69.09,
               "stop_rate_wilson_95_ci_lower_pct": 55.97,
@@ -13557,7 +13590,7 @@
             "LONG|FALSE|PRE_EVENT_STRUCTURE_NOT_OPPOSITE|NOT_CONFIRMED": {
               "stop_before_tp1": 13,
               "tp1_reached": 3,
-              "unresolved_or_ambiguous_excluded": 3,
+              "unresolved_or_ambiguous_excluded": 4,
               "resolved_count": 16,
               "stop_rate_pct": 81.25,
               "stop_rate_wilson_95_ci_lower_pct": 56.99,
@@ -13702,7 +13735,7 @@
             "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION|RANGE_OR_MIXED|RANGE_OR_MIXED": {
               "stop_before_tp1": 7,
               "tp1_reached": 2,
-              "unresolved_or_ambiguous_excluded": 2,
+              "unresolved_or_ambiguous_excluded": 3,
               "resolved_count": 9,
               "stop_rate_pct": 77.78,
               "stop_rate_wilson_95_ci_lower_pct": 45.26,
@@ -13770,7 +13803,7 @@
             "BULLISH_SPRING_RECLAIM|RANGE_OR_MIXED": {
               "stop_before_tp1": 10,
               "tp1_reached": 1,
-              "unresolved_or_ambiguous_excluded": 2,
+              "unresolved_or_ambiguous_excluded": 3,
               "resolved_count": 11,
               "stop_rate_pct": 90.91,
               "stop_rate_wilson_95_ci_lower_pct": 62.26,
@@ -13783,10 +13816,10 @@
         "by_side": {
           "LONG": {
             "cohort_counts": {
-              "reversal_early_total": 34,
+              "reversal_early_total": 35,
               "stop_before_tp1": 21,
               "tp1_reached": 7,
-              "unresolved_or_ambiguous_excluded": 6,
+              "unresolved_or_ambiguous_excluded": 7,
               "resolved_directional_denominator": 28
             },
             "by_feature": {
@@ -14808,7 +14841,7 @@
                 "EARLY_ENTRY_WAIT_RETEST|SUPPORT_MAJORITY": {
                   "stop_before_tp1": 1,
                   "tp1_reached": 2,
-                  "unresolved_or_ambiguous_excluded": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
                   "resolved_count": 3,
                   "stop_rate_pct": 33.33,
                   "stop_rate_wilson_95_ci_lower_pct": 6.15,
@@ -14942,7 +14975,7 @@
                 "EARLY_ENTRY_WAIT_RETEST|INSUFFICIENT_DATA": {
                   "stop_before_tp1": 2,
                   "tp1_reached": 0,
-                  "unresolved_or_ambiguous_excluded": 1,
+                  "unresolved_or_ambiguous_excluded": 2,
                   "resolved_count": 2,
                   "stop_rate_pct": 100.0,
                   "stop_rate_wilson_95_ci_lower_pct": 34.24,
@@ -15027,6 +15060,17 @@
                   "stop_rate_wilson_95_ci_lower_pct": 34.24,
                   "stop_rate_wilson_95_ci_upper_pct": 100.0,
                   "sample_size_tier": "VERY_SMALL",
+                  "small_sample_flag": true
+                },
+                "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+                  "stop_before_tp1": 0,
+                  "tp1_reached": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
+                  "resolved_count": 0,
+                  "stop_rate_pct": null,
+                  "stop_rate_wilson_95_ci_lower_pct": null,
+                  "stop_rate_wilson_95_ci_upper_pct": null,
+                  "sample_size_tier": "NO_RESOLVED_OUTCOMES",
                   "small_sample_flag": true
                 },
                 "MIXED|ALL_KNOWN_LANES_SUPPORT": {
@@ -15199,7 +15243,7 @@
                 "RANGE_OR_MIXED|RANGE_OR_MIXED": {
                   "stop_before_tp1": 4,
                   "tp1_reached": 0,
-                  "unresolved_or_ambiguous_excluded": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
                   "resolved_count": 4,
                   "stop_rate_pct": 100.0,
                   "stop_rate_wilson_95_ci_lower_pct": 51.01,
@@ -15278,7 +15322,7 @@
                 "RANGE_OR_MIXED|RANGE_OR_MIXED": {
                   "stop_before_tp1": 3,
                   "tp1_reached": 1,
-                  "unresolved_or_ambiguous_excluded": 1,
+                  "unresolved_or_ambiguous_excluded": 2,
                   "resolved_count": 4,
                   "stop_rate_pct": 75.0,
                   "stop_rate_wilson_95_ci_lower_pct": 30.06,
@@ -15335,7 +15379,7 @@
                 "RANGE_OR_MIXED|BEARISH_LH_LL": {
                   "stop_before_tp1": 2,
                   "tp1_reached": 2,
-                  "unresolved_or_ambiguous_excluded": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
                   "resolved_count": 4,
                   "stop_rate_pct": 50.0,
                   "stop_rate_wilson_95_ci_lower_pct": 15.0,
@@ -15400,6 +15444,17 @@
                   "sample_size_tier": "VERY_SMALL",
                   "small_sample_flag": true
                 },
+                "MIXED|RANGE_OR_MIXED": {
+                  "stop_before_tp1": 0,
+                  "tp1_reached": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
+                  "resolved_count": 0,
+                  "stop_rate_pct": null,
+                  "stop_rate_wilson_95_ci_lower_pct": null,
+                  "stop_rate_wilson_95_ci_upper_pct": null,
+                  "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+                  "small_sample_flag": true
+                },
                 "UNAVAILABLE|BEARISH_LH_LL": {
                   "stop_before_tp1": 2,
                   "tp1_reached": 0,
@@ -15460,7 +15515,7 @@
                 "BEARISH|RANGE_OR_MIXED": {
                   "stop_before_tp1": 3,
                   "tp1_reached": 2,
-                  "unresolved_or_ambiguous_excluded": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
                   "resolved_count": 5,
                   "stop_rate_pct": 60.0,
                   "stop_rate_wilson_95_ci_lower_pct": 23.07,
@@ -15506,7 +15561,7 @@
                 "TRUE|FALSE": {
                   "stop_before_tp1": 21,
                   "tp1_reached": 7,
-                  "unresolved_or_ambiguous_excluded": 6,
+                  "unresolved_or_ambiguous_excluded": 7,
                   "resolved_count": 28,
                   "stop_rate_pct": 75.0,
                   "stop_rate_wilson_95_ci_lower_pct": 56.64,
@@ -15519,7 +15574,7 @@
                 "LONG|FALSE|PRE_EVENT_STRUCTURE_NOT_OPPOSITE|NOT_CONFIRMED": {
                   "stop_before_tp1": 13,
                   "tp1_reached": 3,
-                  "unresolved_or_ambiguous_excluded": 3,
+                  "unresolved_or_ambiguous_excluded": 4,
                   "resolved_count": 16,
                   "stop_rate_pct": 81.25,
                   "stop_rate_wilson_95_ci_lower_pct": 56.99,
@@ -15620,7 +15675,7 @@
                 "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION|RANGE_OR_MIXED|RANGE_OR_MIXED": {
                   "stop_before_tp1": 4,
                   "tp1_reached": 0,
-                  "unresolved_or_ambiguous_excluded": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
                   "resolved_count": 4,
                   "stop_rate_pct": 100.0,
                   "stop_rate_wilson_95_ci_lower_pct": 51.01,
@@ -15655,7 +15710,7 @@
                 "BULLISH_SPRING_RECLAIM|RANGE_OR_MIXED": {
                   "stop_before_tp1": 10,
                   "tp1_reached": 1,
-                  "unresolved_or_ambiguous_excluded": 2,
+                  "unresolved_or_ambiguous_excluded": 3,
                   "resolved_count": 11,
                   "stop_rate_pct": 90.91,
                   "stop_rate_wilson_95_ci_lower_pct": 62.26,
@@ -18420,6 +18475,34 @@
               "sample_size_tier": "SMALL",
               "small_sample_flag": false
             }
+          },
+          "2026-W52": {
+            "LONG": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "by_mtf_flow_alignment": {
+                "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+                  "candidate_count": 1,
+                  "stop_before_tp1": 0,
+                  "tp1_reached": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
+                  "resolved_count": 0,
+                  "stop_rate_pct": null,
+                  "stop_rate_wilson_95_ci_lower_pct": null,
+                  "stop_rate_wilson_95_ci_upper_pct": null,
+                  "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+                  "small_sample_flag": true
+                }
+              },
+              "resolved_count": 0,
+              "stop_rate_pct": null,
+              "stop_rate_wilson_95_ci_lower_pct": null,
+              "stop_rate_wilson_95_ci_upper_pct": null,
+              "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+              "small_sample_flag": true
+            }
           }
         },
         "by_mtf_flow_stability": {
@@ -18648,6 +18731,57 @@
               "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
               "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
               "weeks_tied_pct_of_resolved_weeks": 0.0
+            },
+            "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+              "candidate_count": 1,
+              "stop_before_tp1": 0,
+              "tp1_reached": 0,
+              "unresolved_or_ambiguous_excluded": 1,
+              "unknown_time_candidate_count": 0,
+              "resolved_count": 0,
+              "stop_rate_pct": null,
+              "stop_rate_wilson_95_ci_lower_pct": null,
+              "stop_rate_wilson_95_ci_upper_pct": null,
+              "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+              "small_sample_flag": true,
+              "weekly_observations": [
+                {
+                  "week": "2026-W52",
+                  "candidate_count": 1,
+                  "stop_before_tp1": 0,
+                  "tp1_reached": 0,
+                  "unresolved_or_ambiguous_excluded": 1,
+                  "resolved_count": 0,
+                  "stop_rate_pct": null,
+                  "direction": "NO_RESOLVED_OUTCOMES"
+                }
+              ],
+              "weekly_stop_rate_mean_pct_equal_week_weight": null,
+              "weekly_stop_rate_median_pct": null,
+              "weekly_stop_rate_min_pct": null,
+              "weekly_stop_rate_max_pct": null,
+              "pooled_stop_rate_minus_equal_week_mean_pp": null,
+              "largest_week_candidate_share_pct": 100.0,
+              "largest_week_resolved_outcome_share_pct": null,
+              "weeks_present": [
+                "2026-W52"
+              ],
+              "weeks_present_count": 1,
+              "weeks_with_resolved_outcomes": [],
+              "weeks_with_resolved_outcomes_count": 0,
+              "weeks_stop_majority": [],
+              "weeks_stop_majority_count": 0,
+              "weeks_tp1_majority": [],
+              "weeks_tp1_majority_count": 0,
+              "weeks_tied": [],
+              "weeks_tied_count": 0,
+              "weeks_without_resolved_outcomes": [
+                "2026-W52"
+              ],
+              "weeks_without_resolved_outcomes_count": 1,
+              "weeks_stop_majority_pct_of_resolved_weeks": null,
+              "weeks_tp1_majority_pct_of_resolved_weeks": null,
+              "weeks_tied_pct_of_resolved_weeks": null
             },
             "MIXED|ALL_KNOWN_LANES_SUPPORT": {
               "candidate_count": 2,
@@ -20149,28 +20283,28 @@
         },
         "cohort_integrity_audit": {
           "status": "PASS",
-          "check_count": 269,
+          "check_count": 277,
           "failed_check_count": 0,
-          "groups_checked": 26,
+          "groups_checked": 27,
           "cohort_totals": {
-            "candidate_count": 70,
+            "candidate_count": 71,
             "stop_before_tp1": 40,
             "tp1_reached": 17,
-            "unresolved_or_ambiguous_excluded": 13,
+            "unresolved_or_ambiguous_excluded": 14,
             "resolved_count": 57
           },
           "pooled_totals": {
-            "candidate_count": 70,
+            "candidate_count": 71,
             "stop_before_tp1": 40,
             "tp1_reached": 17,
-            "unresolved_or_ambiguous_excluded": 13,
+            "unresolved_or_ambiguous_excluded": 14,
             "resolved_count": 57
           },
           "known_time_weekly_totals": {
-            "candidate_count": 70,
+            "candidate_count": 71,
             "stop_before_tp1": 40,
             "tp1_reached": 17,
-            "unresolved_or_ambiguous_excluded": 13,
+            "unresolved_or_ambiguous_excluded": 14,
             "resolved_count": 57
           },
           "unknown_time_totals": {
@@ -20203,14 +20337,14 @@
           "interpretation": "Weekly cohorts are descriptive stability checks, not independent samples or out-of-sample validation. Adjacent and repeated setups may be temporally dependent."
         },
         "choch_timing_audit": {
-          "candidate_context_count": 70,
+          "candidate_context_count": 71,
           "choch_state_counts": {
             "TRUE": 2,
-            "FALSE": 68,
+            "FALSE": 69,
             "UNKNOWN": 0
           },
           "event_order_state_counts": {
-            "NOT_CONFIRMED": 68,
+            "NOT_CONFIRMED": 69,
             "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER": 2
           },
           "confirmed_count": 2,
@@ -20236,10 +20370,10 @@
           },
           "by_side": {
             "LONG": {
-              "candidate_count": 34,
+              "candidate_count": 35,
               "choch_state_counts": {
                 "TRUE": 0,
-                "FALSE": 34,
+                "FALSE": 35,
                 "UNKNOWN": 0
               },
               "confirmed_timing_valid_count": 0
@@ -29223,6 +29357,110 @@
           "bars_to_entry_unit": "1M_CANDLES",
           "bars_to_outcome_unit": "1M_CANDLES",
           "execution_data_gap": false
+        },
+        {
+          "setup_id": "REVERSAL:LONG:1797920099999",
+          "side": "LONG",
+          "source": "REVERSAL_EARLY",
+          "candidate_time_utc": "2026-12-22T06:29:59.999000+00:00",
+          "candidate_price": 44913.5,
+          "entry_min": 44884.93,
+          "entry_max": 44942.07,
+          "stop_loss": 44623.15,
+          "take_profit_1": 45470.0,
+          "take_profit_2": 45784.55,
+          "estimated_fill_price": 44942.07,
+          "entry_time_utc": "2026-12-22T06:30:59.999+00:00",
+          "outcome_time_utc": null,
+          "bars_to_entry": 1,
+          "bars_to_outcome": null,
+          "observation_bars": 5,
+          "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+          "execution_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+          "verified_fill": false,
+          "candidate_context": {
+            "intraday_structure_alignment_state": "INSUFFICIENT_DATA",
+            "intraday_structure_support_count": 0,
+            "intraday_structure_opposed_count": 0,
+            "intraday_structure_known_count": 0,
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "flow_alignment_support_count": 3,
+            "flow_alignment_opposed_count": 1,
+            "flow_alignment_known_count": 4,
+            "snapshot_time_utc": "2026-12-22T06:29:59.999000+00:00",
+            "candidate_price": 44913.5,
+            "side": "LONG",
+            "legacy_signal": "BULLISH_SPRING_CANDIDATE",
+            "signal": "BULLISH_SPRING_CANDIDATE",
+            "legacy_early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+            "v2_reversal_state": "EARLY_TRIGGERED",
+            "structure_15m": "RANGE_OR_MIXED",
+            "structure_1h": "RANGE_OR_MIXED",
+            "structure_4h": "RANGE_OR_MIXED",
+            "structure_1d": "BEARISH_LH_LL",
+            "daily_bias": "MIXED",
+            "v2_daily_bias": "BEARISH",
+            "v2_reversal_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
+            "reversal_event_type": "BULLISH_SPRING_RECLAIM",
+            "event_candle_closed": "TRUE",
+            "zone_reaction_confirmed": "UNKNOWN",
+            "sweep_detected": "TRUE",
+            "reclaim_confirmed": "TRUE",
+            "directional_rejection_confirmed": "TRUE",
+            "liquidity_sweep_confirmed": "TRUE",
+            "choch_confirmed": "FALSE",
+            "choch_evaluation_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+            "choch_timeframe": "15M",
+            "choch_time_ms": null,
+            "choch_level": null,
+            "choch_reference_swing_time_ms": null,
+            "choch_pre_event_structure": "BEARISH_LH_LL",
+            "choch_event_order_state": "NOT_CONFIRMED",
+            "choch_reference_lead_15m_bars": null,
+            "choch_confirmation_lag_15m_bars": null,
+            "choch_candidate_age_15m_bars": null,
+            "sweep_detection_scope": "LAST_14_CLOSED_15M_CANDLES",
+            "sweep_reclaim_evidence_state": "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION",
+            "reversal_event_time_ms": 1797920099999,
+            "reversal_event_age_15m_bars": 1,
+            "reversal_event_reference": 44786.0,
+            "sweep_extreme": 44666.0,
+            "flow_supportive": "UNKNOWN",
+            "flow_spot_15m": "BULLISH",
+            "flow_spot_1h": "BEARISH",
+            "flow_spot_4h": "BEARISH",
+            "flow_futures_15m": "BULLISH",
+            "flow_futures_1h": "BULLISH",
+            "plan_flow_state": "PARTIAL_SUPPORT",
+            "plan_daily_context": "COUNTER_DAILY_TREND_PRIORITY_REDUCED",
+            "plan_daily_alignment": "UNKNOWN",
+            "target_source": "STRUCTURE_OR_LIQUIDITY",
+            "target_quality_state": "VERIFIED_MARKET_TARGET",
+            "risk_reward_1": 1.655,
+            "risk_pct": 0.646,
+            "score": 60,
+            "event_level": 44786.0,
+            "event_level_distance_pct": 0.2839,
+            "candidate_setup_bars_seen": 1,
+            "oi_15m_status": "PARSED",
+            "oi_1h_status": "PARSED",
+            "oi_4h_status": "PARSED",
+            "funding_status": "PARSED",
+            "top_trader_positions_status": "PARSED",
+            "top_trader_accounts_status": "PARSED",
+            "funding_direction": "UNKNOWN",
+            "crowding_risk": "NO_EXTREME_CROWDING_DETECTED",
+            "open_interest_delta_15m": 10650538.529090881,
+            "open_interest_delta_1h": -87904188.6454668,
+            "open_interest_delta_4h": -88173242.38146687,
+            "funding_rate_percent": -0.000905,
+            "top_trader_positions_ratio": 2.0135,
+            "top_trader_accounts_ratio": 3.1701
+          },
+          "execution_timeframe": "1m",
+          "bars_to_entry_unit": "1M_CANDLES",
+          "bars_to_outcome_unit": "1M_CANDLES",
+          "execution_data_gap": false
         }
       ],
       "limitations": [
@@ -29237,13 +29475,14 @@
       ]
     },
     "entry_decision_ohlc_execution_audit_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
-    "entry_decision_ohlc_execution_audit_candidate_setups": 127,
-    "entry_decision_ohlc_execution_audit_valid_plans": 127,
-    "entry_decision_ohlc_execution_audit_estimated_entry_touches": 127,
+    "entry_decision_ohlc_execution_audit_candidate_setups": 128,
+    "entry_decision_ohlc_execution_audit_valid_plans": 128,
+    "entry_decision_ohlc_execution_audit_estimated_entry_touches": 128,
     "entry_decision_ohlc_execution_audit_verified_fills": 0,
     "entry_decision_ohlc_execution_audit_outcome_counts": {
       "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS": 1,
       "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 18,
+      "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
       "STOP_BEFORE_TP1": 82,
       "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 9,
       "TP1_THEN_STOP_BEFORE_TP2": 6,
@@ -37954,6 +38193,110 @@
         "bars_to_entry_unit": "1M_CANDLES",
         "bars_to_outcome_unit": "1M_CANDLES",
         "execution_data_gap": false
+      },
+      {
+        "setup_id": "REVERSAL:LONG:1797920099999",
+        "side": "LONG",
+        "source": "REVERSAL_EARLY",
+        "candidate_time_utc": "2026-12-22T06:29:59.999000+00:00",
+        "candidate_price": 44913.5,
+        "entry_min": 44884.93,
+        "entry_max": 44942.07,
+        "stop_loss": 44623.15,
+        "take_profit_1": 45470.0,
+        "take_profit_2": 45784.55,
+        "estimated_fill_price": 44942.07,
+        "entry_time_utc": "2026-12-22T06:30:59.999+00:00",
+        "outcome_time_utc": null,
+        "bars_to_entry": 1,
+        "bars_to_outcome": null,
+        "observation_bars": 5,
+        "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+        "execution_model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill": false,
+        "candidate_context": {
+          "intraday_structure_alignment_state": "INSUFFICIENT_DATA",
+          "intraday_structure_support_count": 0,
+          "intraday_structure_opposed_count": 0,
+          "intraday_structure_known_count": 0,
+          "flow_alignment_state": "SUPPORT_MAJORITY",
+          "flow_alignment_support_count": 3,
+          "flow_alignment_opposed_count": 1,
+          "flow_alignment_known_count": 4,
+          "snapshot_time_utc": "2026-12-22T06:29:59.999000+00:00",
+          "candidate_price": 44913.5,
+          "side": "LONG",
+          "legacy_signal": "BULLISH_SPRING_CANDIDATE",
+          "signal": "BULLISH_SPRING_CANDIDATE",
+          "legacy_early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+          "v2_reversal_state": "EARLY_TRIGGERED",
+          "structure_15m": "RANGE_OR_MIXED",
+          "structure_1h": "RANGE_OR_MIXED",
+          "structure_4h": "RANGE_OR_MIXED",
+          "structure_1d": "BEARISH_LH_LL",
+          "daily_bias": "MIXED",
+          "v2_daily_bias": "BEARISH",
+          "v2_reversal_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
+          "reversal_event_type": "BULLISH_SPRING_RECLAIM",
+          "event_candle_closed": "TRUE",
+          "zone_reaction_confirmed": "UNKNOWN",
+          "sweep_detected": "TRUE",
+          "reclaim_confirmed": "TRUE",
+          "directional_rejection_confirmed": "TRUE",
+          "liquidity_sweep_confirmed": "TRUE",
+          "choch_confirmed": "FALSE",
+          "choch_evaluation_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+          "choch_timeframe": "15M",
+          "choch_time_ms": null,
+          "choch_level": null,
+          "choch_reference_swing_time_ms": null,
+          "choch_pre_event_structure": "BEARISH_LH_LL",
+          "choch_event_order_state": "NOT_CONFIRMED",
+          "choch_reference_lead_15m_bars": null,
+          "choch_confirmation_lag_15m_bars": null,
+          "choch_candidate_age_15m_bars": null,
+          "sweep_detection_scope": "LAST_14_CLOSED_15M_CANDLES",
+          "sweep_reclaim_evidence_state": "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION",
+          "reversal_event_time_ms": 1797920099999,
+          "reversal_event_age_15m_bars": 1,
+          "reversal_event_reference": 44786.0,
+          "sweep_extreme": 44666.0,
+          "flow_supportive": "UNKNOWN",
+          "flow_spot_15m": "BULLISH",
+          "flow_spot_1h": "BEARISH",
+          "flow_spot_4h": "BEARISH",
+          "flow_futures_15m": "BULLISH",
+          "flow_futures_1h": "BULLISH",
+          "plan_flow_state": "PARTIAL_SUPPORT",
+          "plan_daily_context": "COUNTER_DAILY_TREND_PRIORITY_REDUCED",
+          "plan_daily_alignment": "UNKNOWN",
+          "target_source": "STRUCTURE_OR_LIQUIDITY",
+          "target_quality_state": "VERIFIED_MARKET_TARGET",
+          "risk_reward_1": 1.655,
+          "risk_pct": 0.646,
+          "score": 60,
+          "event_level": 44786.0,
+          "event_level_distance_pct": 0.2839,
+          "candidate_setup_bars_seen": 1,
+          "oi_15m_status": "PARSED",
+          "oi_1h_status": "PARSED",
+          "oi_4h_status": "PARSED",
+          "funding_status": "PARSED",
+          "top_trader_positions_status": "PARSED",
+          "top_trader_accounts_status": "PARSED",
+          "funding_direction": "UNKNOWN",
+          "crowding_risk": "NO_EXTREME_CROWDING_DETECTED",
+          "open_interest_delta_15m": 10650538.529090881,
+          "open_interest_delta_1h": -87904188.6454668,
+          "open_interest_delta_4h": -88173242.38146687,
+          "funding_rate_percent": -0.000905,
+          "top_trader_positions_ratio": 2.0135,
+          "top_trader_accounts_ratio": 3.1701
+        },
+        "execution_timeframe": "1m",
+        "bars_to_entry_unit": "1M_CANDLES",
+        "bars_to_outcome_unit": "1M_CANDLES",
+        "execution_data_gap": false
       }
     ],
     "entry_decision_ohlc_execution_audit_cohort_breakdowns": {
@@ -38034,11 +38377,12 @@
           }
         },
         "REVERSAL_EARLY": {
-          "case_count": 70,
-          "valid_plan_count": 70,
-          "estimated_entry_zone_touched_count": 70,
+          "case_count": 71,
+          "valid_plan_count": 71,
+          "estimated_entry_zone_touched_count": 71,
           "outcome_counts": {
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 13,
+            "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
             "STOP_BEFORE_TP1": 40,
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 7,
             "TP1_THEN_STOP_BEFORE_TP2": 2,
@@ -38048,7 +38392,7 @@
           "tp1_reached_count": 17,
           "tp2_reached_count": 8,
           "ambiguous_count": 0,
-          "unresolved_after_touch_count": 13,
+          "unresolved_after_touch_count": 14,
           "no_entry_touch_count": 0,
           "invalid_plan_count": 0,
           "resolved_directional_outcome_count": 57,
@@ -38086,11 +38430,12 @@
       },
       "by_side": {
         "LONG": {
-          "case_count": 44,
-          "valid_plan_count": 44,
-          "estimated_entry_zone_touched_count": 44,
+          "case_count": 45,
+          "valid_plan_count": 45,
+          "estimated_entry_zone_touched_count": 45,
           "outcome_counts": {
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 7,
+            "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
             "STOP_BEFORE_TP1": 27,
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 4,
             "TP1_THEN_STOP_BEFORE_TP2": 3,
@@ -38100,7 +38445,7 @@
           "tp1_reached_count": 10,
           "tp2_reached_count": 3,
           "ambiguous_count": 0,
-          "unresolved_after_touch_count": 7,
+          "unresolved_after_touch_count": 8,
           "no_entry_touch_count": 0,
           "invalid_plan_count": 0,
           "resolved_directional_outcome_count": 37,
@@ -38282,11 +38627,12 @@
           }
         },
         "REVERSAL_EARLY|LONG": {
-          "case_count": 34,
-          "valid_plan_count": 34,
-          "estimated_entry_zone_touched_count": 34,
+          "case_count": 35,
+          "valid_plan_count": 35,
+          "estimated_entry_zone_touched_count": 35,
           "outcome_counts": {
             "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON": 6,
+            "ENTRY_FILLED_OPEN_AT_REPLAY_END": 1,
             "STOP_BEFORE_TP1": 21,
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 3,
             "TP1_THEN_STOP_BEFORE_TP2": 1,
@@ -38296,7 +38642,7 @@
           "tp1_reached_count": 7,
           "tp2_reached_count": 3,
           "ambiguous_count": 0,
-          "unresolved_after_touch_count": 6,
+          "unresolved_after_touch_count": 7,
           "no_entry_touch_count": 0,
           "invalid_plan_count": 0,
           "resolved_directional_outcome_count": 28,
@@ -38364,10 +38710,10 @@
       "status": "READY",
       "method": "AS_OF_CANDIDATE_15M_CONTEXT_DESCRIPTIVE_STOP_VS_TP1_COHORTS",
       "cohort_counts": {
-        "reversal_early_total": 70,
+        "reversal_early_total": 71,
         "stop_before_tp1": 40,
         "tp1_reached": 17,
-        "unresolved_or_ambiguous_excluded": 13,
+        "unresolved_or_ambiguous_excluded": 14,
         "resolved_directional_denominator": 57
       },
       "tp1_reached_outcomes_included": [
@@ -39582,7 +39928,7 @@
           "EARLY_ENTRY_WAIT_RETEST|SUPPORT_MAJORITY": {
             "stop_before_tp1": 2,
             "tp1_reached": 3,
-            "unresolved_or_ambiguous_excluded": 0,
+            "unresolved_or_ambiguous_excluded": 1,
             "resolved_count": 5,
             "stop_rate_pct": 40.0,
             "stop_rate_wilson_95_ci_lower_pct": 11.76,
@@ -39760,7 +40106,7 @@
           "EARLY_ENTRY_WAIT_RETEST|INSUFFICIENT_DATA": {
             "stop_before_tp1": 5,
             "tp1_reached": 2,
-            "unresolved_or_ambiguous_excluded": 1,
+            "unresolved_or_ambiguous_excluded": 2,
             "resolved_count": 7,
             "stop_rate_pct": 71.43,
             "stop_rate_wilson_95_ci_lower_pct": 35.89,
@@ -39872,7 +40218,7 @@
           "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
             "stop_before_tp1": 1,
             "tp1_reached": 0,
-            "unresolved_or_ambiguous_excluded": 0,
+            "unresolved_or_ambiguous_excluded": 1,
             "resolved_count": 1,
             "stop_rate_pct": 100.0,
             "stop_rate_wilson_95_ci_lower_pct": 20.65,
@@ -40105,7 +40451,7 @@
           "RANGE_OR_MIXED|RANGE_OR_MIXED": {
             "stop_before_tp1": 7,
             "tp1_reached": 2,
-            "unresolved_or_ambiguous_excluded": 2,
+            "unresolved_or_ambiguous_excluded": 3,
             "resolved_count": 9,
             "stop_rate_pct": 77.78,
             "stop_rate_wilson_95_ci_lower_pct": 45.26,
@@ -40206,7 +40552,7 @@
           "RANGE_OR_MIXED|RANGE_OR_MIXED": {
             "stop_before_tp1": 4,
             "tp1_reached": 1,
-            "unresolved_or_ambiguous_excluded": 2,
+            "unresolved_or_ambiguous_excluded": 3,
             "resolved_count": 5,
             "stop_rate_pct": 80.0,
             "stop_rate_wilson_95_ci_lower_pct": 37.55,
@@ -40263,7 +40609,7 @@
           "RANGE_OR_MIXED|BEARISH_LH_LL": {
             "stop_before_tp1": 7,
             "tp1_reached": 6,
-            "unresolved_or_ambiguous_excluded": 1,
+            "unresolved_or_ambiguous_excluded": 2,
             "resolved_count": 13,
             "stop_rate_pct": 53.85,
             "stop_rate_wilson_95_ci_lower_pct": 29.14,
@@ -40342,7 +40688,7 @@
           "MIXED|RANGE_OR_MIXED": {
             "stop_before_tp1": 1,
             "tp1_reached": 0,
-            "unresolved_or_ambiguous_excluded": 0,
+            "unresolved_or_ambiguous_excluded": 1,
             "resolved_count": 1,
             "stop_rate_pct": 100.0,
             "stop_rate_wilson_95_ci_lower_pct": 20.65,
@@ -40410,7 +40756,7 @@
           "BEARISH|RANGE_OR_MIXED": {
             "stop_before_tp1": 9,
             "tp1_reached": 6,
-            "unresolved_or_ambiguous_excluded": 1,
+            "unresolved_or_ambiguous_excluded": 2,
             "resolved_count": 15,
             "stop_rate_pct": 60.0,
             "stop_rate_wilson_95_ci_lower_pct": 35.75,
@@ -40456,7 +40802,7 @@
           "TRUE|FALSE": {
             "stop_before_tp1": 38,
             "tp1_reached": 17,
-            "unresolved_or_ambiguous_excluded": 13,
+            "unresolved_or_ambiguous_excluded": 14,
             "resolved_count": 55,
             "stop_rate_pct": 69.09,
             "stop_rate_wilson_95_ci_lower_pct": 55.97,
@@ -40480,7 +40826,7 @@
           "LONG|FALSE|PRE_EVENT_STRUCTURE_NOT_OPPOSITE|NOT_CONFIRMED": {
             "stop_before_tp1": 13,
             "tp1_reached": 3,
-            "unresolved_or_ambiguous_excluded": 3,
+            "unresolved_or_ambiguous_excluded": 4,
             "resolved_count": 16,
             "stop_rate_pct": 81.25,
             "stop_rate_wilson_95_ci_lower_pct": 56.99,
@@ -40625,7 +40971,7 @@
           "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION|RANGE_OR_MIXED|RANGE_OR_MIXED": {
             "stop_before_tp1": 7,
             "tp1_reached": 2,
-            "unresolved_or_ambiguous_excluded": 2,
+            "unresolved_or_ambiguous_excluded": 3,
             "resolved_count": 9,
             "stop_rate_pct": 77.78,
             "stop_rate_wilson_95_ci_lower_pct": 45.26,
@@ -40693,7 +41039,7 @@
           "BULLISH_SPRING_RECLAIM|RANGE_OR_MIXED": {
             "stop_before_tp1": 10,
             "tp1_reached": 1,
-            "unresolved_or_ambiguous_excluded": 2,
+            "unresolved_or_ambiguous_excluded": 3,
             "resolved_count": 11,
             "stop_rate_pct": 90.91,
             "stop_rate_wilson_95_ci_lower_pct": 62.26,
@@ -40706,10 +41052,10 @@
       "by_side": {
         "LONG": {
           "cohort_counts": {
-            "reversal_early_total": 34,
+            "reversal_early_total": 35,
             "stop_before_tp1": 21,
             "tp1_reached": 7,
-            "unresolved_or_ambiguous_excluded": 6,
+            "unresolved_or_ambiguous_excluded": 7,
             "resolved_directional_denominator": 28
           },
           "by_feature": {
@@ -41731,7 +42077,7 @@
               "EARLY_ENTRY_WAIT_RETEST|SUPPORT_MAJORITY": {
                 "stop_before_tp1": 1,
                 "tp1_reached": 2,
-                "unresolved_or_ambiguous_excluded": 0,
+                "unresolved_or_ambiguous_excluded": 1,
                 "resolved_count": 3,
                 "stop_rate_pct": 33.33,
                 "stop_rate_wilson_95_ci_lower_pct": 6.15,
@@ -41865,7 +42211,7 @@
               "EARLY_ENTRY_WAIT_RETEST|INSUFFICIENT_DATA": {
                 "stop_before_tp1": 2,
                 "tp1_reached": 0,
-                "unresolved_or_ambiguous_excluded": 1,
+                "unresolved_or_ambiguous_excluded": 2,
                 "resolved_count": 2,
                 "stop_rate_pct": 100.0,
                 "stop_rate_wilson_95_ci_lower_pct": 34.24,
@@ -41950,6 +42296,17 @@
                 "stop_rate_wilson_95_ci_lower_pct": 34.24,
                 "stop_rate_wilson_95_ci_upper_pct": 100.0,
                 "sample_size_tier": "VERY_SMALL",
+                "small_sample_flag": true
+              },
+              "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+                "stop_before_tp1": 0,
+                "tp1_reached": 0,
+                "unresolved_or_ambiguous_excluded": 1,
+                "resolved_count": 0,
+                "stop_rate_pct": null,
+                "stop_rate_wilson_95_ci_lower_pct": null,
+                "stop_rate_wilson_95_ci_upper_pct": null,
+                "sample_size_tier": "NO_RESOLVED_OUTCOMES",
                 "small_sample_flag": true
               },
               "MIXED|ALL_KNOWN_LANES_SUPPORT": {
@@ -42122,7 +42479,7 @@
               "RANGE_OR_MIXED|RANGE_OR_MIXED": {
                 "stop_before_tp1": 4,
                 "tp1_reached": 0,
-                "unresolved_or_ambiguous_excluded": 0,
+                "unresolved_or_ambiguous_excluded": 1,
                 "resolved_count": 4,
                 "stop_rate_pct": 100.0,
                 "stop_rate_wilson_95_ci_lower_pct": 51.01,
@@ -42201,7 +42558,7 @@
               "RANGE_OR_MIXED|RANGE_OR_MIXED": {
                 "stop_before_tp1": 3,
                 "tp1_reached": 1,
-                "unresolved_or_ambiguous_excluded": 1,
+                "unresolved_or_ambiguous_excluded": 2,
                 "resolved_count": 4,
                 "stop_rate_pct": 75.0,
                 "stop_rate_wilson_95_ci_lower_pct": 30.06,
@@ -42258,7 +42615,7 @@
               "RANGE_OR_MIXED|BEARISH_LH_LL": {
                 "stop_before_tp1": 2,
                 "tp1_reached": 2,
-                "unresolved_or_ambiguous_excluded": 0,
+                "unresolved_or_ambiguous_excluded": 1,
                 "resolved_count": 4,
                 "stop_rate_pct": 50.0,
                 "stop_rate_wilson_95_ci_lower_pct": 15.0,
@@ -42323,6 +42680,17 @@
                 "sample_size_tier": "VERY_SMALL",
                 "small_sample_flag": true
               },
+              "MIXED|RANGE_OR_MIXED": {
+                "stop_before_tp1": 0,
+                "tp1_reached": 0,
+                "unresolved_or_ambiguous_excluded": 1,
+                "resolved_count": 0,
+                "stop_rate_pct": null,
+                "stop_rate_wilson_95_ci_lower_pct": null,
+                "stop_rate_wilson_95_ci_upper_pct": null,
+                "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+                "small_sample_flag": true
+              },
               "UNAVAILABLE|BEARISH_LH_LL": {
                 "stop_before_tp1": 2,
                 "tp1_reached": 0,
@@ -42383,7 +42751,7 @@
               "BEARISH|RANGE_OR_MIXED": {
                 "stop_before_tp1": 3,
                 "tp1_reached": 2,
-                "unresolved_or_ambiguous_excluded": 0,
+                "unresolved_or_ambiguous_excluded": 1,
                 "resolved_count": 5,
                 "stop_rate_pct": 60.0,
                 "stop_rate_wilson_95_ci_lower_pct": 23.07,
@@ -42429,7 +42797,7 @@
               "TRUE|FALSE": {
                 "stop_before_tp1": 21,
                 "tp1_reached": 7,
-                "unresolved_or_ambiguous_excluded": 6,
+                "unresolved_or_ambiguous_excluded": 7,
                 "resolved_count": 28,
                 "stop_rate_pct": 75.0,
                 "stop_rate_wilson_95_ci_lower_pct": 56.64,
@@ -42442,7 +42810,7 @@
               "LONG|FALSE|PRE_EVENT_STRUCTURE_NOT_OPPOSITE|NOT_CONFIRMED": {
                 "stop_before_tp1": 13,
                 "tp1_reached": 3,
-                "unresolved_or_ambiguous_excluded": 3,
+                "unresolved_or_ambiguous_excluded": 4,
                 "resolved_count": 16,
                 "stop_rate_pct": 81.25,
                 "stop_rate_wilson_95_ci_lower_pct": 56.99,
@@ -42543,7 +42911,7 @@
               "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION|RANGE_OR_MIXED|RANGE_OR_MIXED": {
                 "stop_before_tp1": 4,
                 "tp1_reached": 0,
-                "unresolved_or_ambiguous_excluded": 0,
+                "unresolved_or_ambiguous_excluded": 1,
                 "resolved_count": 4,
                 "stop_rate_pct": 100.0,
                 "stop_rate_wilson_95_ci_lower_pct": 51.01,
@@ -42578,7 +42946,7 @@
               "BULLISH_SPRING_RECLAIM|RANGE_OR_MIXED": {
                 "stop_before_tp1": 10,
                 "tp1_reached": 1,
-                "unresolved_or_ambiguous_excluded": 2,
+                "unresolved_or_ambiguous_excluded": 3,
                 "resolved_count": 11,
                 "stop_rate_pct": 90.91,
                 "stop_rate_wilson_95_ci_lower_pct": 62.26,
@@ -45343,6 +45711,34 @@
             "sample_size_tier": "SMALL",
             "small_sample_flag": false
           }
+        },
+        "2026-W52": {
+          "LONG": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "by_mtf_flow_alignment": {
+              "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+                "candidate_count": 1,
+                "stop_before_tp1": 0,
+                "tp1_reached": 0,
+                "unresolved_or_ambiguous_excluded": 1,
+                "resolved_count": 0,
+                "stop_rate_pct": null,
+                "stop_rate_wilson_95_ci_lower_pct": null,
+                "stop_rate_wilson_95_ci_upper_pct": null,
+                "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+                "small_sample_flag": true
+              }
+            },
+            "resolved_count": 0,
+            "stop_rate_pct": null,
+            "stop_rate_wilson_95_ci_lower_pct": null,
+            "stop_rate_wilson_95_ci_upper_pct": null,
+            "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+            "small_sample_flag": true
+          }
         }
       },
       "by_mtf_flow_stability": {
@@ -45571,6 +45967,57 @@
             "weeks_stop_majority_pct_of_resolved_weeks": 100.0,
             "weeks_tp1_majority_pct_of_resolved_weeks": 0.0,
             "weeks_tied_pct_of_resolved_weeks": 0.0
+          },
+          "INSUFFICIENT_DATA|SUPPORT_MAJORITY": {
+            "candidate_count": 1,
+            "stop_before_tp1": 0,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "unknown_time_candidate_count": 0,
+            "resolved_count": 0,
+            "stop_rate_pct": null,
+            "stop_rate_wilson_95_ci_lower_pct": null,
+            "stop_rate_wilson_95_ci_upper_pct": null,
+            "sample_size_tier": "NO_RESOLVED_OUTCOMES",
+            "small_sample_flag": true,
+            "weekly_observations": [
+              {
+                "week": "2026-W52",
+                "candidate_count": 1,
+                "stop_before_tp1": 0,
+                "tp1_reached": 0,
+                "unresolved_or_ambiguous_excluded": 1,
+                "resolved_count": 0,
+                "stop_rate_pct": null,
+                "direction": "NO_RESOLVED_OUTCOMES"
+              }
+            ],
+            "weekly_stop_rate_mean_pct_equal_week_weight": null,
+            "weekly_stop_rate_median_pct": null,
+            "weekly_stop_rate_min_pct": null,
+            "weekly_stop_rate_max_pct": null,
+            "pooled_stop_rate_minus_equal_week_mean_pp": null,
+            "largest_week_candidate_share_pct": 100.0,
+            "largest_week_resolved_outcome_share_pct": null,
+            "weeks_present": [
+              "2026-W52"
+            ],
+            "weeks_present_count": 1,
+            "weeks_with_resolved_outcomes": [],
+            "weeks_with_resolved_outcomes_count": 0,
+            "weeks_stop_majority": [],
+            "weeks_stop_majority_count": 0,
+            "weeks_tp1_majority": [],
+            "weeks_tp1_majority_count": 0,
+            "weeks_tied": [],
+            "weeks_tied_count": 0,
+            "weeks_without_resolved_outcomes": [
+              "2026-W52"
+            ],
+            "weeks_without_resolved_outcomes_count": 1,
+            "weeks_stop_majority_pct_of_resolved_weeks": null,
+            "weeks_tp1_majority_pct_of_resolved_weeks": null,
+            "weeks_tied_pct_of_resolved_weeks": null
           },
           "MIXED|ALL_KNOWN_LANES_SUPPORT": {
             "candidate_count": 2,
@@ -47072,28 +47519,28 @@
       },
       "cohort_integrity_audit": {
         "status": "PASS",
-        "check_count": 269,
+        "check_count": 277,
         "failed_check_count": 0,
-        "groups_checked": 26,
+        "groups_checked": 27,
         "cohort_totals": {
-          "candidate_count": 70,
+          "candidate_count": 71,
           "stop_before_tp1": 40,
           "tp1_reached": 17,
-          "unresolved_or_ambiguous_excluded": 13,
+          "unresolved_or_ambiguous_excluded": 14,
           "resolved_count": 57
         },
         "pooled_totals": {
-          "candidate_count": 70,
+          "candidate_count": 71,
           "stop_before_tp1": 40,
           "tp1_reached": 17,
-          "unresolved_or_ambiguous_excluded": 13,
+          "unresolved_or_ambiguous_excluded": 14,
           "resolved_count": 57
         },
         "known_time_weekly_totals": {
-          "candidate_count": 70,
+          "candidate_count": 71,
           "stop_before_tp1": 40,
           "tp1_reached": 17,
-          "unresolved_or_ambiguous_excluded": 13,
+          "unresolved_or_ambiguous_excluded": 14,
           "resolved_count": 57
         },
         "unknown_time_totals": {
@@ -47126,14 +47573,14 @@
         "interpretation": "Weekly cohorts are descriptive stability checks, not independent samples or out-of-sample validation. Adjacent and repeated setups may be temporally dependent."
       },
       "choch_timing_audit": {
-        "candidate_context_count": 70,
+        "candidate_context_count": 71,
         "choch_state_counts": {
           "TRUE": 2,
-          "FALSE": 68,
+          "FALSE": 69,
           "UNKNOWN": 0
         },
         "event_order_state_counts": {
-          "NOT_CONFIRMED": 68,
+          "NOT_CONFIRMED": 69,
           "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER": 2
         },
         "confirmed_count": 2,
@@ -47159,10 +47606,10 @@
         },
         "by_side": {
           "LONG": {
-            "candidate_count": 34,
+            "candidate_count": 35,
             "choch_state_counts": {
               "TRUE": 0,
-              "FALSE": 34,
+              "FALSE": 35,
               "UNKNOWN": 0
             },
             "confirmed_timing_valid_count": 0
@@ -47441,11 +47888,11 @@
         "Execution outcomes remain closed-OHLC touch proxies, not verified exchange fills; fees, slippage and PnL are not modeled."
       ]
     },
-    "event_count": 12756,
+    "event_count": 12767,
     "first_replay_time_utc": "2026-11-22T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-22T05:59:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-22T06:29:59.999000+00:00",
     "first_price": 60283.7,
-    "last_price": 44783.1
+    "last_price": 44913.5
   },
   "events": [
     {
@@ -236044,6 +236491,196 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 44786.0,
       "details": "signal BEARISH_CHOCH_RETEST · level 44786.0 · early EARLY_ENTRY_ARMED · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T06:14:59.999000+00:00",
+      "price": 44870.4,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 35"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T06:14:59.999000+00:00",
+      "price": 44870.4,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T06:14:59.999000+00:00",
+      "price": 44870.4,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45250.0 · score 18 · OBSERVATION ZONE SHORT: $45,250.0 cách giá 0.85% · approach 18/55 · candle reversal evidence 0/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T06:14:59.999000+00:00",
+      "price": 44870.4,
+      "direction": "LONG",
+      "setup_id": "LONG-0296",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 44674.1,
+      "early_entry_max": 44714.98,
+      "early_take_profit_1": null,
+      "early_stop_loss": 44598.34,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 45250.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SPRING_CANDIDATE",
+      "level": 44676.5,
+      "details": "signal BULLISH_SPRING_CANDIDATE · level 44676.5 · early EARLY_ENTRY_WAIT_RETEST · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T06:14:59.999000+00:00",
+      "price": 44870.4,
+      "direction": "SHORT",
+      "setup_id": "SHORT-0323",
+      "state": "SETUP_CLOSED",
+      "early_state": "EARLY_ENTRY_INVALIDATED",
+      "confirmed_state": "CONFIRMED_ENTRY_INVALIDATED",
+      "early_structural_state": "EARLY_ENTRY_INVALIDATED",
+      "confirmed_structural_state": "CONFIRMED_ENTRY_INVALIDATED",
+      "early_terminal": true,
+      "confirmed_terminal": true,
+      "terminal_outcome": "INVALIDATED",
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 44747.52,
+      "early_entry_max": 44788.4,
+      "early_take_profit_1": null,
+      "early_stop_loss": 45079.32,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 43653.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BEARISH_CHOCH_RETEST",
+      "level": 44786.0,
+      "details": "signal BEARISH_CHOCH_RETEST · level 44786.0 · early EARLY_ENTRY_INVALIDATED · confirmed CONFIRMED_ENTRY_INVALIDATED · early_terminal True · confirmed_terminal True"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T06:29:59.999000+00:00",
+      "price": 44913.5,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 35"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T06:29:59.999000+00:00",
+      "price": 44913.5,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–46066.0 · score 40"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T06:29:59.999000+00:00",
+      "price": 44913.5,
+      "direction": "LONG",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 44786.0 · score 50 · OBSERVATION ZONE LONG: $44,786.0 cách giá 0.28% · approach 35/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T06:29:59.999000+00:00",
+      "price": 44913.5,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45250.0 · score 42 · OBSERVATION ZONE SHORT: $45,250.0 cách giá 0.75% · approach 27/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "REVERSAL_SETUP",
+      "time_utc": "2026-12-22T06:29:59.999000+00:00",
+      "price": 44913.5,
+      "direction": "LONG",
+      "setup_id": "LONG-0296",
+      "state": "SETUP_ACTIVE",
+      "early_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_state": "WAIT_CONFIRMATION",
+      "early_structural_state": "EARLY_ENTRY_WAIT_RETEST",
+      "confirmed_structural_state": "WAIT_CONFIRMATION",
+      "early_terminal": false,
+      "confirmed_terminal": false,
+      "terminal_outcome": null,
+      "early_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NO_TARGET",
+        "target": null,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "early_entry_min": 44674.12,
+      "early_entry_max": 44714.59,
+      "early_take_profit_1": null,
+      "early_stop_loss": 44599.13,
+      "confirmed_target_before_entry_audit": {
+        "target_touched_before_entry": false,
+        "state": "NOT_REACHED_BEFORE_ENTRY",
+        "target": 45250.0,
+        "source": null,
+        "observed_price": null,
+        "candle_offset": null,
+        "candle_close_time_ms": null
+      },
+      "signal": "BULLISH_SPRING_CANDIDATE",
+      "level": 44676.5,
+      "details": "signal BULLISH_SPRING_CANDIDATE · level 44676.5 · early EARLY_ENTRY_WAIT_RETEST · confirmed WAIT_CONFIRMATION · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "DECISION_ENGINE_V2_STATE",
+      "time_utc": "2026-12-22T06:29:59.999000+00:00",
+      "price": 44913.5,
+      "direction": "LONG",
+      "state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
+      "candidate_count": 1,
+      "reversal_long_state": "EARLY_TRIGGERED",
+      "reversal_short_state": "WAIT_SWEEP",
+      "breakout_state": "PRE_BREAKOUT_WATCH",
+      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
+      "details": "Chọn candidate cấu trúc REVERSAL_EARLY LONG · RR 1.66R. Chỉ ghi nhận để audit Replay; không có live executable quote và không giả lập khớp lệnh."
     }
   ]
 }
