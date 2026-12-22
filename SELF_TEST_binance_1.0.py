@@ -405,6 +405,41 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertTrue(with_context["audit"]["major_wave_context_cannot_create_entry"])
         self.assertTrue(with_context["audit"]["major_wave_context_cannot_change_market_bias"])
 
+    def test_major_wave_report_lines_explain_context_and_stop_authority(self):
+        context = {
+            "status": "ACTIVE_PULLBACK_CONTEXT",
+            "active_major_swing_id": "4H:LOW:1000",
+            "major_leg_direction": "BULLISH",
+            "intermediate_swing_id": "4H:LOW:2000",
+            "intermediate_role": "PULLBACK_LOW",
+            "entry_side": "LONG",
+            "pivot_price": 90.0,
+        }
+        trend = {
+            "major_wave_context": context,
+            "major_wave_context_status": "APPLIED_TO_TREND_STOP_REFERENCE",
+            "major_wave_context_applied": True,
+            "plan": {
+                "major_wave_stop_reference_price": 90.0,
+                "major_wave_stop_price_with_buffer": 89.8,
+                "stop_loss": 89.8,
+            },
+        }
+        lines = APP.BTCAnalysisEngine._major_wave_report_lines(context, trend)
+        rendered = "\\n".join(lines)
+        self.assertIn("Intermediate 4H:LOW:2000 PULLBACK_LOW @ 90.00", rendered)
+        self.assertIn("CONTEXT ONLY", rendered)
+        self.assertIn("4H pivot 90.0", rendered)
+        self.assertIn("V2 proposed SL 89.8", rendered)
+        self.assertIn("Entry authority remains V2", rendered)
+
+        inactive = APP.BTCAnalysisEngine._major_wave_report_lines(
+            {"status": "NO_ACTIVE_PULLBACK_CANDIDATE"},
+            {"major_wave_context_status": "NO_ACTIVE_PULLBACK_CANDIDATE"},
+        )
+        self.assertIn("no active Intermediate pullback reference", inactive[0])
+        self.assertIn("does not create Entry or change Market Bias", inactive[1])
+
     def test_v2_engine_has_independent_identity_and_single_authority(self):
         result = DecisionEngineV2.analyze({"candles": {}, "price": 100.0})
         self.assertEqual(result["engine_id"], "BINANCE_DECISION_ENGINE_V2")

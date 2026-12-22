@@ -10332,6 +10332,59 @@ class BTCAnalysisEngine:
         spread_text = f" · spread {spread:.3f}%" if spread is not None else ""
         return f"{band} · cách {dist_text} · {zone['confluence_label']} · {zone['row_count']} mức{spread_text} · score {zone['score']:.0f}/100"
 
+    @staticmethod
+    def _major_wave_report_lines(major_wave_context, trend):
+        """Render the active Major/Intermediate pullback context without implying Entry authority."""
+        major_wave_context = (
+            major_wave_context if isinstance(major_wave_context, dict) else {}
+        )
+        trend = trend if isinstance(trend, dict) else {}
+        context = trend.get("major_wave_context")
+        context = context if isinstance(context, dict) else {}
+        status = str(
+            trend.get("major_wave_context_status")
+            or context.get("status")
+            or major_wave_context.get("status")
+            or "UNKNOWN"
+        )
+        if status == "ACTIVE_PULLBACK_CONTEXT":
+            major_id = context.get("active_major_swing_id") or major_wave_context.get("active_major_swing_id") or "—"
+            direction = context.get("major_leg_direction") or major_wave_context.get("active_major_leg_direction") or "—"
+            intermediate_id = context.get("intermediate_swing_id") or "—"
+            role = context.get("intermediate_role") or "—"
+            side = context.get("entry_side") or "—"
+            pivot = context.get("pivot_price")
+            pivot_text = f"{float(pivot):,.2f}" if _num(pivot) is not None else "—"
+            lines = [
+                f"MAJOR WAVE PULLBACK · {direction} · Major {major_id} · "
+                f"Intermediate {intermediate_id} {role} @ {pivot_text} · side {side} · CONTEXT ONLY"
+            ]
+        else:
+            lines = [
+                f"MAJOR WAVE PULLBACK · {status} · no active Intermediate pullback reference · CONTEXT ONLY"
+            ]
+
+        plan = trend.get("plan") if isinstance(trend.get("plan"), dict) else {}
+        applied = bool(trend.get("major_wave_context_applied"))
+        reference = plan.get("major_wave_stop_reference_price")
+        buffered = plan.get("major_wave_stop_price_with_buffer")
+        stop = plan.get("stop_loss")
+        if applied:
+            lines.append(
+                "PULLBACK USE · APPLIED_TO_TREND_STOP_REFERENCE · "
+                f"4H pivot {reference if reference is not None else '—'} · "
+                f"buffered reference {buffered if buffered is not None else '—'} · "
+                f"V2 proposed SL {stop if stop is not None else '—'} · "
+                "Entry authority remains V2"
+            )
+        else:
+            lines.append(
+                "PULLBACK USE · "
+                f"{trend.get('major_wave_context_status') or 'NOT_APPLIED'} · "
+                "does not create Entry or change Market Bias"
+            )
+        return lines
+
     @classmethod
     def format_report(cls, report):
         flow, pos, quality, liq = report["flow"], report["positioning"], report["data_quality"], report["liquidation"]
@@ -11013,6 +11066,8 @@ class BTCAnalysisEngine:
             f"range {breakout_v2.get('range_low', '—')}–{breakout_v2.get('range_high', '—')}"
         )
         lines.append(f"TREND · {trend_v2.get('state', 'UNKNOWN')} · {trend_v2.get('direction') or '—'}")
+        major_wave_context_v2 = location.get("major_wave_context") or {}
+        lines.extend(cls._major_wave_report_lines(major_wave_context_v2, trend_v2))
         selected = entry_decision.get("selected") or {}
         lines.append(summarize_v2_tp1_quality(entry_decision))
         if selected:
