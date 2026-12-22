@@ -17834,7 +17834,6 @@ class HistoricalReplayEngine:
             state = "UNRESOLVED"
             observation_count = 0
             for candle in contiguous:
-                observation_count += 1
                 stop_hit = (
                     float(candle["low"]) <= stop
                     if side == "LONG"
@@ -17854,11 +17853,11 @@ class HistoricalReplayEngine:
                     state = "STOP"
                     break
                 if target_hit:
-                    # TP1 is known; exclude the terminal candle's unsequenced wick.
-                    mfe_r = max(mfe_r, rr1)
+                    # Exclude the terminal TP1 candle, matching Delayed MAE/MFE policy.
                     state = "TP1"
                     break
 
+                observation_count += 1
                 if side == "LONG":
                     adverse = entry - float(candle["low"])
                     favourable = float(candle["high"]) - entry
@@ -17882,8 +17881,13 @@ class HistoricalReplayEngine:
                 "entry_time_ms": entry_ms,
                 "risk_reward_1": round(rr1, 4),
                 "entry_bar_mae_proxy_r": entry_proxy,
-                "mae_after_entry_bar_r": round(mae_r, 4),
-                "mfe_after_entry_bar_r": round(mfe_r, 4),
+                "mae_after_entry_bar_r": (
+                    round(mae_r, 4)
+                    if observation_count > 0 or state == "STOP" else None
+                ),
+                "mfe_after_entry_bar_r": (
+                    round(mfe_r, 4) if observation_count > 0 else None
+                ),
                 "post_entry_observation_bars": observation_count,
                 "post_entry_state": state,
                 "post_entry_data_gap": data_gap,
