@@ -1774,6 +1774,86 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
 
 
 class ReplayChartPricePathAuditTests(unittest.TestCase):
+    def test_entry_quality_audit_separates_major_roles_and_intermediate_context(self):
+        base = 1_800_200_000_000
+        cases = [
+            {
+                "setup_id": "TURN-1", "source": "REVERSAL_EARLY", "side": "LONG",
+                "entry_time_ms": base + 180_000, "path_first_event": "TP1",
+                "path_status": "COMPLETE_1M_PATH", "path_complete": True,
+                "mfe_r_to_first_event": 1.5, "mae_r_to_first_event": 0.3,
+                "outcome": "TP2_REACHED_AFTER_TP1",
+            },
+            {
+                "setup_id": "BREAK-1", "source": "REVERSAL_EARLY", "side": "SHORT",
+                "entry_time_ms": base + 180_000, "path_first_event": "STOP",
+                "path_status": "COMPLETE_1M_PATH", "path_complete": True,
+                "mfe_r_to_first_event": 0.2, "mae_r_to_first_event": 1.1,
+                "outcome": "STOP_BEFORE_TP1",
+            },
+            {
+                "setup_id": "TREND-SAME", "source": "TREND", "side": "LONG",
+                "entry_time_ms": base + 180_000, "path_first_event": "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH",
+                "path_status": "COMPLETE_1M_PATH", "path_complete": True,
+                "mfe_r_to_first_event": 0.8, "mae_r_to_first_event": 0.4,
+                "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            },
+            {
+                "setup_id": "TREND-OPPOSITE", "source": "TREND", "side": "SHORT",
+                "entry_time_ms": base + 180_000, "path_first_event": "STOP",
+                "path_status": "COMPLETE_1M_PATH", "path_complete": True,
+                "mfe_r_to_first_event": 0.1, "mae_r_to_first_event": 1.0,
+                "outcome": "STOP_BEFORE_TP1",
+            },
+            {
+                "setup_id": "TREND-NONE", "source": "TREND", "side": "LONG",
+                "entry_time_ms": base + 900_000, "path_first_event": "TP1",
+                "path_status": "COMPLETE_1M_PATH", "path_complete": True,
+                "mfe_r_to_first_event": 1.1, "mae_r_to_first_event": 0.2,
+                "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+            },
+        ]
+        scorecard = {
+            "major_extreme_count": 2, "coverage_pct": 100,
+            "extremes": [
+                {
+                    "match_status": "MATCHED", "matched_setup_id": "TURN-1",
+                    "swing_id": "MAJOR-TURN", "role": "MAJOR_TURN_LOW",
+                    "pivot_time_ms": base, "pivot_price": 100, "entry_distance_atr": 0.4,
+                    "entry_timing_relation": "ENTRY_BEFORE_PIVOT",
+                },
+                {
+                    "match_status": "MATCHED", "matched_setup_id": "BREAK-1",
+                    "swing_id": "MAJOR-BREAK", "role": "MAJOR_STRUCTURE_BREAK_HIGH",
+                    "pivot_time_ms": base, "pivot_price": 110, "entry_distance_atr": 0.7,
+                    "entry_timing_relation": "ENTRY_AFTER_PIVOT_CONFIRMATION",
+                },
+            ],
+        }
+        intermediate = {
+            "candidates": [{
+                "swing_id": "INT-LONG", "side": "LONG", "status": "RETEST_CONFIRMED",
+                "confirmed_at_ms": base + 60_000,
+                "first_active_time_utc": datetime.fromtimestamp((base + 120_000) / 1000, timezone.utc).isoformat(),
+                "last_active_time_utc": datetime.fromtimestamp((base + 300_000) / 1000, timezone.utc).isoformat(),
+                "parent_major_swing_id": "MAJOR-ANCHOR",
+            }],
+        }
+        audit = APP.HistoricalReplayEngine._build_replay_entry_quality_cohort_audit(
+            cases, scorecard, intermediate,
+        )
+        self.assertEqual(audit["by_major_context"]["MAJOR_TURN"]["case_count"], 1)
+        self.assertEqual(audit["by_major_context"]["MAJOR_STRUCTURE_BREAK"]["case_count"], 1)
+        self.assertEqual(audit["by_major_context"]["UNMATCHED"]["case_count"], 3)
+        self.assertEqual(cases[2]["intermediate_context_status"], "TREND_ENTRY_WITH_SAME_SIDE_INTERMEDIATE_CONTEXT")
+        self.assertEqual(cases[3]["intermediate_context_status"], "TREND_ENTRY_DURING_OPPOSITE_SIDE_INTERMEDIATE_CONTEXT")
+        self.assertEqual(cases[4]["intermediate_context_status"], "TREND_ENTRY_WITHOUT_ACTIVE_INTERMEDIATE_CONTEXT")
+        self.assertEqual(audit["intermediate_pullback"]["trend_entry_same_side_context_match_count"], 1)
+        self.assertEqual(audit["intermediate_pullback"]["trend_entry_opposite_side_context_count"], 1)
+        self.assertEqual(audit["intermediate_pullback"]["trend_entry_without_active_context_count"], 1)
+        self.assertEqual(audit["by_entry_module"]["REVERSAL_EARLY"]["tp1_first_rate_pct_of_resolved"], 50.0)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+
     def test_price_path_excludes_entry_candle_and_measures_mfe_mae_to_first_event(self):
         entry_ms = 1_800_000_000_000
         timeline = [{
@@ -1910,6 +1990,13 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         })
         self.assertEqual(audit["candles"]["system_event_count"], len(events))
         self.assertEqual(audit["candles"]["event_group_counts"]["PRE_BREAKOUT_WATCH"], 1)
+        self.assertGreater(len(chart["candles_15m"]), 0)
+        self.assertGreaterEqual(len(chart["candles_1m"]), 181)
+        self.assertNotIn("candles", chart["detail_15m"][0])
+        self.assertNotIn("candles", chart["detail_1m"][0])
+        self.assertTrue(chart["detail_1m"][0]["event_start_ms"] < chart["detail_1m"][0]["event_end_ms"])
+        self.assertEqual(chart["entry_quality_audit"]["entry_case_count"], 2)
+        self.assertTrue(all(marker["kind"] != "system" for marker in chart["detail_1m"][0]["markers"]))
 
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
@@ -1921,8 +2008,20 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
                 "category": "BREAKOUT", "details": "fixture event",
             }],
             "event_counts": {"BREAKOUT_DETECTED": 1},
-            "detail_15m": [{"id": "ENTRY15M|CASE-1", "candles": []}],
-            "detail_1m": [{"id": "ENTRY1M|CASE-1", "setup_id": "CASE-1", "candles": []}],
+            "candles_15m": [], "candles_1m": [],
+            "entry_quality_audit": {
+                "by_entry_module": {}, "by_major_context": {},
+                "major_context_coverage": {}, "intermediate_pullback": {},
+            },
+            "detail_15m": [{
+                "id": "ENTRY15M|CASE-1", "candle_start_ms": 1, "candle_end_ms": 2,
+                "event_start_ms": 1, "event_end_ms": 2, "markers": [],
+            }],
+            "detail_1m": [{
+                "id": "ENTRY1M|CASE-1", "setup_id": "CASE-1",
+                "candle_start_ms": 1, "candle_end_ms": 2,
+                "event_start_ms": 1, "event_end_ms": 2, "markers": [],
+            }],
             "path_cases": [],
         }, {"measured_path_count": 0})
         self.assertIn("4H · full replay overview", html)
@@ -1931,10 +2030,15 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIn("const D=", html)
         self.assertNotIn("cdn.", html.lower())
         self.assertIn("System event history", html)
+        self.assertIn("Entry quality cohorts", html)
+        self.assertIn("Major context", html)
         self.assertIn("data-event-category", html)
         self.assertIn("enableEvents", html)
+        self.assertIn("eventPageSize=100", html)
+        self.assertIn("eventPrev", html)
         self.assertIn("ENTRY1M|", html)
-        self.assertIn("click to open this case", html.lower())
+        self.assertIn("click any case to open its 1M entry window", html.lower())
+        self.assertIn("candles:bars", html)
 
 
 
