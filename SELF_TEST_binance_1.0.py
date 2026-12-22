@@ -2202,6 +2202,82 @@ class MajorExtremeEntryScorecardTests(unittest.TestCase):
 
 
 class HistoricalReplayTests(unittest.TestCase):
+    def test_entry_precondition_snapshot_rejects_future_and_unstamped_external_metrics(self):
+        origin = {
+            "close_time_ms": 1_800_000_000_000,
+            "entry_decision_candidate_setup_is_new": True,
+            "decision_engine_v2_daily_bias": "BEARISH",
+            "structure_1h": "BEARISH",
+            "decision_engine_v2_funding_rate_percent": 0.012,
+            "decision_engine_v2_funding_timestamp_ms": 1_800_000_000_001,
+            "decision_engine_v2_funding_status": "READY",
+            "entry_decision_candidate_audit_json": '[{"source_code":"TREND","eligible":true,"reason":"READY"}]',
+        }
+        case = {"candidate_time_ms": 1_800_000_000_000}
+        snapshot = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(origin, case)
+        self.assertEqual(snapshot["status"], "AS_OF_CANDIDATE_SNAPSHOT")
+        self.assertTrue(snapshot["lookahead_safe"])
+        self.assertEqual(snapshot["v2_daily_bias"], "BEARISH")
+        self.assertIsNone(snapshot["v2_funding_rate_percent"])
+        self.assertEqual(snapshot["v2_funding_status"], "FUTURE_TIMESTAMP_REJECTED")
+        self.assertEqual(snapshot["candidate_audit"][0]["reason"], "READY")
+
+        future_origin = dict(origin)
+        future_origin["close_time_ms"] += 60_000
+        future = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
+            future_origin, case,
+        )
+        self.assertEqual(future["status"], "FUTURE_SNAPSHOT_REJECTED")
+        self.assertFalse(future["lookahead_safe"])
+        self.assertNotIn("v2_daily_bias", future)
+
+    def test_entry_precondition_audit_compares_stop_and_tp1_by_asof_factor(self):
+        cases = [
+            {
+                "source": "TREND", "path_first_event": "STOP",
+                "mfe_r_to_first_event": 0.2, "mae_r_to_first_event": 0.9,
+                "path_complete": True,
+                "entry_precondition_snapshot": {
+                    "lookahead_safe": True, "status": "AS_OF_CANDIDATE_SNAPSHOT",
+                    "v2_daily_bias": "BEARISH", "v2_trend_state": "ENTRY_CANDIDATE",
+                    "v2_funding_rate_percent": 0.01,
+                },
+            },
+            {
+                "source": "TREND", "path_first_event": "TP1",
+                "mfe_r_to_first_event": 1.0, "mae_r_to_first_event": 0.2,
+                "path_complete": True,
+                "entry_precondition_snapshot": {
+                    "lookahead_safe": True, "status": "AS_OF_CANDIDATE_SNAPSHOT",
+                    "v2_daily_bias": "BULLISH", "v2_trend_state": "ENTRY_CANDIDATE",
+                    "v2_funding_rate_percent": 0.02,
+                },
+            },
+            {
+                "source": "TREND", "path_first_event": "STOP",
+                "mfe_r_to_first_event": 0.1, "mae_r_to_first_event": 1.0,
+                "path_complete": True,
+                "entry_precondition_snapshot": {
+                    "lookahead_safe": False, "status": "FUTURE_SNAPSHOT_REJECTED",
+                    "v2_daily_bias": "BULLISH",
+                },
+            },
+        ]
+        audit = APP.HistoricalReplayEngine._build_replay_entry_precondition_audit(cases)
+        self.assertEqual(audit["entry_case_count"], 3)
+        self.assertEqual(audit["candidate_time_snapshot_count"], 2)
+        self.assertEqual(audit["missing_or_rejected_snapshot_count"], 1)
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["v2_daily_bias"]["BEARISH"]["stop_first_count"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["v2_daily_bias"]["BULLISH"]["tp1_first_count"],
+            1,
+        )
+        self.assertEqual(audit["numeric_metrics_by_module_outcome"]["TREND"]["STOP_FIRST"]["v2_funding_rate_percent"]["median"], 0.01)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+
     def test_intermediate_pullback_replay_audit_detects_retest_blocker_and_stop_rr_impact(self):
         confirmed = 1_700_000_000_000
         swing = {
