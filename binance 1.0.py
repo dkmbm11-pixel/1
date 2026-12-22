@@ -17915,7 +17915,10 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>Stop outcome cohort comparison</h2>
 <div id="recoveryCohortSummary" class="muted"></div>
 <div class="tablewrap"><table id="recoveryCohortTable"><thead><tr><th>Stop outcome cohort</th><th>Cases</th><th>15M ready</th><th>15M sweep/reclaim</th><th>15M CHoCH/BOS candidate</th><th>1H ready</th><th>1H sweep/reclaim</th><th>1H CHoCH/BOS candidate</th></tr></thead><tbody></tbody></table></div>
-<h3>As-of-Stop factor recovery rates</h3><div class="tablewrap"><table id="recoveryFactorTable"><thead><tr><th>Timeframe / factor</th><th>Value</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
+<h3>As-of-Stop factor recovery rates</h3><div class="tablewrap"><table id="recoveryFactorTable"><thead><tr><th>Timeframe / factor</th><th>Value</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
+<h3>Recovery rates stratified by side and source</h3>
+<div id="recoveryStrataSummary" class="muted">Descriptive strata; no causal or risk-adjusted interpretation.</div>
+<div class="tablewrap"><table id="recoveryStrataTable"><thead><tr><th>Stratification</th><th>Group</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
@@ -18011,6 +18014,23 @@ Object.entries(comparisonAudit.factor_comparison||{}).forEach(([factor,group])=>
    stats.resolved_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
   .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
   factorBody.appendChild(row);
+ });
+});
+const strataAudit=comparisonAudit.stratified_comparison||{};
+const strataBody=$("recoveryStrataTable").querySelector("tbody");
+const strataSummary=$("recoveryStrataSummary");
+strataSummary.textContent=(strataAudit.method_note||"")+
+ " Rates are unadjusted and diagnostic only; UNKNOWN/incomplete post-Stop paths are excluded from the denominator.";
+[["By side","by_side"],["By source module","by_source"],["Source × side","by_source_side"]].forEach(([label,key])=>{
+ Object.entries(strataAudit[key]||{}).forEach(([group,stats])=>{
+  const ci=stats.recovery_rate_wilson_95_ci_pct;
+  const row=document.createElement("tr");
+  [label,group,stats.recovered_count,stats.complete_no_tp1_count,
+   stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+   Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+   stats.resolved_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+  .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+  strataBody.appendChild(row);
  });
 });
 const recoveryRows=(D.path_cases||[]).filter(x=>x.post_stop_tp1_reached===true&&Number.isFinite(x.post_stop_first_tp1_time_ms));
@@ -21590,8 +21610,71 @@ renderEventHistory();
                     "factors": factor_rows,
                 }
 
+        def stratified_recovery_summary(key_fn):
+            grouped = {}
+            for cohort_name, cohort_items in (
+                ("recovered_count", recovery_cohort_reached),
+                ("complete_no_tp1_count", recovery_cohort_not_reached),
+            ):
+                for item in cohort_items:
+                    key = str(key_fn(item) or "UNKNOWN").strip().upper() or "UNKNOWN"
+                    bucket = grouped.setdefault(key, {
+                        "recovered_count": 0,
+                        "complete_no_tp1_count": 0,
+                    })
+                    bucket[cohort_name] += 1
+            result = {}
+            for key, counts in sorted(grouped.items()):
+                recovered_count = counts["recovered_count"]
+                no_tp1_count = counts["complete_no_tp1_count"]
+                denominator = recovered_count + no_tp1_count
+                result[key] = {
+                    **counts,
+                    "resolved_comparison_count": denominator,
+                    "recovery_rate_pct": (
+                        round(100.0 * recovered_count / denominator, 2)
+                        if denominator else None
+                    ),
+                    "recovery_rate_wilson_95_ci_pct": wilson_95(recovered_count, denominator),
+                    "sample_size_tier": (
+                        "VERY_SMALL" if denominator < 5
+                        else "SMALL" if denominator < 20
+                        else "MODERATE" if denominator < 50
+                        else "LARGE"
+                    ),
+                    "small_sample_flag": denominator < 20,
+                }
+            return result
+
+        def stop_case_metadata(item, field):
+            value = item.get(field)
+            if value in (None, ""):
+                value = (item.get("entry_failure_diagnosis") or {}).get(field)
+            return str(value or "UNKNOWN").strip().upper() or "UNKNOWN"
+
+        stratified_recovery_comparison = {
+            "by_side": stratified_recovery_summary(
+                lambda item: stop_case_metadata(item, "side")
+            ),
+            "by_source": stratified_recovery_summary(
+                lambda item: stop_case_metadata(item, "source")
+            ),
+            "by_source_side": stratified_recovery_summary(
+                lambda item: (
+                    stop_case_metadata(item, "source") + "|"
+                    + stop_case_metadata(item, "side")
+                )
+            ),
+            "method_note": (
+                "Descriptive recovery rates are stratified independently by side, source module, "
+                "and source×side. Each denominator includes only complete recovered or complete "
+                "no-TP1 post-Stop paths; UNKNOWN_OR_INCOMPLETE outcomes are excluded. These "
+                "unadjusted strata do not establish causality, and small groups remain uncertain."
+            ),
+        }
+
         comparative_cohort_audit = {
-            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.0",
+            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.1",
             "status": "READY" if recovery_cohort_reached or recovery_cohort_not_reached else "INSUFFICIENT_COMPARISON_COHORTS",
             "diagnostic_only": True,
             "stop_case_count": len(stop_cases),
@@ -21622,12 +21705,15 @@ renderEventHistory();
                 "UNKNOWN_OR_INCOMPLETE": cohort_context_summary(recovery_cohort_unknown),
             },
             "factor_comparison": recovery_factor_comparison,
+            "stratified_comparison": stratified_recovery_comparison,
             "denominator_policy": (
                 "Only STOP_BEFORE_TP1 cases with post_stop_tp1_reached=true or false are included in the "
                 "recovery-rate comparison. False means the full post-Stop horizon was continuously observed "
                 "without TP1; DATA_GAP_AFTER_STOP and TRUNCATED_AT_REPLAY_END remain in UNKNOWN_OR_INCOMPLETE. "
                 "15M/1H factor rates use only READY as-of-Stop context and show Wilson 95% intervals. "
-                "No cohort result changes V2 Entry authority."
+                "Side, source, and source×side strata use the same complete-path denominator and are "
+                "descriptive, unadjusted comparisons with Wilson 95% intervals. No cohort result changes "
+                "V2 Entry authority."
             ),
         }
 
