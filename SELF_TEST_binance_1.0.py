@@ -1836,18 +1836,107 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIsNone(case["price_path_first_event_matches_execution_audit"])
         self.assertEqual(audit["first_event_counts"]["STOP_AND_TP1_SAME_CANDLE_AMBIGUOUS"], 1)
 
+    def test_chart_builder_includes_all_event_groups_and_entry_case_windows(self):
+        entry_ms = 1_800_200_000_000
+        cases = [
+            {
+                "setup_id": "CASE-LONG", "side": "LONG", "source": "REVERSAL_EARLY",
+                "candidate_time_ms": entry_ms - 900_000, "candidate_price": 100.0,
+                "entry_time_ms": entry_ms, "estimated_fill_price": 100.0,
+                "stop_loss": 95.0, "take_profit_1": 110.0, "take_profit_2": 115.0,
+                "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            },
+            {
+                "setup_id": "CASE-SHORT", "side": "SHORT", "source": "BREAKOUT_EARLY",
+                "candidate_time_ms": entry_ms + 300_000, "candidate_price": 100.0,
+                "entry_time_ms": entry_ms + 900_000, "estimated_fill_price": 100.0,
+                "stop_loss": 105.0, "take_profit_1": 90.0, "take_profit_2": 85.0,
+                "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            },
+        ]
+        minute_candles = [
+            {
+                "close_time_ms": entry_ms + offset * 60_000,
+                "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+            }
+            for offset in range(-60, 181)
+        ]
+        fifteen_candles = [
+            {
+                "close_time_ms": entry_ms + offset * 15 * 60_000,
+                "open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0,
+            }
+            for offset in range(-20, 61)
+        ]
+        event_specs = [
+            ("REVERSAL_PRE_ALERT", "LONG", "OBSERVATION_ZONE"),
+            ("REVERSAL_SETUP", "SHORT", "SETUP_ACTIVE"),
+            ("V2_PRE_BREAKOUT_WATCH_WEAKENED", "BULLISH", "COMPRESSION_DIRECTION_UNRESOLVED"),
+            ("BREAKOUT_TIMEFRAME_LIFECYCLE", "BEARISH", "RETEST_HOLD_CONTINUATION"),
+            ("DECISION_ENGINE_V2_STATE", "UNRESOLVED", "WAIT_NO_VALID_ENTRY"),
+        ]
+        events = [
+            {
+                "event_type": event_type,
+                "time_utc": datetime.fromtimestamp((entry_ms + index * 60_000) / 1000, timezone.utc).isoformat(),
+                "price": 100.0, "direction": direction, "state": state,
+                "details": "fixture event " + event_type,
+            }
+            for index, (event_type, direction, state) in enumerate(event_specs)
+        ]
+        timeline = [
+            {"entry_decision_candidate_setup_id": item["setup_id"], "entry_decision_candidate_setup_is_new": True}
+            for item in cases
+        ]
+        audit, chart = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
+            timeline, {"cases": cases},
+            execution_candles_1m=minute_candles, candles_15m=fifteen_candles,
+            candles_4h=[], swing_events=[], system_events=events,
+            start_ms=entry_ms - 10 * 60_000, end_ms=entry_ms + 2 * 60 * 60_000,
+            major_extreme_scorecard={}, path_horizon_minutes=180,
+        )
+        self.assertEqual(len(chart["system_events"]), len(events))
+        self.assertEqual(
+            {item["category"] for item in chart["system_events"]},
+            {"REVERSAL_PRE_ALERT", "REVERSAL_SETUP", "PRE_BREAKOUT_WATCH", "BREAKOUT", "DECISION"},
+        )
+        self.assertEqual(len(chart["detail_15m"]), 2)
+        self.assertEqual({item["id"] for item in chart["detail_15m"]}, {
+            "ENTRY15M|CASE-LONG", "ENTRY15M|CASE-SHORT",
+        })
+        self.assertEqual(len(chart["detail_1m"]), 2)
+        self.assertEqual({item["id"] for item in chart["detail_1m"]}, {
+            "ENTRY1M|CASE-LONG", "ENTRY1M|CASE-SHORT",
+        })
+        self.assertEqual(audit["candles"]["system_event_count"], len(events))
+        self.assertEqual(audit["candles"]["event_group_counts"]["PRE_BREAKOUT_WATCH"], 1)
+
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
             "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
             "candles_4h": [{"time_ms": 1, "open": 1, "high": 2, "low": 0.5, "close": 1.5}],
             "swings": [], "entry_markers": [], "system_events": [],
-            "detail_15m": [], "detail_1m": [], "path_cases": [],
+            "detail_15m": [{"id": "ENTRY15M|CASE-1", "candles": []}],
+            "detail_1m": [{"id": "ENTRY1M|CASE-1", "setup_id": "CASE-1", "candles": []}],
+            "system_events": [{
+                "time_ms": 1, "price": 1.5, "event_type": "BREAKOUT_DETECTED",
+                "category": "BREAKOUT", "details": "fixture event",
+            }],
+            "event_counts": {"BREAKOUT_DETECTED": 1},
+            "detail_15m": [{"id": "ENTRY15M|CASE-1", "candles": []}],
+            "detail_1m": [{"id": "ENTRY1M|CASE-1", "setup_id": "CASE-1", "candles": []}],
+            "path_cases": [],
         }, {"measured_path_count": 0})
         self.assertIn("4H · full replay overview", html)
         self.assertIn("15M · around Major pivots", html)
         self.assertIn("1M · Entry execution detail", html)
         self.assertIn("const D=", html)
         self.assertNotIn("cdn.", html.lower())
+        self.assertIn("Event history", html)
+        self.assertIn("data-event-category", html)
+        self.assertIn("enableEvents", html)
+        self.assertIn("ENTRY1M|", html)
+        self.assertIn("click to open this case", html.lower())
 
 
 class MajorExtremeEntryScorecardTests(unittest.TestCase):
