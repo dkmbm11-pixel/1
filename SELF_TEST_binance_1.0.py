@@ -1811,7 +1811,7 @@ class HistoricalReplayTests(unittest.TestCase):
             "structure_4h_active_major_leg_direction": "BULLISH",
             "decision_engine_v2_atr_15m": 1.0,
             "decision_engine_v2_atr_4h": 10.0,
-            "replay_low": 101.0,
+            "replay_low": 103.0,
             "replay_high": 106.0,
             "replay_close": 104.0,
             "price": 104.0,
