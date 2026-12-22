@@ -2139,6 +2139,43 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertNotIn("v2_reversal_short_state", long_factors)
         self.assertEqual(study["factor_comparison_by_side_and_resolution"]["SHORT"], {})
 
+    def test_15m_fallback_excludes_bar_that_opened_before_estimated_entry(self):
+        entry_ms = 1_800_600_000_000
+        case = {
+            "setup_id": "FALLBACK-OVERLAP-LONG", "side": "LONG",
+            "source": "REVERSAL_EARLY", "candidate_time_ms": entry_ms - 900_000,
+            "candidate_price": 100.0, "entry_time_ms": entry_ms,
+            "estimated_fill_price": 100.0, "stop_loss": 95.0,
+            "take_profit_1": 110.0, "take_profit_2": 115.0,
+            "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+        }
+        candles = [{
+            # This 15M bar closes after Entry but its opening range overlaps Entry.
+            "open_time_ms": entry_ms - 600_000, "close_time_ms": entry_ms + 299_999,
+            "open": 100.0, "high": 120.0, "low": 80.0, "close": 100.0,
+        }]
+        for index in range(4):
+            open_ms = entry_ms + 300_000 + index * 900_000
+            candles.append({
+                "open_time_ms": open_ms, "close_time_ms": open_ms + 899_999,
+                "open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0,
+            })
+        audit, _chart = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
+            [], {"cases": [case]}, execution_candles_1m=[],
+            candles_15m=candles, candles_4h=[], swing_events=[], system_events=[],
+            start_ms=entry_ms - 3_600_000, end_ms=entry_ms + 3_600_000,
+            major_extreme_scorecard={}, path_horizon_minutes=60,
+        )
+        self.assertEqual(case["price_path_source"], "BINANCE_USDM_FUTURES_15M_OHLC_FALLBACK")
+        self.assertEqual(case["price_path_observed_bars"], 4)
+        self.assertEqual(case["price_path_start_time_ms"], candles[1]["close_time_ms"])
+        self.assertEqual(
+            case["price_path_first_event"], "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH",
+        )
+        # Off-alignment fallback is retained as data, but not treated as a complete fixed horizon.
+        self.assertFalse(case["price_path_fixed_horizon_metrics"]["15m"]["complete"])
+        self.assertIsNone(case["price_path_fixed_horizon_metrics"]["15m"]["mfe_r"])
+
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
             "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
