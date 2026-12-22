@@ -15738,6 +15738,332 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _build_intermediate_pullback_replay_audit(timeline, swing_events):
+        """Audit each confirmed Intermediate pullback against closed 15M bars.
+
+        The zone formula mirrors the V2 trend context gate, but this diagnostic is
+        evaluated even when an earlier Daily/1H/4H/flow gate makes V2 return early.
+        It never changes the Decision Engine or authorizes an Entry.
+        """
+        rows = list(timeline or [])
+        candidates = {}
+
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def timestamp(row):
+            try:
+                return int(row.get("close_time_ms") or 0)
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
+        for event in swing_events or []:
+            if not isinstance(event, dict) or event.get("event_type") != "4H_SWING_CONFIRMED":
+                continue
+            swing = event.get("swing")
+            if not isinstance(swing, dict):
+                continue
+            if (
+                str(swing.get("layer") or "").upper() != "INTERMEDIATE"
+                or str(swing.get("role") or "").upper() not in ("PULLBACK_LOW", "PULLBACK_HIGH")
+                or not swing.get("intermediate_entry_candidate_eligible")
+            ):
+                continue
+            swing_id = str(swing.get("swing_id") or "").strip()
+            side = str(swing.get("intermediate_entry_candidate_side") or "").upper()
+            pivot = number(swing.get("price"))
+            try:
+                confirmed_at_ms = int(swing.get("confirmed_at_ms") or 0)
+            except (TypeError, ValueError, OverflowError):
+                confirmed_at_ms = 0
+            if not swing_id or side not in ("LONG", "SHORT") or pivot is None or confirmed_at_ms <= 0:
+                continue
+            candidates[swing_id] = {
+                "swing_id": swing_id,
+                "side": side,
+                "role": str(swing.get("role") or ""),
+                "pivot_price": pivot,
+                "pivot_time_ms": swing.get("pivot_time_ms"),
+                "confirmed_at_ms": confirmed_at_ms,
+                "parent_major_swing_id": swing.get("parent_major_swing_id"),
+                "major_leg_direction": swing.get("major_leg_direction"),
+                "excursion_atr_multiple": swing.get("excursion_atr_multiple"),
+            }
+
+        candidate_rows = {swing_id: [] for swing_id in candidates}
+        bar_state_counts = {}
+        for row_index, row in enumerate(rows):
+            swing_id = str(
+                row.get("structure_4h_latest_intermediate_entry_candidate_id") or ""
+            ).strip()
+            candidate = candidates.get(swing_id)
+            row["intermediate_replay_candidate_id"] = swing_id or "—"
+            row["intermediate_replay_zone_low"] = None
+            row["intermediate_replay_zone_high"] = None
+            row["intermediate_replay_zone_tolerance"] = None
+            row["intermediate_replay_zone_state"] = (
+                "NO_ACTIVE_CANDIDATE" if not swing_id else "CANDIDATE_EVENT_NOT_FOUND"
+            )
+            row["intermediate_replay_retest_confirmed_this_bar"] = False
+            row["intermediate_replay_zone_broken_this_bar"] = False
+            row["intermediate_replay_v2_blocker"] = "NOT_EVALUATED"
+            if candidate is None or timestamp(row) < candidate["confirmed_at_ms"]:
+                continue
+
+            atr15 = number(row.get("decision_engine_v2_atr_15m"))
+            atr4h = number(row.get("decision_engine_v2_atr_4h"))
+            price = number(row.get("replay_close", row.get("price")))
+            pivot = candidate["pivot_price"]
+            side = candidate["side"]
+            if atr15 is None or atr15 <= 0 or atr4h is None or atr4h <= 0 or price is None:
+                state = "MISSING_ATR_OR_PRICE"
+                zone_low = zone_high = tolerance = None
+                broken = retested = False
+            elif (side == "LONG" and pivot >= price) or (side == "SHORT" and pivot <= price):
+                state = "INVALID_PULLBACK_GEOMETRY"
+                zone_low = zone_high = tolerance = None
+                broken = retested = False
+            else:
+                tolerance = max(atr4h * 0.20, atr15 * 0.75, price * 0.0005)
+                zone_low = pivot - tolerance
+                zone_high = pivot + tolerance
+                extreme = number(row.get("replay_low" if side == "LONG" else "replay_high"))
+                close = number(row.get("replay_close", row.get("price")))
+                if extreme is None or close is None:
+                    state = "MISSING_15M_OHLC"
+                    broken = retested = False
+                else:
+                    broken = extreme < zone_low if side == "LONG" else extreme > zone_high
+                    retested = (
+                        zone_low <= extreme <= zone_high and close > pivot
+                        if side == "LONG" else
+                        zone_low <= extreme <= zone_high and close < pivot
+                    )
+                    if broken:
+                        state = "ZONE_BROKEN_THIS_BAR"
+                    elif retested:
+                        state = "RETEST_CONFIRMED_THIS_BAR"
+                    else:
+                        state = "WAITING_FOR_RETEST"
+
+            row["intermediate_replay_zone_low"] = round(zone_low, 8) if zone_low is not None else None
+            row["intermediate_replay_zone_high"] = round(zone_high, 8) if zone_high is not None else None
+            row["intermediate_replay_zone_tolerance"] = round(tolerance, 8) if tolerance is not None else None
+            row["intermediate_replay_zone_state"] = state
+            row["intermediate_replay_retest_confirmed_this_bar"] = bool(retested)
+            row["intermediate_replay_zone_broken_this_bar"] = bool(broken)
+            trend_state = str(row.get("decision_engine_v2_trend_state") or "UNKNOWN")
+            context_applied = bool(row.get("decision_engine_v2_major_wave_context_applied"))
+            if broken:
+                blocker = "ZONE_BROKEN_THIS_BAR"
+            elif retested and context_applied:
+                blocker = "CONTEXT_APPLIED_TO_TREND_STOP_REFERENCE"
+            elif retested:
+                blocker = trend_state
+            else:
+                blocker = "WAITING_FOR_RETEST"
+            row["intermediate_replay_v2_blocker"] = blocker
+            candidate_rows[swing_id].append((row_index, row, state, zone_low, zone_high, tolerance))
+
+            bar_state_counts[state] = bar_state_counts.get(state, 0) + 1
+
+        candidate_details = []
+        blocker_counts = {}
+        candidate_status_counts = {}
+        totals = {
+            "active_candidate_count": 0,
+            "active_candidate_bars": 0,
+            "candidate_bars_with_retest": 0,
+            "candidate_bars_with_zone_break": 0,
+            "retest_candidate_count": 0,
+            "zone_broken_without_retest_count": 0,
+            "expired_without_retest_count": 0,
+            "waiting_at_replay_end_count": 0,
+            "context_applied_candidate_count": 0,
+            "context_applied_bars": 0,
+            "trend_entry_candidate_bars": 0,
+            "trend_selected_entry_bars": 0,
+            "trend_plan_bars": 0,
+        }
+
+        for swing_id, candidate in sorted(
+            candidates.items(), key=lambda item: (item[1]["confirmed_at_ms"], item[0])
+        ):
+            active = candidate_rows.get(swing_id) or []
+            if not active:
+                status = "NOT_OBSERVED_AS_ACTIVE_CANDIDATE"
+                expiry_reason = "NO_ACTIVE_TIMELINE_ROWS"
+                first_retest = None
+                first_break = None
+                trend_states = {}
+                plan_samples = []
+            else:
+                totals["active_candidate_count"] += 1
+                totals["active_candidate_bars"] += len(active)
+                first_retest = next(
+                    (item for item in active if item[2] == "RETEST_CONFIRMED_THIS_BAR"), None
+                )
+                first_break = next(
+                    (item for item in active if item[2] == "ZONE_BROKEN_THIS_BAR"), None
+                )
+                totals["candidate_bars_with_retest"] += sum(
+                    1 for item in active if item[2] == "RETEST_CONFIRMED_THIS_BAR"
+                )
+                totals["candidate_bars_with_zone_break"] += sum(
+                    1 for item in active if item[2] == "ZONE_BROKEN_THIS_BAR"
+                )
+                trend_states = {}
+                plan_samples = []
+                for _, row, _, _, _, _ in active:
+                    trend_state = str(row.get("decision_engine_v2_trend_state") or "UNKNOWN")
+                    trend_states[trend_state] = trend_states.get(trend_state, 0) + 1
+                    if trend_state == "ENTRY_CANDIDATE":
+                        totals["trend_entry_candidate_bars"] += 1
+                    if str(row.get("decision_engine_v2_entry_source") or "").upper() == "TREND":
+                        totals["trend_selected_entry_bars"] += 1
+                    if bool(row.get("decision_engine_v2_major_wave_context_applied")):
+                        totals["context_applied_bars"] += 1
+                        plan_samples.append({
+                            "time_utc": row.get("time_utc"),
+                            "trend_state": trend_state,
+                            "entry": row.get("decision_engine_v2_trend_plan_entry"),
+                            "stop_loss": row.get("decision_engine_v2_trend_plan_stop_loss"),
+                            "take_profit_1": row.get("decision_engine_v2_trend_plan_take_profit_1"),
+                            "risk_reward_1": row.get("decision_engine_v2_trend_plan_risk_reward_1"),
+                            "base_stop_loss": row.get("decision_engine_v2_trend_base_stop_loss"),
+                            "base_risk_reward_1": row.get("decision_engine_v2_trend_base_risk_reward_1"),
+                            "stop_risk_expansion": row.get("decision_engine_v2_trend_stop_risk_expansion"),
+                            "risk_reward_delta": row.get("decision_engine_v2_trend_risk_reward_delta"),
+                            "major_wave_stop_reference_price": row.get(
+                                "decision_engine_v2_major_wave_stop_reference_price"
+                            ),
+                        })
+                        totals["trend_plan_bars"] += 1
+
+                last_index = active[-1][0]
+                if last_index >= len(rows) - 1:
+                    expiry_reason = "ACTIVE_AT_REPLAY_END"
+                else:
+                    next_row = rows[last_index + 1]
+                    next_candidate = str(
+                        next_row.get("structure_4h_latest_intermediate_entry_candidate_id") or ""
+                    ).strip()
+                    next_major = str(
+                        next_row.get("structure_4h_active_major_swing_id") or ""
+                    ).strip()
+                    if next_candidate and next_candidate != swing_id:
+                        expiry_reason = "REPLACED_BY_NEW_ACTIVE_INTERMEDIATE"
+                    elif next_major and candidate.get("parent_major_swing_id") and (
+                        next_major != str(candidate["parent_major_swing_id"])
+                    ):
+                        expiry_reason = "MAJOR_CONTEXT_CHANGED"
+                    elif not next_candidate:
+                        expiry_reason = "NO_LONGER_SELECTED_AS_ACTIVE_CANDIDATE"
+                    else:
+                        expiry_reason = "ACTIVE_CANDIDATE_TIMELINE_GAP"
+
+                if first_retest:
+                    status = "RETEST_CONFIRMED"
+                    totals["retest_candidate_count"] += 1
+                    retest_row = first_retest[1]
+                    applied = bool(retest_row.get("decision_engine_v2_major_wave_context_applied"))
+                    blocker = (
+                        "CONTEXT_APPLIED_TO_TREND_STOP_REFERENCE" if applied else
+                        str(retest_row.get("decision_engine_v2_trend_state") or "UNKNOWN")
+                    )
+                    blocker_counts[blocker] = blocker_counts.get(blocker, 0) + 1
+                elif first_break:
+                    status = "ZONE_BROKEN_WITHOUT_RETEST"
+                    totals["zone_broken_without_retest_count"] += 1
+                elif expiry_reason == "ACTIVE_AT_REPLAY_END":
+                    status = "WAITING_AT_REPLAY_END"
+                    totals["waiting_at_replay_end_count"] += 1
+                else:
+                    status = "EXPIRED_WITHOUT_RETEST"
+                    totals["expired_without_retest_count"] += 1
+
+                applied_on_candidate = any(
+                    bool(row.get("decision_engine_v2_major_wave_context_applied"))
+                    for _, row, _, _, _, _ in active
+                )
+                if applied_on_candidate:
+                    totals["context_applied_candidate_count"] += 1
+
+            candidate_status_counts[status] = candidate_status_counts.get(status, 0) + 1
+            first_retest_payload = None
+            if first_retest:
+                retest_row = first_retest[1]
+                first_retest_payload = {
+                    "time_utc": retest_row.get("time_utc"),
+                    "price": retest_row.get("replay_close", retest_row.get("price")),
+                    "trend_state": retest_row.get("decision_engine_v2_trend_state"),
+                    "major_wave_context_status": retest_row.get(
+                        "decision_engine_v2_major_wave_context_status"
+                    ),
+                    "major_wave_context_applied": bool(
+                        retest_row.get("decision_engine_v2_major_wave_context_applied")
+                    ),
+                    "entry_state": retest_row.get("decision_engine_v2_entry_state"),
+                    "entry_source": retest_row.get("decision_engine_v2_entry_source"),
+                    "daily_bias": retest_row.get("decision_engine_v2_daily_bias"),
+                    "structure_1h": retest_row.get("structure_1h"),
+                    "structure_4h": retest_row.get("structure_4h"),
+                    "v2_blocker": retest_row.get("intermediate_replay_v2_blocker"),
+                }
+            first_break_payload = None
+            if first_break:
+                break_row = first_break[1]
+                first_break_payload = {
+                    "time_utc": break_row.get("time_utc"),
+                    "price": break_row.get("replay_close", break_row.get("price")),
+                    "zone_low": first_break[3],
+                    "zone_high": first_break[4],
+                    "side": candidate["side"],
+                }
+            candidate_details.append({
+                **candidate,
+                "status": status,
+                "active_bar_count": len(active),
+                "first_active_time_utc": active[0][1].get("time_utc") if active else None,
+                "last_active_time_utc": active[-1][1].get("time_utc") if active else None,
+                "expiry_reason": expiry_reason,
+                "first_retest": first_retest_payload,
+                "first_zone_break": first_break_payload,
+                "trend_state_counts_while_active": dict(sorted(trend_states.items())),
+                "trend_plan_samples_after_context_application": plan_samples,
+            })
+
+        return {
+            "status": "READY",
+            "method": "CLOSED_15M_OHLC_RETEST_AUDIT_MATCHING_V2_ZONE_FORMULA",
+            "zone_formula": (
+                "tolerance=max(0.20*ATR4H, 0.75*ATR15M, 0.0005*price); "
+                "LONG retest: zone_low<=15M low<=zone_high and close>pivot; "
+                "SHORT retest: zone_low<=15M high<=zone_high and close<pivot; "
+                "zone break is tested first, matching V2."
+            ),
+            "lookahead_control": (
+                "A candidate is audited only on Replay bars at or after its confirmed_at_ms; "
+                "each test uses that bar's closed 15M OHLC and as-of ATR values."
+            ),
+            "diagnostic_scope": (
+                "The zone is evaluated independently of earlier Daily/1H/4H/flow gates so Replay can "
+                "show whether those gates blocked a coincident retest. No V2 gate or Entry authority changes."
+            ),
+            "candidate_event_count": len(candidates),
+            **totals,
+            "candidate_status_counts": dict(sorted(candidate_status_counts.items())),
+            "bar_state_counts": dict(sorted(bar_state_counts.items())),
+            "v2_blocker_at_first_retest_counts": dict(sorted(blocker_counts.items())),
+            "candidates": candidate_details,
+            "verified_fill_count": 0,
+        }
+
+    @staticmethod
     def _build_4h_swing_confirmed_event(swing, replay_time_utc, replay_price, replay_time_ms):
         """Store each complete 4H swing exactly once in the JSON event stream."""
         swing = dict(swing) if isinstance(swing, dict) else {}
@@ -24126,6 +24452,82 @@ class HistoricalReplayEngine:
                     "sweep_detection_scope",
                 ):
                     row[reversal_prefix + "_" + lane_field] = reversal_lane.get(lane_field)
+            v2_market_location = decision_v2.get("market_location") or {}
+            v2_structures = v2_market_location.get("structures") or {}
+            v2_trend = decision_v2.get("trend") or {}
+            v2_trend_plan = v2_trend.get("plan") or {}
+            try:
+                v2_atr15 = float((v2_structures.get("15m") or {}).get("atr"))
+                if not math.isfinite(v2_atr15) or v2_atr15 <= 0:
+                    v2_atr15 = price * 0.0015
+            except (TypeError, ValueError, OverflowError):
+                v2_atr15 = price * 0.0015
+            try:
+                v2_atr4h = float((v2_structures.get("4h") or {}).get("atr"))
+                if not math.isfinite(v2_atr4h) or v2_atr4h <= 0:
+                    v2_atr4h = None
+            except (TypeError, ValueError, OverflowError):
+                v2_atr4h = None
+            v2_daily_bias = str(v2_market_location.get("daily_bias") or "UNKNOWN").upper()
+            v2_trend_side = "LONG" if v2_daily_bias == "BULLISH" else (
+                "SHORT" if v2_daily_bias == "BEARISH" else None
+            )
+            v2_trend_base_stop = None
+            if v2_trend_side and len(c15) >= 4:
+                if v2_trend_side == "LONG":
+                    v2_trend_base_stop = min(float(item["low"]) for item in c15[-4:]) - v2_atr15 * 0.18
+                else:
+                    v2_trend_base_stop = max(float(item["high"]) for item in c15[-4:]) + v2_atr15 * 0.18
+            v2_trend_base_rr = None
+            try:
+                plan_entry = float(v2_trend_plan.get("entry"))
+                plan_tp1 = float(v2_trend_plan.get("take_profit_1"))
+                base_risk = (
+                    plan_entry - v2_trend_base_stop if v2_trend_side == "LONG"
+                    else v2_trend_base_stop - plan_entry
+                )
+                base_reward = (
+                    plan_tp1 - plan_entry if v2_trend_side == "LONG"
+                    else plan_entry - plan_tp1
+                )
+                if (
+                    v2_trend_base_stop is not None and base_risk > 0 and base_reward > 0
+                    and math.isfinite(base_risk) and math.isfinite(base_reward)
+                ):
+                    v2_trend_base_rr = round(base_reward / base_risk, 6)
+            except (TypeError, ValueError, OverflowError):
+                v2_trend_base_rr = None
+            v2_trend_actual_stop = v2_trend_plan.get("stop_loss")
+            v2_trend_actual_rr = v2_trend_plan.get("risk_reward_1")
+            v2_trend_stop_risk_expansion = None
+            v2_trend_rr_delta = None
+            try:
+                if v2_trend_base_stop is not None and v2_trend_actual_stop is not None:
+                    v2_trend_stop_risk_expansion = round(
+                        abs(plan_entry - float(v2_trend_actual_stop))
+                        - abs(plan_entry - v2_trend_base_stop), 8
+                    )
+                if v2_trend_base_rr is not None and v2_trend_actual_rr is not None:
+                    v2_trend_rr_delta = round(float(v2_trend_actual_rr) - v2_trend_base_rr, 6)
+            except (TypeError, ValueError, OverflowError, UnboundLocalError):
+                v2_trend_stop_risk_expansion = None
+                v2_trend_rr_delta = None
+
+            row["decision_engine_v2_atr_15m"] = round(v2_atr15, 8)
+            row["decision_engine_v2_atr_4h"] = round(v2_atr4h, 8) if v2_atr4h is not None else None
+            row["decision_engine_v2_trend_plan_entry"] = v2_trend_plan.get("entry")
+            row["decision_engine_v2_trend_plan_stop_loss"] = v2_trend_plan.get("stop_loss")
+            row["decision_engine_v2_trend_plan_take_profit_1"] = v2_trend_plan.get("take_profit_1")
+            row["decision_engine_v2_trend_plan_risk_reward_1"] = v2_trend_plan.get("risk_reward_1")
+            row["decision_engine_v2_trend_plan_structural_ready"] = bool(
+                v2_trend_plan.get("structural_ready")
+            )
+            row["decision_engine_v2_trend_base_stop_loss"] = (
+                round(v2_trend_base_stop, 8) if v2_trend_base_stop is not None else None
+            )
+            row["decision_engine_v2_trend_base_risk_reward_1"] = v2_trend_base_rr
+            row["decision_engine_v2_trend_stop_risk_expansion"] = v2_trend_stop_risk_expansion
+            row["decision_engine_v2_trend_risk_reward_delta"] = v2_trend_rr_delta
             row["decision_engine_v2_breakout_state"] = (decision_v2.get("breakout") or {}).get("state", "UNKNOWN")
             row["decision_engine_v2_breakout_direction"] = (decision_v2.get("breakout") or {}).get("direction", "UNRESOLVED")
             row["decision_engine_v2_trend_state"] = (decision_v2.get("trend") or {}).get("state", "UNKNOWN")
@@ -24347,6 +24749,9 @@ class HistoricalReplayEngine:
         four_hour_swing_events = [
             event for event in events if event.get("event_type") == "4H_SWING_CONFIRMED"
         ]
+        intermediate_replay_audit = cls._build_intermediate_pullback_replay_audit(
+            timeline, four_hour_swing_events,
+        )
         four_hour_swing_layer_event_counts = {}
         four_hour_swing_role_event_counts = {}
         for event in four_hour_swing_events:
@@ -24373,6 +24778,7 @@ class HistoricalReplayEngine:
                 "Direction from the active Major pivot into its current leg; this is NOT overall Market Bias."
             ),
             "intermediate_entry_policy": cached_4h_swing_map.get("intermediate_entry_policy"),
+            "intermediate_replay_audit": intermediate_replay_audit,
             "intermediate_entry_candidate_count_latest_window": cached_4h_swing_map.get(
                 "intermediate_entry_candidate_count", 0
             ),

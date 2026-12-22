@@ -1661,6 +1661,165 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
 
 
 class HistoricalReplayTests(unittest.TestCase):
+    def test_intermediate_pullback_replay_audit_detects_retest_blocker_and_stop_rr_impact(self):
+        confirmed = 1_700_000_000_000
+        swing = {
+            "swing_id": "4H:LOW:1700000000000",
+            "layer": "INTERMEDIATE",
+            "role": "PULLBACK_LOW",
+            "type": "LOW",
+            "price": 100.0,
+            "pivot_time_ms": confirmed - 4 * 60 * 60 * 1000,
+            "confirmed_at_ms": confirmed,
+            "parent_major_swing_id": "4H:LOW:1699990000000",
+            "major_leg_direction": "BULLISH",
+            "intermediate_entry_candidate_eligible": True,
+            "intermediate_entry_candidate_side": "LONG",
+            "excursion_atr_multiple": 2.0,
+        }
+
+        def row(offset, low, close, *, trend="WAIT_SPOT_FUTURES_FLOW", applied=False,
+                stop=None, rr=None, base_stop=95.0, base_rr=2.0):
+            stamp = confirmed + offset
+            return {
+                "close_time_ms": stamp,
+                "time_utc": datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(),
+                "structure_4h_latest_intermediate_entry_candidate_id": swing["swing_id"],
+                "structure_4h_active_major_swing_id": swing["parent_major_swing_id"],
+                "replay_low": low,
+                "replay_high": close + 1.0,
+                "replay_close": close,
+                "price": close,
+                "decision_engine_v2_atr_15m": 1.0,
+                "decision_engine_v2_atr_4h": 10.0,
+                "decision_engine_v2_trend_state": trend,
+                "decision_engine_v2_major_wave_context_status": (
+                    "APPLIED_TO_TREND_STOP_REFERENCE" if applied else "ACTIVE_PULLBACK_CONTEXT_AVAILABLE"
+                ),
+                "decision_engine_v2_major_wave_context_applied": applied,
+                "decision_engine_v2_entry_state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+                "decision_engine_v2_entry_source": "TREND" if applied else "—",
+                "decision_engine_v2_daily_bias": "BULLISH",
+                "structure_1h": "BULLISH_HH_HL",
+                "structure_4h": "BULLISH_HH_HL",
+                "decision_engine_v2_trend_plan_entry": 105.0 if applied else None,
+                "decision_engine_v2_trend_plan_stop_loss": stop,
+                "decision_engine_v2_trend_plan_take_profit_1": 125.0 if applied else None,
+                "decision_engine_v2_trend_plan_risk_reward_1": rr,
+                "decision_engine_v2_trend_base_stop_loss": base_stop,
+                "decision_engine_v2_trend_base_risk_reward_1": base_rr,
+                "decision_engine_v2_trend_stop_risk_expansion": (
+                    abs(105.0 - stop) - abs(105.0 - base_stop) if applied and stop is not None else None
+                ),
+                "decision_engine_v2_trend_risk_reward_delta": rr - base_rr if applied and rr is not None else None,
+                "decision_engine_v2_major_wave_stop_reference_price": 100.0 if applied else None,
+            }
+
+        rows = [
+            row(15 * 60 * 1000, 103.0, 104.0),
+            row(30 * 60 * 1000, 102.0, 106.0),
+            row(45 * 60 * 1000, 100.5, 106.0, trend="ENTRY_CANDIDATE",
+                applied=True, stop=93.0, rr=1.67, base_stop=95.0, base_rr=2.0),
+        ]
+        audit = APP.HistoricalReplayEngine._build_intermediate_pullback_replay_audit(
+            rows, [{"event_type": "4H_SWING_CONFIRMED", "swing": swing}],
+        )
+        candidate = audit["candidates"][0]
+        self.assertEqual(candidate["status"], "RETEST_CONFIRMED")
+        self.assertEqual(candidate["first_retest"]["trend_state"], "WAIT_SPOT_FUTURES_FLOW")
+        self.assertFalse(candidate["first_retest"]["major_wave_context_applied"])
+        self.assertEqual(audit["context_applied_candidate_count"], 1)
+        self.assertEqual(audit["trend_entry_candidate_bars"], 1)
+        self.assertEqual(audit["trend_selected_entry_bars"], 1)
+        self.assertAlmostEqual(
+            candidate["trend_plan_samples_after_context_application"][0]["risk_reward_delta"],
+            -0.33, places=6,
+        )
+        self.assertEqual(rows[1]["intermediate_replay_zone_state"], "RETEST_CONFIRMED_THIS_BAR")
+        self.assertEqual(rows[1]["intermediate_replay_v2_blocker"], "WAIT_SPOT_FUTURES_FLOW")
+        self.assertEqual(rows[2]["intermediate_replay_zone_state"], "RETEST_CONFIRMED_THIS_BAR")
+        self.assertEqual(audit["verified_fill_count"], 0)
+
+    def test_intermediate_pullback_replay_audit_distinguishes_zone_break_and_expiry(self):
+        confirmed = 1_700_000_000_000
+        broken_swing = {
+            "swing_id": "4H:LOW:1700000000000",
+            "layer": "INTERMEDIATE", "role": "PULLBACK_LOW", "type": "LOW",
+            "price": 100.0, "pivot_time_ms": confirmed - 10_000,
+            "confirmed_at_ms": confirmed, "parent_major_swing_id": "MAJOR_A",
+            "intermediate_entry_candidate_eligible": True,
+            "intermediate_entry_candidate_side": "LONG",
+        }
+        waiting_swing = {
+            **broken_swing,
+            "swing_id": "4H:HIGH:1700000000000",
+            "role": "PULLBACK_HIGH", "type": "HIGH", "price": 120.0,
+            "parent_major_swing_id": "MAJOR_B",
+            "intermediate_entry_candidate_side": "SHORT",
+        }
+
+        def make_row(stamp, candidate_id, major_id, *, low, high, close):
+            return {
+                "close_time_ms": stamp,
+                "time_utc": datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(),
+                "structure_4h_latest_intermediate_entry_candidate_id": candidate_id,
+                "structure_4h_active_major_swing_id": major_id,
+                "replay_low": low, "replay_high": high, "replay_close": close, "price": close,
+                "decision_engine_v2_atr_15m": 1.0, "decision_engine_v2_atr_4h": 10.0,
+                "decision_engine_v2_trend_state": "WAIT_1H_4H_ALIGNMENT",
+                "decision_engine_v2_major_wave_context_applied": False,
+            }
+
+        rows = [
+            make_row(confirmed + 15 * 60 * 1000, broken_swing["swing_id"], "MAJOR_A",
+                     low=97.0, high=105.0, close=99.0),
+            make_row(confirmed + 30 * 60 * 1000, waiting_swing["swing_id"], "MAJOR_B",
+                     low=116.0, high=117.0, close=116.5),
+            make_row(confirmed + 45 * 60 * 1000, "", "MAJOR_B",
+                     low=119.0, high=123.0, close=121.0),
+        ]
+        audit = APP.HistoricalReplayEngine._build_intermediate_pullback_replay_audit(
+            rows,
+            [
+                {"event_type": "4H_SWING_CONFIRMED", "swing": broken_swing},
+                {"event_type": "4H_SWING_CONFIRMED", "swing": waiting_swing},
+            ],
+        )
+        by_id = {item["swing_id"]: item for item in audit["candidates"]}
+        self.assertEqual(by_id[broken_swing["swing_id"]]["status"], "ZONE_BROKEN_WITHOUT_RETEST")
+        self.assertEqual(by_id[waiting_swing["swing_id"]]["status"], "EXPIRED_WITHOUT_RETEST")
+        self.assertEqual(
+            by_id[waiting_swing["swing_id"]]["expiry_reason"],
+            "NO_LONGER_SELECTED_AS_ACTIVE_CANDIDATE",
+        )
+        self.assertEqual(rows[0]["intermediate_replay_zone_state"], "ZONE_BROKEN_THIS_BAR")
+
+    def test_intermediate_pullback_replay_audit_rejects_pre_confirmation_rows(self):
+        confirmed = 1_700_000_000_000
+        swing = {
+            "swing_id": "4H:LOW:1700000000000",
+            "layer": "INTERMEDIATE", "role": "PULLBACK_LOW", "type": "LOW",
+            "price": 100.0, "pivot_time_ms": confirmed - 100_000,
+            "confirmed_at_ms": confirmed, "parent_major_swing_id": "MAJOR_A",
+            "intermediate_entry_candidate_eligible": True,
+            "intermediate_entry_candidate_side": "LONG",
+        }
+        row = {
+            "close_time_ms": confirmed - 1,
+            "structure_4h_latest_intermediate_entry_candidate_id": swing["swing_id"],
+            "decision_engine_v2_atr_15m": 1.0, "decision_engine_v2_atr_4h": 10.0,
+            "replay_low": 100.5, "replay_high": 102.0, "replay_close": 101.0,
+            "decision_engine_v2_trend_state": "WAIT_1H_4H_ALIGNMENT",
+            "decision_engine_v2_major_wave_context_applied": False,
+        }
+        audit = APP.HistoricalReplayEngine._build_intermediate_pullback_replay_audit(
+            [row], [{"event_type": "4H_SWING_CONFIRMED", "swing": swing}],
+        )
+        self.assertEqual(audit["active_candidate_count"], 0)
+        self.assertEqual(audit["candidates"][0]["status"], "NOT_OBSERVED_AS_ACTIVE_CANDIDATE")
+        self.assertEqual(row["intermediate_replay_zone_state"], "CANDIDATE_EVENT_NOT_FOUND")
+
+
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}
         first, first_bars = APP.HistoricalReplayEngine._record_candidate_setup(
