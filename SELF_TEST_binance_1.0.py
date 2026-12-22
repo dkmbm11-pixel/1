@@ -2119,7 +2119,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
             [long_case, duplicate, short_case]
         )
-        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.1")
+        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.2")
         self.assertEqual(study["unique_setup_count"], 2)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
         self.assertEqual(study["estimated_entry_touch_case_count"], 2)
@@ -2141,7 +2141,8 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
 
     def test_entry_signal_chronology_keeps_same_timestamp_setups_together(self):
         cases = []
-        timestamps = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 6_000, 7_000, 8_000, 9_000]
+        ten_hours_ms = 10 * 60 * 60 * 1000
+        timestamps = [ten_hours_ms * value for value in (1, 2, 3, 4, 5, 5, 6, 7, 8, 9)]
         for index, candidate_ms in enumerate(timestamps):
             barrier = "PROFIT_1R_FIRST" if index % 2 == 0 else "LOSS_1R_FIRST"
             metric = {
@@ -2156,10 +2157,20 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
                 "side": "LONG", "source": "REVERSAL_EARLY",
                 "path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
                 "candidate_time_ms": candidate_ms,
-                "entry_time_ms": candidate_ms + 60_000,
+                "entry_time_ms": (
+                    candidate_ms + 9 * 60 * 60 * 1000 + 30 * 60 * 1000
+                    if index == 6 else candidate_ms + 60_000
+                ),
+                "path_end_time_ms": (
+                    None if index == 6 else candidate_ms + 60_000 + 8 * 60 * 60 * 1000
+                ),
                 "entry_price": 100.0,
                 "fixed_horizon_metrics": {
-                    horizon: dict(metric)
+                    horizon: {
+                        **dict(metric),
+                        "observed_bars": 480 if horizon == "8h" else 60,
+                        "interval_ms": 60_000,
+                    }
                     for horizon in ("15m", "1h", "4h", "8h")
                 },
             })
@@ -2185,21 +2196,23 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             cases + [duplicate]
         )
         validation = study["chronological_validation"]
-        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.0")
+        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.1")
         self.assertEqual(validation["status"], "READY")
         self.assertEqual(study["unique_setup_count"], 11)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
         self.assertEqual(study["estimated_entry_touch_case_count"], 11)
         self.assertEqual(validation["candidate_timestamped_case_count"], 10)
         self.assertEqual(validation["missing_candidate_timestamp_case_count"], 1)
-        self.assertEqual(validation["discovery_case_count"], 7)
+        self.assertEqual(validation["discovery_pre_purge_case_count"], 7)
+        self.assertEqual(validation["discovery_purged_overlap_case_count"], 1)
+        self.assertEqual(validation["discovery_case_count"], 6)
         self.assertEqual(validation["holdout_case_count"], 3)
-        self.assertEqual(validation["split_boundary_candidate_time_ms"], 7_000)
-        self.assertEqual(validation["discovery"]["end_candidate_time_ms"], 6_000)
-        self.assertEqual(validation["holdout"]["start_candidate_time_ms"], 7_000)
+        self.assertEqual(validation["split_boundary_candidate_time_ms"], 7 * ten_hours_ms)
+        self.assertEqual(validation["discovery"]["end_candidate_time_ms"], 5 * ten_hours_ms)
+        self.assertEqual(validation["holdout"]["start_candidate_time_ms"], 7 * ten_hours_ms)
         discovery = validation["discovery"]["overall"]["horizons"]["4h"]
         holdout = validation["holdout"]["overall"]["horizons"]["4h"]
-        self.assertEqual(discovery["profit_1r_first_count"], 4)
+        self.assertEqual(discovery["profit_1r_first_count"], 3)
         self.assertEqual(discovery["loss_1r_first_count"], 3)
         self.assertEqual(holdout["profit_1r_first_count"], 1)
         self.assertEqual(holdout["loss_1r_first_count"], 2)
