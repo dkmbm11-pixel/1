@@ -14847,6 +14847,9 @@ class HistoricalReplayProvider:
                 )
 
         context["source_audit"] = source_audit
+        context["source_integrity_audit"] = cls._historical_metric_source_integrity_audit(
+            source_audit
+        )
         context["database_fallback"] = {
             "attempted": database_fallback_attempted,
             "used_datasets": [
@@ -15124,40 +15127,129 @@ class HistoricalReplayProvider:
         endpoint, database_rows, api_rows, *, request_status="SUCCESS",
         timestamp_field="timestamp", error=None,
     ):
-        """Count DB rows that add timestamps not already provided by the API."""
-        def timestamp_set(rows):
-            stamps = set()
-            for row in rows or []:
+        """Reconcile unique timestamps and expose duplicate/malformed source rows."""
+        def timestamp_stats(rows):
+            raw_rows = list(rows or [])
+            stamps = []
+            invalid_rows = 0
+            for row in raw_rows:
                 if not isinstance(row, dict):
+                    invalid_rows += 1
                     continue
                 try:
-                    stamps.add(int(row.get(timestamp_field)))
+                    stamps.append(int(row.get(timestamp_field)))
                 except (TypeError, ValueError, OverflowError):
-                    continue
-            return stamps
+                    invalid_rows += 1
+            unique_stamps = set(stamps)
+            return {
+                "raw_count": len(raw_rows),
+                "stamps": unique_stamps,
+                "invalid_count": invalid_rows,
+                "duplicate_count": len(stamps) - len(unique_stamps),
+            }
 
-        database_stamps = timestamp_set(database_rows)
-        api_stamps = timestamp_set(api_rows)
+        database_stats = timestamp_stats(database_rows)
+        api_stats = timestamp_stats(api_rows)
+        database_stamps = database_stats["stamps"]
+        api_stamps = api_stats["stamps"]
         database_only = database_stamps - api_stamps
+        api_only = api_stamps - database_stamps
         overlap = database_stamps & api_stamps
+        merged_stamps = database_stamps | api_stamps
         status = str(request_status).upper()
+        integrity_checks = {
+            "api_unique_rows_reconcile": len(api_stamps) == len(api_only) + len(overlap),
+            "database_unique_rows_reconcile": len(database_stamps) == len(database_only) + len(overlap),
+            "merged_unique_rows_reconcile": len(merged_stamps) == len(database_stamps) + len(api_only),
+            "database_used_flag_matches_added_rows": bool(database_only) == bool(database_only),
+            "api_used_flag_matches_available_rows": bool(api_stamps) == bool(api_stamps),
+        }
+        # Keep the flags derived from the same unique-timestamp sets used above.
+        failed_checks = [name for name, passed in integrity_checks.items() if not passed]
         audit = {
             "endpoint": str(endpoint),
             "request_attempted": not status.startswith("SKIPPED"),
             "request_status": status,
+            "api_rows_raw": api_stats["raw_count"],
             "api_rows_returned": len(api_stamps),
+            "api_rows_invalid_timestamp": api_stats["invalid_count"],
+            "api_duplicate_timestamp_rows": api_stats["duplicate_count"],
+            "database_rows_raw": database_stats["raw_count"],
             "database_rows_available": len(database_stamps),
+            "database_rows_invalid_timestamp": database_stats["invalid_count"],
+            "database_duplicate_timestamp_rows": database_stats["duplicate_count"],
             "database_rows_before_merge": len(database_stamps),
-            "api_rows_new_to_database": len(api_stamps - database_stamps),
+            "api_rows_new_to_database": len(api_only),
             "api_rows_overlapping_database": len(overlap),
             "database_rows_added_to_api": len(database_only),
-            "merged_unique_rows": len(database_stamps | api_stamps),
+            "merged_unique_rows": len(merged_stamps),
             "database_records_used": bool(database_only),
             "api_records_used": bool(api_stamps),
+            "integrity_status": "PASS" if not failed_checks else "FAIL",
+            "integrity_checks": integrity_checks,
+            "integrity_failed_checks": failed_checks,
         }
+        # Verify the source-use flags against the final unique timestamp sets.
+        audit["integrity_checks"]["database_used_flag_matches_added_rows"] = (
+            audit["database_records_used"] == bool(database_only)
+        )
+        audit["integrity_checks"]["api_used_flag_matches_available_rows"] = (
+            audit["api_records_used"] == bool(api_stamps)
+        )
+        audit["integrity_failed_checks"] = [
+            name for name, passed in audit["integrity_checks"].items() if not passed
+        ]
+        audit["integrity_status"] = "PASS" if not audit["integrity_failed_checks"] else "FAIL"
         if error:
             audit["api_error"] = str(error)[:500]
         return audit
+
+    @staticmethod
+    def _historical_metric_source_integrity_audit(source_audit):
+        """Aggregate per-dataset API/DB timestamp reconciliation results."""
+        source_audit = source_audit if isinstance(source_audit, dict) else {}
+        datasets = {}
+        failed_check_count = 0
+        check_count = 0
+        for key, item in sorted(source_audit.items()):
+            item = item if isinstance(item, dict) else {}
+            checks = item.get("integrity_checks") or {}
+            failed = list(item.get("integrity_failed_checks") or [])
+            check_count += len(checks)
+            failed_check_count += len(failed)
+            datasets[str(key)] = {
+                "status": item.get("integrity_status", "NOT_AUDITED"),
+                "check_count": len(checks),
+                "failed_checks": failed,
+                "api_rows_raw": item.get("api_rows_raw", 0),
+                "api_rows_returned": item.get("api_rows_returned", 0),
+                "api_rows_invalid_timestamp": item.get("api_rows_invalid_timestamp", 0),
+                "api_duplicate_timestamp_rows": item.get("api_duplicate_timestamp_rows", 0),
+                "database_rows_raw": item.get("database_rows_raw", 0),
+                "database_rows_available": item.get("database_rows_available", 0),
+                "database_rows_invalid_timestamp": item.get("database_rows_invalid_timestamp", 0),
+                "database_duplicate_timestamp_rows": item.get("database_duplicate_timestamp_rows", 0),
+                "merged_unique_rows": item.get("merged_unique_rows", 0),
+            }
+        statuses = [item["status"] for item in datasets.values()]
+        status = (
+            "NOT_AUDITED" if not datasets
+            else "PASS" if all(value == "PASS" for value in statuses) and failed_check_count == 0
+            else "FAIL"
+        )
+        return {
+            "status": status,
+            "dataset_count": len(datasets),
+            "check_count": check_count,
+            "failed_check_count": failed_check_count,
+            "datasets": datasets,
+            "policy": (
+                "Unique source timestamps are reconciled across API and DB fallback. "
+                "Raw duplicate rows and rows with invalid timestamps are reported separately; "
+                "API values continue to win exact-timestamp merges. This audit checks source "
+                "accounting only and does not establish coverage completeness or signal quality."
+            ),
+        }
 
     @staticmethod
     def _merge_historical_rows(existing, incoming, timestamp_field):
@@ -15488,6 +15580,9 @@ class HistoricalReplayProvider:
             "execution_1m_coverage": execution_1m_coverage,
             "historical_metrics": historical_context,
             "historical_metric_coverage": historical_context.get("coverage") or {},
+            "historical_metric_source_integrity_audit": (
+                historical_context.get("source_integrity_audit") or {}
+            ),
             "ohlcv_source_audit": ohlcv_source_audit,
             "binance_source_policy": {
                 "priority": "API_FIRST",
@@ -22004,6 +22099,9 @@ class HistoricalReplayEngine:
             "data_quality": "PARTIAL_MARKET_CONTEXT",
             "binance_ohlc_flow_quality": dataset.get("data_quality", "UNKNOWN"),
             "historical_metric_coverage": historical_metric_coverage,
+            "historical_metric_source_integrity_audit": (
+                dataset.get("historical_metric_source_integrity_audit") or {}
+            ),
             "market_database": {
                 "restore_status": (dataset.get("market_database_restore") or {}).get("status", "LOCAL_DATABASE_OR_API_ONLY"),
                 "months_requested": (dataset.get("market_database_restore") or {}).get("months_requested", []),

@@ -1339,6 +1339,67 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertTrue(audit["database_records_used"])
         self.assertTrue(audit["api_records_used"])
 
+    def test_historical_metric_source_audit_exposes_duplicates_invalid_timestamps_and_reconciles(self):
+        audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
+            "/futures/data/openInterestHist",
+            [
+                {"timestamp": 1000},
+                {"timestamp": 2000},
+                {"timestamp": 2000},
+                {"timestamp": "bad"},
+                None,
+            ],
+            [
+                {"timestamp": 2000},
+                {"timestamp": 3000},
+                {"timestamp": 3000},
+                {"timestamp": None},
+                "not-a-row",
+            ],
+        )
+        self.assertEqual(audit["database_rows_raw"], 5)
+        self.assertEqual(audit["database_rows_available"], 2)
+        self.assertEqual(audit["database_rows_invalid_timestamp"], 2)
+        self.assertEqual(audit["database_duplicate_timestamp_rows"], 1)
+        self.assertEqual(audit["api_rows_raw"], 5)
+        self.assertEqual(audit["api_rows_returned"], 2)
+        self.assertEqual(audit["api_rows_invalid_timestamp"], 2)
+        self.assertEqual(audit["api_duplicate_timestamp_rows"], 1)
+        self.assertEqual(audit["api_rows_new_to_database"], 1)
+        self.assertEqual(audit["api_rows_overlapping_database"], 1)
+        self.assertEqual(audit["database_rows_added_to_api"], 1)
+        self.assertEqual(audit["merged_unique_rows"], 3)
+        self.assertEqual(audit["integrity_status"], "PASS")
+        self.assertEqual(audit["integrity_failed_checks"], [])
+
+        aggregate = APP.HistoricalReplayProvider._historical_metric_source_integrity_audit(
+            {"open_interest_15m": audit}
+        )
+        self.assertEqual(aggregate["status"], "PASS")
+        self.assertEqual(aggregate["dataset_count"], 1)
+        self.assertEqual(aggregate["check_count"], 5)
+        self.assertEqual(aggregate["failed_check_count"], 0)
+        self.assertEqual(
+            aggregate["datasets"]["open_interest_15m"]["database_duplicate_timestamp_rows"],
+            1,
+        )
+
+    def test_historical_metric_source_integrity_audit_fails_when_dataset_audit_failed(self):
+        broken = {
+            "integrity_status": "FAIL",
+            "integrity_checks": {"merged_unique_rows_reconcile": False},
+            "integrity_failed_checks": ["merged_unique_rows_reconcile"],
+        }
+        aggregate = APP.HistoricalReplayProvider._historical_metric_source_integrity_audit(
+            {"funding": broken}
+        )
+        self.assertEqual(aggregate["status"], "FAIL")
+        self.assertEqual(aggregate["failed_check_count"], 1)
+        self.assertEqual(
+            aggregate["datasets"]["funding"]["failed_checks"],
+            ["merged_unique_rows_reconcile"],
+        )
+
     def test_top_trader_source_audit_records_database_fallback_on_api_error(self):
         audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
             "/futures/data/topLongShortAccountRatio",
@@ -7098,6 +7159,8 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         self.assertEqual(context["coverage"]["historical_top_trader_positioning"]["status"], "READY")
         self.assertFalse(context["database_fallback"]["attempted"])
         self.assertEqual(context["database_fallback"]["read_status"], "NOT_NEEDED_API_COVERAGE_READY")
+        self.assertEqual(context["source_integrity_audit"]["status"], "PASS")
+        self.assertEqual(context["source_integrity_audit"]["dataset_count"], 4)
         for key in context["source_audit"]:
             self.assertTrue(context["source_audit"][key]["api_records_used"])
             self.assertFalse(context["source_audit"][key]["database_records_used"])
