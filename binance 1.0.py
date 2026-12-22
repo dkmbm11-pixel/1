@@ -16378,7 +16378,8 @@ class HistoricalReplayEngine:
             item["setup_id"],
         ))
 
-        extreme_by_id = {item["swing_id"]: dict(item) for item in raw_extremes}
+        # Keep one shared record per extreme so unmatched classification is reflected in the final report.
+        extreme_by_id = {item["swing_id"]: item for item in raw_extremes}
         case_by_id = {item["setup_id"]: item for item in cases}
         matched_extreme_ids = set()
         matched_setup_ids = set()
