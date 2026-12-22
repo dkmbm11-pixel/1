@@ -16589,11 +16589,233 @@ class HistoricalReplayEngine:
 
 
     @staticmethod
+    def _build_replay_entry_quality_cohort_audit(
+        path_cases, major_extreme_scorecard=None, intermediate_replay_audit=None,
+    ):
+        """Attach retrospective Major/Intermediate labels and summarize Entry cohorts.
+
+        These labels are audit-only. Major pivots are future-confirmed retrospective
+        labels; Intermediate context is matched only after its 4H confirmation time.
+        Neither label changes V2 Entry selection or grants Intermediate standalone authority.
+        """
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def timestamp(value):
+            if value is None or isinstance(value, bool):
+                return None
+            if isinstance(value, (int, float)):
+                try:
+                    return int(value) if math.isfinite(float(value)) else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return int(parsed.timestamp() * 1000)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def median(values):
+            clean = sorted(float(value) for value in values if number(value) is not None)
+            if not clean:
+                return None
+            mid = len(clean) // 2
+            return round(clean[mid] if len(clean) % 2 else (clean[mid - 1] + clean[mid]) / 2, 4)
+
+        def stats(rows):
+            rows = list(rows or [])
+            measured = [item for item in rows if number(item.get("mfe_r_to_first_event")) is not None]
+            first_counts = {}
+            for item in measured:
+                key = str(item.get("path_first_event") or "UNKNOWN")
+                first_counts[key] = first_counts.get(key, 0) + 1
+            stop_count = first_counts.get("STOP", 0)
+            tp1_count = first_counts.get("TP1", 0)
+            resolved = stop_count + tp1_count
+            return {
+                "case_count": len(rows),
+                "measured_path_count": len(measured),
+                "complete_path_count": sum(1 for item in measured if item.get("path_complete")),
+                "first_event_counts": dict(sorted(first_counts.items())),
+                "stop_first_count": stop_count,
+                "tp1_first_count": tp1_count,
+                "ambiguous_first_count": first_counts.get("STOP_AND_TP1_SAME_CANDLE_AMBIGUOUS", 0),
+                "no_sl_tp1_touch_count": first_counts.get("NO_SL_TP1_TOUCH_IN_OBSERVED_PATH", 0),
+                "resolved_stop_or_tp1_count": resolved,
+                "tp1_first_rate_pct_of_resolved": round(tp1_count / resolved * 100, 2) if resolved else None,
+                "stop_first_rate_pct_of_resolved": round(stop_count / resolved * 100, 2) if resolved else None,
+                "median_mfe_r_to_first_event": median([item.get("mfe_r_to_first_event") for item in measured]),
+                "median_mae_r_to_first_event": median([item.get("mae_r_to_first_event") for item in measured]),
+                "execution_outcome_counts": {
+                    key: sum(1 for item in rows if str(item.get("outcome") or "UNKNOWN") == key)
+                    for key in sorted({str(item.get("outcome") or "UNKNOWN") for item in rows})
+                },
+            }
+
+        cases = [item for item in (path_cases or []) if isinstance(item, dict)]
+        scorecard = major_extreme_scorecard if isinstance(major_extreme_scorecard, dict) else {}
+        major_by_setup = {}
+        for extreme in scorecard.get("extremes") or []:
+            if not isinstance(extreme, dict) or str(extreme.get("match_status") or "").upper() != "MATCHED":
+                continue
+            setup_id = str(extreme.get("matched_setup_id") or "").strip()
+            if setup_id:
+                major_by_setup[setup_id] = extreme
+
+        intermediate = intermediate_replay_audit if isinstance(intermediate_replay_audit, dict) else {}
+        intermediate_candidates = []
+        for candidate in intermediate.get("candidates") or []:
+            if not isinstance(candidate, dict):
+                continue
+            intermediate_candidates.append({
+                **candidate,
+                "_first_active_ms": timestamp(candidate.get("first_active_time_utc")),
+                "_last_active_ms": timestamp(candidate.get("last_active_time_utc")),
+                "_confirmed_ms": timestamp(candidate.get("confirmed_at_ms")),
+            })
+
+        for item in cases:
+            setup_id = str(item.get("setup_id") or "")
+            extreme = major_by_setup.get(setup_id)
+            role = str(extreme.get("role") or "").upper() if extreme else ""
+            if role.startswith("MAJOR_TURN_"):
+                major_group = "MAJOR_TURN"
+            elif role.startswith("MAJOR_STRUCTURE_BREAK_"):
+                major_group = "MAJOR_STRUCTURE_BREAK"
+            else:
+                major_group = "UNMATCHED"
+            item["major_extreme_group"] = major_group
+            item["major_extreme_role"] = role or "NO_MATCHED_MAJOR_EXTREME"
+            item["major_extreme_swing_id"] = extreme.get("swing_id") if extreme else None
+            item["major_extreme_pivot_time_ms"] = extreme.get("pivot_time_ms") if extreme else None
+            item["major_extreme_pivot_price"] = extreme.get("pivot_price") if extreme else None
+            item["major_extreme_entry_distance_atr"] = extreme.get("entry_distance_atr") if extreme else None
+            item["major_extreme_timing_relation"] = extreme.get("entry_timing_relation") if extreme else None
+
+            entry_ms = timestamp(item.get("entry_time_ms"))
+            side = str(item.get("side") or "").upper()
+            active = [
+                candidate for candidate in intermediate_candidates
+                if entry_ms is not None
+                and candidate.get("_confirmed_ms") is not None
+                and candidate["_confirmed_ms"] <= entry_ms
+                and candidate.get("_first_active_ms") is not None
+                and candidate["_first_active_ms"] <= entry_ms
+                and candidate.get("_last_active_ms") is not None
+                and entry_ms <= candidate["_last_active_ms"]
+            ]
+            active.sort(key=lambda candidate: (
+                candidate.get("_confirmed_ms") or 0, str(candidate.get("swing_id") or "")
+            ))
+            same_side = [candidate for candidate in active if str(candidate.get("side") or "").upper() == side]
+            selected = same_side[-1] if same_side else (active[-1] if active else None)
+            source = str(item.get("source") or "UNKNOWN").upper()
+            if source == "TREND":
+                if same_side:
+                    intermediate_status = "TREND_ENTRY_WITH_SAME_SIDE_INTERMEDIATE_CONTEXT"
+                elif active:
+                    intermediate_status = "TREND_ENTRY_DURING_OPPOSITE_SIDE_INTERMEDIATE_CONTEXT"
+                else:
+                    intermediate_status = "TREND_ENTRY_WITHOUT_ACTIVE_INTERMEDIATE_CONTEXT"
+            elif active:
+                intermediate_status = "ACTIVE_INTERMEDIATE_CONTEXT_NOT_TREND_ENTRY_LANE"
+            else:
+                intermediate_status = "NO_ACTIVE_INTERMEDIATE_CONTEXT"
+            item["intermediate_context_status"] = intermediate_status
+            item["intermediate_context_swing_id"] = selected.get("swing_id") if selected else None
+            item["intermediate_context_side"] = selected.get("side") if selected else None
+            item["intermediate_context_parent_major_id"] = selected.get("parent_major_swing_id") if selected else None
+            item["intermediate_context_lifecycle"] = selected.get("status") if selected else None
+
+        def group_stats(field):
+            values = sorted({str(item.get(field) or "UNKNOWN") for item in cases})
+            return {
+                key: stats([item for item in cases if str(item.get(field) or "UNKNOWN") == key])
+                for key in values
+            }
+
+        trend_cases = [item for item in cases if str(item.get("source") or "").upper() == "TREND"]
+        trend_status_counts = {}
+        for item in trend_cases:
+            key = str(item.get("intermediate_context_status") or "UNKNOWN")
+            trend_status_counts[key] = trend_status_counts.get(key, 0) + 1
+        active_context_other_modules = sum(
+            1 for item in cases
+            if item.get("intermediate_context_status") == "ACTIVE_INTERMEDIATE_CONTEXT_NOT_TREND_ENTRY_LANE"
+        )
+        candidate_status_counts = {}
+        for candidate in intermediate_candidates:
+            key = str(candidate.get("status") or "UNKNOWN")
+            candidate_status_counts[key] = candidate_status_counts.get(key, 0) + 1
+
+        return {
+            "version": "ENTRY_QUALITY_COHORT_AUDIT_1.0",
+            "status": "READY" if cases else "NO_ENTRY_CASES",
+            "diagnostic_only": True,
+            "entry_case_count": len(cases),
+            "matched_major_extreme_case_count": len(major_by_setup),
+            "by_entry_module": group_stats("source"),
+            "by_major_context": group_stats("major_extreme_group"),
+            "by_major_role": group_stats("major_extreme_role"),
+            "major_context_coverage": {
+                "matched_case_count": sum(1 for item in cases if item["major_extreme_group"] != "UNMATCHED"),
+                "unmatched_case_count": sum(1 for item in cases if item["major_extreme_group"] == "UNMATCHED"),
+                "major_turn_count": sum(1 for item in cases if item["major_extreme_group"] == "MAJOR_TURN"),
+                "major_structure_break_count": sum(1 for item in cases if item["major_extreme_group"] == "MAJOR_STRUCTURE_BREAK"),
+                "scorecard_extreme_count": scorecard.get("major_extreme_count", 0),
+                "scorecard_match_coverage_pct": scorecard.get("coverage_pct", 0),
+                "interpretation": "A scorecard match is retrospective proximity coverage, not a win rate or proof that the Entry captured the pivot. UNMATCHED means no one-to-one Major extreme match in the scorecard window.",
+            },
+            "intermediate_pullback": {
+                "candidate_count": len(intermediate_candidates),
+                "candidate_status_counts": dict(sorted(candidate_status_counts.items())),
+                "trend_entry_case_count": len(trend_cases),
+                "trend_entry_context_status_counts": dict(sorted(trend_status_counts.items())),
+                "trend_entry_same_side_context_match_count": trend_status_counts.get(
+                    "TREND_ENTRY_WITH_SAME_SIDE_INTERMEDIATE_CONTEXT", 0
+                ),
+                "trend_entry_opposite_side_context_count": trend_status_counts.get(
+                    "TREND_ENTRY_DURING_OPPOSITE_SIDE_INTERMEDIATE_CONTEXT", 0
+                ),
+                "trend_entry_without_active_context_count": trend_status_counts.get(
+                    "TREND_ENTRY_WITHOUT_ACTIVE_INTERMEDIATE_CONTEXT", 0
+                ),
+                "active_context_other_module_case_count": active_context_other_modules,
+                "candidates": [
+                    {
+                        "swing_id": item.get("swing_id"),
+                        "side": item.get("side"),
+                        "role": item.get("role"),
+                        "status": item.get("status"),
+                        "confirmed_at_ms": item.get("confirmed_at_ms"),
+                        "first_active_time_utc": item.get("first_active_time_utc"),
+                        "last_active_time_utc": item.get("last_active_time_utc"),
+                        "parent_major_swing_id": item.get("parent_major_swing_id"),
+                        "first_retest": item.get("first_retest"),
+                        "first_zone_break": item.get("first_zone_break"),
+                    }
+                    for item in intermediate_candidates
+                ],
+                "matching_policy": "A Trend Entry is linked to a confirmed Intermediate pullback only when the same-side candidate is already confirmed and its retrospectively audited active window contains the Entry timestamp. This is a retrospective context label, not evidence of standalone Entry authority.",
+                "entry_authority": "DECISION_ENGINE_V2_ONLY",
+            },
+            "rate_denominator": "Only unambiguous first STOP/TP1 touches are used for the first-event rate. No-touch, ambiguous, missing and partial observations remain separately identified; these are OHLC proxies, not verified fills.",
+            "mfe_mae_caveat": "For cases without a STOP/TP1 touch inside the 480-minute observation window, MFE/MAE cover the full observed window; medians are diagnostic and can mix horizons.",
+            "decision_engine_v2_changed": False,
+        }
+
+    @staticmethod
     def _build_replay_chart_price_path_audit(
         timeline, execution_audit, execution_candles_1m=None,
         candles_15m=None, candles_4h=None, swing_events=None,
         system_events=None, start_ms=None, end_ms=None,
-        major_extreme_scorecard=None, path_horizon_minutes=480,
+        major_extreme_scorecard=None, intermediate_replay_audit=None, path_horizon_minutes=480,
     ):
         """Build chart-ready OHLC/event data and strictly post-Entry path metrics."""
         from bisect import bisect_right
@@ -16922,6 +17144,22 @@ class HistoricalReplayEngine:
             })
         chart_events.sort(key=lambda item: (item["time_ms"], item["event_index"]))
 
+        entry_quality_audit = HistoricalReplayEngine._build_replay_entry_quality_cohort_audit(
+            path_cases, major_extreme_scorecard=major_extreme_scorecard,
+            intermediate_replay_audit=intermediate_replay_audit,
+        )
+        for item in path_cases:
+            origin = timeline_by_setup.get(str(item.get("setup_id") or ""))
+            if origin is not None and origin.get("entry_decision_candidate_setup_is_new") is True:
+                origin.update({
+                    "entry_decision_major_extreme_group": item.get("major_extreme_group"),
+                    "entry_decision_major_extreme_role": item.get("major_extreme_role"),
+                    "entry_decision_major_extreme_swing_id": item.get("major_extreme_swing_id"),
+                    "entry_decision_intermediate_context_status": item.get("intermediate_context_status"),
+                    "entry_decision_intermediate_context_swing_id": item.get("intermediate_context_swing_id"),
+                    "entry_decision_intermediate_context_lifecycle": item.get("intermediate_context_lifecycle"),
+                })
+
         detail_15m = []
         # Keep the structural context panels around confirmed Major pivots.
         for swing in swings:
@@ -16955,11 +17193,11 @@ class HistoricalReplayEngine:
                     level = num(item.get(field))
                     if level is not None and not any(abs(line["price"] - level) < 1e-9 for line in lines):
                         lines.append({"price": level, "label": label + " " + item["setup_id"], "kind": label.lower()})
-            markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
             detail_15m.append({
                 "id": "MAJOR15M|" + str(swing["swing_id"]),
                 "title": swing["role"] + " · " + swing["type"] + " · " + str(round(swing["price"], 2)),
-                "panel_type": "MAJOR_PIVOT", "candles": bars, "markers": markers, "price_lines": lines,
+                "panel_type": "MAJOR_PIVOT", "event_start_ms": lo, "event_end_ms": hi,
+                "candles": bars, "markers": markers, "price_lines": lines,
                 "nearby_entry_case_count": len(nearby),
             })
 
@@ -16984,7 +17222,6 @@ class HistoricalReplayEngine:
                     "time_ms": entry_ms, "price": item["entry_price"],
                     "label": "Estimated Entry " + item["setup_id"], "kind": "entry",
                 })
-            markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
             lines = []
             for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
                 level = num(item.get(field))
@@ -16995,6 +17232,7 @@ class HistoricalReplayEngine:
                 "id": "ENTRY15M|" + str(item["setup_id"]),
                 "title": str(item.get("source") or "V2") + " · " + str(item.get("side") or "") + " · " + str(item["setup_id"]) + " · Entry " + entry_label,
                 "panel_type": "ENTRY_CASE", "setup_id": item["setup_id"],
+                "event_start_ms": lo, "event_end_ms": hi,
                 "candles": bars, "markers": markers, "price_lines": lines,
                 "path_status": item.get("path_status"), "mfe_r": item.get("mfe_r_to_first_event"),
                 "mae_r": item.get("mae_r_to_first_event"), "first_event": item.get("path_first_event"),
@@ -17024,7 +17262,6 @@ class HistoricalReplayEngine:
                     "time_ms": entry_ms, "price": item["entry_price"],
                     "label": "Estimated Entry", "kind": "entry",
                 })
-            markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
             lines = []
             for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
                 level = num(item.get(field))
@@ -17035,11 +17272,28 @@ class HistoricalReplayEngine:
                 "id": "ENTRY1M|" + str(item["setup_id"]),
                 "title": str(item.get("source") or "V2") + " · " + str(item.get("side") or "") + " · " + str(item["setup_id"]) + " · Entry " + entry_label,
                 "panel_type": "ENTRY_CASE", "setup_id": item["setup_id"],
+                "event_start_ms": lo, "event_end_ms": hi,
                 "candles": bars, "markers": markers, "price_lines": lines,
                 "path_status": item.get("path_status"), "mfe_r": item.get("mfe_r_to_first_event"),
                 "mae_r": item.get("mae_r_to_first_event"), "first_event": item.get("path_first_event"),
                 "execution_outcome": item.get("outcome"),
             })
+
+        def pack_panel_candles(panels, source_rows, stamps):
+            included_times = set()
+            for panel in panels:
+                panel_rows = panel.pop("candles", []) or []
+                if not panel_rows:
+                    continue
+                panel["candle_start_ms"] = panel_rows[0]["time_ms"]
+                panel["candle_end_ms"] = panel_rows[-1]["time_ms"]
+                left = bisect_right(stamps, panel["candle_start_ms"] - 1)
+                right = bisect_right(stamps, panel["candle_end_ms"])
+                included_times.update(stamps[left:right])
+            return [row for row in source_rows if row["time_ms"] in included_times]
+
+        shared_15m_candles = pack_panel_candles(detail_15m, fifteen_rows, fifteen_stamps)
+        shared_1m_candles = pack_panel_candles(detail_1m, minute_rows, minute_stamps)
 
         path_audit = {
             "status": "READY" if path_cases else "NO_EXECUTION_CASES",
@@ -17073,9 +17327,12 @@ class HistoricalReplayEngine:
                 "system_event_counts": dict(sorted(all_event_counts.items())),
                 "system_event_count": len(chart_events),
                 "event_group_counts": dict(sorted(event_group_counts.items())),
+                "15m_window_candle_count_unique": len(shared_15m_candles),
+                "1m_window_candle_count_unique": len(shared_1m_candles),
                 "15m_detail_panel_count": len(detail_15m), "1m_entry_detail_panel_count": len(detail_1m),
             },
             "cases": path_cases,
+            "entry_quality_cohort_audit": entry_quality_audit,
             "limitations": [
                 "This is a retrospective OHLC visualization and price-path audit, not a live signal or Entry authority.",
                 "MFE/MAE use closed candles after the estimated Entry candle and do not represent verified exchange fills.",
@@ -17083,7 +17340,9 @@ class HistoricalReplayEngine:
                 "Paths shorter than 480 minutes are partial and must not be compared as complete observations.",
                 "Major pivots are drawn at pivot time but become observable only after their confirmation time.",
                 "15M and 1M detail panels include every V2 case with an Entry timestamp, as well as Major pivot context; the CSV retains the full timeline.",
-                "All timestamped system events are retained in the chart event log; chart markers are enabled by category to prevent visual overcrowding.",
+                "All timestamped system events are stored once in the global chart event log; each detail panel references its time window instead of duplicating event records.",
+                "15M and 1M OHLC windows are stored as deduplicated shared candle arrays with panel time bounds.",
+                "Major Turn and Major Structure Break are evaluated as separate retrospective cohorts; Intermediate labels are context-only and cannot create Entry.",
             ],
         }
         chart_data = {
@@ -17092,7 +17351,9 @@ class HistoricalReplayEngine:
             "swings": swings, "entry_markers": entry_markers, "system_events": chart_events,
             "event_counts": dict(sorted(all_event_counts.items())),
             "event_group_counts": dict(sorted(event_group_counts.items())),
+            "candles_15m": shared_15m_candles, "candles_1m": shared_1m_candles,
             "detail_15m": detail_15m, "detail_1m": detail_1m, "path_cases": path_cases,
+            "entry_quality_audit": entry_quality_audit,
         }
         return path_audit, chart_data
 
@@ -17109,6 +17370,8 @@ class HistoricalReplayEngine:
             + " · V2 cases: " + str(len(chart_data.get("path_cases") or []))
             + " · 15M detail windows: " + str(len(chart_data.get("detail_15m") or []))
             + " · 1M Entry windows: " + str(len(chart_data.get("detail_1m") or []))
+            + " · Major Turn cases: " + str(((audit.get("entry_quality_cohort_audit") or {}).get("by_major_context") or {}).get("MAJOR_TURN", {}).get("case_count", 0))
+            + " · Major Structure Break cases: " + str(((audit.get("entry_quality_cohort_audit") or {}).get("by_major_context") or {}).get("MAJOR_STRUCTURE_BREAK", {}).get("case_count", 0))
             + " · Measured paths: " + str(audit.get("measured_path_count", 0))
             + " · Verified fills: 0"
         )
@@ -17159,9 +17422,12 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span><span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>
 <span><i class="dot" style="background:#fb7185"></i>Reversal / system event (category colors)</span></div><div id="caption" class="muted"></div></div>
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
+<div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>Entry quality cohorts</h2><div id="qualitySummary" class="muted"></div>
+<div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
-<div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
 const D=__DATA__, $=id=>document.getElementById(id), canvas=$("chart"),ctx=canvas.getContext("2d");
 $("summary").textContent="__SUMMARY__";
@@ -17181,8 +17447,11 @@ function config(){
  const rows=mode==="15m"?(D.detail_15m||[]):(D.detail_1m||[]);
  const selected=rows.find(x=>x.id===$("window").value)||rows[0];
  if(!selected)return {candles:[],markers:[],lines:[],caption:"No detail candles available."};
- return {candles:selected.candles||[],markers:visibleMarkers(selected.markers||[]),lines:selected.price_lines||[],
- caption:selected.title+" · "+(selected.path_status||"")+" · MFE "+(selected.mfe_r??"—")+"R · MAE "+(selected.mae_r??"—")+"R · "+(selected.first_event||"")};
+ const shared=mode==="15m"?(D.candles_15m||[]):(D.candles_1m||[]);
+ const bars=shared.filter(x=>x.time_ms>=selected.candle_start_ms&&x.time_ms<=selected.candle_end_ms);
+ const eventMarkers=(D.system_events||[]).filter(x=>x.time_ms>=selected.event_start_ms&&x.time_ms<=selected.event_end_ms);
+ return {candles:bars,markers:visibleMarkers([...(selected.markers||[]),...eventMarkers]),lines:selected.price_lines||[],
+ caption:selected.title+" · "+(selected.path_status||"")+" · Major "+(selected.major_extreme_role||"—")+" · Intermediate "+(selected.intermediate_context_status||"—")+" · MFE "+(selected.mfe_r??"—")+"R · MAE "+(selected.mae_r??"—")+"R · "+(selected.first_event||"")};
 }
 function draw(){
  const c=config(),bars=c.candles||[];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="#0b1728";ctx.fillRect(0,0,canvas.width,canvas.height);$("caption").textContent=c.caption||"";
@@ -17221,9 +17490,28 @@ function openEntryCase(item){
 const caseBody=$("cases").querySelector("tbody");
 (D.path_cases||[]).forEach(x=>{
  const row=document.createElement("tr");row.className="clickable";row.title="Click to open this case in the 1M Entry chart";
- [x.setup_id,x.side,x.source,x.outcome,x.path_status,x.mfe_r_to_first_event,x.mae_r_to_first_event,x.path_first_event,x.path_observed_minutes].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===4)td.className=String(v).includes("COMPLETE")?"good":"warn";row.appendChild(td);});
+ [x.setup_id,x.side,x.source,x.major_extreme_group,x.major_extreme_role,x.intermediate_context_status,x.outcome,x.path_status,x.mfe_r_to_first_event,x.mae_r_to_first_event,x.path_first_event,x.path_observed_minutes].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===7)td.className=String(v).includes("COMPLETE")?"good":"warn";row.appendChild(td);});
  row.addEventListener("click",()=>openEntryCase(x));caseBody.appendChild(row);
 });
+
+const qualityAudit=D.entry_quality_audit||{};
+const qualityBody=$("qualityTable").querySelector("tbody");
+const qualitySummary=$("qualitySummary");
+function renderQualityCohorts(){
+ const majorCoverage=qualityAudit.major_context_coverage||{},inter=qualityAudit.intermediate_pullback||{};
+ qualitySummary.textContent="Major scorecard: "+majorCoverage.matched_case_count+" matched Entry cases ("+majorCoverage.major_turn_count+" Major Turn / "+majorCoverage.major_structure_break_count+" Major Structure Break); "+majorCoverage.unmatched_case_count+" cases without a one-to-one Major match. Trend Entry during same-side confirmed Intermediate pullback: "+(inter.trend_entry_same_side_context_match_count||0)+" / "+(inter.trend_entry_case_count||0)+". Intermediate remains context-only; V2 remains the sole Entry authority.";
+ const rows=[];
+ Object.entries(qualityAudit.by_entry_module||{}).forEach(([name,value])=>rows.push(["Module · "+name,value]));
+ Object.entries(qualityAudit.by_major_context||{}).forEach(([name,value])=>rows.push(["Major · "+name,value]));
+ qualityBody.innerHTML="";
+ rows.forEach(([name,value])=>{
+  const tr=document.createElement("tr");
+  const vals=[name,value.case_count,value.measured_path_count,value.complete_path_count,value.stop_first_count,value.tp1_first_count,value.no_sl_tp1_touch_count,value.median_mfe_r_to_first_event,value.median_mae_r_to_first_event,value.tp1_first_rate_pct_of_resolved==null?"—":value.tp1_first_rate_pct_of_resolved+"%"];
+  vals.forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);tr.appendChild(td);});
+  qualityBody.appendChild(tr);
+ });
+}
+renderQualityCohorts();
 
 const eventBody=$("events").querySelector("tbody"),eventType=$("eventType"),eventSearch=$("eventSearch");
 const eventTypes=[...new Set((D.system_events||[]).map(x=>x.event_type||"UNKNOWN"))].sort();
@@ -17238,7 +17526,10 @@ function openEventInChart(event){
  if(!target)return;
  $("view").value="15m";refresh();$("window").value=target.id;draw();canvas.scrollIntoView({behavior:"smooth",block:"center"});
 }
-function renderEventHistory(){
+let eventPage=0;
+const eventPageSize=100;
+function renderEventHistory(resetPage=false){
+ if(resetPage)eventPage=0;
  const chosen=eventType.value,needle=(eventSearch.value||"").trim().toLowerCase();
  let matches=(D.system_events||[]).filter(x=>{
   if(chosen&&(x.event_type||"UNKNOWN")!==chosen)return false;
@@ -17246,7 +17537,10 @@ function renderEventHistory(){
   const hay=[x.event_type,x.direction,x.state,x.details,x.setup_id,x.watch_id,x.timeframe].join(" ").toLowerCase();
   return hay.includes(needle);
  });
- const total=matches.length;matches.sort((a,b)=>(b.time_ms||0)-(a.time_ms||0));matches=matches.slice(0,250);
+ const total=matches.length;matches.sort((a,b)=>(b.time_ms||0)-(a.time_ms||0));
+ const pageCount=Math.max(1,Math.ceil(total/eventPageSize));
+ eventPage=Math.max(0,Math.min(eventPage,pageCount-1));
+ matches=matches.slice(eventPage*eventPageSize,(eventPage+1)*eventPageSize);
  eventBody.innerHTML="";
  matches.forEach(x=>{
   const row=document.createElement("tr");row.className="clickable";row.title="Click to inspect the nearest 15M chart window";
@@ -17254,9 +17548,15 @@ function renderEventHistory(){
   [stamp,x.event_type,x.direction,x.state,x.price==null?"—":x.price,x.timeframe,x.details].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===6)td.textContent=td.textContent.slice(0,240);row.appendChild(td);});
   row.addEventListener("click",()=>openEventInChart(x));eventBody.appendChild(row);
  });
- $("eventCount").textContent="Showing "+matches.length+" of "+total+" matching timestamped events · "+eventTypes.length+" event types · click a row to inspect nearby 15M price action.";
+ $("eventCount").textContent="Showing "+(total?eventPage*eventPageSize+1:0)+"–"+(eventPage*eventPageSize+matches.length)+" of "+total+" matching timestamped events · "+eventTypes.length+" event types · click a row to inspect nearby 15M price action.";
+ $("eventPageInfo").textContent="Page "+(eventPage+1)+" / "+pageCount;
+ $("eventPrev").disabled=eventPage<=0;$("eventNext").disabled=eventPage>=pageCount-1;
 }
-eventType.addEventListener("change",renderEventHistory);eventSearch.addEventListener("input",renderEventHistory);renderEventHistory();
+eventType.addEventListener("change",()=>renderEventHistory(true));
+eventSearch.addEventListener("input",()=>renderEventHistory(true));
+$("eventPrev").addEventListener("click",()=>{eventPage=Math.max(0,eventPage-1);renderEventHistory();});
+$("eventNext").addEventListener("click",()=>{eventPage+=1;renderEventHistory();});
+renderEventHistory();
 </script></body></html>""".replace("__DATA__", data).replace("__SUMMARY__", summary)
 
     @staticmethod
@@ -26548,6 +26848,9 @@ eventType.addEventListener("change",renderEventHistory);eventSearch.addEventList
         four_hour_swing_events = [
             event for event in events if event.get("event_type") == "4H_SWING_CONFIRMED"
         ]
+        intermediate_replay_audit = cls._build_intermediate_pullback_replay_audit(
+            timeline, four_hour_swing_events,
+        )
         chart_price_path_audit, chart_data = cls._build_replay_chart_price_path_audit(
             timeline, execution_audit,
             execution_candles_1m=dataset.get("execution_candles_1m") or [],
@@ -26555,6 +26858,7 @@ eventType.addEventListener("change",renderEventHistory);eventSearch.addEventList
             swing_events=four_hour_swing_events, system_events=events,
             start_ms=start_ms, end_ms=end_ms,
             major_extreme_scorecard=major_extreme_entry_scorecard,
+            intermediate_replay_audit=intermediate_replay_audit,
             path_horizon_minutes=480,
         )
 
@@ -26634,9 +26938,6 @@ eventType.addEventListener("change",renderEventHistory);eventSearch.addEventList
         four_hour_swing_events = [
             event for event in events if event.get("event_type") == "4H_SWING_CONFIRMED"
         ]
-        intermediate_replay_audit = cls._build_intermediate_pullback_replay_audit(
-            timeline, four_hour_swing_events,
-        )
         four_hour_swing_layer_event_counts = {}
         four_hour_swing_role_event_counts = {}
         for event in four_hour_swing_events:
@@ -26927,6 +27228,7 @@ eventType.addEventListener("change",renderEventHistory);eventSearch.addEventList
             "last_price": timeline[-1]["price"],
         }
         summary["chart_price_path_audit"] = chart_price_path_audit
+        summary["entry_quality_cohort_audit"] = chart_price_path_audit.get("entry_quality_cohort_audit") or {}
         # Replay is implemented inside this application file. Fingerprint the
         # exact embedded classes used by this run instead of looking for an optional
         # binance_replay.py sidecar that is not shipped by the standalone updater.
