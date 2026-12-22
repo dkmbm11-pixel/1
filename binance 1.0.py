@@ -18672,6 +18672,7 @@ class HistoricalReplayEngine:
                 same_timestamp_candidate_group_count += 1
                 same_timestamp_candidate_count += group_size
             for row in same_timestamp_rows:
+                scores = {}
                 training_details = {}
                 for method_name in methods:
                     trailing = history[method_name][-window:]
