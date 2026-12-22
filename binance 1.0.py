@@ -16279,6 +16279,7 @@ class HistoricalReplayEngine:
                                 "tp1_reached": 0,
                                 "unresolved_or_ambiguous_excluded": 0,
                                 "unknown_time_candidate_count": 0,
+                                "_weekly_observations": {},
                                 "_weeks_present": set(),
                                 "_weeks_with_resolved_outcomes": set(),
                                 "_weeks_stop_majority": set(),
@@ -16302,6 +16303,24 @@ class HistoricalReplayEngine:
                             continue
 
                         group["_weeks_present"].add(week_key)
+                        week_observation = group["_weekly_observations"].setdefault(
+                            week_key,
+                            {
+                                "candidate_count": 0,
+                                "stop_before_tp1": 0,
+                                "tp1_reached": 0,
+                                "unresolved_or_ambiguous_excluded": 0,
+                            },
+                        )
+                        for field in (
+                            "candidate_count",
+                            "stop_before_tp1",
+                            "tp1_reached",
+                            "unresolved_or_ambiguous_excluded",
+                        ):
+                            week_observation[field] += int(
+                                weekly_group.get(field, 0) or 0
+                            )
                         stop_count = int(weekly_group.get("stop_before_tp1", 0) or 0)
                         tp1_count = int(weekly_group.get("tp1_reached", 0) or 0)
                         if stop_count + tp1_count == 0:
@@ -16329,9 +16348,108 @@ class HistoricalReplayEngine:
                     weeks_without_resolved = sorted(
                         group.pop("_weeks_without_resolved_outcomes")
                     )
+                    raw_weekly_observations = group.pop("_weekly_observations")
+                    weekly_observations = []
+                    weekly_stop_rates = []
+                    for week_key, observation in sorted(
+                        raw_weekly_observations.items()
+                    ):
+                        resolved_in_week = (
+                            observation["stop_before_tp1"]
+                            + observation["tp1_reached"]
+                        )
+                        weekly_stop_rate = (
+                            round(
+                                100.0 * observation["stop_before_tp1"]
+                                / resolved_in_week,
+                                2,
+                            )
+                            if resolved_in_week else None
+                        )
+                        if resolved_in_week:
+                            weekly_stop_rates.append(weekly_stop_rate)
+                            if observation["stop_before_tp1"] > observation["tp1_reached"]:
+                                week_direction = "STOP_MAJORITY"
+                            elif observation["tp1_reached"] > observation["stop_before_tp1"]:
+                                week_direction = "TP1_MAJORITY"
+                            else:
+                                week_direction = "TIED"
+                        else:
+                            week_direction = "NO_RESOLVED_OUTCOMES"
+                        weekly_observations.append({
+                            "week": week_key,
+                            **observation,
+                            "resolved_count": resolved_in_week,
+                            "stop_rate_pct": weekly_stop_rate,
+                            "direction": week_direction,
+                        })
+
                     add_rate_statistics(group)
                     week_denominator = len(weeks_resolved)
+                    known_time_candidate_count = (
+                        group["candidate_count"]
+                        - group["unknown_time_candidate_count"]
+                    )
+                    weekly_candidate_counts = [
+                        item["candidate_count"] for item in weekly_observations
+                    ]
+                    weekly_resolved_counts = [
+                        item["resolved_count"] for item in weekly_observations
+                    ]
+                    weekly_stop_rate_mean = (
+                        round(sum(weekly_stop_rates) / len(weekly_stop_rates), 2)
+                        if weekly_stop_rates else None
+                    )
+                    sorted_weekly_stop_rates = sorted(weekly_stop_rates)
+                    if sorted_weekly_stop_rates:
+                        middle = len(sorted_weekly_stop_rates) // 2
+                        if len(sorted_weekly_stop_rates) % 2:
+                            weekly_stop_rate_median = sorted_weekly_stop_rates[middle]
+                        else:
+                            weekly_stop_rate_median = round(
+                                (
+                                    sorted_weekly_stop_rates[middle - 1]
+                                    + sorted_weekly_stop_rates[middle]
+                                ) / 2.0,
+                                2,
+                            )
+                    else:
+                        weekly_stop_rate_median = None
+                    largest_week_candidate_share = (
+                        round(
+                            100.0 * max(weekly_candidate_counts)
+                            / known_time_candidate_count,
+                            2,
+                        )
+                        if weekly_candidate_counts and known_time_candidate_count > 0
+                        else None
+                    )
+                    largest_week_resolved_share = (
+                        round(
+                            100.0 * max(weekly_resolved_counts)
+                            / group["resolved_count"],
+                            2,
+                        )
+                        if weekly_resolved_counts and group["resolved_count"] > 0
+                        else None
+                    )
                     group.update({
+                        "weekly_observations": weekly_observations,
+                        "weekly_stop_rate_mean_pct_equal_week_weight": weekly_stop_rate_mean,
+                        "weekly_stop_rate_median_pct": weekly_stop_rate_median,
+                        "weekly_stop_rate_min_pct": (
+                            min(weekly_stop_rates) if weekly_stop_rates else None
+                        ),
+                        "weekly_stop_rate_max_pct": (
+                            max(weekly_stop_rates) if weekly_stop_rates else None
+                        ),
+                        "pooled_stop_rate_minus_equal_week_mean_pp": (
+                            round(group["stop_rate_pct"] - weekly_stop_rate_mean, 2)
+                            if group["stop_rate_pct"] is not None
+                            and weekly_stop_rate_mean is not None else None
+                        ),
+                        "largest_week_candidate_share_pct": largest_week_candidate_share,
+                        "largest_week_resolved_outcome_share_pct": largest_week_resolved_share,
                         "weeks_present": weeks_present,
                         "weeks_present_count": len(weeks_present),
                         "weeks_with_resolved_outcomes": weeks_resolved,
@@ -16516,6 +16634,15 @@ class HistoricalReplayEngine:
                 "unknown_time": (
                     "UNKNOWN_TIME cases remain in pooled candidate/outcome counts and "
                     "unknown_time_candidate_count, but are not counted as a calendar week."
+                ),
+                "weekly_rate_comparison": (
+                    "Pooled stop rate weights each resolved case equally; weekly mean gives "
+                    "each resolved UTC week equal weight. Both are descriptive and are shown "
+                    "together to expose unequal weekly sample concentration."
+                ),
+                "weekly_concentration": (
+                    "Largest-week shares use timestamped candidates or resolved outcomes only; "
+                    "UNKNOWN_TIME cases remain in pooled totals but are not assigned to a week."
                 ),
                 "interpretation": (
                     "Descriptive aggregation only; pooled cases and adjacent weekly cohorts "

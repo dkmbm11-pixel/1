@@ -3851,6 +3851,62 @@ class HistoricalReplayTests(unittest.TestCase):
             diagnostic["multiweek_stability_policy"]["interpretation"],
         )
 
+    def test_reversal_early_mtf_flow_multiweek_reports_equal_week_rates_and_concentration(self):
+        def make_case(outcome, when):
+            return {
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "outcome": outcome,
+                "candidate_context": {
+                    "side": "LONG",
+                    "snapshot_time_utc": when,
+                    "intraday_structure_alignment_state": "OPPOSITION_MAJORITY",
+                    "flow_alignment_state": "MIXED",
+                },
+            }
+
+        cases = [
+            make_case("STOP_BEFORE_TP1", "2027-01-04T00:15:00+00:00"),
+            make_case("STOP_BEFORE_TP1", "2027-01-11T00:15:00+00:00"),
+        ]
+        cases.extend(
+            make_case("TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "2027-01-11T01:00:00+00:00")
+            for _ in range(9)
+        )
+        cases.extend([
+            make_case("STOP_BEFORE_TP1", "2027-01-18T00:15:00+00:00"),
+            make_case("STOP_BEFORE_TP1", "2027-01-18T01:00:00+00:00"),
+        ])
+
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        group = diagnostic["by_mtf_flow_stability"]["LONG"][
+            "OPPOSITION_MAJORITY|MIXED"
+        ]
+
+        self.assertEqual(group["resolved_count"], 13)
+        self.assertEqual(group["stop_before_tp1"], 4)
+        self.assertEqual(group["tp1_reached"], 9)
+        self.assertEqual(group["stop_rate_pct"], 30.77)
+        self.assertEqual(group["weekly_stop_rate_mean_pct_equal_week_weight"], 70.0)
+        self.assertEqual(group["weekly_stop_rate_median_pct"], 100.0)
+        self.assertEqual(group["weekly_stop_rate_min_pct"], 10.0)
+        self.assertEqual(group["weekly_stop_rate_max_pct"], 100.0)
+        self.assertEqual(group["pooled_stop_rate_minus_equal_week_mean_pp"], -39.23)
+        self.assertEqual(group["largest_week_candidate_share_pct"], 76.92)
+        self.assertEqual(group["largest_week_resolved_outcome_share_pct"], 76.92)
+
+        observations = group["weekly_observations"]
+        self.assertEqual([item["week"] for item in observations], [
+            "2027-W01", "2027-W02", "2027-W03"
+        ])
+        self.assertEqual([item["resolved_count"] for item in observations], [1, 10, 2])
+        self.assertEqual([item["direction"] for item in observations], [
+            "STOP_MAJORITY", "TP1_MAJORITY", "STOP_MAJORITY"
+        ])
+        self.assertEqual([item["stop_rate_pct"] for item in observations], [
+            100.0, 10.0, 100.0
+        ])
+
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
             "time_utc": "2026-12-20T12:00:00+00:00",
