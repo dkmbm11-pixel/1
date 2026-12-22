@@ -2137,7 +2137,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         long_factors = study["factor_comparison_by_side_and_resolution"]["LONG"]["1M"]
         self.assertIn("EARLY_TRIGGERED", long_factors["v2_reversal_long_state"])
         self.assertNotIn("v2_reversal_short_state", long_factors)
-        self.assertNotIn("SHORT", study["factor_comparison_by_side_and_resolution"])
+        self.assertEqual(study["factor_comparison_by_side_and_resolution"]["SHORT"], {})
 
     def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
