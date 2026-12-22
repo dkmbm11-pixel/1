@@ -1180,10 +1180,10 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         paths = result["cases_by_depth"]
         self.assertEqual(result["status"], "READY")
         self.assertEqual(
-            paths["PULLBACK_25P"][0]["outcome"],
+            paths["PULLBACK_25"][0]["outcome"],
             "NO_15M_CONFIRMATION_WITHIN_HORIZON",
         )
-        self.assertIsNone(paths["PULLBACK_25P"][0]["estimated_entry_price"])
+        self.assertIsNone(paths["PULLBACK_25"][0]["estimated_entry_price"])
         self.assertEqual(result["verified_fill_count"], 0)
 
     def test_delayed_pullback_compares_25_38_2_and_50_percent_after_confirmation(self):
@@ -1217,9 +1217,9 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             max_forward_bars=2, execution_window_end_ms=confirmation_ms + 240_000,
         )
         paths = result["cases_by_depth"]
-        shallow = paths["PULLBACK_25P"][0]
+        shallow = paths["PULLBACK_25"][0]
         middle = paths["PULLBACK_38P2"][0]
-        deep = paths["PULLBACK_50P"][0]
+        deep = paths["PULLBACK_50"][0]
         self.assertEqual(shallow["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
         self.assertEqual(middle["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
         self.assertEqual(deep["outcome"], "NO_TP1_OR_STOP_BY_REPLAY_END")
