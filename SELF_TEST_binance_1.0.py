@@ -9785,6 +9785,139 @@ class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):
         self.assertNotEqual(diagnosis["entry_timing_finding"], "NO_MATERIAL_PRE_ENTRY_MOVE")
 
 
+class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
+    @staticmethod
+    def _stamp(value):
+        return datetime.fromtimestamp(value / 1000.0, timezone.utc).isoformat(timespec="milliseconds")
+
+    def test_comparison_separates_recovered_complete_no_tp1_and_unknown_paths(self):
+        minute_ms = 60_000
+        hour_ms = 60 * minute_ms
+        base_stop_ms = 1_800_000_000_000
+        base_stop_ms -= base_stop_ms % hour_ms
+        cases = []
+        minute_rows = []
+        stop_times = []
+
+        for index, outcome in enumerate(("RECOVERED", "NO_TP1", "GAP")):
+            stop_ms = base_stop_ms + index * 2 * hour_ms
+            candidate_ms = stop_ms - 2 * minute_ms
+            entry_ms = stop_ms - minute_ms
+            stop_times.append(stop_ms)
+            cases.append({
+                "setup_id": "REVERSAL:LONG:COHORT-" + outcome,
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "candidate_time_ms": candidate_ms,
+                "entry_time_utc": self._stamp(entry_ms),
+                "outcome_time_utc": self._stamp(stop_ms),
+                "estimated_fill_price": 100.0,
+                "stop_loss": 95.0,
+                "take_profit_1": 120.0,
+                "execution_timeframe": "1m",
+                "outcome": "STOP_BEFORE_TP1",
+            })
+
+            for offset in range(20, 0, -1):
+                stamp = candidate_ms - offset * minute_ms
+                minute_rows.append({
+                    "time_ms": stamp, "open": 100.0, "high": 101.0,
+                    "low": 99.0, "close": 100.0,
+                })
+            minute_rows.append({
+                "time_ms": entry_ms, "open": 100.0, "high": 101.0,
+                "low": 99.0, "close": 100.0,
+            })
+            minute_rows.append({
+                "time_ms": stop_ms, "open": 100.0, "high": 101.0,
+                "low": 94.0, "close": 94.5,
+            })
+            for offset in range(1, 14):
+                if outcome == "GAP" and offset == 2:
+                    continue
+                target_touch = outcome == "RECOVERED" and offset == 1
+                minute_rows.append({
+                    "time_ms": stop_ms + offset * minute_ms,
+                    "open": 100.0,
+                    "high": 121.0 if target_touch else 110.0,
+                    "low": 99.0,
+                    "close": 101.0,
+                })
+
+        first_stop = min(stop_times)
+        last_stop = max(stop_times)
+        candles_15m = [
+            {
+                "close_time_ms": first_stop - 80 * 15 * minute_ms + index * 15 * minute_ms,
+                "open": 100.0, "high": 105.0, "low": 95.0, "close": 100.0,
+            }
+            for index in range(120)
+        ]
+        candles_1h = [
+            {
+                "close_time_ms": first_stop - 50 * hour_ms + index * hour_ms,
+                "open": 100.0, "high": 105.0, "low": 95.0, "close": 100.0,
+            }
+            for index in range(60)
+        ]
+
+        result = APP.HistoricalReplayEngine._diagnose_entry_failures(
+            cases,
+            minute_rows,
+            max_forward_bars=1,
+            execution_window_end_ms=last_stop + 13 * minute_ms,
+            candles_15m=candles_15m,
+            candles_1h=candles_1h,
+        )
+        audit = result["post_stop_recovery_audit"]["comparative_cohort_audit"]
+
+        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.0")
+        self.assertEqual(audit["cohort_counts"]["TP1_REACHED_AFTER_STOP"], 1)
+        self.assertEqual(audit["cohort_counts"]["TP1_NOT_REACHED_COMPLETE_HORIZON"], 1)
+        self.assertEqual(audit["cohort_counts"]["UNKNOWN_OR_INCOMPLETE"], 1)
+        self.assertEqual(audit["eligible_comparison_case_count"], 2)
+        self.assertEqual(audit["excluded_unknown_or_incomplete_count"], 1)
+
+        recovered = audit["by_cohort"]["TP1_REACHED_AFTER_STOP"]
+        no_tp1 = audit["by_cohort"]["TP1_NOT_REACHED_COMPLETE_HORIZON"]
+        unknown = audit["by_cohort"]["UNKNOWN_OR_INCOMPLETE"]
+        self.assertEqual(recovered["case_count"], 1)
+        self.assertEqual(no_tp1["case_count"], 1)
+        self.assertEqual(unknown["case_count"], 1)
+        self.assertEqual(recovered["context_ready_counts"]["15m"], 1)
+        self.assertEqual(recovered["context_ready_counts"]["1h"], 1)
+        self.assertEqual(no_tp1["context_ready_counts"]["both_timeframes"], 1)
+
+        pattern_comparison = audit["factor_comparison"]["15m.pattern"]
+        self.assertEqual(pattern_comparison["context_ready_recovered_count"], 1)
+        self.assertEqual(pattern_comparison["context_ready_complete_no_tp1_count"], 1)
+        self.assertEqual(
+            sum(item["recovered_count"] for item in pattern_comparison["factors"].values()),
+            1,
+        )
+        self.assertEqual(
+            sum(item["complete_no_tp1_count"] for item in pattern_comparison["factors"].values()),
+            1,
+        )
+        for item in pattern_comparison["factors"].values():
+            if item["resolved_comparison_count"]:
+                self.assertIsNotNone(item["recovery_rate_wilson_95_ci_pct"])
+                self.assertEqual(len(item["recovery_rate_wilson_95_ci_pct"]), 2)
+
+        self.assertEqual(
+            cases[0]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
+            "TP1_REACHED_AFTER_STOP",
+        )
+        self.assertEqual(
+            cases[1]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
+            "TP1_NOT_REACHED_COMPLETE_HORIZON",
+        )
+        self.assertEqual(
+            cases[2]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
+            "UNKNOWN_OR_INCOMPLETE",
+        )
+
+
 class StopStructureContextAuditTests(unittest.TestCase):
     @staticmethod
     def _candles(interval_ms, count, end_ms, high=105.0, low=95.0):
