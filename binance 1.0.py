@@ -16879,26 +16879,51 @@ class HistoricalReplayEngine:
                     "label": "Estimated Entry " + item["setup_id"], "kind": "entry",
                 })
 
-        relevant_types = {"BREAKOUT_DETECTED", "V2_BREAKOUT_DETECTED", "REVERSAL_SETUP", "REVERSAL_SETUP_SIGNAL_RESTORED"}
-        chart_events, all_event_counts = [], {}
-        for event in system_events or []:
+        def event_category(event_type):
+            key = str(event_type or "").upper()
+            if "RADAR_STATE" in key:
+                return "RADAR"
+            if key == "REVERSAL_PRE_ALERT":
+                return "REVERSAL_PRE_ALERT"
+            if key.startswith("REVERSAL"):
+                return "REVERSAL_SETUP"
+            if "WATCH" in key:
+                return "PRE_BREAKOUT_WATCH"
+            if "DECISION_ENGINE" in key:
+                return "DECISION"
+            if "BREAKOUT" in key:
+                return "BREAKOUT"
+            if "SWING" in key:
+                return "SWING"
+            return "OTHER"
+
+        chart_events, all_event_counts, event_group_counts = [], {}, {}
+        for event_index, event in enumerate(system_events or []):
             if not isinstance(event, dict):
                 continue
-            event_type = str(event.get("event_type") or "")
+            event_type = str(event.get("event_type") or "UNKNOWN")
+            category = event_category(event_type)
             all_event_counts[event_type] = all_event_counts.get(event_type, 0) + 1
-            if event_type not in relevant_types:
+            event_group_counts[category] = event_group_counts.get(category, 0) + 1
+            event_ms = stamp(event.get("time_utc") or event.get("time_ms"))
+            if event_ms is None:
                 continue
-            event_ms, price = stamp(event.get("time_utc") or event.get("time_ms")), num(event.get("price"))
-            if event_ms is not None and price is not None:
-                chart_events.append({
-                    "time_ms": event_ms, "price": price, "label": event_type,
-                    "kind": "system", "direction": event.get("direction"), "state": event.get("state"),
-                })
+            price = num(event.get("price"))
+            state = str(event.get("state") or "")
+            chart_events.append({
+                "event_index": event_index, "time_ms": event_ms, "price": price,
+                "event_type": event_type, "label": event_type + ((" · " + state) if state else ""),
+                "kind": "system", "category": category,
+                "direction": event.get("direction"), "state": event.get("state"),
+                "details": str(event.get("details") or ""),
+                "timeframe": str(event.get("timeframe") or ""),
+                "setup_id": str(event.get("setup_id") or ""),
+                "watch_id": str(event.get("watch_id") or ""),
+            })
+        chart_events.sort(key=lambda item: (item["time_ms"], item["event_index"]))
 
-        scorecard = major_extreme_scorecard if isinstance(major_extreme_scorecard, dict) else {}
-        score_extremes = scorecard.get("extremes") or []
-        case_by_id = {item["setup_id"]: item for item in path_cases if item.get("setup_id")}
         detail_15m = []
+        # Keep the structural context panels around confirmed Major pivots.
         for swing in swings:
             if swing["layer"] != "MAJOR":
                 continue
@@ -16907,7 +16932,8 @@ class HistoricalReplayEngine:
             if upper is not None and swing["time_ms"] > upper:
                 continue
             lo, hi = swing["time_ms"] - 12 * 3600_000, swing["time_ms"] + 12 * 3600_000
-            bars = [x for x in chart_15m if lo <= x["time_ms"] <= hi]
+            left, right = bisect_right(fifteen_stamps, lo - 1), bisect_right(fifteen_stamps, hi)
+            bars = fifteen_rows[left:right]
             if not bars:
                 continue
             markers = [{
@@ -16931,21 +16957,57 @@ class HistoricalReplayEngine:
                         lines.append({"price": level, "label": label + " " + item["setup_id"], "kind": label.lower()})
             markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
             detail_15m.append({
-                "id": swing["swing_id"], "title": swing["role"] + " · " + swing["type"] + " · " + str(round(swing["price"], 2)),
-                "candles": bars, "markers": markers, "price_lines": lines,
+                "id": "MAJOR15M|" + str(swing["swing_id"]),
+                "title": swing["role"] + " · " + swing["type"] + " · " + str(round(swing["price"], 2)),
+                "panel_type": "MAJOR_PIVOT", "candles": bars, "markers": markers, "price_lines": lines,
                 "nearby_entry_case_count": len(nearby),
             })
 
-        detail_1m, seen_setups = [], set()
-        for extreme in score_extremes:
-            if not isinstance(extreme, dict) or extreme.get("match_status") != "MATCHED":
+        # Add a dedicated 15M context window for every V2 case that has an Entry timestamp.
+        for item in path_cases:
+            entry_ms = item.get("entry_time_ms")
+            if entry_ms is None:
                 continue
-            setup = str(extreme.get("matched_setup_id") or "")
-            item = case_by_id.get(setup)
-            entry_ms = stamp(extreme.get("entry_time_ms"))
-            if not item or entry_ms is None or setup in seen_setups:
+            lo, hi = entry_ms - 4 * 3600_000, entry_ms + 8 * 3600_000
+            left, right = bisect_right(fifteen_stamps, lo - 1), bisect_right(fifteen_stamps, hi)
+            bars = fifteen_rows[left:right]
+            if not bars:
                 continue
-            seen_setups.add(setup)
+            markers = []
+            if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
+                markers.append({
+                    "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
+                    "label": "V2 Candidate " + item["setup_id"], "kind": "candidate",
+                })
+            if item.get("entry_price") is not None:
+                markers.append({
+                    "time_ms": entry_ms, "price": item["entry_price"],
+                    "label": "Estimated Entry " + item["setup_id"], "kind": "entry",
+                })
+            markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
+            lines = []
+            for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
+                level = num(item.get(field))
+                if level is not None:
+                    lines.append({"price": level, "label": label, "kind": label.lower()})
+            entry_label = str(round(item["entry_price"], 2)) if item.get("entry_price") is not None else "n/a"
+            detail_15m.append({
+                "id": "ENTRY15M|" + str(item["setup_id"]),
+                "title": str(item.get("source") or "V2") + " · " + str(item.get("side") or "") + " · " + str(item["setup_id"]) + " · Entry " + entry_label,
+                "panel_type": "ENTRY_CASE", "setup_id": item["setup_id"],
+                "candles": bars, "markers": markers, "price_lines": lines,
+                "path_status": item.get("path_status"), "mfe_r": item.get("mfe_r_to_first_event"),
+                "mae_r": item.get("mae_r_to_first_event"), "first_event": item.get("path_first_event"),
+                "execution_outcome": item.get("outcome"),
+            })
+
+        # Give every timestamped Entry case its own 1M execution window, not only
+        # the small subset matched to a retrospective Major Extreme scorecard.
+        detail_1m = []
+        for item in path_cases:
+            entry_ms = item.get("entry_time_ms")
+            if entry_ms is None:
+                continue
             lo, hi = entry_ms - 60 * 60_000, entry_ms + 120 * 60_000
             left, right = bisect_right(minute_stamps, lo - 1), bisect_right(minute_stamps, hi)
             bars = minute_rows[left:right]
@@ -16953,15 +17015,26 @@ class HistoricalReplayEngine:
                 continue
             markers = []
             if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
-                markers.append({"time_ms": item["candidate_time_ms"], "price": item["candidate_price"], "label": "V2 Candidate", "kind": "candidate"})
-            markers.append({"time_ms": entry_ms, "price": item["entry_price"], "label": "Estimated Entry", "kind": "entry"})
+                markers.append({
+                    "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
+                    "label": "V2 Candidate", "kind": "candidate",
+                })
+            if item.get("entry_price") is not None:
+                markers.append({
+                    "time_ms": entry_ms, "price": item["entry_price"],
+                    "label": "Estimated Entry", "kind": "entry",
+                })
+            markers.extend([x for x in chart_events if lo <= x["time_ms"] <= hi])
             lines = []
             for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
                 level = num(item.get(field))
                 if level is not None:
                     lines.append({"price": level, "label": label, "kind": label.lower()})
+            entry_label = str(round(item["entry_price"], 2)) if item.get("entry_price") is not None else "n/a"
             detail_1m.append({
-                "id": setup, "title": str(extreme.get("role") or "MAJOR") + " · " + item["side"] + " · Entry " + str(round(item["entry_price"], 2)),
+                "id": "ENTRY1M|" + str(item["setup_id"]),
+                "title": str(item.get("source") or "V2") + " · " + str(item.get("side") or "") + " · " + str(item["setup_id"]) + " · Entry " + entry_label,
+                "panel_type": "ENTRY_CASE", "setup_id": item["setup_id"],
                 "candles": bars, "markers": markers, "price_lines": lines,
                 "path_status": item.get("path_status"), "mfe_r": item.get("mfe_r_to_first_event"),
                 "mae_r": item.get("mae_r_to_first_event"), "first_event": item.get("path_first_event"),
@@ -16998,6 +17071,8 @@ class HistoricalReplayEngine:
                 "major_swing_count": sum(1 for x in swings if x["layer"] == "MAJOR"),
                 "intermediate_swing_count": sum(1 for x in swings if x["layer"] == "INTERMEDIATE"),
                 "system_event_counts": dict(sorted(all_event_counts.items())),
+                "system_event_count": len(chart_events),
+                "event_group_counts": dict(sorted(event_group_counts.items())),
                 "15m_detail_panel_count": len(detail_15m), "1m_entry_detail_panel_count": len(detail_1m),
             },
             "cases": path_cases,
@@ -17007,28 +17082,33 @@ class HistoricalReplayEngine:
                 "The first SL/TP1 touch is ambiguous when both levels occur inside one 1M candle.",
                 "Paths shorter than 480 minutes are partial and must not be compared as complete observations.",
                 "Major pivots are drawn at pivot time but become observable only after their confirmation time.",
-                "15M and 1M detail panels are generated around Major pivots and their matched setups; the CSV retains the full timeline.",
+                "15M and 1M detail panels include every V2 case with an Entry timestamp, as well as Major pivot context; the CSV retains the full timeline.",
+                "All timestamped system events are retained in the chart event log; chart markers are enabled by category to prevent visual overcrowding.",
             ],
         }
         chart_data = {
             "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
             "market": "BINANCE_USDM_FUTURES", "candles_4h": chart_4h,
             "swings": swings, "entry_markers": entry_markers, "system_events": chart_events,
+            "event_counts": dict(sorted(all_event_counts.items())),
+            "event_group_counts": dict(sorted(event_group_counts.items())),
             "detail_15m": detail_15m, "detail_1m": detail_1m, "path_cases": path_cases,
         }
         return path_audit, chart_data
 
     @staticmethod
     def _render_replay_chart_html(chart_data, path_audit=None):
-        """Render an offline, self-contained 4H/15M/1M Replay chart."""
+        """Render an offline, self-contained 4H/15M/1M Replay chart and event browser."""
         if not isinstance(chart_data, dict):
             return ""
         data = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         audit = path_audit if isinstance(path_audit, dict) else {}
         summary = (
             "4H candles: " + str(len(chart_data.get("candles_4h") or []))
-            + " · Swing markers: " + str(len(chart_data.get("swings") or []))
+            + " · System events: " + str(len(chart_data.get("system_events") or []))
             + " · V2 cases: " + str(len(chart_data.get("path_cases") or []))
+            + " · 15M detail windows: " + str(len(chart_data.get("detail_15m") or []))
+            + " · 1M Entry windows: " + str(len(chart_data.get("detail_1m") or []))
             + " · Measured paths: " + str(audit.get("measured_path_count", 0))
             + " · Verified fills: 0"
         )
@@ -17039,41 +17119,69 @@ class HistoricalReplayEngine:
 body{margin:0;padding:20px;background:#08111f;color:#e5edf7;font:14px Segoe UI,Arial,sans-serif}
 h1{font-size:22px;margin:0 0 6px}.muted{color:#9fb0c5;font-size:12px;line-height:1.5}
 .panel{background:#101d30;border:1px solid #263b57;border-radius:10px;padding:14px;margin:14px 0}
-.toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}select{background:#162338;color:#e5edf7;border:1px solid #34455f;border-radius:6px;padding:8px;min-width:230px}
+.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}
+select,input[type=search]{background:#162338;color:#e5edf7;border:1px solid #34455f;border-radius:6px;padding:8px;min-width:220px}
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#c1ccda;font-size:12px;margin-top:8px}
+.filters label{white-space:nowrap}.filters input{accent-color:#38bdf8}
+button{background:#263b57;color:#e5edf7;border:1px solid #425975;border-radius:6px;padding:7px 10px;cursor:pointer}
 canvas{width:100%;height:auto;background:#0b1728;border:1px solid #283b55;border-radius:8px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;color:#b9c7d8;font-size:12px;margin:10px 0}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
-table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:7px 9px;border-bottom:1px solid #27374e;text-align:left;white-space:nowrap}
-th{position:sticky;top:0;background:#17263b}.tablewrap{overflow:auto;max-height:520px}.good{color:#83d6a3}.warn{color:#f5c16c}
+table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:7px 9px;border-bottom:1px solid #27374e;text-align:left;white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;max-height:520px}
+.good{color:#83d6a3}.warn{color:#f5c16c}.clickable{cursor:pointer}.clickable:hover{background:#1a2b43}
+#events td:last-child{white-space:normal;min-width:260px;max-width:640px}
 </style></head><body>
 <h1>BTCUSDT · Binance 1.0 Chart Replay Audit</h1>
-<div class="muted">API OHLC → event overlays → visual review → post-Entry price-path metrics. Diagnostic only; V2 Entry authority is unchanged.</div>
+<div class="muted">API OHLC → all system events → case-specific 15M/1M inspection → post-Entry price-path metrics. Diagnostic only; V2 Entry authority is unchanged.</div>
 <div class="panel"><div id="summary" class="muted">__SUMMARY__</div></div>
 <div class="toolbar">
-<label>View <select id="view"><option value="4h">4H · full replay overview</option><option value="15m">15M · around Major pivots</option><option value="1m">1M · Entry execution detail</option></select></label>
-<label>Window <select id="window"></select></label></div>
+<label>View <select id="view"><option value="4h">4H · full replay overview</option><option value="15m">15M · all Entry cases + Major pivots</option><option value="1m">1M · every Entry execution window</option></select></label>
+<label>Window <select id="window"></select></label>
+<label>Event type <select id="eventType"><option value="">All event types</option></select></label>
+<input id="eventSearch" type="search" placeholder="Search event state, setup, watch or details">
+</div>
+<div class="panel">
+<strong>Event overlays</strong> <span class="muted">All event records remain in the history below. Enable categories here to draw their price markers.</span>
+<div class="filters">
+<label><input type="checkbox" data-event-category="REVERSAL_PRE_ALERT"> Reversal pre-alert</label>
+<label><input type="checkbox" data-event-category="REVERSAL_SETUP"> Reversal setup / restored</label>
+<label><input type="checkbox" data-event-category="BREAKOUT"> Breakout / lifecycle</label>
+<label><input type="checkbox" data-event-category="PRE_BREAKOUT_WATCH"> Pre-breakout watch</label>
+<label><input type="checkbox" data-event-category="RADAR"> Radar state</label>
+<label><input type="checkbox" data-event-category="DECISION"> V2 decision state</label>
+<label><input type="checkbox" data-event-category="SWING"> Swing events</label>
+<label><input type="checkbox" data-event-category="OTHER"> Other</label>
+<button id="enableEvents" type="button">Enable all</button><button id="clearEvents" type="button">Clear all</button>
+</div></div>
 <div class="panel"><canvas id="chart" width="1600" height="680"></canvas><div class="legend">
 <span><i class="dot" style="background:#eab308"></i>Major</span><span><i class="dot" style="background:#a78bfa"></i>Intermediate</span>
 <span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span><span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>
-<span><i class="dot" style="background:#fb7185"></i>System event</span></div><div id="caption" class="muted"></div></div>
-<div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate.</div>
+<span><i class="dot" style="background:#fb7185"></i>Reversal / system event (category colors)</span></div><div id="caption" class="muted"></div></div>
+<div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
+<div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
 const D=__DATA__, $=id=>document.getElementById(id), canvas=$("chart"),ctx=canvas.getContext("2d");
 $("summary").textContent="__SUMMARY__";
-const color=k=>({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316",system:"#fb7185"}[k]||"#94a3b8");
+const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
+const categoryEnabled=category=>{const el=document.querySelector('[data-event-category="'+category+'"]');return !!(el&&el.checked);};
+const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316"}[x.kind]||"#94a3b8");
+function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="system"||categoryEnabled(x.category));}
 function config(){
  const mode=$("view").value;
  if(mode==="4h"){
   const markers=[];
   (D.swings||[]).forEach(x=>markers.push({time_ms:x.time_ms,price:x.price,label:x.role+" "+x.type,kind:x.layer==="MAJOR"?"major":"intermediate"}));
-  (D.entry_markers||[]).forEach(x=>markers.push(x));(D.system_events||[]).forEach(x=>markers.push(x));
-  return {candles:D.candles_4h||[],markers,lines:[],caption:"4H API candles. Pivot markers are retrospective labels; they are knowable only at confirmed_at."};
+  (D.entry_markers||[]).forEach(x=>markers.push(x));
+  (D.system_events||[]).forEach(x=>markers.push(x));
+  return {candles:D.candles_4h||[],markers:visibleMarkers(markers),lines:[],caption:"4H API candles. Pivot markers are retrospective labels; they are knowable only at confirmed_at. System events are filtered by the category switches above."};
  }
  const rows=mode==="15m"?(D.detail_15m||[]):(D.detail_1m||[]);
  const selected=rows.find(x=>x.id===$("window").value)||rows[0];
  if(!selected)return {candles:[],markers:[],lines:[],caption:"No detail candles available."};
- return {candles:selected.candles||[],markers:selected.markers||[],lines:selected.price_lines||[],
+ return {candles:selected.candles||[],markers:visibleMarkers(selected.markers||[]),lines:selected.price_lines||[],
  caption:selected.title+" · "+(selected.path_status||"")+" · MFE "+(selected.mfe_r??"—")+"R · MAE "+(selected.mae_r??"—")+"R · "+(selected.first_event||"")};
 }
 function draw(){
@@ -17087,18 +17195,68 @@ function draw(){
  const step=W/Math.max(1,bars.length),body=Math.max(2,Math.min(16,step*.68));
  bars.forEach(x=>{const px=xp(x.time_ms),up=x.close>=x.open,co=up?"#22c55e":"#ef4444";ctx.strokeStyle=co;ctx.beginPath();ctx.moveTo(px,yp(x.high));ctx.lineTo(px,yp(x.low));ctx.stroke();ctx.fillStyle=co;ctx.fillRect(px-body/2,Math.min(yp(x.open),yp(x.close)),body,Math.max(1,Math.abs(yp(x.open)-yp(x.close))));});
  (c.lines||[]).forEach(x=>{const y=yp(x.price);ctx.strokeStyle=x.kind==="sl"?"#fb7185":(x.kind==="tp1"||x.kind==="tp2")?"#34d399":"#eab308";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+W,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(x.label+" "+Number(x.price).toFixed(2),L+8,Math.max(T+12,y-5));});
- (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=color(x.kind);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:4,0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="entry"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
+ (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=markerColor(x);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:4),0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="entry"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
  ctx.fillStyle="#9fb0c5";for(let i=0;i<=5;i++){const d=new Date(first+span*i/5);ctx.fillText(d.toISOString().slice(0,16).replace("T"," "),L+W*i/5-34,T+H+26);}
 }
 function refresh(){
  const mode=$("view").value,sel=$("window");sel.innerHTML="";
  if(mode==="4h"){sel.disabled=true;draw();return;}
  sel.disabled=false;const rows=mode==="15m"?(D.detail_15m||[]):(D.detail_1m||[]);
- rows.forEach((x,i)=>{const o=document.createElement("option");o.value=x.id;o.textContent=(i+1)+". "+x.title;sel.appendChild(o);});draw();
+ rows.forEach((x,i)=>{const o=document.createElement("option");o.value=x.id;o.textContent=(i+1)+". "+x.title;sel.appendChild(o);});
+ if(!rows.length){sel.disabled=true;}
+ draw();
 }
-$("view").addEventListener("change",refresh);$("window").addEventListener("change",draw);refresh();
-const body=$("cases").querySelector("tbody");
-(D.path_cases||[]).forEach(x=>{const row=document.createElement("tr");[x.setup_id,x.side,x.source,x.outcome,x.path_status,x.mfe_r_to_first_event,x.mae_r_to_first_event,x.path_first_event,x.path_observed_minutes].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===4)td.className=String(v).includes("COMPLETE")?"good":"warn";row.appendChild(td);});body.appendChild(row);});
+$("view").addEventListener("change",refresh);$("window").addEventListener("change",draw);
+document.querySelectorAll("[data-event-category]").forEach(el=>el.addEventListener("change",draw));
+$("enableEvents").addEventListener("click",()=>{document.querySelectorAll("[data-event-category]").forEach(el=>el.checked=true);draw();});
+$("clearEvents").addEventListener("click",()=>{document.querySelectorAll("[data-event-category]").forEach(el=>el.checked=false);draw();});
+refresh();
+
+function openEntryCase(item){
+ const rows=D.detail_1m||[],target=rows.find(x=>x.setup_id===item.setup_id);
+ if(!target)return;
+ $("view").value="1m";refresh();$("window").value=target.id;draw();
+ canvas.scrollIntoView({behavior:"smooth",block:"center"});
+}
+const caseBody=$("cases").querySelector("tbody");
+(D.path_cases||[]).forEach(x=>{
+ const row=document.createElement("tr");row.className="clickable";row.title="Click to open this case in the 1M Entry chart";
+ [x.setup_id,x.side,x.source,x.outcome,x.path_status,x.mfe_r_to_first_event,x.mae_r_to_first_event,x.path_first_event,x.path_observed_minutes].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===4)td.className=String(v).includes("COMPLETE")?"good":"warn";row.appendChild(td);});
+ row.addEventListener("click",()=>openEntryCase(x));caseBody.appendChild(row);
+});
+
+const eventBody=$("events").querySelector("tbody"),eventType=$("eventType"),eventSearch=$("eventSearch");
+const eventTypes=[...new Set((D.system_events||[]).map(x=>x.event_type||"UNKNOWN"))].sort();
+eventTypes.forEach(type=>{const option=document.createElement("option");option.value=type;option.textContent=type+" ("+((D.event_counts||{})[type]||0)+")";eventType.appendChild(option);});
+function openEventInChart(event){
+ const rows=D.detail_15m||[];if(!rows.length)return;
+ let target=rows.find(x=>x.candles&&x.candles.length&&event.time_ms>=x.candles[0].time_ms&&event.time_ms<=x.candles[x.candles.length-1].time_ms);
+ if(!target){
+  let best=Infinity;
+  rows.forEach(x=>{if(!x.candles||!x.candles.length)return;const center=(x.candles[0].time_ms+x.candles[x.candles.length-1].time_ms)/2;const distance=Math.abs(center-event.time_ms);if(distance<best){best=distance;target=x;}});
+ }
+ if(!target)return;
+ $("view").value="15m";refresh();$("window").value=target.id;draw();canvas.scrollIntoView({behavior:"smooth",block:"center"});
+}
+function renderEventHistory(){
+ const chosen=eventType.value,needle=(eventSearch.value||"").trim().toLowerCase();
+ let matches=(D.system_events||[]).filter(x=>{
+  if(chosen&&(x.event_type||"UNKNOWN")!==chosen)return false;
+  if(!needle)return true;
+  const hay=[x.event_type,x.direction,x.state,x.details,x.setup_id,x.watch_id,x.timeframe].join(" ").toLowerCase();
+  return hay.includes(needle);
+ });
+ const total=matches.length;matches.sort((a,b)=>(b.time_ms||0)-(a.time_ms||0));matches=matches.slice(0,250);
+ eventBody.innerHTML="";
+ matches.forEach(x=>{
+  const row=document.createElement("tr");row.className="clickable";row.title="Click to inspect the nearest 15M chart window";
+  const stamp=x.time_ms?new Date(x.time_ms).toISOString().replace("T"," ").slice(0,19):"—";
+  [stamp,x.event_type,x.direction,x.state,x.price==null?"—":x.price,x.timeframe,x.details].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===6)td.textContent=td.textContent.slice(0,240);row.appendChild(td);});
+  row.addEventListener("click",()=>openEventInChart(x));eventBody.appendChild(row);
+ });
+ $("eventCount").textContent="Showing "+matches.length+" of "+total+" matching timestamped events · "+eventTypes.length+" event types · click a row to inspect nearby 15M price action.";
+}
+eventType.addEventListener("change",renderEventHistory);eventSearch.addEventListener("input",renderEventHistory);renderEventHistory();
 </script></body></html>""".replace("__DATA__", data).replace("__SUMMARY__", summary)
 
     @staticmethod
