@@ -19025,11 +19025,14 @@ class HistoricalReplayEngine:
                 record["diagnosis"] = "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP"
             elif progress_pct is not None:
                 record["diagnosis"] = "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"
-            record["evidence_state"] = (
-                "PRE_STOP_AND_POST_STOP_TAPE_READY"
-                if record["post_stop_tp1_reached"] is not None
-                else "PRE_STOP_PATH_READY_POST_STOP_INCOMPLETE"
-            )
+            if not pre_path_complete or not pre_rows:
+                record["evidence_state"] = "INSUFFICIENT_EVIDENCE"
+            else:
+                record["evidence_state"] = (
+                    "PRE_STOP_AND_POST_STOP_TAPE_READY"
+                    if record["post_stop_tp1_reached"] is not None
+                    else "PRE_STOP_PATH_READY_POST_STOP_INCOMPLETE"
+                )
             record["axis_findings"] = {
                 "ENTRY_TIMING": record["entry_timing_finding"],
                 "STOP_DISTANCE": record["stop_distance_finding"],
