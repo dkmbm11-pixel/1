@@ -3907,6 +3907,59 @@ class HistoricalReplayTests(unittest.TestCase):
             100.0, 10.0, 100.0
         ])
 
+    def test_reversal_early_cohort_integrity_audit_reconciles_weekly_and_unknown_time_counts(self):
+        def make_case(outcome, when):
+            return {
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "outcome": outcome,
+                "candidate_context": {
+                    "side": "LONG",
+                    "snapshot_time_utc": when,
+                    "intraday_structure_alignment_state": "OPPOSITION_MAJORITY",
+                    "flow_alignment_state": "MIXED",
+                },
+            }
+
+        cases = [
+            make_case("STOP_BEFORE_TP1", "2027-01-04T00:15:00+00:00"),
+            make_case("TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "2027-01-04T01:00:00+00:00"),
+            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "2027-01-11T00:15:00+00:00"),
+            make_case("STOP_BEFORE_TP1", "invalid-time"),
+            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "invalid-time"),
+        ]
+
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        audit = diagnostic["cohort_integrity_audit"]
+
+        self.assertEqual(audit["status"], "PASS")
+        self.assertGreater(audit["check_count"], 0)
+        self.assertEqual(audit["failed_check_count"], 0)
+        self.assertEqual(audit["groups_checked"], 1)
+        self.assertEqual(audit["cohort_totals"], {
+            "candidate_count": 5,
+            "stop_before_tp1": 2,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 2,
+            "resolved_count": 3,
+        })
+        self.assertEqual(audit["known_time_weekly_totals"], {
+            "candidate_count": 3,
+            "stop_before_tp1": 1,
+            "tp1_reached": 1,
+            "unresolved_or_ambiguous_excluded": 1,
+            "resolved_count": 2,
+        })
+        self.assertEqual(audit["unknown_time_totals"], {
+            "candidate_count": 2,
+            "stop_before_tp1": 1,
+            "tp1_reached": 0,
+            "unresolved_or_ambiguous_excluded": 1,
+            "resolved_count": 1,
+        })
+        self.assertEqual(audit["pooled_totals"], audit["cohort_totals"])
+        self.assertIn("not signal quality", audit["policy"])
+
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
             "time_utc": "2026-12-20T12:00:00+00:00",

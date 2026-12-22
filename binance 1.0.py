@@ -16478,8 +16478,180 @@ class HistoricalReplayEngine:
                     stability[side][flow_key] = group
             return stability
 
+        def build_cohort_integrity_audit(items, weekly_summary, pooled_summary):
+            """Reconcile pooled, weekly and UNKNOWN_TIME counts without changing Entry logic."""
+            count_fields = (
+                "candidate_count",
+                "stop_before_tp1",
+                "tp1_reached",
+                "unresolved_or_ambiguous_excluded",
+            )
+
+            def empty_totals():
+                return {field: 0 for field in count_fields}
+
+            def add_counts(target, source):
+                for field in count_fields:
+                    target[field] += int((source or {}).get(field, 0) or 0)
+
+            def with_resolved_count(counts):
+                result = dict(counts)
+                result["resolved_count"] = (
+                    result["stop_before_tp1"] + result["tp1_reached"]
+                )
+                return result
+
+            expected = empty_totals()
+            for item in items:
+                expected["candidate_count"] += 1
+                outcome = item.get("outcome")
+                if outcome == "STOP_BEFORE_TP1":
+                    expected["stop_before_tp1"] += 1
+                elif outcome in tp1_outcomes:
+                    expected["tp1_reached"] += 1
+                else:
+                    expected["unresolved_or_ambiguous_excluded"] += 1
+
+            pooled_totals = empty_totals()
+            for side_groups in pooled_summary.values():
+                for group in side_groups.values():
+                    add_counts(pooled_totals, group)
+
+            known_week_totals = empty_totals()
+            unknown_time_totals = empty_totals()
+            for week_key, side_map in weekly_summary.items():
+                target = unknown_time_totals if week_key == "UNKNOWN_TIME" else known_week_totals
+                for side_bucket in side_map.values():
+                    for group in (side_bucket.get("by_mtf_flow_alignment") or {}).values():
+                        add_counts(target, group)
+
+            check_count = 0
+            failures = []
+
+            def check(check_id, actual, wanted, side=None, flow_key=None):
+                nonlocal check_count
+                check_count += 1
+                if actual != wanted:
+                    failures.append({
+                        "check_id": check_id,
+                        "side": side,
+                        "mtf_flow_alignment": flow_key,
+                        "actual": actual,
+                        "expected": wanted,
+                    })
+
+            expected_resolved = expected["stop_before_tp1"] + expected["tp1_reached"]
+            pooled_resolved = pooled_totals["stop_before_tp1"] + pooled_totals["tp1_reached"]
+            check("GLOBAL_POOLED_CANDIDATE_COUNT", pooled_totals["candidate_count"], expected["candidate_count"])
+            for field in count_fields[1:]:
+                check("GLOBAL_POOLED_" + field.upper(), pooled_totals[field], expected[field])
+            check("GLOBAL_POOLED_RESOLVED_COUNT", pooled_resolved, expected_resolved)
+            check(
+                "GLOBAL_WEEKLY_PLUS_UNKNOWN_TIME_CANDIDATES",
+                known_week_totals["candidate_count"] + unknown_time_totals["candidate_count"],
+                expected["candidate_count"],
+            )
+            for field in count_fields[1:]:
+                check(
+                    "GLOBAL_WEEKLY_PLUS_UNKNOWN_TIME_" + field.upper(),
+                    known_week_totals[field] + unknown_time_totals[field],
+                    expected[field],
+                )
+
+            groups_checked = 0
+            for side, side_groups in pooled_summary.items():
+                unknown_side = weekly_summary.get("UNKNOWN_TIME", {}).get(side, {})
+                unknown_groups = unknown_side.get("by_mtf_flow_alignment") or {}
+                for flow_key, group in side_groups.items():
+                    groups_checked += 1
+                    unknown_group = unknown_groups.get(flow_key) or {}
+                    observations = group.get("weekly_observations") or []
+                    weekly_counts = empty_totals()
+                    for observation in observations:
+                        add_counts(weekly_counts, observation)
+                        week_candidates = int(observation.get("candidate_count", 0) or 0)
+                        week_stops = int(observation.get("stop_before_tp1", 0) or 0)
+                        week_tp1 = int(observation.get("tp1_reached", 0) or 0)
+                        week_unresolved = int(
+                            observation.get("unresolved_or_ambiguous_excluded", 0) or 0
+                        )
+                        check(
+                            "WEEK_CANDIDATE_PARTITION",
+                            week_candidates,
+                            week_stops + week_tp1 + week_unresolved,
+                            side,
+                            flow_key,
+                        )
+                        check(
+                            "WEEK_RESOLVED_COUNT",
+                            int(observation.get("resolved_count", 0) or 0),
+                            week_stops + week_tp1,
+                            side,
+                            flow_key,
+                        )
+
+                    group_candidates = int(group.get("candidate_count", 0) or 0)
+                    group_stops = int(group.get("stop_before_tp1", 0) or 0)
+                    group_tp1 = int(group.get("tp1_reached", 0) or 0)
+                    group_unresolved = int(
+                        group.get("unresolved_or_ambiguous_excluded", 0) or 0
+                    )
+                    unknown_candidates = int(
+                        group.get("unknown_time_candidate_count", 0) or 0
+                    )
+                    check(
+                        "GROUP_CANDIDATE_PARTITION",
+                        group_candidates,
+                        group_stops + group_tp1 + group_unresolved,
+                        side,
+                        flow_key,
+                    )
+                    check(
+                        "GROUP_RESOLVED_COUNT",
+                        int(group.get("resolved_count", 0) or 0),
+                        group_stops + group_tp1,
+                        side,
+                        flow_key,
+                    )
+                    check(
+                        "GROUP_KNOWN_PLUS_UNKNOWN_TIME_CANDIDATES",
+                        weekly_counts["candidate_count"] + unknown_candidates,
+                        group_candidates,
+                        side,
+                        flow_key,
+                    )
+                    for field in count_fields[1:]:
+                        check(
+                            "GROUP_WEEKLY_PLUS_UNKNOWN_TIME_" + field.upper(),
+                            weekly_counts[field] + int(unknown_group.get(field, 0) or 0),
+                            int(group.get(field, 0) or 0),
+                            side,
+                            flow_key,
+                        )
+
+            return {
+                "status": "PASS" if not failures else "FAIL",
+                "check_count": check_count,
+                "failed_check_count": len(failures),
+                "groups_checked": groups_checked,
+                "cohort_totals": with_resolved_count(expected),
+                "pooled_totals": with_resolved_count(pooled_totals),
+                "known_time_weekly_totals": with_resolved_count(known_week_totals),
+                "unknown_time_totals": with_resolved_count(unknown_time_totals),
+                "failed_checks": failures[:100],
+                "policy": (
+                    "Counts-only consistency audit. UNKNOWN_TIME cases remain in pooled totals "
+                    "and are reconciled separately against known-time weekly observations. "
+                    "A PASS confirms arithmetic consistency, not signal quality, independence, "
+                    "verified fills, or predictive performance."
+                ),
+            }
+
         by_utc_week = summarize_utc_weekly_mtf_flow(early_cases)
         by_mtf_flow_stability = summarize_mtf_flow_stability(by_utc_week)
+        cohort_integrity_audit = build_cohort_integrity_audit(
+            early_cases, by_utc_week, by_mtf_flow_stability
+        )
 
         by_segment = summarize_segments(early_cases)
         by_side = {}
@@ -16622,6 +16794,7 @@ class HistoricalReplayEngine:
             "by_side": by_side,
             "by_utc_week": by_utc_week,
             "by_mtf_flow_stability": by_mtf_flow_stability,
+            "cohort_integrity_audit": cohort_integrity_audit,
             "multiweek_stability_policy": {
                 "aggregation": (
                     "Pooled outcomes across UTC ISO week buckets for each side and "
