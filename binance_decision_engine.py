@@ -1224,6 +1224,8 @@ class DecisionEngineV2:
                 "audit": {
                     "closed_ohlc_only": True,
                     "daily_is_context_not_reversal_veto": True,
+                    "major_wave_context_cannot_create_entry": True,
+                    "major_wave_context_cannot_change_market_bias": True,
                     "min_executable_rr": MIN_EXECUTABLE_RR,
                 "tp1_target_policy": TARGET_POLICY,
                     "liquidation_context_available": False,
