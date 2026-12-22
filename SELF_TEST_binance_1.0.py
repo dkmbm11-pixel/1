@@ -2274,6 +2274,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     "lookahead_safe": True, "status": "AS_OF_CANDIDATE_SNAPSHOT",
                     "v2_daily_bias": "BEARISH", "v2_trend_state": "ENTRY_CANDIDATE",
                     "v2_funding_rate_percent": 0.01,
+                    "futures_flow_1h_sign": "BEARISH",
                 },
             },
             {
@@ -2284,6 +2285,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     "lookahead_safe": True, "status": "AS_OF_CANDIDATE_SNAPSHOT",
                     "v2_daily_bias": "BULLISH", "v2_trend_state": "ENTRY_CANDIDATE",
                     "v2_funding_rate_percent": 0.02,
+                    "futures_flow_1h_sign": "BULLISH",
                 },
             },
             {
@@ -2309,6 +2311,14 @@ class HistoricalReplayTests(unittest.TestCase):
             1,
         )
         self.assertEqual(audit["numeric_metrics_by_module_outcome"]["TREND"]["STOP_FIRST"]["v2_funding_rate_percent"]["median"], 0.01)
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["futures_flow_1h_sign"]["BEARISH"]["stop_first_count"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["futures_flow_1h_sign"]["BULLISH"]["tp1_first_count"],
+            1,
+        )
         self.assertFalse(audit["decision_engine_v2_changed"])
 
     def test_intermediate_pullback_replay_audit_detects_retest_blocker_and_stop_rr_impact(self):
