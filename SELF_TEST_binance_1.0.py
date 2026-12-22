@@ -1,4 +1,5 @@
 """Focused regression tests for the standalone Binance 1.0 application."""
+import json
 import asyncio
 import importlib.util
 import math
