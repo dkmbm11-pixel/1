@@ -1915,9 +1915,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
             "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
             "candles_4h": [{"time_ms": 1, "open": 1, "high": 2, "low": 0.5, "close": 1.5}],
-            "swings": [], "entry_markers": [], "system_events": [],
-            "detail_15m": [{"id": "ENTRY15M|CASE-1", "candles": []}],
-            "detail_1m": [{"id": "ENTRY1M|CASE-1", "setup_id": "CASE-1", "candles": []}],
+            "swings": [], "entry_markers": [],
             "system_events": [{
                 "time_ms": 1, "price": 1.5, "event_type": "BREAKOUT_DETECTED",
                 "category": "BREAKOUT", "details": "fixture event",
@@ -1928,15 +1926,16 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             "path_cases": [],
         }, {"measured_path_count": 0})
         self.assertIn("4H · full replay overview", html)
-        self.assertIn("15M · around Major pivots", html)
-        self.assertIn("1M · Entry execution detail", html)
+        self.assertIn("15M · all Entry cases + Major pivots", html)
+        self.assertIn("1M · every Entry execution window", html)
         self.assertIn("const D=", html)
         self.assertNotIn("cdn.", html.lower())
-        self.assertIn("Event history", html)
+        self.assertIn("System event history", html)
         self.assertIn("data-event-category", html)
         self.assertIn("enableEvents", html)
         self.assertIn("ENTRY1M|", html)
         self.assertIn("click to open this case", html.lower())
+
 
 
 class MajorExtremeEntryScorecardTests(unittest.TestCase):
