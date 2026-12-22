@@ -2905,8 +2905,8 @@ class HistoricalReplayTests(unittest.TestCase):
             candle(120_000, 104.0, 97.0),
             candle(180_000, 105.0, 98.0),
             candle(240_000, 110.0, 89.0),
-            candle(300_000, 110.0, 98.0),
-            candle(360_000, 121.0, 100.0),
+            candle(300_000, 110.0, 98.0, close=101.0),
+            candle(360_000, 121.0, 100.0, close=115.0),
         ]
 
         result = APP.HistoricalReplayEngine._diagnose_entry_failures(
@@ -2919,6 +2919,14 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(result["stop_case_count"], 1)
         self.assertEqual(diagnosis["diagnosis"], "STOP_TOO_TIGHT_OR_SWEEP")
         self.assertEqual(diagnosis["post_stop_tp1_reached"], True)
+        self.assertEqual(diagnosis["post_stop_first_tp1_time_ms"], candidate_ms + 360_000)
+        self.assertEqual(diagnosis["post_stop_minutes_to_tp1_from_stop"], 2.0)
+        self.assertEqual(diagnosis["post_stop_stop_level_reclaimed"], True)
+        self.assertEqual(diagnosis["post_stop_minutes_to_stop_level_reclaim"], 1.0)
+        self.assertEqual(diagnosis["post_stop_entry_level_reclaimed"], True)
+        self.assertEqual(diagnosis["post_stop_minutes_to_entry_level_reclaim"], 1.0)
+        self.assertEqual(diagnosis["post_stop_favorable_close_count"], 2)
+        self.assertEqual(diagnosis["post_stop_adverse_close_count"], 0)
         self.assertEqual(diagnosis["evidence_state"], "PRE_STOP_AND_POST_STOP_TAPE_READY")
         self.assertEqual(diagnosis["pre_stop_observation_count"], 2)
         self.assertAlmostEqual(diagnosis["mfe_before_stop_r"], 0.5, places=4)
@@ -2931,6 +2939,84 @@ class HistoricalReplayTests(unittest.TestCase):
             1,
         )
         self.assertEqual(result["verified_fill_count"], 0)
+        recovery = result["post_stop_recovery_audit"]
+        self.assertEqual(recovery["version"], "POST_STOP_RECOVERY_AUDIT_1.0")
+        self.assertEqual(recovery["tp1_reached_after_stop_count"], 1)
+        self.assertEqual(recovery["both_levels_reclaimed_count"], 1)
+        self.assertEqual(recovery["median_minutes_to_tp1_from_stop"], 2.0)
+
+        chart_minutes = [
+            {
+                "time_ms": item["time_ms"],
+                "open": item["replay_open"], "high": item["replay_high"],
+                "low": item["replay_low"], "close": item["replay_close"],
+            }
+            for item in minutes
+        ]
+        path_audit, chart_data = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
+            [], {"cases": [case]},
+            execution_candles_1m=chart_minutes,
+            candles_15m=[], candles_4h=[], swing_events=[], system_events=[],
+        )
+        self.assertEqual(path_audit["post_stop_recovery_audit"]["tp1_reached_after_stop_count"], 1)
+        self.assertEqual(path_audit["candles"]["1m_post_stop_recovery_detail_panel_count"], 1)
+        recovery_panel = next(
+            item for item in chart_data["detail_1m"]
+            if item["id"] == "RECOVERY1M|REVERSAL:LONG:EFD-1"
+        )
+        self.assertEqual(recovery_panel["panel_type"], "POST_STOP_RECOVERY")
+        marker_kinds = {item["kind"] for item in recovery_panel["markers"]}
+        self.assertTrue({"stop", "reclaim", "tp1_hit"}.issubset(marker_kinds))
+
+    def test_entry_failure_post_stop_reclaim_direction_is_inverted_for_short(self):
+        candidate_ms = 900_000
+
+        def stamp(offset_ms):
+            return datetime.fromtimestamp(
+                (candidate_ms + offset_ms) / 1000.0, timezone.utc,
+            ).isoformat(timespec="milliseconds")
+
+        def candle(offset_ms, high, low, close=100.0):
+            return {
+                "time_ms": candidate_ms + offset_ms,
+                "time_utc": stamp(offset_ms),
+                "replay_open": 100.0,
+                "replay_high": high,
+                "replay_low": low,
+                "replay_close": close,
+            }
+
+        case = {
+            "setup_id": "TREND:SHORT:EFD-SHORT-RECLAIM",
+            "source": "TREND",
+            "side": "SHORT",
+            "candidate_time_ms": candidate_ms,
+            "entry_time_utc": stamp(60_000),
+            "outcome_time_utc": stamp(180_000),
+            "estimated_fill_price": 100.0,
+            "stop_loss": 110.0,
+            "take_profit_1": 80.0,
+            "execution_timeframe": "1m",
+            "outcome": "STOP_BEFORE_TP1",
+        }
+        minutes = [
+            candle(60_000, 115.0, 80.0, close=100.0),
+            candle(120_000, 102.0, 98.0, close=100.0),
+            candle(180_000, 111.0, 99.0, close=110.0),
+            candle(240_000, 102.0, 97.0, close=99.0),
+            candle(300_000, 95.0, 79.0, close=85.0),
+        ]
+        result = APP.HistoricalReplayEngine._diagnose_entry_failures(
+            [case], minutes, max_forward_bars=1,
+            execution_window_end_ms=candidate_ms + 300_000,
+        )
+        diagnosis = case["entry_failure_diagnosis"]
+        self.assertEqual(diagnosis["post_stop_tp1_reached"], True)
+        self.assertEqual(diagnosis["post_stop_minutes_to_tp1_from_stop"], 2.0)
+        self.assertTrue(diagnosis["post_stop_stop_level_reclaimed"])
+        self.assertTrue(diagnosis["post_stop_entry_level_reclaimed"])
+        self.assertEqual(diagnosis["post_stop_minutes_to_entry_level_reclaim"], 1.0)
+        self.assertEqual(result["post_stop_recovery_audit"]["tp1_reached_after_stop_count"], 1)
 
     def test_entry_failure_diagnosis_does_not_bridge_a_missing_minute(self):
         candidate_ms = 900_000
