@@ -715,6 +715,55 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             "take_profit_1": 110.0, "take_profit_2": 115.0,
         }
 
+    def test_1h_choch_confirms_only_after_a_closed_hour_breaks_the_pre_event_swing(self):
+        values = [
+            (100, 95, 97), (104, 94, 99), (110, 93, 101), (103, 88, 95),
+            (102, 90, 96), (108, 91, 99), (101, 85, 92), (100, 89, 94),
+            (99, 90, 94), (100, 87, 93), (112, 98, 110),
+        ]
+        candles = [
+            {
+                "open": close, "high": high, "low": low, "close": close,
+                "close_time_ms": (index + 1) * 60 * 60 * 1000 - 1,
+            }
+            for index, (high, low, close) in enumerate(values)
+        ]
+        event_ms = 10 * 60 * 60 * 1000
+        candidate_ms = candles[-1]["close_time_ms"]
+        result = APP.HistoricalReplayEngine._replay_1h_choch_evidence(
+            candles, "LONG", event_ms, candidate_ms,
+        )
+        self.assertIs(result["choch_1h_confirmed"], True)
+        self.assertEqual(result["choch_1h_evaluation_state"], "CONFIRMED_CLOSED_1H_SWING_BREAK")
+        self.assertEqual(result["choch_1h_pre_event_structure"], "BEARISH_LH_LL")
+        self.assertLess(result["choch_1h_reference_swing_time_ms"], event_ms)
+        self.assertGreater(result["choch_1h_time_ms"], event_ms)
+        self.assertLessEqual(result["choch_1h_time_ms"], candidate_ms)
+        self.assertEqual(result["choch_1h_event_order_state"], "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER")
+
+    def test_1h_choch_does_not_use_a_hourly_close_after_the_candidate_snapshot(self):
+        values = [
+            (100, 95, 97), (104, 94, 99), (110, 93, 101), (103, 88, 95),
+            (102, 90, 96), (108, 91, 99), (101, 85, 92), (100, 89, 94),
+            (99, 90, 94), (100, 87, 93), (112, 98, 110),
+        ]
+        candles = [
+            {
+                "open": close, "high": high, "low": low, "close": close,
+                "close_time_ms": (index + 1) * 60 * 60 * 1000 - 1,
+            }
+            for index, (high, low, close) in enumerate(values)
+        ]
+        event_ms = 10 * 60 * 60 * 1000
+        candidate_ms = event_ms + 30 * 60 * 1000
+        result = APP.HistoricalReplayEngine._replay_1h_choch_evidence(
+            candles, "LONG", event_ms, candidate_ms,
+        )
+        self.assertIs(result["choch_1h_confirmed"], False)
+        self.assertEqual(result["choch_1h_evaluation_state"], "WAITING_FOR_CLOSED_1H_SWING_BREAK")
+        self.assertEqual(result["choch_1h_post_event_closed_bars"], 0)
+        self.assertIsNone(result["choch_1h_time_ms"])
+
     def test_reversal_early_execution_diagnostic_uses_asof_candidate_context_and_excludes_unresolved(self):
         base = self.long_plan()
         def plan(setup_id, risk_reward, risk_pct, score):

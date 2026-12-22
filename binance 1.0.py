@@ -16150,6 +16150,8 @@ class HistoricalReplayEngine:
             "reclaim_confirmed", "directional_rejection_confirmed",
             "liquidity_sweep_confirmed", "choch_confirmed", "choch_evaluation_state",
             "choch_timeframe", "choch_pre_event_structure", "choch_event_order_state",
+            "choch_1h_confirmed", "choch_1h_evaluation_state",
+            "choch_1h_pre_event_structure", "choch_1h_event_order_state",
             "sweep_detection_scope", "flow_supportive",
             "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
             "flow_futures_15m", "flow_futures_1h",
@@ -16249,6 +16251,9 @@ class HistoricalReplayEngine:
             ),
             "side_x_choch_timing": (
                 "side", "choch_confirmed", "choch_evaluation_state", "choch_event_order_state",
+            ),
+            "side_x_choch_1h_timing": (
+                "side", "choch_1h_confirmed", "choch_1h_evaluation_state", "choch_1h_event_order_state",
             ),
             "sweep_reclaim_x_15m_1h_structure": (
                 "sweep_reclaim_evidence_state", "structure_15m", "structure_1h",
@@ -16869,6 +16874,46 @@ class HistoricalReplayEngine:
                 "time_order_policy": "For confirmed CHoCH, require confirmed reference swing close < sweep event close < CHoCH close <= candidate snapshot close; all intervals must align to exact 15M bars. Missing or invalid chronology is counted, never repaired.",
             }
 
+        def choch_1h_timing_audit(items):
+            def truth_state(context):
+                value = context.get("choch_1h_confirmed")
+                if value is True or str(value).strip().upper() == "TRUE":
+                    return "TRUE"
+                if value is False or str(value).strip().upper() == "FALSE":
+                    return "FALSE"
+                return "UNKNOWN"
+
+            state_counts = {"TRUE": 0, "FALSE": 0, "UNKNOWN": 0}
+            evaluation_counts = {}
+            order_counts = {}
+            by_side = {}
+            for item in items:
+                context = item.get("candidate_context") or {}
+                state = truth_state(context)
+                evaluation = str(context.get("choch_1h_evaluation_state") or "UNKNOWN").upper()
+                order = str(context.get("choch_1h_event_order_state") or "UNKNOWN").upper()
+                side = str(context.get("side") or item.get("side") or "UNKNOWN").upper()
+                state_counts[state] += 1
+                evaluation_counts[evaluation] = evaluation_counts.get(evaluation, 0) + 1
+                order_counts[order] = order_counts.get(order, 0) + 1
+                bucket = by_side.setdefault(side, {"candidate_count": 0, "state_counts": {"TRUE": 0, "FALSE": 0, "UNKNOWN": 0}})
+                bucket["candidate_count"] += 1
+                bucket["state_counts"][state] += 1
+            return {
+                "candidate_context_count": len(items),
+                "choch_state_counts": state_counts,
+                "evaluation_state_counts": dict(sorted(evaluation_counts.items())),
+                "event_order_state_counts": dict(sorted(order_counts.items())),
+                "confirmed_time_order_valid_count": sum(
+                    1 for item in items
+                    if truth_state(item.get("candidate_context") or {}) == "TRUE"
+                    and str((item.get("candidate_context") or {}).get("choch_1h_event_order_state") or "").upper()
+                    == "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER"
+                ),
+                "by_side": dict(sorted(by_side.items())),
+                "as_of_policy": "Only 1H candles with close_time_ms <= the frozen 15M candidate snapshot are eligible; pre-event swing references must close before the sweep event.",
+            }
+
         return {
             "status": "READY" if resolved_cases else "NO_RESOLVED_REVERSAL_EARLY_CASES",
             "method": "AS_OF_CANDIDATE_15M_CONTEXT_DESCRIPTIVE_STOP_VS_TP1_COHORTS",
@@ -16935,6 +16980,8 @@ class HistoricalReplayEngine:
                 ),
             },
             "choch_timing_audit": choch_timing_audit(early_cases),
+            "choch_1h_timing_audit": choch_1h_timing_audit(early_cases),
+            "higher_timeframe_choch_policy": "Independent diagnostic only: LONG requires pre-event 1H LH/LL and a later closed 1H close above the latest confirmed swing high; SHORT requires pre-event 1H HH/HL and a later closed 1H close below the latest confirmed swing low. Only 1H candles closed at or before the 15M candidate snapshot are eligible. This diagnostic does not alter Decision Engine V2 entry authority.",
             "side_split_policy": "Each REVERSAL_EARLY case is assigned using its frozen candidate_context.side; LONG and SHORT are summarized independently. UNKNOWN is retained separately when present.",
             "segment_definitions": {
                 "legacy_readiness_x_flow_alignment": ["legacy_early_structural_state", "flow_alignment_state"],
@@ -16948,6 +16995,9 @@ class HistoricalReplayEngine:
                 "sweep_reclaim_x_choch": ["liquidity_sweep_confirmed", "choch_confirmed"],
                 "side_x_choch_timing": [
                     "side", "choch_confirmed", "choch_evaluation_state", "choch_event_order_state",
+                ],
+                "side_x_choch_1h_timing": [
+                    "side", "choch_1h_confirmed", "choch_1h_evaluation_state", "choch_1h_event_order_state",
                 ],
                 "sweep_reclaim_x_15m_1h_structure": [
                     "sweep_reclaim_evidence_state", "structure_15m", "structure_1h",
@@ -17001,8 +17051,167 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _replay_1h_choch_evidence(candles, side, event_time, candidate_time):
+        """Audit 1H CHoCH using only closed candles available at the candidate snapshot."""
+        side = str(side or "").strip().upper()
+
+        def timestamp_ms(value):
+            if isinstance(value, bool) or value is None:
+                return None
+            if isinstance(value, (int, float)):
+                try:
+                    numeric = float(value)
+                    return int(numeric) if math.isfinite(numeric) else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+            text_value = str(value).strip()
+            if not text_value:
+                return None
+            try:
+                parsed = datetime.fromisoformat(text_value.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    return None
+                return int(parsed.timestamp() * 1000.0)
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        event_ms = timestamp_ms(event_time)
+        candidate_ms = timestamp_ms(candidate_time)
+        result = {
+            "choch_1h_confirmed": None,
+            "choch_1h_evaluation_state": "NOT_EVALUATED_MISSING_EVENT_OR_CANDIDATE_TIME",
+            "choch_1h_time_ms": None,
+            "choch_1h_level": None,
+            "choch_1h_reference_swing_time_ms": None,
+            "choch_1h_pre_event_structure": "UNKNOWN",
+            "choch_1h_event_order_state": "NOT_EVALUATED_OR_UNKNOWN",
+            "choch_1h_post_event_closed_bars": 0,
+        }
+        if side not in {"LONG", "SHORT"}:
+            result["choch_1h_evaluation_state"] = "NOT_EVALUATED_INVALID_SIDE"
+            return result
+        if event_ms is None or candidate_ms is None:
+            return result
+        if candidate_ms < event_ms:
+            result["choch_1h_evaluation_state"] = "CANDIDATE_BEFORE_SWEEP_EVENT"
+            return result
+        if not candles:
+            result["choch_1h_evaluation_state"] = "NO_1H_CANDLES_AVAILABLE"
+            return result
+
+        rows_by_time = {}
+        for raw in candles:
+            if not isinstance(raw, dict):
+                continue
+            stamp = timestamp_ms(raw.get("close_time_ms"))
+            if stamp is None or stamp > candidate_ms:
+                continue
+            try:
+                o, high, low, close = (
+                    float(raw.get(key)) for key in ("open", "high", "low", "close")
+                )
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if (
+                not all(math.isfinite(value) for value in (o, high, low, close))
+                or min(o, high, low, close) <= 0
+                or high < max(o, close, low)
+                or low > min(o, close)
+            ):
+                continue
+            rows_by_time[stamp] = {
+                "time_ms": stamp, "open": o, "high": high, "low": low, "close": close,
+            }
+        rows = [rows_by_time[key] for key in sorted(rows_by_time)]
+        pre_event = [item for item in rows if item["time_ms"] < event_ms]
+        if len(pre_event) < 7:
+            result["choch_1h_evaluation_state"] = "INSUFFICIENT_PRE_EVENT_SWING_HISTORY"
+            return result
+
+        highs, lows = [], []
+        for index in range(2, len(pre_event) - 2):
+            current = pre_event[index]
+            window = pre_event[index - 2:index + 3]
+            if all(current["high"] > item["high"] for offset, item in enumerate(window) if offset != 2):
+                highs.append(current)
+            if all(current["low"] < item["low"] for offset, item in enumerate(window) if offset != 2):
+                lows.append(current)
+        if len(highs) < 2 or len(lows) < 2:
+            result["choch_1h_evaluation_state"] = "INSUFFICIENT_PRE_EVENT_CONFIRMED_SWINGS"
+            return result
+
+        if side == "LONG":
+            opposite_structure = (
+                highs[-1]["high"] < highs[-2]["high"]
+                and lows[-1]["low"] < lows[-2]["low"]
+            )
+            result["choch_1h_pre_event_structure"] = "BEARISH_LH_LL"
+            reference_swing = highs[-1]
+        else:
+            opposite_structure = (
+                highs[-1]["high"] > highs[-2]["high"]
+                and lows[-1]["low"] > lows[-2]["low"]
+            )
+            result["choch_1h_pre_event_structure"] = "BULLISH_HH_HL"
+            reference_swing = lows[-1]
+
+        result["choch_1h_reference_swing_time_ms"] = reference_swing["time_ms"]
+        result["choch_1h_level"] = round(
+            reference_swing["high"] if side == "LONG" else reference_swing["low"], 8,
+        )
+        if not opposite_structure:
+            result.update({
+                "choch_1h_confirmed": False,
+                "choch_1h_evaluation_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                "choch_1h_event_order_state": "NOT_CONFIRMED",
+            })
+            return result
+
+        ranges = []
+        for index, candle in enumerate(rows):
+            previous_close = rows[index - 1]["close"] if index else candle["close"]
+            ranges.append(max(
+                candle["high"] - candle["low"],
+                abs(candle["high"] - previous_close),
+                abs(candle["low"] - previous_close),
+            ))
+        atr_values = ranges[-min(14, len(ranges)):]
+        atr_value = sum(atr_values) / len(atr_values) if atr_values else 0.0
+        latest_close = rows[-1]["close"] if rows else 0.0
+        break_buffer = max(atr_value * 0.025, abs(latest_close) * 0.00005)
+
+        post_event = [item for item in rows if item["time_ms"] > event_ms]
+        result["choch_1h_post_event_closed_bars"] = len(post_event)
+        for candle in post_event:
+            broken = (
+                candle["close"] > result["choch_1h_level"] + break_buffer
+                if side == "LONG"
+                else candle["close"] < result["choch_1h_level"] - break_buffer
+            )
+            if broken:
+                result.update({
+                    "choch_1h_confirmed": True,
+                    "choch_1h_evaluation_state": "CONFIRMED_CLOSED_1H_SWING_BREAK",
+                    "choch_1h_time_ms": candle["time_ms"],
+                    "choch_1h_event_order_state": (
+                        "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER"
+                        if reference_swing["time_ms"] < event_ms < candle["time_ms"] <= candidate_ms
+                        else "INVALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER"
+                    ),
+                })
+                return result
+
+        result.update({
+            "choch_1h_confirmed": False,
+            "choch_1h_evaluation_state": "WAITING_FOR_CLOSED_1H_SWING_BREAK",
+            "choch_1h_event_order_state": "NOT_CONFIRMED",
+        })
+        return result
+
+    @staticmethod
     def _simulate_v2_candidate_execution_audit(
         timeline, max_forward_bars=32, execution_candles=None, execution_window_end_ms=None,
+        context_candles_1h=None,
     ):
         """Audit candidate Entry-zone/SL/TP touches using 1m OHLC when available, else 15M.
 
@@ -17157,6 +17366,14 @@ class HistoricalReplayEngine:
             if str(plan.get("source_code") or origin.get("entry_decision_source") or "") == "REVERSAL_EARLY":
                 case["candidate_context"] = HistoricalReplayEngine._reversal_early_candidate_context(
                     origin, plan, side,
+                )
+                case["candidate_context"].update(
+                    HistoricalReplayEngine._replay_1h_choch_evidence(
+                        context_candles_1h,
+                        side,
+                        case["candidate_context"].get("reversal_event_time_ms"),
+                        case["candidate_context"].get("snapshot_time_utc"),
+                    )
                 )
                 origin["entry_decision_reversal_early_quality_context_json"] = json.dumps(
                     case["candidate_context"], ensure_ascii=False, separators=(",", ":"),
@@ -21711,6 +21928,7 @@ class HistoricalReplayEngine:
             max_forward_bars=32,
             execution_candles=dataset.get("execution_candles_1m") or [],
             execution_window_end_ms=execution_1m_coverage.get("last_close_time_ms"),
+            context_candles_1h=c1h_all,
         )
 
         def timeline_state_counts(field):
