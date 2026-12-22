@@ -7405,6 +7405,159 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
             self.assertEqual(rows, [("RECOVERED_BY_BACKFILL",)])
 
 
+class BinanceMarketCollectorRequestTests(unittest.TestCase):
+    class FakeResponse:
+        def __init__(self, status, payload=b"[]"):
+            self.status = status
+            self.payload = payload
+            self.read_called = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            self.read_called = True
+            return self.payload
+
+    def test_get_json_fails_over_after_http_451_and_non_final_202(self):
+        calls = []
+        responses = [
+            HTTPError("https://fapi.binance.com/test", 451, "Unavailable", {}, None),
+            self.FakeResponse(202, b'{"accepted": true}'),
+            self.FakeResponse(200, b"[]"),
+        ]
+
+        def fake_urlopen(request, timeout):
+            calls.append(request.full_url.split("/", 3)[2])
+            response = responses[len(calls) - 1]
+            if isinstance(response, HTTPError):
+                raise response
+            return response
+
+        with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=fake_urlopen):
+            rows = MARKET_COLLECTOR._get_json(
+                MARKET_COLLECTOR.FUTURES_BASES,
+                "/fapi/v1/klines",
+                {"symbol": "BTCUSDT", "interval": "1m"},
+            )
+
+        self.assertEqual(rows, [])
+        self.assertEqual(calls, [
+            "fapi.binance.com", "fapi1.binance.com", "fapi2.binance.com",
+        ])
+        self.assertFalse(responses[1].read_called)
+        self.assertTrue(responses[2].read_called)
+
+    def test_get_json_rejects_non_array_200_payload_and_fails_over(self):
+        responses = [
+            self.FakeResponse(200, b'{"code": -1000, "msg": "temporary upstream error"}'),
+            self.FakeResponse(200, b"[]"),
+        ]
+        calls = []
+
+        def fake_urlopen(request, timeout):
+            calls.append(request.full_url)
+            return responses[len(calls) - 1]
+
+        with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=fake_urlopen):
+            rows = MARKET_COLLECTOR._get_json(
+                MARKET_COLLECTOR.FUTURES_BASES,
+                "/fapi/v1/fundingRate",
+                {"symbol": "BTCUSDT"},
+            )
+
+        self.assertEqual(rows, [])
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(responses[0].read_called)
+        self.assertTrue(responses[1].read_called)
+
+    def test_get_json_exposes_structured_diagnostics_when_all_hosts_fail(self):
+        responses = [
+            HTTPError("https://fapi.binance.com/test", 451, "Unavailable", {}, None),
+            self.FakeResponse(202, b'{"accepted": true}'),
+            HTTPError("https://fapi2.binance.com/test", 451, "Unavailable", {}, None),
+        ]
+        calls = []
+
+        def fake_urlopen(request, timeout):
+            calls.append(request.full_url)
+            response = responses[len(calls) - 1]
+            if isinstance(response, HTTPError):
+                raise response
+            return response
+
+        with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=fake_urlopen):
+            with self.assertRaises(MARKET_COLLECTOR.BinanceAPIRequestError) as caught:
+                MARKET_COLLECTOR._get_json(
+                    MARKET_COLLECTOR.FUTURES_BASES,
+                    "/futures/data/openInterestHist",
+                    {"symbol": "BTCUSDT", "period": "5m"},
+                )
+
+        error = caught.exception
+        self.assertEqual(error.failure_class, "MIXED_ENDPOINT_FAILURE")
+        self.assertEqual(
+            [item.get("http_status") for item in error.endpoint_attempts],
+            [451, 202, 451],
+        )
+        self.assertEqual(
+            [item["failure_class"] for item in error.endpoint_attempts],
+            ["GEO_RESTRICTED", "NON_FINAL_HTTP_RESPONSE", "GEO_RESTRICTED"],
+        )
+        self.assertIn("HTTP 202", str(error))
+        self.assertNotIn("X-MBX-APIKEY", repr(error.endpoint_attempts))
+
+    def test_get_json_stops_host_fallback_on_ip_rate_limit_and_keeps_retry_after(self):
+        calls = []
+
+        def rate_limited(request, timeout):
+            calls.append(request.full_url)
+            raise HTTPError(
+                request.full_url, 429, "Too Many Requests",
+                {"Retry-After": "30"}, None,
+            )
+
+        with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=rate_limited):
+            with self.assertRaises(MARKET_COLLECTOR.BinanceAPIRequestError) as caught:
+                MARKET_COLLECTOR._get_json(
+                    MARKET_COLLECTOR.FUTURES_BASES,
+                    "/fapi/v1/fundingRate",
+                    {"symbol": "BTCUSDT"},
+                    api_key="LOCAL_READ_ONLY_KEY",
+                )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(caught.exception.failure_class, "IP_RATE_LIMITED")
+        self.assertIn("HTTP 429", str(caught.exception))
+        self.assertIn("Retry-After=30", str(caught.exception))
+        self.assertEqual(caught.exception.endpoint_attempts[0]["retry_after"], "30")
+        self.assertNotIn("LOCAL_READ_ONLY_KEY", repr(caught.exception.endpoint_attempts))
+
+    def test_klines_collection_result_carries_endpoint_failure_audit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            error = MARKET_COLLECTOR.BinanceAPIRequestError(
+                "HTTP 451",
+                failure_class="GEO_RESTRICTED",
+                endpoint_attempts=[{
+                    "endpoint": "fapi.binance.com",
+                    "http_status": 451,
+                    "failure_class": "GEO_RESTRICTED",
+                }],
+            )
+            with patch.object(MARKET_COLLECTOR, "_collect_klines", side_effect=error):
+                result = MARKET_COLLECTOR._collect_klines_safely(
+                    MARKET_DB.MonthlyMarketDatabase(temp),
+                    "FUTURES", "1m", 1_800_000, bootstrap_days=7,
+                )
+
+        self.assertEqual(result["status"], "UNAVAILABLE")
+        self.assertEqual(result["api_failure_class"], "GEO_RESTRICTED")
+        self.assertEqual(result["endpoint_attempts"][0]["http_status"], 451)
+
+
 class CollectorRuntimeAuditTests(unittest.TestCase):
     def test_local_collector_reads_the_apps_current_user_dpapi_token_format(self):
         self.assertEqual(

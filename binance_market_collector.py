@@ -123,10 +123,46 @@ INTERVAL_MS = {
 }
 
 
+class BinanceAPIRequestError(RuntimeError):
+    """Binance endpoint failure with sanitized failover diagnostics."""
+
+    def __init__(self, message, *, failure_class, endpoint_attempts):
+        super().__init__(message)
+        self.failure_class = str(failure_class or "ALL_ENDPOINTS_FAILED")
+        self.endpoint_attempts = [dict(item) for item in (endpoint_attempts or [])]
+
+
+def _binance_http_failure_class(status_code):
+    status = int(status_code or 0)
+    if status in (418, 429):
+        return "IP_RATE_LIMITED"
+    if status == 451:
+        return "GEO_RESTRICTED"
+    if status == 202:
+        return "NON_FINAL_HTTP_RESPONSE"
+    if 500 <= status < 600:
+        return "HTTP_SERVER_ERROR"
+    if 400 <= status < 500:
+        return "HTTP_CLIENT_ERROR"
+    return "UNEXPECTED_HTTP_STATUS"
+
+
+def _request_failure_metadata(exc):
+    """Return safe, structured endpoint diagnostics for collector run reports."""
+    if not isinstance(exc, BinanceAPIRequestError):
+        return {}
+    return {
+        "api_failure_class": exc.failure_class,
+        "endpoint_attempts": [dict(item) for item in exc.endpoint_attempts],
+    }
+
+
 def _get_json(bases, path, params, api_key=None, timeout=20):
     query = urlencode(params)
     errors = []
+    attempts = []
     for base in bases:
+        endpoint = str(base).split("://", 1)[-1].split("/", 1)[0]
         headers = {
             "Accept": "application/json",
             "User-Agent": "Binance-1.0-Scheduled-Market-Collector",
@@ -136,24 +172,95 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
         request = Request(base + path + "?" + query, headers=headers)
         try:
             with urlopen(request, timeout=timeout) as response:
-                if int(getattr(response, "status", 200)) != 200:
-                    raise RuntimeError("HTTP " + str(getattr(response, "status", "unknown")))
-                return json.loads(response.read().decode("utf-8"))
-        except HTTPError as exc:
-            if int(getattr(exc, "code", 0) or 0) in (418, 429):
-                retry_after = None
+                status = int(getattr(response, "status", getattr(response, "code", 200)) or 200)
+                if status != 200:
+                    failure_class = _binance_http_failure_class(status)
+                    attempts.append({
+                        "endpoint": endpoint,
+                        "http_status": status,
+                        "failure_class": failure_class,
+                    })
+                    errors.append(f"{endpoint}: HTTP {status} ({failure_class})")
+                    # A 202 response is not a completed market-data payload. It is
+                    # treated as a failed endpoint and the next public host is tried.
+                    continue
                 try:
-                    retry_after = exc.headers.get("Retry-After")
-                except Exception:
-                    retry_after = None
-                detail = f"HTTP {exc.code} (IP rate limit)"
-                if retry_after:
-                    detail += f"; Retry-After={retry_after}s"
-                raise RuntimeError(detail) from exc
-            errors.append(f"{base}: {type(exc).__name__}: {exc}")
+                    payload = json.loads(response.read().decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    detail = f"{type(exc).__name__}: {exc}"
+                    attempts.append({
+                        "endpoint": endpoint,
+                        "failure_class": "INVALID_JSON",
+                        "error": detail[:240],
+                    })
+                    errors.append(f"{endpoint}: INVALID_JSON: {detail}")
+                    continue
+                if not isinstance(payload, list):
+                    response_type = type(payload).__name__
+                    attempts.append({
+                        "endpoint": endpoint,
+                        "failure_class": "INVALID_RESPONSE",
+                        "response_type": response_type,
+                    })
+                    errors.append(
+                        f"{endpoint}: INVALID_RESPONSE: expected JSON array, got {response_type}"
+                    )
+                    continue
+                return payload
+        except HTTPError as exc:
+            status = int(getattr(exc, "code", 0) or 0)
+            failure_class = _binance_http_failure_class(status)
+            attempt = {
+                "endpoint": endpoint,
+                "http_status": status,
+                "failure_class": failure_class,
+            }
+            retry_after = None
+            try:
+                retry_after = exc.headers.get("Retry-After")
+            except Exception:
+                retry_after = None
+            if retry_after:
+                attempt["retry_after"] = str(retry_after)[:80]
+            attempts.append(attempt)
+            detail = f"{endpoint}: HTTP {status} ({failure_class})"
+            if retry_after:
+                detail += f"; Retry-After={retry_after}s"
+            errors.append(detail)
+            # Binance 418/429 usually indicate an IP-level ban/rate limit. Do not
+            # fan out the same request to alternate hosts and worsen the ban.
+            if status in (418, 429):
+                raise BinanceAPIRequestError(
+                    " | ".join(errors),
+                    failure_class="IP_RATE_LIMITED",
+                    endpoint_attempts=attempts,
+                ) from exc
         except Exception as exc:
-            errors.append(f"{base}: {type(exc).__name__}: {exc}")
-    raise RuntimeError(" | ".join(errors))
+            failure_class = (
+                "NETWORK_ERROR"
+                if isinstance(exc, (URLError, TimeoutError, OSError))
+                else "REQUEST_ERROR"
+            )
+            detail = f"{type(exc).__name__}: {exc}"
+            attempts.append({
+                "endpoint": endpoint,
+                "failure_class": failure_class,
+                "error": detail[:240],
+            })
+            errors.append(f"{endpoint}: {detail}")
+    if not errors:
+        errors.append("No Binance endpoints were configured.")
+    failure_classes = {str(item.get("failure_class")) for item in attempts}
+    failure_class = (
+        next(iter(failure_classes))
+        if len(failure_classes) == 1
+        else "MIXED_ENDPOINT_FAILURE"
+    )
+    raise BinanceAPIRequestError(
+        " | ".join(errors),
+        failure_class=failure_class,
+        endpoint_attempts=attempts,
+    )
 
 
 def _fetch_paged(bases, path, params, *, api_key=None, timestamp_field=0, limit=1000,
@@ -380,6 +487,7 @@ def _collect_klines_safely(manager, market, interval, now_ms, bootstrap_days):
             "inserted": 0,
             "status": "UNAVAILABLE",
             "error": detail,
+            **_request_failure_metadata(exc),
             "months": [],
         }
 
@@ -497,7 +605,9 @@ def _collect_open_interest(manager, now_ms):
         )
         return {
             "dataset": "open_interest", "inserted": 0, "status": "UNAVAILABLE",
-            "error": f"{type(exc).__name__}: {exc}", "api_window_start_ms": api_window_start_ms,
+            "error": f"{type(exc).__name__}: {exc}",
+            **_request_failure_metadata(exc),
+            "api_window_start_ms": api_window_start_ms,
             "requested_start_ms": start, "history_window_truncated": history_window_truncated,
             "months": [],
         }
@@ -559,7 +669,8 @@ def _collect_top_trader(manager, now_ms, api_key=None):
                 status="UNAVAILABLE", error=f"{type(exc).__name__}: {exc}", fetched_at_ms=now_ms,
             )
             results.append({"dataset": dataset, "status": "UNAVAILABLE", "inserted": 0,
-                            "error": f"{type(exc).__name__}: {exc}", "months": []})
+                            "error": f"{type(exc).__name__}: {exc}", "months": [],
+                            **_request_failure_metadata(exc)})
     return results
 
 
@@ -599,7 +710,7 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         )
         funding = {
             "dataset": "funding_rate", "status": "UNAVAILABLE",
-            "inserted": 0, "error": detail, "months": [],
+            "inserted": 0, "error": detail, **_request_failure_metadata(exc), "months": [],
         }
     results.append(funding)
     changed_months.update(funding.get("months") or [])
