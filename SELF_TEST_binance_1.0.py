@@ -1773,6 +1773,83 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
         self.assertEqual(result["active_major_leg_direction"], "BEARISH")
 
 
+class ReplayChartPricePathAuditTests(unittest.TestCase):
+    def test_price_path_excludes_entry_candle_and_measures_mfe_mae_to_first_event(self):
+        entry_ms = 1_800_000_000_000
+        timeline = [{
+            "entry_decision_candidate_setup_id": "SETUP-1",
+            "entry_decision_candidate_setup_is_new": True,
+        }]
+        execution = {"cases": [{
+            "setup_id": "SETUP-1", "side": "LONG", "source": "REVERSAL_EARLY",
+            "candidate_time_ms": entry_ms - 900_000, "candidate_price": 99,
+            "entry_time_ms": entry_ms,
+            "entry_time_utc": datetime.fromtimestamp(entry_ms / 1000, timezone.utc).isoformat(),
+            "estimated_fill_price": 100, "stop_loss": 95, "take_profit_1": 110,
+            "take_profit_2": 120, "outcome": "TP2_REACHED_AFTER_TP1",
+        }]}
+        minute_candles = [
+            {"close_time_ms": entry_ms, "open": 100, "high": 125, "low": 80, "close": 100},
+            {"close_time_ms": entry_ms + 60_000, "open": 100, "high": 103, "low": 98, "close": 102},
+            {"close_time_ms": entry_ms + 120_000, "open": 102, "high": 111, "low": 99, "close": 110},
+            {"close_time_ms": entry_ms + 180_000, "open": 110, "high": 112, "low": 108, "close": 111},
+        ]
+        audit, chart = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
+            timeline, execution, execution_candles_1m=minute_candles,
+            candles_15m=[], candles_4h=[], swing_events=[], system_events=[],
+            start_ms=entry_ms - 3_600_000, end_ms=entry_ms + 3_600_000,
+            major_extreme_scorecard={}, path_horizon_minutes=180,
+        )
+        case = execution["cases"][0]
+        self.assertEqual(case["price_path_status"], "COMPLETE_1M_PATH")
+        self.assertTrue(case["price_path_entry_candle_excluded"])
+        self.assertEqual(case["price_path_observed_bars"], 3)
+        self.assertEqual(case["price_path_first_event"], "TP1")
+        self.assertAlmostEqual(case["price_path_mfe_r_to_first_event"], 2.2)
+        self.assertAlmostEqual(case["price_path_mae_r_to_first_event"], 0.4)
+        self.assertTrue(case["price_path_first_event_matches_execution_audit"])
+        self.assertEqual(timeline[0]["entry_decision_price_path_first_event"], "TP1")
+        self.assertEqual(audit["measured_path_count"], 1)
+        self.assertEqual(chart["version"], "CHART_REPLAY_VIEW_1.0")
+
+    def test_price_path_does_not_guess_order_when_sl_and_tp1_share_a_minute(self):
+        entry_ms = 1_800_100_000_000
+        execution = {"cases": [{
+            "setup_id": "AMB-1", "side": "LONG", "source": "REVERSAL_EARLY",
+            "candidate_time_ms": entry_ms - 900_000, "candidate_price": 100,
+            "entry_time_ms": entry_ms,
+            "entry_time_utc": datetime.fromtimestamp(entry_ms / 1000, timezone.utc).isoformat(),
+            "estimated_fill_price": 100, "stop_loss": 95, "take_profit_1": 110,
+            "take_profit_2": 115, "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        }]}
+        minute_candles = [
+            {"close_time_ms": entry_ms + 60_000, "open": 100, "high": 112, "low": 94, "close": 101},
+        ]
+        audit, _chart = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
+            [], execution, execution_candles_1m=minute_candles,
+            candles_15m=[], candles_4h=[], swing_events=[], system_events=[],
+            start_ms=entry_ms - 1, end_ms=entry_ms + 600_000,
+            major_extreme_scorecard={}, path_horizon_minutes=60,
+        )
+        case = execution["cases"][0]
+        self.assertEqual(case["price_path_first_event"], "STOP_AND_TP1_SAME_CANDLE_AMBIGUOUS")
+        self.assertIsNone(case["price_path_first_event_matches_execution_audit"])
+        self.assertEqual(audit["first_event_counts"]["STOP_AND_TP1_SAME_CANDLE_AMBIGUOUS"], 1)
+
+    def test_chart_html_is_standalone_and_has_4h_15m_1m_views(self):
+        html = APP.HistoricalReplayEngine._render_replay_chart_html({
+            "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
+            "candles_4h": [{"time_ms": 1, "open": 1, "high": 2, "low": 0.5, "close": 1.5}],
+            "swings": [], "entry_markers": [], "system_events": [],
+            "detail_15m": [], "detail_1m": [], "path_cases": [],
+        }, {"measured_path_count": 0})
+        self.assertIn("4H · full replay overview", html)
+        self.assertIn("15M · around Major pivots", html)
+        self.assertIn("1M · Entry execution detail", html)
+        self.assertIn("const D=", html)
+        self.assertNotIn("cdn.", html.lower())
+
+
 class MajorExtremeEntryScorecardTests(unittest.TestCase):
     def test_scorecard_matches_major_extremes_one_to_one_and_marks_timing(self):
         hour = 60 * 60 * 1000
