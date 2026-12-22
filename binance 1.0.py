@@ -17914,7 +17914,8 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="tablewrap"><table id="recoveryTable"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Minutes Stop→TP1</th><th>SL level reclaimed</th><th>Entry reclaimed</th><th>Favorable closes</th><th>Adverse closes</th><th>Post-Stop MFE R</th><th>15M pattern at Stop</th><th>1H pattern at Stop</th><th>15M CHoCH</th><th>1H CHoCH</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Stop outcome cohort comparison</h2>
 <div id="recoveryCohortSummary" class="muted"></div>
-<div class="tablewrap"><table id="recoveryCohortTable"><thead><tr><th>Stop outcome cohort</th><th>Cases</th><th>15M ready</th><th>15M sweep/reclaim</th><th>15M CHoCH/BOS candidate</th><th>1H ready</th><th>1H sweep/reclaim</th><th>1H CHoCH/BOS candidate</th><th>SL reclaimed</th><th>Entry reclaimed</th><th>Median fav closes</th><th>Median adverse closes</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tablewrap"><table id="recoveryCohortTable"><thead><tr><th>Stop outcome cohort</th><th>Cases</th><th>15M ready</th><th>15M sweep/reclaim</th><th>15M CHoCH/BOS candidate</th><th>1H ready</th><th>1H sweep/reclaim</th><th>1H CHoCH/BOS candidate</th></tr></thead><tbody></tbody></table></div>
+<h3>As-of-Stop factor recovery rates</h3><div class="tablewrap"><table id="recoveryFactorTable"><thead><tr><th>Timeframe / factor</th><th>Value</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
@@ -17989,17 +17990,28 @@ const comparisonSpecs=[
  ["No TP1 · complete post-Stop horizon","TP1_NOT_REACHED_COMPLETE_HORIZON"],
  ["Unknown / incomplete horizon","UNKNOWN_OR_INCOMPLETE"]
 ];
-comparisonSummary.textContent="Comparison uses only STOP_BEFORE_TP1 cases. A no-TP1 case enters the comparison only after a complete, gap-free post-Stop horizon; gaps and replay-end truncations are excluded from recovery-rate denominators. Structure is measured as-of Stop, and each timeframe's factor rates require READY context.";
+comparisonSummary.textContent="Comparison uses only STOP_BEFORE_TP1 cases. A no-TP1 case enters only after a complete, gap-free post-Stop horizon; gaps and replay-end truncations are excluded. Structural factors use only READY 15M/1H context available at Stop. Variable-length post-Stop reclaim and close-count observations are kept descriptive and are not used as Stop-context comparison factors.";
 comparisonSpecs.forEach(([label,key])=>{
  const value=(comparisonAudit.by_cohort||{})[key]||{};
  const ready=value.context_ready_counts||{},sweep=value.sweep_reclaim_counts||{},choch=value.choch_candidate_counts||{};
  const row=document.createElement("tr");
  [label,value.case_count||0,ready["15m"]||0,sweep["15m"]||0,choch["15m"]||0,
-  ready["1h"]||0,sweep["1h"]||0,choch["1h"]||0,
-  value.stop_level_reclaimed_count||0,value.entry_level_reclaimed_count||0,
-  value.median_favorable_close_count,value.median_adverse_close_count]
+  ready["1h"]||0,sweep["1h"]||0,choch["1h"]||0]
  .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
  comparisonBody.appendChild(row);
+});
+const factorBody=$("recoveryFactorTable").querySelector("tbody");
+Object.entries(comparisonAudit.factor_comparison||{}).forEach(([factor,group])=>{
+ Object.entries(group.factors||{}).forEach(([value,stats])=>{
+  const ci=stats.recovery_rate_wilson_95_ci_pct;
+  const row=document.createElement("tr");
+  [factor,value,stats.recovered_count,stats.complete_no_tp1_count,
+   stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+   Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+   stats.resolved_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+  .forEach(v=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.appendChild(td);});
+  factorBody.appendChild(row);
+ });
 });
 const recoveryRows=(D.path_cases||[]).filter(x=>x.post_stop_tp1_reached===true&&Number.isFinite(x.post_stop_first_tp1_time_ms));
 const recoverySummary=$("recoverySummary"),recoveryBody=$("recoveryTable").querySelector("tbody");
@@ -21481,25 +21493,33 @@ renderEventHistory();
                 "choch_state_counts": choch_state_counts,
                 "sweep_reclaim_counts": sweep_reclaim_counts,
                 "choch_candidate_counts": choch_candidate_counts,
-                "stop_level_reclaimed_count": sl_reclaimed,
-                "stop_level_reclaimed_rate_pct": round(100.0 * sl_reclaimed / len(records), 2) if records else None,
-                "entry_level_reclaimed_count": entry_reclaimed,
-                "entry_level_reclaimed_rate_pct": round(100.0 * entry_reclaimed / len(records), 2) if records else None,
-                "median_minutes_to_stop_level_reclaim": median([
-                    record.get("post_stop_minutes_to_stop_level_reclaim") for record in records
-                ]),
-                "median_minutes_to_entry_level_reclaim": median([
-                    record.get("post_stop_minutes_to_entry_level_reclaim") for record in records
-                ]),
-                "median_minutes_to_tp1_from_stop": median([
-                    record.get("post_stop_minutes_to_tp1_from_stop") for record in records
-                ]),
-                "median_favorable_close_count": median([
-                    record.get("post_stop_favorable_close_count") for record in records
-                ]),
-                "median_adverse_close_count": median([
-                    record.get("post_stop_adverse_close_count") for record in records
-                ]),
+                "post_stop_path_descriptive": {
+                    "not_for_stop_context_comparison": True,
+                    "observation_window_note": (
+                        "Recovered paths stop observation at first TP1; complete no-TP1 paths run to the "
+                        "full horizon. These post-Stop path metrics are descriptive only and are not used "
+                        "to compare as-of-Stop structure factors."
+                    ),
+                    "stop_level_reclaimed_count": sl_reclaimed,
+                    "stop_level_reclaimed_rate_pct": round(100.0 * sl_reclaimed / len(records), 2) if records else None,
+                    "entry_level_reclaimed_count": entry_reclaimed,
+                    "entry_level_reclaimed_rate_pct": round(100.0 * entry_reclaimed / len(records), 2) if records else None,
+                    "median_minutes_to_stop_level_reclaim": median([
+                        record.get("post_stop_minutes_to_stop_level_reclaim") for record in records
+                    ]),
+                    "median_minutes_to_entry_level_reclaim": median([
+                        record.get("post_stop_minutes_to_entry_level_reclaim") for record in records
+                    ]),
+                    "median_minutes_to_tp1_from_stop": median([
+                        record.get("post_stop_minutes_to_tp1_from_stop") for record in records
+                    ]),
+                    "median_favorable_close_count": median([
+                        record.get("post_stop_favorable_close_count") for record in records
+                    ]),
+                    "median_adverse_close_count": median([
+                        record.get("post_stop_adverse_close_count") for record in records
+                    ]),
+                },
                 "source_counts": dict(sorted({
                     source: sum(1 for record in records if str(record.get("source") or "UNKNOWN") == source)
                     for source in {str(record.get("source") or "UNKNOWN") for record in records}
@@ -21554,6 +21574,13 @@ renderEventHistory();
                         "resolved_comparison_count": denominator,
                         "recovery_rate_pct": round(100.0 * recovered_count / denominator, 2) if denominator else None,
                         "recovery_rate_wilson_95_ci_pct": wilson_95(recovered_count, denominator),
+                        "sample_size_tier": (
+                            "VERY_SMALL" if denominator < 5
+                            else "SMALL" if denominator < 20
+                            else "MODERATE" if denominator < 50
+                            else "LARGE"
+                        ),
+                        "small_sample_flag": denominator < 20,
                     }
                 recovery_factor_comparison[timeframe + "." + field] = {
                     "context_ready_recovered_count": len(grouped_values["recovered"]),
