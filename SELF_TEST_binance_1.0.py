@@ -2119,7 +2119,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
             [long_case, duplicate, short_case]
         )
-        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.0")
+        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.1")
         self.assertEqual(study["unique_setup_count"], 2)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
         self.assertEqual(study["estimated_entry_touch_case_count"], 2)
@@ -2138,6 +2138,79 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIn("EARLY_TRIGGERED", long_factors["v2_reversal_long_state"])
         self.assertNotIn("v2_reversal_short_state", long_factors)
         self.assertEqual(study["factor_comparison_by_side_and_resolution"]["SHORT"], {})
+
+    def test_entry_signal_chronology_keeps_same_timestamp_setups_together(self):
+        cases = []
+        timestamps = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 6_000, 7_000, 8_000, 9_000]
+        for index, candidate_ms in enumerate(timestamps):
+            barrier = "PROFIT_1R_FIRST" if index % 2 == 0 else "LOSS_1R_FIRST"
+            metric = {
+                "complete": True,
+                "first_barrier": barrier,
+                "barrier_state": barrier,
+                "mfe_r": 1.1 if barrier == "PROFIT_1R_FIRST" else 0.2,
+                "mae_r": 0.2 if barrier == "PROFIT_1R_FIRST" else 1.1,
+            }
+            cases.append({
+                "setup_id": "CHRONO-" + str(index),
+                "side": "LONG", "source": "REVERSAL_EARLY",
+                "path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
+                "candidate_time_ms": candidate_ms,
+                "entry_time_ms": candidate_ms + 60_000,
+                "entry_price": 100.0,
+                "fixed_horizon_metrics": {
+                    horizon: dict(metric)
+                    for horizon in ("15m", "1h", "4h", "8h")
+                },
+            })
+        # One entry-touch case without a candidate time remains in overall counts,
+        # but cannot be assigned to either chronological phase.
+        cases.append({
+            "setup_id": "CHRONO-MISSING-TIME",
+            "side": "LONG", "source": "REVERSAL_EARLY",
+            "path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
+            "candidate_time_ms": None, "entry_time_ms": 10_060_000,
+            "entry_price": 100.0,
+            "fixed_horizon_metrics": {
+                horizon: {
+                    "complete": True, "first_barrier": "LOSS_1R_FIRST",
+                    "barrier_state": "LOSS_1R_FIRST", "mfe_r": 0.2, "mae_r": 1.1,
+                }
+                for horizon in ("15m", "1h", "4h", "8h")
+            },
+        })
+        duplicate = dict(cases[0])
+        duplicate["source"] = "DUPLICATE_SHOULD_NOT_COUNT"
+        study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
+            cases + [duplicate]
+        )
+        validation = study["chronological_validation"]
+        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.0")
+        self.assertEqual(validation["status"], "READY")
+        self.assertEqual(study["unique_setup_count"], 11)
+        self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
+        self.assertEqual(study["estimated_entry_touch_case_count"], 11)
+        self.assertEqual(validation["candidate_timestamped_case_count"], 10)
+        self.assertEqual(validation["missing_candidate_timestamp_case_count"], 1)
+        self.assertEqual(validation["discovery_case_count"], 7)
+        self.assertEqual(validation["holdout_case_count"], 3)
+        self.assertEqual(validation["split_boundary_candidate_time_ms"], 7_000)
+        self.assertEqual(validation["discovery"]["end_candidate_time_ms"], 6_000)
+        self.assertEqual(validation["holdout"]["start_candidate_time_ms"], 7_000)
+        discovery = validation["discovery"]["overall"]["horizons"]["4h"]
+        holdout = validation["holdout"]["overall"]["horizons"]["4h"]
+        self.assertEqual(discovery["profit_1r_first_count"], 4)
+        self.assertEqual(discovery["loss_1r_first_count"], 3)
+        self.assertEqual(holdout["profit_1r_first_count"], 1)
+        self.assertEqual(holdout["loss_1r_first_count"], 2)
+        self.assertIn(
+            "LONG|REVERSAL_EARLY|1M",
+            validation["discovery"]["by_side_source_resolution"],
+        )
+        self.assertIn(
+            "LONG|REVERSAL_EARLY|1M",
+            validation["holdout"]["by_side_source_resolution"],
+        )
 
     def test_15m_fallback_excludes_bar_that_opened_before_estimated_entry(self):
         entry_ms = 1_800_600_000_000
@@ -2204,6 +2277,9 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         }, {"measured_path_count": 0})
         self.assertIn("4H · full replay overview", html)
         self.assertIn("15M · all Entry cases + Major pivots", html)
+        self.assertIn("Entry Signal Event Study", html)
+        self.assertIn("Chronological discovery vs later holdout", html)
+        self.assertIn("entryStudyChronologyTable", html)
         self.assertIn("1M · Entry + Stop→TP1 recovery windows", html)
         self.assertIn("const D=", html)
         self.assertNotIn("cdn.", html.lower())
