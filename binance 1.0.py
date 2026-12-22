@@ -10341,13 +10341,16 @@ class BTCAnalysisEngine:
         trend = trend if isinstance(trend, dict) else {}
         context = trend.get("major_wave_context")
         context = context if isinstance(context, dict) else {}
-        status = str(
-            trend.get("major_wave_context_status")
-            or context.get("status")
+        context_status = str(
+            context.get("status")
             or major_wave_context.get("status")
             or "UNKNOWN"
         )
-        if status == "ACTIVE_PULLBACK_CONTEXT":
+        use_status = str(
+            trend.get("major_wave_context_status")
+            or context_status
+        )
+        if context_status == "ACTIVE_PULLBACK_CONTEXT":
             major_id = context.get("active_major_swing_id") or major_wave_context.get("active_major_swing_id") or "—"
             direction = context.get("major_leg_direction") or major_wave_context.get("active_major_leg_direction") or "—"
             intermediate_id = context.get("intermediate_swing_id") or "—"
@@ -10365,7 +10368,7 @@ class BTCAnalysisEngine:
             ]
         else:
             lines = [
-                f"MAJOR WAVE PULLBACK · {status} · no active Intermediate pullback reference · CONTEXT ONLY"
+                f"MAJOR WAVE PULLBACK · {context_status} · no active Intermediate pullback reference · CONTEXT ONLY"
             ]
 
         plan = trend.get("plan") if isinstance(trend.get("plan"), dict) else {}
@@ -10384,7 +10387,7 @@ class BTCAnalysisEngine:
         else:
             lines.append(
                 "PULLBACK USE · "
-                f"{trend.get('major_wave_context_status') or 'NOT_APPLIED'} · "
+                f"{use_status or 'NOT_APPLIED'} · "
                 "does not create Entry or change Market Bias"
             )
         return lines
