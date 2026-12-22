@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-22T00:00:00+00:00",
-    "selected_end_utc": "2026-12-22T13:32:43.684000+00:00",
+    "selected_end_utc": "2026-12-22T13:53:02.489000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -24,11 +24,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8451,
+        "record_count": 8452,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797946363684,
+        "requested_end_ms": 1797947582489,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797946200000,
+        "last_timestamp_ms": 1797947100000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -47,10 +47,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 98,
-          "api_rows_overlapping_database": 2686,
-          "database_rows_added_to_api": 5667,
-          "merged_unique_rows": 8451,
+          "api_rows_new_to_database": 99,
+          "api_rows_overlapping_database": 2685,
+          "database_rows_added_to_api": 5668,
+          "merged_unique_rows": 8452,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -70,7 +70,7 @@
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797946363684,
+        "requested_end_ms": 1797947582489,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797926400001,
         "expected_cadence_ms": 28800000,
@@ -118,7 +118,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 720,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797946363684,
+          "requested_end_ms": 1797947582489,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797944400000,
           "expected_cadence_ms": 3600000,
@@ -162,7 +162,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 720,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797946363684,
+          "requested_end_ms": 1797947582489,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797944400000,
           "expected_cadence_ms": 3600000,
@@ -202,7 +202,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795440763685,
+        "source_window_start_ms": 1795441982490,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -302,7 +302,7 @@
           "database_rows_available": 8353,
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
-          "merged_unique_rows": 8451
+          "merged_unique_rows": 8452
         },
         "top_trader_accounts_1h": {
           "status": "PASS",
@@ -1266,7 +1266,7 @@
           }
         },
         "query_start_ms": 1794700800000,
-        "query_end_ms": 1797946363684,
+        "query_end_ms": 1797947582489,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -1283,13 +1283,13 @@
           "interval": "15m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 3702,
-          "expected_rows": 3702,
+          "api_rows_returned": 3703,
+          "expected_rows": 3703,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 3702,
+          "merged_rows": 3703,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1347,13 +1347,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8874,
-          "expected_rows": 8874,
+          "api_rows_returned": 8878,
+          "expected_rows": 8878,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8874,
+          "merged_rows": 8878,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1363,13 +1363,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8874,
-          "expected_rows": 8874,
+          "api_rows_returned": 8878,
+          "expected_rows": 8878,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8874,
+          "merged_rows": 8878,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1379,13 +1379,13 @@
           "interval": "1m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 44012,
-          "expected_rows": 44012,
+          "api_rows_returned": 44033,
+          "expected_rows": 44033,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 44012,
+          "merged_rows": 44033,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1395,10 +1395,10 @@
         "status": "READY",
         "interval": "1m",
         "max_range_days": 45,
-        "record_count": 44012,
-        "expected_rows": 44012,
+        "record_count": 44033,
+        "expected_rows": 44033,
         "first_close_time_ms": 1795305659999,
-        "last_close_time_ms": 1797946319999,
+        "last_close_time_ms": 1797947579999,
         "gap_count": 0,
         "source_mode": "API_ONLY"
       },
@@ -1469,7 +1469,7 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2934,
+    "replay_bars_15m": 2935,
     "four_hour_swing_hierarchy": {
       "status": "READY",
       "method": "4H_CONFIRMED_FRACTAL_ATR_HIERARCHY",
@@ -1512,7 +1512,7 @@
         "diagnostic_scope": "The zone is evaluated independently of earlier Daily/1H/4H/flow gates so Replay can show whether those gates blocked a coincident retest. No V2 gate or Entry authority changes.",
         "candidate_event_count": 5,
         "active_candidate_count": 5,
-        "active_candidate_bars": 503,
+        "active_candidate_bars": 504,
         "candidate_bars_with_retest": 41,
         "candidate_bars_with_zone_break": 1,
         "retest_candidate_count": 3,
@@ -1542,7 +1542,7 @@
         "bar_state_counts": {
           "INVALID_PULLBACK_GEOMETRY": 132,
           "RETEST_CONFIRMED_THIS_BAR": 41,
-          "WAITING_FOR_RETEST": 329,
+          "WAITING_FOR_RETEST": 330,
           "ZONE_BROKEN_THIS_BAR": 1
         },
         "v2_blocker_at_first_retest_counts": {
@@ -1706,9 +1706,9 @@
             "excursion_atr_multiple": 3.6619,
             "candidate_source": "CONFIRMED_4H_SWING_EVENT",
             "status": "WAITING_AT_REPLAY_END",
-            "active_bar_count": 23,
+            "active_bar_count": 24,
             "first_active_time_utc": "2026-12-22T07:59:59.999000+00:00",
-            "last_active_time_utc": "2026-12-22T13:29:59.999000+00:00",
+            "last_active_time_utc": "2026-12-22T13:44:59.999000+00:00",
             "expiry_reason": "ACTIVE_AT_REPLAY_END",
             "first_retest": null,
             "first_zone_break": null,
@@ -1717,7 +1717,7 @@
             "trend_state_counts_while_active": {
               "WAIT_15M_PULLBACK": 1,
               "WAIT_1H_4H_ALIGNMENT": 20,
-              "WAIT_SPOT_FUTURES_FLOW": 2
+              "WAIT_SPOT_FUTURES_FLOW": 3
             },
             "trend_plan_samples_after_context_application": []
           }
@@ -3104,12 +3104,12 @@
       "verified_fill_count": 0
     },
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2881,
-      "open_interest_delta_1h": 2878,
-      "open_interest_delta_4h": 2866,
-      "funding": 2934,
-      "top_trader_positions": 2878,
-      "top_trader_accounts": 2878
+      "open_interest_delta_15m": 2882,
+      "open_interest_delta_1h": 2879,
+      "open_interest_delta_4h": 2867,
+      "funding": 2935,
+      "top_trader_positions": 2879,
+      "top_trader_accounts": 2879
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 39,
@@ -3151,14 +3151,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 109,
+      "bars_with_any_valid_range": 110,
       "bars_by_range": {
-        "24h": 109,
-        "3d": 109,
-        "7d": 109
+        "24h": 110,
+        "3d": 110,
+        "7d": 110
       },
-      "bars_with_long_zones": 109,
-      "bars_with_short_zones": 109,
+      "bars_with_long_zones": 110,
+      "bars_with_short_zones": 110,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -3170,11 +3170,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8451,
+        "record_count": 8452,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797946363684,
+        "requested_end_ms": 1797947582489,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797946200000,
+        "last_timestamp_ms": 1797947100000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -3193,10 +3193,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 98,
-          "api_rows_overlapping_database": 2686,
-          "database_rows_added_to_api": 5667,
-          "merged_unique_rows": 8451,
+          "api_rows_new_to_database": 99,
+          "api_rows_overlapping_database": 2685,
+          "database_rows_added_to_api": 5668,
+          "merged_unique_rows": 8452,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -3216,7 +3216,7 @@
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797946363684,
+        "requested_end_ms": 1797947582489,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797926400001,
         "expected_cadence_ms": 28800000,
@@ -3264,7 +3264,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 720,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797946363684,
+          "requested_end_ms": 1797947582489,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797944400000,
           "expected_cadence_ms": 3600000,
@@ -3308,7 +3308,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 720,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797946363684,
+          "requested_end_ms": 1797947582489,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797944400000,
           "expected_cadence_ms": 3600000,
@@ -3348,7 +3348,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795440763685,
+        "source_window_start_ms": 1795441982490,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -3420,18 +3420,18 @@
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 238,
-      "WAIT_SETUP": 2696
+      "WAIT_SETUP": 2697
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
-      "WAIT_NO_VALID_ENTRY": 2696
+      "WAIT_NO_VALID_ENTRY": 2697
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
       "EARLY_TRIGGERED": 87,
       "INVALIDATED": 74,
       "STALE_REVERSAL_EVENT": 558,
-      "SWEEP_RECLAIM_WATCH": 154,
+      "SWEEP_RECLAIM_WATCH": 155,
       "WAIT_SWEEP": 2055
     },
     "decision_engine_v2_reversal_short_state_counts": {
@@ -3440,14 +3440,14 @@
       "INVALIDATED": 41,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 2025
+      "WAIT_SWEEP": 2026
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
       "NO_COMPRESSION": 1940,
-      "PRE_BREAKOUT_WATCH": 882
+      "PRE_BREAKOUT_WATCH": 883
     },
     "decision_engine_v2_trend_state_counts": {
       "ENTRY_CANDIDATE": 23,
@@ -3455,7 +3455,7 @@
       "WAIT_1H_4H_ALIGNMENT": 1640,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 4,
-      "WAIT_SPOT_FUTURES_FLOW": 437,
+      "WAIT_SPOT_FUTURES_FLOW": 438,
       "WAIT_TARGET_CONFIRMATION": 7
     },
     "decision_engine_v2_candidate_bars": 238,
@@ -4484,8 +4484,8 @@
         "SAME_EDGE_BREAKOUT_MATCHED_TO_SUCCESSOR_WATCH": 3
       },
       "max_watch_age_observation_watch_count": 8,
-      "max_watch_age_observation_bar_count": 35,
-      "max_watch_age_same_range_compression_bar_count": 35,
+      "max_watch_age_observation_bar_count": 36,
+      "max_watch_age_same_range_compression_bar_count": 36,
       "max_watch_age_full_four_lane_flow_aligned_bars": 3,
       "max_watch_age_score_and_flow_observation_pass_bars": 3,
       "max_watch_age_score_below_threshold_with_full_flow_bars": 0,
@@ -4821,8 +4821,8 @@
           "end_reason": "MAX_WATCH_AGE_EXPIRED",
           "status": "SAME_RANGE_COMPRESSION_OBSERVED",
           "observation_horizon_hours": 2.0,
-          "observation_bar_count": 2,
-          "same_range_compression_bar_count": 2,
+          "observation_bar_count": 3,
+          "same_range_compression_bar_count": 3,
           "full_four_lane_flow_aligned_bars": 0,
           "score_and_flow_observation_pass_bars": 0,
           "score_below_threshold_with_full_flow_bars": 0,
@@ -5649,8 +5649,8 @@
           "max_age_observation": {
             "status": "SAME_RANGE_COMPRESSION_OBSERVED",
             "observation_horizon_hours": 2.0,
-            "observation_bar_count": 2,
-            "same_range_compression_bar_count": 2,
+            "observation_bar_count": 3,
+            "same_range_compression_bar_count": 3,
             "full_four_lane_flow_aligned_bars": 0,
             "score_and_flow_observation_pass_bars": 0,
             "score_below_threshold_with_full_flow_bars": 0,
@@ -5709,12 +5709,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2899,
+      "NOT_EVALUATED": 2900,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2899,
+      "NOT_EVALUATED": 2900,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -6893,7 +6893,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2934
+      "WAIT_NO_VALID_ENTRY": 2935
     },
     "pre_breakout_watch_events": 46,
     "pre_breakout_watch_instances": 46,
@@ -8296,7 +8296,7 @@
       }
     ],
     "failed_breakout_state_events": 72,
-    "reversal_pre_alert_events": 3138,
+    "reversal_pre_alert_events": 3139,
     "reversal_setup_events": 2380,
     "reversal_setup_lifecycle_events": 2380,
     "reversal_setup_instances": 626,
@@ -10431,7 +10431,7 @@
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 183,
       "WAIT_DAILY_BIAS": 1388,
-      "WAIT_FLOW": 1208,
+      "WAIT_FLOW": 1209,
       "WAIT_FLOW_CONFIRMATION": 53
     },
     "trend_trade_daily_alignment_status_counts": {
@@ -10439,7 +10439,7 @@
       "COUNTER_DAILY_TREND": 183,
       "DAILY_BIAS_UNAVAILABLE": 1095,
       "DAILY_STRUCTURE_MIXED": 293,
-      "NOT_CHECKED": 1208
+      "NOT_CHECKED": 1209
     },
     "trend_trade_gate_reason_counts": {
       "Chưa có nến 15m rejection tại swing 1H phù hợp; không dùng riêng bias/liquidation để tạo Entry.": 16,
@@ -10447,13 +10447,13 @@
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
       "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 293,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1095,
-      "Directional flow chưa có một hướng trọng số rõ ràng.": 1208,
+      "Directional flow chưa có một hướng trọng số rõ ràng.": 1209,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 53,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 183
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
-      "WAIT_NO_VALID_ENTRY": 2696
+      "WAIT_NO_VALID_ENTRY": 2697
     },
     "entry_decision_selected_side_counts": {
       "LONG": 95,
@@ -10468,19 +10468,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 238,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11546,
-      "NO_PLAN_AVAILABLE": 11657,
+      "PLAN_NOT_STRUCTURALLY_READY": 11550,
+      "NO_PLAN_AVAILABLE": 11661,
       "SELECTED_STRUCTURAL_CANDIDATE": 238,
       "LOWER_PRIORITY_SAME_DIRECTION": 24,
       "TARGET_NOT_MARKET_VALIDATED": 7
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5868,
-      "REVERSAL_EARLY": 5868,
-      "BREAKOUT_RETEST": 2934,
-      "BREAKOUT_EARLY": 2934,
-      "BREAKOUT_NO_RETEST": 2934,
-      "TREND": 2934
+      "REVERSAL_CONFIRMED": 5870,
+      "REVERSAL_EARLY": 5870,
+      "BREAKOUT_RETEST": 2935,
+      "BREAKOUT_EARLY": 2935,
+      "BREAKOUT_NO_RETEST": 2935,
+      "TREND": 2935
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "TREND": 23,
@@ -12183,8 +12183,8 @@
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "execution_timeframe": "1m",
-      "execution_candles_loaded": 44012,
-      "execution_window_end_ms": 1797946319999,
+      "execution_candles_loaded": 44033,
+      "execution_window_end_ms": 1797947579999,
       "max_forward_bars_15m": 32,
       "max_forward_minutes": 480,
       "candidate_setups": 128,
@@ -62485,8 +62485,8 @@
           "price_path_status": "PARTIAL_1M_PATH",
           "price_path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
           "price_path_horizon_minutes": 480,
-          "price_path_observed_bars": 421,
-          "price_path_observed_minutes": 421,
+          "price_path_observed_bars": 442,
+          "price_path_observed_minutes": 442,
           "price_path_complete": false,
           "price_path_data_gap": false,
           "price_path_first_event": "STOP",
@@ -62499,7 +62499,7 @@
           "price_path_tp1_progress_pct_to_first_event": 0.0,
           "price_path_first_event_matches_execution_audit": true,
           "price_path_start_time_ms": 1797921119999,
-          "price_path_end_time_ms": 1797946319999,
+          "price_path_end_time_ms": 1797947579999,
           "price_path_entry_candle_excluded": true
         }
       ],
@@ -79295,8 +79295,8 @@
         "price_path_status": "PARTIAL_1M_PATH",
         "price_path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
         "price_path_horizon_minutes": 480,
-        "price_path_observed_bars": 421,
-        "price_path_observed_minutes": 421,
+        "price_path_observed_bars": 442,
+        "price_path_observed_minutes": 442,
         "price_path_complete": false,
         "price_path_data_gap": false,
         "price_path_first_event": "STOP",
@@ -79309,7 +79309,7 @@
         "price_path_tp1_progress_pct_to_first_event": 0.0,
         "price_path_first_event_matches_execution_audit": true,
         "price_path_start_time_ms": 1797921119999,
-        "price_path_end_time_ms": 1797946319999,
+        "price_path_end_time_ms": 1797947579999,
         "price_path_entry_candle_excluded": true
       }
     ],
@@ -107560,11 +107560,11 @@
         "MAE windows are reported only when fully observed or terminated by a resolved STOP/TP1 event within the window."
       ]
     },
-    "event_count": 12925,
+    "event_count": 12929,
     "first_replay_time_utc": "2026-11-22T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-22T13:29:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-22T13:44:59.999000+00:00",
     "first_price": 60283.7,
-    "last_price": 45222.4,
+    "last_price": 45174.9,
     "chart_price_path_audit": {
       "status": "READY",
       "version": "CHART_PRICE_PATH_AUDIT_1.0",
@@ -107681,28 +107681,28 @@
       "verified_fill_count": 0,
       "candles": {
         "4h_overview_count": 183,
-        "15m_source_count": 2934,
-        "1m_source_count": 44012,
+        "15m_source_count": 2935,
+        "1m_source_count": 44033,
         "major_swing_count": 10,
         "intermediate_swing_count": 19,
         "system_event_counts": {
           "4H_SWING_CONFIRMED": 37,
           "BREAKOUT_DETECTED": 65,
           "BREAKOUT_LIFECYCLE": 358,
-          "BREAKOUT_RADAR_STATE": 2729,
+          "BREAKOUT_RADAR_STATE": 2730,
           "BREAKOUT_TIMEFRAME_DETECTED": 69,
           "BREAKOUT_TIMEFRAME_LIFECYCLE": 513,
-          "DECISION_ENGINE_V2_STATE": 673,
+          "DECISION_ENGINE_V2_STATE": 674,
           "PRE_BREAKOUT_WATCH": 46,
           "PRE_BREAKOUT_WATCH_ENDED": 46,
           "PRE_BREAKOUT_WATCH_RESTORED": 15,
           "PRE_BREAKOUT_WATCH_UPGRADED": 1,
           "PRE_BREAKOUT_WATCH_WEAKENED": 52,
-          "REVERSAL_PRE_ALERT": 3138,
+          "REVERSAL_PRE_ALERT": 3139,
           "REVERSAL_SETUP": 2380,
           "REVERSAL_SETUP_SIGNAL_RESTORED": 5,
           "V2_BREAKOUT_DETECTED": 38,
-          "V2_BREAKOUT_RADAR_STATE": 2593,
+          "V2_BREAKOUT_RADAR_STATE": 2594,
           "V2_PRE_BREAKOUT_WATCH": 38,
           "V2_PRE_BREAKOUT_WATCH_ENDED": 38,
           "V2_PRE_BREAKOUT_WATCH_REARMED": 1,
@@ -107710,17 +107710,17 @@
           "V2_PRE_BREAKOUT_WATCH_UPGRADED": 6,
           "V2_PRE_BREAKOUT_WATCH_WEAKENED": 49
         },
-        "system_event_count": 12925,
+        "system_event_count": 12929,
         "event_group_counts": {
           "BREAKOUT": 1043,
-          "DECISION": 673,
+          "DECISION": 674,
           "PRE_BREAKOUT_WATCH": 327,
-          "RADAR": 5322,
-          "REVERSAL_PRE_ALERT": 3138,
+          "RADAR": 5324,
+          "REVERSAL_PRE_ALERT": 3139,
           "REVERSAL_SETUP": 2385,
           "SWING": 37
         },
-        "15m_window_candle_count_unique": 2736,
+        "15m_window_candle_count_unique": 2737,
         "1m_window_candle_count_unique": 18098,
         "15m_detail_panel_count": 138,
         "1m_entry_detail_panel_count": 128
@@ -112439,7 +112439,7 @@
           "outcome": "STOP_BEFORE_TP1",
           "path_status": "PARTIAL_1M_PATH",
           "path_source": "BINANCE_USDM_FUTURES_1M_OHLC",
-          "path_observed_minutes": 421,
+          "path_observed_minutes": 442,
           "path_complete": false,
           "path_first_event": "STOP",
           "mfe_r_to_first_event": 0.0,
@@ -112910,7 +112910,7 @@
               "status": "WAITING_AT_REPLAY_END",
               "confirmed_at_ms": 1797926399999,
               "first_active_time_utc": "2026-12-22T07:59:59.999000+00:00",
-              "last_active_time_utc": "2026-12-22T13:29:59.999000+00:00",
+              "last_active_time_utc": "2026-12-22T13:44:59.999000+00:00",
               "parent_major_swing_id": "4H:LOW:1797321599999",
               "first_retest": null,
               "first_zone_break": null
@@ -113383,7 +113383,7 @@
             "status": "WAITING_AT_REPLAY_END",
             "confirmed_at_ms": 1797926399999,
             "first_active_time_utc": "2026-12-22T07:59:59.999000+00:00",
-            "last_active_time_utc": "2026-12-22T13:29:59.999000+00:00",
+            "last_active_time_utc": "2026-12-22T13:44:59.999000+00:00",
             "parent_major_swing_id": "4H:LOW:1797321599999",
             "first_retest": null,
             "first_zone_break": null
@@ -305799,6 +305799,44 @@
       "signal": "BEARISH_CHOCH_RETEST",
       "level": 45208.6,
       "details": "signal BEARISH_CHOCH_RETEST · level 45208.6 · early EARLY_ENTRY_ARMED · confirmed CONFIRMED_ENTRY_WAIT_TRIGGER · early_terminal False · confirmed_terminal False"
+    },
+    {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T13:44:59.999000+00:00",
+      "price": 45174.9,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–45890.0 · score 15"
+    },
+    {
+      "event_type": "V2_BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T13:44:59.999000+00:00",
+      "price": 45174.9,
+      "direction": "UNRESOLVED",
+      "state": "COMPRESSION_DIRECTION_UNRESOLVED",
+      "details": "Lookback 24H · range 44413.9–45890.0 · score 50"
+    },
+    {
+      "event_type": "REVERSAL_PRE_ALERT",
+      "time_utc": "2026-12-22T13:44:59.999000+00:00",
+      "price": 45174.9,
+      "direction": "SHORT",
+      "state": "OBSERVATION_ZONE",
+      "details": "Level 45542.7 · score 33 · OBSERVATION ZONE SHORT: $45,542.7 cách giá 0.81% · approach 18/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
+    },
+    {
+      "event_type": "DECISION_ENGINE_V2_STATE",
+      "time_utc": "2026-12-22T13:44:59.999000+00:00",
+      "price": 45174.9,
+      "direction": "UNRESOLVED",
+      "state": "WAIT_NO_VALID_ENTRY",
+      "decision_engine": "BINANCE_DECISION_ENGINE_V2",
+      "candidate_count": 0,
+      "reversal_long_state": "SWEEP_RECLAIM_WATCH",
+      "reversal_short_state": "WAIT_SWEEP",
+      "breakout_state": "PRE_BREAKOUT_WATCH",
+      "trend_state": "WAIT_SPOT_FUTURES_FLOW",
+      "details": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates."
     }
   ]
 }
