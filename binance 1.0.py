@@ -15792,6 +15792,53 @@ class HistoricalReplayEngine:
                 "parent_major_swing_id": swing.get("parent_major_swing_id"),
                 "major_leg_direction": swing.get("major_leg_direction"),
                 "excursion_atr_multiple": swing.get("excursion_atr_multiple"),
+                "candidate_source": "CONFIRMED_4H_SWING_EVENT",
+            }
+
+        # A 4H Intermediate pivot may have been confirmed during warm-up before
+        # the selected Replay start. Its full event is intentionally outside the
+        # selected event window, but the compact timeline still carries the
+        # candidate identity, side, pivot, confirmation and parent. Recover that
+        # as-of context without reaching forward or inventing a pivot.
+        for row in rows:
+            swing_id = str(
+                row.get("structure_4h_latest_intermediate_entry_candidate_id") or ""
+            ).strip()
+            if not swing_id or swing_id in candidates:
+                continue
+            side = str(
+                row.get("structure_4h_latest_intermediate_entry_candidate_side") or ""
+            ).upper()
+            pivot = number(
+                row.get("structure_4h_latest_intermediate_entry_candidate_price")
+            )
+            try:
+                pivot_time_ms = int(
+                    row.get("structure_4h_latest_intermediate_entry_candidate_pivot_time_ms") or 0
+                )
+                confirmed_at_ms = int(
+                    row.get("structure_4h_latest_intermediate_entry_candidate_confirmed_at_ms") or 0
+                )
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if (
+                side not in ("LONG", "SHORT") or pivot is None
+                or pivot_time_ms <= 0 or confirmed_at_ms < pivot_time_ms
+            ):
+                continue
+            candidates[swing_id] = {
+                "swing_id": swing_id,
+                "side": side,
+                "role": "PULLBACK_LOW" if side == "LONG" else "PULLBACK_HIGH",
+                "pivot_price": pivot,
+                "pivot_time_ms": pivot_time_ms,
+                "confirmed_at_ms": confirmed_at_ms,
+                "parent_major_swing_id": (
+                    row.get("structure_4h_latest_intermediate_entry_candidate_parent_major_id")
+                ),
+                "major_leg_direction": row.get("structure_4h_active_major_leg_direction"),
+                "excursion_atr_multiple": None,
+                "candidate_source": "TIMELINE_WARMUP_CONTEXT",
             }
 
         candidate_rows = {swing_id: [] for swing_id in candidates}
@@ -15811,7 +15858,11 @@ class HistoricalReplayEngine:
             row["intermediate_replay_retest_confirmed_this_bar"] = False
             row["intermediate_replay_zone_broken_this_bar"] = False
             row["intermediate_replay_v2_blocker"] = "NOT_EVALUATED"
-            if candidate is None or timestamp(row) < candidate["confirmed_at_ms"]:
+            if candidate is None:
+                continue
+            if timestamp(row) < candidate["confirmed_at_ms"]:
+                row["intermediate_replay_zone_state"] = "CANDIDATE_NOT_CONFIRMED_AS_OF"
+                row["intermediate_replay_v2_blocker"] = "CANDIDATE_NOT_CONFIRMED_AS_OF"
                 continue
 
             atr15 = number(row.get("decision_engine_v2_atr_15m"))

@@ -1794,6 +1794,39 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(rows[0]["intermediate_replay_zone_state"], "ZONE_BROKEN_THIS_BAR")
 
+    def test_intermediate_pullback_replay_audit_recovers_warmup_candidate_without_event(self):
+        confirmed = 1_700_000_000_000
+        swing_id = "4H:LOW:1700000000000"
+        row = {
+            "close_time_ms": confirmed + 15 * 60 * 1000,
+            "time_utc": datetime.fromtimestamp(
+                (confirmed + 15 * 60 * 1000) / 1000, timezone.utc,
+            ).isoformat(),
+            "structure_4h_latest_intermediate_entry_candidate_id": swing_id,
+            "structure_4h_latest_intermediate_entry_candidate_side": "LONG",
+            "structure_4h_latest_intermediate_entry_candidate_price": 100.0,
+            "structure_4h_latest_intermediate_entry_candidate_pivot_time_ms": confirmed - 8 * 60 * 60 * 1000,
+            "structure_4h_latest_intermediate_entry_candidate_confirmed_at_ms": confirmed,
+            "structure_4h_latest_intermediate_entry_candidate_parent_major_id": "MAJOR_A",
+            "structure_4h_active_major_leg_direction": "BULLISH",
+            "decision_engine_v2_atr_15m": 1.0,
+            "decision_engine_v2_atr_4h": 10.0,
+            "replay_low": 101.0,
+            "replay_high": 106.0,
+            "replay_close": 104.0,
+            "price": 104.0,
+            "decision_engine_v2_trend_state": "WAIT_1H_4H_ALIGNMENT",
+            "decision_engine_v2_major_wave_context_applied": False,
+        }
+        audit = APP.HistoricalReplayEngine._build_intermediate_pullback_replay_audit(
+            [row], [],
+        )
+        self.assertEqual(audit["candidate_event_count"], 1)
+        self.assertEqual(audit["active_candidate_count"], 1)
+        self.assertEqual(audit["candidates"][0]["candidate_source"], "TIMELINE_WARMUP_CONTEXT")
+        self.assertEqual(audit["candidates"][0]["status"], "WAITING_AT_REPLAY_END")
+        self.assertEqual(row["intermediate_replay_zone_state"], "WAITING_FOR_RETEST")
+
     def test_intermediate_pullback_replay_audit_rejects_pre_confirmation_rows(self):
         confirmed = 1_700_000_000_000
         swing = {
@@ -1817,7 +1850,7 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(audit["active_candidate_count"], 0)
         self.assertEqual(audit["candidates"][0]["status"], "NOT_OBSERVED_AS_ACTIVE_CANDIDATE")
-        self.assertEqual(row["intermediate_replay_zone_state"], "CANDIDATE_EVENT_NOT_FOUND")
+        self.assertEqual(row["intermediate_replay_zone_state"], "CANDIDATE_NOT_CONFIRMED_AS_OF")
 
 
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
