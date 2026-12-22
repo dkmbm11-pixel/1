@@ -376,8 +376,8 @@ class DecisionEngineV2Tests(unittest.TestCase):
             "APPLIED_TO_TREND_STOP_REFERENCE",
         )
         self.assertLess(
-            with_major_pullback["plan"]["stop"],
-            baseline["plan"]["stop"],
+            with_major_pullback["plan"]["stop_loss"],
+            baseline["plan"]["stop_loss"],
         )
         self.assertEqual(
             with_major_pullback["plan"]["major_wave_stop_reference_timeframe"], "4h",
