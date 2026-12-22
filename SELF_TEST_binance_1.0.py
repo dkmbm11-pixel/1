@@ -1402,9 +1402,10 @@ class FourHourSwingHierarchyTests(unittest.TestCase):
 
     def test_intermediate_swings_are_linked_to_the_latest_major_leg(self):
         rows = self._candles([
-            100, 98, 96, 99, 103, 108, 116, 110, 104, 97, 88,
-            92, 98, 103, 98, 92, 84, 90, 96, 101, 98, 94, 90,
-            93, 97, 101, 98, 94, 92, 96, 100,
+            100, 99, 98, 99, 100, 101, 100, 99, 98, 99,
+            100, 101, 100, 99, 98, 99, 100, 101, 100, 99,
+            98, 103, 115, 108, 102, 96, 90, 94, 98, 101,
+            98, 94, 90, 93, 97, 101, 98, 94, 92, 96, 100,
         ])
         result = APP.HistoricalReplayEngine._build_4h_multilayer_swing_map(
             rows, APP.BTCAnalysisEngine,
