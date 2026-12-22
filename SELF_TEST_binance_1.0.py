@@ -3797,6 +3797,60 @@ class HistoricalReplayTests(unittest.TestCase):
             "UTC ISO calendar week derived from frozen candidate_context.snapshot_time_utc.",
         )
 
+    def test_reversal_early_mtf_flow_multiweek_stability_pools_without_counting_unknown_time_as_week(self):
+        def make_case(outcome, when):
+            return {
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "outcome": outcome,
+                "candidate_context": {
+                    "side": "LONG",
+                    "snapshot_time_utc": when,
+                    "intraday_structure_alignment_state": "OPPOSITION_MAJORITY",
+                    "flow_alignment_state": "MIXED",
+                },
+            }
+
+        cases = [
+            make_case("STOP_BEFORE_TP1", "2027-01-04T00:15:00+00:00"),
+            make_case(
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                "2027-01-11T00:15:00+00:00",
+            ),
+            make_case("STOP_BEFORE_TP1", "2027-01-18T00:15:00+00:00"),
+            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "2027-01-18T01:15:00+00:00"),
+            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "invalid-time"),
+        ]
+
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        group = diagnostic["by_mtf_flow_stability"]["LONG"][
+            "OPPOSITION_MAJORITY|MIXED"
+        ]
+
+        self.assertEqual(group["candidate_count"], 5)
+        self.assertEqual(group["stop_before_tp1"], 2)
+        self.assertEqual(group["tp1_reached"], 1)
+        self.assertEqual(group["unresolved_or_ambiguous_excluded"], 2)
+        self.assertEqual(group["resolved_count"], 3)
+        self.assertEqual(group["stop_rate_pct"], 66.67)
+        self.assertEqual(group["unknown_time_candidate_count"], 1)
+        self.assertEqual(
+            group["weeks_present"], ["2027-W01", "2027-W02", "2027-W03"]
+        )
+        self.assertEqual(group["weeks_with_resolved_outcomes_count"], 3)
+        self.assertEqual(group["weeks_stop_majority"], ["2027-W01", "2027-W03"])
+        self.assertEqual(group["weeks_tp1_majority"], ["2027-W02"])
+        self.assertEqual(group["weeks_tied_count"], 0)
+        self.assertEqual(group["weeks_without_resolved_outcomes"], [])
+        self.assertEqual(
+            group["weeks_stop_majority_pct_of_resolved_weeks"], 66.67
+        )
+        self.assertIn("multiweek_stability_policy", diagnostic)
+        self.assertIn(
+            "does not alter Entry eligibility",
+            diagnostic["multiweek_stability_policy"]["interpretation"],
+        )
+
     def test_reversal_early_candidate_context_freezes_multitimeframe_and_sweep_evidence(self):
         origin = {
             "time_utc": "2026-12-20T12:00:00+00:00",

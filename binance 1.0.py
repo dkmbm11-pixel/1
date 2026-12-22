@@ -16263,7 +16263,105 @@ class HistoricalReplayEngine:
                         add_rate_statistics(group)
             return dict(sorted(weekly.items()))
 
+        def summarize_mtf_flow_stability(weekly_summary):
+            """Pool weekly MTF x flow cohorts while retaining week-by-week direction counts."""
+            pooled = {}
+            for week_key, side_map in weekly_summary.items():
+                for side, side_bucket in side_map.items():
+                    for flow_key, weekly_group in side_bucket.get(
+                        "by_mtf_flow_alignment", {}
+                    ).items():
+                        group = pooled.setdefault(side, {}).setdefault(
+                            flow_key,
+                            {
+                                "candidate_count": 0,
+                                "stop_before_tp1": 0,
+                                "tp1_reached": 0,
+                                "unresolved_or_ambiguous_excluded": 0,
+                                "unknown_time_candidate_count": 0,
+                                "_weeks_present": set(),
+                                "_weeks_with_resolved_outcomes": set(),
+                                "_weeks_stop_majority": set(),
+                                "_weeks_tp1_majority": set(),
+                                "_weeks_tied": set(),
+                                "_weeks_without_resolved_outcomes": set(),
+                            },
+                        )
+                        for field in (
+                            "candidate_count",
+                            "stop_before_tp1",
+                            "tp1_reached",
+                            "unresolved_or_ambiguous_excluded",
+                        ):
+                            group[field] += int(weekly_group.get(field, 0) or 0)
+
+                        if week_key == "UNKNOWN_TIME":
+                            group["unknown_time_candidate_count"] += int(
+                                weekly_group.get("candidate_count", 0) or 0
+                            )
+                            continue
+
+                        group["_weeks_present"].add(week_key)
+                        stop_count = int(weekly_group.get("stop_before_tp1", 0) or 0)
+                        tp1_count = int(weekly_group.get("tp1_reached", 0) or 0)
+                        if stop_count + tp1_count == 0:
+                            group["_weeks_without_resolved_outcomes"].add(week_key)
+                        else:
+                            group["_weeks_with_resolved_outcomes"].add(week_key)
+                            if stop_count > tp1_count:
+                                group["_weeks_stop_majority"].add(week_key)
+                            elif tp1_count > stop_count:
+                                group["_weeks_tp1_majority"].add(week_key)
+                            else:
+                                group["_weeks_tied"].add(week_key)
+
+            stability = {}
+            for side, side_groups in sorted(pooled.items()):
+                stability[side] = {}
+                for flow_key, group in sorted(side_groups.items()):
+                    weeks_present = sorted(group.pop("_weeks_present"))
+                    weeks_resolved = sorted(
+                        group.pop("_weeks_with_resolved_outcomes")
+                    )
+                    weeks_stop = sorted(group.pop("_weeks_stop_majority"))
+                    weeks_tp1 = sorted(group.pop("_weeks_tp1_majority"))
+                    weeks_tied = sorted(group.pop("_weeks_tied"))
+                    weeks_without_resolved = sorted(
+                        group.pop("_weeks_without_resolved_outcomes")
+                    )
+                    add_rate_statistics(group)
+                    week_denominator = len(weeks_resolved)
+                    group.update({
+                        "weeks_present": weeks_present,
+                        "weeks_present_count": len(weeks_present),
+                        "weeks_with_resolved_outcomes": weeks_resolved,
+                        "weeks_with_resolved_outcomes_count": week_denominator,
+                        "weeks_stop_majority": weeks_stop,
+                        "weeks_stop_majority_count": len(weeks_stop),
+                        "weeks_tp1_majority": weeks_tp1,
+                        "weeks_tp1_majority_count": len(weeks_tp1),
+                        "weeks_tied": weeks_tied,
+                        "weeks_tied_count": len(weeks_tied),
+                        "weeks_without_resolved_outcomes": weeks_without_resolved,
+                        "weeks_without_resolved_outcomes_count": len(weeks_without_resolved),
+                        "weeks_stop_majority_pct_of_resolved_weeks": (
+                            round(100.0 * len(weeks_stop) / week_denominator, 2)
+                            if week_denominator else None
+                        ),
+                        "weeks_tp1_majority_pct_of_resolved_weeks": (
+                            round(100.0 * len(weeks_tp1) / week_denominator, 2)
+                            if week_denominator else None
+                        ),
+                        "weeks_tied_pct_of_resolved_weeks": (
+                            round(100.0 * len(weeks_tied) / week_denominator, 2)
+                            if week_denominator else None
+                        ),
+                    })
+                    stability[side][flow_key] = group
+            return stability
+
         by_utc_week = summarize_utc_weekly_mtf_flow(early_cases)
+        by_mtf_flow_stability = summarize_mtf_flow_stability(by_utc_week)
 
         by_segment = summarize_segments(early_cases)
         by_side = {}
@@ -16405,6 +16503,25 @@ class HistoricalReplayEngine:
             "by_segment": by_segment,
             "by_side": by_side,
             "by_utc_week": by_utc_week,
+            "by_mtf_flow_stability": by_mtf_flow_stability,
+            "multiweek_stability_policy": {
+                "aggregation": (
+                    "Pooled outcomes across UTC ISO week buckets for each side and "
+                    "intraday_structure_alignment_state x flow_alignment_state group."
+                ),
+                "week_direction": (
+                    "A resolved week is STOP-majority, TP1-majority or TIED based only "
+                    "on its STOP_BEFORE_TP1 and unambiguous TP1 counts."
+                ),
+                "unknown_time": (
+                    "UNKNOWN_TIME cases remain in pooled candidate/outcome counts and "
+                    "unknown_time_candidate_count, but are not counted as a calendar week."
+                ),
+                "interpretation": (
+                    "Descriptive aggregation only; pooled cases and adjacent weekly cohorts "
+                    "may be dependent. This output does not alter Entry eligibility or V2 gates."
+                ),
+            },
             "temporal_stability_policy": {
                 "bucket": "UTC ISO calendar week derived from frozen candidate_context.snapshot_time_utc.",
                 "grouping": [
