@@ -18524,6 +18524,22 @@ class HistoricalReplayEngine:
             )
             origin["entry_decision_failure_post_stop_tp1_reached"] = diagnostic.get("post_stop_tp1_reached")
             origin["entry_decision_failure_entry_delay_minutes"] = diagnostic.get("entry_delay_minutes")
+            origin["entry_decision_failure_entry_timing_finding"] = diagnostic.get("entry_timing_finding")
+            origin["entry_decision_failure_pre_entry_mfe_r"] = diagnostic.get("pre_entry_mfe_r")
+            origin["entry_decision_failure_pre_entry_mae_r"] = diagnostic.get("pre_entry_mae_r")
+            origin["entry_decision_failure_pre_entry_tp1_progress_pct"] = diagnostic.get("pre_entry_tp1_progress_pct")
+            origin["entry_decision_failure_stop_distance_finding"] = diagnostic.get("stop_distance_finding")
+            origin["entry_decision_failure_risk_to_median_1m_range_multiple"] = diagnostic.get("risk_to_median_1m_range_multiple")
+            origin["entry_decision_failure_risk_vs_local_range_band"] = diagnostic.get("risk_vs_local_range_band")
+            origin["entry_decision_failure_stop_wick_penetration_r"] = diagnostic.get("stop_wick_penetration_r")
+            origin["entry_decision_failure_stop_close_reclaimed_level"] = diagnostic.get("stop_close_reclaimed_level")
+            origin["entry_decision_failure_target_distance_finding"] = diagnostic.get("target_distance_finding")
+            origin["entry_decision_failure_tp1_to_median_1m_range_multiple"] = diagnostic.get("tp1_to_median_1m_range_multiple")
+            origin["entry_decision_failure_horizon_max_favorable_progress_pct"] = diagnostic.get("horizon_max_favorable_progress_pct")
+            origin["entry_decision_failure_directional_failure_finding"] = diagnostic.get("directional_failure_finding")
+            origin["entry_decision_failure_favorable_close_count_before_stop"] = diagnostic.get("favorable_close_count_before_stop")
+            origin["entry_decision_failure_adverse_close_count_before_stop"] = diagnostic.get("adverse_close_count_before_stop")
+            origin["entry_decision_failure_terminal_close_move_r_before_stop"] = diagnostic.get("terminal_close_move_r_before_stop")
         delayed_entry_research = HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
             cases,
             rows,
@@ -18574,15 +18590,13 @@ class HistoricalReplayEngine:
     def _diagnose_entry_failures(
         cases, execution_rows_1m, max_forward_bars=32, execution_window_end_ms=None,
     ):
-        """Diagnose STOP_BEFORE_TP1 cases from the existing closed 1M replay tape.
+        """Measure four independent, price-only Entry failure dimensions.
 
-        Entry and terminal Stop candles are excluded from pre-stop excursion
-        calculations because OHLC does not reveal the order of prices inside a
-        candle. Post-stop continuation starts only after the closed Stop candle.
-        This is descriptive evidence, not causal attribution or a live Entry gate.
+        Entry/Stop touch candles are excluded from excursion sequencing. The
+        candidate-to-entry path and pre-candidate volatility baseline require
+        contiguous closed 1M candles. Findings are descriptive and never feed
+        Decision Engine V2 or live Entry authorization.
         """
-        from bisect import bisect_left
-
         def number(value):
             try:
                 result = float(value)
@@ -18617,9 +18631,10 @@ class HistoricalReplayEngine:
             stamp = stamp_ms(item.get("time_ms", item.get("close_time_ms")))
             if stamp is None or stamp <= 0:
                 continue
-            values = {}
-            for key in ("open", "high", "low", "close"):
-                values[key] = number(item.get("replay_" + key, item.get(key)))
+            values = {
+                key: number(item.get("replay_" + key, item.get(key)))
+                for key in ("open", "high", "low", "close")
+            }
             o, high, low, close = (
                 values["open"], values["high"], values["low"], values["close"]
             )
@@ -18655,7 +18670,10 @@ class HistoricalReplayEngine:
             result = clean[middle] if len(clean) % 2 else (
                 clean[middle - 1] + clean[middle]
             ) / 2.0
-            return round(result, 4)
+            return round(result, 6)
+
+        def directional_move(side, price, reference):
+            return (price - reference) if side == "LONG" else (reference - price)
 
         for case in stop_cases:
             side = str(case.get("side") or "").strip().upper()
@@ -18692,7 +18710,18 @@ class HistoricalReplayEngine:
                     round((stop_ms - entry_ms) / 60_000.0, 2)
                     if entry_ms is not None and stop_ms is not None else None
                 ),
-                "risk_reward_1": reward / risk if risk and reward and risk > 0 and reward > 0 else None,
+                "risk_distance_abs": round(risk, 8) if risk is not None else None,
+                "tp1_distance_abs": round(reward, 8) if reward is not None else None,
+                "risk_reward_1": (
+                    round(reward / risk, 4)
+                    if risk and reward and risk > 0 and reward > 0 else None
+                ),
+                "pre_entry_observation_count": 0,
+                "pre_entry_path_state": "NOT_EVALUATED",
+                "pre_entry_mfe_r": None,
+                "pre_entry_mae_r": None,
+                "pre_entry_tp1_progress_pct": None,
+                "pre_entry_tp1_touched": None,
                 "pre_stop_observation_count": 0,
                 "mfe_before_stop_r": None,
                 "mae_before_stop_r": None,
@@ -18701,6 +18730,24 @@ class HistoricalReplayEngine:
                 "post_stop_mfe_r": None,
                 "post_stop_tp1_reached": None,
                 "post_stop_path_state": "NOT_EVALUATED",
+                "pre_candidate_baseline_count": 0,
+                "median_pre_candidate_1m_range": None,
+                "risk_to_median_1m_range_multiple": None,
+                "risk_vs_local_range_band": "INSUFFICIENT_BASELINE",
+                "tp1_to_median_1m_range_multiple": None,
+                "stop_wick_penetration_r": None,
+                "stop_close_reclaimed_level": None,
+                "favorable_close_count_before_stop": 0,
+                "adverse_close_count_before_stop": 0,
+                "favorable_close_step_count_before_stop": 0,
+                "adverse_close_step_count_before_stop": 0,
+                "terminal_close_move_r_before_stop": None,
+                "horizon_max_favorable_progress_pct": None,
+                "entry_timing_finding": "INSUFFICIENT_PRE_ENTRY_TAPE",
+                "stop_distance_finding": "INSUFFICIENT_VOLATILITY_BASELINE",
+                "target_distance_finding": "INSUFFICIENT_HORIZON_EVIDENCE",
+                "directional_failure_finding": "INSUFFICIENT_PRE_STOP_PATH",
+                "axis_findings": {},
             }
 
             geometry_ok = (
@@ -18714,17 +18761,117 @@ class HistoricalReplayEngine:
                 or str(case.get("execution_timeframe") or "1m").strip().lower() != "1m"
                 or not minute_stamps
             ):
+                record["axis_findings"] = {
+                    "ENTRY_TIMING": record["entry_timing_finding"],
+                    "STOP_DISTANCE": record["stop_distance_finding"],
+                    "TARGET_DISTANCE": record["target_distance_finding"],
+                    "DIRECTIONAL_FAILURE": record["directional_failure_finding"],
+                }
                 case["entry_failure_diagnosis"] = record
                 continue
 
             entry_candle = minute_by_stamp.get(entry_ms)
             stop_candle = minute_by_stamp.get(stop_ms)
             if entry_candle is None or stop_candle is None:
+                record["axis_findings"] = {
+                    "ENTRY_TIMING": record["entry_timing_finding"],
+                    "STOP_DISTANCE": record["stop_distance_finding"],
+                    "TARGET_DISTANCE": record["target_distance_finding"],
+                    "DIRECTIONAL_FAILURE": record["directional_failure_finding"],
+                }
                 case["entry_failure_diagnosis"] = record
                 continue
 
-            # Exclude the Entry-touch candle and the Stop-touch candle because
-            # their internal OHLC event order cannot be established.
+            # ENTRY TIMING: only closed 1M candles strictly between the V2
+            # candidate timestamp and the Entry-touch candle are considered.
+            pre_entry_rows = []
+            expected = candidate_ms + 60_000
+            pre_entry_complete = True
+            while expected < entry_ms:
+                candle = minute_by_stamp.get(expected)
+                if candle is None:
+                    pre_entry_complete = False
+                    break
+                pre_entry_rows.append(candle)
+                expected += 60_000
+            if not pre_entry_complete:
+                record["pre_entry_path_state"] = "DATA_GAP_BEFORE_ENTRY"
+                record["entry_timing_finding"] = "INSUFFICIENT_PRE_ENTRY_TAPE"
+            elif not pre_entry_rows:
+                record["pre_entry_path_state"] = "NO_INTERVENING_CLOSED_MINUTES"
+                record["entry_timing_finding"] = "NO_INTERVENING_CLOSED_MINUTES"
+            else:
+                pre_entry_favourable = max(
+                    max(0.0, directional_move(side, item["high"] if side == "LONG" else item["low"], entry))
+                    for item in pre_entry_rows
+                )
+                pre_entry_adverse = max(
+                    max(0.0, -directional_move(side, item["low"] if side == "LONG" else item["high"], entry))
+                    for item in pre_entry_rows
+                )
+                pre_entry_tp1 = any(
+                    item["high"] >= target if side == "LONG" else item["low"] <= target
+                    for item in pre_entry_rows
+                )
+                pre_entry_progress = pre_entry_favourable / reward * 100.0
+                record.update({
+                    "pre_entry_observation_count": len(pre_entry_rows),
+                    "pre_entry_path_state": "CONTIGUOUS_CLOSED_1M",
+                    "pre_entry_mfe_r": round(pre_entry_favourable / risk, 4),
+                    "pre_entry_mae_r": round(pre_entry_adverse / risk, 4),
+                    "pre_entry_tp1_progress_pct": round(pre_entry_progress, 2),
+                    "pre_entry_tp1_touched": bool(pre_entry_tp1),
+                })
+                if pre_entry_tp1:
+                    record["entry_timing_finding"] = "TP1_TOUCHED_BEFORE_ENTRY"
+                elif pre_entry_progress >= 25.0:
+                    record["entry_timing_finding"] = "FAVORABLE_MOVE_BEFORE_ENTRY"
+                elif pre_entry_adverse / risk >= 0.5:
+                    record["entry_timing_finding"] = "ADVERSE_MOVE_BEFORE_ENTRY"
+                else:
+                    record["entry_timing_finding"] = "NO_MATERIAL_PRE_ENTRY_MOVE"
+
+            # STOP DISTANCE: use 20 contiguous 1M ranges before the candidate.
+            # The baseline is strictly historical and is not a live Stop rule.
+            baseline_rows = []
+            baseline_complete = candidate_ms is not None
+            expected = candidate_ms - 20 * 60_000
+            while baseline_complete and expected < candidate_ms:
+                candle = minute_by_stamp.get(expected)
+                if candle is None:
+                    baseline_complete = False
+                    break
+                baseline_rows.append(candle)
+                expected += 60_000
+            if baseline_complete and len(baseline_rows) == 20:
+                ranges = [item["high"] - item["low"] for item in baseline_rows]
+                median_range = median(ranges)
+                if median_range is not None and median_range > 0:
+                    risk_multiple = risk / median_range
+                    target_multiple = reward / median_range
+                    record.update({
+                        "pre_candidate_baseline_count": len(baseline_rows),
+                        "median_pre_candidate_1m_range": median_range,
+                        "risk_to_median_1m_range_multiple": round(risk_multiple, 4),
+                        "tp1_to_median_1m_range_multiple": round(target_multiple, 4),
+                        "risk_vs_local_range_band": (
+                            "BELOW_3X_MEDIAN_1M_RANGE" if risk_multiple < 3.0
+                            else "3_TO_10X_MEDIAN_1M_RANGE" if risk_multiple < 10.0
+                            else "10X_OR_MORE_MEDIAN_1M_RANGE"
+                        ),
+                    })
+                    record["stop_distance_finding"] = record["risk_vs_local_range_band"]
+            if side == "LONG":
+                penetration = max(0.0, stop - stop_candle["low"])
+                reclaimed = stop_candle["close"] > stop
+            else:
+                penetration = max(0.0, stop_candle["high"] - stop)
+                reclaimed = stop_candle["close"] < stop
+            record["stop_wick_penetration_r"] = round(penetration / risk, 4)
+            record["stop_close_reclaimed_level"] = bool(reclaimed)
+
+            # PRE-STOP path: both Entry-touch and Stop-touch candles remain
+            # excluded because OHLC cannot establish intrabar event ordering.
             pre_rows = []
             expected = entry_ms + 60_000
             pre_path_complete = True
@@ -18736,40 +18883,19 @@ class HistoricalReplayEngine:
                 pre_rows.append(candle)
                 expected += 60_000
 
-            if not pre_path_complete or not pre_rows:
-                case["entry_failure_diagnosis"] = record
-                continue
-
-            if side == "LONG":
-                favourable = max(max(0.0, item["high"] - entry) for item in pre_rows)
-                adverse = max(max(0.0, entry - item["low"]) for item in pre_rows)
-            else:
-                favourable = max(max(0.0, entry - item["low"]) for item in pre_rows)
-                adverse = max(max(0.0, item["high"] - entry) for item in pre_rows)
-            mfe_r = favourable / risk
-            mae_r = adverse / risk
-            progress_pct = favourable / reward * 100.0
-            record.update({
-                "pre_stop_observation_count": len(pre_rows),
-                "mfe_before_stop_r": round(mfe_r, 4),
-                "mae_before_stop_r": round(mae_r, 4),
-                "tp1_distance_progress_before_stop_pct": round(progress_pct, 2),
-            })
-
-            # Continue strictly after the Stop-touch candle, within the original
-            # candidate's replay horizon. A missing or truncated tape remains unknown.
+            post_rows = []
+            post_expected = stop_ms + 60_000
             horizon_end = candidate_ms + horizon_ms
             post_end = min(horizon_end, tape_end or horizon_end)
-            post_expected = stop_ms + 60_000
-            post_favourable = 0.0
             post_gap = False
             post_tp1 = False
+            post_favourable = 0.0
             while post_expected <= post_end:
                 candle = minute_by_stamp.get(post_expected)
                 if candle is None:
                     post_gap = True
                     break
-                record["post_stop_observation_count"] += 1
+                post_rows.append(candle)
                 move = (
                     max(0.0, candle["high"] - entry)
                     if side == "LONG"
@@ -18785,7 +18911,13 @@ class HistoricalReplayEngine:
                     break
                 post_expected += 60_000
 
-            if record["post_stop_observation_count"]:
+            post_horizon_complete = (
+                not post_gap
+                and post_end >= horizon_end
+                and post_expected > horizon_end
+            )
+            if post_rows:
+                record["post_stop_observation_count"] = len(post_rows)
                 record["post_stop_mfe_r"] = round(post_favourable / risk, 4)
             if post_tp1:
                 record["post_stop_tp1_reached"] = True
@@ -18793,34 +18925,132 @@ class HistoricalReplayEngine:
             elif post_gap:
                 record["post_stop_tp1_reached"] = None
                 record["post_stop_path_state"] = "DATA_GAP_AFTER_STOP"
-            elif post_end >= horizon_end and post_expected > horizon_end:
+            elif post_horizon_complete:
                 record["post_stop_tp1_reached"] = False
                 record["post_stop_path_state"] = "HORIZON_COMPLETE_TP1_NOT_REACHED_AFTER_STOP"
             else:
                 record["post_stop_tp1_reached"] = None
                 record["post_stop_path_state"] = "TRUNCATED_AT_REPLAY_END"
 
-            if record["post_stop_tp1_reached"] is True:
-                diagnosis = "STOP_TOO_TIGHT_OR_SWEEP"
-            elif progress_pct >= 75.0:
-                diagnosis = "NEAR_TP1_THEN_STOP"
-            elif progress_pct >= 25.0:
-                diagnosis = "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP"
+            if pre_path_complete and pre_rows:
+                if side == "LONG":
+                    favourable = max(max(0.0, item["high"] - entry) for item in pre_rows)
+                    adverse = max(max(0.0, entry - item["low"]) for item in pre_rows)
+                else:
+                    favourable = max(max(0.0, entry - item["low"]) for item in pre_rows)
+                    adverse = max(max(0.0, item["high"] - entry) for item in pre_rows)
+                mfe_r = favourable / risk
+                mae_r = adverse / risk
+                progress_pct = favourable / reward * 100.0
+                favourable_close_count = sum(
+                    1 for item in pre_rows
+                    if directional_move(side, item["close"], entry) > 0
+                )
+                adverse_close_count = sum(
+                    1 for item in pre_rows
+                    if directional_move(side, item["close"], entry) < 0
+                )
+                previous_close = entry
+                favourable_steps = 0
+                adverse_steps = 0
+                for item in pre_rows:
+                    step = directional_move(side, item["close"], previous_close)
+                    if step > 0:
+                        favourable_steps += 1
+                    elif step < 0:
+                        adverse_steps += 1
+                    previous_close = item["close"]
+                terminal_close_move_r = directional_move(
+                    side, pre_rows[-1]["close"], entry
+                ) / risk
+                record.update({
+                    "pre_stop_observation_count": len(pre_rows),
+                    "mfe_before_stop_r": round(mfe_r, 4),
+                    "mae_before_stop_r": round(mae_r, 4),
+                    "tp1_distance_progress_before_stop_pct": round(progress_pct, 2),
+                    "favorable_close_count_before_stop": favourable_close_count,
+                    "adverse_close_count_before_stop": adverse_close_count,
+                    "favorable_close_step_count_before_stop": favourable_steps,
+                    "adverse_close_step_count_before_stop": adverse_steps,
+                    "terminal_close_move_r_before_stop": round(terminal_close_move_r, 4),
+                })
+                if (
+                    mfe_r < 0.25
+                    and terminal_close_move_r < 0
+                    and adverse_close_count > favourable_close_count
+                ):
+                    record["directional_failure_finding"] = "DIRECTIONAL_FAILURE_CANDIDATE"
+                elif mae_r >= 0.5 and adverse_steps > favourable_steps:
+                    record["directional_failure_finding"] = "ADVERSE_PRICE_PRESSURE_CANDIDATE"
+                else:
+                    record["directional_failure_finding"] = "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE"
+            elif not pre_path_complete:
+                record["directional_failure_finding"] = "INCOMPLETE_PRE_STOP_PATH"
             else:
-                diagnosis = "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"
-            record["diagnosis"] = diagnosis
+                record["directional_failure_finding"] = "NO_CLOSED_PRE_STOP_OBSERVATIONS"
+
+            # TARGET DISTANCE is evaluated separately from direction and Stop.
+            # A post-Stop TP1 touch is direct evidence that the original target
+            # was reached later, not proof that the Stop itself caused failure.
+            observed_favourable = max(
+                max(0.0, record["mfe_before_stop_r"] or 0.0) * risk,
+                post_favourable,
+            )
+            if pre_path_complete and pre_rows or post_rows:
+                horizon_progress = observed_favourable / reward * 100.0
+                record["horizon_max_favorable_progress_pct"] = round(horizon_progress, 2)
+            else:
+                horizon_progress = None
+            if record["post_stop_tp1_reached"] is True:
+                record["target_distance_finding"] = "TP1_REACHED_AFTER_STOP"
+            elif post_horizon_complete and horizon_progress is not None:
+                rr1 = reward / risk
+                if rr1 >= 3.0 and horizon_progress < 25.0:
+                    record["target_distance_finding"] = "EXTENDED_TP1_LOW_OBSERVED_PROGRESS_CANDIDATE"
+                elif horizon_progress >= 75.0:
+                    record["target_distance_finding"] = "TARGET_NEAR_MAX_OBSERVED_EXCURSION"
+                else:
+                    record["target_distance_finding"] = "TP1_NOT_REACHED_WITH_COMPLETE_HORIZON"
+            else:
+                record["target_distance_finding"] = "INCOMPLETE_HORIZON_OR_GAP"
+
+            # Preserve the original mutually exclusive label for compatibility;
+            # the new four-axis findings are independent and may co-exist.
+            progress_pct = record["tp1_distance_progress_before_stop_pct"]
+            if record["post_stop_tp1_reached"] is True:
+                record["diagnosis"] = "STOP_TOO_TIGHT_OR_SWEEP"
+            elif progress_pct is not None and progress_pct >= 75.0:
+                record["diagnosis"] = "NEAR_TP1_THEN_STOP"
+            elif progress_pct is not None and progress_pct >= 25.0:
+                record["diagnosis"] = "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP"
+            elif progress_pct is not None:
+                record["diagnosis"] = "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"
             record["evidence_state"] = (
                 "PRE_STOP_AND_POST_STOP_TAPE_READY"
                 if record["post_stop_tp1_reached"] is not None
                 else "PRE_STOP_PATH_READY_POST_STOP_INCOMPLETE"
             )
+            record["axis_findings"] = {
+                "ENTRY_TIMING": record["entry_timing_finding"],
+                "STOP_DISTANCE": record["stop_distance_finding"],
+                "TARGET_DISTANCE": record["target_distance_finding"],
+                "DIRECTIONAL_FAILURE": record["directional_failure_finding"],
+            }
             case["entry_failure_diagnosis"] = record
 
         def summarize(items):
             diagnosis_counts = {}
+            axis_counts = {
+                "ENTRY_TIMING": {}, "STOP_DISTANCE": {},
+                "TARGET_DISTANCE": {}, "DIRECTIONAL_FAILURE": {},
+            }
             for item in items:
-                key = (item.get("entry_failure_diagnosis") or {}).get("diagnosis", "INSUFFICIENT_EVIDENCE")
-                diagnosis_counts[key] = diagnosis_counts.get(key, 0) + 1
+                record = item.get("entry_failure_diagnosis") or {}
+                legacy_key = record.get("diagnosis", "INSUFFICIENT_EVIDENCE")
+                diagnosis_counts[legacy_key] = diagnosis_counts.get(legacy_key, 0) + 1
+                for axis in axis_counts:
+                    finding = (record.get("axis_findings") or {}).get(axis, "INSUFFICIENT_EVIDENCE")
+                    axis_counts[axis][finding] = axis_counts[axis].get(finding, 0) + 1
             records = [item.get("entry_failure_diagnosis") or {} for item in items]
             diagnosed = [item for item in records if item.get("diagnosis") != "INSUFFICIENT_EVIDENCE"]
             return {
@@ -18837,10 +19067,21 @@ class HistoricalReplayEngine:
                     1 for item in records if item.get("post_stop_tp1_reached") is None
                 ),
                 "diagnosis_counts": dict(sorted(diagnosis_counts.items())),
+                "axis_finding_counts": {
+                    axis: dict(sorted(counts.items())) for axis, counts in axis_counts.items()
+                },
                 "median_mfe_before_stop_r": median([item.get("mfe_before_stop_r") for item in diagnosed]),
                 "median_mae_before_stop_r": median([item.get("mae_before_stop_r") for item in diagnosed]),
                 "median_tp1_distance_progress_before_stop_pct": median([
                     item.get("tp1_distance_progress_before_stop_pct") for item in diagnosed
+                ]),
+                "median_risk_reward_1": median([item.get("risk_reward_1") for item in records]),
+                "median_pre_entry_mfe_r": median([item.get("pre_entry_mfe_r") for item in records]),
+                "median_risk_to_median_1m_range_multiple": median([
+                    item.get("risk_to_median_1m_range_multiple") for item in records
+                ]),
+                "median_tp1_to_median_1m_range_multiple": median([
+                    item.get("tp1_to_median_1m_range_multiple") for item in records
                 ]),
                 "median_entry_delay_minutes": median([item.get("entry_delay_minutes") for item in records]),
                 "median_time_to_stop_minutes": median([item.get("time_to_stop_minutes") for item in records]),
@@ -18867,6 +19108,7 @@ class HistoricalReplayEngine:
             record = item.get("entry_failure_diagnosis") or {}
             key = str(record.get("diagnosis") or "INSUFFICIENT_EVIDENCE")
             by_diagnosis.setdefault(key, []).append(item)
+        aggregate = summarize(stop_cases)
         return {
             "status": (
                 "READY" if stop_cases and any(
@@ -18875,6 +19117,7 @@ class HistoricalReplayEngine:
                 ) else "INSUFFICIENT_EVIDENCE" if stop_cases else "NO_STOP_CASES"
             ),
             "diagnostic_only": True,
+            "axes_schema_version": "EFD_2.0_FOUR_INDEPENDENT_AXES",
             "stop_case_count": len(stop_cases),
             "diagnosed_case_count": sum(
                 1 for item in stop_cases
@@ -18887,6 +19130,8 @@ class HistoricalReplayEngine:
             "by_diagnosis": {
                 key: summarize(group) for key, group in sorted(by_diagnosis.items())
             },
+            "by_axis": aggregate["axis_finding_counts"],
+            "axis_denominator": "All STOP_BEFORE_TP1 cases; each axis is counted independently and findings can co-exist.",
             "by_source": by_source,
             "by_side": by_side,
             "by_source_side": by_source_side,
@@ -18894,12 +19139,14 @@ class HistoricalReplayEngine:
                 item.get("entry_failure_diagnosis") for item in stop_cases
             ],
             "interpretation_policy": (
-                "Descriptive replay evidence only. Entry-touch and Stop-touch candles are excluded from "
-                "pre-stop excursion measurement; post-stop continuation starts after the Stop candle. "
-                "TP1 reached after Stop is observed evidence of a possible stop-distance/sweep issue, "
-                "not proof of causation. Low progress is a directional-failure candidate, not a proven "
-                "wrong-direction signal. Truncated or gapped paths remain unknown. This diagnostic does "
-                "not train or modify Decision Engine V2 and does not authorize or reject live Entries."
+                "Four independent diagnostic axes: Entry Timing uses only contiguous closed 1M bars between "
+                "candidate and Entry; Stop Distance reports the 20-bar pre-candidate median 1M range and "
+                "Stop-candle wick/reclaim geometry; Target Distance reports RR1, target distance versus "
+                "local range and complete-horizon favorable progress; Directional Failure is a price-only "
+                "candidate based on closed pre-Stop 1M closes, not a proven structure/flow failure. Entry and "
+                "Stop touch candles are excluded from excursion sequencing. Post-Stop continuation starts "
+                "after the Stop candle. Gaps/truncated paths remain unknown. Findings may co-exist and never "
+                "train, gate or modify Decision Engine V2 or live Entries."
             ),
             "verified_fill_count": 0,
         }
