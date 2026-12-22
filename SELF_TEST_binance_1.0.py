@@ -1330,6 +1330,43 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             self.assertEqual(path[0]["outcome"], "INVALIDATED_BEFORE_CONFIRMATION")
             self.assertIsNone(path[0]["estimated_entry_price"])
 
+
+    def test_delayed_pullback_audits_excluded_setups_against_baseline_outcomes(self):
+        candidate_ms = 900_000
+        long_case = self.delayed_case(candidate_ms=candidate_ms, side="LONG")
+        long_case["outcome"] = "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"
+        short_case = self.delayed_case(candidate_ms=candidate_ms, side="SHORT")
+        short_case["outcome"] = "STOP_BEFORE_TP1"
+        timeline = [
+            {
+                "close_time_ms": candidate_ms,
+                "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+            },
+            {
+                "close_time_ms": candidate_ms + 900_000,
+                "replay_high": 106.0, "replay_low": 100.0, "replay_close": 104.5,
+            },
+        ]
+        result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+            [long_case, short_case], timeline, [], max_forward_bars=1,
+        )
+        for depth_key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50"):
+            depth = result["pullback_depths"][depth_key]
+            audit = depth["exclusion_cohort_audit"]
+            no_confirmation = audit["by_exclusion_reason"]["NO_CONFIRMATION"]
+            self.assertEqual(audit["entry_touched_count"], 0)
+            self.assertEqual(audit["excluded_setup_count"], 2)
+            self.assertEqual(audit["excluded_baseline_resolved_count"], 2)
+            self.assertEqual(audit["excluded_baseline_stop_count"], 1)
+            self.assertEqual(audit["excluded_baseline_tp1_count"], 1)
+            self.assertEqual(audit["excluded_baseline_stop_rate_pct"], 50.0)
+            self.assertEqual(no_confirmation["candidate_count"], 2)
+            self.assertEqual(no_confirmation["baseline_stop_count"], 1)
+            self.assertEqual(no_confirmation["baseline_tp1_count"], 1)
+            self.assertEqual(no_confirmation["baseline_unresolved_count"], 0)
+            self.assertEqual(audit["interpretation_policy"][:8], "Baseline")
+
+
 class HistoricalReplayTests(unittest.TestCase):
     def test_candidate_setup_tracker_counts_same_setup_once_across_multiple_bars(self):
         registry = {}

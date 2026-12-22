@@ -18279,6 +18279,103 @@ class HistoricalReplayEngine:
                     return "TP1"
                 return None
 
+            def delayed_exclusion_group(item):
+                if item.get("estimated_entry_price") is not None:
+                    return "ENTRY_TOUCHED"
+                outcome = str(item.get("outcome") or "UNKNOWN").strip().upper()
+                if outcome.startswith("NO_15M_CONFIRMATION"):
+                    return "NO_CONFIRMATION"
+                if outcome == "INVALIDATED_BEFORE_CONFIRMATION":
+                    return "INVALIDATED_BEFORE_CONFIRMATION"
+                if outcome == "TP1_REACHED_BEFORE_CONFIRMATION":
+                    return "TP1_BEFORE_CONFIRMATION"
+                if "AMBIGUOUS" in outcome:
+                    return "AMBIGUOUS_NO_ENTRY"
+                if outcome == "INVALIDATED_BEFORE_PULLBACK_ENTRY":
+                    return "INVALIDATED_BEFORE_PULLBACK"
+                if outcome == "TP1_REACHED_BEFORE_PULLBACK_ENTRY":
+                    return "TP1_BEFORE_PULLBACK"
+                if outcome.startswith("NO_SHALLOW_PULLBACK"):
+                    return "NO_PULLBACK"
+                if "DATA_GAP" in outcome or "TAPE_ENDS" in outcome or outcome.startswith("EXECUTION_"):
+                    return "DATA_INCOMPLETE"
+                if "GEOMETRY" in outcome or outcome == "INVALID_POST_CONFIRMATION_IMPULSE":
+                    return "INVALID_PULLBACK_GEOMETRY"
+                if outcome.startswith("INVALID_"):
+                    return "INVALID_RESEARCH_INPUT"
+                return "OTHER_NO_ENTRY"
+
+            def summarize_exclusions(items):
+                excluded = [
+                    item for item in items
+                    if delayed_exclusion_group(item) != "ENTRY_TOUCHED"
+                ]
+                grouped = {}
+                for item in excluded:
+                    reason = delayed_exclusion_group(item)
+                    bucket = grouped.setdefault(reason, {
+                        "candidate_count": 0,
+                        "baseline_resolved_count": 0,
+                        "baseline_stop_count": 0,
+                        "baseline_tp1_count": 0,
+                        "baseline_unresolved_count": 0,
+                        "baseline_outcome_counts": {},
+                    })
+                    bucket["candidate_count"] += 1
+                    baseline_raw = str(item.get("baseline_outcome") or "UNKNOWN").strip().upper()
+                    bucket["baseline_outcome_counts"][baseline_raw] = (
+                        bucket["baseline_outcome_counts"].get(baseline_raw, 0) + 1
+                    )
+                    baseline_class = directional_outcome(baseline_raw)
+                    if baseline_class == "STOP":
+                        bucket["baseline_stop_count"] += 1
+                    elif baseline_class == "TP1":
+                        bucket["baseline_tp1_count"] += 1
+                    else:
+                        bucket["baseline_unresolved_count"] += 1
+
+                for bucket in grouped.values():
+                    resolved_baseline = (
+                        bucket["baseline_stop_count"] + bucket["baseline_tp1_count"]
+                    )
+                    bucket["baseline_resolved_count"] = resolved_baseline
+                    bucket["baseline_stop_rate_pct"] = (
+                        round(bucket["baseline_stop_count"] / resolved_baseline * 100.0, 2)
+                        if resolved_baseline else None
+                    )
+                    bucket["baseline_outcome_counts"] = dict(
+                        sorted(bucket["baseline_outcome_counts"].items())
+                    )
+
+                total_baseline_stops = sum(
+                    bucket["baseline_stop_count"] for bucket in grouped.values()
+                )
+                total_baseline_tp1 = sum(
+                    bucket["baseline_tp1_count"] for bucket in grouped.values()
+                )
+                total_baseline_resolved = total_baseline_stops + total_baseline_tp1
+                return {
+                    "entry_touched_count": len(items) - len(excluded),
+                    "excluded_setup_count": len(excluded),
+                    "excluded_baseline_resolved_count": total_baseline_resolved,
+                    "excluded_baseline_stop_count": total_baseline_stops,
+                    "excluded_baseline_tp1_count": total_baseline_tp1,
+                    "excluded_baseline_unresolved_count": sum(
+                        bucket["baseline_unresolved_count"] for bucket in grouped.values()
+                    ),
+                    "excluded_baseline_stop_rate_pct": (
+                        round(total_baseline_stops / total_baseline_resolved * 100.0, 2)
+                        if total_baseline_resolved else None
+                    ),
+                    "by_exclusion_reason": dict(sorted(grouped.items())),
+                    "interpretation_policy": (
+                        "Baseline outcomes are the original candidate-plan counterfactual for the same setup IDs, "
+                        "not outcomes or fills of the delayed strategy. Excluded setups have no estimated delayed "
+                        "Entry touch; only resolved baseline STOP/TP1 classes contribute to baseline stop rates. "
+                        "Unresolved baseline outcomes remain separately counted."
+                    ),
+                }
+
             def summarize(items):
                 stop_count = sum(1 for item in items if item.get("outcome") == "STOP_BEFORE_TP1")
                 target_count = sum(1 for item in items if item.get("outcome") == "TP1_REACHED")
@@ -18296,6 +18393,7 @@ class HistoricalReplayEngine:
                            if item.get("max_adverse_excursion_after_60m_r") is not None]
                 mae_4h = [item.get("max_adverse_excursion_after_4h_r") for item in entry_cases
                           if item.get("max_adverse_excursion_after_4h_r") is not None]
+                exclusion_cohort_audit = summarize_exclusions(items)
                 pair_transitions = {}
                 for item in items:
                     baseline_class = directional_outcome(item.get("baseline_outcome"))
@@ -18350,6 +18448,7 @@ class HistoricalReplayEngine:
                     "median_max_favorable_excursion_after_entry_bar_r": percentile_median([
                         item.get("max_favorable_excursion_after_entry_bar_r") for item in entry_cases
                     ]),
+                    "exclusion_cohort_audit": exclusion_cohort_audit,
                     "paired_resolved_count": paired_resolved,
                     "paired_outcome_transitions": dict(sorted(pair_transitions.items())),
                     "paired_comparison_policy": (
@@ -18422,8 +18521,13 @@ class HistoricalReplayEngine:
                     ("mae_first_15m_r", "max_adverse_excursion_after_15m_r"),
                     ("mae_first_60m_r", "max_adverse_excursion_after_60m_r"),
                     ("mae_first_4h_r", "max_adverse_excursion_after_4h_r"),
+                    ("baseline_outcome", "baseline_outcome"),
                 ):
                     row[f"{prefix}_{suffix}"] = item.get(source_key)
+                row[f"{prefix}_baseline_outcome_class"] = (
+                    directional_outcome(item.get("baseline_outcome")) or "UNRESOLVED"
+                )
+                row[f"{prefix}_exclusion_cohort"] = delayed_exclusion_group(item)
 
         return {
             "status": "READY" if early_cases else "NO_REVERSAL_EARLY_CANDIDATES",
