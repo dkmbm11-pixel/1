@@ -2954,7 +2954,7 @@ class HistoricalReplayTests(unittest.TestCase):
             for item in minutes
         ]
         path_audit, chart_data = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
-            [], {"cases": [case]},
+            [], {"cases": [case], "entry_failure_diagnosis": result},
             execution_candles_1m=chart_minutes,
             candles_15m=[], candles_4h=[], swing_events=[], system_events=[],
         )
@@ -3004,7 +3004,7 @@ class HistoricalReplayTests(unittest.TestCase):
             candle(120_000, 102.0, 98.0, close=100.0),
             candle(180_000, 111.0, 99.0, close=110.0),
             candle(240_000, 102.0, 97.0, close=99.0),
-            candle(300_000, 95.0, 79.0, close=85.0),
+            candle(300_000, 105.0, 79.0, close=85.0),
         ]
         result = APP.HistoricalReplayEngine._diagnose_entry_failures(
             [case], minutes, max_forward_bars=1,
