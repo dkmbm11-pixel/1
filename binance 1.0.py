@@ -16185,6 +16185,7 @@ class HistoricalReplayEngine:
             if side_cases or side in {"LONG", "SHORT"}:
                 by_side[side] = {
                     "cohort_counts": side_cohort_counts(side_cases),
+                    "by_feature": summarize_features(side_cases),
                     "by_segment": summarize_segments(side_cases),
                 }
 
