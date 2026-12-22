@@ -1728,7 +1728,8 @@ class HistoricalReplayTests(unittest.TestCase):
                 applied=True, stop=93.0, rr=1.67, base_stop=95.0, base_rr=2.0,
                 entry_side="LONG"),
             # Zone break after the retest must update the candidate lifecycle.
-            row(75 * 60 * 1000, 97.0, 99.0, trend="WAIT_1H_4H_ALIGNMENT"),
+            # Low pierces the LONG zone while the close remains above the 100 pivot.
+            row(75 * 60 * 1000, 97.0, 101.0, trend="WAIT_1H_4H_ALIGNMENT"),
         ]
         audit = APP.HistoricalReplayEngine._build_intermediate_pullback_replay_audit(
             rows, [{"event_type": "4H_SWING_CONFIRMED", "swing": swing}],
