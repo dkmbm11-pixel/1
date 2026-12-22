@@ -16240,6 +16240,341 @@ class HistoricalReplayEngine:
         }
 
     @staticmethod
+    def _build_major_extreme_entry_scorecard(
+        swing_events, execution_audit, timeline=None, max_time_window_hours=24,
+    ):
+        """Retrospectively score V2 Entry proximity to confirmed 4H Major extremes.
+
+        Future-confirmed pivots are labels for offline evaluation only. They are
+        never passed into Decision Engine V2 or used to create/alter a candidate.
+        Matching is one-to-one so a single setup or extreme cannot inflate coverage.
+        """
+        def stamp_ms(value):
+            if isinstance(value, bool) or value is None:
+                return None
+            if isinstance(value, (int, float)):
+                try:
+                    numeric = float(value)
+                    return int(numeric) if math.isfinite(numeric) else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return int(round(parsed.timestamp() * 1000.0))
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def number(value):
+            try:
+                result = float(value)
+                return result if math.isfinite(result) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        try:
+            window_hours = max(1.0, min(168.0, float(max_time_window_hours)))
+        except (TypeError, ValueError, OverflowError):
+            window_hours = 24.0
+        window_ms = int(window_hours * 60.0 * 60_000)
+
+        raw_extremes = []
+        for event in swing_events or []:
+            if not isinstance(event, dict):
+                continue
+            swing = event.get("swing") if isinstance(event.get("swing"), dict) else event
+            layer = str(swing.get("layer") or event.get("state") or "").upper()
+            pivot_type = str(swing.get("type") or event.get("direction") or "").upper()
+            role = str(swing.get("role") or "").upper()
+            if layer != "MAJOR" or pivot_type not in {"HIGH", "LOW"}:
+                continue
+            pivot_ms = stamp_ms(swing.get("pivot_time_ms"))
+            confirmed_ms = stamp_ms(swing.get("confirmed_at_ms"))
+            price = number(swing.get("price"))
+            atr = number(swing.get("atr_at_pivot"))
+            if pivot_ms is None or confirmed_ms is None or price is None or price <= 0:
+                continue
+            raw_extremes.append({
+                "swing_id": str(swing.get("swing_id") or f"4H:{pivot_type}:{pivot_ms}"),
+                "type": pivot_type,
+                "role": role or "MAJOR_TURN_" + pivot_type,
+                "side": "LONG" if pivot_type == "LOW" else "SHORT",
+                "pivot_time_ms": pivot_ms,
+                "confirmed_at_ms": confirmed_ms,
+                "pivot_price": price,
+                "atr_at_pivot": atr if atr is not None and atr > 0 else None,
+                "layer_reason": swing.get("layer_reason"),
+                "major_anchor_breach_state": swing.get("major_anchor_breach_state"),
+                "structure_break_bias": swing.get("structure_break_bias"),
+            })
+        raw_extremes.sort(key=lambda item: (item["pivot_time_ms"], item["swing_id"]))
+
+        execution_audit = execution_audit if isinstance(execution_audit, dict) else {}
+        raw_cases = execution_audit.get("cases") or []
+        cases = []
+        seen_setup_ids = set()
+        for item in raw_cases:
+            if not isinstance(item, dict):
+                continue
+            setup_id = str(item.get("setup_id") or "").strip()
+            side = str(item.get("side") or "").upper()
+            entry_ms = stamp_ms(item.get("entry_time_utc")) or stamp_ms(item.get("entry_time_ms"))
+            candidate_ms = stamp_ms(item.get("candidate_time_ms")) or stamp_ms(item.get("candidate_time_utc"))
+            entry_price = number(item.get("estimated_fill_price"))
+            candidate_price = number(item.get("candidate_price"))
+            if (
+                not setup_id or setup_id in seen_setup_ids
+                or side not in {"LONG", "SHORT"}
+                or entry_ms is None or entry_price is None or entry_price <= 0
+            ):
+                continue
+            seen_setup_ids.add(setup_id)
+            cases.append({
+                "setup_id": setup_id,
+                "source": str(item.get("source") or setup_id.split(":", 1)[0] or "UNKNOWN"),
+                "side": side,
+                "candidate_time_ms": candidate_ms,
+                "candidate_price": candidate_price,
+                "entry_time_ms": entry_ms,
+                "entry_price": entry_price,
+                "outcome": str(item.get("outcome") or "UNKNOWN"),
+            })
+
+        pairs = []
+        side_case_counts = {"LONG": 0, "SHORT": 0}
+        for case in cases:
+            side_case_counts[case["side"]] += 1
+        for extreme in raw_extremes:
+            for case in cases:
+                if case["side"] != extreme["side"]:
+                    continue
+                delta_ms = case["entry_time_ms"] - extreme["pivot_time_ms"]
+                if abs(delta_ms) > window_ms:
+                    continue
+                distance_abs = abs(case["entry_price"] - extreme["pivot_price"])
+                distance_pct = distance_abs / extreme["pivot_price"] * 100.0
+                distance_atr = (
+                    distance_abs / extreme["atr_at_pivot"]
+                    if extreme["atr_at_pivot"] else None
+                )
+                # ATR-normalized proximity is primary; percentage is a fallback
+                # when a pivot has no valid as-of ATR.
+                rank_distance = distance_atr if distance_atr is not None else distance_pct
+                pairs.append({
+                    "swing_id": extreme["swing_id"],
+                    "setup_id": case["setup_id"],
+                    "rank_distance": rank_distance,
+                    "distance_abs": distance_abs,
+                    "distance_pct": distance_pct,
+                    "distance_atr": distance_atr,
+                    "time_offset_ms": delta_ms,
+                    "abs_time_offset_ms": abs(delta_ms),
+                })
+        pairs.sort(key=lambda item: (
+            item["rank_distance"],
+            item["abs_time_offset_ms"],
+            item["swing_id"],
+            item["setup_id"],
+        ))
+
+        extreme_by_id = {item["swing_id"]: dict(item) for item in raw_extremes}
+        case_by_id = {item["setup_id"]: item for item in cases}
+        matched_extreme_ids = set()
+        matched_setup_ids = set()
+        for pair in pairs:
+            swing_id = pair["swing_id"]
+            setup_id = pair["setup_id"]
+            if swing_id in matched_extreme_ids or setup_id in matched_setup_ids:
+                continue
+            extreme = extreme_by_id[swing_id]
+            case = case_by_id[setup_id]
+            entry_ms = case["entry_time_ms"]
+            if entry_ms < extreme["pivot_time_ms"]:
+                timing_relation = "ENTRY_BEFORE_PIVOT"
+            elif entry_ms <= extreme["confirmed_at_ms"]:
+                timing_relation = "ENTRY_AFTER_PIVOT_BEFORE_CONFIRMATION"
+            else:
+                timing_relation = "ENTRY_AFTER_PIVOT_CONFIRMATION"
+            distance_atr = pair["distance_atr"]
+            if distance_atr is None:
+                distance_bucket = "ATR_UNAVAILABLE_PERCENT_ONLY"
+            elif distance_atr <= 0.5:
+                distance_bucket = "WITHIN_0_5_ATR"
+            elif distance_atr <= 1.0:
+                distance_bucket = "0_5_TO_1_ATR"
+            elif distance_atr <= 2.0:
+                distance_bucket = "1_TO_2_ATR"
+            else:
+                distance_bucket = "OVER_2_ATR"
+            extreme.update({
+                "match_status": "MATCHED",
+                "matched_setup_id": setup_id,
+                "matched_source": case["source"],
+                "matched_side": case["side"],
+                "matched_outcome": case["outcome"],
+                "candidate_time_ms": case["candidate_time_ms"],
+                "entry_time_ms": entry_ms,
+                "candidate_price": case["candidate_price"],
+                "entry_price": case["entry_price"],
+                "entry_distance_abs": round(pair["distance_abs"], 8),
+                "entry_distance_pct": round(pair["distance_pct"], 4),
+                "entry_distance_atr": round(distance_atr, 4) if distance_atr is not None else None,
+                "entry_distance_bucket": distance_bucket,
+                "entry_time_offset_minutes_from_pivot": round(pair["time_offset_ms"] / 60_000.0, 2),
+                "entry_timing_relation": timing_relation,
+            })
+            matched_extreme_ids.add(swing_id)
+            matched_setup_ids.add(setup_id)
+
+        for extreme in raw_extremes:
+            if extreme["swing_id"] in matched_extreme_ids:
+                continue
+            side_cases = [item for item in cases if item["side"] == extreme["side"]]
+            in_window = [
+                item for item in side_cases
+                if abs(item["entry_time_ms"] - extreme["pivot_time_ms"]) <= window_ms
+            ]
+            if not side_cases:
+                reason = "NO_MATCHING_SIDE_ENTRY_CASE"
+            elif not in_window:
+                reason = "NO_CANDIDATE_WITHIN_TIME_WINDOW"
+            else:
+                reason = "CANDIDATES_ASSIGNED_TO_CLOSER_EXTREMES"
+            extreme.update({
+                "match_status": "UNMATCHED",
+                "unmatched_reason": reason,
+                "same_side_candidate_count": len(side_cases),
+                "same_side_candidate_count_within_window": len(in_window),
+            })
+
+        matched = [item for item in extreme_by_id.values() if item.get("match_status") == "MATCHED"]
+        unmatched = [item for item in extreme_by_id.values() if item.get("match_status") == "UNMATCHED"]
+
+        def median(values):
+            clean = sorted(
+                float(value) for value in values
+                if value is not None and math.isfinite(float(value))
+            )
+            if not clean:
+                return None
+            mid = len(clean) // 2
+            result = clean[mid] if len(clean) % 2 else (clean[mid - 1] + clean[mid]) / 2.0
+            return round(result, 4)
+
+        def summarize(items):
+            return {
+                "extreme_count": len(items),
+                "matched_count": sum(1 for item in items if item.get("match_status") == "MATCHED"),
+                "unmatched_count": sum(1 for item in items if item.get("match_status") == "UNMATCHED"),
+                "median_entry_distance_atr": median([
+                    item.get("entry_distance_atr") for item in items
+                    if item.get("match_status") == "MATCHED"
+                ]),
+                "median_entry_distance_pct": median([
+                    item.get("entry_distance_pct") for item in items
+                    if item.get("match_status") == "MATCHED"
+                ]),
+                "timing_relation_counts": {
+                    relation: sum(1 for item in items if item.get("entry_timing_relation") == relation)
+                    for relation in (
+                        "ENTRY_BEFORE_PIVOT",
+                        "ENTRY_AFTER_PIVOT_BEFORE_CONFIRMATION",
+                        "ENTRY_AFTER_PIVOT_CONFIRMATION",
+                    )
+                },
+                "distance_bucket_counts": {
+                    bucket: sum(1 for item in items if item.get("entry_distance_bucket") == bucket)
+                    for bucket in (
+                        "WITHIN_0_5_ATR", "0_5_TO_1_ATR", "1_TO_2_ATR",
+                        "OVER_2_ATR", "ATR_UNAVAILABLE_PERCENT_ONLY",
+                    )
+                },
+            }
+
+        by_side = {
+            side: summarize([item for item in extreme_by_id.values() if item["side"] == side])
+            for side in ("LONG", "SHORT")
+        }
+        by_source = {}
+        for item in matched:
+            source = str(item.get("matched_source") or "UNKNOWN")
+            by_source.setdefault(source, []).append(item)
+        by_source = {key: summarize(value) for key, value in sorted(by_source.items())}
+        unmatched_reasons = {}
+        for item in unmatched:
+            reason = str(item.get("unmatched_reason") or "UNKNOWN")
+            unmatched_reasons[reason] = unmatched_reasons.get(reason, 0) + 1
+
+        scorecard = {
+            "status": "READY" if raw_extremes else "NO_MAJOR_EXTREMES",
+            "diagnostic_only": True,
+            "scorecard_version": "MAJOR_EXTREME_ENTRY_SCORECARD_1.0",
+            "extreme_label_source": "CONFIRMED_4H_MAJOR_SWING_EVENTS",
+            "entry_source": "V2_OHLC_EXECUTION_AUDIT_CASES",
+            "entry_case_count": len(cases),
+            "major_extreme_count": len(raw_extremes),
+            "matched_extreme_count": len(matched),
+            "unmatched_extreme_count": len(unmatched),
+            "matched_entry_count": len(matched_setup_ids),
+            "unmatched_extreme_reasons": dict(sorted(unmatched_reasons.items())),
+            "coverage_pct": round(len(matched) / len(raw_extremes) * 100.0, 2) if raw_extremes else None,
+            "time_window_hours": window_hours,
+            "matching_policy": (
+                "One-to-one greedy assignment across same-side V2 execution-audit cases within the absolute "
+                "pivot-time window. Minimize Entry-to-extreme ATR distance first, then absolute time offset; "
+                "each setup and each Major extreme can be assigned at most once."
+            ),
+            "distance_policy": (
+                "Entry distance is absolute estimated-fill-price to pivot-price distance, expressed as percent "
+                "and as-of pivot ATR. Buckets are diagnostic thresholds, not live quality gates."
+            ),
+            "timing_policy": (
+                "Timing is labeled against pivot_time and confirmed_at. Pivot data is a retrospective label only "
+                "and is never supplied to Decision Engine V2 or used to create/alter an Entry."
+            ),
+            "by_side": by_side,
+            "by_source": by_source,
+            "extremes": sorted(extreme_by_id.values(), key=lambda item: (item["pivot_time_ms"], item["swing_id"])),
+            "limitations": [
+                "Coverage measures whether a distinct V2 Entry execution-audit case exists near each confirmed 4H Major extreme; it is not trade success rate.",
+                "Major pivot labels are confirmed two 4H bars after the pivot; entries after confirmation are explicitly labeled and can be late.",
+                "Only setups with an estimated Entry touch represented in the V2 execution audit are eligible; this is not a verified exchange fill.",
+                "The 24h matching window is a provisional evaluation convention and must be reviewed across more Replay periods.",
+                "One-to-one assignment avoids counting multiple setups against the same extreme but does not prove the assigned setup was causally driven by that extreme.",
+                "No pivot label, future price, distance score or outcome from this scorecard is fed into live analysis or Decision Engine V2.",
+            ],
+            "verified_fill_count": 0,
+        }
+
+        if isinstance(timeline, list):
+            matched_by_setup = {
+                item["matched_setup_id"]: item
+                for item in matched if item.get("matched_setup_id")
+            }
+            for row in timeline:
+                if not isinstance(row, dict):
+                    continue
+                setup_id = str(row.get("entry_decision_candidate_setup_id") or "").strip()
+                item = matched_by_setup.get(setup_id)
+                if not item or row.get("entry_decision_candidate_setup_is_new") is not True:
+                    continue
+                row.update({
+                    "major_extreme_scorecard_matched": True,
+                    "major_extreme_scorecard_swing_id": item.get("swing_id"),
+                    "major_extreme_scorecard_role": item.get("role"),
+                    "major_extreme_scorecard_side": item.get("side"),
+                    "major_extreme_scorecard_pivot_price": item.get("pivot_price"),
+                    "major_extreme_scorecard_entry_price": item.get("entry_price"),
+                    "major_extreme_scorecard_entry_distance_pct": item.get("entry_distance_pct"),
+                    "major_extreme_scorecard_entry_distance_atr": item.get("entry_distance_atr"),
+                    "major_extreme_scorecard_entry_distance_bucket": item.get("entry_distance_bucket"),
+                    "major_extreme_scorecard_timing_relation": item.get("entry_timing_relation"),
+                    "major_extreme_scorecard_time_offset_minutes": item.get("entry_time_offset_minutes_from_pivot"),
+                })
+        return scorecard
+
+    @staticmethod
     def _build_4h_multilayer_swing_map(candles, engine_cls, as_of_ms=None):
         """Build a causal 4H swing hierarchy from confirmed 2-left/2-right pivots.
 
@@ -25516,6 +25851,15 @@ class HistoricalReplayEngine:
             execution_window_end_ms=execution_1m_coverage.get("last_close_time_ms"),
             context_candles_1h=c1h_all,
         )
+        major_extreme_entry_scorecard = cls._build_major_extreme_entry_scorecard(
+            [
+                event for event in events
+                if event.get("event_type") == "4H_SWING_CONFIRMED"
+            ],
+            execution_audit,
+            timeline=timeline,
+            max_time_window_hours=24,
+        )
 
         def timeline_state_counts(field):
             return {
@@ -25656,6 +26000,7 @@ class HistoricalReplayEngine:
         summary = {
             "replay_bars_15m": len(timeline),
             "four_hour_swing_hierarchy": four_hour_swing_hierarchy_summary,
+            "major_extreme_entry_scorecard": major_extreme_entry_scorecard,
             "historical_context_available_bars": historical_context_available_bars,
             "historical_key_liquidation_coverage": key_level_coverage,
             "historical_metric_coverage": dataset.get("historical_metric_coverage") or {},
