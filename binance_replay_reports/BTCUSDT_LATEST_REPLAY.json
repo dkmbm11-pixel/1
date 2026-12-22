@@ -3,7 +3,7 @@
     "symbol": "BTCUSDT",
     "market": "BINANCE_USDM_FUTURES",
     "selected_start_utc": "2026-11-22T00:00:00+00:00",
-    "selected_end_utc": "2026-12-22T09:11:49.536000+00:00",
+    "selected_end_utc": "2026-12-22T09:27:09.310000+00:00",
     "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
     "decision_engine": "BINANCE_DECISION_ENGINE_V2",
     "decision_engine_version": "2.0.0",
@@ -24,11 +24,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8433,
+        "record_count": 8434,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797930709536,
+        "requested_end_ms": 1797931629310,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797930000000,
+        "last_timestamp_ms": 1797930900000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -47,10 +47,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 80,
-          "api_rows_overlapping_database": 2704,
-          "database_rows_added_to_api": 5649,
-          "merged_unique_rows": 8433,
+          "api_rows_new_to_database": 81,
+          "api_rows_overlapping_database": 2703,
+          "database_rows_added_to_api": 5650,
+          "merged_unique_rows": 8434,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -70,7 +70,7 @@
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797930709536,
+        "requested_end_ms": 1797931629310,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797926400001,
         "expected_cadence_ms": 28800000,
@@ -118,7 +118,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 716,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797930709536,
+          "requested_end_ms": 1797931629310,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797930000000,
           "expected_cadence_ms": 3600000,
@@ -162,7 +162,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 716,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797930709536,
+          "requested_end_ms": 1797931629310,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797930000000,
           "expected_cadence_ms": 3600000,
@@ -202,7 +202,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795425109537,
+        "source_window_start_ms": 1795426029311,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -302,7 +302,7 @@
           "database_rows_available": 8353,
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
-          "merged_unique_rows": 8433
+          "merged_unique_rows": 8434
         },
         "top_trader_accounts_1h": {
           "status": "PASS",
@@ -1266,7 +1266,7 @@
           }
         },
         "query_start_ms": 1794700800000,
-        "query_end_ms": 1797930709536,
+        "query_end_ms": 1797931629310,
         "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
         "observation_time_field": "captured_at_ms",
         "max_age_ms": {
@@ -1283,13 +1283,13 @@
           "interval": "15m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 3684,
-          "expected_rows": 3684,
+          "api_rows_returned": 3685,
+          "expected_rows": 3685,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 3684,
+          "merged_rows": 3685,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1347,13 +1347,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8822,
-          "expected_rows": 8822,
+          "api_rows_returned": 8825,
+          "expected_rows": 8825,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8822,
+          "merged_rows": 8825,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1363,13 +1363,13 @@
           "interval": "5m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 8822,
-          "expected_rows": 8822,
+          "api_rows_returned": 8825,
+          "expected_rows": 8825,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 8822,
+          "merged_rows": 8825,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1379,13 +1379,13 @@
           "interval": "1m",
           "source_mode": "API_ONLY",
           "api_request_status": "SUCCESS",
-          "api_rows_returned": 43751,
-          "expected_rows": 43751,
+          "api_rows_returned": 43767,
+          "expected_rows": 43767,
           "api_missing_rows": 0,
           "database_fallback_attempted": false,
           "database_rows_available": 0,
           "database_rows_added_to_api": 0,
-          "merged_rows": 43751,
+          "merged_rows": 43767,
           "missing_rows_after_fallback": 0,
           "api_records_used": true,
           "database_records_used": false
@@ -1395,10 +1395,10 @@
         "status": "READY",
         "interval": "1m",
         "max_range_days": 45,
-        "record_count": 43751,
-        "expected_rows": 43751,
+        "record_count": 43767,
+        "expected_rows": 43767,
         "first_close_time_ms": 1795305659999,
-        "last_close_time_ms": 1797930659999,
+        "last_close_time_ms": 1797931619999,
         "gap_count": 0,
         "source_mode": "API_ONLY"
       },
@@ -1424,13 +1424,13 @@
       "intrabar_fill_order_model": "AMBIGUOUS_WHEN_EVENTS_SHARE_1M_CANDLE",
       "pnl_and_fees": "NOT_SIMULATED"
     },
-    "source_revision": "LOCAL_SHA256:ccc2519409706d3ef5a6c469e077302bba15f22498cc76bac7c6aebd4b6e7506",
+    "source_revision": "LOCAL_SHA256:b841c93d4b4639b5371adf197f4a3a5282f3eca2ae1f57106a537fda3276596b",
     "source_revision_kind": "LOCAL_SOURCE_SHA256",
     "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
     "replay_fingerprint_basis": "EMBEDDED_CLASS_SOURCE",
     "source_fingerprints": {
-      "binance_1_0_py_sha256": "ccc2519409706d3ef5a6c469e077302bba15f22498cc76bac7c6aebd4b6e7506",
-      "embedded_replay_engine_sha256": "36ac0843cdf7420902c73fb79972ad37e29024d35a02b0ba3f237116af2b1db7",
+      "binance_1_0_py_sha256": "b841c93d4b4639b5371adf197f4a3a5282f3eca2ae1f57106a537fda3276596b",
+      "embedded_replay_engine_sha256": "04d849e4864604ccf64b75584bcc7d3139f804d40a24bd785b80b12a0fcc974c",
       "binance_decision_engine_py_sha256": "2240c53e9c6b1461af11358a508c9a338b9573cf2b38d26581fb2275f2590b4b",
       "binance_market_database_py_sha256": "035e80bcb153a2835954a81934b9c878fb02414dc7c967da8cf7c96751da9713"
     },
@@ -1469,7 +1469,7 @@
     ]
   },
   "summary": {
-    "replay_bars_15m": 2916,
+    "replay_bars_15m": 2917,
     "four_hour_swing_hierarchy": {
       "status": "READY",
       "method": "4H_CONFIRMED_FRACTAL_ATR_HIERARCHY",
@@ -2171,6 +2171,7 @@
           "entry_authority": "NONE_DIAGNOSTIC_ONLY"
         }
       ],
+      "full_swing_record_storage": "Every complete 4H swing record is stored once in its 4H_SWING_CONFIRMED event under event.swing; the 15M timeline carries compact swing fields only.",
       "lookahead_control": "A 4H pivot is emitted only after its two right-hand 4H candles have closed; the first eligible Replay 15M snapshot is the event detection time.",
       "limitations": [
         "The 2-right-bar pivot confirmation is delayed by two 4H bars; this is a confirmed swing map, not an early reversal alert.",
@@ -2180,12 +2181,12 @@
       ]
     },
     "historical_context_available_bars": {
-      "open_interest_delta_15m": 2863,
-      "open_interest_delta_1h": 2860,
-      "open_interest_delta_4h": 2848,
-      "funding": 2916,
-      "top_trader_positions": 2860,
-      "top_trader_accounts": 2860
+      "open_interest_delta_15m": 2864,
+      "open_interest_delta_1h": 2861,
+      "open_interest_delta_4h": 2849,
+      "funding": 2917,
+      "top_trader_positions": 2861,
+      "top_trader_accounts": 2861
     },
     "historical_key_liquidation_coverage": {
       "snapshot_count_loaded": 39,
@@ -2227,14 +2228,14 @@
           "status": "OBSERVATION_TIMING_AVAILABLE"
         }
       },
-      "bars_with_any_valid_range": 91,
+      "bars_with_any_valid_range": 92,
       "bars_by_range": {
-        "24h": 91,
-        "3d": 91,
-        "7d": 91
+        "24h": 92,
+        "3d": 92,
+        "7d": 92
       },
-      "bars_with_long_zones": 91,
-      "bars_with_short_zones": 91,
+      "bars_with_long_zones": 92,
+      "bars_with_short_zones": 92,
       "max_age_ms_by_range": {
         "24h": 86400000,
         "3d": 259200000,
@@ -2246,11 +2247,11 @@
     "historical_metric_coverage": {
       "historical_open_interest": {
         "status": "PARTIAL_WINDOW",
-        "record_count": 8433,
+        "record_count": 8434,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797930709536,
+        "requested_end_ms": 1797931629310,
         "first_timestamp_ms": 1795353000000,
-        "last_timestamp_ms": 1797930000000,
+        "last_timestamp_ms": 1797930900000,
         "expected_cadence_ms": 900000,
         "gap_count": 0,
         "gaps": [],
@@ -2269,10 +2270,10 @@
           "database_rows_invalid_timestamp": 0,
           "database_duplicate_timestamp_rows": 0,
           "database_rows_before_merge": 8353,
-          "api_rows_new_to_database": 80,
-          "api_rows_overlapping_database": 2704,
-          "database_rows_added_to_api": 5649,
-          "merged_unique_rows": 8433,
+          "api_rows_new_to_database": 81,
+          "api_rows_overlapping_database": 2703,
+          "database_rows_added_to_api": 5650,
+          "merged_unique_rows": 8434,
           "database_records_used": true,
           "api_records_used": true,
           "integrity_status": "PASS",
@@ -2292,7 +2293,7 @@
         "status": "READY",
         "record_count": 92,
         "requested_start_ms": 1795305600000,
-        "requested_end_ms": 1797930709536,
+        "requested_end_ms": 1797931629310,
         "first_timestamp_ms": 1795305600001,
         "last_timestamp_ms": 1797926400001,
         "expected_cadence_ms": 28800000,
@@ -2340,7 +2341,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 716,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797930709536,
+          "requested_end_ms": 1797931629310,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797930000000,
           "expected_cadence_ms": 3600000,
@@ -2384,7 +2385,7 @@
           "status": "PARTIAL_WINDOW",
           "record_count": 716,
           "requested_start_ms": 1795305600000,
-          "requested_end_ms": 1797930709536,
+          "requested_end_ms": 1797931629310,
           "first_timestamp_ms": 1795356000000,
           "last_timestamp_ms": 1797930000000,
           "expected_cadence_ms": 3600000,
@@ -2424,7 +2425,7 @@
             "database_fallback_read_error": null
           }
         },
-        "source_window_start_ms": 1795425109537,
+        "source_window_start_ms": 1795426029311,
         "database_records_used": true,
         "source_audit": {
           "top_trader_positions_1h": {
@@ -2496,17 +2497,17 @@
     "decision_engine_version": "2.0.0",
     "decision_engine_v2_state_counts": {
       "STRUCTURAL_CANDIDATE": 238,
-      "WAIT_SETUP": 2678
+      "WAIT_SETUP": 2679
     },
     "decision_engine_v2_entry_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
-      "WAIT_NO_VALID_ENTRY": 2678
+      "WAIT_NO_VALID_ENTRY": 2679
     },
     "decision_engine_v2_reversal_long_state_counts": {
       "CONFIRMED_REVERSAL": 6,
       "EARLY_TRIGGERED": 87,
       "INVALIDATED": 74,
-      "STALE_REVERSAL_EVENT": 553,
+      "STALE_REVERSAL_EVENT": 554,
       "SWEEP_RECLAIM_WATCH": 154,
       "WAIT_SWEEP": 2042
     },
@@ -2516,19 +2517,19 @@
       "INVALIDATED": 41,
       "STALE_REVERSAL_EVENT": 578,
       "SWEEP_RECLAIM_WATCH": 182,
-      "WAIT_SWEEP": 2007
+      "WAIT_SWEEP": 2008
     },
     "decision_engine_v2_breakout_state_counts": {
       "BREAKOUT_CONTINUATION": 14,
       "BREAKOUT_RETEST": 71,
       "EARLY_BREAKOUT": 27,
       "NO_COMPRESSION": 1940,
-      "PRE_BREAKOUT_WATCH": 864
+      "PRE_BREAKOUT_WATCH": 865
     },
     "decision_engine_v2_trend_state_counts": {
       "ENTRY_CANDIDATE": 23,
       "WAIT_15M_PULLBACK": 54,
-      "WAIT_1H_4H_ALIGNMENT": 1625,
+      "WAIT_1H_4H_ALIGNMENT": 1626,
       "WAIT_DAILY_STRUCTURE": 768,
       "WAIT_RR_QUALITY": 4,
       "WAIT_SPOT_FUTURES_FLOW": 435,
@@ -3535,11 +3536,11 @@
         "core_promotion_time_utc": null,
         "core_promotion_score": null,
         "core_promotion_edge_touches": null,
-        "end_time_utc": "2026-12-22T08:59:59.999000+00:00",
-        "end_price": 45519.9,
+        "end_time_utc": "2026-12-22T09:14:59.999000+00:00",
+        "end_price": 45537.2,
         "end_reason": "REPLAY_END_WITH_WATCH_ACTIVE",
         "end_details": "Replay range ended while the V2 pre-breakout watch was active; no Entry implied.",
-        "duration_minutes": 0.0
+        "duration_minutes": 15.0
       }
     ],
     "decision_engine_v2_pre_breakout_post_watch_recovery_audit": {
@@ -4707,12 +4708,12 @@
     "decision_engine_v2_pre_breakout_post_watch_continuation_rearm_events": [],
     "decision_engine_v2_pre_breakout_rearm_score_override_count": 1,
     "decision_engine_v2_pre_breakout_rearm_score_gate_counts": {
-      "NOT_EVALUATED": 2881,
+      "NOT_EVALUATED": 2882,
       "NOT_REACHED": 34,
       "OVERRIDDEN_FULL_FLOW": 1
     },
     "decision_engine_v2_pre_breakout_rearm_flow_gate_counts": {
-      "NOT_EVALUATED": 2881,
+      "NOT_EVALUATED": 2882,
       "NOT_REACHED": 34,
       "PASS": 1
     },
@@ -5891,7 +5892,7 @@
       }
     ],
     "legacy_entry_decision_state_counts": {
-      "WAIT_NO_VALID_ENTRY": 2916
+      "WAIT_NO_VALID_ENTRY": 2917
     },
     "pre_breakout_watch_events": 46,
     "pre_breakout_watch_instances": 46,
@@ -9429,7 +9430,7 @@
       "WAIT_4H_ALIGNMENT": 31,
       "WAIT_DAILY_ALIGNMENT": 183,
       "WAIT_DAILY_BIAS": 1381,
-      "WAIT_FLOW": 1197,
+      "WAIT_FLOW": 1198,
       "WAIT_FLOW_CONFIRMATION": 53
     },
     "trend_trade_daily_alignment_status_counts": {
@@ -9437,7 +9438,7 @@
       "COUNTER_DAILY_TREND": 183,
       "DAILY_BIAS_UNAVAILABLE": 1095,
       "DAILY_STRUCTURE_MIXED": 286,
-      "NOT_CHECKED": 1197
+      "NOT_CHECKED": 1198
     },
     "trend_trade_gate_reason_counts": {
       "Chưa có nến 15m rejection tại swing 1H phù hợp; không dùng riêng bias/liquidation để tạo Entry.": 16,
@@ -9445,13 +9446,13 @@
       "Cấu trúc 4H đang ngược hướng BEARISH; không mở setup ngược khung lớn.": 31,
       "Cấu trúc swing 1D hiện MIXED: các pivot xác nhận chưa tạo một hướng BULLISH/BEARISH thống nhất; khóa Trend Entry, không tự ép chọn hướng. Chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 286,
       "Daily bias chưa có hướng BULLISH/BEARISH hợp lệ từ cấu trúc 1D đã đóng; khóa Trend Entry. Kiểm tra độ đầy đủ OHLC 1D rồi chỉ đánh giá đảo chiều qua nhánh Sweep/CHoCH riêng.": 1095,
-      "Directional flow chưa có một hướng trọng số rõ ràng.": 1197,
+      "Directional flow chưa có một hướng trọng số rõ ràng.": 1198,
       "Flow chưa đủ điều kiện: Spot cần ít nhất 2/4 với CVD 1H/4H hỗ trợ; Futures cần ít nhất 2/3 với CVD 1H hỗ trợ.": 53,
       "Flow đang nghiêng BULLISH nhưng Daily bias là BEARISH; không mở Trend Entry ngược sóng 1D. Nếu có cơ hội, chỉ xét nhánh Counter-Trend Reversal sau Sweep/Reclaim hoặc CHoCH và đủ Entry gates riêng.": 183
     },
     "entry_decision_state_counts": {
       "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 238,
-      "WAIT_NO_VALID_ENTRY": 2678
+      "WAIT_NO_VALID_ENTRY": 2679
     },
     "entry_decision_selected_side_counts": {
       "LONG": 95,
@@ -9466,19 +9467,19 @@
     },
     "entry_decision_replay_audit_selection_bars": 238,
     "entry_decision_candidate_audit_reason_counts": {
-      "PLAN_NOT_STRUCTURALLY_READY": 11474,
-      "NO_PLAN_AVAILABLE": 11585,
+      "PLAN_NOT_STRUCTURALLY_READY": 11478,
+      "NO_PLAN_AVAILABLE": 11589,
       "SELECTED_STRUCTURAL_CANDIDATE": 238,
       "LOWER_PRIORITY_SAME_DIRECTION": 24,
       "TARGET_NOT_MARKET_VALIDATED": 7
     },
     "entry_decision_candidate_audit_source_counts": {
-      "REVERSAL_CONFIRMED": 5832,
-      "REVERSAL_EARLY": 5832,
-      "BREAKOUT_RETEST": 2916,
-      "BREAKOUT_EARLY": 2916,
-      "BREAKOUT_NO_RETEST": 2916,
-      "TREND": 2916
+      "REVERSAL_CONFIRMED": 5834,
+      "REVERSAL_EARLY": 5834,
+      "BREAKOUT_RETEST": 2917,
+      "BREAKOUT_EARLY": 2917,
+      "BREAKOUT_NO_RETEST": 2917,
+      "TREND": 2917
     },
     "entry_decision_candidate_audit_eligible_source_counts": {
       "TREND": 23,
@@ -11181,8 +11182,8 @@
     "entry_decision_ohlc_execution_audit": {
       "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
       "execution_timeframe": "1m",
-      "execution_candles_loaded": 43751,
-      "execution_window_end_ms": 1797930659999,
+      "execution_candles_loaded": 43767,
+      "execution_window_end_ms": 1797931619999,
       "max_forward_bars_15m": 32,
       "max_forward_minutes": 480,
       "candidate_setups": 128,
@@ -87490,11 +87491,11 @@
         "MAE windows are reported only when fully observed or terminated by a resolved STOP/TP1 event within the window."
       ]
     },
-    "event_count": 12862,
+    "event_count": 12863,
     "first_replay_time_utc": "2026-11-22T00:14:59.999000+00:00",
-    "last_replay_time_utc": "2026-12-22T08:59:59.999000+00:00",
+    "last_replay_time_utc": "2026-12-22T09:14:59.999000+00:00",
     "first_price": 60283.7,
-    "last_price": 45519.9
+    "last_price": 45537.2
   },
   "events": [
     {
@@ -91731,7 +91732,28 @@
       "pivot_time_utc": "2026-11-22T07:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-22T15:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO LOW · role MICRO_NOISE · pivot 58746.1 · excursion 1.3576 ATR · parent 4H:LOW:1795247999999"
+      "details": "MICRO LOW · role MICRO_NOISE · pivot 58746.1 · excursion 1.3576 ATR · parent 4H:LOW:1795247999999",
+      "swing": {
+        "swing_id": "4H:LOW:1795334399999",
+        "type": "LOW",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 211,
+        "price": 58746.1,
+        "pivot_time_ms": 1795334399999,
+        "confirmed_at_ms": 1795363199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1795276799999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 2232.2,
+        "excursion_pct": 3.6606,
+        "atr_at_pivot": 1644.19285714,
+        "excursion_atr_multiple": 1.3576,
+        "parent_major_swing_id": "4H:LOW:1795247999999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -93744,7 +93766,28 @@
       "pivot_time_utc": "2026-11-22T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-22T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 61647.9 · excursion 1.6645 ATR · parent 4H:LOW:1795247999999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 61647.9 · excursion 1.6645 ATR · parent 4H:LOW:1795247999999",
+      "swing": {
+        "swing_id": "4H:HIGH:1795363199999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 213,
+        "price": 61647.9,
+        "pivot_time_ms": 1795363199999,
+        "confirmed_at_ms": 1795391999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1795334399999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 2901.8,
+        "excursion_pct": 4.9396,
+        "atr_at_pivot": 1743.38571429,
+        "excursion_atr_multiple": 1.6645,
+        "parent_major_swing_id": "4H:LOW:1795247999999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -100456,7 +100499,28 @@
       "pivot_time_utc": "2026-11-23T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-23T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR HIGH · role MAJOR_TURN_HIGH · pivot 64572.8 · excursion 4.1799 ATR · parent 4H:LOW:1795247999999"
+      "details": "MAJOR HIGH · role MAJOR_TURN_HIGH · pivot 64572.8 · excursion 4.1799 ATR · parent 4H:LOW:1795247999999",
+      "swing": {
+        "swing_id": "4H:HIGH:1795449599999",
+        "type": "HIGH",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_HIGH",
+        "index": 219,
+        "price": 64572.8,
+        "pivot_time_ms": 1795449599999,
+        "confirmed_at_ms": 1795478399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1795334399999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 5826.7,
+        "excursion_pct": 9.9184,
+        "atr_at_pivot": 1393.96428571,
+        "excursion_atr_multiple": 4.1799,
+        "parent_major_swing_id": "4H:LOW:1795247999999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -114617,7 +114681,28 @@
       "pivot_time_utc": "2026-11-25T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-25T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 57256.5 · excursion 5.6745 ATR · parent 4H:HIGH:1795449599999"
+      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 57256.5 · excursion 5.6745 ATR · parent 4H:HIGH:1795449599999",
+      "swing": {
+        "swing_id": "4H:LOW:1795622399999",
+        "type": "LOW",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_LOW",
+        "index": 231,
+        "price": 57256.5,
+        "pivot_time_ms": 1795622399999,
+        "confirmed_at_ms": 1795651199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1795449599999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 7316.3,
+        "excursion_pct": 11.3303,
+        "atr_at_pivot": 1289.32857143,
+        "excursion_atr_multiple": 5.6745,
+        "parent_major_swing_id": "4H:HIGH:1795449599999",
+        "major_leg_direction": "BEARISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -117165,7 +117250,28 @@
       "pivot_time_utc": "2026-11-26T03:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-26T11:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 61603.3 · excursion 3.8318 ATR · parent 4H:LOW:1795622399999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 61603.3 · excursion 3.8318 ATR · parent 4H:LOW:1795622399999",
+      "swing": {
+        "swing_id": "4H:HIGH:1795665599999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 234,
+        "price": 61603.3,
+        "pivot_time_ms": 1795665599999,
+        "confirmed_at_ms": 1795694399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1795622399999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 4346.8,
+        "excursion_pct": 7.5918,
+        "atr_at_pivot": 1134.41428571,
+        "excursion_atr_multiple": 3.8318,
+        "parent_major_swing_id": "4H:LOW:1795622399999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -120008,7 +120114,28 @@
       "pivot_time_utc": "2026-11-26T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-26T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 59877.6 · excursion 1.601 ATR · parent 4H:LOW:1795622399999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 59877.6 · excursion 1.601 ATR · parent 4H:LOW:1795622399999",
+      "swing": {
+        "swing_id": "4H:LOW:1795708799999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 237,
+        "price": 59877.6,
+        "pivot_time_ms": 1795708799999,
+        "confirmed_at_ms": 1795737599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1795665599999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 1725.7,
+        "excursion_pct": 2.8013,
+        "atr_at_pivot": 1077.92142857,
+        "excursion_atr_multiple": 1.601,
+        "parent_major_swing_id": "4H:LOW:1795622399999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -125884,7 +126011,28 @@
       "pivot_time_utc": "2026-11-27T11:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-27T19:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 62206.9 · excursion 2.2773 ATR · parent 4H:LOW:1795622399999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 62206.9 · excursion 2.2773 ATR · parent 4H:LOW:1795622399999",
+      "swing": {
+        "swing_id": "4H:HIGH:1795780799999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 242,
+        "price": 62206.9,
+        "pivot_time_ms": 1795780799999,
+        "confirmed_at_ms": 1795809599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1795708799999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 2329.3,
+        "excursion_pct": 3.8901,
+        "atr_at_pivot": 1022.81428571,
+        "excursion_atr_multiple": 2.2773,
+        "parent_major_swing_id": "4H:LOW:1795622399999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -127111,7 +127259,28 @@
       "pivot_time_utc": "2026-11-27T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-27T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 58750.0 · excursion 2.9418 ATR · parent 4H:LOW:1795622399999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 58750.0 · excursion 2.9418 ATR · parent 4H:LOW:1795622399999",
+      "swing": {
+        "swing_id": "4H:LOW:1795795199999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 243,
+        "price": 58750.0,
+        "pivot_time_ms": 1795795199999,
+        "confirmed_at_ms": 1795823999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1795780799999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 3456.9,
+        "excursion_pct": 5.5571,
+        "atr_at_pivot": 1175.11428571,
+        "excursion_atr_multiple": 2.9418,
+        "parent_major_swing_id": "4H:LOW:1795622399999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -139018,7 +139187,28 @@
       "pivot_time_utc": "2026-11-29T11:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-29T19:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 58200.1 · excursion 4.9817 ATR · parent 4H:LOW:1795622399999"
+      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 58200.1 · excursion 4.9817 ATR · parent 4H:LOW:1795622399999",
+      "swing": {
+        "swing_id": "4H:LOW:1795953599999",
+        "type": "LOW",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_LOW",
+        "index": 254,
+        "price": 58200.1,
+        "pivot_time_ms": 1795953599999,
+        "confirmed_at_ms": 1795982399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1795780799999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 4006.8,
+        "excursion_pct": 6.4411,
+        "atr_at_pivot": 804.3,
+        "excursion_atr_multiple": 4.9817,
+        "parent_major_swing_id": "4H:LOW:1795622399999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -140994,7 +141184,28 @@
       "pivot_time_utc": "2026-11-29T19:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-11-30T03:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 60985.0 · excursion 3.1298 ATR · parent 4H:LOW:1795953599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 60985.0 · excursion 3.1298 ATR · parent 4H:LOW:1795953599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1795982399999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 256,
+        "price": 60985.0,
+        "pivot_time_ms": 1795982399999,
+        "confirmed_at_ms": 1796011199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1795953599999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 2784.9,
+        "excursion_pct": 4.785,
+        "atr_at_pivot": 889.80714286,
+        "excursion_atr_multiple": 3.1298,
+        "parent_major_swing_id": "4H:LOW:1795953599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -148770,7 +148981,28 @@
       "pivot_time_utc": "2026-11-30T23:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-01T07:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 57831.0 · excursion 3.0044 ATR · parent 4H:LOW:1795953599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 57831.0 · excursion 3.0044 ATR · parent 4H:LOW:1795953599999",
+      "swing": {
+        "swing_id": "4H:LOW:1796083199999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 263,
+        "price": 57831.0,
+        "pivot_time_ms": 1796083199999,
+        "confirmed_at_ms": 1796111999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1795982399999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 3154.0,
+        "excursion_pct": 5.1718,
+        "atr_at_pivot": 1049.80714286,
+        "excursion_atr_multiple": 3.0044,
+        "parent_major_swing_id": "4H:LOW:1795953599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -151964,7 +152196,28 @@
       "pivot_time_utc": "2026-12-01T11:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-01T19:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 61479.0 · excursion 3.1116 ATR · parent 4H:LOW:1795953599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 61479.0 · excursion 3.1116 ATR · parent 4H:LOW:1795953599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796126399999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 266,
+        "price": 61479.0,
+        "pivot_time_ms": 1796126399999,
+        "confirmed_at_ms": 1796155199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796083199999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 3648.0,
+        "excursion_pct": 6.308,
+        "atr_at_pivot": 1172.37142857,
+        "excursion_atr_multiple": 3.1116,
+        "parent_major_swing_id": "4H:LOW:1795953599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -156391,7 +156644,28 @@
       "pivot_time_utc": "2026-12-02T03:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-02T11:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 59475.1 · excursion 1.7503 ATR · parent 4H:LOW:1795953599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 59475.1 · excursion 1.7503 ATR · parent 4H:LOW:1795953599999",
+      "swing": {
+        "swing_id": "4H:LOW:1796183999999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 270,
+        "price": 59475.1,
+        "pivot_time_ms": 1796183999999,
+        "confirmed_at_ms": 1796212799999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796126399999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 2003.9,
+        "excursion_pct": 3.2595,
+        "atr_at_pivot": 1144.88571429,
+        "excursion_atr_multiple": 1.7503,
+        "parent_major_swing_id": "4H:LOW:1795953599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -159224,7 +159498,28 @@
       "pivot_time_utc": "2026-12-02T11:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-02T19:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO HIGH · role MICRO_NOISE · pivot 60732.7 · excursion 1.1725 ATR · parent 4H:LOW:1795953599999"
+      "details": "MICRO HIGH · role MICRO_NOISE · pivot 60732.7 · excursion 1.1725 ATR · parent 4H:LOW:1795953599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796212799999",
+        "type": "HIGH",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 272,
+        "price": 60732.7,
+        "pivot_time_ms": 1796212799999,
+        "confirmed_at_ms": 1796241599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796183999999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 1257.6,
+        "excursion_pct": 2.1145,
+        "atr_at_pivot": 1072.57142857,
+        "excursion_atr_multiple": 1.1725,
+        "parent_major_swing_id": "4H:LOW:1795953599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -165407,7 +165702,28 @@
       "pivot_time_utc": "2026-12-03T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-03T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 50818.9 · excursion 6.2786 ATR · parent 4H:LOW:1795953599999"
+      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 50818.9 · excursion 6.2786 ATR · parent 4H:LOW:1795953599999",
+      "swing": {
+        "swing_id": "4H:LOW:1796313599999",
+        "type": "LOW",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_LOW",
+        "index": 279,
+        "price": 50818.9,
+        "pivot_time_ms": 1796313599999,
+        "confirmed_at_ms": 1796342399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796212799999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 9913.8,
+        "excursion_pct": 16.3237,
+        "atr_at_pivot": 1578.99285714,
+        "excursion_atr_multiple": 6.2786,
+        "parent_major_swing_id": "4H:LOW:1795953599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -170846,7 +171162,28 @@
       "pivot_time_utc": "2026-12-04T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-04T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO HIGH · role MICRO_NOISE · pivot 52775.0 · excursion 0.8483 ATR · parent 4H:LOW:1796313599999"
+      "details": "MICRO HIGH · role MICRO_NOISE · pivot 52775.0 · excursion 0.8483 ATR · parent 4H:LOW:1796313599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796399999999",
+        "type": "HIGH",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 285,
+        "price": 52775.0,
+        "pivot_time_ms": 1796399999999,
+        "confirmed_at_ms": 1796428799999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796313599999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 1956.1,
+        "excursion_pct": 3.8492,
+        "atr_at_pivot": 2305.77857143,
+        "excursion_atr_multiple": 0.8483,
+        "parent_major_swing_id": "4H:LOW:1796313599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -171738,7 +172075,28 @@
       "pivot_time_utc": "2026-12-04T23:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-05T07:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 41689.5 · excursion 3.8508 ATR · parent 4H:LOW:1796313599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 41689.5 · excursion 3.8508 ATR · parent 4H:LOW:1796313599999",
+      "swing": {
+        "swing_id": "4H:LOW:1796428799999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 287,
+        "price": 41689.5,
+        "pivot_time_ms": 1796428799999,
+        "confirmed_at_ms": 1796457599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796399999999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 11085.5,
+        "excursion_pct": 21.0052,
+        "atr_at_pivot": 2878.78571429,
+        "excursion_atr_multiple": 3.8508,
+        "parent_major_swing_id": "4H:LOW:1796313599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -175685,7 +176043,28 @@
       "pivot_time_utc": "2026-12-05T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-05T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 40797.1 · excursion 3.7241 ATR · parent 4H:LOW:1796313599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 40797.1 · excursion 3.7241 ATR · parent 4H:LOW:1796313599999",
+      "swing": {
+        "swing_id": "4H:LOW:1796486399999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 291,
+        "price": 40797.1,
+        "pivot_time_ms": 1796486399999,
+        "confirmed_at_ms": 1796515199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796399999999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 11977.9,
+        "excursion_pct": 22.6962,
+        "atr_at_pivot": 3216.29285714,
+        "excursion_atr_multiple": 3.7241,
+        "parent_major_swing_id": "4H:LOW:1796313599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -180929,7 +181308,28 @@
       "pivot_time_utc": "2026-12-06T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-06T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 47289.0 · excursion 2.4914 ATR · parent 4H:LOW:1796313599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 47289.0 · excursion 2.4914 ATR · parent 4H:LOW:1796313599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796572799999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 297,
+        "price": 47289.0,
+        "pivot_time_ms": 1796572799999,
+        "confirmed_at_ms": 1796601599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796486399999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 6491.9,
+        "excursion_pct": 15.9127,
+        "atr_at_pivot": 2605.76428571,
+        "excursion_atr_multiple": 2.4914,
+        "parent_major_swing_id": "4H:LOW:1796313599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -185041,7 +185441,28 @@
       "pivot_time_utc": "2026-12-07T11:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-07T19:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR HIGH · role MAJOR_TURN_HIGH · pivot 48750.0 · excursion 4.1765 ATR · parent 4H:LOW:1796313599999"
+      "details": "MAJOR HIGH · role MAJOR_TURN_HIGH · pivot 48750.0 · excursion 4.1765 ATR · parent 4H:LOW:1796313599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796644799999",
+        "type": "HIGH",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_HIGH",
+        "index": 302,
+        "price": 48750.0,
+        "pivot_time_ms": 1796644799999,
+        "confirmed_at_ms": 1796673599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796486399999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 7952.9,
+        "excursion_pct": 19.4938,
+        "atr_at_pivot": 1904.2,
+        "excursion_atr_multiple": 4.1765,
+        "parent_major_swing_id": "4H:LOW:1796313599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -186248,7 +186669,28 @@
       "pivot_time_utc": "2026-12-07T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-07T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO LOW · role MICRO_NOISE · pivot 46045.3 · excursion 1.3848 ATR · parent 4H:HIGH:1796644799999"
+      "details": "MICRO LOW · role MICRO_NOISE · pivot 46045.3 · excursion 1.3848 ATR · parent 4H:HIGH:1796644799999",
+      "swing": {
+        "swing_id": "4H:LOW:1796659199999",
+        "type": "LOW",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 303,
+        "price": 46045.3,
+        "pivot_time_ms": 1796659199999,
+        "confirmed_at_ms": 1796687999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796644799999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 2704.7,
+        "excursion_pct": 5.5481,
+        "atr_at_pivot": 1953.12857143,
+        "excursion_atr_multiple": 1.3848,
+        "parent_major_swing_id": "4H:HIGH:1796644799999",
+        "major_leg_direction": "BEARISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -191764,7 +192206,28 @@
       "pivot_time_utc": "2026-12-08T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-08T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO HIGH · role MICRO_NOISE · pivot 48146.9 · excursion 1.4997 ATR · parent 4H:HIGH:1796644799999"
+      "details": "MICRO HIGH · role MICRO_NOISE · pivot 48146.9 · excursion 1.4997 ATR · parent 4H:HIGH:1796644799999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796745599999",
+        "type": "HIGH",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 309,
+        "price": 48146.9,
+        "pivot_time_ms": 1796745599999,
+        "confirmed_at_ms": 1796774399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796659199999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 2101.6,
+        "excursion_pct": 4.5642,
+        "atr_at_pivot": 1401.37857143,
+        "excursion_atr_multiple": 1.4997,
+        "parent_major_swing_id": "4H:HIGH:1796644799999",
+        "major_leg_direction": "BEARISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -192622,7 +193085,28 @@
       "pivot_time_utc": "2026-12-08T19:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-09T03:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO LOW · role MICRO_NOISE · pivot 46182.9 · excursion 1.4048 ATR · parent 4H:HIGH:1796644799999"
+      "details": "MICRO LOW · role MICRO_NOISE · pivot 46182.9 · excursion 1.4048 ATR · parent 4H:HIGH:1796644799999",
+      "swing": {
+        "swing_id": "4H:LOW:1796759999999",
+        "type": "LOW",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 310,
+        "price": 46182.9,
+        "pivot_time_ms": 1796759999999,
+        "confirmed_at_ms": 1796788799999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796745599999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 1964.0,
+        "excursion_pct": 4.0792,
+        "atr_at_pivot": 1398.08571429,
+        "excursion_atr_multiple": 1.4048,
+        "parent_major_swing_id": "4H:HIGH:1796644799999",
+        "major_leg_direction": "BEARISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -197976,7 +198460,28 @@
       "pivot_time_utc": "2026-12-09T19:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-10T03:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role PULLBACK_HIGH · pivot 51104.4 · excursion 3.7078 ATR · parent 4H:HIGH:1796644799999"
+      "details": "INTERMEDIATE HIGH · role PULLBACK_HIGH · pivot 51104.4 · excursion 3.7078 ATR · parent 4H:HIGH:1796644799999",
+      "swing": {
+        "swing_id": "4H:HIGH:1796846399999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_HIGH",
+        "index": 316,
+        "price": 51104.4,
+        "pivot_time_ms": 1796846399999,
+        "confirmed_at_ms": 1796875199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1796759999999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 4921.5,
+        "excursion_pct": 10.6565,
+        "atr_at_pivot": 1327.32857143,
+        "excursion_atr_multiple": 3.7078,
+        "parent_major_swing_id": "4H:HIGH:1796644799999",
+        "major_leg_direction": "BEARISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -210939,7 +211444,28 @@
       "pivot_time_utc": "2026-12-11T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-11T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 45620.9 · excursion 4.3036 ATR · parent 4H:HIGH:1796644799999"
+      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 45620.9 · excursion 4.3036 ATR · parent 4H:HIGH:1796644799999",
+      "swing": {
+        "swing_id": "4H:LOW:1797004799999",
+        "type": "LOW",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_LOW",
+        "index": 327,
+        "price": 45620.9,
+        "pivot_time_ms": 1797004799999,
+        "confirmed_at_ms": 1797033599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1796846399999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 5483.5,
+        "excursion_pct": 10.73,
+        "atr_at_pivot": 1274.16428571,
+        "excursion_atr_multiple": 4.3036,
+        "parent_major_swing_id": "4H:HIGH:1796644799999",
+        "major_leg_direction": "BEARISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -218168,7 +218694,28 @@
       "pivot_time_utc": "2026-12-12T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-12T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 48293.0 · excursion 3.1284 ATR · parent 4H:LOW:1797004799999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 48293.0 · excursion 3.1284 ATR · parent 4H:LOW:1797004799999",
+      "swing": {
+        "swing_id": "4H:HIGH:1797091199999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 333,
+        "price": 48293.0,
+        "pivot_time_ms": 1797091199999,
+        "confirmed_at_ms": 1797119999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1797004799999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 2672.1,
+        "excursion_pct": 5.8572,
+        "atr_at_pivot": 854.13571429,
+        "excursion_atr_multiple": 3.1284,
+        "parent_major_swing_id": "4H:LOW:1797004799999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -220102,7 +220649,28 @@
       "pivot_time_utc": "2026-12-12T23:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-13T07:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO LOW · role MICRO_NOISE · pivot 47380.0 · excursion 1.1958 ATR · parent 4H:LOW:1797004799999"
+      "details": "MICRO LOW · role MICRO_NOISE · pivot 47380.0 · excursion 1.1958 ATR · parent 4H:LOW:1797004799999",
+      "swing": {
+        "swing_id": "4H:LOW:1797119999999",
+        "type": "LOW",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 335,
+        "price": 47380.0,
+        "pivot_time_ms": 1797119999999,
+        "confirmed_at_ms": 1797148799999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1797091199999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 913.0,
+        "excursion_pct": 1.8905,
+        "atr_at_pivot": 763.53571429,
+        "excursion_atr_multiple": 1.1958,
+        "parent_major_swing_id": "4H:LOW:1797004799999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -222828,7 +223396,28 @@
       "pivot_time_utc": "2026-12-13T07:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-13T15:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 48723.0 · excursion 1.7865 ATR · parent 4H:LOW:1797004799999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 48723.0 · excursion 1.7865 ATR · parent 4H:LOW:1797004799999",
+      "swing": {
+        "swing_id": "4H:HIGH:1797148799999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 337,
+        "price": 48723.0,
+        "pivot_time_ms": 1797148799999,
+        "confirmed_at_ms": 1797177599999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1797119999999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 1343.0,
+        "excursion_pct": 2.8345,
+        "atr_at_pivot": 751.74285714,
+        "excursion_atr_multiple": 1.7865,
+        "parent_major_swing_id": "4H:LOW:1797004799999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -235328,7 +235917,28 @@
       "pivot_time_utc": "2026-12-15T07:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-15T15:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 43656.6 · excursion 5.8151 ATR · parent 4H:LOW:1797004799999"
+      "details": "MAJOR LOW · role MAJOR_TURN_LOW · pivot 43656.6 · excursion 5.8151 ATR · parent 4H:LOW:1797004799999",
+      "swing": {
+        "swing_id": "4H:LOW:1797321599999",
+        "type": "LOW",
+        "layer": "MAJOR",
+        "role": "MAJOR_TURN_LOW",
+        "index": 349,
+        "price": 43656.6,
+        "pivot_time_ms": 1797321599999,
+        "confirmed_at_ms": 1797350399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1797148799999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 5066.4,
+        "excursion_pct": 10.3984,
+        "atr_at_pivot": 871.25,
+        "excursion_atr_multiple": 5.8151,
+        "parent_major_swing_id": "4H:LOW:1797004799999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -237038,7 +237648,28 @@
       "pivot_time_utc": "2026-12-15T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-15T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 46168.9 · excursion 2.4777 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 46168.9 · excursion 2.4777 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1797350399999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 351,
+        "price": 46168.9,
+        "pivot_time_ms": 1797350399999,
+        "confirmed_at_ms": 1797379199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1797321599999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 2512.3,
+        "excursion_pct": 5.7547,
+        "atr_at_pivot": 1013.95714286,
+        "excursion_atr_multiple": 2.4777,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -244749,7 +245380,28 @@
       "pivot_time_utc": "2026-12-16T19:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-17T03:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 42488.8 · excursion 2.8398 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 42488.8 · excursion 2.8398 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:LOW:1797451199999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 358,
+        "price": 42488.8,
+        "pivot_time_ms": 1797451199999,
+        "confirmed_at_ms": 1797479999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1797350399999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 3680.1,
+        "excursion_pct": 7.971,
+        "atr_at_pivot": 1295.87857143,
+        "excursion_atr_multiple": 2.8398,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -251767,7 +252419,28 @@
       "pivot_time_utc": "2026-12-17T19:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-18T03:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 46483.2 · excursion 3.3943 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 46483.2 · excursion 3.3943 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1797537599999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 364,
+        "price": 46483.2,
+        "pivot_time_ms": 1797537599999,
+        "confirmed_at_ms": 1797566399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1797451199999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 3994.4,
+        "excursion_pct": 9.4011,
+        "atr_at_pivot": 1176.8,
+        "excursion_atr_multiple": 3.3943,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -257221,7 +257894,28 @@
       "pivot_time_utc": "2026-12-18T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-18T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 43780.0 · excursion 2.3242 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 43780.0 · excursion 2.3242 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:LOW:1797609599999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 369,
+        "price": 43780.0,
+        "pivot_time_ms": 1797609599999,
+        "confirmed_at_ms": 1797638399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1797537599999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 2703.2,
+        "excursion_pct": 5.8154,
+        "atr_at_pivot": 1163.08571429,
+        "excursion_atr_multiple": 2.3242,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "PRE_BREAKOUT_WATCH",
@@ -262237,7 +262931,28 @@
       "pivot_time_utc": "2026-12-19T11:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-19T19:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 47470.6 · excursion 3.5979 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 47470.6 · excursion 3.5979 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1797681599999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 374,
+        "price": 47470.6,
+        "pivot_time_ms": 1797681599999,
+        "confirmed_at_ms": 1797710399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1797609599999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 3690.6,
+        "excursion_pct": 8.4299,
+        "atr_at_pivot": 1025.77857143,
+        "excursion_atr_multiple": 3.5979,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "REVERSAL_PRE_ALERT",
@@ -266002,7 +266717,28 @@
       "pivot_time_utc": "2026-12-20T03:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-20T11:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "MICRO LOW · role MICRO_NOISE · pivot 46082.1 · excursion 1.4721 ATR · parent 4H:LOW:1797321599999"
+      "details": "MICRO LOW · role MICRO_NOISE · pivot 46082.1 · excursion 1.4721 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:LOW:1797739199999",
+        "type": "LOW",
+        "layer": "MICRO",
+        "role": "MICRO_NOISE",
+        "index": 378,
+        "price": 46082.1,
+        "pivot_time_ms": 1797739199999,
+        "confirmed_at_ms": 1797767999999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1797681599999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 1388.5,
+        "excursion_pct": 2.925,
+        "atr_at_pivot": 943.22142857,
+        "excursion_atr_multiple": 1.4721,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "DECISION_ENGINE_V2_STATE",
@@ -268480,7 +269216,28 @@
       "pivot_time_utc": "2026-12-20T15:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-20T23:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 47450.0 · excursion 1.587 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE HIGH · role ADVANCE_HIGH · pivot 47450.0 · excursion 1.587 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:HIGH:1797782399999",
+        "type": "HIGH",
+        "layer": "INTERMEDIATE",
+        "role": "ADVANCE_HIGH",
+        "index": 381,
+        "price": 47450.0,
+        "pivot_time_ms": 1797782399999,
+        "confirmed_at_ms": 1797811199999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:LOW:1797739199999",
+        "previous_swing_type": "LOW",
+        "excursion_abs": 1367.9,
+        "excursion_pct": 2.9684,
+        "atr_at_pivot": 861.95714286,
+        "excursion_atr_multiple": 1.587,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -277450,7 +278207,28 @@
       "pivot_time_utc": "2026-12-21T23:59:59.999000+00:00",
       "pivot_confirmed_at_utc": "2026-12-22T07:59:59.999000+00:00",
       "detection_delay_minutes": 0.0,
-      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 44413.9 · excursion 3.6619 ATR · parent 4H:LOW:1797321599999"
+      "details": "INTERMEDIATE LOW · role PULLBACK_LOW · pivot 44413.9 · excursion 3.6619 ATR · parent 4H:LOW:1797321599999",
+      "swing": {
+        "swing_id": "4H:LOW:1797897599999",
+        "type": "LOW",
+        "layer": "INTERMEDIATE",
+        "role": "PULLBACK_LOW",
+        "index": 389,
+        "price": 44413.9,
+        "pivot_time_ms": 1797897599999,
+        "confirmed_at_ms": 1797926399999,
+        "confirmation_delay_4h_bars": 2,
+        "previous_swing_id": "4H:HIGH:1797782399999",
+        "previous_swing_type": "HIGH",
+        "excursion_abs": 3036.1,
+        "excursion_pct": 6.3985,
+        "atr_at_pivot": 829.10714286,
+        "excursion_atr_multiple": 3.6619,
+        "parent_major_swing_id": "4H:LOW:1797321599999",
+        "major_leg_direction": "BULLISH",
+        "evidence_state": "CONFIRMED_4H_PIVOT",
+        "entry_authority": "NONE_DIAGNOSTIC_ONLY"
+      }
     },
     {
       "event_type": "BREAKOUT_RADAR_STATE",
@@ -277739,9 +278517,17 @@
       "details": "Level 45890.0 · score 33 · OBSERVATION ZONE SHORT: $45,890.0 cách giá 0.81% · approach 18/55 · candle reversal evidence 15/50 · flow context 0/10; chưa xác nhận đảo chiều, chưa phải Entry."
     },
     {
+      "event_type": "BREAKOUT_RADAR_STATE",
+      "time_utc": "2026-12-22T09:14:59.999000+00:00",
+      "price": 45537.2,
+      "direction": "UNRESOLVED",
+      "state": "NO_CLEAR_COMPRESSION",
+      "details": "Lookback 24H · range 44413.9–45960.6 · score 15"
+    },
+    {
       "event_type": "V2_PRE_BREAKOUT_WATCH_ENDED",
-      "time_utc": "2026-12-22T08:59:59.999000+00:00",
-      "price": 45519.9,
+      "time_utc": "2026-12-22T09:14:59.999000+00:00",
+      "price": 45537.2,
       "direction": "BULLISH",
       "state": "REPLAY_END_WITH_WATCH_ACTIVE",
       "watch_id": "PRE-BREAKOUT-0038",
