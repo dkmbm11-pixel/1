@@ -741,6 +741,27 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertLessEqual(result["choch_1h_time_ms"], candidate_ms)
         self.assertEqual(result["choch_1h_event_order_state"], "VALID_SWING_EVENT_CHOCH_CANDIDATE_ORDER")
 
+    def test_1h_choch_reports_mixed_pre_event_structure_without_labeling_it_opposite(self):
+        values = [
+            (100, 95, 97), (104, 94, 99), (110, 93, 101), (103, 88, 95),
+            (102, 98, 100), (108, 99, 104), (101, 95, 98), (100, 97, 98),
+            (99, 98, 98.5), (100, 96, 98), (112, 90, 100),
+        ]
+        candles = [
+            {
+                "open": close, "high": high, "low": low, "close": close,
+                "close_time_ms": (index + 1) * 60 * 60 * 1000 - 1,
+            }
+            for index, (high, low, close) in enumerate(values)
+        ]
+        event_ms = 10 * 60 * 60 * 1000
+        result = APP.HistoricalReplayEngine._replay_1h_choch_evidence(
+            candles, "LONG", event_ms, candles[-1]["close_time_ms"],
+        )
+        self.assertIs(result["choch_1h_confirmed"], False)
+        self.assertEqual(result["choch_1h_pre_event_structure"], "MIXED_OR_NON_TREND")
+        self.assertEqual(result["choch_1h_evaluation_state"], "PRE_EVENT_STRUCTURE_NOT_OPPOSITE")
+
     def test_1h_choch_does_not_use_a_hourly_close_after_the_candidate_snapshot(self):
         values = [
             (100, 95, 97), (104, 94, 99), (110, 93, 101), (103, 88, 95),

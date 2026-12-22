@@ -17140,20 +17140,21 @@ class HistoricalReplayEngine:
             result["choch_1h_evaluation_state"] = "INSUFFICIENT_PRE_EVENT_CONFIRMED_SWINGS"
             return result
 
-        if side == "LONG":
-            opposite_structure = (
-                highs[-1]["high"] < highs[-2]["high"]
-                and lows[-1]["low"] < lows[-2]["low"]
-            )
-            result["choch_1h_pre_event_structure"] = "BEARISH_LH_LL"
-            reference_swing = highs[-1]
-        else:
-            opposite_structure = (
-                highs[-1]["high"] > highs[-2]["high"]
-                and lows[-1]["low"] > lows[-2]["low"]
-            )
-            result["choch_1h_pre_event_structure"] = "BULLISH_HH_HL"
-            reference_swing = lows[-1]
+        bearish_pre_event = (
+            highs[-1]["high"] < highs[-2]["high"]
+            and lows[-1]["low"] < lows[-2]["low"]
+        )
+        bullish_pre_event = (
+            highs[-1]["high"] > highs[-2]["high"]
+            and lows[-1]["low"] > lows[-2]["low"]
+        )
+        result["choch_1h_pre_event_structure"] = (
+            "BEARISH_LH_LL" if bearish_pre_event
+            else "BULLISH_HH_HL" if bullish_pre_event
+            else "MIXED_OR_NON_TREND"
+        )
+        opposite_structure = bearish_pre_event if side == "LONG" else bullish_pre_event
+        reference_swing = highs[-1] if side == "LONG" else lows[-1]
 
         result["choch_1h_reference_swing_time_ms"] = reference_swing["time_ms"]
         result["choch_1h_level"] = round(
