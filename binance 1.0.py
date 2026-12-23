@@ -14631,11 +14631,12 @@ class HistoricalReplayProvider:
         for interval in intervals:
             counts[interval] = counts.get(interval, 0) + 1
         ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-        middle = len(intervals) // 2
+        sorted_intervals = sorted(intervals)
+        middle = len(sorted_intervals) // 2
         median_interval = (
-            intervals[middle] if len(intervals) % 2
-            else (intervals[middle - 1] + intervals[middle]) / 2.0
-        ) if intervals else None
+            sorted_intervals[middle] if len(sorted_intervals) % 2
+            else (sorted_intervals[middle - 1] + sorted_intervals[middle]) / 2.0
+        ) if sorted_intervals else None
         return {
             "record_count": len(ordered),
             "interval_count": len(intervals),
