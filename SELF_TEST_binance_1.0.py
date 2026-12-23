@@ -10500,6 +10500,70 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
 
 
 
+
+
+class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
+    def test_manifest_synced_after_replay_cutoff_is_flagged_without_claiming_consumption(self):
+        report = {
+            "metadata": {
+                "selected_end_utc": "2026-12-23T09:02:14.690000+00:00",
+            },
+        }
+        manifest = {
+            "updated_at_utc": "2026-12-23T10:07:05.369505+00:00",
+            "partitions": {
+                "2026-11": {"synced_at_utc": "2026-12-21T13:08:26.026002+00:00"},
+                "2026-12": {"synced_at_utc": "2026-12-23T10:07:05.243309+00:00"},
+            },
+        }
+        audit = REPLAY_RENDERER.build_database_manifest_freshness_audit(report, manifest)
+
+        self.assertEqual(audit["status"], "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF")
+        self.assertTrue(audit["manifest_updated_after_replay_cutoff"])
+        self.assertEqual(audit["partitions_synced_after_replay_cutoff"], [{
+            "month": "2026-12",
+            "synced_at_utc": "2026-12-23T10:07:05.243309+00:00",
+        }])
+        self.assertEqual(audit["data_available_after_replay_cutoff"], "UNKNOWN")
+        self.assertEqual(audit["newer_database_data_consumed_by_replay"], "NOT_PROVEN")
+        self.assertFalse(audit["replay_engine_rerun"])
+
+        panel = REPLAY_RENDERER.build_database_manifest_freshness_panel(audit)
+        self.assertIn("BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0", panel)
+        self.assertIn("MANIFEST_SYNC_AFTER_REPLAY_CUTOFF", panel)
+        self.assertIn("Newer database data consumed by Replay: NOT_PROVEN", panel)
+
+    def test_manifest_sync_at_replay_cutoff_is_not_classified_as_newer(self):
+        cutoff = "2026-12-23T09:02:14+00:00"
+        report = {"metadata": {"selected_end_utc": cutoff}}
+        manifest = {
+            "updated_at_utc": cutoff,
+            "partitions": {
+                "2026-12": {"synced_at_utc": "2026-12-23T09:02:14+00:00"},
+            },
+        }
+        audit = REPLAY_RENDERER.build_database_manifest_freshness_audit(report, manifest)
+
+        self.assertEqual(audit["status"], "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC")
+        self.assertFalse(audit["manifest_updated_after_replay_cutoff"])
+        self.assertEqual(audit["partitions_synced_after_replay_cutoff"], [])
+
+    def test_missing_manifest_and_invalid_replay_cutoff_remain_explicit(self):
+        missing = REPLAY_RENDERER.build_database_manifest_freshness_audit(
+            {"metadata": {"selected_end_utc": "2026-12-23T09:02:14+00:00"}},
+            None,
+        )
+        invalid_cutoff = REPLAY_RENDERER.build_database_manifest_freshness_audit(
+            {"metadata": {"selected_end_utc": "not-a-timestamp"}},
+            {"updated_at_utc": "2026-12-23T10:07:05+00:00", "partitions": {}},
+        )
+
+        self.assertEqual(missing["status"], "MANIFEST_MISSING")
+        self.assertEqual(missing["manifest_updated_after_replay_cutoff"], None)
+        self.assertEqual(invalid_cutoff["status"], "INVALID_REPLAY_CUTOFF")
+        self.assertEqual(invalid_cutoff["manifest_updated_after_replay_cutoff"], None)
+
+
 class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):
     @staticmethod
     def _stamp(candidate_ms, offset_ms):
