@@ -1122,25 +1122,33 @@ def build_replay_accounting_audit(report: dict) -> dict:
 
 def build_replay_accounting_panel(audit: dict) -> str:
     observed = audit.get("observed") or {}
+
     def actual(name):
         value = observed.get(name)
         return value.get("actual") if isinstance(value, dict) else "UNKNOWN"
+
+    bars_check = actual("decision_engine_v2_state_counts_sum_matches_replay_bars")
+    event_check = actual("event_count_matches_event_array")
+    side_check = actual("selected_side_counts_match_structural_candidate_bars")
+    source_check = actual("selected_source_counts_match_structural_candidate_bars")
+    execution_check = actual("execution_source_cohorts_match_candidate_setups")
+    outcomes_check = actual("execution_outcomes_match_candidate_setups")
+    verified_fills = (audit.get("execution_semantics") or {}).get("verified_fill_count", "UNKNOWN")
     lines = [
         REPLAY_ACCOUNTING_PANEL_START,
-        '<p id="replayAccountingAuditSummary">Status: ' + escape(str(audit.get("status") or "UNAVAILABLE"))
+        '<p id="replayAccountingAuditSummary">Status: '
+        + escape(str(audit.get("status") or "UNAVAILABLE"))
         + " · Checks: " + escape(str(audit.get("passed_check_count", 0))) + "/"
         + escape(str(audit.get("check_count", 0))) + " passed · Failed: "
         + escape(str(audit.get("failed_check_count", 0))) + " · Missing: "
         + escape(str(audit.get("missing_check_count", 0))) + "</p>",
-        "<p>Replay bars: " + escape(str(actual("decision_engine_v2_state_counts_sum_matches_replay_bars"))
-        + " · Event count reconciled: " + escape(str(actual("event_count_matches_event_array")))
-        + " · Selected side/source reconciliations: "
-        + escape(str(actual("selected_side_counts_match_structural_candidate_bars"))) + " / "
-        + escape(str(actual("selected_source_counts_match_structural_candidate_bars"))) + "</p>",
-        "<p>Execution candidate cases: " + escape(str(actual("execution_source_cohorts_match_candidate_setups")))
-        + " · Outcome cases: " + escape(str(actual("execution_outcomes_match_candidate_setups")))
-        + " · Verified fills recorded: " + escape(str((audit.get("execution_semantics") or {}).get("verified_fill_count", "UNKNOWN")))
-        + "</p>",
+        "<p>Replay-bar state reconciliation: " + escape(str(bars_check))
+        + " · Event count: " + escape(str(event_check))
+        + " · Selected side/source: " + escape(str(side_check))
+        + " / " + escape(str(source_check)) + "</p>",
+        "<p>Execution candidate cases: " + escape(str(execution_check))
+        + " · Outcome cases: " + escape(str(outcomes_check))
+        + " · Verified fills recorded: " + escape(str(verified_fills)) + "</p>",
         "<p>" + escape(str(audit.get("scope_note") or "")) + "</p>",
         REPLAY_ACCOUNTING_PANEL_END,
     ]
