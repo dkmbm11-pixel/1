@@ -544,7 +544,7 @@ class BinanceVisionLocalCache:
 
         start_ms = int(datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc).timestamp() * 1000)
         end_exclusive_ms = int(datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc).timestamp() * 1000)
-        coverage = self.coverage_report(market, interval, start_ms, end_exclusive_ms, symbol=symbol)
+        coverage = self.coverage_report(market, interval, start_ms, end_exclusive_ms - 1, symbol=symbol)
         return {
             "market": market,
             "symbol": symbol,
