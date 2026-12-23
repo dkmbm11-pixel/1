@@ -425,7 +425,7 @@ def render_existing_html(
     scope15 = candle_scope_audit.get("html_15m_detail_windows") or {}
     timeline = candle_scope_audit.get("full_replay_timeline") or {}
     scope_summary = (
-        "Audit " + str(candle_scope_audit.get("status") or "UNAVAILABLE")
+        "CHART_CANDLE_SCOPE_AUDIT_1.0 · Audit " + str(candle_scope_audit.get("status") or "UNAVAILABLE")
         + " · Full Replay CSV rows: " + str(timeline.get("csv_row_count", 0))
         + " · 15M candles inside selected detail windows: "
         + str(scope15.get("csv_timeline_candles_inside_detail_windows_count", 0))
