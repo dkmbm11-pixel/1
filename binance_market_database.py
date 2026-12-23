@@ -717,6 +717,93 @@ class MonthlyMarketDatabase:
         os.replace(temp, self.pending_path())
         return True
 
+    def latest_collector_run(self):
+        """Return compact, non-secret metadata for the newest persisted collector run."""
+        accepted_collectors = {
+            "GITHUB_ACTIONS_SCHEDULED", "GITHUB_ACTIONS", "LOCAL_WINDOWS",
+        }
+        runtime_fields = {
+            "github_event_name", "github_run_id", "runner_environment",
+            "runner_os", "runner_arch",
+        }
+        latest = None
+        for month in self.list_months():
+            path = self.db_path(month)
+            if not path.is_file():
+                continue
+            try:
+                uri = path.resolve().as_uri() + "?mode=ro"
+                conn = sqlite3.connect(uri, uri=True, timeout=10)
+                try:
+                    has_table = conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='capture_runs'"
+                    ).fetchone()
+                    if not has_table:
+                        continue
+                    rows = conn.execute("""
+                        SELECT run_id,captured_at_ms,status,details_json
+                        FROM capture_runs
+                        ORDER BY captured_at_ms DESC
+                    """).fetchall()
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                continue
+
+            # The newest capture may be an ANALYZE_SUCCESS. Walk backward until
+            # the newest recognized collector run is found for this partition.
+            for row in rows:
+                try:
+                    details = json.loads(row[3] or "{}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    details = {}
+                details = details if isinstance(details, dict) else {}
+                collector = str(details.get("collector") or "").strip().upper()
+                if collector not in accepted_collectors:
+                    continue
+
+                runtime = details.get("runtime") if isinstance(details.get("runtime"), dict) else {}
+                diagnostics = (
+                    details.get("failure_diagnostics")
+                    if isinstance(details.get("failure_diagnostics"), dict) else {}
+                )
+                failed_datasets = details.get("failed_datasets")
+                if not isinstance(failed_datasets, list):
+                    failed_datasets = []
+                compact_details = {
+                    "collector": collector,
+                    "runtime": {
+                        key: runtime[key] for key in sorted(runtime_fields)
+                        if key in runtime and runtime[key] is not None
+                    },
+                    "failed_datasets": [str(item) for item in failed_datasets],
+                    "failure_diagnostics": {
+                        "failed_dataset_count": int(
+                            diagnostics.get("failed_dataset_count") or len(failed_datasets)
+                        ),
+                        "api_failure_class_counts": (
+                            diagnostics.get("api_failure_class_counts")
+                            if isinstance(diagnostics.get("api_failure_class_counts"), dict)
+                            else {}
+                        ),
+                        "failure_pattern_counts": (
+                            diagnostics.get("failure_pattern_counts")
+                            if isinstance(diagnostics.get("failure_pattern_counts"), dict)
+                            else {}
+                        ),
+                    },
+                }
+                candidate = {
+                    "run_id": str(row[0]),
+                    "captured_at_ms": int(row[1]),
+                    "status": str(row[2]).upper(),
+                    "details": compact_details,
+                }
+                if latest is None or candidate["captured_at_ms"] > latest["captured_at_ms"]:
+                    latest = candidate
+                break
+        return latest
+
     def write_local_manifest(self):
         partitions = []
         for month in self.list_months():
@@ -737,6 +824,7 @@ class MonthlyMarketDatabase:
             "heatmap_storage": "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP",
             "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
             "partitions": partitions,
+            "latest_collector_run": self.latest_collector_run(),
             "pending_sync_months": self.pending_months(),
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }
@@ -1072,14 +1160,15 @@ def _upload_release_asset(repository, release_id, name, payload, token):
     return result
 
 
-def _update_remote_manifest(repository, token, branch, month, partition):
+def _update_remote_manifest(repository, token, branch, month, partition, latest_collector_run=None):
     path = DATABASE_MANIFEST_PATH
     url = f"https://api.github.com/repos/{repository}/contents/{quote(path, safe='/')}"
     current = _github_json("GET", url + "?" + urlencode({"ref": branch}), token, allow_404=True)
     manifest = {"schema_version": DATABASE_SCHEMA_VERSION, "symbol": "BTCUSDT",
                 "partitioning": "UTC_CALENDAR_MONTH",
                 "heatmap_storage": "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP",
-            "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT", "partitions": {}}
+            "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
+            "partitions": {}, "latest_collector_run": None}
     sha = None
     if current:
         sha = current.get("sha")
@@ -1095,6 +1184,20 @@ def _update_remote_manifest(repository, token, branch, month, partition):
         partitions = {str(item.get("month")): item for item in partitions if isinstance(item, dict)}
         manifest["partitions"] = partitions
     partitions[str(month)] = partition
+    if isinstance(latest_collector_run, dict):
+        try:
+            candidate_time = int(latest_collector_run.get("captured_at_ms") or 0)
+            current_latest = manifest.get("latest_collector_run")
+            current_time = (
+                int(current_latest.get("captured_at_ms") or 0)
+                if isinstance(current_latest, dict) else 0
+            )
+        except (TypeError, ValueError, OverflowError):
+            candidate_time = 0
+            current_time = 0
+        if candidate_time > current_time:
+            # Preserve only the collector summary allowlisted by latest_collector_run().
+            manifest["latest_collector_run"] = latest_collector_run
     manifest.update({
         "schema_version": DATABASE_SCHEMA_VERSION,
         "symbol": "BTCUSDT",
@@ -1200,7 +1303,11 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
         "synced_at_utc": datetime.now(timezone.utc).isoformat(),
         "remote_merge": restored,
     }
-    manifest_commit = _update_remote_manifest(repository, token, branch, month, partition)
+    latest_collector_run = manager.latest_collector_run()
+    manifest_commit = _update_remote_manifest(
+        repository, token, branch, month, partition,
+        latest_collector_run=latest_collector_run,
+    )
     # Keep the local queue until both the Release asset and repository manifest are updated.
     manager.clear_pending(month, expected_version=expected_pending_version)
     local_manifest = manager.write_local_manifest()
