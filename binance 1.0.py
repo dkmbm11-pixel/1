@@ -22318,6 +22318,9 @@ renderEventHistory();
                 "mae_before_stop_r": None,
                 "tp1_distance_progress_before_stop_pct": None,
                 "post_stop_observation_count": 0,
+                "post_stop_horizon_minutes": horizon * 15,
+                "post_stop_horizon_anchor_time_ms": stop_ms,
+                "post_stop_horizon_end_time_ms": None,
                 "post_stop_mfe_r": None,
                 "post_stop_tp1_reached": None,
                 "post_stop_path_state": "NOT_EVALUATED",
@@ -22494,7 +22497,11 @@ renderEventHistory();
 
             post_rows = []
             post_expected = stop_ms + 60_000
-            horizon_end = candidate_ms + horizon_ms
+            # Recovery is measured for a full horizon after the Stop-touch candle,
+            # not from the earlier Candidate timestamp. The Stop candle itself is
+            # excluded because its intrabar ordering is unknown.
+            horizon_end = stop_ms + horizon_ms
+            record["post_stop_horizon_end_time_ms"] = horizon_end
             post_end = min(horizon_end, tape_end or horizon_end)
             post_gap = False
             post_tp1 = False
@@ -23122,10 +23129,11 @@ renderEventHistory();
         }
 
         comparative_cohort_audit = {
-            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.2",
+            "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.3",
             "status": "READY" if recovery_cohort_reached or recovery_cohort_not_reached else "INSUFFICIENT_COMPARISON_COHORTS",
             "diagnostic_only": True,
             "stop_case_count": len(stop_cases),
+            "post_stop_horizon_minutes": horizon * 15,
             "eligible_comparison_case_count": len(recovery_cohort_reached) + len(recovery_cohort_not_reached),
             "excluded_unknown_or_incomplete_count": len(recovery_cohort_unknown),
             "cohort_counts": {
@@ -23157,8 +23165,10 @@ renderEventHistory();
             "stratified_comparison": stratified_recovery_comparison,
             "denominator_policy": (
                 "Only STOP_BEFORE_TP1 cases with post_stop_tp1_reached=true or false are included in the "
-                "recovery-rate comparison. False means the full post-Stop horizon was continuously observed "
-                "without TP1; DATA_GAP_AFTER_STOP and TRUNCATED_AT_REPLAY_END remain in UNKNOWN_OR_INCOMPLETE. "
+                "recovery-rate comparison. The observation horizon is " + str(horizon * 15) + " minutes "
+                "anchored at the Stop-touch candle; only the following closed 1M candles are observed. "
+                "False means that full post-Stop horizon was continuously observed without TP1; "
+                "DATA_GAP_AFTER_STOP and TRUNCATED_AT_REPLAY_END remain in UNKNOWN_OR_INCOMPLETE. "
                 "15M/1H factor rates use only READY as-of-Stop context and show Wilson 95% intervals. "
                 "Side, source, and source×side strata use the same complete-path denominator and are "
                 "descriptive, unadjusted comparisons with Wilson 95% intervals. As-of-Stop factor tables "
@@ -23168,7 +23178,7 @@ renderEventHistory();
         }
 
         post_stop_recovery_audit = {
-            "version": "POST_STOP_RECOVERY_AUDIT_1.1",
+            "version": "POST_STOP_RECOVERY_AUDIT_1.2",
             "status": "READY" if post_stop_recovery_cases else (
                 "NO_POST_STOP_TP1_CASES" if stop_cases else "NO_STOP_CASES"
             ),
@@ -23201,6 +23211,7 @@ renderEventHistory();
                 for timeframe in ("15m", "1h")
             },
             "stop_case_count": len(stop_cases),
+            "post_stop_horizon_minutes": horizon * 15,
             "tp1_reached_after_stop_count": len(post_stop_recovery_cases),
             "stop_level_reclaimed_count": sum(
                 1 for item in post_stop_recovery_cases if item.get("stop_level_reclaimed") is True
@@ -23230,6 +23241,9 @@ renderEventHistory();
             ),
             "interpretation_policy": (
                 "Only contiguous closed 1M candles strictly after the Stop-touch candle are used. "
+                "The recovery observation window spans " + str(horizon * 15) + " minutes from the Stop-touch "
+                "candle, excluding that candle itself. A no-TP1 result is complete only after all "
+                "post-Stop minutes in this window are present without gaps. "
                 "A level reclaim means a later candle close returned to the favorable side of that level; "
                 "a wick touch alone does not count. TP1-after-Stop is a retrospective OHLC sequence, "
                 "not proof of a real fill, causal Stop error, or executable alternative."
