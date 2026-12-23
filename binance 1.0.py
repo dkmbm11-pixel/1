@@ -22752,6 +22752,61 @@ renderEventHistory();
                     axis_counts[axis][finding] = axis_counts[axis].get(finding, 0) + 1
             records = [item.get("entry_failure_diagnosis") or {} for item in items]
             diagnosed = [item for item in records if item.get("diagnosis") != "INSUFFICIENT_EVIDENCE"]
+
+            def stop_touch_candle_behavior(records_for_group):
+                # Summarize the Stop-touch 1M candle independently from the
+                # post-Stop path. These are OHLC geometry observations only;
+                # they do not establish exchange fills or intrabar order.
+                observed_reclaim = [
+                    item.get("stop_close_reclaimed_level")
+                    for item in records_for_group
+                    if isinstance(item.get("stop_close_reclaimed_level"), bool)
+                ]
+                penetration_values = [
+                    number(item.get("stop_wick_penetration_r"))
+                    for item in records_for_group
+                ]
+                penetration_values = [
+                    value for value in penetration_values if value is not None and value >= 0
+                ]
+                buckets = {
+                    "NO_WICK_BEYOND_STOP": 0,
+                    "0_TO_0_10R": 0,
+                    "0_10_TO_0_25R": 0,
+                    "0_25_TO_0_50R": 0,
+                    "0_50R_OR_MORE": 0,
+                }
+                for value in penetration_values:
+                    if value <= 0:
+                        bucket = "NO_WICK_BEYOND_STOP"
+                    elif value <= 0.10:
+                        bucket = "0_TO_0_10R"
+                    elif value <= 0.25:
+                        bucket = "0_10_TO_0_25R"
+                    elif value <= 0.50:
+                        bucket = "0_25_TO_0_50R"
+                    else:
+                        bucket = "0_50R_OR_MORE"
+                    buckets[bucket] += 1
+                reclaimed_count = sum(1 for value in observed_reclaim if value is True)
+                return {
+                    "stop_touch_candle_observation_count": max(
+                        len(observed_reclaim), len(penetration_values)
+                    ),
+                    "close_reclaim_observation_count": len(observed_reclaim),
+                    "close_reclaimed_stop_count": reclaimed_count,
+                    "close_not_reclaimed_stop_count": len(observed_reclaim) - reclaimed_count,
+                    "close_reclaim_rate_pct": (
+                        round(100.0 * reclaimed_count / len(observed_reclaim), 2)
+                        if observed_reclaim else None
+                    ),
+                    "median_stop_wick_penetration_r": median(penetration_values),
+                    "max_stop_wick_penetration_r": (
+                        round(max(penetration_values), 4) if penetration_values else None
+                    ),
+                    "wick_penetration_bucket_counts": buckets,
+                }
+
             return {
                 "stop_case_count": len(items),
                 "diagnosed_case_count": len(diagnosed),
@@ -22769,6 +22824,7 @@ renderEventHistory();
                 "axis_finding_counts": {
                     axis: dict(sorted(counts.items())) for axis, counts in axis_counts.items()
                 },
+                "stop_touch_candle_behavior": stop_touch_candle_behavior(records),
                 "median_mfe_before_stop_r": median([item.get("mfe_before_stop_r") for item in diagnosed]),
                 "median_mae_before_stop_r": median([item.get("mae_before_stop_r") for item in diagnosed]),
                 "median_tp1_distance_progress_before_stop_pct": median([
@@ -23268,7 +23324,7 @@ renderEventHistory();
                 ) else "INSUFFICIENT_EVIDENCE" if stop_cases else "NO_STOP_CASES"
             ),
             "diagnostic_only": True,
-            "axes_schema_version": "EFD_2.0_FOUR_INDEPENDENT_AXES",
+            "axes_schema_version": "EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE",
             "stop_case_count": len(stop_cases),
             "diagnosed_case_count": sum(
                 1 for item in stop_cases
@@ -23293,7 +23349,9 @@ renderEventHistory();
             "interpretation_policy": (
                 "Four independent diagnostic axes: Entry Timing uses only contiguous closed 1M bars between "
                 "candidate and Entry; Stop Distance reports the 20-bar pre-candidate median 1M range and "
-                "Stop-candle wick/reclaim geometry; Target Distance reports RR1, target distance versus "
+                "Stop-touch Candle Behavior separately summarizes wick penetration in planned-risk units "
+                "and whether that 1M candle closed back across the Stop; this remains OHLC-only descriptive "
+                "evidence, not verified fill ordering. Target Distance reports RR1, target distance versus "
                 "local range and complete-horizon favorable progress; Directional Failure is a price-only "
                 "candidate based on closed pre-Stop 1M closes, not a proven structure/flow failure. Entry and "
                 "Stop touch candles are excluded from excursion sequencing. Post-Stop continuation starts "
