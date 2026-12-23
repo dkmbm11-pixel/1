@@ -38,6 +38,7 @@ INTERACTION_JS_START = "const structureWickAudit=D.stop_recovery_structure_wick_
 INTERACTION_JS_END = "const comparisonAudit=(D.post_stop_recovery_audit||{}).comparative_cohort_audit||{};"
 EFD_SCHEMA = "EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE"
 INTERACTION_SCHEMA = "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0"
+SOURCE_STRUCTURE_SCHEMA = "STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0"
 
 
 def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -221,6 +222,46 @@ def build_structure_wick_audit(failure: dict) -> dict:
         ),
         "joint_1h_state_wick_side_reclaim": {
             key: summarize_group(group) for key, group in sorted(joint_groups.items())
+        },
+        "source_side_1h_state_audit": {
+            "version": SOURCE_STRUCTURE_SCHEMA,
+            "status": (
+                "READY" if any(structure_state(item) is not None for item in cases)
+                else "INSUFFICIENT_READY_1H_CONTEXT"
+            ),
+            "diagnostic_only": True,
+            "stop_case_count": len(cases),
+            "ready_1h_context_case_count": sum(
+                1 for item in cases if structure_state(item) is not None
+            ),
+            "excluded_1h_context_not_ready_count": not_ready_1h,
+            "by_source": aggregate(cases, lambda item: item.get("source")),
+            "by_source_side": aggregate(
+                cases, lambda item: str(item.get("source") or "UNKNOWN") + "|"
+                + str(item.get("side") or "UNKNOWN")
+            ),
+            "by_source_side_1h_state": aggregate(
+                [item for item in cases if structure_state(item) is not None],
+                lambda item: "|".join((
+                    str(item.get("source") or "UNKNOWN").strip().upper() or "UNKNOWN",
+                    str(item.get("side") or "UNKNOWN").strip().upper() or "UNKNOWN",
+                    structure_state(item),
+                )),
+            ),
+            "outcome_denominator_policy": (
+                "Source and source×side summaries include every STOP_BEFORE_TP1 case. "
+                "The source×side×1H-state table includes only cases whose 1H structure "
+                "context is READY strictly as-of Stop. All three groupings retain unknown "
+                "or incomplete post-Stop outcomes as a separate count; recovery rates use "
+                "only post_stop_tp1_reached=true or false, where false requires a complete "
+                "contiguous post-Stop horizon. Missing 1H context is excluded only from "
+                "the 1H-state grouping, never relabelled as a structure state. This audit "
+                "is diagnostic only and cannot alter V2 Entry/Stop authority."
+            ),
+            "sample_size_note": (
+                "Groups are descriptive and unadjusted. Wilson 95% intervals and sample "
+                "tiers show uncertainty; no source/side/1H-state cell is a validated rule."
+            ),
         },
         "sample_size_note": (
             "Every joint cell is reported, including VERY_SMALL and SMALL samples. "
@@ -513,6 +554,9 @@ def render_existing_html(
         'id="stopTouchBySide"',
         INTERACTION_JS_START,
         "joint_1h_state_wick_side_reclaim",
+        'id="stopRecoverySourceStructureSummary"',
+        'id="stopRecoverySourceStructureTable"',
+        SOURCE_STRUCTURE_SCHEMA,
         EFD_SCHEMA,
     )
     for marker in required:

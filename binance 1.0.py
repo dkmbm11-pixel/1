@@ -19252,7 +19252,10 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <h3>Recovery comparison by Stop close reclaim</h3>
 <div class="tablewrap"><table id="stopRecoveryReclaimTable"><thead><tr><th>Stop-touch close</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
 <h3>Joint 1H structure × wick × side × reclaim status</h3>
-<div class="tablewrap"><table id="stopRecoveryStructureWickTable"><thead><tr><th>1H structure state</th><th>Wick penetration</th><th>Side</th><th>Stop close</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tablewrap"><table id="stopRecoveryStructureWickTable"><thead><tr><th>1H structure state</th><th>Wick penetration</th><th>Side</th><th>Stop close</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
+<h3>Recovery by V2 source × side × 1H structure state (wick-independent)</h3>
+<div id="stopRecoverySourceStructureSummary" class="muted">Source and side are taken from the stopped V2 case; 1H state is measured strictly as-of Stop. This table does not require a known wick bucket.</div>
+<div class="tablewrap"><table id="stopRecoverySourceStructureTable"><thead><tr><th>V2 source</th><th>Side</th><th>1H state</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>
 <div class="muted">Đo hình học nến 1M chạm Stop bằng OHLC. Close reclaim chỉ mô tả giá đóng cửa của chính nến đó; không xác nhận thứ tự intrabar, lệnh Stop thực tế hay kết luận Stop đặt sai. TP1 sau Stop được thống kê riêng.</div>
 <div id="stopTouchSummary" class="muted">Loading EFD 2.1 profile...</div>
@@ -19390,6 +19393,27 @@ Object.entries(structureWickAudit.joint_1h_state_wick_side_reclaim||{}).forEach(
   stats.eligible_recovery_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
  .forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);row.appendChild(td);});
  structureWickBody.appendChild(row);
+});
+const sourceStructureAudit=structureWickAudit.source_side_1h_state_audit||{};
+const sourceStructureSummary=$("stopRecoverySourceStructureSummary");
+const sourceStructureBody=$("stopRecoverySourceStructureTable").querySelector("tbody");
+sourceStructureSummary.textContent=(sourceStructureAudit.version||"Source/side/1H recovery audit unavailable")+
+ " · "+(sourceStructureAudit.stop_case_count||0)+" total Stop cases · "+
+ (sourceStructureAudit.ready_1h_context_case_count||0)+" with READY 1H context · "+
+ (sourceStructureAudit.excluded_1h_context_not_ready_count||0)+" excluded only from the 1H-state grouping. "+
+ "Rates use only recovered or complete no-TP1 post-Stop horizons; unknown/gapped paths remain separate. "+
+ (sourceStructureAudit.outcome_denominator_policy||"");
+Object.entries(sourceStructureAudit.by_source_side_1h_state||{}).forEach(([key,stats])=>{
+ const [source,side,state]=key.split("|");
+ const ci=stats.recovery_rate_wilson_95_ci_pct;
+ const row=document.createElement("tr");
+ [source,side,state,stats.case_count,stats.tp1_reached_after_stop_count,
+  stats.tp1_not_reached_complete_horizon_count,stats.unknown_or_incomplete_outcome_count,
+  stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+  Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+  stats.eligible_recovery_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+ .forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);row.appendChild(td);});
+ sourceStructureBody.appendChild(row);
 });
 const comparisonAudit=(D.post_stop_recovery_audit||{}).comparative_cohort_audit||{};
 const comparisonSummary=$("recoveryCohortSummary"),comparisonBody=$("recoveryCohortTable").querySelector("tbody");
@@ -23536,6 +23560,55 @@ renderEventHistory();
                 ),
                 "joint_1h_state_wick_side_reclaim": {
                     key: summarize_group(group) for key, group in sorted(joint_groups.items())
+                },
+                "source_side_1h_state_audit": {
+                    "version": "STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0",
+                    "status": (
+                        "READY" if any(
+                            structure_state(diagnosis(item)) is not None for item in stop_cases
+                        ) else "INSUFFICIENT_READY_1H_CONTEXT"
+                    ),
+                    "diagnostic_only": True,
+                    "stop_case_count": len(stop_cases),
+                    "ready_1h_context_case_count": sum(
+                        1 for item in stop_cases if structure_state(diagnosis(item)) is not None
+                    ),
+                    "excluded_1h_context_not_ready_count": unknown_1h,
+                    "by_source": aggregate(
+                        stop_cases, lambda item: stop_case_metadata(item, "source")
+                    ),
+                    "by_source_side": aggregate(
+                        stop_cases,
+                        lambda item: (
+                            stop_case_metadata(item, "source") + "|"
+                            + stop_case_metadata(item, "side")
+                        ),
+                    ),
+                    "by_source_side_1h_state": aggregate(
+                        [
+                            item for item in stop_cases
+                            if structure_state(diagnosis(item)) is not None
+                        ],
+                        lambda item: "|".join((
+                            stop_case_metadata(item, "source"),
+                            stop_case_metadata(item, "side"),
+                            structure_state(diagnosis(item)),
+                        )),
+                    ),
+                    "outcome_denominator_policy": (
+                        "Source and source×side summaries include every STOP_BEFORE_TP1 case. "
+                        "The source×side×1H-state table includes only cases whose 1H structure "
+                        "context is READY strictly as-of Stop. All three groupings retain unknown "
+                        "or incomplete post-Stop outcomes as a separate count; recovery rates use "
+                        "only post_stop_tp1_reached=true or false, where false requires a complete "
+                        "contiguous post-Stop horizon. Missing 1H context is excluded only from "
+                        "the 1H-state grouping, never relabelled as a structure state. This audit "
+                        "is diagnostic only and cannot alter V2 Entry/Stop authority."
+                    ),
+                    "sample_size_note": (
+                        "Groups are descriptive and unadjusted. Wilson 95% intervals and sample "
+                        "tiers show uncertainty; no source/side/1H-state cell is a validated rule."
+                    ),
                 },
                 "sample_size_note": (
                     "Every joint cell is reported, including VERY_SMALL and SMALL samples. "
