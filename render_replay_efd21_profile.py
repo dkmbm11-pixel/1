@@ -1274,6 +1274,18 @@ def render_existing_html(
             raise ValueError("Replay HTML recovery cohort JavaScript boundary is missing.")
         html = html.replace(INTERACTION_JS_END, interaction_js + INTERACTION_JS_END, 1)
 
+    accounting_audit = replay_accounting_audit or {
+        "version": REPLAY_ACCOUNTING_SCHEMA,
+        "status": "INCOMPLETE",
+        "check_count": 0,
+        "passed_check_count": 0,
+        "failed_check_count": 0,
+        "missing_check_count": 0,
+        "checks": {},
+        "observed": {},
+        "scope_note": "Replay accounting audit was not supplied.",
+    }
+
     html = _embed_chart_data(
         html, interaction_audit, candle_scope_audit, collector_audit, manifest_audit,
         source_fingerprint_audit, accounting_audit,
@@ -1304,17 +1316,6 @@ def render_existing_html(
         html = html.replace(CHART_SCOPE_PANEL_END, source_fingerprint_panel + CHART_SCOPE_PANEL_END, 1)
 
 
-    accounting_audit = replay_accounting_audit or {
-        "version": REPLAY_ACCOUNTING_SCHEMA,
-        "status": "INCOMPLETE",
-        "check_count": 0,
-        "passed_check_count": 0,
-        "failed_check_count": 0,
-        "missing_check_count": 0,
-        "checks": {},
-        "observed": {},
-        "scope_note": "Replay accounting audit was not supplied.",
-    }
     accounting_panel = build_replay_accounting_panel(accounting_audit)
     if REPLAY_ACCOUNTING_PANEL_START in html:
         panel_start = html.find(REPLAY_ACCOUNTING_PANEL_START)
