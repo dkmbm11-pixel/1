@@ -18,6 +18,7 @@ import binance_decision_engine as V2_CORE
 from binance_decision_engine import DecisionEngineV2
 import binance_market_database as MARKET_DB
 import binance_market_collector as MARKET_COLLECTOR
+import render_replay_efd21_profile as REPLAY_RENDERER
 
 SOURCE = Path(__file__).with_name("binance 1.0.py")
 SPEC = importlib.util.spec_from_file_location("binance_1_0_app", SOURCE)
@@ -10224,6 +10225,18 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
 
 
 class CollectorRuntimeAuditTests(unittest.TestCase):
+    def test_collector_cli_returns_nonzero_when_collection_is_partial(self):
+        with patch.object(MARKET_COLLECTOR, "collect", return_value={
+            "status": "PARTIAL", "failed_datasets": ["open_interest"],
+        }):
+            self.assertEqual(MARKET_COLLECTOR.main(["--token", "test-token"]), 2)
+
+    def test_collector_cli_returns_zero_when_collection_is_complete(self):
+        with patch.object(MARKET_COLLECTOR, "collect", return_value={
+            "status": "SUCCESS", "failed_datasets": [],
+        }):
+            self.assertEqual(MARKET_COLLECTOR.main(["--token", "test-token"]), 0)
+
     def test_local_collector_reads_the_apps_current_user_dpapi_token_format(self):
         self.assertEqual(
             MARKET_COLLECTOR.GITHUB_TOKEN_FILE_MAGIC,
@@ -10299,6 +10312,88 @@ class CollectorRuntimeAuditTests(unittest.TestCase):
         )
         self.assertIn("BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}", source)
         self.assertIn("workflow_dispatch:", source)
+
+
+
+class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
+    @staticmethod
+    def _report(status, captured_at_ms, failed_datasets=None, failure_patterns=None):
+        failed_datasets = failed_datasets or []
+        return {
+            "metadata": {
+                "market_database": {
+                    "inventory": {
+                        "latest_collector_run": {
+                            "run_id": "collector-test-run",
+                            "captured_at_ms": captured_at_ms,
+                            "status": status,
+                            "details": {
+                                "collector": "GITHUB_ACTIONS",
+                                "failed_datasets": failed_datasets,
+                                "failure_diagnostics": {
+                                    "failed_dataset_count": len(failed_datasets),
+                                    "api_failure_class_counts": {"MIXED_ENDPOINT_FAILURE": len(failed_datasets)},
+                                    "failure_pattern_counts": failure_patterns or {},
+                                },
+                                "runtime": {
+                                    "github_event_name": "schedule",
+                                    "github_run_id": "51299999999",
+                                    "runner_environment": "github-hosted",
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+
+    def test_recent_partial_collector_is_not_reported_as_healthy(self):
+        stamp = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp() * 1000)
+        report = self._report(
+            "COLLECTOR_PARTIAL",
+            stamp,
+            ["BINANCE_USDM_FUTURES:15m", "open_interest"],
+            {"NON_FINAL_HTTP_202_RESPONSES": 2},
+        )
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(
+            report, now_ms=stamp + 30 * 60 * 1000,
+        )
+        self.assertEqual(audit["status"], "PARTIAL")
+        self.assertEqual(audit["freshness_status"], "FRESH")
+        self.assertEqual(audit["failed_dataset_count"], 2)
+        self.assertEqual(audit["action_run_id"], "51299999999")
+        self.assertEqual(audit["failure_pattern_counts"]["NON_FINAL_HTTP_202_RESPONSES"], 2)
+        panel = REPLAY_RENDERER.build_collector_freshness_panel(audit)
+        self.assertIn("BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0", panel)
+        self.assertIn("BINANCE_USDM_FUTURES:15m", panel)
+        self.assertIn("Status: PARTIAL", panel)
+
+    def test_successful_but_stale_collector_is_not_reported_as_fresh(self):
+        stamp = int(datetime(2026, 12, 23, 6, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        report = self._report("COLLECTOR_SUCCESS", stamp)
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(
+            report, now_ms=stamp + 91 * 60 * 1000,
+        )
+        self.assertEqual(audit["status"], "STALE_SUCCESS")
+        self.assertEqual(audit["freshness_status"], "STALE")
+        self.assertEqual(audit["age_minutes"], 91.0)
+
+    def test_missing_collector_does_not_substitute_analysis_snapshot(self):
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(
+            {"metadata": {"market_database": {"inventory": {}}}},
+            now_ms=int(datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc).timestamp() * 1000),
+        )
+        self.assertEqual(audit["status"], "MISSING")
+        self.assertEqual(audit["freshness_status"], "MISSING")
+        self.assertIn("ANALYZE_SUCCESS", audit["scope_note"])
+
+    def test_future_collector_timestamp_is_flagged(self):
+        stamp = int(datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        report = self._report("COLLECTOR_SUCCESS", stamp + 60_000)
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(report, now_ms=stamp)
+        self.assertEqual(audit["status"], "FUTURE_TIMESTAMP")
+        self.assertIsNone(audit["age_minutes"])
+
 
 
 class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):

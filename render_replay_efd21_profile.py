@@ -14,6 +14,7 @@ import io
 import json
 import math
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -39,6 +40,9 @@ INTERACTION_JS_END = "const comparisonAudit=(D.post_stop_recovery_audit||{}).com
 EFD_SCHEMA = "EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE"
 INTERACTION_SCHEMA = "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0"
 SOURCE_STRUCTURE_SCHEMA = "STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0"
+COLLECTOR_FRESHNESS_SCHEMA = "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0"
+COLLECTOR_PANEL_START = '<div class="panel" id="collectorFreshnessPanel"><h2>Binance market-data collector health</h2>'
+COLLECTOR_PANEL_END = "<!-- END BINANCE COLLECTOR HEALTH -->"
 
 
 def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -311,6 +315,128 @@ def _timestamp_ms(value: str):
         return None
 
 
+def build_collector_freshness_audit(report: dict, now_ms: int | None = None) -> dict:
+    """Expose the latest persisted collector result without treating analysis snapshots as collector runs."""
+    metadata = report.get("metadata") or {}
+    database = metadata.get("market_database") or {}
+    inventory = database.get("inventory") or {}
+    latest = inventory.get("latest_collector_run")
+    now_ms = int(
+        now_ms if now_ms is not None
+        else datetime.now(timezone.utc).timestamp() * 1000
+    )
+    as_of = datetime.fromtimestamp(now_ms / 1000, timezone.utc).isoformat()
+    if not isinstance(latest, dict):
+        return {
+            "version": COLLECTOR_FRESHNESS_SCHEMA,
+            "status": "MISSING",
+            "freshness_status": "MISSING",
+            "collector_status": None,
+            "captured_at_utc": None,
+            "age_minutes": None,
+            "stale_after_minutes": 90,
+            "failed_dataset_count": 0,
+            "failed_datasets": [],
+            "failure_class_counts": {},
+            "failure_pattern_counts": {},
+            "action_run_id": None,
+            "runtime": {},
+            "as_of_utc": as_of,
+            "diagnostic_only": True,
+            "replay_engine_rerun": False,
+            "scope_note": "No persisted collector run is available. ANALYZE_SUCCESS snapshots are not collector runs and are not used as substitutes.",
+        }
+
+    details = latest.get("details") if isinstance(latest.get("details"), dict) else {}
+    runtime = details.get("runtime") if isinstance(details.get("runtime"), dict) else {}
+    diagnostics = details.get("failure_diagnostics") if isinstance(details.get("failure_diagnostics"), dict) else {}
+    try:
+        captured_ms = int(latest.get("captured_at_ms"))
+        if captured_ms <= 0:
+            raise ValueError("non-positive captured_at_ms")
+        captured_at = datetime.fromtimestamp(captured_ms / 1000, timezone.utc).isoformat()
+        age_ms = now_ms - captured_ms
+        if age_ms < 0:
+            age_minutes = None
+            freshness_status = "FUTURE_TIMESTAMP"
+        else:
+            age_minutes = round(age_ms / 60000.0, 1)
+            freshness_status = "FRESH" if age_minutes <= 90 else "STALE"
+    except (TypeError, ValueError, OverflowError, OSError):
+        captured_at = None
+        age_minutes = None
+        freshness_status = "INVALID_TIMESTAMP"
+
+    collector_status = str(latest.get("status") or "UNKNOWN").strip().upper()
+    if freshness_status in {"FUTURE_TIMESTAMP", "INVALID_TIMESTAMP"}:
+        status = freshness_status
+    elif collector_status == "COLLECTOR_PARTIAL":
+        status = "PARTIAL" if freshness_status == "FRESH" else "STALE_PARTIAL"
+    elif collector_status == "COLLECTOR_SUCCESS":
+        status = "FRESH_SUCCESS" if freshness_status == "FRESH" else "STALE_SUCCESS"
+    else:
+        status = "UNKNOWN_COLLECTOR_STATUS"
+
+    failed_datasets = details.get("failed_datasets") or []
+    if not isinstance(failed_datasets, list):
+        failed_datasets = []
+    return {
+        "version": COLLECTOR_FRESHNESS_SCHEMA,
+        "status": status,
+        "freshness_status": freshness_status,
+        "collector_status": collector_status,
+        "captured_at_utc": captured_at,
+        "age_minutes": age_minutes,
+        "stale_after_minutes": 90,
+        "failed_dataset_count": int(diagnostics.get("failed_dataset_count") or len(failed_datasets)),
+        "failed_datasets": [str(item) for item in failed_datasets],
+        "failure_class_counts": diagnostics.get("api_failure_class_counts") or {},
+        "failure_pattern_counts": diagnostics.get("failure_pattern_counts") or {},
+        "action_run_id": str(runtime.get("github_run_id") or "") or None,
+        "collector": str(details.get("collector") or "UNKNOWN"),
+        "runtime": runtime,
+        "as_of_utc": as_of,
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "scope_note": (
+            "This audit reads only the latest persisted collector run. A PARTIAL run may have "
+            "successfully persisted some datasets, but failed datasets remain unavailable; "
+            "it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
+        ),
+    }
+
+
+def build_collector_freshness_panel(audit: dict) -> str:
+    """Render an explicit HTML panel; dataset names and runner metadata are escaped."""
+    status = escape(str(audit.get("status") or "UNAVAILABLE"))
+    captured = escape(str(audit.get("captured_at_utc") or "unknown"))
+    age = audit.get("age_minutes")
+    age_text = "unknown" if age is None else f"{float(age):.1f} min"
+    failed = audit.get("failed_datasets") or []
+    failed_text = ", ".join(escape(str(item)) for item in failed) if failed else "none"
+    patterns = audit.get("failure_pattern_counts") or {}
+    pattern_text = ", ".join(
+        f"{escape(str(key))}: {escape(str(value))}"
+        for key, value in sorted(patterns.items())
+    ) if patterns else "none"
+    run_id = escape(str(audit.get("action_run_id") or "unavailable"))
+    runtime = audit.get("runtime") or {}
+    runner = escape(str(runtime.get("runner_environment") or "unknown"))
+    note = escape(str(audit.get("scope_note") or ""))
+    return (
+        COLLECTOR_PANEL_START
+        + '<p id="collectorFreshnessSummary"><strong>Status: ' + status + '</strong>'
+        + ' · Captured: ' + captured + ' · Age at render: ' + age_text
+        + ' · Stale threshold: 90 min · Failed datasets: '
+        + str(int(audit.get("failed_dataset_count") or 0)) + '</p>'
+        + '<p>Runner: ' + runner + ' · GitHub Actions run: ' + run_id + '</p>'
+        + '<p>Failed dataset list: ' + failed_text + '</p>'
+        + '<p>API failure patterns: ' + pattern_text + '</p>'
+        + '<p>' + note + '</p>'
+        + COLLECTOR_PANEL_END
+    )
+
+
 def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> dict:
     """Reconcile the full CSV timeline with the deliberately window-scoped HTML candles."""
     chart_data = _chart_data_from_html(html)
@@ -433,7 +559,7 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
     }
 
 
-def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict) -> str:
+def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict, collector_audit: dict) -> str:
     marker = "const D="
     start = html.find(marker)
     if start < 0:
@@ -445,13 +571,20 @@ def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict) -> str:
     chart_data = json.loads(html[start:end])
     chart_data["stop_recovery_structure_wick_audit"] = audit
     chart_data["chart_candle_scope_audit"] = candle_scope_audit
+    chart_data["collector_freshness_audit"] = collector_audit
     encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return html[:start] + encoded + html[end:]
 
 
 def render_existing_html(
     source: str, html: str, profile: dict, interaction_audit: dict, candle_scope_audit: dict,
+    collector_audit: dict | None = None,
 ) -> str:
+    collector_audit = collector_audit or {
+        "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
+        "failed_dataset_count": 0, "failed_datasets": [], "failure_pattern_counts": {},
+        "runtime": {}, "scope_note": "Collector audit was not supplied.",
+    }
     # Copy the exact presentation panel and its renderer from the application source.
     interaction_panel = _extract_between(source, INTERACTION_PANEL_START, INTERACTION_PANEL_END)
     interaction_js = _extract_between(source, INTERACTION_JS_START, INTERACTION_JS_END)
@@ -497,6 +630,18 @@ def render_existing_html(
             raise ValueError("Replay HTML toolbar boundary is missing.")
         html = html.replace(CHART_SCOPE_PANEL_END, scope_panel + CHART_SCOPE_PANEL_END, 1)
 
+    collector_panel = build_collector_freshness_panel(collector_audit)
+    if COLLECTOR_PANEL_START in html:
+        panel_start = html.find(COLLECTOR_PANEL_START)
+        panel_end = html.find(COLLECTOR_PANEL_END, panel_start)
+        if panel_end < 0:
+            raise ValueError("Existing collector health panel has no end boundary.")
+        html = html[:panel_start] + collector_panel + html[panel_end + len(COLLECTOR_PANEL_END):]
+    else:
+        if CHART_SCOPE_PANEL_END not in html:
+            raise ValueError("Replay toolbar boundary is missing for collector health panel.")
+        html = html.replace(CHART_SCOPE_PANEL_END, collector_panel + CHART_SCOPE_PANEL_END, 1)
+
     if INTERACTION_JS_START in html:
         js_start = html.find(INTERACTION_JS_START)
         js_end = html.find(INTERACTION_JS_END, js_start)
@@ -508,7 +653,7 @@ def render_existing_html(
             raise ValueError("Replay HTML recovery cohort JavaScript boundary is missing.")
         html = html.replace(INTERACTION_JS_END, interaction_js + INTERACTION_JS_END, 1)
 
-    html = _embed_chart_data(html, interaction_audit, candle_scope_audit)
+    html = _embed_chart_data(html, interaction_audit, candle_scope_audit, collector_audit)
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -552,6 +697,9 @@ def render_existing_html(
 
     required = (
         'id="chartCandleScopeSummary"',
+        'id="collectorFreshnessPanel"',
+        'id="collectorFreshnessSummary"',
+        COLLECTOR_FRESHNESS_SCHEMA,
         CHART_SCOPE_PANEL_START,
         'id="stopRecoveryReclaimTable"',
         'id="stopRecoveryStructureWickTable"',
@@ -586,6 +734,7 @@ def main() -> None:
 
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
+    collector_audit = build_collector_freshness_audit(report)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -603,6 +752,8 @@ def main() -> None:
         chart_path_audit["chart_candle_scope_audit"] = candle_scope_audit
         report["summary"]["chart_price_path_audit"] = chart_path_audit
     report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
+    report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
+    metadata["collector_freshness_audit"] = collector_audit
     metadata = report.setdefault("metadata", {})
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["stop_recovery_structure_wick_audit"] = {
@@ -613,6 +764,16 @@ def main() -> None:
         "original_source_revision_preserved": True,
         "case_count": interaction_audit["stop_case_count"],
         "joint_interaction_case_count": interaction_audit["joint_interaction_case_count"],
+    }
+    derived["collector_freshness_audit"] = {
+        "version": COLLECTOR_FRESHNESS_SCHEMA,
+        "method": "DERIVED_FROM_PERSISTED_MARKET_DATABASE_COLLECTOR_RUN",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": collector_audit["status"],
+        "collector_run_id": ((metadata.get("market_database") or {}).get("inventory") or {}).get("latest_collector_run", {}).get("run_id"),
+        "failed_dataset_count": collector_audit["failed_dataset_count"],
+        "as_of_utc": collector_audit["as_of_utc"],
     }
     derived["chart_candle_scope_audit"] = {
         "version": candle_scope_audit["version"],
@@ -628,7 +789,7 @@ def main() -> None:
         ),
     }
 
-    rendered = render_existing_html(source, html, profile, interaction_audit, candle_scope_audit)
+    rendered = render_existing_html(source, html, profile, interaction_audit, candle_scope_audit, collector_audit)
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -646,6 +807,8 @@ def main() -> None:
         f"chart_scope={candle_scope_audit['status']}, "
         f"csv_bars={(candle_scope_audit.get('full_replay_timeline') or {}).get('csv_row_count', 0)}, "
         f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
+        f"collector_status={collector_audit.get('status')}, "
+        f"collector_failed_datasets={collector_audit.get('failed_dataset_count')}, "
         f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
         "replay_engine_rerun=false"
     )

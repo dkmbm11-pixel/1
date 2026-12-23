@@ -904,6 +904,14 @@ def main(argv=None):
         collector_source="LOCAL_WINDOWS" if args.local else "GITHUB_ACTIONS",
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if str(result.get("status") or "").upper() == "PARTIAL":
+        failed = result.get("failed_datasets") or []
+        print(
+            "Collector persisted partial data but did not complete all required datasets: "
+            + ", ".join(str(item) for item in failed),
+            file=sys.stderr,
+        )
+        return 2
     return 0
 
 
