@@ -19027,6 +19027,11 @@ class HistoricalReplayEngine:
             "entry_quality_audit": entry_quality_audit,
             "entry_signal_event_study": entry_signal_event_study,
             "post_stop_recovery_audit": path_audit.get("post_stop_recovery_audit") or {},
+            "stop_recovery_structure_wick_audit": (
+                ((execution_audit or {}).get("entry_failure_diagnosis") or {}).get(
+                    "stop_recovery_structure_wick_audit"
+                ) or {}
+            ),
         }
         return path_audit, chart_data
 
@@ -23242,6 +23247,159 @@ renderEventHistory();
             ),
         }
 
+        def stop_recovery_structure_wick_audit():
+            """Jointly compare as-of-Stop 1H structure, Stop wick, side and recovery."""
+            wick_buckets = (
+                "NO_WICK_BEYOND_STOP",
+                "0_TO_0_10R",
+                "0_10_TO_0_25R",
+                "0_25_TO_0_50R",
+                "0_50R_OR_MORE",
+                "UNKNOWN",
+            )
+
+            def diagnosis(item):
+                return item.get("entry_failure_diagnosis") or {}
+
+            def wick_bucket(record):
+                value = number(record.get("stop_wick_penetration_r"))
+                if value is None or value < 0:
+                    return "UNKNOWN"
+                if value <= 0:
+                    return "NO_WICK_BEYOND_STOP"
+                if value <= 0.10:
+                    return "0_TO_0_10R"
+                if value <= 0.25:
+                    return "0_10_TO_0_25R"
+                if value <= 0.50:
+                    return "0_25_TO_0_50R"
+                return "0_50R_OR_MORE"
+
+            def reclaim_status(record):
+                value = record.get("stop_close_reclaimed_level")
+                if value is True:
+                    return "CLOSE_RECLAIMED"
+                if value is False:
+                    return "CLOSE_NOT_RECLAIMED"
+                return "CLOSE_RECLAIM_UNKNOWN"
+
+            def structure_state(record):
+                frame = ((record.get("stop_structure_context") or {}).get("1h") or {})
+                if frame.get("status") != "READY":
+                    return None
+                return str(frame.get("structure_state") or "UNKNOWN").strip().upper() or "UNKNOWN"
+
+            def sample_tier(total):
+                return (
+                    "VERY_SMALL" if total < 5
+                    else "SMALL" if total < 20
+                    else "MODERATE" if total < 50
+                    else "LARGE"
+                )
+
+            def summarize_group(items):
+                records = [diagnosis(item) for item in items]
+                recovered = sum(1 for record in records if record.get("post_stop_tp1_reached") is True)
+                complete_no_tp1 = sum(1 for record in records if record.get("post_stop_tp1_reached") is False)
+                unknown_outcome = sum(1 for record in records if record.get("post_stop_tp1_reached") is None)
+                denominator = recovered + complete_no_tp1
+                reclaim_yes = sum(1 for record in records if record.get("stop_close_reclaimed_level") is True)
+                reclaim_no = sum(1 for record in records if record.get("stop_close_reclaimed_level") is False)
+                reclaim_unknown = len(records) - reclaim_yes - reclaim_no
+                return {
+                    "case_count": len(records),
+                    "close_reclaimed_count": reclaim_yes,
+                    "close_not_reclaimed_count": reclaim_no,
+                    "close_reclaim_unknown_count": reclaim_unknown,
+                    "tp1_reached_after_stop_count": recovered,
+                    "tp1_not_reached_complete_horizon_count": complete_no_tp1,
+                    "unknown_or_incomplete_outcome_count": unknown_outcome,
+                    "eligible_recovery_comparison_count": denominator,
+                    "recovery_rate_pct": (
+                        round(100.0 * recovered / denominator, 2) if denominator else None
+                    ),
+                    "recovery_rate_wilson_95_ci_pct": wilson_95(recovered, denominator),
+                    "sample_size_tier": sample_tier(denominator),
+                    "small_sample_flag": denominator < 20,
+                }
+
+            def aggregate(items, key_fn):
+                groups = {}
+                for item in items:
+                    key = str(key_fn(item) or "UNKNOWN").strip().upper() or "UNKNOWN"
+                    groups.setdefault(key, []).append(item)
+                return {
+                    key: summarize_group(group)
+                    for key, group in sorted(groups.items())
+                }
+
+            ready_1h = []
+            unknown_1h = 0
+            unknown_wick = 0
+            joint_groups = {}
+            for item in stop_cases:
+                record = diagnosis(item)
+                state = structure_state(record)
+                bucket = wick_bucket(record)
+                side = stop_case_metadata(item, "side")
+                reclaim = reclaim_status(record)
+                if state is None:
+                    unknown_1h += 1
+                if bucket == "UNKNOWN":
+                    unknown_wick += 1
+                if state is None or bucket == "UNKNOWN":
+                    continue
+                ready_1h.append(item)
+                key = "|".join((state, bucket, side, reclaim))
+                joint_groups.setdefault(key, []).append(item)
+
+            reclaim_groups = {
+                "CLOSE_RECLAIMED": [item for item in stop_cases
+                    if reclaim_status(diagnosis(item)) == "CLOSE_RECLAIMED"],
+                "CLOSE_NOT_RECLAIMED": [item for item in stop_cases
+                    if reclaim_status(diagnosis(item)) == "CLOSE_NOT_RECLAIMED"],
+                "CLOSE_RECLAIM_UNKNOWN": [item for item in stop_cases
+                    if reclaim_status(diagnosis(item)) == "CLOSE_RECLAIM_UNKNOWN"],
+            }
+            return {
+                "version": "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0",
+                "status": "READY" if joint_groups else "INSUFFICIENT_READY_STOP_CONTEXT",
+                "diagnostic_only": True,
+                "stop_case_count": len(stop_cases),
+                "joint_interaction_case_count": len(ready_1h),
+                "excluded_1h_context_not_ready_count": unknown_1h,
+                "excluded_wick_penetration_unknown_count": unknown_wick,
+                "post_stop_horizon_minutes": horizon * 15,
+                "outcome_denominator_policy": (
+                    "All STOP_BEFORE_TP1 cases are counted in descriptive case and close-reclaim "
+                    "counts. Recovery rate uses only post_stop_tp1_reached=true or false, where false "
+                    "requires a complete contiguous post-Stop horizon. UNKNOWN_OR_INCOMPLETE outcomes "
+                    "are reported separately and excluded from recovery-rate denominators. The joint "
+                    "interaction includes only cases with READY 1H structure_state available strictly "
+                    "as-of Stop and a known non-negative Stop wick penetration in planned-risk units. "
+                    "1H structure and wick are as-of-Stop descriptors; post-Stop TP1 is the retrospective "
+                    "outcome. This audit is diagnostic only and cannot alter V2 Entry/Stop authority."
+                ),
+                "by_reclaim_status": {
+                    key: summarize_group(group) for key, group in reclaim_groups.items()
+                },
+                "by_side": aggregate(stop_cases, lambda item: stop_case_metadata(item, "side")),
+                "by_wick_bucket": aggregate(stop_cases, lambda item: wick_bucket(diagnosis(item))),
+                "by_1h_structure_state": aggregate(
+                    [item for item in stop_cases if structure_state(diagnosis(item)) is not None],
+                    lambda item: structure_state(diagnosis(item)),
+                ),
+                "joint_1h_state_wick_side_reclaim": {
+                    key: summarize_group(group) for key, group in sorted(joint_groups.items())
+                },
+                "sample_size_note": (
+                    "Every joint cell is reported, including VERY_SMALL and SMALL samples. "
+                    "Wilson 95% intervals describe uncertainty; no cell is a validated predictive rule."
+                ),
+            }
+
+        structure_wick_interaction_audit = stop_recovery_structure_wick_audit()
+
         comparative_cohort_audit = {
             "version": "POST_STOP_RECOVERY_COHORT_COMPARISON_1.3",
             "status": "READY" if recovery_cohort_reached or recovery_cohort_not_reached else "INSUFFICIENT_COMPARISON_COHORTS",
@@ -23390,6 +23548,7 @@ renderEventHistory();
             "by_source": by_source,
             "by_side": by_side,
             "by_source_side": by_source_side,
+            "stop_recovery_structure_wick_audit": structure_wick_interaction_audit,
             "post_stop_recovery_audit": post_stop_recovery_audit,
             "cases": [
                 item.get("entry_failure_diagnosis") for item in stop_cases
