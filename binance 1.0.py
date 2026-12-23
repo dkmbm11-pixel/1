@@ -19201,7 +19201,8 @@ const comparisonSpecs=[
  ["No TP1 · complete post-Stop horizon","TP1_NOT_REACHED_COMPLETE_HORIZON"],
  ["Unknown / incomplete horizon","UNKNOWN_OR_INCOMPLETE"]
 ];
-comparisonSummary.textContent="Comparison uses only STOP_BEFORE_TP1 cases. A no-TP1 case enters only after a complete, gap-free post-Stop horizon; gaps and replay-end truncations are excluded. Structural factors use only READY 15M/1H context available at Stop. Variable-length post-Stop reclaim and close-count observations are kept descriptive and are not used as Stop-context comparison factors.";
+const recoveryHorizonMinutes=Number((D.post_stop_recovery_audit||{}).post_stop_horizon_minutes)||480;
+comparisonSummary.textContent="Comparison uses only STOP_BEFORE_TP1 cases. The post-Stop observation window spans "+recoveryHorizonMinutes+" minutes from the Stop-touch candle; a no-TP1 case is eligible only after all subsequent 1M candles in that window are present without gaps. Structural factors use only READY 15M/1H context available at Stop. Variable-length post-Stop reclaim and close-count observations are descriptive and are not used as Stop-context comparison factors.";
 comparisonSpecs.forEach(([label,key])=>{
  const value=(comparisonAudit.by_cohort||{})[key]||{};
  const ready=value.context_ready_counts||{},sweep=value.sweep_reclaim_counts||{},choch=value.choch_candidate_counts||{};
