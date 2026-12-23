@@ -9937,6 +9937,50 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(candles[0]["taker_buy_quote_volume"], 300.0)
             self.assertEqual(candles[1]["open_time_ms"], start + 5 * 60_000)
 
+    def test_native_five_minute_candles_are_preferred_and_fill_database_gaps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            start = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+            native = MonthlyMarketDatabaseTests._candle(
+                start, interval="5m", close_ms=start + 5 * 60_000 - 1,
+            )
+            native["market"] = "BINANCE_SPOT"
+            native["quote_volume"] = 777.0
+            native["taker_buy_quote_volume"] = 444.0
+            native_saved = manager.save_candles(
+                [native], source="BINANCE_SPOT_PUBLIC_KLINES",
+            )
+            self.assertEqual(native_saved["inserted"], 1)
+
+            minute_rows = []
+            for index in range(10):
+                item = MonthlyMarketDatabaseTests._candle(
+                    start + index * 60_000, interval="1m",
+                    close_ms=start + (index + 1) * 60_000 - 1,
+                )
+                item["market"] = "BINANCE_SPOT"
+                item["quote_volume"] = 100.0
+                item["taker_buy_base_volume"] = 3.0
+                item["taker_buy_quote_volume"] = 60.0
+                minute_rows.append(item)
+            minute_saved = manager.save_candles(
+                minute_rows, source="BINANCE_SPOT_PUBLIC_KLINES",
+            )
+            self.assertEqual(minute_saved["inserted"], 10)
+
+            candles = MARKET_DB.read_ohlcv_range(
+                temp, "SPOT", "5m", start, start + 10 * 60_000 - 1,
+            )
+            self.assertEqual(len(candles), 2)
+            # Native 5m data wins over overlapping 1m-derived data.
+            self.assertEqual(candles[0]["quote_volume"], 777.0)
+            self.assertEqual(candles[0]["taker_buy_quote_volume"], 444.0)
+            # The second 5m bucket is derived only because no native row exists.
+            self.assertEqual(candles[1]["open_time_ms"], start + 5 * 60_000)
+            self.assertEqual(candles[1]["quote_volume"], 500.0)
+            self.assertEqual(candles[1]["taker_buy_quote_volume"], 300.0)
+
     def test_incomplete_one_minute_group_is_not_interpolated(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
