@@ -2228,7 +2228,18 @@
       "Sparse validated CoinGlass Key Levels snapshots were applied as-of their capture times; full heatmap maps/images are not stored.",
       "Historical executable ticker was not simulated.",
       "Intrabar fill order, fees and PnL were not simulated."
-    ]
+    ],
+    "derived_replay_audits": {
+      "stop_recovery_structure_wick_audit": {
+        "version": "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0",
+        "method": "DERIVED_FROM_PERSISTED_EFD_STOP_CASE_RECORDS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "original_source_revision_preserved": true,
+        "case_count": 81,
+        "joint_interaction_case_count": 81
+      }
+    }
   },
   "summary": {
     "replay_bars_15m": 2911,
@@ -543508,6 +543519,722 @@
         }
       ],
       "interpretation_policy": "Only contiguous closed 1M candles strictly after the Stop-touch candle are used. The recovery observation window spans 480 minutes from the Stop-touch candle, excluding that candle itself. A no-TP1 result is complete only after all post-Stop minutes in this window are present without gaps. A level reclaim means a later candle close returned to the favorable side of that level; a wick touch alone does not count. TP1-after-Stop is a retrospective OHLC sequence, not proof of a real fill, causal Stop error, or executable alternative."
+    },
+    "stop_recovery_structure_wick_audit": {
+      "version": "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "stop_case_count": 81,
+      "joint_interaction_case_count": 81,
+      "excluded_1h_context_not_ready_count": 0,
+      "excluded_wick_penetration_unknown_count": 0,
+      "post_stop_horizon_minutes": 480,
+      "outcome_denominator_policy": "All STOP_BEFORE_TP1 cases are counted in descriptive case and close-reclaim counts. Recovery rate uses only post_stop_tp1_reached=true or false, where false requires a complete contiguous post-Stop horizon. UNKNOWN_OR_INCOMPLETE outcomes are reported separately and excluded from recovery-rate denominators. The joint interaction includes only cases with READY 1H structure_state available strictly as-of Stop and a known non-negative Stop wick penetration in planned-risk units. 1H structure and wick are as-of-Stop descriptors; post-Stop TP1 is the retrospective outcome. This audit is diagnostic only and cannot alter V2 Entry/Stop authority.",
+      "by_reclaim_status": {
+        "CLOSE_RECLAIMED": {
+          "case_count": 44,
+          "close_reclaimed_count": 44,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 9,
+          "tp1_not_reached_complete_horizon_count": 34,
+          "unknown_or_incomplete_outcome_count": 1,
+          "eligible_recovery_comparison_count": 43,
+          "recovery_rate_pct": 20.93,
+          "recovery_rate_wilson_95_ci_pct": [
+            11.42,
+            35.21
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "CLOSE_NOT_RECLAIMED": {
+          "case_count": 37,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 37,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 5,
+          "tp1_not_reached_complete_horizon_count": 32,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 37,
+          "recovery_rate_pct": 13.51,
+          "recovery_rate_wilson_95_ci_pct": [
+            5.91,
+            27.98
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "CLOSE_RECLAIM_UNKNOWN": {
+          "case_count": 0,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 0,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 0,
+          "recovery_rate_pct": null,
+          "recovery_rate_wilson_95_ci_pct": null,
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        }
+      },
+      "by_side": {
+        "LONG": {
+          "case_count": 30,
+          "close_reclaimed_count": 19,
+          "close_not_reclaimed_count": 11,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 6,
+          "tp1_not_reached_complete_horizon_count": 23,
+          "unknown_or_incomplete_outcome_count": 1,
+          "eligible_recovery_comparison_count": 29,
+          "recovery_rate_pct": 20.69,
+          "recovery_rate_wilson_95_ci_pct": [
+            9.85,
+            38.39
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "SHORT": {
+          "case_count": 51,
+          "close_reclaimed_count": 25,
+          "close_not_reclaimed_count": 26,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 8,
+          "tp1_not_reached_complete_horizon_count": 43,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 51,
+          "recovery_rate_pct": 15.69,
+          "recovery_rate_wilson_95_ci_pct": [
+            8.17,
+            28.01
+          ],
+          "sample_size_tier": "LARGE",
+          "small_sample_flag": false
+        }
+      },
+      "by_wick_bucket": {
+        "0_10_TO_0_25R": {
+          "case_count": 24,
+          "close_reclaimed_count": 12,
+          "close_not_reclaimed_count": 12,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 3,
+          "tp1_not_reached_complete_horizon_count": 21,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 24,
+          "recovery_rate_pct": 12.5,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.34,
+            31.0
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "0_25_TO_0_50R": {
+          "case_count": 14,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 10,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 12,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 14,
+          "recovery_rate_pct": 14.29,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.01,
+            39.94
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "0_50R_OR_MORE": {
+          "case_count": 9,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 9,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 8,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 9,
+          "recovery_rate_pct": 11.11,
+          "recovery_rate_wilson_95_ci_pct": [
+            1.99,
+            43.5
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "0_TO_0_10R": {
+          "case_count": 34,
+          "close_reclaimed_count": 28,
+          "close_not_reclaimed_count": 6,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 8,
+          "tp1_not_reached_complete_horizon_count": 25,
+          "unknown_or_incomplete_outcome_count": 1,
+          "eligible_recovery_comparison_count": 33,
+          "recovery_rate_pct": 24.24,
+          "recovery_rate_wilson_95_ci_pct": [
+            12.83,
+            41.02
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        }
+      },
+      "by_1h_structure_state": {
+        "BEARISH_SEQUENCE": {
+          "case_count": 40,
+          "close_reclaimed_count": 18,
+          "close_not_reclaimed_count": 22,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 6,
+          "tp1_not_reached_complete_horizon_count": 34,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 40,
+          "recovery_rate_pct": 15.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            7.06,
+            29.07
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "BULLISH_SEQUENCE": {
+          "case_count": 18,
+          "close_reclaimed_count": 10,
+          "close_not_reclaimed_count": 8,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 16,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 18,
+          "recovery_rate_pct": 11.11,
+          "recovery_rate_wilson_95_ci_pct": [
+            3.1,
+            32.8
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE": {
+          "case_count": 23,
+          "close_reclaimed_count": 16,
+          "close_not_reclaimed_count": 7,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 6,
+          "tp1_not_reached_complete_horizon_count": 16,
+          "unknown_or_incomplete_outcome_count": 1,
+          "eligible_recovery_comparison_count": 22,
+          "recovery_rate_pct": 27.27,
+          "recovery_rate_wilson_95_ci_pct": [
+            13.15,
+            48.15
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        }
+      },
+      "joint_1h_state_wick_side_reclaim": {
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 0,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 100.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 1,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 5,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            43.45
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 5,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 4,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 20.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            3.62,
+            62.45
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_25_TO_0_50R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 7,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 7,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 7,
+          "recovery_rate_pct": 28.57,
+          "recovery_rate_wilson_95_ci_pct": [
+            8.22,
+            64.11
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_25_TO_0_50R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 3,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            56.15
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_50R_OR_MORE|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_50R_OR_MORE|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 4,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 25.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 3,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            56.15
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 25.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 5,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            43.45
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 3,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            56.15
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 2,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_25_TO_0_50R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_25_TO_0_50R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 1,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_50R_OR_MORE|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 2,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_TO_0_10R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 4,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            48.99
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 0,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 100.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 3,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 33.33,
+          "recovery_rate_wilson_95_ci_pct": [
+            6.15,
+            79.23
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 2,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 25.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_25_TO_0_50R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_25_TO_0_50R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_50R_OR_MORE|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 2,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_TO_0_10R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_TO_0_10R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 5,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 3,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 1,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 75.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            30.06,
+            95.44
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 7,
+          "close_reclaimed_count": 7,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 7,
+          "recovery_rate_pct": 28.57,
+          "recovery_rate_wilson_95_ci_pct": [
+            8.22,
+            64.11
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        }
+      },
+      "sample_size_note": "Every joint cell is reported, including VERY_SMALL and SMALL samples. Wilson 95% intervals describe uncertainty; no cell is a validated predictive rule."
     }
   },
   "events": [
