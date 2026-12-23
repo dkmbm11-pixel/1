@@ -18965,10 +18965,12 @@ class HistoricalReplayEngine:
             source_times_set = set(source_times)
             shared_times = set(shared_times_list)
             panel_union_times = set()
+            invalid_panel_bounds = 0
             for panel in panels:
                 panel_start = stamp(panel.get("candle_start_ms"))
                 panel_end = stamp(panel.get("candle_end_ms"))
                 if panel_start is None or panel_end is None or panel_end < panel_start:
+                    invalid_panel_bounds += 1
                     continue
                 panel_union_times.update(
                     time_ms for time_ms in source_times_set
@@ -18987,7 +18989,11 @@ class HistoricalReplayEngine:
             return {
                 "status": (
                     "PASS"
-                    if not panel_missing and not shared_outside_panels and duplicate_shared == 0
+                    if (
+                        not panel_missing and not shared_outside_panels
+                        and duplicate_shared == 0 and duplicate_source == 0
+                        and invalid_panel_bounds == 0
+                    )
                     else "DEGRADED"
                 ),
                 "source_candle_count": len(source_rows),
@@ -18997,6 +19003,7 @@ class HistoricalReplayEngine:
                 "shared_unique_timestamp_count": len(shared_times),
                 "shared_duplicate_timestamp_count": duplicate_shared,
                 "detail_panel_count": len(panels),
+                "invalid_detail_panel_bounds_count": invalid_panel_bounds,
                 "detail_window_source_candle_count": len(panel_union_times),
                 "detail_window_missing_from_shared_count": len(panel_missing),
                 "shared_outside_detail_windows_count": len(shared_outside_panels),
