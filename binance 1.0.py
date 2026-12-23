@@ -16999,10 +16999,15 @@ class HistoricalReplayEngine:
                 event_prefix + "_event_reference",
                 event_prefix + "_sweep_extreme",
             )
-            event_present = any(
-                snapshot.get(key) not in (None, "", False)
-                for key in event_detail_fields
-            ) or event_time is not None
+            event_type = str(snapshot.get(event_prefix + "_event_type") or "").strip().upper()
+            event_present = (
+                any(snapshot.get(event_prefix + suffix) is True for suffix in (
+                    "_sweep_detected", "_reclaim_confirmed",
+                    "_directional_rejection_confirmed",
+                ))
+                or event_type not in ("", "NONE", "NO_EVENT", "UNKNOWN", "NOT_AVAILABLE")
+                or event_time is not None
+            )
             if not event_present:
                 snapshot[event_prefix + "_event_time_integrity"] = "NO_EVENT"
             elif event_time is None:
@@ -17024,8 +17029,7 @@ class HistoricalReplayEngine:
             choch_confirmed_key = event_prefix + "_choch_confirmed"
             choch_state_key = event_prefix + "_choch_evaluation_state"
             choch_present = (
-                snapshot.get(choch_confirmed_key) not in (None, "", False)
-                or snapshot.get(choch_state_key) not in (None, "")
+                snapshot.get(choch_confirmed_key) is True
                 or choch_time is not None
             )
             if not choch_present:
