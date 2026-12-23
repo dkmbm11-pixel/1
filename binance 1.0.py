@@ -17866,6 +17866,67 @@ class HistoricalReplayEngine:
                             }
                 return indexed
 
+            def complement_horizon(phase, cohort_key, factor, excluded_value, horizon):
+                # Compare a factor value with every other observed value of that
+                # same factor inside the same phase and side/source/resolution.
+                # Buckets are mutually exclusive for one factor, so counts can
+                # be safely pooled without duplicating setups.
+                cohort = (
+                    (phase.get("by_side_source_resolution_and_factor") or {}).get(cohort_key) or {}
+                )
+                values = ((cohort.get("factors") or {}).get(factor) or {})
+                other_groups = [
+                    group for value, group in values.items()
+                    if str(value) != str(excluded_value)
+                ]
+                if not other_groups:
+                    return None
+
+                count_fields = (
+                    "case_count",
+                    "complete_horizon_count",
+                    "incomplete_horizon_count",
+                    "profit_1r_first_count",
+                    "loss_1r_first_count",
+                    "same_candle_ambiguous_count",
+                    "no_1r_touch_complete_horizon_count",
+                    "unknown_incomplete_no_barrier_count",
+                )
+                totals = {field: 0 for field in count_fields}
+                for group in other_groups:
+                    stats = compact_factor_horizon(group, horizon) or {}
+                    for field in count_fields:
+                        totals[field] += int(stats.get(field) or 0)
+
+                resolved = totals["profit_1r_first_count"] + totals["loss_1r_first_count"]
+                profit = totals["profit_1r_first_count"]
+                totals.update({
+                    "resolved_first_barrier_count": resolved,
+                    "profit_1r_first_rate_pct_of_resolved_barriers": (
+                        round(profit / resolved * 100, 2) if resolved else None
+                    ),
+                    "profit_1r_first_wilson_95_ci_pct": wilson(profit, resolved),
+                    "sample_size_tier": sample_tier(resolved),
+                    "complement_bucket_count": len(other_groups),
+                    "comparison_definition": (
+                        "ALL_OTHER_OBSERVED_VALUES_OF_THIS_FACTOR_IN_SAME_PHASE_AND_COHORT"
+                    ),
+                })
+                return totals
+
+            def bucket_vs_complement_rate_pp(bucket_stats, complement_stats):
+                bucket_rate = (
+                    bucket_stats.get("profit_1r_first_rate_pct_of_resolved_barriers")
+                    if bucket_stats else None
+                )
+                complement_rate = (
+                    complement_stats.get("profit_1r_first_rate_pct_of_resolved_barriers")
+                    if complement_stats else None
+                )
+                if bucket_rate is None or complement_rate is None:
+                    return None
+                return round(bucket_rate - complement_rate, 2)
+
             discovery_index = index_phase(discovery_phase)
             holdout_index = index_phase(holdout_phase)
             all_keys = sorted(set(discovery_index) | set(holdout_index))
@@ -17930,6 +17991,21 @@ class HistoricalReplayEngine:
 
                 d_ci = d4.get("profit_1r_first_wilson_95_ci_pct") if d4 else None
                 h_ci = h4.get("profit_1r_first_wilson_95_ci_pct") if h4 else None
+                bucket_meta = discovery_item or holdout_item
+                d_complement_4h = (
+                    complement_horizon(discovery_phase, key[0], bucket_meta["factor"], bucket_meta["value"], "4h")
+                    if discovery_item else None
+                )
+                h_complement_4h = (
+                    complement_horizon(holdout_phase, key[0], bucket_meta["factor"], bucket_meta["value"], "4h")
+                    if holdout_item else None
+                )
+                d_bucket_lift = bucket_vs_complement_rate_pp(d4, d_complement_4h)
+                h_bucket_lift = bucket_vs_complement_rate_pp(h4, h_complement_4h)
+                lift_change = (
+                    round(h_bucket_lift - d_bucket_lift, 2)
+                    if d_bucket_lift is not None and h_bucket_lift is not None else None
+                )
                 ci_overlap = (
                     max(d_ci[0], h_ci[0]) <= min(d_ci[1], h_ci[1])
                     if isinstance(d_ci, list) and len(d_ci) == 2
@@ -17968,25 +18044,29 @@ class HistoricalReplayEngine:
                 else:
                     sample_status = "RESOLVED_SAMPLE_FLOOR_MET_FOR_DESCRIPTION"
 
-                item = discovery_item or holdout_item
                 rows.append({
-                    "side": item["side"],
-                    "source": item["source"],
-                    "resolution": item["resolution"],
+                    "side": bucket_meta["side"],
+                    "source": bucket_meta["source"],
+                    "resolution": bucket_meta["resolution"],
                     "cohort_key": key[0],
-                    "factor": item["factor"],
-                    "value": item["value"],
+                    "factor": bucket_meta["factor"],
+                    "value": bucket_meta["value"],
                     "comparison_state": comparison_state,
                     "discovery": discovery_horizons,
                     "holdout": holdout_horizons,
                     "holdout_minus_discovery_4h_rate_pp": rate_delta,
+                    "discovery_complement_4h": d_complement_4h,
+                    "holdout_complement_4h": h_complement_4h,
+                    "discovery_bucket_vs_complement_4h_rate_pp": d_bucket_lift,
+                    "holdout_bucket_vs_complement_4h_rate_pp": h_bucket_lift,
+                    "holdout_minus_discovery_bucket_lift_4h_pp": lift_change,
                     "wilson_95_ci_overlap_4h": ci_overlap,
                     "direction_vs_50_4h": direction,
                     "sample_status_4h": sample_status,
                 })
 
             return {
-                "version": "ENTRY_FACTOR_REPLICATION_AUDIT_1.0",
+                "version": "ENTRY_FACTOR_REPLICATION_AUDIT_1.1",
                 "status": (
                     "READY" if counts["matched"] else "NO_MATCHED_FACTOR_BUCKETS"
                 ),
@@ -18011,7 +18091,10 @@ class HistoricalReplayEngine:
                 "interpretation": (
                     "This is a descriptive exact-bucket replication check, not a strategy selector. "
                     "It compares candidate-as-of factor values in purged Discovery against later Holdout. "
-                    "The 50% reference is descriptive only and does not account for fees, slippage, "
+                    "Each bucket also has a within-phase complement contrast against all other observed values "
+                    "of the same factor in the same side/source/resolution cohort; this is descriptive, not causal "
+                    "and is not corrected for multiple comparisons. The 50% reference is descriptive only and "
+                    "does not account for fees, slippage, "
                     "position sizing or execution. A resolved sample floor of five per phase is a "
                     "display-quality flag, not statistical proof. Confidence intervals and no-touch/"
                     "incomplete outcomes remain visible; one-sided buckets are not treated as replicated."
@@ -18024,8 +18107,8 @@ class HistoricalReplayEngine:
         replication_audit = factor_replication_audit(discovery_phase, holdout_phase)
 
         chronological_validation = {
-            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.3",
-            "factor_validation_version": "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.1",
+            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.4",
+            "factor_validation_version": "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.2",
             "factor_replication_version": replication_audit["version"],
             "status": (
                 "READY" if len(chronological_discovery) >= 2 and len(chronological_holdout) >= 2
@@ -18068,7 +18151,7 @@ class HistoricalReplayEngine:
         }
 
         return {
-            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.5",
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.6",
             "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
             "diagnostic_only": True,
             "decision_engine_v2_changed": False,
