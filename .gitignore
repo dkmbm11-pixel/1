@@ -13,3 +13,9 @@
 *.db-wal
 *.db-shm
 *.db.gz
+
+# Private Binance Vision archives (never add to GitHub Releases)
+/.binance_vision_cache/
+/binance_vision_archive.sqlite3
+/binance_vision_archive.sqlite3-wal
+/binance_vision_archive.sqlite3-shm
