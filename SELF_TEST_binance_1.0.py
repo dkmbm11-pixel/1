@@ -10250,7 +10250,10 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
             summary["failure_pattern_counts"]["GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES"],
             2,
         )
-        self.assertIn("do not prove a permanent Binance block", summary["interpretation"])
+        self.assertIn(
+            "HTTP 202 remains an unclassified non-final response",
+            summary["interpretation"],
+        )
 
     def test_get_json_stops_host_fallback_on_ip_rate_limit_and_keeps_retry_after(self):
         calls = []
