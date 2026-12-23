@@ -10,6 +10,7 @@ on:
       - "binance_decision_engine.py"
       - "binance_market_database.py"
       - "binance_market_collector.py"
+      - "render_replay_efd21_profile.py"
       - ".github/workflows/collect-binance-market-data.yml"
       - ".github/workflows/validate-binance-1.0.yml"
   workflow_dispatch:
