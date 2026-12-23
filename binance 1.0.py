@@ -18992,16 +18992,16 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
 <div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
-<div class="panel"><h2>Entry Signal Event Study · 1.5</h2><div id="entryStudySummary" class="muted"></div>
+<div class="panel"><h2>Entry Signal Event Study · 1.6</h2><div id="entryStudySummary" class="muted"></div>
 <h3>Chronological discovery vs later holdout · 70/30 target</h3>
 <div id="entryStudyChronologySummary" class="muted"></div>
 <div class="tablewrap"><table id="entryStudyChronologyTable"><thead><tr><th>Phase</th><th>Cohort</th><th>Setups</th><th>1H complete</th><th>1H +1R</th><th>1H -1R</th><th>1H ambiguous</th><th>1H no touch</th><th>1H +1R %</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no touch</th><th>4H +1R %</th><th>4H Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Factor cohorts · chronological Discovery vs Holdout</h3>
 <div id="entryStudyPhaseFactorSummary" class="muted">Factor values are grouped only within each phase after Discovery outcome-window purge. Only lookahead-safe candidate snapshots are included; missing values remain UNKNOWN.</div>
 <div class="tablewrap"><table id="entryStudyPhaseFactorTable"><thead><tr><th>Phase</th><th>Side</th><th>V2 source</th><th>Path resolution</th><th>Factor</th><th>As-of value</th><th>n</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no-touch</th><th>4H unknown</th><th>4H +1R rate</th><th>Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
-<h3>Factor replication consistency · exact cohort and value match</h3>
-<div id="entryStudyReplicationSummary" class="muted">Comparing the same side/source/path-resolution/factor/value in purged Discovery and later Holdout. This is descriptive, not a strategy selector.</div>
-<div class="tablewrap"><table id="entryStudyReplicationTable"><thead><tr><th>Match</th><th>Side</th><th>Source</th><th>Resolution</th><th>Factor</th><th>As-of value</th><th>Discovery n</th><th>Discovery 4H rate (success/resolved)</th><th>Discovery CI</th><th>Holdout n</th><th>Holdout 4H rate (success/resolved)</th><th>Holdout CI</th><th>Holdout − Discovery</th><th>CI overlap</th><th>Sample status</th><th>Direction vs 50%</th></tr></thead><tbody></tbody></table></div>
+<h3>Factor replication & complement consistency · exact cohort and value match</h3>
+<div id="entryStudyReplicationSummary" class="muted">Each factor value is compared with all other observed values of the same factor inside the same side/source/resolution cohort and phase. Complement contrasts are descriptive, not causal.</div>
+<div class="tablewrap"><table id="entryStudyReplicationTable"><thead><tr><th>Match</th><th>Side</th><th>Source</th><th>Resolution</th><th>Factor</th><th>As-of value</th><th>Discovery n</th><th>Discovery 4H rate (success/resolved)</th><th>Discovery CI</th><th>Discovery complement 4H rate</th><th>Discovery bucket − complement</th><th>Holdout n</th><th>Holdout 4H rate (success/resolved)</th><th>Holdout CI</th><th>Holdout complement 4H rate</th><th>Holdout bucket − complement</th><th>Lift change</th><th>Holdout − Discovery</th><th>CI overlap</th><th>Sample status</th><th>Direction vs 50%</th></tr></thead><tbody></tbody></table></div>
 <h3>By side and V2 source · fixed horizons</h3>
 <div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Candidate-time factors · split by side</h3><div id="entryStudyScopeSummary" class="muted"></div>
@@ -19307,7 +19307,8 @@ replicationSummary.textContent=
  " · Holdout-only: "+(replication.holdout_only_bucket_count||0)+
  " · Matched but underpowered: "+(replication.underpowered_matched_bucket_count||0)+
  " · 4H 95% Wilson CI overlap: "+(replication.wilson_95_ci_overlap_count_4h||0)+
- " · Five resolved barriers per phase is only a descriptive sample-floor flag. 50% is not a fee-adjusted break-even threshold; this audit does not select factors or alter V2 Entry.";
+ " · Complement = all other observed values of the same factor within the same side/source/resolution cohort and phase. Lift = bucket rate minus complement rate; lift change compares Holdout with Discovery. "+
+ "Five resolved barriers per phase is only a descriptive sample-floor flag. 50% is not a fee-adjusted break-even threshold; this audit does not select factors or alter V2 Entry.";
 const replicationBody=$("entryStudyReplicationTable").querySelector("tbody");
 function replicationRate(stats){
  if(!stats)return "—";
@@ -19323,7 +19324,12 @@ function replicationCi(stats){
  const cells=[
   item.comparison_state,item.side,item.source,item.resolution,item.factor,item.value,
   d?.case_count??"—",replicationRate(d),replicationCi(d),
+  replicationRate(item.discovery_complement_4h),replicationCi(item.discovery_complement_4h),
+  item.discovery_bucket_vs_complement_4h_rate_pp==null?"—":item.discovery_bucket_vs_complement_4h_rate_pp+" pp",
   h?.case_count??"—",replicationRate(h),replicationCi(h),
+  replicationRate(item.holdout_complement_4h),replicationCi(item.holdout_complement_4h),
+  item.holdout_bucket_vs_complement_4h_rate_pp==null?"—":item.holdout_bucket_vs_complement_4h_rate_pp+" pp",
+  item.holdout_minus_discovery_bucket_lift_4h_pp==null?"—":item.holdout_minus_discovery_bucket_lift_4h_pp+" pp",
   item.holdout_minus_discovery_4h_rate_pp==null?"—":item.holdout_minus_discovery_4h_rate_pp+" pp",
   item.wilson_95_ci_overlap_4h==null?"—":(item.wilson_95_ci_overlap_4h?"Yes":"No"),
   item.sample_status_4h,item.direction_vs_50_4h
