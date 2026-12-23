@@ -11459,6 +11459,42 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
         self.assertEqual(payload["status"], "NO_DATASETS")
         self.assertEqual(exit_code, 2)
 
+    def test_vision_archive_audit_only_reads_cache_without_network_sync(self):
+        import io
+
+        class FakeCache:
+            db_path = "private-cache.sqlite3"
+
+            def coverage_report(self, market, interval, start_ms, end_ms, symbol="BTCUSDT"):
+                self.request = (market, interval, start_ms, end_ms, symbol)
+                return {
+                    "status": "PARTIAL",
+                    "expected_rows": 288,
+                    "actual_unique_rows": 287,
+                    "gap_count": 1,
+                    "missing_open_time_samples_ms": [1796083200000],
+                }
+
+            def sync_range(self, *args, **kwargs):
+                raise AssertionError("Audit-only mode must never download archives.")
+
+        fake_cache = FakeCache()
+        output = io.StringIO()
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=fake_cache):
+            with patch("sys.stdout", output):
+                exit_code = VISION_ARCHIVE.main([
+                    "--market", "FUTURES", "--intervals", "5m,15m",
+                    "--start", "2026-12-01", "--end", "2026-12-02",
+                    "--audit-only",
+                ])
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["status"], "PARTIAL")
+        self.assertEqual(payload["mode"], "AUDIT_ONLY")
+        self.assertEqual(len(payload["datasets"]), 2)
+        self.assertEqual(payload["datasets"][0]["coverage"]["gap_count"], 1)
+        self.assertEqual(fake_cache.request[0:2], ("FUTURES", "15m"))
+        self.assertEqual(exit_code, 1)
+
     def test_missing_vision_module_bootstrap_downloads_valid_module_atomically(self):
         payload = Path(VISION_ARCHIVE.__file__).read_bytes()
 

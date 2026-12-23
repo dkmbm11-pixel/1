@@ -573,14 +573,42 @@ def main(argv=None):
                         help="Optional private local cache folder; default is under LOCALAPPDATA.")
     parser.add_argument("--force", action="store_true",
                         help="Re-download archives even when a checksum-verified copy is cached.")
+    parser.add_argument("--audit-only", action="store_true",
+                        help="Inspect local cache coverage without downloading or making network requests.")
     args = parser.parse_args(argv)
     cache = BinanceVisionLocalCache(args.cache_dir)
+    intervals = [item.strip() for item in args.intervals.split(",") if item.strip()]
     summaries = []
-    for interval in [item.strip() for item in args.intervals.split(",") if item.strip()]:
-        summaries.append(cache.sync_range(
-            args.market, interval, args.start, args.end,
-            symbol=args.symbol, force=args.force,
-        ))
+    if args.audit_only:
+        start_date = _as_date(args.start)
+        end_date = _as_date(args.end)
+        if end_date < start_date:
+            parser.error("--end must be on or after --start.")
+        start_ms = int(datetime.combine(
+            start_date, datetime.min.time(), tzinfo=timezone.utc,
+        ).timestamp() * 1000)
+        end_ms = int(datetime.combine(
+            end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc,
+        ).timestamp() * 1000) - 1
+        for interval in intervals:
+            coverage = cache.coverage_report(
+                args.market, interval, start_ms, end_ms, symbol=args.symbol,
+            )
+            summaries.append({
+                "market": args.market,
+                "symbol": str(args.symbol).upper(),
+                "interval": interval,
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "coverage": coverage,
+                "mode": "AUDIT_ONLY",
+            })
+    else:
+        for interval in intervals:
+            summaries.append(cache.sync_range(
+                args.market, interval, args.start, args.end,
+                symbol=args.symbol, force=args.force,
+            ))
     dataset_statuses = [
         str((item.get("coverage") or {}).get("status") or "UNKNOWN")
         for item in summaries
@@ -593,6 +621,7 @@ def main(argv=None):
         overall_status = "PARTIAL"
     print(json.dumps({
         "status": overall_status,
+        "mode": "AUDIT_ONLY" if args.audit_only else "SYNC",
         "storage_scope": "LOCAL_USER_CACHE_NOT_GITHUB_RELEASE",
         "cache_database": str(cache.db_path),
         "datasets": summaries,
