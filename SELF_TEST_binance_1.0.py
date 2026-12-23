@@ -10138,10 +10138,14 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
                 MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN,
             )
 
-    def test_collection_request_state_reset_clears_previous_geo_host_blocks(self):
+    def test_collection_request_state_reset_clears_previous_geo_restriction_state(self):
         MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN.add("https://blocked.example")
+        MARKET_COLLECTOR.BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN = True
+
         MARKET_COLLECTOR._reset_collector_request_state()
+
         self.assertEqual(MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN, set())
+        self.assertFalse(MARKET_COLLECTOR.BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN)
 
 
     def test_get_json_fails_over_after_http_451_and_non_final_202(self):
