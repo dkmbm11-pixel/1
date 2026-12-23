@@ -135,11 +135,14 @@ FUTURES_BASES = ("https://fapi.binance.com", "https://fapi1.binance.com", "https
 # A 451 is host-wide geo/policy blocking for this collection run. Remember the
 # host so each interval/dataset does not repeat a request that cannot succeed.
 GEO_BLOCKED_BASES_THIS_RUN = set()
+BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN = False
 
 
 def _reset_collector_request_state():
     """Clear host-level failure memory at the start of every collection run."""
+    global BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN
     GEO_BLOCKED_BASES_THIS_RUN.clear()
+    BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN = False
 INTERVAL_MS = {
     "1m": 60_000, "5m": 300_000, "15m": 900_000,
     "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
@@ -171,14 +174,26 @@ def _binance_http_failure_class(status_code):
 
 
 def _endpoint_failure_diagnostic(endpoint_attempts):
-    """Describe observed endpoint response patterns without guessing the underlying cause."""
-    attempts = [
-        item for item in (endpoint_attempts or [])
-        if isinstance(item, dict) and not item.get("skipped")
+    """Describe observed endpoint response patterns without guessing unless Binance says so."""
+    all_attempts = [
+        item for item in (endpoint_attempts or []) if isinstance(item, dict)
     ]
+    attempts = [item for item in all_attempts if not item.get("skipped")]
     statuses = [int(item.get("http_status") or 0) for item in attempts]
-    classes = {str(item.get("failure_class") or "") for item in attempts}
-    if 451 in statuses and 202 in statuses:
+    classes = {str(item.get("failure_class") or "") for item in all_attempts}
+    restriction_confirmed = any(
+        item.get("location_restriction_confirmed")
+        or item.get("skip_reason") == "BINANCE_LOCATION_RESTRICTION_CONFIRMED_EARLIER_IN_THIS_RUN"
+        for item in all_attempts
+    )
+    if restriction_confirmed:
+        pattern = "BINANCE_LOCATION_RESTRICTION_CONFIRMED"
+        interpretation = (
+            "A Binance API response body explicitly stated service unavailable from a restricted "
+            "location under Binance Eligibility. All configured USD-M Futures API bases were "
+            "skipped for the remainder of this collection run; no Futures market data was accepted."
+        )
+    elif 451 in statuses and 202 in statuses:
         pattern = "GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES"
         interpretation = (
             "At least one configured host returned HTTP 451 and another returned HTTP 202 "
@@ -203,6 +218,8 @@ def _endpoint_failure_diagnostic(endpoint_attempts):
     return {
         "pattern": pattern,
         "attempted_endpoint_count": len(attempts),
+        "skipped_endpoint_count": len(all_attempts) - len(attempts),
+        "location_restriction_confirmed": restriction_confirmed,
         "http_statuses": statuses,
         "failure_classes": sorted(value for value in classes if value),
         "interpretation": interpretation,
@@ -236,14 +253,20 @@ def _collector_failure_diagnostics(results):
         patterns[pattern] = patterns.get(pattern, 0) + 1
         failure_class = str(item.get("api_failure_class") or "UNKNOWN")
         classes[failure_class] = classes.get(failure_class, 0) + 1
+    confirmed_restrictions = sum(
+        1 for item in failed
+        if (item.get("endpoint_failure_diagnostic") or {}).get("location_restriction_confirmed")
+    )
     return {
         "status": "READY" if failed else "NO_FAILED_DATASETS",
         "failed_dataset_count": len(failed),
+        "location_restriction_confirmed_dataset_count": confirmed_restrictions,
         "failure_pattern_counts": patterns,
         "api_failure_class_counts": classes,
         "interpretation": (
-            "Pattern counts summarize endpoint responses only. They do not prove a permanent "
-            "Binance block or diagnose the infrastructure that generated an HTTP 202 response."
+            "Pattern counts summarize endpoint responses. When a response body explicitly "
+            "contains Binance's restricted-location Eligibility message, the cause is classified "
+            "as a location restriction; otherwise HTTP 202 remains an unclassified non-final response."
         ),
     }
 
@@ -299,21 +322,41 @@ def _safe_http_response_diagnostics(response, body_limit=1024):
     return result
 
 
+def _is_explicit_binance_location_restriction(response_diagnostics):
+    """Recognize only Binance's explicit restricted-location eligibility response."""
+    preview = str((response_diagnostics or {}).get("response_body_preview") or "").lower()
+    return (
+        "restricted location" in preview
+        and "eligibility" in preview
+        and "service unavailable" in preview
+    )
+
+
 def _get_json(bases, path, params, api_key=None, timeout=20):
+    global BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN
     query = urlencode(params)
     errors = []
     attempts = []
     for base in bases:
         endpoint = str(base).split("://", 1)[-1].split("/", 1)[0]
         if base in GEO_BLOCKED_BASES_THIS_RUN:
+            skip_reason = (
+                "BINANCE_LOCATION_RESTRICTION_CONFIRMED_EARLIER_IN_THIS_RUN"
+                if BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN
+                else "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN"
+            )
             attempts.append({
                 "endpoint": endpoint,
                 "http_status": 451,
                 "failure_class": "GEO_RESTRICTED",
                 "skipped": True,
-                "skip_reason": "HOST_RETURNED_HTTP_451_EARLIER_IN_THIS_RUN",
+                "skip_reason": skip_reason,
             })
-            errors.append(f"{endpoint}: skipped after earlier HTTP 451 in this collection run")
+            errors.append(
+                f"{endpoint}: skipped after confirmed Binance location restriction"
+                if BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN
+                else f"{endpoint}: skipped after earlier HTTP 451 in this collection run"
+            )
             continue
         headers = {
             "Accept": "application/json",
@@ -334,11 +377,22 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
                         "http_status": status,
                         "failure_class": failure_class,
                     }
-                    attempt.update(_safe_http_response_diagnostics(response))
+                    response_diagnostics = _safe_http_response_diagnostics(response)
+                    attempt.update(response_diagnostics)
+                    location_restricted = _is_explicit_binance_location_restriction(
+                        response_diagnostics,
+                    )
+                    if location_restricted:
+                        BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN = True
+                        GEO_BLOCKED_BASES_THIS_RUN.update(str(item) for item in bases)
+                        attempt["failure_class"] = "GEO_RESTRICTED"
+                        attempt["location_restriction_confirmed"] = True
                     attempts.append(attempt)
-                    errors.append(f"{endpoint}: HTTP {status} ({failure_class})")
-                    # A 202 response is not a completed market-data payload. It is
-                    # treated as a failed endpoint and the next public host is tried.
+                    errors.append(f"{endpoint}: HTTP {status} ({attempt['failure_class']})")
+                    if location_restricted:
+                        break
+                    # A 202 response without Binance's explicit Eligibility message
+                    # remains non-final and the next documented host is tried.
                     continue
                 try:
                     payload = json.loads(response.read().decode("utf-8"))
@@ -378,14 +432,25 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
                 retry_after = None
             if retry_after:
                 attempt["retry_after"] = str(retry_after)[:80]
-            attempt.update(_safe_http_response_diagnostics(exc))
+            response_diagnostics = _safe_http_response_diagnostics(exc)
+            attempt.update(response_diagnostics)
+            location_restricted = _is_explicit_binance_location_restriction(
+                response_diagnostics,
+            )
+            if location_restricted:
+                BINANCE_LOCATION_RESTRICTION_CONFIRMED_THIS_RUN = True
+                GEO_BLOCKED_BASES_THIS_RUN.update(str(item) for item in bases)
+                attempt["failure_class"] = "GEO_RESTRICTED"
+                attempt["location_restriction_confirmed"] = True
             attempts.append(attempt)
-            if status == 451:
+            if status == 451 and not location_restricted:
                 GEO_BLOCKED_BASES_THIS_RUN.add(base)
             detail = f"{endpoint}: HTTP {status} ({failure_class})"
             if retry_after:
                 detail += f"; Retry-After={retry_after}s"
             errors.append(detail)
+            if location_restricted:
+                break
             # Binance 418/429 usually indicate an IP-level ban/rate limit. Do not
             # fan out the same request to alternate hosts and worsen the ban.
             if status in (418, 429):

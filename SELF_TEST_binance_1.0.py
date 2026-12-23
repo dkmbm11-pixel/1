@@ -10061,6 +10061,62 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
         finally:
             MARKET_COLLECTOR._reset_collector_request_state()
 
+    def test_explicit_binance_location_restriction_stops_all_futures_hosts_for_run(self):
+        calls = []
+        message = (
+            '{"code":0,"msg":"Service unavailable from a restricted location '
+            "according to 'b. Eligibility' in https://www.binance.com/en/terms. "
+            'Please contact customer service if you believe you received this message in error."}'
+        )
+        response = HTTPError(
+            "https://fapi.binance.com/fapi/v1/klines",
+            451,
+            "Unavailable",
+            {"Content-Type": "application/json", "Server": "CloudFront"},
+            __import__("io").BytesIO(message.encode("utf-8")),
+        )
+
+        def fake_urlopen(request, timeout):
+            calls.append(request.full_url.split("/", 3)[2])
+            if len(calls) == 1:
+                raise response
+            raise AssertionError("A confirmed restricted-location response must stop host fallback.")
+
+        MARKET_COLLECTOR._reset_collector_request_state()
+        with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=fake_urlopen):
+            with self.assertRaises(MARKET_COLLECTOR.BinanceAPIRequestError) as caught:
+                MARKET_COLLECTOR._get_json(
+                    MARKET_COLLECTOR.FUTURES_BASES,
+                    "/fapi/v1/klines",
+                    {"symbol": "BTCUSDT", "interval": "1m"},
+                )
+            self.assertEqual(calls, ["fapi.binance.com"])
+            self.assertEqual(
+                MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN,
+                set(MARKET_COLLECTOR.FUTURES_BASES),
+            )
+            attempt = caught.exception.endpoint_attempts[0]
+            self.assertEqual(attempt["failure_class"], "GEO_RESTRICTED")
+            self.assertTrue(attempt["location_restriction_confirmed"])
+            self.assertIn("restricted location", attempt["response_body_preview"].lower())
+
+            with self.assertRaises(MARKET_COLLECTOR.BinanceAPIRequestError) as skipped:
+                MARKET_COLLECTOR._get_json(
+                    MARKET_COLLECTOR.FUTURES_BASES,
+                    "/futures/data/openInterestHist",
+                    {"symbol": "BTCUSDT", "period": "5m"},
+                )
+            self.assertEqual(calls, ["fapi.binance.com"])
+            metadata = MARKET_COLLECTOR._request_failure_metadata(skipped.exception)
+            self.assertEqual(
+                metadata["endpoint_failure_diagnostic"]["pattern"],
+                "BINANCE_LOCATION_RESTRICTION_CONFIRMED",
+            )
+            self.assertEqual(
+                metadata["endpoint_failure_diagnostic"]["skipped_endpoint_count"], 3,
+            )
+        self.assertNotIn("https://data-api.binance.vision", MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN)
+
     def test_collection_request_state_reset_clears_previous_geo_host_blocks(self):
         MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN.add("https://blocked.example")
         MARKET_COLLECTOR._reset_collector_request_state()
