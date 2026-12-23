@@ -104,7 +104,7 @@ def render_existing_html(source: str, html: str, profile: dict) -> str:
         if summary_start < 0:
             raise ValueError("Replay HTML summary initializer was not found.")
         statement_end = html.find(";", summary_start)
-        line_end = html.find("\\n", statement_end)
+        line_end = html.find("\n", statement_end)
         if statement_end < 0 or line_end < 0:
             raise ValueError("Could not locate the end of the summary initializer.")
         html = html[:line_end + 1] + helpers + html[line_end + 1:]
