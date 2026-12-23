@@ -2405,6 +2405,71 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
 
 
 
+    def test_chart_html_renders_efd21_stop_touch_profile_and_group_tables(self):
+        profile = {
+            "status": "READY",
+            "axes_schema_version": "EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE",
+            "stop_case_count": 2,
+            "diagnosed_case_count": 2,
+            "insufficient_evidence_count": 0,
+            "stop_touch_candle_behavior": {
+                "stop_touch_candle_observation_count": 2,
+                "close_reclaim_observation_count": 2,
+                "close_reclaimed_stop_count": 1,
+                "close_not_reclaimed_stop_count": 1,
+                "close_reclaim_rate_pct": 50.0,
+                "median_stop_wick_penetration_r": 0.12,
+                "max_stop_wick_penetration_r": 0.25,
+                "wick_penetration_bucket_counts": {
+                    "NO_WICK_BEYOND_STOP": 0,
+                    "0_TO_0_10R": 1,
+                    "0_10_TO_0_25R": 1,
+                    "0_25_TO_0_50R": 0,
+                    "0_50R_OR_MORE": 0,
+                },
+            },
+            "by_source": {
+                "REVERSAL_EARLY": {
+                    "stop_case_count": 2,
+                    "post_stop_tp1_reached_count": 1,
+                    "stop_touch_candle_behavior": {
+                        "close_reclaim_observation_count": 2,
+                        "close_reclaimed_stop_count": 1,
+                        "close_reclaim_rate_pct": 50.0,
+                        "median_stop_wick_penetration_r": 0.12,
+                        "max_stop_wick_penetration_r": 0.25,
+                    },
+                },
+            },
+            "by_side": {
+                "LONG": {
+                    "stop_case_count": 2,
+                    "post_stop_tp1_reached_count": 1,
+                    "stop_touch_candle_behavior": {
+                        "close_reclaim_observation_count": 2,
+                        "close_reclaimed_stop_count": 1,
+                        "close_reclaim_rate_pct": 50.0,
+                        "median_stop_wick_penetration_r": 0.12,
+                        "max_stop_wick_penetration_r": 0.25,
+                    },
+                },
+            },
+        }
+        html = APP.HistoricalReplayEngine._render_replay_chart_html(
+            {"candles_4h": [], "system_events": [], "path_cases": []},
+            path_audit={},
+            execution_audit={"entry_failure_diagnosis": profile},
+        )
+        self.assertIn("Stop-touch candle profile · EFD 2.1", html)
+        self.assertIn('id="stopTouchBucketTable"', html)
+        self.assertIn('id="stopTouchBySource"', html)
+        self.assertIn('id="stopTouchBySide"', html)
+        self.assertIn("EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE", html)
+        self.assertIn('"close_reclaim_rate_pct":50.0', html)
+        self.assertIn("REVERSAL_EARLY", html)
+        self.assertIn("renderEfdStopTouchProfile()", html)
+
+
 class MajorExtremeEntryScorecardTests(unittest.TestCase):
     def test_scorecard_matches_major_extremes_one_to_one_and_marks_timing(self):
         hour = 60 * 60 * 1000
