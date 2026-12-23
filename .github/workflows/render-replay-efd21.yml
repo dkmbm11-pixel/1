@@ -7,6 +7,7 @@ on:
       - "binance 1.0.py"
       - "render_replay_efd21_profile.py"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json"
+      - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
       - ".github/workflows/render-replay-efd21.yml"
   workflow_dispatch:
 
@@ -47,10 +48,10 @@ jobs:
             python render_replay_efd21_profile.py
             git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
             if git diff --cached --quiet; then
-              echo "Replay JSON and HTML already contain current diagnostic Stop audits."
+              echo "Replay JSON and HTML already contain current diagnostic audits."
               exit 0
             fi
-            git commit -m "Enrich latest Replay with Stop structure-wick recovery audit"
+            git commit -m "Enrich latest Replay with diagnostic scope audits"
             if git push origin HEAD:main; then
               exit 0
             fi
