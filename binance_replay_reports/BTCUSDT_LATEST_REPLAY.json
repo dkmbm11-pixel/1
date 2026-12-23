@@ -3145,7 +3145,7 @@
         "collector_run_id": "f61c389181cd4bec9678474da3491929",
         "collector_record_source": "DATABASE_MANIFEST",
         "failed_dataset_count": 10,
-        "as_of_utc": "2026-12-23T10:42:28.174000+00:00"
+        "as_of_utc": "2026-12-23T10:44:25.178000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -3163,7 +3163,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T10:25:12.195000+00:00",
-      "age_minutes": 17.3,
+      "age_minutes": 19.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -3195,7 +3195,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T10:42:28.174000+00:00",
+      "as_of_utc": "2026-12-23T10:44:25.178000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
@@ -546691,7 +546691,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T10:25:12.195000+00:00",
-      "age_minutes": 17.3,
+      "age_minutes": 19.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -546723,7 +546723,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T10:42:28.174000+00:00",
+      "as_of_utc": "2026-12-23T10:44:25.178000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
