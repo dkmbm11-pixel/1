@@ -225,6 +225,12 @@ python binance_vision_archive.py --market FUTURES --intervals 1m,5m,15m,1h,4h,1d
 python binance_vision_archive.py --market SPOT --intervals 5m --start 2026-01-01 --end 2026-12-22
 ```
 
+The CLI exit code is strict: `0` means every requested interval has complete
+coverage (`READY`), `1` means at least one interval is partial or otherwise
+not ready (`PARTIAL`), and `2` means no interval dataset was selected.
+A `PARTIAL` result must not be treated as a successful complete archive sync by
+batch files or other automation.
+
 Use a closed UTC date range. Whole closed months are requested as monthly archives;
 partial months use daily archives. A missing monthly archive (HTTP 404) falls back to
 daily files. Daily files are expected only after the following UTC day; the current

@@ -11402,6 +11402,63 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
             "2.5", close_raw, "252.5", "12", "1.2", "121.2", "0",
         ]
 
+    def test_vision_archive_cli_returns_success_only_for_complete_coverage(self):
+        import io
+
+        class FakeCache:
+            db_path = "private-cache.sqlite3"
+
+            def sync_range(self, *args, **kwargs):
+                return {"coverage": {"status": "READY"}}
+
+        output = io.StringIO()
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()), \\
+             patch("sys.stdout", output):
+            exit_code = VISION_ARCHIVE.main([
+                "--market", "FUTURES", "--intervals", "5m",
+                "--start", "2026-12-01", "--end", "2026-12-02",
+            ])
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["status"], "READY")
+        self.assertEqual(exit_code, 0)
+
+    def test_vision_archive_cli_returns_nonzero_for_partial_coverage(self):
+        import io
+
+        class FakeCache:
+            db_path = "private-cache.sqlite3"
+
+            def sync_range(self, *args, **kwargs):
+                return {"coverage": {"status": "PARTIAL"}}
+
+        output = io.StringIO()
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()), \\
+             patch("sys.stdout", output):
+            exit_code = VISION_ARCHIVE.main([
+                "--market", "FUTURES", "--intervals", "5m",
+                "--start", "2026-12-01", "--end", "2026-12-02",
+            ])
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["status"], "PARTIAL")
+        self.assertEqual(exit_code, 1)
+
+    def test_vision_archive_cli_reports_empty_dataset_selection(self):
+        import io
+
+        class FakeCache:
+            db_path = "private-cache.sqlite3"
+
+        output = io.StringIO()
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()), \\
+             patch("sys.stdout", output):
+            exit_code = VISION_ARCHIVE.main([
+                "--market", "FUTURES", "--intervals", "",
+                "--start", "2026-12-01", "--end", "2026-12-02",
+            ])
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["status"], "NO_DATASETS")
+        self.assertEqual(exit_code, 2)
+
     def test_missing_vision_module_bootstrap_downloads_valid_module_atomically(self):
         payload = Path(VISION_ARCHIVE.__file__).read_bytes()
 

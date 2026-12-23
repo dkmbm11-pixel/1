@@ -581,13 +581,24 @@ def main(argv=None):
             args.market, interval, args.start, args.end,
             symbol=args.symbol, force=args.force,
         ))
+    dataset_statuses = [
+        str((item.get("coverage") or {}).get("status") or "UNKNOWN")
+        for item in summaries
+    ]
+    if not summaries:
+        overall_status = "NO_DATASETS"
+    elif all(status == "READY" for status in dataset_statuses):
+        overall_status = "READY"
+    else:
+        overall_status = "PARTIAL"
     print(json.dumps({
-        "status": "READY" if summaries and all(item["coverage"]["status"] == "READY" for item in summaries) else "PARTIAL",
+        "status": overall_status,
         "storage_scope": "LOCAL_USER_CACHE_NOT_GITHUB_RELEASE",
         "cache_database": str(cache.db_path),
         "datasets": summaries,
     }, ensure_ascii=False, indent=2))
-    return 0 if summaries else 2
+    # Automation must not mistake incomplete archive coverage for a successful sync.
+    return 0 if overall_status == "READY" else 1 if overall_status == "PARTIAL" else 2
 
 
 if __name__ == "__main__":
