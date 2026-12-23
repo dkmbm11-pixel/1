@@ -1106,6 +1106,10 @@ def build_replay_accounting_audit(report: dict) -> dict:
         "observed": observed,
         "failed_checks": failed_checks,
         "missing_checks": missing_checks,
+        "execution_semantics": {
+            "model": execution.get("model"),
+            "verified_fill_count": verified_fills,
+        },
         "scope_note": (
             "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 "
             "state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. "
