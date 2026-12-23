@@ -19146,7 +19146,7 @@ class HistoricalReplayEngine:
         scope_15m = scope_audit.get("15m") or {}
         scope_1m = scope_audit.get("1m") or {}
         scope_summary = (
-            "Audit " + str(scope_audit.get("status") or "UNAVAILABLE")
+            "CHART_CANDLE_SCOPE_AUDIT_1.0 · Audit " + str(scope_audit.get("status") or "UNAVAILABLE")
             + " · 15M full Replay candles: " + str(scope_15m.get("replay_scope_candle_count") or 0)
             + " · 15M candles in selected detail windows: " + str(scope_15m.get("replay_scope_in_detail_windows_count") or 0)
             + " · Replay candles outside detail windows: " + str(scope_15m.get("replay_scope_outside_detail_windows_count") or 0)
