@@ -1,0 +1,49 @@
+name: Render Binance Replay EFD 2.1 HTML
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "binance 1.0.py"
+      - "render_replay_efd21_profile.py"
+      - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json"
+      - ".github/workflows/render-replay-efd21.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: binance-replay-efd21-html
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout current Replay artifacts
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate and render EFD 2.1 profile
+        run: |
+          python -m py_compile render_replay_efd21_profile.py
+          python render_replay_efd21_profile.py
+
+      - name: Commit refreshed HTML report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
+          if git diff --cached --quiet; then
+            echo "Replay HTML already contains the current EFD 2.1 profile."
+          else
+            git commit -m "Render EFD 2.1 Stop-touch profile in latest Replay HTML"
+            git push
+          fi
