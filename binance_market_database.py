@@ -770,6 +770,43 @@ class MonthlyMarketDatabase:
                 failed_datasets = details.get("failed_datasets")
                 if not isinstance(failed_datasets, list):
                     failed_datasets = []
+                raw_dataset_results = details.get("results")
+                compact_dataset_results = []
+                if isinstance(raw_dataset_results, list):
+                    for result in raw_dataset_results:
+                        if not isinstance(result, dict):
+                            continue
+                        dataset = str(result.get("dataset") or "").strip()
+                        if not dataset:
+                            continue
+                        item = {
+                            "dataset": dataset,
+                            "status": str(result.get("status") or "UNKNOWN").strip().upper(),
+                        }
+                        try:
+                            inserted = int(result.get("inserted") or 0)
+                        except (TypeError, ValueError, OverflowError):
+                            inserted = None
+                        if inserted is not None and inserted >= 0:
+                            item["inserted"] = inserted
+                        months = result.get("months")
+                        if isinstance(months, list):
+                            valid_months = sorted({
+                                str(month) for month in months
+                                if re.fullmatch(r"\d{4}-\d{2}", str(month))
+                            })
+                            if valid_months:
+                                item["months"] = valid_months
+                        compact_dataset_results.append(item)
+
+                restored_months = details.get("restored_months")
+                compact_restored_months = (
+                    sorted({
+                        str(month) for month in restored_months
+                        if re.fullmatch(r"\d{4}-\d{2}", str(month))
+                    })
+                    if isinstance(restored_months, list) else []
+                )
                 compact_details = {
                     "collector": collector,
                     "runtime": {
@@ -777,6 +814,9 @@ class MonthlyMarketDatabase:
                         if key in runtime and runtime[key] is not None
                     },
                     "failed_datasets": [str(item) for item in failed_datasets],
+                    "dataset_results_recorded": isinstance(raw_dataset_results, list),
+                    "dataset_results": compact_dataset_results,
+                    "restored_months": compact_restored_months,
                     "failure_diagnostics": {
                         "failed_dataset_count": int(
                             diagnostics.get("failed_dataset_count") or len(failed_datasets)
