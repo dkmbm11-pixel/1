@@ -9,6 +9,7 @@ explicit. It does not feed Historical Replay automatically.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import csv
 import hashlib
 import io
@@ -225,10 +226,21 @@ class BinanceVisionLocalCache:
         self.db_path = self.directory / "binance_vision_archive.sqlite3"
         self._initialize()
 
+    @contextmanager
     def _connect(self):
+        # sqlite3.Connection.__exit__ commits/rolls back but does not close the
+        # connection. Explicit closure is required on Windows before a local
+        # cache directory can be removed or its database can be replaced.
         connection = sqlite3.connect(str(self.db_path), timeout=30.0)
         connection.row_factory = sqlite3.Row
-        return connection
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def _initialize(self):
         with self._connect() as connection:
