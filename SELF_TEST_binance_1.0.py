@@ -10093,7 +10093,7 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
         self.assertEqual(calls, [
             "fapi.binance.com", "fapi1.binance.com", "fapi2.binance.com",
         ])
-        self.assertFalse(responses[1].read_called)
+        self.assertTrue(responses[1].read_called)
         self.assertTrue(responses[2].read_called)
 
     def test_get_json_rejects_non_array_200_payload_and_fails_over(self):
