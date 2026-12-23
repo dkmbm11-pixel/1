@@ -36,14 +36,14 @@ jobs:
           python -m py_compile render_replay_efd21_profile.py
           python render_replay_efd21_profile.py
 
-      - name: Commit refreshed HTML report
+      - name: Commit enriched Replay JSON and refreshed HTML report
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
+          git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
           if git diff --cached --quiet; then
-            echo "Replay HTML already contains the current EFD 2.1 profile."
+            echo "Replay JSON and HTML already contain the current diagnostic Stop audits."
           else
-            git commit -m "Render EFD 2.1 Stop-touch profile in latest Replay HTML"
+            git commit -m "Enrich latest Replay with Stop structure-wick recovery audit"
             git push
           fi
