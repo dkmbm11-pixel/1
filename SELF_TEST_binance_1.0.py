@@ -11044,6 +11044,99 @@ class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
         self.assertEqual(invalid_cutoff["manifest_updated_after_replay_cutoff"], None)
 
 
+class ReplaySourceFingerprintAuditTests(unittest.TestCase):
+    def _make_project(self, root):
+        contents = {
+            "binance 1.0.py": b"main replay source",
+            "binance_decision_engine.py": b"decision engine source",
+            "binance_market_database.py": b"market database source",
+            "binance_vision_archive.py": b"vision archive source",
+        }
+        for name, payload in contents.items():
+            (root / name).write_bytes(payload)
+        fingerprints = {
+            "binance_1_0_py_sha256": APP.file_sha256(root / "binance 1.0.py"),
+            "binance_decision_engine_py_sha256": APP.file_sha256(root / "binance_decision_engine.py"),
+            "binance_market_database_py_sha256": APP.file_sha256(root / "binance_market_database.py"),
+            "binance_vision_archive_py_sha256": APP.file_sha256(root / "binance_vision_archive.py"),
+            "embedded_replay_engine_sha256": "a" * 64,
+        }
+        report = {
+            "metadata": {
+                "source_revision": "LOCAL_SHA256:" + fingerprints["binance_1_0_py_sha256"],
+                "source_revision_kind": "LOCAL_SOURCE_SHA256",
+                "source_fingerprints": fingerprints,
+                "decision_engine_version": "V2",
+                "decision_engine_authority": "DECISION_ENGINE_V2_ONLY",
+                "historical_metric_coverage": {
+                    "historical_open_interest": {"database_records_used": True},
+                },
+                "binance_vision_local_archive": {
+                    "status": "NOT_USED",
+                    "cache_status": "NOT_FOUND",
+                },
+            },
+        }
+        return report, fingerprints
+
+    def test_all_consumed_sources_match_and_unused_vision_is_explicit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            report, _ = self._make_project(root)
+            audit = REPLAY_RENDERER.build_replay_source_fingerprint_audit(report, root)
+
+        self.assertEqual(audit["status"], "PASS")
+        self.assertEqual(audit["matched_source_count"], 4)
+        self.assertEqual(audit["source_revision_check"]["status"], "MATCH")
+        self.assertEqual(audit["sources"]["binance_vision_archive_py_sha256"]["use_status"], "NOT_USED")
+        self.assertEqual(audit["embedded_replay_engine"]["verification_status"], "NOT_RECOMPUTED_BY_RENDERER")
+
+    def test_used_source_mismatch_fails_but_unused_archive_mismatch_is_nonblocking(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            report, _ = self._make_project(root)
+            (root / "binance_vision_archive.py").write_bytes(b"new unused archive source")
+            unused_audit = REPLAY_RENDERER.build_replay_source_fingerprint_audit(report, root)
+
+            (root / "binance_decision_engine.py").write_bytes(b"changed used decision engine")
+            used_audit = REPLAY_RENDERER.build_replay_source_fingerprint_audit(report, root)
+
+        self.assertEqual(unused_audit["status"], "PASS_WITH_UNUSED_MISMATCH")
+        self.assertEqual(unused_audit["unused_source_mismatch_count"], 1)
+        self.assertEqual(used_audit["status"], "FAIL")
+        self.assertEqual(used_audit["consumed_source_mismatch_count"], 1)
+        self.assertEqual(
+            used_audit["sources"]["binance_decision_engine_py_sha256"]["status"],
+            "MISMATCH_USED",
+        )
+
+    def test_missing_used_source_fingerprint_or_file_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            report, _ = self._make_project(root)
+            (root / "binance_market_database.py").unlink()
+            audit = REPLAY_RENDERER.build_replay_source_fingerprint_audit(report, root)
+
+        self.assertEqual(audit["status"], "FAIL")
+        self.assertEqual(
+            audit["sources"]["binance_market_database_py_sha256"]["status"],
+            "FILE_MISSING_OR_UNREADABLE_USED",
+        )
+
+    def test_source_fingerprint_panel_discloses_use_and_recorded_hash(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            report, fingerprints = self._make_project(root)
+            audit = REPLAY_RENDERER.build_replay_source_fingerprint_audit(report, root)
+        panel = REPLAY_RENDERER.build_replay_source_fingerprint_panel(audit)
+
+        self.assertIn("REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0", panel)
+        self.assertIn("Replay source fingerprint audit", panel)
+        self.assertIn("Vision Archive helper", panel)
+        self.assertIn(fingerprints["binance_vision_archive_py_sha256"], panel)
+        self.assertIn("NOT_USED", panel)
+
+
 class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):
     @staticmethod
     def _stamp(candidate_ms, offset_ms):
