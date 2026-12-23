@@ -433,11 +433,17 @@ def build_collector_freshness_audit(
     failed_datasets = details.get("failed_datasets") or []
     if not isinstance(failed_datasets, list):
         failed_datasets = []
+    # Manifest summaries use dataset_results + dataset_results_recorded.
+    # Replay's embedded SQLite inventory stores capture_runs.details verbatim,
+    # where the Collector's per-dataset list is named "results".
     raw_dataset_results = details.get("dataset_results")
     dataset_results_recorded = (
         details.get("dataset_results_recorded") is True
         and isinstance(raw_dataset_results, list)
     )
+    if not dataset_results_recorded and isinstance(details.get("results"), list):
+        raw_dataset_results = details.get("results")
+        dataset_results_recorded = True
     dataset_results = []
     if dataset_results_recorded:
         for item in raw_dataset_results:

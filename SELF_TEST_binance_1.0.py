@@ -10975,6 +10975,50 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
         self.assertIn("BINANCE_USDM_FUTURES:15m", panel)
         self.assertIn("Status: PARTIAL", panel)
 
+    def test_embedded_capture_run_raw_results_are_used_by_freshness_audit(self):
+        stamp = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp() * 1000)
+        report = self._report("COLLECTOR_SUCCESS", stamp)
+        details = report["metadata"]["market_database"]["inventory"]["latest_collector_run"]["details"]
+        details["collector"] = "LOCAL_WINDOWS"
+        details["results"] = [
+            {
+                "dataset": "BINANCE_USDM_FUTURES:15m",
+                "status": "READY",
+                "inserted": 12,
+                "months": ["2026-12"],
+                "gap_count": 0,
+            },
+            {
+                "dataset": "open_interest",
+                "status": "READY",
+                "inserted": 1270,
+                "months": ["2026-12"],
+            },
+        ]
+
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(
+            report, now_ms=stamp + 5 * 60 * 1000,
+        )
+
+        self.assertEqual(audit["collector_record_source"], "REPLAY_DATABASE_SNAPSHOT")
+        self.assertEqual(audit["collector"], "LOCAL_WINDOWS")
+        self.assertTrue(audit["dataset_results_recorded"])
+        self.assertEqual(audit["inserted_row_count"], 1282)
+        self.assertEqual(audit["inserted_datasets"], [
+            {
+                "dataset": "BINANCE_USDM_FUTURES:15m",
+                "status": "READY",
+                "inserted": 12,
+                "months": ["2026-12"],
+            },
+            {
+                "dataset": "open_interest",
+                "status": "READY",
+                "inserted": 1270,
+                "months": ["2026-12"],
+            },
+        ])
+
     def test_newer_manifest_collector_run_supersedes_stale_replay_inventory_snapshot(self):
         snapshot_stamp = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp() * 1000)
         manifest_stamp = int(datetime(2026, 12, 23, 10, 7, tzinfo=timezone.utc).timestamp() * 1000)
