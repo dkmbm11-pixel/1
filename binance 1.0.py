@@ -180,6 +180,15 @@ except (ModuleNotFoundError, ImportError) as import_error:
             + type(exc).__name__ + ": " + str(exc)
         ) from exc
 
+
+# Binance Vision Kline archives are an optional, private local Replay fallback.
+# They are intentionally not wired into MonthlyMarketDatabase or GitHub Releases.
+try:
+    import binance_vision_archive as BINANCE_VISION_ARCHIVE
+except (ModuleNotFoundError, ImportError):
+    BINANCE_VISION_ARCHIVE = None
+
+
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
 CHART_URL = "https://www.coinglass.com/legend/qnXuVckQ"
@@ -1006,9 +1015,38 @@ class GitHubReplayUploadError(RuntimeError):
         self.status_code = status_code
 
 
+def replay_report_has_private_vision_source(replay_result):
+    """Detect local-only archive usage from in-memory metadata or the saved JSON."""
+    if not isinstance(replay_result, dict):
+        return False
+    metadata = replay_result.get("metadata") if isinstance(replay_result.get("metadata"), dict) else {}
+    vision = metadata.get("binance_vision_local_archive") if isinstance(metadata.get("binance_vision_local_archive"), dict) else {}
+    if vision.get("status") == "USED_LOCAL_ONLY" or vision.get("distribution_policy") == "LOCAL_ONLY_DO_NOT_UPLOAD_OR_SHARE":
+        return True
+    files = replay_result.get("files") if isinstance(replay_result.get("files"), dict) else {}
+    json_value = files.get("json_path")
+    if not json_value:
+        return False
+    try:
+        payload = json.loads(Path(str(json_value)).read_text(encoding="utf-8"))
+        stored_metadata = payload.get("metadata") if isinstance(payload, dict) else {}
+        stored_vision = stored_metadata.get("binance_vision_local_archive") if isinstance(stored_metadata, dict) else {}
+        return bool(
+            isinstance(stored_vision, dict)
+            and (
+                stored_vision.get("status") == "USED_LOCAL_ONLY"
+                or stored_vision.get("distribution_policy") == "LOCAL_ONLY_DO_NOT_UPLOAD_OR_SHARE"
+            )
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 def replay_report_uploadable(replay_result, upload_active=False):
-    """Only enable Replay upload after both saved report artefacts exist."""
+    """Only enable upload when saved files are complete and have no private Vision source."""
     if upload_active or not isinstance(replay_result, dict):
+        return False
+    if replay_report_has_private_vision_source(replay_result):
         return False
     files = replay_result.get("files") if isinstance(replay_result.get("files"), dict) else {}
     json_value, csv_value = files.get("json_path"), files.get("csv_path")
@@ -1061,8 +1099,23 @@ def upload_replay_reports_to_github(token, files, *,
         local_path = Path(str(value))
         if not local_path.is_file() or local_path.suffix.lower() != expected_suffix:
             raise ValueError(f"File Replay không tồn tại hoặc sai định dạng: {local_path.name}")
-        if key == "json_path" and local_path.stat().st_size <= 0:
-            raise ValueError("Replay JSON report đang trống.")
+        if key == "json_path":
+            if local_path.stat().st_size <= 0:
+                raise ValueError("Replay JSON report đang trống.")
+            try:
+                stored_payload = json.loads(local_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError) as exc:
+                raise ValueError("Replay JSON report không đọc/parse được; upload bị hủy.") from exc
+            stored_metadata = stored_payload.get("metadata") if isinstance(stored_payload, dict) else {}
+            stored_vision = stored_metadata.get("binance_vision_local_archive") if isinstance(stored_metadata, dict) else {}
+            if isinstance(stored_vision, dict) and (
+                stored_vision.get("status") == "USED_LOCAL_ONLY"
+                or stored_vision.get("distribution_policy") == "LOCAL_ONLY_DO_NOT_UPLOAD_OR_SHARE"
+            ):
+                raise ValueError(
+                    "Replay này đã sử dụng Binance Vision Local Cache. Report và dữ liệu dẫn xuất "
+                    "được khóa LOCAL ONLY; không được upload lên GitHub."
+                )
         if key in ("json_path", "csv_path") and len(local_files) == 1 and local_path.stem != local_files[0][0].stem:
             raise ValueError("Replay JSON và CSV không cùng một lượt Replay.")
         if local_path.stat().st_size > 95 * 1024 * 1024:
@@ -15533,20 +15586,95 @@ class HistoricalReplayProvider:
             if int(item.get("open_time_ms", -1)) in expected_opens
         }
         merged_by_open = dict(database_by_open)
-        # Binance API is authoritative for duplicate timestamps.
+        # Binance API is authoritative for duplicate timestamps; monthly SQLite
+        # is the first fallback. Binance Vision is a third source, strictly local.
         merged_by_open.update(api_by_open)
         merged_stamps = set(merged_by_open)
-        missing_after_fallback = expected_opens - merged_stamps
+        missing_after_database = expected_opens - merged_stamps
         database_only = set(database_by_open) - api_stamps
+
+        vision_rows = []
+        vision_read_error = None
+        vision_cache_present = False
+        vision_cache_path = None
+        if missing_after_database and BINANCE_VISION_ARCHIVE is not None:
+            try:
+                vision_directory = BINANCE_VISION_ARCHIVE.default_cache_directory()
+                vision_cache_path = Path(vision_directory) / "binance_vision_archive.sqlite3"
+                if vision_cache_path.is_file():
+                    vision_cache_present = True
+                    vision_cache = BINANCE_VISION_ARCHIVE.BinanceVisionLocalCache(vision_directory)
+                    vision_rows = vision_cache.read_ohlcv_range(
+                        market, interval, min(missing_after_database),
+                        max(missing_after_database), symbol=cls.SYMBOL,
+                    )
+            except Exception as exc:
+                vision_read_error = f"{type(exc).__name__}: {exc}"
+                vision_rows = []
+
+        vision_by_open = {}
+        for item in vision_rows or []:
+            try:
+                stamp = int(item.get("open_time_ms"))
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                continue
+            if stamp not in missing_after_database:
+                continue
+            try:
+                candle = {
+                    "open_time_ms": stamp,
+                    "close_time_ms": int(item.get("close_time_ms")),
+                    "open": float(item.get("open")),
+                    "high": float(item.get("high")),
+                    "low": float(item.get("low")),
+                    "close": float(item.get("close")),
+                    "volume": float(item.get("volume")),
+                    "quote_volume": float(item.get("quote_volume")),
+                    "taker_buy_volume": float(item.get("taker_buy_volume")),
+                    "taker_buy_quote_volume": float(item.get("taker_buy_quote_volume")),
+                }
+            except (TypeError, ValueError, OverflowError):
+                continue
+            numeric_values = [
+                candle[key] for key in (
+                    "open", "high", "low", "close", "volume", "quote_volume",
+                    "taker_buy_volume", "taker_buy_quote_volume",
+                )
+            ]
+            if (
+                not all(math.isfinite(value) for value in numeric_values)
+                or min(candle["open"], candle["high"], candle["low"], candle["close"]) <= 0
+                or candle["high"] < max(candle["open"], candle["close"], candle["low"])
+                or candle["low"] > min(candle["open"], candle["close"])
+                or candle["close_time_ms"] + 1 != stamp + interval_ms
+            ):
+                continue
+            vision_by_open[stamp] = candle
+
+        merged_by_open.update(vision_by_open)
+        merged_stamps = set(merged_by_open)
+        missing_after_fallback = expected_opens - merged_stamps
+        vision_only = set(vision_by_open) - set(database_by_open) - api_stamps
+        source_mode = (
+            "API_PLUS_DATABASE_PLUS_VISION_LOCAL"
+            if api_stamps and database_only and vision_only
+            else "API_PLUS_VISION_LOCAL"
+            if api_stamps and vision_only and not database_only
+            else "DATABASE_PLUS_VISION_LOCAL"
+            if database_only and vision_only and not api_stamps
+            else "VISION_LOCAL_CACHE_FALLBACK"
+            if vision_only and not api_stamps and not database_only
+            else "API_PLUS_DATABASE_FALLBACK"
+            if api_stamps and database_only
+            else "DATABASE_FALLBACK"
+            if database_only
+            else "INCOMPLETE_API_AND_DATABASE_AND_VISION"
+        )
         if source_audit is not None:
             source_audit[f"{market}:{interval}"] = {
                 "market": market,
                 "interval": interval,
-                "source_mode": (
-                    "API_PLUS_DATABASE_FALLBACK" if api_stamps and database_only
-                    else "DATABASE_FALLBACK" if database_only
-                    else "INCOMPLETE_API_AND_DATABASE"
-                ),
+                "source_mode": source_mode,
                 "api_request_status": (
                     "ERROR" if api_error else "PARTIAL" if missing_from_api else "SUCCESS"
                 ),
@@ -15556,10 +15684,19 @@ class HistoricalReplayProvider:
                 "database_fallback_attempted": True,
                 "database_rows_available": len(database_by_open),
                 "database_rows_added_to_api": len(database_only),
+                "vision_local_cache_present": bool(vision_cache_present),
+                "vision_local_cache_path": (
+                    vision_cache_path.name if vision_cache_present and vision_cache_path else None
+                ),
+                "vision_local_rows_available": len(vision_by_open),
+                "vision_local_rows_added": len(vision_only),
+                "vision_local_cache_read_error": vision_read_error,
                 "merged_rows": len(merged_stamps),
                 "missing_rows_after_fallback": len(missing_after_fallback),
                 "api_records_used": bool(api_stamps),
                 "database_records_used": bool(database_only),
+                "vision_local_archive_records_used": bool(vision_only),
+                "vision_local_archive_distribution": "LOCAL_ONLY" if vision_only else "NOT_USED",
                 "api_error": api_error,
                 "database_error": database_error,
                 "database_restore_error": restore_error,
@@ -15573,6 +15710,8 @@ class HistoricalReplayProvider:
                 details.append("DB: " + database_error)
             if restore_error:
                 details.append("DB restore: " + restore_error)
+            if vision_read_error:
+                details.append("Binance Vision local cache: " + vision_read_error)
             raise ValueError(
                 f"{market} {interval}: API + database chưa đủ {len(expected_opens)} nến; "
                 f"thiếu {len(missing_after_fallback)} timestamp, mẫu {missing_sample}. "
@@ -30612,6 +30751,35 @@ renderEventHistory();
                     "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
                 },
             },
+            "binance_vision_local_archive": {
+                "status": (
+                    "USED_LOCAL_ONLY"
+                    if any(
+                        bool(item.get("vision_local_archive_records_used"))
+                        for item in (dataset.get("ohlcv_source_audit") or {}).values()
+                        if isinstance(item, dict)
+                    )
+                    else "NOT_USED"
+                ),
+                "distribution_policy": "LOCAL_ONLY_DO_NOT_UPLOAD_OR_SHARE" if any(
+                    bool(item.get("vision_local_archive_records_used"))
+                    for item in (dataset.get("ohlcv_source_audit") or {}).values()
+                    if isinstance(item, dict)
+                ) else "STANDARD_REPLAY_REPORT",
+                "datasets": [
+                    key for key, item in (dataset.get("ohlcv_source_audit") or {}).items()
+                    if isinstance(item, dict) and item.get("vision_local_archive_records_used")
+                ],
+                "source_audit": {
+                    key: {
+                        "rows_added": int(item.get("vision_local_rows_added") or 0),
+                        "market": item.get("market"),
+                        "interval": item.get("interval"),
+                    }
+                    for key, item in (dataset.get("ohlcv_source_audit") or {}).items()
+                    if isinstance(item, dict) and item.get("vision_local_archive_records_used")
+                },
+            },
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
                 "binance_5m_signed_quote_delta_proxy": "READY",
@@ -30648,6 +30816,11 @@ renderEventHistory();
                 "embedded_replay_engine_sha256": replay_helper_sha256,
                 "binance_decision_engine_py_sha256": file_sha256(decision_source_path),
                 "binance_market_database_py_sha256": file_sha256(database_source_path),
+                "binance_vision_archive_py_sha256": (
+                    file_sha256(Path(__file__).resolve().with_name("binance_vision_archive.py"))
+                    if Path(__file__).resolve().with_name("binance_vision_archive.py").is_file()
+                    else None
+                ),
             },
             "source_fingerprint_paths": {
                 "binance_1_0_py": str(app_source_path),
@@ -31525,6 +31698,13 @@ class App:
                 f"selected sources {summary.get('entry_decision_selected_source_counts', {}) or '—'}"
             ),
         ]
+        vision_archive = metadata.get("binance_vision_local_archive") or {}
+        if vision_archive.get("status") == "USED_LOCAL_ONLY":
+            lines.append(
+                "BINANCE VISION ARCHIVE: LOCAL ONLY · "
+                + ", ".join(vision_archive.get("datasets") or [])
+                + " · GitHub upload disabled for this Replay."
+            )
         execution_audit = summary.get("entry_decision_ohlc_execution_audit") or {}
         cohort_breakdowns = execution_audit.get("cohort_breakdowns") or {}
         source_cohorts = cohort_breakdowns.get("by_source") or {}
