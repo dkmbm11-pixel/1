@@ -11466,6 +11466,21 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
             APP.file_sha256(Path(VISION_ARCHIVE.__file__)),
         )
 
+    def test_vision_cache_status_distinguishes_missing_and_present_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(
+                APP.BINANCE_VISION_ARCHIVE,
+                "default_cache_directory",
+                return_value=Path(temp),
+            ):
+                self.assertEqual(APP._vision_archive_cache_status(), "NOT_FOUND")
+                (Path(temp) / "binance_vision_archive.sqlite3").write_bytes(b"cache")
+                self.assertEqual(APP._vision_archive_cache_status(), "PRESENT")
+
+    def test_vision_cache_status_reports_unavailable_module_without_path_details(self):
+        with patch.object(APP, "BINANCE_VISION_ARCHIVE", None):
+            self.assertEqual(APP._vision_archive_cache_status(), "MODULE_UNAVAILABLE")
+
     def test_official_archive_urls_use_spot_and_usdm_layout(self):
         spot = VISION_ARCHIVE.archive_url(
             "SPOT", "BTCUSDT", "5m", "daily", "2026-12-20",
