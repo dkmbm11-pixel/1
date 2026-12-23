@@ -314,9 +314,8 @@ def _safe_http_response_diagnostics(response, body_limit=1024):
     if body:
         preview = re.sub(r"\s+", " ", body.decode("utf-8", "replace")).strip()
         preview = re.sub(
-            r'(?i)(api[_-]?key|signature|authorization|access[_-]?token|token)'
-            r'(\s*[:=]\s*)("[^"]*"|[^,\s}]+)',
-            r'\1\2"[REDACTED]"',
+            r"""(?i)(["']?(?:api[_-]?key|signature|authorization|access[_-]?token|token)["']?\s*[:=]\s*)("[^"]*"|[^,\s}]+)""",
+            r'\1"[REDACTED]"',
             preview,
         )
         result.update({
