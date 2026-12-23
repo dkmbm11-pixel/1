@@ -301,7 +301,7 @@ def render_existing_html(source: str, html: str, profile: dict, interaction_audi
     else:
         summary_start = html.find('$("summary").textContent=')
         statement_end = html.find(";", summary_start)
-        line_end = html.find("\\n", statement_end)
+        line_end = html.find("\n", statement_end)
         if summary_start < 0 or statement_end < 0 or line_end < 0:
             raise ValueError("Could not locate chart summary initializer for EFD renderer.")
         html = html[:line_end + 1] + helpers + html[line_end + 1:]
@@ -370,7 +370,7 @@ def main() -> None:
 
     rendered = render_existing_html(source, html, profile, interaction_audit)
     REPORT_JSON.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
         newline="",
     )
