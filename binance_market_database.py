@@ -1384,7 +1384,7 @@ def sync_monthly_databases(project_root, token, repository=DATABASE_REPOSITORY, 
 
 
 def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
-    """Read monthly-partitioned candles for Replay; derive aligned 5m flow from stored 1m data."""
+    """Read monthly candles for Replay; prefer stored 5m rows, then derive missing 5m from 1m."""
     root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
     market = str(market or "").upper()
     interval = str(interval or "").lower()
@@ -1393,80 +1393,97 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
     if start_ms <= 0 or end_ms < start_ms:
         raise ValueError("Invalid database OHLC range.")
 
-    stored_interval = "1m" if interval == "5m" else interval
     query_start = start_ms - (start_ms % 300_000) if interval == "5m" else start_ms
-    rows_by_open = {}
-    for path in sorted(root.glob("*/*.db")):
-        if not path.is_file():
-            continue
-        try:
-            conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
+
+    def read_rows(stored_interval, query_end):
+        rows_by_open = {}
+        for path in sorted(root.glob("*/*.db")):
+            if not path.is_file():
+                continue
             try:
-                rows = conn.execute("""
-                    SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
-                           quote_volume,taker_buy_base_volume,taker_buy_quote_volume
-                    FROM ohlcv_candles
-                    WHERE symbol=? AND market=? AND interval=?
-                      AND open_time_ms>=? AND open_time_ms<=?
-                    ORDER BY open_time_ms
-                """, (
-                    "BTCUSDT", db_market, stored_interval, query_start,
-                    end_ms + (4 * 60_000 if interval == "5m" else 0),
-                )).fetchall()
-            finally:
-                conn.close()
-            for row in rows:
+                conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
                 try:
-                    item = {
-                        "open_time_ms": int(row[0]), "close_time_ms": int(row[1]),
-                        "open": float(row[2]), "high": float(row[3]), "low": float(row[4]),
-                        "close": float(row[5]), "volume": float(row[6]),
-                        "quote_volume": float(row[7]) if row[7] is not None else 0.0,
-                        "taker_buy_volume": float(row[8]) if row[8] is not None else 0.0,
-                        "taker_buy_quote_volume": float(row[9]) if row[9] is not None else 0.0,
-                    }
-                    if all(math.isfinite(item[k]) for k in (
-                        "open", "high", "low", "close", "volume", "quote_volume",
-                        "taker_buy_volume", "taker_buy_quote_volume",
-                    )):
-                        rows_by_open[item["open_time_ms"]] = item
-                except (TypeError, ValueError, OverflowError):
-                    continue
-        except sqlite3.Error:
-            continue
+                    rows = conn.execute("""
+                        SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
+                               quote_volume,taker_buy_base_volume,taker_buy_quote_volume
+                        FROM ohlcv_candles
+                        WHERE symbol=? AND market=? AND interval=?
+                          AND open_time_ms>=? AND open_time_ms<=?
+                        ORDER BY open_time_ms
+                    """, (
+                        "BTCUSDT", db_market, stored_interval, query_start, query_end,
+                    )).fetchall()
+                finally:
+                    conn.close()
+                for row in rows:
+                    try:
+                        item = {
+                            "open_time_ms": int(row[0]), "close_time_ms": int(row[1]),
+                            "open": float(row[2]), "high": float(row[3]), "low": float(row[4]),
+                            "close": float(row[5]), "volume": float(row[6]),
+                            "quote_volume": float(row[7]) if row[7] is not None else 0.0,
+                            "taker_buy_volume": float(row[8]) if row[8] is not None else 0.0,
+                            "taker_buy_quote_volume": float(row[9]) if row[9] is not None else 0.0,
+                        }
+                        if all(math.isfinite(item[k]) for k in (
+                            "open", "high", "low", "close", "volume", "quote_volume",
+                            "taker_buy_volume", "taker_buy_quote_volume",
+                        )):
+                            rows_by_open[item["open_time_ms"]] = item
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+            except sqlite3.Error:
+                continue
+        return rows_by_open
 
-    rows = [rows_by_open[key] for key in sorted(rows_by_open)]
     if interval != "5m":
-        return [item for item in rows if start_ms <= item["open_time_ms"] <= end_ms]
+        rows_by_open = read_rows(interval, end_ms)
+        return [
+            rows_by_open[key] for key in sorted(rows_by_open)
+            if start_ms <= key <= end_ms
+        ]
 
-    # A 5m flow candle is derived only from exactly five consecutive stored 1m
-    # candles. Missing minutes remain gaps; no volume or flow is interpolated.
+    # Collector can persist native 5m klines. Prefer those exact rows and only
+    # derive buckets absent from the native archive using five complete 1m rows.
+    direct_5m = read_rows("5m", end_ms)
+    result_by_open = {
+        open_ms: item
+        for open_ms, item in direct_5m.items()
+        if open_ms % 300_000 == 0
+        and item["close_time_ms"] == open_ms + 299_999
+        and start_ms <= open_ms <= end_ms
+    }
+
+    # Read enough 1m rows to complete the final requested 5m bucket. Missing
+    # minutes remain gaps; no volume or flow is interpolated.
+    minute_rows = read_rows("1m", end_ms + 4 * 60_000)
     buckets = {}
-    for item in rows:
+    for item in minute_rows.values():
         bucket = (item["open_time_ms"] // 300_000) * 300_000
+        if bucket in result_by_open or bucket < start_ms - (start_ms % 300_000) or bucket > end_ms:
+            continue
         buckets.setdefault(bucket, []).append(item)
-    result = []
-    for bucket, minute_rows in sorted(buckets.items()):
-        minute_rows.sort(key=lambda x: x["open_time_ms"])
-        if len(minute_rows) != 5:
+
+    for bucket, minute_group in sorted(buckets.items()):
+        minute_group.sort(key=lambda x: x["open_time_ms"])
+        if len(minute_group) != 5:
             continue
         expected = [bucket + index * 60_000 for index in range(5)]
-        if [item["open_time_ms"] for item in minute_rows] != expected:
+        if [item["open_time_ms"] for item in minute_group] != expected:
             continue
-        result.append({
+        result_by_open[bucket] = {
             "open_time_ms": bucket,
             "close_time_ms": bucket + 299_999,
-            "open": minute_rows[0]["open"],
-            "high": max(item["high"] for item in minute_rows),
-            "low": min(item["low"] for item in minute_rows),
-            "close": minute_rows[-1]["close"],
-            "volume": math.fsum(item["volume"] for item in minute_rows),
-            "quote_volume": math.fsum(item["quote_volume"] for item in minute_rows),
-            "taker_buy_volume": math.fsum(item["taker_buy_volume"] for item in minute_rows),
-            "taker_buy_quote_volume": math.fsum(item["taker_buy_quote_volume"] for item in minute_rows),
-        })
-    return [item for item in result if start_ms <= item["open_time_ms"] <= end_ms]
-
+            "open": minute_group[0]["open"],
+            "high": max(item["high"] for item in minute_group),
+            "low": min(item["low"] for item in minute_group),
+            "close": minute_group[-1]["close"],
+            "volume": math.fsum(item["volume"] for item in minute_group),
+            "quote_volume": math.fsum(item["quote_volume"] for item in minute_group),
+            "taker_buy_volume": math.fsum(item["taker_buy_volume"] for item in minute_group),
+            "taker_buy_quote_volume": math.fsum(item["taker_buy_quote_volume"] for item in minute_group),
+        }
+    return [result_by_open[key] for key in sorted(result_by_open)]
 
 
 def read_key_liquidation_snapshots(project_root, start_ms, end_ms):
