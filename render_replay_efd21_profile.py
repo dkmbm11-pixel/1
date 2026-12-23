@@ -768,6 +768,109 @@ def build_replay_source_fingerprint_panel(audit: dict) -> str:
     )
 
 
+
+def build_collector_dataset_consumption_audit(report: dict, collector_audit: dict) -> dict:
+    """Classify collector inserts against the exact Replay input families; never claim row-level consumption."""
+    metadata = report.get("metadata") or {}
+    market_database = metadata.get("market_database") or {}
+    ohlcv_sources = market_database.get("ohlcv_source_audit") or {}
+    summary = report.get("summary") or {}
+    metric_coverage = summary.get("historical_metric_coverage") or {}
+
+    source_map = {
+        "BINANCE_SPOT:1m": ("OHLCV", "SPOT:1m", None),
+        "BINANCE_SPOT:5m": ("OHLCV", "SPOT:5m", ohlcv_sources.get("SPOT:5m")),
+        "BINANCE_USDM_FUTURES:1m": ("OHLCV", "FUTURES:1m", ohlcv_sources.get("FUTURES:1m")),
+        "BINANCE_USDM_FUTURES:5m": ("OHLCV", "FUTURES:5m", ohlcv_sources.get("FUTURES:5m")),
+        "BINANCE_USDM_FUTURES:15m": ("OHLCV", "FUTURES:15m", ohlcv_sources.get("FUTURES:15m")),
+        "BINANCE_USDM_FUTURES:1h": ("OHLCV", "FUTURES:1h", ohlcv_sources.get("FUTURES:1h")),
+        "BINANCE_USDM_FUTURES:4h": ("OHLCV", "FUTURES:4h", ohlcv_sources.get("FUTURES:4h")),
+        "BINANCE_USDM_FUTURES:1d": ("OHLCV", "FUTURES:1d", ohlcv_sources.get("FUTURES:1d")),
+        "funding_rate": ("METRIC", "historical_funding", metric_coverage.get("historical_funding")),
+        "open_interest": ("METRIC", "historical_open_interest", metric_coverage.get("historical_open_interest")),
+        "top_trader_positions": (
+            "METRIC", "historical_top_trader_positioning.positions",
+            (metric_coverage.get("historical_top_trader_positioning") or {}).get("positions"),
+        ),
+        "top_trader_accounts": (
+            "METRIC", "historical_top_trader_positioning.accounts",
+            (metric_coverage.get("historical_top_trader_positioning") or {}).get("accounts"),
+        ),
+    }
+
+    results = collector_audit.get("dataset_results") or []
+    datasets = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        dataset = str(item.get("dataset") or "").strip()
+        if not dataset:
+            continue
+        try:
+            inserted = int(item.get("inserted") or 0)
+            if inserted < 0:
+                inserted = None
+        except (TypeError, ValueError, OverflowError):
+            inserted = None
+        entry = {
+            "dataset": dataset,
+            "collector_status": str(item.get("status") or "UNKNOWN").upper(),
+            "inserted_rows": inserted,
+        }
+        mapping = source_map.get(dataset)
+        if inserted == 0:
+            entry["replay_relevance"] = "NO_ROWS_INSERTED"
+        elif mapping is None:
+            entry["replay_relevance"] = "NOT_MAPPED_TO_REPLAY_INPUTS"
+        else:
+            source_kind, source_key, source_info = mapping
+            entry["source_kind"] = source_kind
+            entry["replay_source_key"] = source_key
+            if source_info is None:
+                entry["replay_relevance"] = "NOT_IN_REPLAY_INPUTS"
+            else:
+                entry["source_status"] = str(source_info.get("status") or "UNKNOWN").upper()
+                database_used = source_info.get("database_records_used") is True
+                api_used = (
+                    source_info.get("api_records_used") is True
+                    or str(source_info.get("source_mode") or "").upper() == "API_ONLY"
+                )
+                if database_used:
+                    entry["replay_relevance"] = "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+                elif api_used:
+                    entry["replay_relevance"] = "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+                else:
+                    entry["replay_relevance"] = "REPLAY_INPUT_CONSUMPTION_UNKNOWN"
+        datasets.append(entry)
+
+    counts = {}
+    for item in datasets:
+        state = item.get("replay_relevance") or "UNKNOWN"
+        counts[state] = counts.get(state, 0) + 1
+    inserted_dataset_count = sum(
+        1 for item in datasets
+        if isinstance(item.get("inserted_rows"), int) and item["inserted_rows"] > 0
+    )
+    return {
+        "version": "COLLECTOR_REPLAY_DATASET_RELEVANCE_AUDIT_1.0",
+        "status": "READY" if collector_audit.get("dataset_results_recorded") is True else "UNAVAILABLE",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "dataset_count": len(datasets),
+        "inserted_dataset_count": inserted_dataset_count,
+        "replay_relevance_counts": counts,
+        "datasets": datasets,
+        "scope_note": (
+            "This maps collector dataset names to the Replay's declared OHLCV and historical-metric "
+            "input families. API_ONLY means the Replay used a direct API source rather than database "
+            "inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted "
+            "rows themselves were selected; exact row-level linkage is not available in the manifest. "
+            "No inserted row is claimed as consumed without that linkage."
+        ),
+    }
+
+
 def build_collector_freshness_panel(audit: dict) -> str:
     """Render an explicit HTML panel; dataset names and runner metadata are escaped."""
     status = escape(str(audit.get("status") or "UNAVAILABLE"))
@@ -802,6 +905,14 @@ def build_collector_freshness_panel(audit: dict) -> str:
         ingestion_text = "Per-dataset insert counts were not recorded by this collector version."
     restored = audit.get("restored_months") or []
     restored_text = ", ".join(escape(str(item)) for item in restored) if restored else "none"
+    relevance_audit = audit.get("replay_dataset_relevance_audit") or {}
+    relevance_rows = relevance_audit.get("datasets") or []
+    relevance_text = " · ".join(
+        escape(str(item.get("dataset") or "UNKNOWN")) + ": "
+        + escape(str(item.get("replay_relevance") or "UNKNOWN"))
+        + " (Replay source: " + escape(str(item.get("replay_source_key") or "none")) + ")"
+        for item in relevance_rows if isinstance(item, dict)
+    ) if relevance_rows else "Unavailable"
     return (
         COLLECTOR_PANEL_START
         + '<p id="collectorFreshnessSummary"><strong>Status: ' + status + '</strong>'
@@ -815,6 +926,7 @@ def build_collector_freshness_panel(audit: dict) -> str:
         + '<p>Inserted rows total: ' + str(int(audit.get("inserted_row_count") or 0))
         + ' · Restored months: ' + restored_text + '</p>'
         + '<p>Per-dataset ingestion: ' + ingestion_text + '</p>'
+        + '<p>Replay input relevance: ' + relevance_text + '</p>'
         + '<p>' + note + '</p>'
         + COLLECTOR_PANEL_END
     )
@@ -1418,6 +1530,7 @@ def main() -> None:
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
+    collector_audit["replay_dataset_relevance_audit"] = build_collector_dataset_consumption_audit(report, collector_audit)
     manifest_audit = build_database_manifest_freshness_audit(report, manifest)
     source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
     replay_accounting_audit = build_replay_accounting_audit(report)
@@ -1467,6 +1580,8 @@ def main() -> None:
         "collector_run_id": collector_audit.get("collector_capture_run_id"),
         "collector_record_source": collector_audit.get("collector_record_source"),
         "failed_dataset_count": collector_audit["failed_dataset_count"],
+        "replay_dataset_relevance_status": (collector_audit.get("replay_dataset_relevance_audit") or {}).get("status"),
+        "replay_relevance_counts": (collector_audit.get("replay_dataset_relevance_audit") or {}).get("replay_relevance_counts", {}),
         "as_of_utc": collector_audit["as_of_utc"],
     }
     derived["database_manifest_freshness_audit"] = {
