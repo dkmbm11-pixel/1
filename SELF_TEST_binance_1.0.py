@@ -10143,10 +10143,10 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 b"private-local-cache-placeholder"
             )
             with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
-                              return_value=Path(temp)), \\
+                              return_value=Path(temp)), \
                  patch.object(APP.BINANCE_VISION_ARCHIVE, "BinanceVisionLocalCache",
-                              return_value=fake_cache), \\
-                 patch.object(APP, "read_ohlcv_range", return_value=[database_candle]), \\
+                              return_value=fake_cache), \
+                 patch.object(APP, "read_ohlcv_range", return_value=[database_candle]), \
                  patch.object(APP.HistoricalReplayProvider, "_fetch_series",
                               return_value=[api_candle]):
                 with self.assertRaisesRegex(ValueError, "thiếu 1 timestamp"):
