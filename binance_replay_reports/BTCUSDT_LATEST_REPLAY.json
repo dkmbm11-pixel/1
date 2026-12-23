@@ -1847,14 +1847,197 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 12.2,
+      "age_minutes": 32.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
-      "dataset_results_recorded": false,
-      "dataset_results": [],
-      "inserted_row_count": 0,
-      "inserted_datasets": [],
+      "dataset_results_recorded": true,
+      "dataset_results": [
+        {
+          "dataset": "BINANCE_SPOT:1m",
+          "status": "READY",
+          "inserted": 129,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_SPOT:5m",
+          "status": "READY",
+          "inserted": 26,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "status": "READY",
+          "inserted": 3174,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "status": "READY",
+          "inserted": 635,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "status": "READY",
+          "inserted": 12,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "status": "READY",
+          "inserted": 0
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "READY",
+          "inserted": 7,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "open_interest",
+          "status": "READY",
+          "inserted": 1270,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        }
+      ],
+      "inserted_row_count": 5363,
+      "inserted_datasets": [
+        {
+          "dataset": "BINANCE_SPOT:1m",
+          "status": "READY",
+          "inserted": 129,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_SPOT:5m",
+          "status": "READY",
+          "inserted": 26,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "status": "READY",
+          "inserted": 3174,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "status": "READY",
+          "inserted": 635,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "status": "READY",
+          "inserted": 12,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "READY",
+          "inserted": 7,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "open_interest",
+          "status": "READY",
+          "inserted": 1270,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        }
+      ],
       "restored_months": [],
       "failure_class_counts": {},
       "failure_pattern_counts": {},
@@ -1869,20 +2052,131 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-23T18:19:59.823000+00:00",
+      "as_of_utc": "2026-12-23T18:40:01.292000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
       "replay_dataset_relevance_audit": {
         "version": "COLLECTOR_REPLAY_DATASET_RELEVANCE_AUDIT_1.0",
-        "status": "UNAVAILABLE",
+        "status": "READY",
         "diagnostic_only": true,
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "dataset_count": 0,
-        "inserted_dataset_count": 0,
-        "replay_relevance_counts": {},
-        "datasets": [],
+        "dataset_count": 12,
+        "inserted_dataset_count": 11,
+        "replay_relevance_counts": {
+          "NOT_IN_REPLAY_INPUTS": 1,
+          "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 6,
+          "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
+          "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
+          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
+        },
+        "datasets": [
+          {
+            "dataset": "BINANCE_SPOT:1m",
+            "collector_status": "READY",
+            "inserted_rows": 129,
+            "source_kind": "OHLCV",
+            "replay_source_key": "SPOT:1m",
+            "replay_relevance": "NOT_IN_REPLAY_INPUTS"
+          },
+          {
+            "dataset": "BINANCE_SPOT:5m",
+            "collector_status": "READY",
+            "inserted_rows": 26,
+            "source_kind": "OHLCV",
+            "replay_source_key": "SPOT:5m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:1m",
+            "collector_status": "READY",
+            "inserted_rows": 3174,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:1m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:5m",
+            "collector_status": "READY",
+            "inserted_rows": 635,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:5m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:15m",
+            "collector_status": "READY",
+            "inserted_rows": 12,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:15m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:1h",
+            "collector_status": "READY",
+            "inserted_rows": 3,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:1h",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:4h",
+            "collector_status": "READY",
+            "inserted_rows": 1,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:4h",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:1d",
+            "collector_status": "READY",
+            "inserted_rows": 0,
+            "replay_relevance": "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED"
+          },
+          {
+            "dataset": "funding_rate",
+            "collector_status": "READY",
+            "inserted_rows": 7,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_funding",
+            "source_status": "READY",
+            "replay_relevance": "REPLAY_INPUT_CONSUMPTION_UNKNOWN"
+          },
+          {
+            "dataset": "open_interest",
+            "collector_status": "READY",
+            "inserted_rows": 1270,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_open_interest",
+            "source_status": "READY",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+          },
+          {
+            "dataset": "top_trader_positions",
+            "collector_status": "READY",
+            "inserted_rows": 53,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.positions",
+            "source_status": "READY",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+          },
+          {
+            "dataset": "top_trader_accounts",
+            "collector_status": "READY",
+            "inserted_rows": 53,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.accounts",
+            "source_status": "READY",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+          }
+        ],
         "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. API_ONLY means the Replay used a direct API source rather than database inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
       },
       "replay_required_input_coverage_audit": {
@@ -1900,7 +2194,7 @@
         "collector_configured_input_count": 11,
         "collector_not_configured_input_count": 0,
         "collector_unavailable_input_count": 0,
-        "collector_missing_latest_run_record_count": 11,
+        "collector_missing_latest_run_record_count": 0,
         "inputs": [
           {
             "input": "FUTURES:15m",
@@ -1909,9 +2203,9 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 12,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -1928,9 +2222,9 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 3,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -1947,9 +2241,9 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 1,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -1966,9 +2260,9 @@
             "role": "DAILY_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 0,
+            "collector_state": "READY_ZERO_NEW_INSERTS_EXISTING_HISTORY_UNVERIFIED",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -1985,9 +2279,9 @@
             "role": "FLOW_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 26,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -2004,9 +2298,9 @@
             "role": "FLOW_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 635,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -2023,9 +2317,9 @@
             "role": "CONDITIONAL_EXECUTION",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 3174,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -2042,9 +2336,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 1270,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -2061,9 +2355,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 7,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API",
             "replay_api_records_used": true,
@@ -2080,9 +2374,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 53,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -2099,9 +2393,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 53,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -2130,7 +2424,7 @@
       "collector_configured_input_count": 11,
       "collector_not_configured_input_count": 0,
       "collector_unavailable_input_count": 0,
-      "collector_missing_latest_run_record_count": 11,
+      "collector_missing_latest_run_record_count": 0,
       "inputs": [
         {
           "input": "FUTURES:15m",
@@ -2139,9 +2433,9 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 12,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2158,9 +2452,9 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 3,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2177,9 +2471,9 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 1,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2196,9 +2490,9 @@
           "role": "DAILY_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 0,
+          "collector_state": "READY_ZERO_NEW_INSERTS_EXISTING_HISTORY_UNVERIFIED",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2215,9 +2509,9 @@
           "role": "FLOW_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 26,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2234,9 +2528,9 @@
           "role": "FLOW_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 635,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2253,9 +2547,9 @@
           "role": "CONDITIONAL_EXECUTION",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 3174,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -2272,9 +2566,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 1270,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -2291,9 +2585,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 7,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API",
           "replay_api_records_used": true,
@@ -2310,9 +2604,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 53,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -2329,9 +2623,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 53,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -2555,7 +2849,7 @@
         "collector_configured_input_count": 11,
         "collector_not_configured_input_count": 0,
         "collector_unavailable_input_count": 0,
-        "collector_missing_latest_run_record_count": 11
+        "collector_missing_latest_run_record_count": 0
       },
       "collector_freshness_audit": {
         "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
@@ -2566,9 +2860,15 @@
         "collector_run_id": "cb6c5eab25ef4749bdbd490618284baf",
         "collector_record_source": "REPLAY_DATABASE_SNAPSHOT",
         "failed_dataset_count": 0,
-        "replay_dataset_relevance_status": "UNAVAILABLE",
-        "replay_relevance_counts": {},
-        "as_of_utc": "2026-12-23T18:19:59.823000+00:00"
+        "replay_dataset_relevance_status": "READY",
+        "replay_relevance_counts": {
+          "NOT_IN_REPLAY_INPUTS": 1,
+          "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 6,
+          "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
+          "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
+          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
+        },
+        "as_of_utc": "2026-12-23T18:40:01.292000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -547674,14 +547974,197 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 12.2,
+      "age_minutes": 32.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
-      "dataset_results_recorded": false,
-      "dataset_results": [],
-      "inserted_row_count": 0,
-      "inserted_datasets": [],
+      "dataset_results_recorded": true,
+      "dataset_results": [
+        {
+          "dataset": "BINANCE_SPOT:1m",
+          "status": "READY",
+          "inserted": 129,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_SPOT:5m",
+          "status": "READY",
+          "inserted": 26,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "status": "READY",
+          "inserted": 3174,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "status": "READY",
+          "inserted": 635,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "status": "READY",
+          "inserted": 12,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "status": "READY",
+          "inserted": 0
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "READY",
+          "inserted": 7,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "open_interest",
+          "status": "READY",
+          "inserted": 1270,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        }
+      ],
+      "inserted_row_count": 5363,
+      "inserted_datasets": [
+        {
+          "dataset": "BINANCE_SPOT:1m",
+          "status": "READY",
+          "inserted": 129,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_SPOT:5m",
+          "status": "READY",
+          "inserted": 26,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "status": "READY",
+          "inserted": 3174,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "status": "READY",
+          "inserted": 635,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "status": "READY",
+          "inserted": 12,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "READY",
+          "inserted": 7,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "open_interest",
+          "status": "READY",
+          "inserted": 1270,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "READY",
+          "inserted": 53,
+          "months": [
+            "2026-12"
+          ]
+        }
+      ],
       "restored_months": [],
       "failure_class_counts": {},
       "failure_pattern_counts": {},
@@ -547696,20 +548179,131 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-23T18:19:59.823000+00:00",
+      "as_of_utc": "2026-12-23T18:40:01.292000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
       "replay_dataset_relevance_audit": {
         "version": "COLLECTOR_REPLAY_DATASET_RELEVANCE_AUDIT_1.0",
-        "status": "UNAVAILABLE",
+        "status": "READY",
         "diagnostic_only": true,
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "dataset_count": 0,
-        "inserted_dataset_count": 0,
-        "replay_relevance_counts": {},
-        "datasets": [],
+        "dataset_count": 12,
+        "inserted_dataset_count": 11,
+        "replay_relevance_counts": {
+          "NOT_IN_REPLAY_INPUTS": 1,
+          "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 6,
+          "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
+          "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
+          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
+        },
+        "datasets": [
+          {
+            "dataset": "BINANCE_SPOT:1m",
+            "collector_status": "READY",
+            "inserted_rows": 129,
+            "source_kind": "OHLCV",
+            "replay_source_key": "SPOT:1m",
+            "replay_relevance": "NOT_IN_REPLAY_INPUTS"
+          },
+          {
+            "dataset": "BINANCE_SPOT:5m",
+            "collector_status": "READY",
+            "inserted_rows": 26,
+            "source_kind": "OHLCV",
+            "replay_source_key": "SPOT:5m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:1m",
+            "collector_status": "READY",
+            "inserted_rows": 3174,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:1m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:5m",
+            "collector_status": "READY",
+            "inserted_rows": 635,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:5m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:15m",
+            "collector_status": "READY",
+            "inserted_rows": 12,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:15m",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:1h",
+            "collector_status": "READY",
+            "inserted_rows": 3,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:1h",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:4h",
+            "collector_status": "READY",
+            "inserted_rows": 1,
+            "source_kind": "OHLCV",
+            "replay_source_key": "FUTURES:4h",
+            "source_status": "UNKNOWN",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
+          },
+          {
+            "dataset": "BINANCE_USDM_FUTURES:1d",
+            "collector_status": "READY",
+            "inserted_rows": 0,
+            "replay_relevance": "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED"
+          },
+          {
+            "dataset": "funding_rate",
+            "collector_status": "READY",
+            "inserted_rows": 7,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_funding",
+            "source_status": "READY",
+            "replay_relevance": "REPLAY_INPUT_CONSUMPTION_UNKNOWN"
+          },
+          {
+            "dataset": "open_interest",
+            "collector_status": "READY",
+            "inserted_rows": 1270,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_open_interest",
+            "source_status": "READY",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+          },
+          {
+            "dataset": "top_trader_positions",
+            "collector_status": "READY",
+            "inserted_rows": 53,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.positions",
+            "source_status": "READY",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+          },
+          {
+            "dataset": "top_trader_accounts",
+            "collector_status": "READY",
+            "inserted_rows": 53,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.accounts",
+            "source_status": "READY",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+          }
+        ],
         "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. API_ONLY means the Replay used a direct API source rather than database inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
       },
       "replay_required_input_coverage_audit": {
@@ -547727,7 +548321,7 @@
         "collector_configured_input_count": 11,
         "collector_not_configured_input_count": 0,
         "collector_unavailable_input_count": 0,
-        "collector_missing_latest_run_record_count": 11,
+        "collector_missing_latest_run_record_count": 0,
         "inputs": [
           {
             "input": "FUTURES:15m",
@@ -547736,9 +548330,9 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 12,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547755,9 +548349,9 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 3,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547774,9 +548368,9 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 1,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547793,9 +548387,9 @@
             "role": "DAILY_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 0,
+            "collector_state": "READY_ZERO_NEW_INSERTS_EXISTING_HISTORY_UNVERIFIED",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547812,9 +548406,9 @@
             "role": "FLOW_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 26,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547831,9 +548425,9 @@
             "role": "FLOW_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 635,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547850,9 +548444,9 @@
             "role": "CONDITIONAL_EXECUTION",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 3174,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API_ONLY",
             "replay_api_records_used": true,
@@ -547869,9 +548463,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 1270,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -547888,9 +548482,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 7,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API",
             "replay_api_records_used": true,
@@ -547907,9 +548501,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 53,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -547926,9 +548520,9 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NOT_RECORDED",
-            "collector_latest_run_inserted_rows": null,
-            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 53,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -547957,7 +548551,7 @@
       "collector_configured_input_count": 11,
       "collector_not_configured_input_count": 0,
       "collector_unavailable_input_count": 0,
-      "collector_missing_latest_run_record_count": 11,
+      "collector_missing_latest_run_record_count": 0,
       "inputs": [
         {
           "input": "FUTURES:15m",
@@ -547966,9 +548560,9 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 12,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -547985,9 +548579,9 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 3,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -548004,9 +548598,9 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 1,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -548023,9 +548617,9 @@
           "role": "DAILY_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 0,
+          "collector_state": "READY_ZERO_NEW_INSERTS_EXISTING_HISTORY_UNVERIFIED",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -548042,9 +548636,9 @@
           "role": "FLOW_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 26,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -548061,9 +548655,9 @@
           "role": "FLOW_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 635,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -548080,9 +548674,9 @@
           "role": "CONDITIONAL_EXECUTION",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 3174,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API_ONLY",
           "replay_api_records_used": true,
@@ -548099,9 +548693,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 1270,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -548118,9 +548712,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 7,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API",
           "replay_api_records_used": true,
@@ -548137,9 +548731,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 53,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -548156,9 +548750,9 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NOT_RECORDED",
-          "collector_latest_run_inserted_rows": null,
-          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 53,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
