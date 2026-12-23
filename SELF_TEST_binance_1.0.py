@@ -9495,6 +9495,90 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertNotIn("must-not-be-exported", serialized)
 
 
+    def test_remote_manifest_does_not_roll_back_newer_collector_run(self):
+        import base64
+
+        existing_run = {
+            "run_id": "newest-existing-run",
+            "captured_at_ms": 2_000,
+            "status": "COLLECTOR_PARTIAL",
+        }
+        existing_manifest = {
+            "schema_version": MARKET_DB.DATABASE_SCHEMA_VERSION,
+            "partitions": {"2026-12": {"month": "2026-12", "status": "SYNCED"}},
+            "latest_collector_run": existing_run,
+        }
+        current_response = {
+            "sha": "existing-manifest-sha",
+            "content": base64.b64encode(
+                json.dumps(existing_manifest).encode("utf-8")
+            ).decode("ascii"),
+        }
+
+        for candidate_time in (1_999, 2_000):
+            with self.subTest(candidate_time=candidate_time):
+                candidate = {
+                    "run_id": f"older-candidate-{candidate_time}",
+                    "captured_at_ms": candidate_time,
+                    "status": "COLLECTOR_SUCCESS",
+                    "details": {"collector": "LOCAL_WINDOWS"},
+                }
+                with patch.object(
+                    MARKET_DB, "_github_json",
+                    side_effect=[current_response, {"commit": {"sha": "manifest-commit"}}],
+                ) as github_json:
+                    result = MARKET_DB._update_remote_manifest(
+                        "owner/repo", "test-token", "main", "2026-12",
+                        {"month": "2026-12", "status": "SYNCED"},
+                        latest_collector_run=candidate,
+                    )
+
+                self.assertEqual(result, "manifest-commit")
+                put_payload = github_json.call_args_list[1].args[3]
+                written = json.loads(base64.b64decode(put_payload["content"]).decode("utf-8"))
+                self.assertEqual(written["latest_collector_run"], existing_run)
+                self.assertEqual(written["partitions"]["2026-12"]["status"], "SYNCED")
+
+    def test_remote_manifest_replaces_collector_run_only_with_newer_capture(self):
+        import base64
+
+        existing_run = {
+            "run_id": "previous-run",
+            "captured_at_ms": 2_000,
+            "status": "COLLECTOR_PARTIAL",
+        }
+        existing_manifest = {
+            "schema_version": MARKET_DB.DATABASE_SCHEMA_VERSION,
+            "partitions": {},
+            "latest_collector_run": existing_run,
+        }
+        current_response = {
+            "sha": "existing-manifest-sha",
+            "content": base64.b64encode(
+                json.dumps(existing_manifest).encode("utf-8")
+            ).decode("ascii"),
+        }
+        candidate = {
+            "run_id": "newer-run",
+            "captured_at_ms": 2_001,
+            "status": "COLLECTOR_SUCCESS",
+            "details": {"collector": "LOCAL_WINDOWS"},
+        }
+        with patch.object(
+            MARKET_DB, "_github_json",
+            side_effect=[current_response, {"commit": {"sha": "manifest-commit"}}],
+        ) as github_json:
+            result = MARKET_DB._update_remote_manifest(
+                "owner/repo", "test-token", "main", "2026-12",
+                {"month": "2026-12", "status": "SYNCED"},
+                latest_collector_run=candidate,
+            )
+
+        self.assertEqual(result, "manifest-commit")
+        put_payload = github_json.call_args_list[1].args[3]
+        written = json.loads(base64.b64decode(put_payload["content"]).decode("utf-8"))
+        self.assertEqual(written["latest_collector_run"], candidate)
+
     def test_monthly_manifest_declares_utc_partitions_and_key_levels_only_storage(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
