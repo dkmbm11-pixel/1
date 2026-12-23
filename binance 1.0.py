@@ -30184,9 +30184,75 @@ renderEventHistory();
             chart_audit = result.setdefault("summary", {}).setdefault("chart_price_path_audit", {})
             chart_audit["chart_artifact"] = chart_path.name
             chart_audit["chart_artifact_status"] = "SAVED"
+        chart_data = result.get("chart_data")
+        chart_data = chart_data if isinstance(chart_data, dict) else {}
+        entry_signal_event_study = chart_data.get("entry_signal_event_study")
+        entry_signal_event_study = (
+            entry_signal_event_study
+            if isinstance(entry_signal_event_study, dict) else {}
+        )
+        chronological_validation = entry_signal_event_study.get("chronological_validation")
+        chronological_validation = (
+            chronological_validation
+            if isinstance(chronological_validation, dict) else {}
+        )
+        factor_replication_audit = chronological_validation.get("factor_replication_audit")
+        factor_replication_audit = (
+            factor_replication_audit
+            if isinstance(factor_replication_audit, dict) else {}
+        )
+        entry_quality_cohort_audit = chart_data.get("entry_quality_audit")
+        entry_quality_cohort_audit = (
+            entry_quality_cohort_audit
+            if isinstance(entry_quality_cohort_audit, dict) else {}
+        )
+        post_stop_recovery_audit = chart_data.get("post_stop_recovery_audit")
+        post_stop_recovery_audit = (
+            post_stop_recovery_audit
+            if isinstance(post_stop_recovery_audit, dict) else {}
+        )
+        research_audits = {
+            "status": "READY" if entry_signal_event_study else "UNAVAILABLE",
+            "entry_signal_event_study": entry_signal_event_study,
+            "entry_quality_cohort_audit": entry_quality_cohort_audit,
+            "post_stop_recovery_audit": post_stop_recovery_audit,
+        }
+        summary_payload = dict(result.get("summary") or {})
+        summary_payload["research_audit_index"] = {
+            "status": research_audits["status"],
+            "entry_signal_event_study_version": entry_signal_event_study.get("version"),
+            "unique_setup_count": entry_signal_event_study.get("unique_setup_count", 0),
+            "estimated_entry_touch_case_count": entry_signal_event_study.get(
+                "estimated_entry_touch_case_count", 0
+            ),
+            "lookahead_safe_candidate_snapshot_count": entry_signal_event_study.get(
+                "lookahead_safe_candidate_snapshot_count", 0
+            ),
+            "missing_or_rejected_candidate_snapshot_count": entry_signal_event_study.get(
+                "missing_or_rejected_candidate_snapshot_count", 0
+            ),
+            "chronological_validation_version": chronological_validation.get("version"),
+            "chronological_validation_status": chronological_validation.get("status", "UNAVAILABLE"),
+            "discovery_case_count": chronological_validation.get("discovery_case_count", 0),
+            "holdout_case_count": chronological_validation.get("holdout_case_count", 0),
+            "factor_validation_version": chronological_validation.get("factor_validation_version"),
+            "factor_replication_version": factor_replication_audit.get("version"),
+            "factor_replication_status": factor_replication_audit.get("status", "UNAVAILABLE"),
+            "matched_factor_bucket_count": factor_replication_audit.get("matched_bucket_count", 0),
+            "discovery_only_factor_bucket_count": factor_replication_audit.get(
+                "discovery_only_bucket_count", 0
+            ),
+            "holdout_only_factor_bucket_count": factor_replication_audit.get(
+                "holdout_only_bucket_count", 0
+            ),
+            "underpowered_matched_factor_bucket_count": factor_replication_audit.get(
+                "underpowered_matched_bucket_count", 0
+            ),
+        }
         json_payload = {
             "metadata": result.get("metadata") or {},
-            "summary": result.get("summary") or {},
+            "summary": summary_payload,
+            "research_audits": research_audits,
             "events": result.get("events") or [],
         }
         rows = result.get("timeline") or []
