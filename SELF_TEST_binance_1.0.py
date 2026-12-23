@@ -9618,7 +9618,23 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                         "api_failure_class_counts": {"GEO_RESTRICTED": 1},
                         "failure_pattern_counts": {"BINANCE_LOCATION_RESTRICTION_CONFIRMED": 1},
                     },
-                    "results": [{"raw_response_body": "must-not-be-exported"}],
+                    "restored_months": ["2026-12", "../unsafe", "2026-12"],
+                    "results": [
+                        {
+                            "dataset": "BINANCE_SPOT:1m",
+                            "status": "READY",
+                            "inserted": 19,
+                            "months": ["2026-12", "../unsafe"],
+                            "api_key": "must-not-be-exported",
+                        },
+                        {
+                            "dataset": "open_interest",
+                            "status": "UNAVAILABLE",
+                            "inserted": 0,
+                            "error": "must-not-be-exported",
+                        },
+                        {"raw_response_body": "must-not-be-exported"},
+                    ],
                 },
             )
             # A newer ANALYZE_SUCCESS is not a collector run and must not replace it.
@@ -9644,8 +9660,25 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 ["BINANCE_LOCATION_RESTRICTION_CONFIRMED"],
                 1,
             )
+            self.assertTrue(latest["details"]["dataset_results_recorded"])
+            self.assertEqual(latest["details"]["restored_months"], ["2026-12"])
+            self.assertEqual(latest["details"]["dataset_results"], [
+                {
+                    "dataset": "BINANCE_SPOT:1m",
+                    "status": "READY",
+                    "inserted": 19,
+                    "months": ["2026-12"],
+                },
+                {
+                    "dataset": "open_interest",
+                    "status": "UNAVAILABLE",
+                    "inserted": 0,
+                },
+            ])
             self.assertNotIn("hostname", serialized)
             self.assertNotIn("raw_response_body", serialized)
+            self.assertNotIn("api_key", serialized)
+            self.assertNotIn("error", serialized)
             self.assertNotIn("must-not-be-exported", serialized)
 
 
@@ -10901,6 +10934,12 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
                 "details": {
                     "collector": "GITHUB_ACTIONS",
                     "failed_datasets": ["open_interest", "funding_rate"],
+                    "dataset_results_recorded": True,
+                    "dataset_results": [
+                        {"dataset": "BINANCE_SPOT:1m", "status": "READY", "inserted": 19, "months": ["2026-12"]},
+                        {"dataset": "open_interest", "status": "UNAVAILABLE", "inserted": 0},
+                    ],
+                    "restored_months": ["2026-11", "2026-12"],
                     "failure_diagnostics": {
                         "failed_dataset_count": 2,
                         "api_failure_class_counts": {"GEO_RESTRICTED": 2},
@@ -10927,7 +10966,15 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
         self.assertEqual(audit["age_minutes"], 12.0)
         self.assertEqual(audit["failed_dataset_count"], 2)
         self.assertEqual(audit["failed_datasets"], ["open_interest", "funding_rate"])
+        self.assertTrue(audit["dataset_results_recorded"])
+        self.assertEqual(audit["inserted_row_count"], 19)
+        self.assertEqual(audit["inserted_datasets"], [
+            {"dataset": "BINANCE_SPOT:1m", "status": "READY", "inserted": 19, "months": ["2026-12"]}
+        ])
+        self.assertEqual(audit["restored_months"], ["2026-11", "2026-12"])
         self.assertIn("Record source: DATABASE_MANIFEST", panel)
+        self.assertIn("Inserted rows total: 19", panel)
+        self.assertIn("BINANCE_SPOT:1m: READY, inserted 19", panel)
 
     def test_older_manifest_collector_run_does_not_replace_newer_replay_snapshot(self):
         snapshot_stamp = int(datetime(2026, 12, 23, 10, 7, tzinfo=timezone.utc).timestamp() * 1000)
