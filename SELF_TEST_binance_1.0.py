@@ -11402,6 +11402,70 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
             "2.5", close_raw, "252.5", "12", "1.2", "121.2", "0",
         ]
 
+    def test_missing_vision_module_bootstrap_downloads_valid_module_atomically(self):
+        payload = Path(VISION_ARCHIVE.__file__).read_bytes()
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return payload
+
+        calls = []
+
+        def fake_open(request, timeout):
+            calls.append((request.full_url, timeout))
+            return FakeResponse()
+
+        with tempfile.TemporaryDirectory() as temp:
+            module_path = Path(temp) / "binance_vision_archive.py"
+            result = APP._bootstrap_binance_vision_archive_module(
+                module_path, opener=fake_open,
+            )
+            self.assertEqual(result, module_path)
+            self.assertEqual(module_path.read_bytes(), payload)
+            self.assertFalse(module_path.with_name(module_path.name + ".download.tmp").exists())
+
+        self.assertEqual(len(calls), 1)
+        self.assertIn("/main/binance_vision_archive.py", calls[0][0])
+        self.assertEqual(calls[0][1], 25)
+
+    def test_invalid_vision_module_bootstrap_preserves_existing_file(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return b"not a Binance Vision module"
+
+        with tempfile.TemporaryDirectory() as temp:
+            module_path = Path(temp) / "binance_vision_archive.py"
+            module_path.write_bytes(b"existing-safe-module")
+            with self.assertRaisesRegex(RuntimeError, "not a valid Binance Vision"):
+                APP._bootstrap_binance_vision_archive_module(
+                    module_path,
+                    opener=lambda request, timeout: FakeResponse(),
+                    force=True,
+                )
+            self.assertEqual(module_path.read_bytes(), b"existing-safe-module")
+            self.assertFalse(module_path.with_name(module_path.name + ".download.tmp").exists())
+
+    def test_loaded_vision_module_availability_is_explicit_and_fingerprinted(self):
+        self.assertEqual(APP.VISION_ARCHIVE_MODULE_STATUS, "READY")
+        module_path = Path(APP.__file__).resolve().with_name("binance_vision_archive.py")
+        self.assertTrue(module_path.is_file())
+        self.assertEqual(
+            APP.file_sha256(module_path),
+            APP.file_sha256(Path(VISION_ARCHIVE.__file__)),
+        )
+
     def test_official_archive_urls_use_spot_and_usdm_layout(self):
         spot = VISION_ARCHIVE.archive_url(
             "SPOT", "BTCUSDT", "5m", "daily", "2026-12-20",
