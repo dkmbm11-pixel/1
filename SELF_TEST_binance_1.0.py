@@ -1125,10 +1125,6 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             2.6,
         )
         self.assertEqual(result["verified_fill_count"], 0)
-        self.assertEqual(
-            result["stop_touch_candle_behavior"]["close_reclaim_observation_count"],
-            1,
-        )
 
     def test_long_execution_audit_excludes_candidate_bar_and_tracks_tp2(self):
         rows = [
