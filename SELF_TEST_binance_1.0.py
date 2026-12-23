@@ -11507,7 +11507,6 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                 with patch.object(APP, "__file__", str(app_path)):
                     with patch.object(APP, "urlopen", return_value=FakeResponse()):
                         recovered = APP._load_binance_vision_archive_module()
-                    recovered = APP._load_binance_vision_archive_module()
                 self.assertTrue(hasattr(recovered, "BinanceVisionLocalCache"))
                 self.assertEqual(module_path.read_bytes(), payload)
             finally:
