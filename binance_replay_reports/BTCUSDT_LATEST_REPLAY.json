@@ -2323,7 +2323,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T13:57:55.831000+00:00",
-      "age_minutes": 18.4,
+      "age_minutes": 18.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -2431,7 +2431,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T14:16:19.028000+00:00",
+      "as_of_utc": "2026-12-23T14:16:43.652000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
@@ -2540,7 +2540,7 @@
         "collector_run_id": "b35a2d5b01fc4a6588c73a1e824b3242",
         "collector_record_source": "DATABASE_MANIFEST",
         "failed_dataset_count": 10,
-        "as_of_utc": "2026-12-23T14:16:19.028000+00:00"
+        "as_of_utc": "2026-12-23T14:16:43.652000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -546050,7 +546050,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T13:57:55.831000+00:00",
-      "age_minutes": 18.4,
+      "age_minutes": 18.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -546158,7 +546158,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T14:16:19.028000+00:00",
+      "as_of_utc": "2026-12-23T14:16:43.652000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
