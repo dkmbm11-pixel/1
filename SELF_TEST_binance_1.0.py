@@ -10114,6 +10114,61 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_ONLY")
 
 
+    def test_replay_series_fails_closed_when_vision_cannot_fill_remaining_ohlc_gap(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        now_ms = int(time.time() * 1000)
+        start = ((now_ms - 60 * 60 * 1000) // interval_ms) * interval_ms
+
+        def candle(open_ms):
+            raw = [open_ms, "100", "102", "99", "101", "1",
+                   open_ms + interval_ms - 1, "100", 10, "0.5", "55", "0"]
+            return APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")[0]
+
+        api_candle = candle(start)
+        database_candle = candle(start + interval_ms)
+        invalid_vision_candle = candle(start + 2 * interval_ms)
+        # The row has the requested timestamp but violates OHLC bounds; it must
+        # not be allowed to make the merged source look complete.
+        invalid_vision_candle["high"] = 98.0
+
+        class FakeVisionCache:
+            def read_ohlcv_range(self, market, interval, start_ms, end_ms, symbol="BTCUSDT"):
+                self.request = (market, interval, start_ms, end_ms, symbol)
+                return [invalid_vision_candle]
+
+        fake_cache = FakeVisionCache()
+        audit = {}
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "binance_vision_archive.sqlite3").write_bytes(
+                b"private-local-cache-placeholder"
+            )
+            with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
+                              return_value=Path(temp)), \\
+                 patch.object(APP.BINANCE_VISION_ARCHIVE, "BinanceVisionLocalCache",
+                              return_value=fake_cache), \\
+                 patch.object(APP, "read_ohlcv_range", return_value=[database_candle]), \\
+                 patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                              return_value=[api_candle]):
+                with self.assertRaisesRegex(ValueError, "thiếu 1 timestamp"):
+                    APP.HistoricalReplayProvider._fetch_series_with_database(
+                        "SPOT", "5m", start, start + 2 * interval_ms,
+                        source_audit=audit,
+                    )
+
+        source = audit["SPOT:5m"]
+        self.assertEqual(source["expected_rows"], 3)
+        self.assertEqual(source["api_rows_returned"], 1)
+        self.assertEqual(source["database_rows_added_to_api"], 1)
+        self.assertEqual(source["vision_local_rows_available"], 0)
+        self.assertEqual(source["missing_rows_after_fallback"], 1)
+        self.assertEqual(source["source_mode"], "API_PLUS_DATABASE_FALLBACK")
+        self.assertFalse(source["vision_local_archive_records_used"])
+        self.assertEqual(
+            fake_cache.request[0:2],
+            ("SPOT", "5m"),
+        )
+
+
 class BinanceMarketCollectorGapTests(unittest.TestCase):
     def test_collector_continues_after_spot_endpoint_is_blocked_and_records_partial_run(self):
         with tempfile.TemporaryDirectory() as temp:
