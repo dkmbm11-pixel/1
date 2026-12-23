@@ -176,16 +176,16 @@
       "month": "2026-11",
       "release_tag": "binance-market-db-2026-11",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-11.db.gz",
-      "asset_id": 915918081,
-      "asset_size_bytes": 603769,
-      "compressed_sha256": "3fa32f9e7c4841a36942dffb4b5f698ac839b535548b1efe18c516344b9d1cc0",
-      "local_db_size_bytes": 3977216,
+      "asset_id": 928643471,
+      "asset_size_bytes": 771439,
+      "compressed_sha256": "9b58aa01ac0b8897ea5d3a07eb9dbbab97218d6068a05c896aa9dabc744b8cf5",
+      "local_db_size_bytes": 4530176,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-21T13:08:26.026002+00:00",
+      "synced_at_utc": "2026-12-23T14:57:11.936434+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-11.db.gz",
-        "size_bytes": 4529
+        "size_bytes": 603769
       }
     },
     "2026-12": {
@@ -205,16 +205,16 @@
       }
     }
   },
-  "updated_at_utc": "2026-12-23T14:02:56.124640+00:00",
+  "updated_at_utc": "2026-12-23T14:57:12.154055+00:00",
   "latest_collector_run": {
-    "run_id": "b35a2d5b01fc4a6588c73a1e824b3242",
-    "captured_at_ms": 1798034275831,
+    "run_id": "4cedc2508e744bae945c992707e1c4cb",
+    "captured_at_ms": 1798037814518,
     "status": "COLLECTOR_PARTIAL",
     "details": {
       "collector": "GITHUB_ACTIONS",
       "runtime": {
         "github_event_name": "push",
-        "github_run_id": "51349775274",
+        "github_run_id": "51362131254",
         "runner_arch": "X64",
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
@@ -236,8 +236,17 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 212,
+          "inserted": 59,
           "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_SPOT:5m",
+          "status": "READY",
+          "inserted": 8639,
+          "months": [
+            "2026-11",
             "2026-12"
           ]
         },
