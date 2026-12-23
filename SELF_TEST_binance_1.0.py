@@ -9439,6 +9439,62 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertTrue(manager.clear_pending("2026-12", expected_version=second_version))
             self.assertNotIn("2026-12", manager.pending_months())
 
+    def test_local_manifest_publishes_compact_latest_collector_run_not_full_result_payload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            collector_run_id = manager.record_capture_run(
+                captured_at_ms=stamp,
+                candle_count=1,
+                metric_count=0,
+                status="COLLECTOR_PARTIAL",
+                details={
+                    "collector": "GITHUB_ACTIONS",
+                    "runtime": {
+                        "github_event_name": "schedule",
+                        "github_run_id": "51300000000",
+                        "runner_environment": "github-hosted",
+                        "runner_os": "Linux",
+                        "runner_arch": "X64",
+                        "hostname": "must-not-be-exported",
+                    },
+                    "failed_datasets": ["open_interest"],
+                    "failure_diagnostics": {
+                        "failed_dataset_count": 1,
+                        "api_failure_class_counts": {"GEO_RESTRICTED": 1},
+                        "failure_pattern_counts": {"BINANCE_LOCATION_RESTRICTION_CONFIRMED": 1},
+                    },
+                    "results": [{"raw_response_body": "must-not-be-exported"}],
+                },
+            )
+            # A newer ANALYZE_SUCCESS is not a collector run and must not replace it.
+            manager.record_capture_run(
+                captured_at_ms=stamp + 60_000,
+                candle_count=0,
+                metric_count=0,
+                status="ANALYZE_SUCCESS",
+                details={"source": "desktop analysis"},
+            )
+
+            manifest = manager.write_local_manifest()
+            latest = manifest["latest_collector_run"]
+            serialized = json.dumps(latest, ensure_ascii=False)
+
+            self.assertEqual(latest["run_id"], collector_run_id)
+            self.assertEqual(latest["captured_at_ms"], stamp)
+            self.assertEqual(latest["status"], "COLLECTOR_PARTIAL")
+            self.assertEqual(latest["details"]["failed_datasets"], ["open_interest"])
+            self.assertEqual(latest["details"]["runtime"]["github_run_id"], "51300000000")
+            self.assertEqual(
+                latest["details"]["failure_diagnostics"]["failure_pattern_counts"]
+                ["BINANCE_LOCATION_RESTRICTION_CONFIRMED"],
+                1,
+            )
+            self.assertNotIn("hostname", serialized)
+            self.assertNotIn("raw_response_body", serialized)
+            self.assertNotIn("must-not-be-exported", serialized)
+
+
     def test_monthly_manifest_declares_utc_partitions_and_key_levels_only_storage(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
@@ -10471,6 +10527,74 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
         self.assertIn("BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0", panel)
         self.assertIn("BINANCE_USDM_FUTURES:15m", panel)
         self.assertIn("Status: PARTIAL", panel)
+
+    def test_newer_manifest_collector_run_supersedes_stale_replay_inventory_snapshot(self):
+        snapshot_stamp = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp() * 1000)
+        manifest_stamp = int(datetime(2026, 12, 23, 10, 7, tzinfo=timezone.utc).timestamp() * 1000)
+        now_ms = int(datetime(2026, 12, 23, 10, 19, tzinfo=timezone.utc).timestamp() * 1000)
+        report = self._report(
+            "COLLECTOR_PARTIAL",
+            snapshot_stamp,
+            ["BINANCE_USDM_FUTURES:15m"],
+            {"NON_FINAL_HTTP_202_RESPONSES": 1},
+        )
+        manifest = {
+            "latest_collector_run": {
+                "run_id": "manifest-collector-run",
+                "captured_at_ms": manifest_stamp,
+                "status": "COLLECTOR_PARTIAL",
+                "details": {
+                    "collector": "GITHUB_ACTIONS",
+                    "failed_datasets": ["open_interest", "funding_rate"],
+                    "failure_diagnostics": {
+                        "failed_dataset_count": 2,
+                        "api_failure_class_counts": {"GEO_RESTRICTED": 2},
+                        "failure_pattern_counts": {"BINANCE_LOCATION_RESTRICTION_CONFIRMED": 2},
+                    },
+                    "runtime": {
+                        "github_event_name": "schedule",
+                        "github_run_id": "51300000000",
+                        "runner_environment": "github-hosted",
+                    },
+                },
+            },
+        }
+
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(
+            report, now_ms=now_ms, manifest=manifest,
+        )
+        panel = REPLAY_RENDERER.build_collector_freshness_panel(audit)
+
+        self.assertEqual(audit["status"], "PARTIAL")
+        self.assertEqual(audit["collector_record_source"], "DATABASE_MANIFEST")
+        self.assertEqual(audit["action_run_id"], "51300000000")
+        self.assertEqual(audit["age_minutes"], 12.0)
+        self.assertEqual(audit["failed_dataset_count"], 2)
+        self.assertEqual(audit["failed_datasets"], ["open_interest", "funding_rate"])
+        self.assertIn("Record source: DATABASE_MANIFEST", panel)
+
+    def test_older_manifest_collector_run_does_not_replace_newer_replay_snapshot(self):
+        snapshot_stamp = int(datetime(2026, 12, 23, 10, 7, tzinfo=timezone.utc).timestamp() * 1000)
+        manifest_stamp = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp() * 1000)
+        now_ms = int(datetime(2026, 12, 23, 10, 19, tzinfo=timezone.utc).timestamp() * 1000)
+        report = self._report("COLLECTOR_SUCCESS", snapshot_stamp)
+        manifest = {
+            "latest_collector_run": {
+                "run_id": "older-manifest-run",
+                "captured_at_ms": manifest_stamp,
+                "status": "COLLECTOR_PARTIAL",
+                "details": {"collector": "GITHUB_ACTIONS"},
+            },
+        }
+
+        audit = REPLAY_RENDERER.build_collector_freshness_audit(
+            report, now_ms=now_ms, manifest=manifest,
+        )
+
+        self.assertEqual(audit["collector_record_source"], "REPLAY_DATABASE_SNAPSHOT")
+        self.assertEqual(audit["status"], "FRESH_SUCCESS")
+        self.assertEqual(audit["action_run_id"], "51299999999")
+
 
     def test_successful_but_stale_collector_is_not_reported_as_fresh(self):
         stamp = int(datetime(2026, 12, 23, 6, 0, tzinfo=timezone.utc).timestamp() * 1000)
