@@ -319,12 +319,25 @@ def _timestamp_ms(value: str):
         return None
 
 
-def build_collector_freshness_audit(report: dict, now_ms: int | None = None) -> dict:
-    """Expose the latest persisted collector result without treating analysis snapshots as collector runs."""
+def build_collector_freshness_audit(
+    report: dict, now_ms: int | None = None, manifest: dict | None = None,
+) -> dict:
+    """Prefer a newer manifest collector record over the older Replay inventory snapshot."""
     metadata = report.get("metadata") or {}
     database = metadata.get("market_database") or {}
     inventory = database.get("inventory") or {}
     latest = inventory.get("latest_collector_run")
+    record_source = "REPLAY_DATABASE_SNAPSHOT" if isinstance(latest, dict) else "MISSING"
+    manifest_latest = manifest.get("latest_collector_run") if isinstance(manifest, dict) else None
+    if isinstance(manifest_latest, dict):
+        try:
+            manifest_time = int(manifest_latest.get("captured_at_ms") or 0)
+            snapshot_time = int(latest.get("captured_at_ms") or 0) if isinstance(latest, dict) else 0
+        except (TypeError, ValueError, OverflowError):
+            manifest_time = snapshot_time = 0
+        if manifest_time > 0 and manifest_time >= snapshot_time:
+            latest = manifest_latest
+            record_source = "DATABASE_MANIFEST"
     now_ms = int(
         now_ms if now_ms is not None
         else datetime.now(timezone.utc).timestamp() * 1000
@@ -344,6 +357,7 @@ def build_collector_freshness_audit(report: dict, now_ms: int | None = None) -> 
             "failure_class_counts": {},
             "failure_pattern_counts": {},
             "action_run_id": None,
+            "collector_record_source": record_source,
             "runtime": {},
             "as_of_utc": as_of,
             "diagnostic_only": True,
@@ -397,14 +411,16 @@ def build_collector_freshness_audit(report: dict, now_ms: int | None = None) -> 
         "failure_class_counts": diagnostics.get("api_failure_class_counts") or {},
         "failure_pattern_counts": diagnostics.get("failure_pattern_counts") or {},
         "action_run_id": str(runtime.get("github_run_id") or "") or None,
+        "collector_record_source": record_source,
         "collector": str(details.get("collector") or "UNKNOWN"),
         "runtime": runtime,
         "as_of_utc": as_of,
         "diagnostic_only": True,
         "replay_engine_rerun": False,
         "scope_note": (
-            "This audit reads the latest collector run embedded in the current Replay snapshot; "
-            "the HTML render step does not query the live database. A PARTIAL run may have "
+            "This audit prefers a newer compact collector record from database/manifest.json; "
+            "otherwise it uses the latest collector run embedded in the Replay snapshot. The "
+            "HTML render step does not query the live SQLite database. A PARTIAL run may have "
             "successfully persisted some datasets, but failed datasets remain unavailable; "
             "it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
         ),
@@ -528,6 +544,7 @@ def build_collector_freshness_panel(audit: dict) -> str:
         for key, value in sorted(patterns.items())
     ) if patterns else "none"
     run_id = escape(str(audit.get("action_run_id") or "unavailable"))
+    record_source = escape(str(audit.get("collector_record_source") or "UNKNOWN"))
     runtime = audit.get("runtime") or {}
     runner = escape(str(runtime.get("runner_environment") or "unknown"))
     note = escape(str(audit.get("scope_note") or ""))
@@ -535,6 +552,7 @@ def build_collector_freshness_panel(audit: dict) -> str:
         COLLECTOR_PANEL_START
         + '<p id="collectorFreshnessSummary"><strong>Status: ' + status + '</strong>'
         + ' · Captured: ' + captured + ' · Age at render: ' + age_text
+        + ' · Record source: ' + record_source
         + ' · Stale threshold: 90 min · Failed datasets: '
         + str(int(audit.get("failed_dataset_count") or 0)) + '</p>'
         + '<p>Runner: ' + runner + ' · GitHub Actions run: ' + run_id + '</p>'
@@ -869,7 +887,7 @@ def main() -> None:
 
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
-    collector_audit = build_collector_freshness_audit(report)
+    collector_audit = build_collector_freshness_audit(report, manifest=manifest)
     manifest_audit = build_database_manifest_freshness_audit(report, manifest)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
