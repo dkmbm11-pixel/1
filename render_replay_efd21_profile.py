@@ -10,6 +10,7 @@ authority, original Replay timestamps and original source fingerprints stay inta
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import math
@@ -47,6 +48,9 @@ COLLECTOR_PANEL_END = "<!-- END BINANCE COLLECTOR HEALTH -->"
 DATABASE_MANIFEST_FRESHNESS_SCHEMA = "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0"
 DATABASE_MANIFEST_PANEL_START = '<div class="panel" id="databaseManifestFreshnessPanel"><h2>Database sync vs Replay snapshot · BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0</h2>'
 DATABASE_MANIFEST_PANEL_END = "<!-- END DATABASE MANIFEST FRESHNESS -->"
+SOURCE_FINGERPRINT_SCHEMA = "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0"
+SOURCE_FINGERPRINT_PANEL_START = '<div class="panel" id="replaySourceFingerprintAuditPanel"><h2>Replay source fingerprint audit · REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0</h2>'
+SOURCE_FINGERPRINT_PANEL_END = "<!-- END REPLAY SOURCE FINGERPRINT AUDIT -->"
 
 
 def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -532,6 +536,188 @@ def build_database_manifest_freshness_panel(audit: dict) -> str:
     )
 
 
+def build_replay_source_fingerprint_audit(
+    report: dict, project_root: Path | str | None = None,
+) -> dict:
+    """Compare saved Replay fingerprints with source files in this repository checkout.
+
+    This is a provenance check only. It does not import or rerun HistoricalReplayEngine
+    and does not inspect or claim that a local SQLite dataset was consumed.
+    """
+    metadata = report.get("metadata") or {}
+    fingerprints = metadata.get("source_fingerprints")
+    fingerprints = fingerprints if isinstance(fingerprints, dict) else {}
+    root = Path(project_root) if project_root is not None else ROOT
+    coverage = metadata.get("historical_metric_coverage") or {}
+    archive = metadata.get("binance_vision_local_archive") or {}
+
+    decision_used = bool(
+        metadata.get("decision_engine_version")
+        or metadata.get("decision_engine_authority")
+    )
+    database_used = bool(
+        isinstance(metadata.get("market_database"), dict)
+        or any(
+            isinstance(value, dict) and value.get("database_records_used") is True
+            for value in coverage.values()
+        )
+    )
+    archive_status = str(archive.get("status") or "").upper()
+    archive_cache_status = str(archive.get("cache_status") or "").upper()
+    if archive_status == "NOT_USED" or archive_cache_status == "NOT_FOUND":
+        archive_use = "NOT_USED"
+    elif archive_status in {"USED", "READY"} or archive_cache_status in {"USED", "READY", "AVAILABLE"}:
+        archive_use = "USED"
+    else:
+        archive_use = "UNKNOWN"
+
+    specs = (
+        ("binance_1_0_py_sha256", "binance 1.0.py", "Main application + embedded Replay", "USED"),
+        ("binance_decision_engine_py_sha256", "binance_decision_engine.py", "Decision Engine V2", "USED" if decision_used else "UNKNOWN"),
+        ("binance_market_database_py_sha256", "binance_market_database.py", "Market Database", "USED" if database_used else "UNKNOWN"),
+        ("binance_vision_archive_py_sha256", "binance_vision_archive.py", "Vision Archive helper", archive_use),
+    )
+    sources = {}
+    for key, filename, label, use_status in specs:
+        expected = fingerprints.get(key)
+        path = root / filename
+        actual = None
+        if path.is_file():
+            try:
+                actual = hashlib.sha256(path.read_bytes()).hexdigest()
+            except OSError:
+                actual = None
+
+        if not expected:
+            comparison = "FINGERPRINT_NOT_RECORDED"
+        elif actual is None:
+            comparison = "FILE_MISSING_OR_UNREADABLE"
+        elif str(expected).lower() == actual:
+            comparison = "MATCH"
+        else:
+            comparison = "MISMATCH"
+
+        if comparison == "MATCH":
+            status = "MATCH"
+        elif use_status == "USED":
+            status = comparison + "_USED"
+        elif use_status == "NOT_USED":
+            status = comparison + "_NOT_USED"
+        else:
+            status = comparison + "_USE_UNKNOWN"
+
+        sources[key] = {
+            "label": label,
+            "path": filename,
+            "use_status": use_status,
+            "expected_sha256": str(expected) if expected else None,
+            "actual_sha256": actual,
+            "comparison": comparison,
+            "status": status,
+        }
+
+    consumed_mismatches = [
+        key for key, item in sources.items()
+        if item["use_status"] == "USED" and item["comparison"] != "MATCH"
+    ]
+    unknown_mismatches = [
+        key for key, item in sources.items()
+        if item["use_status"] == "UNKNOWN" and item["comparison"] != "MATCH"
+    ]
+    unused_mismatches = [
+        key for key, item in sources.items()
+        if item["use_status"] == "NOT_USED" and item["comparison"] != "MATCH"
+    ]
+
+    revision = str(metadata.get("source_revision") or "")
+    revision_kind = str(metadata.get("source_revision_kind") or "")
+    app_actual = sources["binance_1_0_py_sha256"]["actual_sha256"]
+    if revision_kind == "LOCAL_SOURCE_SHA256" and revision.startswith("LOCAL_SHA256:"):
+        revision_hash = revision.split(":", 1)[1].lower()
+        revision_status = "MATCH" if app_actual and revision_hash == app_actual else "MISMATCH"
+    elif revision_kind == "GITHUB_COMMIT":
+        revision_hash = None
+        revision_status = "NOT_APPLICABLE"
+    else:
+        revision_hash = None
+        revision_status = "UNAVAILABLE"
+
+    if consumed_mismatches or revision_status == "MISMATCH":
+        overall_status = "FAIL"
+    elif unknown_mismatches:
+        overall_status = "INCOMPLETE"
+    elif unused_mismatches:
+        overall_status = "PASS_WITH_UNUSED_MISMATCH"
+    else:
+        overall_status = "PASS"
+
+    return {
+        "version": SOURCE_FINGERPRINT_SCHEMA,
+        "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
+        "status": overall_status,
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "source_revision": revision or None,
+        "source_revision_kind": revision_kind or None,
+        "source_revision_check": {
+            "status": revision_status,
+            "recorded_local_sha256": revision_hash,
+            "current_main_source_sha256": app_actual,
+        },
+        "source_count": len(sources),
+        "matched_source_count": sum(1 for item in sources.values() if item["comparison"] == "MATCH"),
+        "consumed_source_mismatch_count": len(consumed_mismatches),
+        "unknown_use_mismatch_count": len(unknown_mismatches),
+        "unused_source_mismatch_count": len(unused_mismatches),
+        "consumed_source_mismatches": consumed_mismatches,
+        "unknown_use_mismatches": unknown_mismatches,
+        "unused_source_mismatches": unused_mismatches,
+        "sources": sources,
+        "embedded_replay_engine": {
+            "expected_sha256": fingerprints.get("embedded_replay_engine_sha256"),
+            "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
+            "covered_by_main_source_match": sources["binance_1_0_py_sha256"]["comparison"] == "MATCH",
+        },
+        "scope_note": (
+            "Hashes the current repository checkout and compares it with the fingerprints saved "
+            "by the original local Replay. A mismatch in a source marked NOT_USED is reported "
+            "but does not invalidate the consumed Replay inputs. This audit does not rerun the "
+            "engine, inspect local SQLite bytes, or prove which database rows were consumed."
+        ),
+    }
+
+
+def build_replay_source_fingerprint_panel(audit: dict) -> str:
+    status = escape(str(audit.get("status") or "UNAVAILABLE"))
+    rows = []
+    for item in (audit.get("sources") or {}).values():
+        rows.append(
+            "<tr><td>" + escape(str(item.get("label") or "unknown")) + "</td>"
+            + "<td>" + escape(str(item.get("use_status") or "UNKNOWN")) + "</td>"
+            + "<td>" + escape(str(item.get("status") or "UNAVAILABLE")) + "</td>"
+            + "<td><code>" + escape(str(item.get("expected_sha256") or "not recorded")) + "</code></td>"
+            + "<td><code>" + escape(str(item.get("actual_sha256") or "unavailable")) + "</code></td></tr>"
+        )
+    table = (
+        "<table><thead><tr><th>Source</th><th>Use in Replay</th><th>Comparison</th>"
+        "<th>Recorded SHA-256</th><th>Current SHA-256</th></tr></thead><tbody>"
+        + "".join(rows) + "</tbody></table>"
+    )
+    scope_note = escape(str(audit.get("scope_note") or ""))
+    return (
+        SOURCE_FINGERPRINT_PANEL_START
+        + '<p id="replaySourceFingerprintAuditSummary"><strong>Status: ' + status + "</strong>"
+        + " · Matched: " + str(int(audit.get("matched_source_count") or 0))
+        + "/" + str(int(audit.get("source_count") or 0))
+        + " · Consumed-source mismatches: " + str(int(audit.get("consumed_source_mismatch_count") or 0))
+        + " · Unused-source mismatches: " + str(int(audit.get("unused_source_mismatch_count") or 0))
+        + " · Use-unknown mismatches: " + str(int(audit.get("unknown_use_mismatch_count") or 0))
+        + "</p>" + table + "<p>" + scope_note + "</p>"
+        + SOURCE_FINGERPRINT_PANEL_END
+    )
+
+
 def build_collector_freshness_panel(audit: dict) -> str:
     """Render an explicit HTML panel; dataset names and runner metadata are escaped."""
     status = escape(str(audit.get("status") or "UNAVAILABLE"))
@@ -689,7 +875,7 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
 
 def _embed_chart_data(
     html: str, audit: dict, candle_scope_audit: dict, collector_audit: dict,
-    manifest_audit: dict | None = None,
+    manifest_audit: dict | None = None, source_fingerprint_audit: dict | None = None,
 ) -> str:
     marker = "const D="
     start = html.find(marker)
@@ -704,6 +890,7 @@ def _embed_chart_data(
     chart_data["chart_candle_scope_audit"] = candle_scope_audit
     chart_data["collector_freshness_audit"] = collector_audit
     chart_data["database_manifest_freshness_audit"] = manifest_audit or {}
+    chart_data["replay_source_fingerprint_audit"] = source_fingerprint_audit or {}
     encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return html[:start] + encoded + html[end:]
 
@@ -712,6 +899,7 @@ def render_existing_html(
     source: str, html: str, profile: dict, interaction_audit: dict, candle_scope_audit: dict,
     collector_audit: dict | None = None,
     manifest_audit: dict | None = None,
+    source_fingerprint_audit: dict | None = None,
 ) -> str:
     collector_audit = collector_audit or {
         "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
@@ -804,7 +992,33 @@ def render_existing_html(
 
     html = _embed_chart_data(
         html, interaction_audit, candle_scope_audit, collector_audit, manifest_audit,
+        source_fingerprint_audit,
     )
+
+    source_fingerprint_panel = build_replay_source_fingerprint_panel(
+        source_fingerprint_audit or {
+            "version": SOURCE_FINGERPRINT_SCHEMA,
+            "status": "UNAVAILABLE",
+            "source_count": 0,
+            "matched_source_count": 0,
+            "consumed_source_mismatch_count": 0,
+            "unused_source_mismatch_count": 0,
+            "unknown_use_mismatch_count": 0,
+            "sources": {},
+            "scope_note": "Source fingerprint audit was not supplied.",
+        }
+    )
+    if SOURCE_FINGERPRINT_PANEL_START in html:
+        panel_start = html.find(SOURCE_FINGERPRINT_PANEL_START)
+        panel_end = html.find(SOURCE_FINGERPRINT_PANEL_END, panel_start)
+        if panel_end < 0:
+            raise ValueError("Existing Replay source fingerprint panel has no end boundary.")
+        html = html[:panel_start] + source_fingerprint_panel + html[panel_end + len(SOURCE_FINGERPRINT_PANEL_END):]
+    else:
+        if CHART_SCOPE_PANEL_END not in html:
+            raise ValueError("Replay toolbar boundary is missing for source fingerprint panel.")
+        html = html.replace(CHART_SCOPE_PANEL_END, source_fingerprint_panel + CHART_SCOPE_PANEL_END, 1)
+
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -852,6 +1066,9 @@ def render_existing_html(
         'id="collectorFreshnessSummary"',
         'id="databaseManifestFreshnessPanel"',
         'id="databaseManifestFreshnessSummary"',
+        'id="replaySourceFingerprintAuditPanel"',
+        'id="replaySourceFingerprintAuditSummary"',
+        SOURCE_FINGERPRINT_SCHEMA,
         DATABASE_MANIFEST_FRESHNESS_SCHEMA,
         COLLECTOR_FRESHNESS_SCHEMA,
         CHART_SCOPE_PANEL_START,
@@ -891,6 +1108,7 @@ def main() -> None:
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
     manifest_audit = build_database_manifest_freshness_audit(report, manifest)
+    source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -911,8 +1129,10 @@ def main() -> None:
     report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
     report.setdefault("research_audits", {})["database_manifest_freshness_audit"] = manifest_audit
+    report.setdefault("research_audits", {})["replay_source_fingerprint_audit"] = source_fingerprint_audit
     metadata["collector_freshness_audit"] = collector_audit
     metadata["database_manifest_freshness_audit"] = manifest_audit
+    metadata["replay_source_fingerprint_audit"] = source_fingerprint_audit
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["stop_recovery_structure_wick_audit"] = {
         "version": INTERACTION_SCHEMA,
@@ -943,6 +1163,16 @@ def main() -> None:
         "manifest_updated_after_replay_cutoff": manifest_audit["manifest_updated_after_replay_cutoff"],
         "newer_database_data_consumed_by_replay": manifest_audit["newer_database_data_consumed_by_replay"],
     }
+    derived["replay_source_fingerprint_audit"] = {
+        "version": SOURCE_FINGERPRINT_SCHEMA,
+        "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": source_fingerprint_audit["status"],
+        "matched_source_count": source_fingerprint_audit["matched_source_count"],
+        "consumed_source_mismatch_count": source_fingerprint_audit["consumed_source_mismatch_count"],
+        "unused_source_mismatch_count": source_fingerprint_audit["unused_source_mismatch_count"],
+    }
     derived["chart_candle_scope_audit"] = {
         "version": candle_scope_audit["version"],
         "method": candle_scope_audit["method"],
@@ -959,7 +1189,7 @@ def main() -> None:
 
     rendered = render_existing_html(
         source, html, profile, interaction_audit, candle_scope_audit,
-        collector_audit, manifest_audit,
+        collector_audit, manifest_audit, source_fingerprint_audit,
     )
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
@@ -980,6 +1210,9 @@ def main() -> None:
         f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
         f"collector_status={collector_audit.get('status')}, "
         f"collector_failed_datasets={collector_audit.get('failed_dataset_count')}, "
+        f"source_fingerprint_status={source_fingerprint_audit.get('status')}, "
+        f"source_consumed_mismatches={source_fingerprint_audit.get('consumed_source_mismatch_count')}, "
+        f"source_unused_mismatches={source_fingerprint_audit.get('unused_source_mismatch_count')}, "
         f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
         "replay_engine_rerun=false"
     )
