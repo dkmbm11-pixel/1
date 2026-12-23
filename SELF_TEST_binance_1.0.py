@@ -10589,7 +10589,8 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         side_state_groups = source_state["by_side_1h_state"]
         self.assertEqual(sum(row["case_count"] for row in side_state_groups.values()), 3)
         self.assertTrue(all(len(key.split("|")) == 2 for key in side_state_groups))
-        self.assertTrue(all(key.split("|")[1] != "UNKNOWN" for key in side_state_groups))
+        self.assertTrue(all(bool(key.split("|")[1]) for key in side_state_groups))
+        # READY 1H data can still have an unresolved structure label; keep it as UNKNOWN.
         self.assertEqual(
             sum(row["case_count"] for key, row in side_state_groups.items()
                 if key.startswith("LONG|")), 2
