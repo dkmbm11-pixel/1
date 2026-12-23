@@ -399,7 +399,8 @@ def build_collector_freshness_audit(report: dict, now_ms: int | None = None) -> 
         "diagnostic_only": True,
         "replay_engine_rerun": False,
         "scope_note": (
-            "This audit reads only the latest persisted collector run. A PARTIAL run may have "
+            "This audit reads the latest collector run embedded in the current Replay snapshot; "
+            "the HTML render step does not query the live database. A PARTIAL run may have "
             "successfully persisted some datasets, but failed datasets remain unavailable; "
             "it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
         ),
@@ -745,6 +746,7 @@ def main() -> None:
     failure["stop_recovery_structure_wick_audit"] = interaction_audit
     execution["entry_failure_diagnosis"] = failure
     summary["entry_decision_ohlc_execution_audit"] = execution
+    metadata = report.setdefault("metadata", {})
     report.setdefault("research_audits", {})["stop_recovery_structure_wick_audit"] = interaction_audit
     report.setdefault("summary", {})["chart_candle_scope_audit"] = candle_scope_audit
     chart_path_audit = report.setdefault("summary", {}).get("chart_price_path_audit") or {}
@@ -754,7 +756,6 @@ def main() -> None:
     report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
     metadata["collector_freshness_audit"] = collector_audit
-    metadata = report.setdefault("metadata", {})
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["stop_recovery_structure_wick_audit"] = {
         "version": INTERACTION_SCHEMA,
