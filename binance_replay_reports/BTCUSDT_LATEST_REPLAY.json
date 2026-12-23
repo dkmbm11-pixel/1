@@ -2323,7 +2323,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T13:57:55.831000+00:00",
-      "age_minutes": 18.8,
+      "age_minutes": 27.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -2431,7 +2431,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T14:16:43.652000+00:00",
+      "as_of_utc": "2026-12-23T14:24:57.892000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
@@ -2540,7 +2540,7 @@
         "collector_run_id": "b35a2d5b01fc4a6588c73a1e824b3242",
         "collector_record_source": "DATABASE_MANIFEST",
         "failed_dataset_count": 10,
-        "as_of_utc": "2026-12-23T14:16:43.652000+00:00"
+        "as_of_utc": "2026-12-23T14:24:57.892000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -2569,7 +2569,122 @@
         "status": "PASS",
         "csv_row_count": 2936,
         "html_detail_window_missing_count": 0
+      },
+      "replay_accounting_audit": {
+        "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+        "method": "COUNTS_ONLY_RECONCILIATION_OF_PERSISTED_REPLAY_ARTIFACTS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "PASS",
+        "check_count": 17,
+        "failed_check_count": 0,
+        "missing_check_count": 0
       }
+    },
+    "replay_accounting_audit": {
+      "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "check_count": 17,
+      "passed_check_count": 17,
+      "failed_check_count": 0,
+      "missing_check_count": 0,
+      "checks": {
+        "event_count_matches_event_array": "PASS",
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": "PASS",
+        "selected_side_counts_match_structural_candidate_bars": "PASS",
+        "selected_source_counts_match_structural_candidate_bars": "PASS",
+        "decision_engine_candidate_bars_match_structural_candidate_bars": "PASS",
+        "execution_source_cohorts_match_candidate_setups": "PASS",
+        "execution_valid_and_invalid_plans_match_candidate_setups": "PASS",
+        "execution_outcomes_match_candidate_setups": "PASS",
+        "estimated_entry_touches_do_not_exceed_valid_plans": "PASS",
+        "verified_fills_do_not_exceed_estimated_touches": "PASS",
+        "reversal_early_outcome_cohorts_match_total": "PASS",
+        "reversal_early_resolved_denominator_reconciles": "PASS"
+      },
+      "observed": {
+        "event_count_matches_event_array": {
+          "actual": 12905,
+          "expected": 12905
+        },
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "selected_side_counts_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "selected_source_counts_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "decision_engine_candidate_bars_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "execution_source_cohorts_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "execution_valid_and_invalid_plans_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "execution_outcomes_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "estimated_entry_touches_do_not_exceed_valid_plans": {
+          "passed": true
+        },
+        "verified_fills_do_not_exceed_estimated_touches": {
+          "passed": true
+        },
+        "reversal_early_outcome_cohorts_match_total": {
+          "actual": 72,
+          "expected": 72
+        },
+        "reversal_early_resolved_denominator_reconciles": {
+          "actual": 59,
+          "expected": 59
+        }
+      },
+      "failed_checks": [],
+      "missing_checks": [],
+      "execution_semantics": {
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill_count": 0
+      },
+      "scope_note": "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, signal quality, independent samples, verified fills or profitable performance. This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
     }
   },
   "summary": {
@@ -381624,6 +381739,111 @@
       },
       "failed_checks": [],
       "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
+    },
+    "replay_accounting_audit": {
+      "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "check_count": 17,
+      "passed_check_count": 17,
+      "failed_check_count": 0,
+      "missing_check_count": 0,
+      "checks": {
+        "event_count_matches_event_array": "PASS",
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": "PASS",
+        "selected_side_counts_match_structural_candidate_bars": "PASS",
+        "selected_source_counts_match_structural_candidate_bars": "PASS",
+        "decision_engine_candidate_bars_match_structural_candidate_bars": "PASS",
+        "execution_source_cohorts_match_candidate_setups": "PASS",
+        "execution_valid_and_invalid_plans_match_candidate_setups": "PASS",
+        "execution_outcomes_match_candidate_setups": "PASS",
+        "estimated_entry_touches_do_not_exceed_valid_plans": "PASS",
+        "verified_fills_do_not_exceed_estimated_touches": "PASS",
+        "reversal_early_outcome_cohorts_match_total": "PASS",
+        "reversal_early_resolved_denominator_reconciles": "PASS"
+      },
+      "observed": {
+        "event_count_matches_event_array": {
+          "actual": 12905,
+          "expected": 12905
+        },
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "selected_side_counts_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "selected_source_counts_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "decision_engine_candidate_bars_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "execution_source_cohorts_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "execution_valid_and_invalid_plans_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "execution_outcomes_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "estimated_entry_touches_do_not_exceed_valid_plans": {
+          "passed": true
+        },
+        "verified_fills_do_not_exceed_estimated_touches": {
+          "passed": true
+        },
+        "reversal_early_outcome_cohorts_match_total": {
+          "actual": 72,
+          "expected": 72
+        },
+        "reversal_early_resolved_denominator_reconciles": {
+          "actual": 59,
+          "expected": 59
+        }
+      },
+      "failed_checks": [],
+      "missing_checks": [],
+      "execution_semantics": {
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill_count": 0
+      },
+      "scope_note": "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, signal quality, independent samples, verified fills or profitable performance. This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
     }
   },
   "research_audits": {
@@ -546050,7 +546270,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T13:57:55.831000+00:00",
-      "age_minutes": 18.8,
+      "age_minutes": 27.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -546158,7 +546378,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T14:16:43.652000+00:00",
+      "as_of_utc": "2026-12-23T14:24:57.892000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
@@ -546247,6 +546467,111 @@
         "covered_by_main_source_match": true
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
+    },
+    "replay_accounting_audit": {
+      "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "check_count": 17,
+      "passed_check_count": 17,
+      "failed_check_count": 0,
+      "missing_check_count": 0,
+      "checks": {
+        "event_count_matches_event_array": "PASS",
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": "PASS",
+        "selected_side_counts_match_structural_candidate_bars": "PASS",
+        "selected_source_counts_match_structural_candidate_bars": "PASS",
+        "decision_engine_candidate_bars_match_structural_candidate_bars": "PASS",
+        "execution_source_cohorts_match_candidate_setups": "PASS",
+        "execution_valid_and_invalid_plans_match_candidate_setups": "PASS",
+        "execution_outcomes_match_candidate_setups": "PASS",
+        "estimated_entry_touches_do_not_exceed_valid_plans": "PASS",
+        "verified_fills_do_not_exceed_estimated_touches": "PASS",
+        "reversal_early_outcome_cohorts_match_total": "PASS",
+        "reversal_early_resolved_denominator_reconciles": "PASS"
+      },
+      "observed": {
+        "event_count_matches_event_array": {
+          "actual": 12905,
+          "expected": 12905
+        },
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": {
+          "actual": 2936,
+          "expected": 2936
+        },
+        "selected_side_counts_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "selected_source_counts_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "decision_engine_candidate_bars_match_structural_candidate_bars": {
+          "actual": 234,
+          "expected": 234
+        },
+        "execution_source_cohorts_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "execution_valid_and_invalid_plans_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "execution_outcomes_match_candidate_setups": {
+          "actual": 126,
+          "expected": 126
+        },
+        "estimated_entry_touches_do_not_exceed_valid_plans": {
+          "passed": true
+        },
+        "verified_fills_do_not_exceed_estimated_touches": {
+          "passed": true
+        },
+        "reversal_early_outcome_cohorts_match_total": {
+          "actual": 72,
+          "expected": 72
+        },
+        "reversal_early_resolved_denominator_reconciles": {
+          "actual": 59,
+          "expected": 59
+        }
+      },
+      "failed_checks": [],
+      "missing_checks": [],
+      "execution_semantics": {
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill_count": 0
+      },
+      "scope_note": "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, signal quality, independent samples, verified fills or profitable performance. This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
     }
   },
   "events": [
