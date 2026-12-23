@@ -200,3 +200,50 @@ after 24 hours, 3 days, or 7 days according to their Range. Missing, invalid, fu
 or expired snapshots produce no liquidation zones; no levels are interpolated.
 
 The JSON/CSV Replay latest pair remains separate under binance_replay_reports/.
+
+## Binance Vision Kline archive cache (private/local only)
+
+`binance_vision_archive.py` is a separate downloader and coverage auditor for official
+Binance Vision Spot and USD-M Futures Kline ZIP archives. It is intentionally **not**
+connected to `MonthlyMarketDatabase`, `market_database_local/`, the database Release
+sync, or Historical Replay. This first phase only builds and audits a local verified
+cache; it does not claim that Replay has consumed the archive data.
+
+By default, the SQLite cache is stored outside the repository under
+`%LOCALAPPDATA%\\Binance 1.0\\binance_vision_cache\\binance_vision_archive.sqlite3`
+(on Windows). `BINANCE_VISION_CACHE_DIR` or `--cache-dir` can select another local
+folder. The module never uploads archive ZIPs, normalized Klines, or its local SQLite
+file to GitHub.
+
+Example for Futures OHLC + execution/flow intervals:
+
+```powershell
+python binance_vision_archive.py --market FUTURES --intervals 1m,5m,15m,1h,4h,1d --start 2026-01-01 --end 2026-12-22
+python binance_vision_archive.py --market SPOT --intervals 5m --start 2026-01-01 --end 2026-12-22
+```
+
+Use a closed UTC date range. Whole closed months are requested as monthly archives;
+partial months use daily archives. A missing monthly archive (HTTP 404) falls back to
+daily files. Daily files are expected only after the following UTC day; the current
+UTC day is recorded as not yet available. Each ZIP is accepted only after the
+published SHA-256 `.CHECKSUM`, ZIP CRC, one-CSV structure, Kline column count, OHLC
+invariants, timestamp unit, interval cadence, and archive-period bounds validate.
+Spot timestamps at microsecond scale are normalized to milliseconds; USD-M Futures
+microsecond timestamps are rejected rather than guessed. The coverage audit reports
+expected rows, unique rows and missing open-time samples. It never fills missing
+candles.
+
+The cache supports fixed Kline intervals used by Replay, but **does not currently feed
+Historical Replay**. No changes are made to Entry, Stop, TP, historical OI, Funding,
+Top Trader, or CoinGlass liquidation inputs. It does not reconstruct a liquidation
+heatmap or CoinGlass-anchored CVD.
+
+Binance Vision's current dataset terms (Version 1.1, last updated December 21, 2026)
+allow specified personal-trading uses on one's own account and funds, while limiting
+sharing of datasets and derived research results with third parties and prohibiting
+redistribution/hosting of derivative feeds under the personal-trading permission.
+This implementation therefore keeps source data local and outside public Releases.
+Review the complete current terms and applicable account/product/geographic
+restrictions before changing that storage or sharing model; this technical
+implementation is not a legal determination.
+
