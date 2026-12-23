@@ -2323,7 +2323,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T14:56:54.518000+00:00",
-      "age_minutes": 0.7,
+      "age_minutes": 2.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -2449,7 +2449,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T14:57:34.224000+00:00",
+      "as_of_utc": "2026-12-23T14:59:33.767000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -2559,6 +2559,7 @@
         "applicable_input_count": 11,
         "replay_ready_input_count": 11,
         "replay_not_ready_input_count": 0,
+        "collector_configured_input_count": 11,
         "collector_not_configured_input_count": 0,
         "collector_unavailable_input_count": 10,
         "collector_missing_latest_run_record_count": 0,
@@ -2895,7 +2896,7 @@
           "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 1,
           "NO_ROWS_INSERTED": 10
         },
-        "as_of_utc": "2026-12-23T14:57:34.224000+00:00"
+        "as_of_utc": "2026-12-23T14:59:33.767000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -2943,6 +2944,7 @@
         "status": "READY",
         "applicable_input_count": 11,
         "replay_ready_input_count": 11,
+        "collector_configured_input_count": 11,
         "collector_not_configured_input_count": 0,
         "collector_unavailable_input_count": 10,
         "collector_missing_latest_run_record_count": 0
@@ -3065,6 +3067,7 @@
       "applicable_input_count": 11,
       "replay_ready_input_count": 11,
       "replay_not_ready_input_count": 0,
+      "collector_configured_input_count": 11,
       "collector_not_configured_input_count": 0,
       "collector_unavailable_input_count": 10,
       "collector_missing_latest_run_record_count": 0,
@@ -546865,7 +546868,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T14:56:54.518000+00:00",
-      "age_minutes": 0.7,
+      "age_minutes": 2.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -546991,7 +546994,7 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T14:57:34.224000+00:00",
+      "as_of_utc": "2026-12-23T14:59:33.767000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -547101,6 +547104,7 @@
         "applicable_input_count": 11,
         "replay_ready_input_count": 11,
         "replay_not_ready_input_count": 0,
+        "collector_configured_input_count": 11,
         "collector_not_configured_input_count": 0,
         "collector_unavailable_input_count": 10,
         "collector_missing_latest_run_record_count": 0,
@@ -547529,6 +547533,7 @@
       "applicable_input_count": 11,
       "replay_ready_input_count": 11,
       "replay_not_ready_input_count": 0,
+      "collector_configured_input_count": 11,
       "collector_not_configured_input_count": 0,
       "collector_unavailable_input_count": 10,
       "collector_missing_latest_run_record_count": 0,
