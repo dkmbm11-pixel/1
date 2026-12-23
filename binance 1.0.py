@@ -14612,6 +14612,51 @@ class HistoricalReplayProvider:
         return [by_timestamp[stamp] for stamp in sorted(by_timestamp)]
 
     @staticmethod
+    def _metric_timestamp_cadence_profile(rows, timestamp_field, expected_cadence_ms=None):
+        """Describe observed timestamp spacing without assuming mixed sources share one cadence."""
+        stamps = set()
+        for item in rows or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                stamps.add(int(item.get(timestamp_field)))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        ordered = sorted(stamps)
+        intervals = [
+            right - left for left, right in zip(ordered, ordered[1:])
+            if right > left
+        ]
+        counts = {}
+        for interval in intervals:
+            counts[interval] = counts.get(interval, 0) + 1
+        ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+        middle = len(intervals) // 2
+        median_interval = (
+            intervals[middle] if len(intervals) % 2
+            else (intervals[middle - 1] + intervals[middle]) / 2.0
+        ) if intervals else None
+        return {
+            "record_count": len(ordered),
+            "interval_count": len(intervals),
+            "expected_cadence_ms": (
+                int(expected_cadence_ms) if expected_cadence_ms is not None else None
+            ),
+            "observed_median_interval_ms": (
+                round(median_interval, 2) if median_interval is not None else None
+            ),
+            "observed_min_interval_ms": min(intervals) if intervals else None,
+            "observed_max_interval_ms": max(intervals) if intervals else None,
+            "dominant_interval_ms": ranked[0][0] if ranked else None,
+            "dominant_interval_count": ranked[0][1] if ranked else 0,
+            "interval_distribution": [
+                {"interval_ms": interval, "count": count}
+                for interval, count in ranked[:8]
+            ],
+            "interval_distribution_truncated": len(ranked) > 8,
+        }
+
+    @staticmethod
     def _metric_series_coverage(rows, timestamp_field, requested_start_ms, requested_end_ms,
                                 cadence_ms=None, source_window_start_ms=None):
         stamps = []
@@ -14832,16 +14877,25 @@ class HistoricalReplayProvider:
             ("top_trader_positions_1h", "/futures/data/topLongShortPositionRatio", "timestamp"),
             ("top_trader_accounts_1h", "/futures/data/topLongShortAccountRatio", "timestamp"),
         )
+        source_cadences = {
+            "open_interest_15m": (5 * 60 * 1000, 15 * 60 * 1000),
+            "funding": (8 * 60 * 60 * 1000, 8 * 60 * 60 * 1000),
+            "top_trader_positions_1h": (60 * 60 * 1000, 60 * 60 * 1000),
+            "top_trader_accounts_1h": (60 * 60 * 1000, 60 * 60 * 1000),
+        }
         for key, endpoint, timestamp_field in metric_specs:
             api_items = api_rows.get(key) or []
             db_items = list(database_context.get(key) or []) if key in fallback_keys else []
             context[key] = cls._merge_historical_rows(db_items, api_items, timestamp_field)
             request_state = request_status.get(key, "SKIPPED_OUTSIDE_API_HISTORY_WINDOW")
+            db_cadence_ms, api_cadence_ms = source_cadences.get(key, (None, None))
             source_audit[key] = cls._historical_metric_source_audit(
                 endpoint, db_items, api_items,
                 request_status=request_state,
                 timestamp_field=timestamp_field,
                 error=request_errors.get(key),
+                database_expected_cadence_ms=db_cadence_ms,
+                api_expected_cadence_ms=api_cadence_ms,
             )
             source_audit[key]["database_fallback_requested"] = key in fallback_keys
             source_audit[key]["database_fallback_read_error"] = (
@@ -14857,9 +14911,41 @@ class HistoricalReplayProvider:
             cadence_ms=15 * 60 * 1000,
             source_window_start_ms=oi_source_window,
         )
-        coverage["historical_open_interest"]["database_records_used"] = source_audit[
-            "open_interest_15m"
-        ]["database_records_used"]
+        oi_db_used = bool(source_audit["open_interest_15m"]["database_records_used"])
+        coverage["historical_open_interest"]["database_records_used"] = oi_db_used
+        coverage["historical_open_interest"]["coverage_basis"] = (
+            "MIXED_DATABASE_5M_PLUS_API_15M_TIMESTAMP_UNION" if oi_db_used
+            else "BINANCE_API_15M_ONLY"
+        )
+        coverage["historical_open_interest"]["expected_cadence_ms"] = (
+            None if oi_db_used else 15 * 60 * 1000
+        )
+        coverage["historical_open_interest"]["expected_cadence_by_source_ms"] = {
+            "database": 5 * 60 * 1000 if oi_db_used else None,
+            "api": 15 * 60 * 1000,
+        }
+        coverage["historical_open_interest"]["gap_detection_reference_cadence_ms"] = (
+            15 * 60 * 1000
+        )
+        coverage["historical_open_interest"]["gap_detection_note"] = (
+            "The merged timestamp union is checked for gaps against a 15M maximum-continuity reference. "
+            "When database 5M and API 15M rows are mixed, use source_coverage and cadence profiles "
+            "for source-specific completeness; merged gap_count is not a 5M completeness test."
+        )
+        coverage["historical_open_interest"]["source_coverage"] = {
+            "api_15m": cls._metric_series_coverage(
+                api_rows["open_interest_15m"], "timestamp", start_ms, end_ms,
+                cadence_ms=15 * 60 * 1000,
+                source_window_start_ms=api_window_start,
+            ),
+            "database_5m": cls._metric_series_coverage(
+                database_context.get("open_interest_15m") or [], "timestamp",
+                start_ms, end_ms, cadence_ms=5 * 60 * 1000,
+            ) if "open_interest_15m" in fallback_keys else {
+                "status": "NOT_USED", "record_count": 0, "gap_count": None,
+                "expected_cadence_ms": 5 * 60 * 1000,
+            },
+        }
         coverage["historical_open_interest"]["source_audit"] = source_audit["open_interest_15m"]
 
         final_funding_cadence = funding_cadence(context["funding"])
@@ -14982,7 +15068,13 @@ class HistoricalReplayProvider:
                         "timestamp_ms": current_stamp,
                         "status": "PARSED",
                         "freshness": "FRESH",
-                        "source": "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M",
+                        "source": (
+                            "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_MIXED_5M_DB_15M_API"
+                            if (historical_context.get("source_audit") or {}).get(
+                                "open_interest_15m", {}
+                            ).get("database_records_used")
+                            else "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M"
+                        ),
                         "basis": (
                             "sumOpenInterestValue delta between exact historical samples "
                             f"{current_stamp - horizon_ms} -> {current_stamp}; horizon={horizon_ms // 60000}m"
@@ -14993,7 +15085,13 @@ class HistoricalReplayProvider:
                         "id": metric_id, "value": None,
                         "timestamp_ms": current_stamp if oi_fresh else None,
                         "status": "MISSING", "freshness": "MISSING",
-                        "source": "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M",
+                        "source": (
+                            "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_MIXED_5M_DB_15M_API"
+                            if (historical_context.get("source_audit") or {}).get(
+                                "open_interest_15m", {}
+                            ).get("database_records_used")
+                            else "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M"
+                        ),
                         "reason": (
                             "EXACT_HISTORICAL_BASELINE_NOT_AVAILABLE"
                             if oi_fresh else "LATEST_OI_SAMPLE_STALE"
@@ -15204,9 +15302,10 @@ class HistoricalReplayProvider:
     def _historical_metric_source_audit(
         endpoint, database_rows, api_rows, *, request_status="SUCCESS",
         timestamp_field="timestamp", error=None,
+        database_expected_cadence_ms=None, api_expected_cadence_ms=None,
     ):
-        """Reconcile unique timestamps and expose duplicate/malformed source rows."""
-        def timestamp_stats(rows):
+        """Reconcile unique timestamps and expose duplicates and per-source cadence."""
+        def timestamp_stats(rows, expected_cadence_ms=None):
             raw_rows = list(rows or [])
             stamps = []
             invalid_rows = 0
@@ -15224,10 +15323,13 @@ class HistoricalReplayProvider:
                 "stamps": unique_stamps,
                 "invalid_count": invalid_rows,
                 "duplicate_count": len(stamps) - len(unique_stamps),
+                "cadence_profile": HistoricalReplayProvider._metric_timestamp_cadence_profile(
+                    raw_rows, timestamp_field, expected_cadence_ms,
+                ),
             }
 
-        database_stats = timestamp_stats(database_rows)
-        api_stats = timestamp_stats(api_rows)
+        database_stats = timestamp_stats(database_rows, database_expected_cadence_ms)
+        api_stats = timestamp_stats(api_rows, api_expected_cadence_ms)
         database_stamps = database_stats["stamps"]
         api_stamps = api_stats["stamps"]
         database_only = database_stamps - api_stamps
@@ -15263,6 +15365,16 @@ class HistoricalReplayProvider:
             "merged_unique_rows": len(merged_stamps),
             "database_records_used": bool(database_only),
             "api_records_used": bool(api_stamps),
+            "database_cadence_profile": database_stats["cadence_profile"],
+            "api_cadence_profile": api_stats["cadence_profile"],
+            "merged_cadence_profile": HistoricalReplayProvider._metric_timestamp_cadence_profile(
+                [{timestamp_field: stamp} for stamp in merged_stamps],
+                timestamp_field,
+            ),
+            "source_cadence_policy": (
+                "DATABASE_AND_API_CADENCE_ARE_REPORTED_SEPARATELY; "
+                "MERGED_UNION_HAS_NO_SINGLE_EXPECTED_CADENCE"
+            ),
             "integrity_status": "PASS" if not failed_checks else "FAIL",
             "integrity_checks": integrity_checks,
             "integrity_failed_checks": failed_checks,
