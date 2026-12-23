@@ -6875,6 +6875,43 @@ class GitHubReplayUploadTests(unittest.TestCase):
             mismatched = {"files": {"json_path": str(json_path), "csv_path": str(other_csv)}}
             self.assertFalse(APP.replay_report_uploadable(mismatched))
 
+    def test_private_vision_replay_cannot_be_enabled_or_uploaded_to_github(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            stem = "replay_20261201_20261210_20261220_120000Z"
+            json_path = root / (stem + ".json")
+            csv_path = root / (stem + ".csv")
+            metadata = {
+                "symbol": "BTCUSDT",
+                "binance_vision_local_archive": {
+                    "status": "USED_LOCAL_ONLY",
+                    "distribution_policy": "LOCAL_ONLY_DO_NOT_UPLOAD_OR_SHARE",
+                    "datasets": ["SPOT:5m"],
+                },
+            }
+            json_path.write_text(json.dumps({"metadata": metadata, "events": []}), encoding="utf-8")
+            csv_path.write_text("time_utc,event_type\\n", encoding="utf-8")
+            result = {
+                "metadata": metadata,
+                "files": {"json_path": str(json_path), "csv_path": str(csv_path)},
+            }
+            self.assertTrue(APP.replay_report_has_private_vision_source(result))
+            self.assertFalse(APP.replay_report_uploadable(result))
+
+            calls = []
+            original_request = APP._github_api_json_request
+            APP._github_api_json_request = lambda *args, **kwargs: calls.append(args)
+            try:
+                with self.assertRaisesRegex(ValueError, "LOCAL ONLY"):
+                    APP.upload_replay_reports_to_github(
+                        "test-token",
+                        {"json_path": str(json_path), "csv_path": str(csv_path)},
+                    )
+            finally:
+                APP._github_api_json_request = original_request
+            self.assertEqual(calls, [])
+
+
     def test_replay_upload_creates_json_and_csv_in_separate_github_folder(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -9971,6 +10008,68 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         )
         self.assertEqual([row["timestamp"] for row in merged], [1000, 2000])
         self.assertEqual(merged[0]["longShortRatio"], 1.2)
+
+
+    def test_replay_series_uses_private_vision_cache_after_api_and_monthly_database(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        now_ms = int(time.time() * 1000)
+        start = ((now_ms - 60 * 60 * 1000) // interval_ms) * interval_ms
+
+        def candle(open_ms, delta_quote):
+            raw = [open_ms, "100", "102", "99", "101", "1",
+                   open_ms + interval_ms - 1, "100", 10, "0.5",
+                   str((100 + delta_quote) / 2.0), "0"]
+            return APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")[0]
+
+        api_candle = candle(start, 10.0)
+        vision_candle = candle(start + interval_ms, 20.0)
+
+        class FakeVisionCache:
+            def read_ohlcv_range(self, market, interval, start_ms, end_ms, symbol="BTCUSDT"):
+                self.request = (market, interval, start_ms, end_ms, symbol)
+                return [vision_candle]
+
+        fake_cache = FakeVisionCache()
+        audit = {}
+        with tempfile.TemporaryDirectory() as temp:
+            cache_path = Path(temp) / "binance_vision_archive.sqlite3"
+            cache_path.write_bytes(b"private-local-cache-placeholder")
+            with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
+                              return_value=Path(temp)), \\
+                 patch.object(APP.BINANCE_VISION_ARCHIVE, "BinanceVisionLocalCache",
+                              return_value=fake_cache), \\
+                 patch.object(APP, "read_ohlcv_range", return_value=[]), \\
+                 patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                              return_value=[api_candle]):
+                result = APP.HistoricalReplayProvider._fetch_series_with_database(
+                    "SPOT", "5m", start, start + interval_ms,
+                    source_audit=audit,
+                )
+
+        self.assertEqual([row["open_time_ms"] for row in result], [start, start + interval_ms])
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_PLUS_VISION_LOCAL")
+        self.assertEqual(audit["SPOT:5m"]["vision_local_rows_added"], 1)
+        self.assertTrue(audit["SPOT:5m"]["vision_local_archive_records_used"])
+        self.assertEqual(audit["SPOT:5m"]["vision_local_archive_distribution"], "LOCAL_ONLY")
+        self.assertFalse(audit["SPOT:5m"]["database_records_used"])
+        self.assertEqual(fake_cache.request[0:2], ("SPOT", "5m"))
+
+    def test_replay_source_does_not_open_vision_cache_when_api_is_complete(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        now_ms = int(time.time() * 1000)
+        start = ((now_ms - 30 * 60 * 1000) // interval_ms) * interval_ms
+        raw = [start, "100", "102", "99", "101", "1",
+               start + interval_ms - 1, "100", 10, "0.5", "55", "0"]
+        candle = APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")
+        audit = {}
+        with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
+                          side_effect=AssertionError("Vision cache must not be opened for complete API data")), \\
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=candle):
+            result = APP.HistoricalReplayProvider._fetch_series_with_database(
+                "SPOT", "5m", start, start, source_audit=audit,
+            )
+        self.assertEqual(len(result), 1)
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_ONLY")
 
 
 class BinanceMarketCollectorGapTests(unittest.TestCase):
