@@ -2156,7 +2156,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertNotIn("v2_reversal_short_sweep_detected", long_factors)
         self.assertEqual(study["factor_comparison_by_side_and_resolution"]["SHORT"], {})
         scope = study["factor_research_scope"]
-        self.assertEqual(scope["version"], "NO_HEATMAP_ENTRY_RESEARCH_1.0")
+        self.assertEqual(scope["version"], "NO_HEATMAP_ENTRY_RESEARCH_1.1")
         self.assertFalse(scope["heatmap_required"])
         self.assertFalse(scope["key_liquidation_factors_included"])
         self.assertIn("SIDE_SPECIFIC_SWEEP_RECLAIM_REJECTION_CHOCH", scope["factor_families"])
