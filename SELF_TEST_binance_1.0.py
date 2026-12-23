@@ -2190,6 +2190,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
                 "entry_precondition_snapshot": {
                     "lookahead_safe": index != 9,
                     "spot_flow_15m_alignment": "ALIGNED" if index % 2 == 0 else "OPPOSED",
+                    "spot_flow_1h_alignment": "ALIGNED" if index == 8 else None,
                     "futures_flow_15m_alignment": None if index == 0 else (
                         "ALIGNED" if index % 2 == 0 else "OPPOSED"
                     ),
