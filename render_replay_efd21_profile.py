@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 
+import binance_market_collector as MARKET_COLLECTOR
+
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "binance 1.0.py"
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
@@ -55,6 +57,25 @@ SOURCE_FINGERPRINT_PANEL_END = "<!-- END REPLAY SOURCE FINGERPRINT AUDIT -->"
 REPLAY_ACCOUNTING_SCHEMA = "REPLAY_ACCOUNTING_AUDIT_1.0"
 REPLAY_ACCOUNTING_PANEL_START = '<div class="panel" id="replayAccountingAuditPanel"><h2>Replay accounting audit · REPLAY_ACCOUNTING_AUDIT_1.0</h2>'
 REPLAY_ACCOUNTING_PANEL_END = "<!-- END REPLAY ACCOUNTING AUDIT -->"
+REPLAY_INPUT_COVERAGE_SCHEMA = "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0"
+
+# These inputs mirror HistoricalReplayProvider.fetch_all and
+# HistoricalReplayProvider._fetch_historical_context in "binance 1.0.py".
+# Criticality describes their Replay role; it does not make optional inputs
+# hard gates for the V2 Decision Engine.
+REPLAY_REQUIRED_INPUT_SPECS = (
+    {"input": "FUTURES:15m", "dataset": "BINANCE_USDM_FUTURES:15m", "kind": "OHLCV", "role": "CORE_STRUCTURE"},
+    {"input": "FUTURES:1h", "dataset": "BINANCE_USDM_FUTURES:1h", "kind": "OHLCV", "role": "CORE_STRUCTURE"},
+    {"input": "FUTURES:4h", "dataset": "BINANCE_USDM_FUTURES:4h", "kind": "OHLCV", "role": "CORE_STRUCTURE"},
+    {"input": "FUTURES:1d", "dataset": "BINANCE_USDM_FUTURES:1d", "kind": "OHLCV", "role": "DAILY_CONTEXT"},
+    {"input": "SPOT:5m", "dataset": "BINANCE_SPOT:5m", "kind": "OHLCV", "role": "FLOW_CONTEXT"},
+    {"input": "FUTURES:5m", "dataset": "BINANCE_USDM_FUTURES:5m", "kind": "OHLCV", "role": "FLOW_CONTEXT"},
+    {"input": "FUTURES:1m", "dataset": "BINANCE_USDM_FUTURES:1m", "kind": "OHLCV", "role": "CONDITIONAL_EXECUTION", "max_range_days": 45},
+    {"input": "historical_open_interest", "dataset": "open_interest", "kind": "METRIC", "role": "OPTIONAL_METRIC_CONTEXT"},
+    {"input": "historical_funding", "dataset": "funding_rate", "kind": "METRIC", "role": "OPTIONAL_METRIC_CONTEXT"},
+    {"input": "historical_top_trader_positioning.positions", "dataset": "top_trader_positions", "kind": "METRIC", "role": "OPTIONAL_METRIC_CONTEXT"},
+    {"input": "historical_top_trader_positioning.accounts", "dataset": "top_trader_accounts", "kind": "METRIC", "role": "OPTIONAL_METRIC_CONTEXT"},
+)
 
 
 def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -819,7 +840,16 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         }
         mapping = source_map.get(dataset)
         if inserted == 0:
-            entry["replay_relevance"] = "NO_ROWS_INSERTED"
+            if entry["collector_status"] in {"UNAVAILABLE", "FAILED", "GAP_DETECTED"}:
+                entry["replay_relevance"] = "NO_ROWS_INSERTED"
+            elif entry["collector_status"] == "UP_TO_DATE":
+                entry["replay_relevance"] = "NO_NEW_ROWS_THIS_RUN_UP_TO_DATE"
+            elif entry["collector_status"] == "NO_NEW_ROWS":
+                entry["replay_relevance"] = "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            elif entry["collector_status"] == "READY":
+                entry["replay_relevance"] = "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED"
+            else:
+                entry["replay_relevance"] = "ZERO_INSERT_COUNT_STATUS_UNKNOWN"
         elif mapping is None:
             entry["replay_relevance"] = "NOT_MAPPED_TO_REPLAY_INPUTS"
         else:
@@ -869,6 +899,256 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
             "No inserted row is claimed as consumed without that linkage."
         ),
     }
+
+
+def _replay_input_snapshot(report: dict, spec: dict) -> dict:
+    """Read the saved Replay's actual source/coverage record without inferring row linkage."""
+    metadata = report.get("metadata") or {}
+    summary = report.get("summary") or {}
+    if spec.get("kind") == "OHLCV":
+        source = (
+            ((metadata.get("market_database") or {}).get("ohlcv_source_audit") or {})
+            .get(spec.get("input"))
+        )
+        if not isinstance(source, dict):
+            return {"status": "AUDIT_MISSING"}
+        missing = source.get("missing_rows_after_fallback")
+        merged = source.get("merged_rows")
+        expected = source.get("expected_rows")
+        if isinstance(missing, int):
+            actual_status = "READY" if missing == 0 else "PARTIAL"
+        elif str(source.get("api_request_status") or "").upper() == "SUCCESS":
+            actual_status = "SOURCE_FETCH_SUCCESS_COVERAGE_UNKNOWN"
+        else:
+            actual_status = "UNKNOWN"
+        return {
+            "status": actual_status,
+            "source_mode": str(source.get("source_mode") or "UNKNOWN"),
+            "api_records_used": source.get("api_records_used"),
+            "database_records_used": source.get("database_records_used"),
+            "record_count": merged,
+            "expected_rows": expected,
+            "missing_rows_after_fallback": missing,
+        }
+
+    coverage = summary.get("historical_metric_coverage") or {}
+    if spec.get("input") == "historical_top_trader_positioning.positions":
+        source = (coverage.get("historical_top_trader_positioning") or {}).get("positions")
+    elif spec.get("input") == "historical_top_trader_positioning.accounts":
+        source = (coverage.get("historical_top_trader_positioning") or {}).get("accounts")
+    else:
+        source = coverage.get(spec.get("input"))
+    if not isinstance(source, dict):
+        return {"status": "AUDIT_MISSING"}
+    source_audit = source.get("source_audit") or {}
+    if isinstance(source_audit, dict) and "request_status" not in source_audit:
+        # The parent Top Trader object stores its two endpoint audits by key.
+        endpoint_audits = [
+            item for item in source_audit.values() if isinstance(item, dict)
+        ]
+        source_audit = next(
+            (item for item in endpoint_audits
+             if item.get("endpoint", "").lower().find("position" if spec["input"].endswith("positions") else "account") >= 0),
+            {},
+        )
+    api_used = source.get("api_records_used")
+    database_used = source.get("database_records_used")
+    if api_used is None:
+        api_used = source_audit.get("api_records_used")
+    if database_used is None:
+        database_used = source_audit.get("database_records_used")
+    modes = []
+    if api_used is True:
+        modes.append("API")
+    if database_used is True:
+        modes.append("DATABASE")
+    return {
+        "status": str(source.get("status") or "UNKNOWN").upper(),
+        "source_mode": "+".join(modes) if modes else "UNKNOWN",
+        "api_records_used": api_used,
+        "database_records_used": database_used,
+        "record_count": source.get("record_count"),
+        "gap_count": source.get("gap_count"),
+    }
+
+
+def build_replay_required_input_coverage_audit(report: dict, collector_audit: dict) -> dict:
+    """Compare declared Replay inputs with Collector config, latest run, and saved Replay coverage."""
+    try:
+        configured = set(MARKET_COLLECTOR.configured_collector_dataset_ids())
+        registry_status = "READY"
+    except Exception:
+        configured = set()
+        registry_status = "UNAVAILABLE"
+
+    results = collector_audit.get("dataset_results") or []
+    by_dataset = {
+        str(item.get("dataset") or "").strip(): item
+        for item in results if isinstance(item, dict) and item.get("dataset")
+    }
+    start_ms = _timestamp_ms((report.get("metadata") or {}).get("selected_start_utc"))
+    end_ms = _timestamp_ms((report.get("metadata") or {}).get("selected_end_utc"))
+    range_days = (
+        (end_ms - start_ms) / 86400000.0
+        if start_ms is not None and end_ms is not None and end_ms >= start_ms else None
+    )
+
+    rows = []
+    for spec in REPLAY_REQUIRED_INPUT_SPECS:
+        conditional = spec.get("max_range_days")
+        applicable = not (
+            conditional is not None and range_days is not None
+            and range_days > float(conditional)
+        )
+        dataset = spec["dataset"]
+        collector_result = by_dataset.get(dataset)
+        configured_here = dataset in configured if registry_status == "READY" else None
+        replay_snapshot = _replay_input_snapshot(report, spec)
+
+        if not applicable:
+            collector_state = "NOT_APPLICABLE_FOR_REPLAY_RANGE"
+        elif registry_status != "READY":
+            collector_state = "REGISTRY_UNAVAILABLE"
+        elif not configured_here:
+            collector_state = "NOT_CONFIGURED_IN_COLLECTOR"
+        elif collector_result is None:
+            collector_state = "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN"
+        else:
+            status = str(collector_result.get("status") or "UNKNOWN").upper()
+            try:
+                inserted = int(collector_result.get("inserted") or 0)
+            except (TypeError, ValueError, OverflowError):
+                inserted = None
+            if status in {"UNAVAILABLE", "FAILED"}:
+                collector_state = "UNAVAILABLE_IN_LATEST_RUN"
+            elif status == "GAP_DETECTED":
+                collector_state = "GAP_DETECTED_IN_LATEST_RUN"
+            elif inserted is not None and inserted > 0:
+                collector_state = "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN"
+            elif status == "UP_TO_DATE":
+                collector_state = "UP_TO_DATE_NO_NEW_ROWS_THIS_RUN"
+            elif status == "NO_NEW_ROWS":
+                collector_state = "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED"
+            elif status == "READY":
+                collector_state = "READY_ZERO_NEW_INSERTS_EXISTING_HISTORY_UNVERIFIED"
+            else:
+                collector_state = "LATEST_RUN_RESULT_STATUS_UNKNOWN"
+
+        try:
+            inserted_rows = (
+                int(collector_result.get("inserted") or 0)
+                if collector_result is not None else None
+            )
+        except (TypeError, ValueError, OverflowError):
+            inserted_rows = None
+
+        rows.append({
+            "input": spec["input"],
+            "dataset": dataset,
+            "kind": spec["kind"],
+            "role": spec["role"],
+            "applicable_to_replay": applicable,
+            "collector_configured": configured_here,
+            "collector_latest_run_status": (
+                str(collector_result.get("status") or "UNKNOWN").upper()
+                if collector_result is not None else "NOT_RECORDED"
+            ),
+            "collector_latest_run_inserted_rows": inserted_rows,
+            "collector_state": collector_state,
+            "replay_snapshot_status": (
+                replay_snapshot.get("status") if applicable else "NOT_APPLICABLE"
+            ),
+            "replay_source_mode": replay_snapshot.get("source_mode", "UNKNOWN"),
+            "replay_api_records_used": replay_snapshot.get("api_records_used"),
+            "replay_database_records_used": replay_snapshot.get("database_records_used"),
+            "replay_record_count": replay_snapshot.get("record_count"),
+            "replay_expected_rows": replay_snapshot.get("expected_rows"),
+            "replay_missing_rows_after_fallback": replay_snapshot.get("missing_rows_after_fallback"),
+            "replay_gap_count": replay_snapshot.get("gap_count"),
+        })
+
+    applicable_rows = [item for item in rows if item["applicable_to_replay"]]
+    replay_ready = sum(1 for item in applicable_rows if item["replay_snapshot_status"] == "READY")
+    replay_not_ready = sum(
+        1 for item in applicable_rows
+        if item["replay_snapshot_status"] not in {"READY", "NOT_APPLICABLE"}
+    )
+    not_configured = sum(
+        1 for item in applicable_rows if item["collector_state"] == "NOT_CONFIGURED_IN_COLLECTOR"
+    )
+    collector_unavailable = sum(
+        1 for item in applicable_rows
+        if item["collector_state"] in {"UNAVAILABLE_IN_LATEST_RUN", "GAP_DETECTED_IN_LATEST_RUN"}
+    )
+    run_record_missing = sum(
+        1 for item in applicable_rows
+        if item["collector_state"] == "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN"
+    )
+    return {
+        "version": REPLAY_INPUT_COVERAGE_SCHEMA,
+        "status": "READY" if replay_not_ready == 0 else "PARTIAL_REPLAY_INPUT_COVERAGE",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "registry_status": registry_status,
+        "replay_range_days": round(range_days, 4) if range_days is not None else None,
+        "input_count": len(rows),
+        "applicable_input_count": len(applicable_rows),
+        "replay_ready_input_count": replay_ready,
+        "replay_not_ready_input_count": replay_not_ready,
+        "collector_not_configured_input_count": not_configured,
+        "collector_unavailable_input_count": collector_unavailable,
+        "collector_missing_latest_run_record_count": run_record_missing,
+        "inputs": rows,
+        "scope_note": (
+            "The registry reflects configured Collector datasets, not successful collection. "
+            "Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean "
+            "the archive is empty. Replay source status comes from the saved Replay snapshot. "
+            "API_ONLY means this Replay used API data; it does not prove that database rows were "
+            "consumed. Database fallback flags do not prove exact row-level linkage. The 1M "
+            "execution input applies only to Replay ranges of 45 days or less. This audit is "
+            "diagnostic only and does not alter V2 Entry/SL/TP authority."
+        ),
+    }
+
+
+def build_replay_required_input_coverage_table(audit: dict) -> str:
+    audit = audit if isinstance(audit, dict) else {}
+    rows = audit.get("inputs") or []
+    if not rows:
+        return (
+            '<h3>Replay required-input coverage · ' + REPLAY_INPUT_COVERAGE_SCHEMA
+            + '</h3><p>Unavailable</p>'
+        )
+    table_rows = []
+    for item in rows:
+        applicable = bool(item.get("applicable_to_replay"))
+        collector_state = str(item.get("collector_state") or "UNKNOWN")
+        replay_status = str(item.get("replay_snapshot_status") or "UNKNOWN")
+        table_rows.append(
+            "<tr><td>" + escape(str(item.get("input") or "UNKNOWN")) + "</td>"
+            + "<td>" + escape(str(item.get("role") or "UNKNOWN")) + "</td>"
+            + "<td>" + escape(collector_state) + "</td>"
+            + "<td>" + escape(str(item.get("collector_latest_run_status") or "UNKNOWN"))
+            + " / inserted " + escape(str(item.get("collector_latest_run_inserted_rows")))
+            + "</td><td>" + escape(replay_status) + " / "
+            + escape(str(item.get("replay_source_mode") or "UNKNOWN")) + "</td></tr>"
+        )
+    return (
+        '<h3>Replay required-input coverage · ' + REPLAY_INPUT_COVERAGE_SCHEMA
+        + ' · ' + escape(str(audit.get("status") or "UNAVAILABLE")) + '</h3>'
+        + '<p>Replay ready: ' + str(int(audit.get("replay_ready_input_count") or 0))
+        + '/' + str(int(audit.get("applicable_input_count") or 0))
+        + ' · Collector not configured: ' + str(int(audit.get("collector_not_configured_input_count") or 0))
+        + ' · Collector unavailable: ' + str(int(audit.get("collector_unavailable_input_count") or 0))
+        + ' · Missing latest-run records: ' + str(int(audit.get("collector_missing_latest_run_record_count") or 0))
+        + '</p><table><thead><tr><th>Replay input</th><th>Role</th>'
+        + '<th>Collector state</th><th>Latest collector run</th>'
+        + '<th>Saved Replay</th></tr></thead><tbody>'
+        + "".join(table_rows) + '</tbody></table>'
+        + '<p>' + escape(str(audit.get("scope_note") or "")) + '</p>'
+    )
+
 
 
 def build_collector_freshness_panel(audit: dict) -> str:
@@ -927,6 +1207,9 @@ def build_collector_freshness_panel(audit: dict) -> str:
         + ' · Restored months: ' + restored_text + '</p>'
         + '<p>Per-dataset ingestion: ' + ingestion_text + '</p>'
         + '<p>Replay input relevance: ' + relevance_text + '</p>'
+        + build_replay_required_input_coverage_table(
+            audit.get("replay_required_input_coverage_audit") or {}
+        )
         + '<p>' + note + '</p>'
         + COLLECTOR_PANEL_END
     )
@@ -1531,6 +1814,8 @@ def main() -> None:
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
     collector_audit["replay_dataset_relevance_audit"] = build_collector_dataset_consumption_audit(report, collector_audit)
+    required_input_audit = build_replay_required_input_coverage_audit(report, collector_audit)
+    collector_audit["replay_required_input_coverage_audit"] = required_input_audit
     manifest_audit = build_database_manifest_freshness_audit(report, manifest)
     source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
     replay_accounting_audit = build_replay_accounting_audit(report)
@@ -1553,11 +1838,13 @@ def main() -> None:
         report["summary"]["chart_price_path_audit"] = chart_path_audit
     report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
+    report.setdefault("research_audits", {})["replay_required_input_coverage_audit"] = required_input_audit
     report.setdefault("research_audits", {})["database_manifest_freshness_audit"] = manifest_audit
     report.setdefault("research_audits", {})["replay_source_fingerprint_audit"] = source_fingerprint_audit
     report.setdefault("research_audits", {})["replay_accounting_audit"] = replay_accounting_audit
     summary["replay_accounting_audit"] = replay_accounting_audit
     metadata["collector_freshness_audit"] = collector_audit
+    metadata["replay_required_input_coverage_audit"] = required_input_audit
     metadata["database_manifest_freshness_audit"] = manifest_audit
     metadata["replay_source_fingerprint_audit"] = source_fingerprint_audit
     metadata["replay_accounting_audit"] = replay_accounting_audit
@@ -1570,6 +1857,18 @@ def main() -> None:
         "original_source_revision_preserved": True,
         "case_count": interaction_audit["stop_case_count"],
         "joint_interaction_case_count": interaction_audit["joint_interaction_case_count"],
+    }
+    derived["replay_required_input_coverage_audit"] = {
+        "version": REPLAY_INPUT_COVERAGE_SCHEMA,
+        "method": "COLLECTOR_DATASET_REGISTRY_VS_REPLAY_PROVIDER_INPUTS_AND_SAVED_REPLAY_COVERAGE",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": required_input_audit["status"],
+        "applicable_input_count": required_input_audit["applicable_input_count"],
+        "replay_ready_input_count": required_input_audit["replay_ready_input_count"],
+        "collector_not_configured_input_count": required_input_audit["collector_not_configured_input_count"],
+        "collector_unavailable_input_count": required_input_audit["collector_unavailable_input_count"],
+        "collector_missing_latest_run_record_count": required_input_audit["collector_missing_latest_run_record_count"],
     }
     derived["collector_freshness_audit"] = {
         "version": COLLECTOR_FRESHNESS_SCHEMA,
@@ -1650,6 +1949,8 @@ def main() -> None:
         f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
         f"collector_status={collector_audit.get('status')}, "
         f"collector_failed_datasets={collector_audit.get('failed_dataset_count')}, "
+        f"replay_required_inputs={required_input_audit.get('replay_ready_input_count')}/{required_input_audit.get('applicable_input_count')}, "
+        f"collector_inputs_not_configured={required_input_audit.get('collector_not_configured_input_count')}, "
         f"source_fingerprint_status={source_fingerprint_audit.get('status')}, "
         f"source_consumed_mismatches={source_fingerprint_audit.get('consumed_source_mismatch_count')}, "
         f"source_unused_mismatches={source_fingerprint_audit.get('unused_source_mismatch_count')}, "
