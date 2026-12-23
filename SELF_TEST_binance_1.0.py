@@ -11087,7 +11087,10 @@ class CollectorReplayDatasetRelevanceAuditTests(unittest.TestCase):
             rows["open_interest"]["replay_relevance"],
             "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
         )
-        self.assertEqual(rows["funding_rate"]["replay_relevance"], "NO_ROWS_INSERTED")
+        self.assertEqual(
+            rows["funding_rate"]["replay_relevance"],
+            "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED",
+        )
         self.assertEqual(audit["inserted_dataset_count"], 3)
         self.assertFalse(audit["replay_engine_rerun"])
 
@@ -11126,6 +11129,137 @@ class CollectorReplayDatasetRelevanceAuditTests(unittest.TestCase):
 
         self.assertIn("Replay input relevance:", panel)
         self.assertIn("BINANCE_SPOT:1m: NOT_IN_REPLAY_INPUTS", panel)
+
+
+class ReplayRequiredInputCoverageAuditTests(unittest.TestCase):
+    @staticmethod
+    def _ready_report():
+        start = "2026-12-01T00:00:00+00:00"
+        end = "2026-12-20T00:00:00+00:00"
+        ohlcv = {}
+        for spec in REPLAY_RENDERER.REPLAY_REQUIRED_INPUT_SPECS:
+            if spec["kind"] != "OHLCV":
+                continue
+            market, interval = spec["input"].split(":")
+            ohlcv[spec["input"]] = {
+                "market": market,
+                "interval": interval,
+                "source_mode": "API_ONLY",
+                "api_request_status": "SUCCESS",
+                "api_rows_returned": 100,
+                "expected_rows": 100,
+                "missing_rows_after_fallback": 0,
+                "merged_rows": 100,
+                "api_records_used": True,
+                "database_records_used": False,
+            }
+        metric = {
+            "historical_open_interest": {
+                "status": "READY", "record_count": 30,
+                "api_records_used": True, "database_records_used": False,
+                "source_audit": {"api_records_used": True, "database_records_used": False},
+            },
+            "historical_funding": {
+                "status": "READY", "record_count": 10,
+                "api_records_used": True, "database_records_used": False,
+                "source_audit": {"api_records_used": True, "database_records_used": False},
+            },
+            "historical_top_trader_positioning": {
+                "status": "READY",
+                "positions": {
+                    "status": "READY", "record_count": 20,
+                    "api_records_used": True, "database_records_used": False,
+                    "source_audit": {"api_records_used": True, "database_records_used": False},
+                },
+                "accounts": {
+                    "status": "READY", "record_count": 20,
+                    "api_records_used": True, "database_records_used": False,
+                    "source_audit": {"api_records_used": True, "database_records_used": False},
+                },
+            },
+        }
+        return {
+            "metadata": {
+                "selected_start_utc": start,
+                "selected_end_utc": end,
+                "market_database": {"ohlcv_source_audit": ohlcv},
+            },
+            "summary": {"historical_metric_coverage": metric},
+        }
+
+    def test_collector_registry_includes_spot_5m_replay_flow_fallback(self):
+        self.assertIn(("SPOT", "5m", "ohlc"), MARKET_COLLECTOR.COLLECTOR_KLINE_DATASETS)
+        self.assertIn("BINANCE_SPOT:5m", MARKET_COLLECTOR.configured_collector_dataset_ids())
+
+    def test_required_input_audit_separates_collector_run_from_replay_api_coverage(self):
+        report = self._ready_report()
+        configured = set(MARKET_COLLECTOR.configured_collector_dataset_ids())
+        results = [
+            {"dataset": dataset, "status": "UNAVAILABLE", "inserted": 0}
+            for dataset in configured
+            if dataset != "BINANCE_SPOT:5m"
+        ]
+        collector = {
+            "dataset_results_recorded": True,
+            "dataset_results": results,
+        }
+
+        audit = REPLAY_RENDERER.build_replay_required_input_coverage_audit(report, collector)
+        rows = {item["input"]: item for item in audit["inputs"]}
+        spot = rows["SPOT:5m"]
+        futures = rows["FUTURES:5m"]
+
+        self.assertEqual(audit["status"], "READY")
+        self.assertEqual(audit["replay_ready_input_count"], 11)
+        self.assertTrue(spot["collector_configured"])
+        self.assertEqual(spot["collector_state"], "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN")
+        self.assertEqual(spot["replay_snapshot_status"], "READY")
+        self.assertEqual(spot["replay_source_mode"], "API_ONLY")
+        self.assertEqual(futures["collector_state"], "UNAVAILABLE_IN_LATEST_RUN")
+        self.assertEqual(futures["replay_snapshot_status"], "READY")
+        self.assertEqual(audit["collector_missing_latest_run_record_count"], 1)
+        self.assertEqual(audit["collector_unavailable_input_count"], len(configured) - 1)
+
+    def test_required_input_audit_flags_dataset_absent_from_collector_registry(self):
+        report = self._ready_report()
+        collector = {"dataset_results_recorded": True, "dataset_results": []}
+        with patch.object(
+            REPLAY_RENDERER.MARKET_COLLECTOR,
+            "configured_collector_dataset_ids",
+            return_value=("BINANCE_USDM_FUTURES:5m",),
+        ):
+            audit = REPLAY_RENDERER.build_replay_required_input_coverage_audit(report, collector)
+        rows = {item["input"]: item for item in audit["inputs"]}
+        self.assertEqual(rows["SPOT:5m"]["collector_state"], "NOT_CONFIGURED_IN_COLLECTOR")
+        self.assertEqual(rows["SPOT:5m"]["replay_snapshot_status"], "READY")
+        self.assertEqual(audit["collector_not_configured_input_count"], 10)
+
+    def test_required_input_audit_marks_one_minute_execution_not_applicable_over_45_days(self):
+        report = self._ready_report()
+        report["metadata"]["selected_start_utc"] = "2026-10-01T00:00:00+00:00"
+        report["metadata"]["selected_end_utc"] = "2026-12-20T00:00:00+00:00"
+        audit = REPLAY_RENDERER.build_replay_required_input_coverage_audit(
+            report, {"dataset_results_recorded": True, "dataset_results": []}
+        )
+        rows = {item["input"]: item for item in audit["inputs"]}
+        self.assertFalse(rows["FUTURES:1m"]["applicable_to_replay"])
+        self.assertEqual(rows["FUTURES:1m"]["collector_state"], "NOT_APPLICABLE_FOR_REPLAY_RANGE")
+        self.assertEqual(audit["applicable_input_count"], 10)
+
+    def test_collector_panel_displays_required_input_coverage_table(self):
+        report = self._ready_report()
+        collector = {
+            "dataset_results_recorded": True,
+            "dataset_results": [],
+        }
+        collector["replay_required_input_coverage_audit"] = (
+            REPLAY_RENDERER.build_replay_required_input_coverage_audit(report, collector)
+        )
+        panel = REPLAY_RENDERER.build_collector_freshness_panel(collector)
+        self.assertIn("REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0", panel)
+        self.assertIn("Replay required-input coverage", panel)
+        self.assertIn("SPOT:5m", panel)
+        self.assertIn("API_ONLY", panel)
 
 
 class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
