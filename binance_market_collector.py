@@ -168,13 +168,81 @@ def _binance_http_failure_class(status_code):
     return "UNEXPECTED_HTTP_STATUS"
 
 
+def _endpoint_failure_diagnostic(endpoint_attempts):
+    """Describe observed endpoint response patterns without guessing the underlying cause."""
+    attempts = [
+        item for item in (endpoint_attempts or [])
+        if isinstance(item, dict) and not item.get("skipped")
+    ]
+    statuses = [int(item.get("http_status") or 0) for item in attempts]
+    classes = {str(item.get("failure_class") or "") for item in attempts}
+    if 451 in statuses and 202 in statuses:
+        pattern = "GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES"
+        interpretation = (
+            "At least one configured host returned HTTP 451 and another returned HTTP 202 "
+            "instead of a completed market-data response. The HTTP 202 payload was not accepted "
+            "as market data; the exact cause of that response is not established."
+        )
+    elif statuses and all(status == 451 for status in statuses):
+        pattern = "ALL_ATTEMPTED_HOSTS_GEO_RESTRICTED"
+        interpretation = "Every attempted configured host returned HTTP 451."
+    elif 202 in statuses:
+        pattern = "NON_FINAL_HTTP_202_RESPONSES"
+        interpretation = (
+            "At least one configured host returned HTTP 202, which is not accepted as a completed "
+            "market-data response."
+        )
+    else:
+        pattern = "OTHER_ENDPOINT_FAILURE_PATTERN"
+        interpretation = (
+            "Configured endpoints failed without a recognized 451/202 combination; inspect "
+            "endpoint_attempts for the observed HTTP/network classes."
+        )
+    return {
+        "pattern": pattern,
+        "attempted_endpoint_count": len(attempts),
+        "http_statuses": statuses,
+        "failure_classes": sorted(value for value in classes if value),
+        "interpretation": interpretation,
+        "market_data_accepted": False,
+    }
+
+
 def _request_failure_metadata(exc):
     """Return safe, structured endpoint diagnostics for collector run reports."""
     if not isinstance(exc, BinanceAPIRequestError):
         return {}
+    attempts = [dict(item) for item in exc.endpoint_attempts]
     return {
         "api_failure_class": exc.failure_class,
-        "endpoint_attempts": [dict(item) for item in exc.endpoint_attempts],
+        "endpoint_attempts": attempts,
+        "endpoint_failure_diagnostic": _endpoint_failure_diagnostic(attempts),
+    }
+
+
+def _collector_failure_diagnostics(results):
+    """Aggregate failed dataset diagnostics for the persisted collector-run record."""
+    failed = [
+        item for item in (results or [])
+        if isinstance(item, dict) and str(item.get("status") or "").upper()
+        in {"UNAVAILABLE", "GAP_DETECTED"}
+    ]
+    patterns, classes = {}, {}
+    for item in failed:
+        diagnostic = item.get("endpoint_failure_diagnostic") or {}
+        pattern = str(diagnostic.get("pattern") or "NO_ENDPOINT_PATTERN_RECORDED")
+        patterns[pattern] = patterns.get(pattern, 0) + 1
+        failure_class = str(item.get("api_failure_class") or "UNKNOWN")
+        classes[failure_class] = classes.get(failure_class, 0) + 1
+    return {
+        "status": "READY" if failed else "NO_FAILED_DATASETS",
+        "failed_dataset_count": len(failed),
+        "failure_pattern_counts": patterns,
+        "api_failure_class_counts": classes,
+        "interpretation": (
+            "Pattern counts summarize endpoint responses only. They do not prove a permanent "
+            "Binance block or diagnose the infrastructure that generated an HTTP 202 response."
+        ),
     }
 
 
@@ -780,6 +848,7 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
             "heatmap_stored": False,
             "partial": bool(failed_datasets),
             "failed_datasets": failed_datasets,
+            "failure_diagnostics": _collector_failure_diagnostics(results),
             "results": results,
         },
     )
