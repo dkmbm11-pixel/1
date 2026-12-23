@@ -358,6 +358,11 @@ def build_collector_freshness_audit(
             "stale_after_minutes": 90,
             "failed_dataset_count": 0,
             "failed_datasets": [],
+            "dataset_results_recorded": False,
+            "dataset_results": [],
+            "inserted_row_count": 0,
+            "inserted_datasets": [],
+            "restored_months": [],
             "failure_class_counts": {},
             "failure_pattern_counts": {},
             "action_run_id": None,
@@ -403,6 +408,36 @@ def build_collector_freshness_audit(
     failed_datasets = details.get("failed_datasets") or []
     if not isinstance(failed_datasets, list):
         failed_datasets = []
+    raw_dataset_results = details.get("dataset_results")
+    dataset_results_recorded = (
+        details.get("dataset_results_recorded") is True
+        and isinstance(raw_dataset_results, list)
+    )
+    dataset_results = []
+    if dataset_results_recorded:
+        for item in raw_dataset_results:
+            if not isinstance(item, dict) or not str(item.get("dataset") or "").strip():
+                continue
+            safe_item = {
+                "dataset": str(item.get("dataset")).strip(),
+                "status": str(item.get("status") or "UNKNOWN").strip().upper(),
+            }
+            try:
+                inserted = int(item.get("inserted") or 0)
+            except (TypeError, ValueError, OverflowError):
+                inserted = None
+            if inserted is not None and inserted >= 0:
+                safe_item["inserted"] = inserted
+            months = item.get("months")
+            if isinstance(months, list):
+                safe_months = sorted({
+                    str(month) for month in months
+                    if re.fullmatch(r"\d{4}-\d{2}", str(month))
+                })
+                if safe_months:
+                    safe_item["months"] = safe_months
+            dataset_results.append(safe_item)
+    inserted_row_count = sum(int(item.get("inserted") or 0) for item in dataset_results)
     return {
         "version": COLLECTOR_FRESHNESS_SCHEMA,
         "status": status,
@@ -413,6 +448,16 @@ def build_collector_freshness_audit(
         "stale_after_minutes": 90,
         "failed_dataset_count": int(diagnostics.get("failed_dataset_count") or len(failed_datasets)),
         "failed_datasets": [str(item) for item in failed_datasets],
+        "dataset_results_recorded": dataset_results_recorded,
+        "dataset_results": dataset_results,
+        "inserted_row_count": inserted_row_count,
+        "inserted_datasets": [
+            item for item in dataset_results if int(item.get("inserted") or 0) > 0
+        ],
+        "restored_months": (
+            [str(month) for month in details.get("restored_months", [])]
+            if isinstance(details.get("restored_months"), list) else []
+        ),
         "failure_class_counts": diagnostics.get("api_failure_class_counts") or {},
         "failure_pattern_counts": diagnostics.get("failure_pattern_counts") or {},
         "action_run_id": str(runtime.get("github_run_id") or "") or None,
@@ -426,7 +471,8 @@ def build_collector_freshness_audit(
         "scope_note": (
             "This audit prefers a newer compact collector record from database/manifest.json; "
             "otherwise it uses the latest collector run embedded in the Replay snapshot. The "
-            "HTML render step does not query the live SQLite database. A PARTIAL run may have "
+            "HTML render step does not query the live SQLite database. Dataset result counts, when present, "
+            "describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have "
             "successfully persisted some datasets, but failed datasets remain unavailable; "
             "it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
         ),
@@ -736,6 +782,22 @@ def build_collector_freshness_panel(audit: dict) -> str:
     runtime = audit.get("runtime") or {}
     runner = escape(str(runtime.get("runner_environment") or "unknown"))
     note = escape(str(audit.get("scope_note") or ""))
+    dataset_results_recorded = audit.get("dataset_results_recorded") is True
+    if dataset_results_recorded:
+        dataset_results = audit.get("dataset_results") or []
+        if dataset_results:
+            ingestion_text = " · ".join(
+                escape(str(item.get("dataset") or "UNKNOWN"))
+                + ": " + escape(str(item.get("status") or "UNKNOWN"))
+                + ", inserted " + str(int(item.get("inserted") or 0))
+                for item in dataset_results if isinstance(item, dict)
+            )
+        else:
+            ingestion_text = "No per-dataset results were present in this collector run."
+    else:
+        ingestion_text = "Per-dataset insert counts were not recorded by this collector version."
+    restored = audit.get("restored_months") or []
+    restored_text = ", ".join(escape(str(item)) for item in restored) if restored else "none"
     return (
         COLLECTOR_PANEL_START
         + '<p id="collectorFreshnessSummary"><strong>Status: ' + status + '</strong>'
@@ -746,6 +808,9 @@ def build_collector_freshness_panel(audit: dict) -> str:
         + '<p>Runner: ' + runner + ' · GitHub Actions run: ' + run_id + '</p>'
         + '<p>Failed dataset list: ' + failed_text + '</p>'
         + '<p>API failure patterns: ' + pattern_text + '</p>'
+        + '<p>Inserted rows total: ' + str(int(audit.get("inserted_row_count") or 0))
+        + ' · Restored months: ' + restored_text + '</p>'
+        + '<p>Per-dataset ingestion: ' + ingestion_text + '</p>'
         + '<p>' + note + '</p>'
         + COLLECTOR_PANEL_END
     )
