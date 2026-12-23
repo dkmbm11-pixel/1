@@ -1073,6 +1073,9 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
         1 for item in applicable_rows
         if item["replay_snapshot_status"] not in {"READY", "NOT_APPLICABLE"}
     )
+    configured_count = sum(
+        1 for item in applicable_rows if item["collector_configured"] is True
+    )
     not_configured = sum(
         1 for item in applicable_rows if item["collector_state"] == "NOT_CONFIGURED_IN_COLLECTOR"
     )
@@ -1096,6 +1099,7 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
         "applicable_input_count": len(applicable_rows),
         "replay_ready_input_count": replay_ready,
         "replay_not_ready_input_count": replay_not_ready,
+        "collector_configured_input_count": configured_count,
         "collector_not_configured_input_count": not_configured,
         "collector_unavailable_input_count": collector_unavailable,
         "collector_missing_latest_run_record_count": run_record_missing,
@@ -1139,6 +1143,7 @@ def build_replay_required_input_coverage_table(audit: dict) -> str:
         + ' · ' + escape(str(audit.get("status") or "UNAVAILABLE")) + '</h3>'
         + '<p>Replay ready: ' + str(int(audit.get("replay_ready_input_count") or 0))
         + '/' + str(int(audit.get("applicable_input_count") or 0))
+        + ' · Collector configured: ' + str(int(audit.get("collector_configured_input_count") or 0))
         + ' · Collector not configured: ' + str(int(audit.get("collector_not_configured_input_count") or 0))
         + ' · Collector unavailable: ' + str(int(audit.get("collector_unavailable_input_count") or 0))
         + ' · Missing latest-run records: ' + str(int(audit.get("collector_missing_latest_run_record_count") or 0))
@@ -1866,6 +1871,7 @@ def main() -> None:
         "status": required_input_audit["status"],
         "applicable_input_count": required_input_audit["applicable_input_count"],
         "replay_ready_input_count": required_input_audit["replay_ready_input_count"],
+        "collector_configured_input_count": required_input_audit["collector_configured_input_count"],
         "collector_not_configured_input_count": required_input_audit["collector_not_configured_input_count"],
         "collector_unavailable_input_count": required_input_audit["collector_unavailable_input_count"],
         "collector_missing_latest_run_record_count": required_input_audit["collector_missing_latest_run_record_count"],
