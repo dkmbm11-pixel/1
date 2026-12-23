@@ -2384,6 +2384,8 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIn("entryStudyChronologyTable", html)
         self.assertIn("Entry Signal Event Study · 1.6", html)
         self.assertIn("Discovery complement 4H rate", html)
+        self.assertIn("Discovery complement 4H CI", html)
+        self.assertIn("Holdout complement 4H CI", html)
         self.assertIn("Holdout bucket − complement", html)
         self.assertIn("1M · Entry + Stop→TP1 recovery windows", html)
         self.assertIn("const D=", html)
