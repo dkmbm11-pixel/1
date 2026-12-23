@@ -41,7 +41,7 @@ EFD_SCHEMA = "EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE"
 INTERACTION_SCHEMA = "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0"
 SOURCE_STRUCTURE_SCHEMA = "STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0"
 COLLECTOR_FRESHNESS_SCHEMA = "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0"
-COLLECTOR_PANEL_START = '<div class="panel" id="collectorFreshnessPanel"><h2>Binance market-data collector health</h2>'
+COLLECTOR_PANEL_START = '<div class="panel" id="collectorFreshnessPanel"><h2>Binance market-data collector health · BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0</h2>'
 COLLECTOR_PANEL_END = "<!-- END BINANCE COLLECTOR HEALTH -->"
 
 
@@ -771,7 +771,7 @@ def main() -> None:
         "replay_engine_rerun": False,
         "entry_stop_logic_changed": False,
         "status": collector_audit["status"],
-        "collector_run_id": ((metadata.get("market_database") or {}).get("inventory") or {}).get("latest_collector_run", {}).get("run_id"),
+        "collector_run_id": (((metadata.get("market_database") or {}).get("inventory") or {}).get("latest_collector_run") or {}).get("run_id"),
         "failed_dataset_count": collector_audit["failed_dataset_count"],
         "as_of_utc": collector_audit["as_of_utc"],
     }
