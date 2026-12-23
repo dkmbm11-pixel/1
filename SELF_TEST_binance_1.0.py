@@ -10567,6 +10567,7 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
 
         self.assertEqual(audit["status"], "PARTIAL")
         self.assertEqual(audit["collector_record_source"], "DATABASE_MANIFEST")
+        self.assertEqual(audit["collector_capture_run_id"], "manifest-collector-run")
         self.assertEqual(audit["action_run_id"], "51300000000")
         self.assertEqual(audit["age_minutes"], 12.0)
         self.assertEqual(audit["failed_dataset_count"], 2)
