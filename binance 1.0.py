@@ -17880,6 +17880,7 @@ class HistoricalReplayEngine:
                 "crosses_50": 0,
                 "touches_50": 0,
                 "no_resolved_rate": 0,
+                "not_comparable_single_phase": 0,
                 "wilson_ci_overlap": 0,
                 "wilson_ci_non_overlap": 0,
             }
@@ -17940,7 +17941,10 @@ class HistoricalReplayEngine:
                 elif ci_overlap is False:
                     counts["wilson_ci_non_overlap"] += 1
 
-                if d_rate is None or h_rate is None:
+                if comparison_state != "MATCHED":
+                    direction = "NOT_COMPARABLE_SINGLE_PHASE"
+                    counts["not_comparable_single_phase"] += 1
+                elif d_rate is None or h_rate is None:
                     direction = "NO_RESOLVED_RATE"
                     counts["no_resolved_rate"] += 1
                 elif d_rate > 50 and h_rate > 50:
