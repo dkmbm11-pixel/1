@@ -10035,10 +10035,10 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             cache_path = Path(temp) / "binance_vision_archive.sqlite3"
             cache_path.write_bytes(b"private-local-cache-placeholder")
             with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
-                              return_value=Path(temp)), \\
+                              return_value=Path(temp)), \
                  patch.object(APP.BINANCE_VISION_ARCHIVE, "BinanceVisionLocalCache",
-                              return_value=fake_cache), \\
-                 patch.object(APP, "read_ohlcv_range", return_value=[]), \\
+                              return_value=fake_cache), \
+                 patch.object(APP, "read_ohlcv_range", return_value=[]), \
                  patch.object(APP.HistoricalReplayProvider, "_fetch_series",
                               return_value=[api_candle]):
                 result = APP.HistoricalReplayProvider._fetch_series_with_database(
@@ -10063,7 +10063,7 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         candle = APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")
         audit = {}
         with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
-                          side_effect=AssertionError("Vision cache must not be opened for complete API data")), \\
+                          side_effect=AssertionError("Vision cache must not be opened for complete API data")), \
              patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=candle):
             result = APP.HistoricalReplayProvider._fetch_series_with_database(
                 "SPOT", "5m", start, start, source_audit=audit,
