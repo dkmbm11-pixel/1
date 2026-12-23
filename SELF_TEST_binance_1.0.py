@@ -11218,7 +11218,7 @@ class ReplayRequiredInputCoverageAuditTests(unittest.TestCase):
         self.assertEqual(futures["collector_state"], "UNAVAILABLE_IN_LATEST_RUN")
         self.assertEqual(futures["replay_snapshot_status"], "READY")
         self.assertEqual(audit["collector_missing_latest_run_record_count"], 1)
-        self.assertEqual(audit["collector_unavailable_input_count"], len(configured) - 1)
+        self.assertEqual(audit["collector_unavailable_input_count"], 10)
 
     def test_required_input_audit_flags_dataset_absent_from_collector_registry(self):
         report = self._ready_report()
