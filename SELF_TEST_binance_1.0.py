@@ -11412,13 +11412,13 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                 return {"coverage": {"status": "READY"}}
 
         output = io.StringIO()
-        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()), \\
-             patch("sys.stdout", output):
-            exit_code = VISION_ARCHIVE.main([
-                "--market", "FUTURES", "--intervals", "5m",
-                "--start", "2026-12-01", "--end", "2026-12-02",
-            ])
-        payload = json.loads(output.getvalue())
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()):
+            with patch("sys.stdout", output):
+                exit_code = VISION_ARCHIVE.main([
+                    "--market", "FUTURES", "--intervals", "5m",
+                    "--start", "2026-12-01", "--end", "2026-12-02",
+                ])
+                ])
         self.assertEqual(payload["status"], "READY")
         self.assertEqual(exit_code, 0)
 
@@ -11432,13 +11432,13 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                 return {"coverage": {"status": "PARTIAL"}}
 
         output = io.StringIO()
-        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()), \\
-             patch("sys.stdout", output):
-            exit_code = VISION_ARCHIVE.main([
-                "--market", "FUTURES", "--intervals", "5m",
-                "--start", "2026-12-01", "--end", "2026-12-02",
-            ])
-        payload = json.loads(output.getvalue())
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()):
+            with patch("sys.stdout", output):
+                exit_code = VISION_ARCHIVE.main([
+                    "--market", "FUTURES", "--intervals", "5m",
+                    "--start", "2026-12-01", "--end", "2026-12-02",
+                ])
+                ])
         self.assertEqual(payload["status"], "PARTIAL")
         self.assertEqual(exit_code, 1)
 
@@ -11449,13 +11449,13 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
             db_path = "private-cache.sqlite3"
 
         output = io.StringIO()
-        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()), \\
-             patch("sys.stdout", output):
-            exit_code = VISION_ARCHIVE.main([
-                "--market", "FUTURES", "--intervals", "",
-                "--start", "2026-12-01", "--end", "2026-12-02",
-            ])
-        payload = json.loads(output.getvalue())
+        with patch.object(VISION_ARCHIVE, "BinanceVisionLocalCache", return_value=FakeCache()):
+            with patch("sys.stdout", output):
+                exit_code = VISION_ARCHIVE.main([
+                    "--market", "FUTURES", "--intervals", "",
+                    "--start", "2026-12-01", "--end", "2026-12-02",
+                ])
+                ])
         self.assertEqual(payload["status"], "NO_DATASETS")
         self.assertEqual(exit_code, 2)
 
