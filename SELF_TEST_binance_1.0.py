@@ -10076,11 +10076,20 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
             __import__("io").BytesIO(message.encode("utf-8")),
         )
 
+        spot_response = MARKET_COLLECTOR.BinanceMarketCollectorRequestTests.FakeResponse(
+            200, b"[]",
+        )
+
         def fake_urlopen(request, timeout):
-            calls.append(request.full_url.split("/", 3)[2])
-            if len(calls) == 1:
+            host = request.full_url.split("/", 3)[2]
+            calls.append(host)
+            if host == "fapi.binance.com":
                 raise response
-            raise AssertionError("A confirmed restricted-location response must stop host fallback.")
+            if host == "data-api.binance.vision":
+                return spot_response
+            raise AssertionError(
+                "Only the first Futures host and the independent Spot host should be requested."
+            )
 
         MARKET_COLLECTOR._reset_collector_request_state()
         with patch.object(MARKET_COLLECTOR, "urlopen", side_effect=fake_urlopen):
@@ -10115,7 +10124,21 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
             self.assertEqual(
                 metadata["endpoint_failure_diagnostic"]["skipped_endpoint_count"], 3,
             )
-        self.assertNotIn("https://data-api.binance.vision", MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN)
+            spot_rows = MARKET_COLLECTOR._get_json(
+                MARKET_COLLECTOR.SPOT_BASES,
+                "/api/v3/klines",
+                {"symbol": "BTCUSDT", "interval": "1m"},
+            )
+            self.assertEqual(spot_rows, [])
+            self.assertTrue(spot_response.read_called)
+            self.assertEqual(
+                calls,
+                ["fapi.binance.com", "data-api.binance.vision"],
+            )
+            self.assertNotIn(
+                "https://data-api.binance.vision",
+                MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN,
+            )
 
     def test_collection_request_state_reset_clears_previous_geo_host_blocks(self):
         MARKET_COLLECTOR.GEO_BLOCKED_BASES_THIS_RUN.add("https://blocked.example")
