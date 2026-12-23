@@ -2090,6 +2090,17 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             "entry_precondition_snapshot": {
                 "lookahead_safe": True, "v2_reversal_long_state": "EARLY_TRIGGERED",
                 "v2_reversal_short_state": "BLOCKED", "structure_1h": "BEARISH_LH_LL",
+                "v2_reversal_long_event_type": "SWEEP_RECLAIM",
+                "v2_reversal_long_event_time_integrity": "AS_OF_CANDIDATE",
+                "v2_reversal_long_sweep_detected": True,
+                "v2_reversal_long_reclaim_confirmed": True,
+                "v2_reversal_long_directional_rejection_confirmed": True,
+                "v2_reversal_long_choch_confirmed": True,
+                "v2_reversal_long_choch_time_integrity": "AS_OF_CANDIDATE",
+                "spot_flow_15m_sign": "POSITIVE",
+                "spot_flow_15m_alignment": "ALIGNED",
+                "v2_open_interest_delta_15m_sign": "POSITIVE",
+                "v2_funding_rate_percent_sign": "NEGATIVE",
             },
             "fixed_horizon_metrics": {
                 horizon: metric(
@@ -2119,7 +2130,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
             [long_case, duplicate, short_case]
         )
-        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.2")
+        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.3")
         self.assertEqual(study["unique_setup_count"], 2)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
         self.assertEqual(study["estimated_entry_touch_case_count"], 2)
@@ -2136,8 +2147,19 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertEqual(short_stats["loss_1r_first_count"], 1)
         long_factors = study["factor_comparison_by_side_and_resolution"]["LONG"]["1M"]
         self.assertIn("EARLY_TRIGGERED", long_factors["v2_reversal_long_state"])
+        self.assertIn("SWEEP_RECLAIM", long_factors["v2_reversal_long_event_type"])
+        self.assertIn("TRUE", long_factors["v2_reversal_long_sweep_detected"])
+        self.assertIn("ALIGNED", long_factors["spot_flow_15m_alignment"])
+        self.assertIn("POSITIVE", long_factors["v2_open_interest_delta_15m_sign"])
+        self.assertIn("NEGATIVE", long_factors["v2_funding_rate_percent_sign"])
         self.assertNotIn("v2_reversal_short_state", long_factors)
+        self.assertNotIn("v2_reversal_short_sweep_detected", long_factors)
         self.assertEqual(study["factor_comparison_by_side_and_resolution"]["SHORT"], {})
+        scope = study["factor_research_scope"]
+        self.assertEqual(scope["version"], "NO_HEATMAP_ENTRY_RESEARCH_1.0")
+        self.assertFalse(scope["heatmap_required"])
+        self.assertFalse(scope["key_liquidation_factors_included"])
+        self.assertIn("SIDE_SPECIFIC_SWEEP_RECLAIM_REJECTION_CHOCH", scope["factor_families"])
 
     def test_entry_signal_chronology_keeps_same_timestamp_setups_together(self):
         cases = []
@@ -2507,7 +2529,7 @@ class HistoricalReplayTests(unittest.TestCase):
             "flow_futures_15m": "BULLISH",
             "flow_futures_1h": "BEARISH",
         }
-        case = {"candidate_time_ms": 1_800_000_000_000}
+        case = {"candidate_time_ms": 1_800_000_000_000, "side": "LONG"}
         snapshot = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
             origin, case,
         )
@@ -2515,6 +2537,10 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(snapshot["spot_flow_1h_sign"], "BEARISH")
         self.assertEqual(snapshot["futures_flow_15m_sign"], "BULLISH")
         self.assertEqual(snapshot["futures_flow_1h_sign"], "BEARISH")
+        self.assertEqual(snapshot["spot_flow_15m_alignment"], "ALIGNED")
+        self.assertEqual(snapshot["spot_flow_1h_alignment"], "OPPOSED")
+        self.assertEqual(snapshot["futures_flow_15m_alignment"], "ALIGNED")
+        self.assertEqual(snapshot["futures_flow_1h_alignment"], "OPPOSED")
 
         numeric_origin = {
             **origin,
@@ -2530,6 +2556,57 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(numeric["spot_flow_1h_sign"], "NEGATIVE")
         self.assertEqual(numeric["futures_flow_15m_sign"], "ZERO")
         self.assertEqual(numeric["futures_flow_1h_sign"], "NEGATIVE")
+        self.assertEqual(numeric["spot_flow_15m_alignment"], "ALIGNED")
+        self.assertEqual(numeric["spot_flow_1h_alignment"], "OPPOSED")
+        self.assertEqual(numeric["futures_flow_15m_alignment"], "NEUTRAL")
+        self.assertEqual(numeric["futures_flow_1h_alignment"], "OPPOSED")
+
+    def test_entry_precondition_snapshot_rejects_future_reversal_and_choch_events(self):
+        candidate_ms = 1_800_000_000_000
+        origin = {
+            "close_time_ms": candidate_ms,
+            "entry_decision_candidate_setup_is_new": True,
+            "decision_engine_v2_reversal_long_event_type": "SWEEP_RECLAIM",
+            "decision_engine_v2_reversal_long_sweep_detected": True,
+            "decision_engine_v2_reversal_long_reclaim_confirmed": True,
+            "decision_engine_v2_reversal_long_directional_rejection_confirmed": True,
+            "decision_engine_v2_reversal_long_event_candle_closed": True,
+            "decision_engine_v2_reversal_long_event_time_ms": candidate_ms + 60_000,
+            "decision_engine_v2_reversal_long_choch_confirmed": True,
+            "decision_engine_v2_reversal_long_choch_evaluation_state": "CONFIRMED",
+            "decision_engine_v2_reversal_long_choch_time_ms": candidate_ms + 120_000,
+            "decision_engine_v2_reversal_long_choch_timeframe": "1H",
+            "decision_engine_v2_reversal_long_choch_level": 100.0,
+        }
+        snapshot = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
+            origin, {"candidate_time_ms": candidate_ms, "side": "LONG"},
+        )
+        self.assertTrue(snapshot["lookahead_safe"])
+        self.assertEqual(
+            snapshot["v2_reversal_long_event_time_integrity"],
+            "FUTURE_TIMESTAMP_REJECTED",
+        )
+        self.assertIsNone(snapshot["v2_reversal_long_sweep_detected"])
+        self.assertIsNone(snapshot["v2_reversal_long_reclaim_confirmed"])
+        self.assertEqual(
+            snapshot["v2_reversal_long_choch_time_integrity"],
+            "FUTURE_TIMESTAMP_REJECTED",
+        )
+        self.assertIsNone(snapshot["v2_reversal_long_choch_confirmed"])
+        self.assertIsNone(snapshot["v2_reversal_long_choch_level"])
+
+        asof_origin = {
+            **origin,
+            "decision_engine_v2_reversal_long_event_time_ms": candidate_ms,
+            "decision_engine_v2_reversal_long_choch_time_ms": candidate_ms,
+        }
+        asof = APP.HistoricalReplayEngine._build_replay_entry_precondition_snapshot(
+            asof_origin, {"candidate_time_ms": candidate_ms, "side": "LONG"},
+        )
+        self.assertEqual(asof["v2_reversal_long_event_time_integrity"], "AS_OF_CANDIDATE")
+        self.assertTrue(asof["v2_reversal_long_sweep_detected"])
+        self.assertEqual(asof["v2_reversal_long_choch_time_integrity"], "AS_OF_CANDIDATE")
+        self.assertTrue(asof["v2_reversal_long_choch_confirmed"])
 
     def test_entry_precondition_audit_compares_stop_and_tp1_by_asof_factor(self):
         cases = [
