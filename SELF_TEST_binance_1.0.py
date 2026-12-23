@@ -10527,6 +10527,46 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
             candles_1h=candles_1h,
         )
         audit = result["post_stop_recovery_audit"]["comparative_cohort_audit"]
+        structure_wick = result["stop_recovery_structure_wick_audit"]
+
+        self.assertEqual(
+            structure_wick["version"],
+            "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0",
+        )
+        self.assertEqual(structure_wick["status"], "READY")
+        self.assertTrue(structure_wick["diagnostic_only"])
+        self.assertEqual(structure_wick["stop_case_count"], 3)
+        self.assertEqual(structure_wick["joint_interaction_case_count"], 3)
+        self.assertEqual(structure_wick["excluded_1h_context_not_ready_count"], 0)
+        self.assertEqual(structure_wick["excluded_wick_penetration_unknown_count"], 0)
+        self.assertEqual(
+            structure_wick["by_reclaim_status"]["CLOSE_NOT_RECLAIMED"]["case_count"],
+            3,
+        )
+        self.assertEqual(
+            structure_wick["by_reclaim_status"]["CLOSE_NOT_RECLAIMED"]["tp1_reached_after_stop_count"],
+            1,
+        )
+        self.assertEqual(
+            structure_wick["by_reclaim_status"]["CLOSE_NOT_RECLAIMED"]["tp1_not_reached_complete_horizon_count"],
+            1,
+        )
+        self.assertEqual(
+            structure_wick["by_reclaim_status"]["CLOSE_NOT_RECLAIMED"]["unknown_or_incomplete_outcome_count"],
+            1,
+        )
+        self.assertEqual(
+            structure_wick["by_wick_bucket"]["0_10_TO_0_25R"]["case_count"],
+            3,
+        )
+        self.assertEqual(structure_wick["by_side"]["LONG"]["case_count"], 2)
+        self.assertEqual(structure_wick["by_side"]["SHORT"]["case_count"], 1)
+        joint_rows = structure_wick["joint_1h_state_wick_side_reclaim"]
+        self.assertEqual(sum(row["case_count"] for row in joint_rows.values()), 3)
+        self.assertTrue(all("0_10_TO_0_25R" in key for key in joint_rows))
+        self.assertTrue(all("CLOSE_NOT_RECLAIMED" in key for key in joint_rows))
+        self.assertIn("complete contiguous post-Stop horizon", structure_wick["outcome_denominator_policy"])
+        self.assertIn("cannot alter V2 Entry/Stop authority", structure_wick["outcome_denominator_policy"])
 
         self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.3")
         self.assertEqual(audit["cohort_counts"]["TP1_REACHED_AFTER_STOP"], 1)
@@ -10608,9 +10648,16 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
                 self.assertEqual(item["small_sample_flag"], item["resolved_comparison_count"] < 20)
 
         chart_html = APP.HistoricalReplayEngine._render_replay_chart_html(
-            {"post_stop_recovery_audit": {"comparative_cohort_audit": audit}},
+            {
+                "post_stop_recovery_audit": {"comparative_cohort_audit": audit},
+                "stop_recovery_structure_wick_audit": structure_wick,
+            },
             path_audit={},
         )
+        self.assertIn('id="stopRecoveryReclaimTable"', chart_html)
+        self.assertIn('id="stopRecoveryStructureWickTable"', chart_html)
+        self.assertIn("joint_1h_state_wick_side_reclaim", chart_html)
+        self.assertIn("STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0", chart_html)
         self.assertIn('id="recoveryFactorTable"', chart_html)
         self.assertIn('id="recoveryFactorSideTable"', chart_html)
         self.assertIn('id="recoveryStrataTable"', chart_html)
