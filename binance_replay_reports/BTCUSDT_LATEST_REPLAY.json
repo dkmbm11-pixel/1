@@ -2238,6 +2238,15 @@
         "original_source_revision_preserved": true,
         "case_count": 81,
         "joint_interaction_case_count": 81
+      },
+      "chart_candle_scope_audit": {
+        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+        "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+        "replay_engine_rerun": false,
+        "replay_source_revision_preserved": true,
+        "status": "PASS",
+        "csv_row_count": 2911,
+        "html_detail_window_missing_count": 0
       }
     }
   },
@@ -373085,7 +373094,48 @@
         "15M and 1M OHLC windows are stored as deduplicated shared candle arrays with panel time bounds.",
         "Major Turn and Major Structure Break are evaluated as separate retrospective cohorts; Intermediate labels are context-only and cannot create Entry."
       ],
-      "chart_artifact_status": "SAVED"
+      "chart_artifact_status": "SAVED",
+      "chart_candle_scope_audit": {
+        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+        "status": "PASS",
+        "diagnostic_only": true,
+        "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+        "replay_engine_rerun": false,
+        "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+        "full_replay_timeline": {
+          "csv_row_count": 2911,
+          "csv_unique_timestamp_count": 2911,
+          "json_replay_bar_count": 2911,
+          "first_time_utc": "2026-11-23T00:14:59.999000+00:00",
+          "last_time_utc": "2026-12-23T07:44:59.999000+00:00",
+          "invalid_timestamp_row_count": 0,
+          "duplicate_timestamp_count": 0,
+          "invalid_ohlc_row_count": 0
+        },
+        "html_15m_detail_windows": {
+          "shared_candle_count": 2709,
+          "shared_unique_timestamp_count": 2709,
+          "detail_panel_count": 136,
+          "valid_detail_panel_count": 136,
+          "invalid_detail_panel_bounds_count": 0,
+          "csv_timeline_candles_inside_detail_windows_count": 2700,
+          "csv_timeline_candles_outside_detail_windows_count": 211,
+          "csv_candles_inside_detail_windows_missing_from_html_count": 0,
+          "csv_candles_outside_detail_windows_not_embedded_count": 211,
+          "html_context_candles_not_in_full_csv_count": 9
+        },
+        "checks": {
+          "csv_timestamps_valid": true,
+          "csv_timestamps_unique": true,
+          "csv_ohlc_valid": true,
+          "json_replay_bar_count_matches_csv": true,
+          "html_15m_timestamps_unique": true,
+          "detail_panel_bounds_valid": true,
+          "all_csv_candles_inside_detail_windows_present_in_html": true
+        },
+        "failed_checks": [],
+        "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
+      }
     },
     "entry_quality_cohort_audit": {
       "version": "ENTRY_QUALITY_COHORT_AUDIT_1.0",
@@ -380516,6 +380566,47 @@
       "discovery_only_factor_bucket_count": 265,
       "holdout_only_factor_bucket_count": 98,
       "underpowered_matched_factor_bucket_count": 178
+    },
+    "chart_candle_scope_audit": {
+      "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+      "replay_engine_rerun": false,
+      "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+      "full_replay_timeline": {
+        "csv_row_count": 2911,
+        "csv_unique_timestamp_count": 2911,
+        "json_replay_bar_count": 2911,
+        "first_time_utc": "2026-11-23T00:14:59.999000+00:00",
+        "last_time_utc": "2026-12-23T07:44:59.999000+00:00",
+        "invalid_timestamp_row_count": 0,
+        "duplicate_timestamp_count": 0,
+        "invalid_ohlc_row_count": 0
+      },
+      "html_15m_detail_windows": {
+        "shared_candle_count": 2709,
+        "shared_unique_timestamp_count": 2709,
+        "detail_panel_count": 136,
+        "valid_detail_panel_count": 136,
+        "invalid_detail_panel_bounds_count": 0,
+        "csv_timeline_candles_inside_detail_windows_count": 2700,
+        "csv_timeline_candles_outside_detail_windows_count": 211,
+        "csv_candles_inside_detail_windows_missing_from_html_count": 0,
+        "csv_candles_outside_detail_windows_not_embedded_count": 211,
+        "html_context_candles_not_in_full_csv_count": 9
+      },
+      "checks": {
+        "csv_timestamps_valid": true,
+        "csv_timestamps_unique": true,
+        "csv_ohlc_valid": true,
+        "json_replay_bar_count_matches_csv": true,
+        "html_15m_timestamps_unique": true,
+        "detail_panel_bounds_valid": true,
+        "all_csv_candles_inside_detail_windows_present_in_html": true
+      },
+      "failed_checks": [],
+      "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
     }
   },
   "research_audits": {
@@ -544235,6 +544326,47 @@
         }
       },
       "sample_size_note": "Every joint cell is reported, including VERY_SMALL and SMALL samples. Wilson 95% intervals describe uncertainty; no cell is a validated predictive rule."
+    },
+    "chart_candle_scope_audit": {
+      "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+      "replay_engine_rerun": false,
+      "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+      "full_replay_timeline": {
+        "csv_row_count": 2911,
+        "csv_unique_timestamp_count": 2911,
+        "json_replay_bar_count": 2911,
+        "first_time_utc": "2026-11-23T00:14:59.999000+00:00",
+        "last_time_utc": "2026-12-23T07:44:59.999000+00:00",
+        "invalid_timestamp_row_count": 0,
+        "duplicate_timestamp_count": 0,
+        "invalid_ohlc_row_count": 0
+      },
+      "html_15m_detail_windows": {
+        "shared_candle_count": 2709,
+        "shared_unique_timestamp_count": 2709,
+        "detail_panel_count": 136,
+        "valid_detail_panel_count": 136,
+        "invalid_detail_panel_bounds_count": 0,
+        "csv_timeline_candles_inside_detail_windows_count": 2700,
+        "csv_timeline_candles_outside_detail_windows_count": 211,
+        "csv_candles_inside_detail_windows_missing_from_html_count": 0,
+        "csv_candles_outside_detail_windows_not_embedded_count": 211,
+        "html_context_candles_not_in_full_csv_count": 9
+      },
+      "checks": {
+        "csv_timestamps_valid": true,
+        "csv_timestamps_unique": true,
+        "csv_ohlc_valid": true,
+        "json_replay_bar_count_matches_csv": true,
+        "html_15m_timestamps_unique": true,
+        "detail_panel_bounds_valid": true,
+        "all_csv_candles_inside_detail_windows_present_in_html": true
+      },
+      "failed_checks": [],
+      "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
     }
   },
   "events": [
