@@ -3141,10 +3141,10 @@
         "method": "DERIVED_FROM_PERSISTED_MARKET_DATABASE_COLLECTOR_RUN",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "STALE_PARTIAL",
+        "status": "PARTIAL",
         "collector_run_id": "e5dfe13c0e9242f5878d8db1b4e655ea",
         "failed_dataset_count": 10,
-        "as_of_utc": "2026-12-23T10:19:46.488000+00:00"
+        "as_of_utc": "2026-12-23T10:25:26.017000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -3158,11 +3158,11 @@
     },
     "collector_freshness_audit": {
       "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
-      "status": "STALE_PARTIAL",
-      "freshness_status": "STALE",
+      "status": "PARTIAL",
+      "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
-      "captured_at_utc": "2026-12-23T08:29:55.488000+00:00",
-      "age_minutes": 109.8,
+      "captured_at_utc": "2026-12-23T10:25:12.195000+00:00",
+      "age_minutes": 0.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -3178,38 +3178,38 @@
         "top_trader_accounts"
       ],
       "failure_class_counts": {
-        "MIXED_ENDPOINT_FAILURE": 10
+        "GEO_RESTRICTED": 10
       },
       "failure_pattern_counts": {
-        "GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES": 1,
-        "NON_FINAL_HTTP_202_RESPONSES": 9
+        "BINANCE_LOCATION_RESTRICTION_CONFIRMED": 10
       },
-      "action_run_id": "51286997122",
+      "action_run_id": "51308887852",
+      "collector_record_source": "DATABASE_MANIFEST",
       "collector": "GITHUB_ACTIONS",
       "runtime": {
-        "github_event_name": "schedule",
-        "github_run_id": "51286997122",
+        "github_event_name": "push",
+        "github_run_id": "51308887852",
         "runner_arch": "X64",
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T10:19:46.488000+00:00",
+      "as_of_utc": "2026-12-23T10:25:26.017000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
-      "scope_note": "This audit reads the latest collector run embedded in the current Replay snapshot; the HTML render step does not query the live database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
+      "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
     },
     "database_manifest_freshness_audit": {
       "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
       "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
       "replay_selected_end_utc": "2026-12-23T09:02:14.690000+00:00",
-      "manifest_updated_at_utc": "2026-12-23T10:07:05.369505+00:00",
-      "manifest_update_minus_replay_cutoff_minutes": 64.84,
+      "manifest_updated_at_utc": "2026-12-23T10:25:21.374475+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": 83.11,
       "manifest_updated_after_replay_cutoff": true,
-      "latest_partition_sync_at_utc": "2026-12-23T10:07:05.243309+00:00",
+      "latest_partition_sync_at_utc": "2026-12-23T10:25:21.111893+00:00",
       "partitions_synced_after_replay_cutoff": [
         {
           "month": "2026-12",
-          "synced_at_utc": "2026-12-23T10:07:05.243309+00:00"
+          "synced_at_utc": "2026-12-23T10:25:21.111893+00:00"
         }
       ],
       "data_available_after_replay_cutoff": "UNKNOWN",
@@ -546685,11 +546685,11 @@
     },
     "collector_freshness_audit": {
       "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
-      "status": "STALE_PARTIAL",
-      "freshness_status": "STALE",
+      "status": "PARTIAL",
+      "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_PARTIAL",
-      "captured_at_utc": "2026-12-23T08:29:55.488000+00:00",
-      "age_minutes": 109.8,
+      "captured_at_utc": "2026-12-23T10:25:12.195000+00:00",
+      "age_minutes": 0.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -546705,38 +546705,38 @@
         "top_trader_accounts"
       ],
       "failure_class_counts": {
-        "MIXED_ENDPOINT_FAILURE": 10
+        "GEO_RESTRICTED": 10
       },
       "failure_pattern_counts": {
-        "GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES": 1,
-        "NON_FINAL_HTTP_202_RESPONSES": 9
+        "BINANCE_LOCATION_RESTRICTION_CONFIRMED": 10
       },
-      "action_run_id": "51286997122",
+      "action_run_id": "51308887852",
+      "collector_record_source": "DATABASE_MANIFEST",
       "collector": "GITHUB_ACTIONS",
       "runtime": {
-        "github_event_name": "schedule",
-        "github_run_id": "51286997122",
+        "github_event_name": "push",
+        "github_run_id": "51308887852",
         "runner_arch": "X64",
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T10:19:46.488000+00:00",
+      "as_of_utc": "2026-12-23T10:25:26.017000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
-      "scope_note": "This audit reads the latest collector run embedded in the current Replay snapshot; the HTML render step does not query the live database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
+      "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
     },
     "database_manifest_freshness_audit": {
       "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
       "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
       "replay_selected_end_utc": "2026-12-23T09:02:14.690000+00:00",
-      "manifest_updated_at_utc": "2026-12-23T10:07:05.369505+00:00",
-      "manifest_update_minus_replay_cutoff_minutes": 64.84,
+      "manifest_updated_at_utc": "2026-12-23T10:25:21.374475+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": 83.11,
       "manifest_updated_after_replay_cutoff": true,
-      "latest_partition_sync_at_utc": "2026-12-23T10:07:05.243309+00:00",
+      "latest_partition_sync_at_utc": "2026-12-23T10:25:21.111893+00:00",
       "partitions_synced_after_replay_cutoff": [
         {
           "month": "2026-12",
-          "synced_at_utc": "2026-12-23T10:07:05.243309+00:00"
+          "synced_at_utc": "2026-12-23T10:25:21.111893+00:00"
         }
       ],
       "data_available_after_replay_cutoff": "UNKNOWN",
