@@ -6669,6 +6669,80 @@ class HistoricalReplayLocalRetentionTests(unittest.TestCase):
             self.assertEqual((root / "keep_this_note.txt").read_text(encoding="utf-8"), "unrelated")
 
 
+    def test_save_report_persists_event_study_chronological_and_factor_audits_in_json(self):
+        entry_signal_event_study = {
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.0",
+            "status": "READY",
+            "unique_setup_count": 2,
+            "estimated_entry_touch_case_count": 2,
+            "lookahead_safe_candidate_snapshot_count": 2,
+            "missing_or_rejected_candidate_snapshot_count": 0,
+            "chronological_validation": {
+                "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.4",
+                "status": "READY",
+                "discovery_case_count": 1,
+                "holdout_case_count": 1,
+                "factor_validation_version": "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.2",
+                "factor_replication_audit": {
+                    "version": "ENTRY_FACTOR_REPLICATION_AUDIT_1.1",
+                    "status": "READY",
+                    "matched_bucket_count": 4,
+                    "discovery_only_bucket_count": 2,
+                    "holdout_only_bucket_count": 1,
+                    "underpowered_matched_bucket_count": 3,
+                },
+            },
+        }
+        entry_quality_audit = {
+            "version": "ENTRY_QUALITY_COHORT_AUDIT_1.0",
+            "status": "READY",
+        }
+        post_stop_recovery_audit = {
+            "version": "POST_STOP_RECOVERY_AUDIT_1.0",
+            "status": "READY",
+        }
+        result = {
+            "metadata": {"symbol": "BTCUSDT"},
+            "summary": {"revision": 1},
+            "events": [],
+            "timeline": [{"time_utc": "2026-12-20T10:00:00Z", "price": 90000}],
+            "chart_data": {
+                "entry_signal_event_study": entry_signal_event_study,
+                "entry_quality_audit": entry_quality_audit,
+                "post_stop_recovery_audit": post_stop_recovery_audit,
+            },
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            files = APP.HistoricalReplayEngine.save_report(result, Path(temp_dir))
+            payload = __import__("json").loads(
+                Path(files["json_path"]).read_text(encoding="utf-8")
+            )
+
+            self.assertEqual(payload["research_audits"]["status"], "READY")
+            self.assertEqual(
+                payload["research_audits"]["entry_signal_event_study"],
+                entry_signal_event_study,
+            )
+            self.assertEqual(
+                payload["research_audits"]["entry_quality_cohort_audit"],
+                entry_quality_audit,
+            )
+            self.assertEqual(
+                payload["research_audits"]["post_stop_recovery_audit"],
+                post_stop_recovery_audit,
+            )
+            index = payload["summary"]["research_audit_index"]
+            self.assertEqual(index["chronological_validation_version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.4")
+            self.assertEqual(index["factor_validation_version"], "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.2")
+            self.assertEqual(index["factor_replication_version"], "ENTRY_FACTOR_REPLICATION_AUDIT_1.1")
+            self.assertEqual(index["matched_factor_bucket_count"], 4)
+            self.assertEqual(index["discovery_case_count"], 1)
+            self.assertEqual(index["holdout_case_count"], 1)
+            self.assertNotIn("chart_data", payload)
+            self.assertTrue(Path(files["chart_html_path"]).is_file())
+
+
     def test_save_report_csv_includes_columns_introduced_after_first_timeline_row(self):
         context = __import__("json").dumps({
             "legacy_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
