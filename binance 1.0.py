@@ -21985,11 +21985,14 @@ renderEventHistory();
             stop_ms = 0
         if stop_ms <= 0:
             return {
-                "version": "STOP_STRUCTURE_CONTEXT_1.0",
+                "version": "STOP_STRUCTURE_CONTEXT_1.1",
                 "status": "MISSING_STOP_TIMESTAMP",
                 "15m": {"status": "MISSING_STOP_TIMESTAMP"},
                 "1h": {"status": "MISSING_STOP_TIMESTAMP"},
-                "lookahead_policy": "Only candles with close_time_ms <= stop_time_ms are eligible.",
+                "lookahead_policy": (
+                    "Only candles with close_time_ms < stop_time_ms are eligible; a candle "
+                    "sharing the Stop-touch 1M timestamp is excluded because intrabar ordering is ambiguous."
+                ),
             }
 
         def analyze(rows, timeframe, interval_ms, range_lookback, structure_lookback):
@@ -22013,8 +22016,12 @@ renderEventHistory();
                     continue
                 cleaned.append({"time_ms": close_ms, **values})
             cleaned.sort(key=lambda item: item["time_ms"])
-            eligible = [item for item in cleaned if item["time_ms"] <= stop_ms]
-            future_excluded = len(cleaned) - len(eligible)
+            # The Stop event is known only at 1M resolution. A 15M/1H candle
+            # with the exact same close timestamp may have closed before or
+            # after the intrabar Stop touch, so it cannot be used as-of-Stop.
+            eligible = [item for item in cleaned if item["time_ms"] < stop_ms]
+            same_timestamp_excluded = sum(1 for item in cleaned if item["time_ms"] == stop_ms)
+            future_excluded = sum(1 for item in cleaned if item["time_ms"] > stop_ms)
             duplicate_stamps = any(
                 left["time_ms"] == right["time_ms"]
                 for left, right in zip(eligible, eligible[1:])
@@ -22024,6 +22031,7 @@ renderEventHistory();
                 "pattern": "UNKNOWN", "structure_status": "UNKNOWN",
                 "structure_state": "UNKNOWN", "choch_state": "UNKNOWN",
                 "stop_time_ms": stop_ms, "future_candles_excluded": future_excluded,
+                "same_timestamp_candles_excluded": same_timestamp_excluded,
                 "lookback_bars": range_lookback, "structure_lookback_bars": structure_lookback,
                 "bar_time_ms": None, "bar_age_minutes_at_stop": None,
                 "prior_range_high": None, "prior_range_low": None,
@@ -22153,18 +22161,20 @@ renderEventHistory();
                 "structure_status": "READY", "structure_state": structure_state,
                 "choch_state": choch_state, "latest_confirmed_pivot_high": latest_high,
                 "latest_confirmed_pivot_low": latest_low,
-                "pivot_confirmation_policy": "Two closed candles to the right; confirmed_at_ms must be <= stop_time_ms.",
+                "pivot_confirmation_policy": "Two closed candles to the right; confirmed_at_ms must be < stop_time_ms.",
             })
             return result
 
         context_15m = analyze(candles_15m, "15m", 15 * 60_000, 16, 60)
         context_1h = analyze(candles_1h, "1h", 60 * 60_000, 12, 36)
         return {
-            "version": "STOP_STRUCTURE_CONTEXT_1.0",
+            "version": "STOP_STRUCTURE_CONTEXT_1.1",
             "status": "READY" if any(item.get("status") == "READY" for item in (context_15m, context_1h)) else "INSUFFICIENT_EVIDENCE",
             "15m": context_15m, "1h": context_1h,
             "lookahead_policy": (
-                "Only closed 15M/1H candles with close_time_ms <= stop_time_ms are used. "
+                "Only closed 15M/1H candles with close_time_ms < stop_time_ms are used. "
+                "A 15M/1H candle sharing the Stop-touch 1M timestamp is excluded because "
+                "OHLC cannot establish whether it closed before or after the Stop touch. "
                 "Range baselines exclude the current candle. Swing pivots require two closed "
                 "right-side candles and are included only after their confirmation time; "
                 "missing cadence or incomplete lookback stays unknown."
@@ -23184,7 +23194,7 @@ renderEventHistory();
                 "NO_POST_STOP_TP1_CASES" if stop_cases else "NO_STOP_CASES"
             ),
             "diagnostic_only": True,
-            "stop_structure_context_version": "STOP_STRUCTURE_CONTEXT_1.0",
+            "stop_structure_context_version": "STOP_STRUCTURE_CONTEXT_1.1",
             "comparative_cohort_audit": comparative_cohort_audit,
             "stop_structure_context_audit": {
                 timeframe: {
