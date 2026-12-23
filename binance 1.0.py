@@ -231,25 +231,42 @@ def _bootstrap_binance_vision_archive_module(module_path=None, opener=None, forc
         ) from exc
 
 
-def _load_binance_vision_archive_module():
-    module_path = Path(__file__).resolve().with_name(VISION_ARCHIVE_MODULE_NAME)
+def _load_binance_vision_archive_module(module_path=None, opener=None):
+    module_path = Path(
+        module_path or Path(__file__).resolve().with_name(VISION_ARCHIVE_MODULE_NAME)
+    )
     if not module_path.is_file():
-        _bootstrap_binance_vision_archive_module(module_path)
+        _bootstrap_binance_vision_archive_module(module_path, opener=opener)
 
-    importlib.invalidate_caches()
-    module = importlib.import_module("binance_vision_archive")
     required_api = (
         "BinanceVisionLocalCache",
         "default_cache_directory",
         "parse_kline_archive",
         "archive_url",
     )
+
+    def import_module():
+        importlib.invalidate_caches()
+        return importlib.import_module("binance_vision_archive")
+
+    try:
+        module = import_module()
+    except Exception as first_import_error:
+        # A stale/corrupt companion may fail before its API can be inspected.
+        # Replace it from the official repository and retry once.
+        _bootstrap_binance_vision_archive_module(
+            module_path, opener=opener, force=True,
+        )
+        sys.modules.pop("binance_vision_archive", None)
+        module = import_module()
+
     missing = [name for name in required_api if not hasattr(module, name)]
     if missing:
-        _bootstrap_binance_vision_archive_module(module_path, force=True)
+        _bootstrap_binance_vision_archive_module(
+            module_path, opener=opener, force=True,
+        )
         sys.modules.pop("binance_vision_archive", None)
-        importlib.invalidate_caches()
-        module = importlib.import_module("binance_vision_archive")
+        module = import_module()
         missing = [name for name in required_api if not hasattr(module, name)]
     if missing:
         raise ImportError("Binance Vision module is missing APIs: " + ", ".join(missing))
