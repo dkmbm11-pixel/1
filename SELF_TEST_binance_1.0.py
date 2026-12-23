@@ -18,6 +18,7 @@ import binance_decision_engine as V2_CORE
 from binance_decision_engine import DecisionEngineV2
 import binance_market_database as MARKET_DB
 import binance_market_collector as MARKET_COLLECTOR
+import binance_vision_archive as VISION_ARCHIVE
 import render_replay_efd21_profile as REPLAY_RENDERER
 
 SOURCE = Path(__file__).with_name("binance 1.0.py")
@@ -11281,6 +11282,105 @@ class StopStructureContextAuditTests(unittest.TestCase):
         self.assertEqual(context["15m"]["status"], "DATA_GAP_IN_RANGE_LOOKBACK")
         self.assertEqual(context["15m"]["pattern"], "UNKNOWN")
         self.assertIsNone(context["15m"]["prior_range_high"])
+
+
+
+
+class BinanceVisionLocalArchiveTests(unittest.TestCase):
+    @staticmethod
+    def _archive_bytes(rows, filename="BTCUSDT-1m-2026-12-20.csv"):
+        import io
+        import zipfile
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(filename, "\n".join(",".join(str(value) for value in row) for row in rows) + "\n")
+        return output.getvalue()
+
+    @staticmethod
+    def _row(open_raw, close_raw):
+        return [
+            open_raw, "100.0", "102.0", "99.0", "101.0",
+            "2.5", close_raw, "252.5", "12", "1.2", "121.2", "0",
+        ]
+
+    def test_official_archive_urls_use_spot_and_usdm_layout(self):
+        spot = VISION_ARCHIVE.archive_url(
+            "SPOT", "BTCUSDT", "5m", "daily", "2026-12-20",
+        )
+        futures = VISION_ARCHIVE.archive_url(
+            "FUTURES", "BTCUSDT", "1m", "monthly", "2026-11",
+        )
+        self.assertIn("/spot/daily/klines/BTCUSDT/5m/", spot)
+        self.assertIn("BTCUSDT-5m-2026-12-20.zip", spot)
+        self.assertIn("/futures/um/monthly/klines/BTCUSDT/1m/", futures)
+        self.assertIn("BTCUSDT-1m-2026-11.zip", futures)
+
+    def test_spot_microsecond_archive_timestamps_are_normalized_to_ms(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            cache = VISION_ARCHIVE.BinanceVisionLocalCache(temp)
+            base_ms = int(datetime(2026, 12, 20, tzinfo=timezone.utc).timestamp() * 1000)
+            row = self._row(base_ms * 1000, (base_ms + 59_999) * 1000)
+            payload = self._archive_bytes([row])
+            digest = hashlib.sha256(payload).hexdigest()
+            result = cache.ingest_archive_bytes(
+                "SPOT", "BTCUSDT", "1m", "daily", "2026-12-20",
+                payload, digest + "  BTCUSDT-1m-2026-12-20.zip",
+            )
+            self.assertEqual(result["status"], "READY")
+            candle = cache.read_ohlcv_range("SPOT", "1m", base_ms, base_ms)[0]
+            self.assertEqual(candle["open_time_ms"], base_ms)
+            self.assertEqual(candle["close_time_ms"], base_ms + 59_999)
+            self.assertEqual(candle["taker_buy_quote_volume"], 121.2)
+            self.assertNotIn("market_database_local", str(cache.db_path).lower())
+
+    def test_checksum_mismatch_never_imports_archive_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cache = VISION_ARCHIVE.BinanceVisionLocalCache(temp)
+            base_ms = int(datetime(2026, 12, 20, tzinfo=timezone.utc).timestamp() * 1000)
+            payload = self._archive_bytes([self._row(base_ms, base_ms + 59_999)])
+            with self.assertRaises(VISION_ARCHIVE.BinanceVisionArchiveError):
+                cache.ingest_archive_bytes(
+                    "FUTURES", "BTCUSDT", "1m", "daily", "2026-12-20",
+                    payload, "0" * 64,
+                )
+            self.assertEqual(cache.read_ohlcv_range("FUTURES", "1m", base_ms, base_ms), [])
+
+    def test_future_microsecond_timestamp_is_rejected(self):
+        base_ms = int(datetime(2026, 12, 20, tzinfo=timezone.utc).timestamp() * 1000)
+        payload = self._archive_bytes([
+            self._row(base_ms * 1000, (base_ms + 59_999) * 1000),
+        ])
+        with self.assertRaises(VISION_ARCHIVE.BinanceVisionArchiveError):
+            VISION_ARCHIVE.parse_kline_archive(
+                payload, "FUTURES", "1m", "daily", "2026-12-20",
+            )
+
+    def test_coverage_audit_keeps_missing_minute_explicit(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            cache = VISION_ARCHIVE.BinanceVisionLocalCache(temp)
+            base_ms = int(datetime(2026, 12, 20, tzinfo=timezone.utc).timestamp() * 1000)
+            rows = [
+                self._row(base_ms, base_ms + 59_999),
+                self._row(base_ms + 2 * 60_000, base_ms + 3 * 60_000 - 1),
+            ]
+            payload = self._archive_bytes(rows)
+            digest = hashlib.sha256(payload).hexdigest()
+            cache.ingest_archive_bytes(
+                "FUTURES", "BTCUSDT", "1m", "daily", "2026-12-20",
+                payload, digest,
+            )
+            report = cache.coverage_report(
+                "FUTURES", "1m", base_ms, base_ms + 2 * 60_000,
+                now_ms=base_ms + 10 * 60_000,
+            )
+            self.assertEqual(report["status"], "PARTIAL")
+            self.assertEqual(report["expected_rows"], 3)
+            self.assertEqual(report["actual_unique_rows"], 2)
+            self.assertEqual(report["gap_count"], 1)
+            self.assertEqual(report["missing_open_time_samples_ms"], [base_ms + 60_000])
+            self.assertEqual(report["storage_scope"], "LOCAL_USER_CACHE_NOT_GITHUB_RELEASE")
 
 
 if __name__ == "__main__":
