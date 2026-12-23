@@ -16882,6 +16882,40 @@ class HistoricalReplayEngine:
             "v2_breakout_direction": "decision_engine_v2_breakout_direction",
             "v2_reversal_long_state": "decision_engine_v2_reversal_long_state",
             "v2_reversal_short_state": "decision_engine_v2_reversal_short_state",
+            "v2_reversal_long_event_type": "decision_engine_v2_reversal_long_event_type",
+            "v2_reversal_long_sweep_detected": "decision_engine_v2_reversal_long_sweep_detected",
+            "v2_reversal_long_reclaim_confirmed": "decision_engine_v2_reversal_long_reclaim_confirmed",
+            "v2_reversal_long_directional_rejection_confirmed": "decision_engine_v2_reversal_long_directional_rejection_confirmed",
+            "v2_reversal_long_event_candle_closed": "decision_engine_v2_reversal_long_event_candle_closed",
+            "v2_reversal_long_event_time_ms": "decision_engine_v2_reversal_long_event_time_ms",
+            "v2_reversal_long_event_age_15m_bars": "decision_engine_v2_reversal_long_event_age_15m_bars",
+            "v2_reversal_long_event_reference": "decision_engine_v2_reversal_long_event_reference",
+            "v2_reversal_long_sweep_extreme": "decision_engine_v2_reversal_long_sweep_extreme",
+            "v2_reversal_long_choch_confirmed": "decision_engine_v2_reversal_long_choch_confirmed",
+            "v2_reversal_long_choch_evaluation_state": "decision_engine_v2_reversal_long_choch_evaluation_state",
+            "v2_reversal_long_choch_timeframe": "decision_engine_v2_reversal_long_choch_timeframe",
+            "v2_reversal_long_choch_time_ms": "decision_engine_v2_reversal_long_choch_time_ms",
+            "v2_reversal_long_choch_level": "decision_engine_v2_reversal_long_choch_level",
+            "v2_reversal_long_choch_reference_swing_time_ms": "decision_engine_v2_reversal_long_choch_reference_swing_time_ms",
+            "v2_reversal_long_choch_pre_event_structure": "decision_engine_v2_reversal_long_choch_pre_event_structure",
+            "v2_reversal_long_sweep_detection_scope": "decision_engine_v2_reversal_long_sweep_detection_scope",
+            "v2_reversal_short_event_type": "decision_engine_v2_reversal_short_event_type",
+            "v2_reversal_short_sweep_detected": "decision_engine_v2_reversal_short_sweep_detected",
+            "v2_reversal_short_reclaim_confirmed": "decision_engine_v2_reversal_short_reclaim_confirmed",
+            "v2_reversal_short_directional_rejection_confirmed": "decision_engine_v2_reversal_short_directional_rejection_confirmed",
+            "v2_reversal_short_event_candle_closed": "decision_engine_v2_reversal_short_event_candle_closed",
+            "v2_reversal_short_event_time_ms": "decision_engine_v2_reversal_short_event_time_ms",
+            "v2_reversal_short_event_age_15m_bars": "decision_engine_v2_reversal_short_event_age_15m_bars",
+            "v2_reversal_short_event_reference": "decision_engine_v2_reversal_short_event_reference",
+            "v2_reversal_short_sweep_extreme": "decision_engine_v2_reversal_short_sweep_extreme",
+            "v2_reversal_short_choch_confirmed": "decision_engine_v2_reversal_short_choch_confirmed",
+            "v2_reversal_short_choch_evaluation_state": "decision_engine_v2_reversal_short_choch_evaluation_state",
+            "v2_reversal_short_choch_timeframe": "decision_engine_v2_reversal_short_choch_timeframe",
+            "v2_reversal_short_choch_time_ms": "decision_engine_v2_reversal_short_choch_time_ms",
+            "v2_reversal_short_choch_level": "decision_engine_v2_reversal_short_choch_level",
+            "v2_reversal_short_choch_reference_swing_time_ms": "decision_engine_v2_reversal_short_choch_reference_swing_time_ms",
+            "v2_reversal_short_choch_pre_event_structure": "decision_engine_v2_reversal_short_choch_pre_event_structure",
+            "v2_reversal_short_sweep_detection_scope": "decision_engine_v2_reversal_short_sweep_detection_scope",
             "v2_trend_plan_structural_ready": "decision_engine_v2_trend_plan_structural_ready",
             "v2_trend_plan_risk_reward_1": "decision_engine_v2_trend_plan_risk_reward_1",
             "v2_trend_stop_risk_expansion": "decision_engine_v2_trend_stop_risk_expansion",
@@ -16948,6 +16982,84 @@ class HistoricalReplayEngine:
                 metric_timestamp_integrity[value_key] = "AS_OF_CANDIDATE"
         snapshot["metric_timestamp_integrity"] = metric_timestamp_integrity
 
+        # Reversal event and CHoCH details are admitted only when their own
+        # timestamps are at or before the setup candidate close. A future or
+        # missing event timestamp cannot be treated as a confirmed structure.
+        for side in ("long", "short"):
+            event_prefix = "v2_reversal_" + side
+            event_time_key = event_prefix + "_event_time_ms"
+            event_time = to_ms(snapshot.get(event_time_key))
+            event_detail_fields = (
+                event_prefix + "_event_type",
+                event_prefix + "_sweep_detected",
+                event_prefix + "_reclaim_confirmed",
+                event_prefix + "_directional_rejection_confirmed",
+                event_prefix + "_event_candle_closed",
+                event_prefix + "_event_age_15m_bars",
+                event_prefix + "_event_reference",
+                event_prefix + "_sweep_extreme",
+            )
+            event_present = any(
+                snapshot.get(key) not in (None, "", False)
+                for key in event_detail_fields
+            ) or event_time is not None
+            if not event_present:
+                snapshot[event_prefix + "_event_time_integrity"] = "NO_EVENT"
+            elif event_time is None:
+                for key in event_detail_fields:
+                    snapshot[key] = None
+                snapshot[event_time_key] = None
+                snapshot[event_prefix + "_event_time_integrity"] = "UNKNOWN_AS_OF_TIMESTAMP"
+            elif event_time > candidate_ms:
+                for key in event_detail_fields:
+                    snapshot[key] = None
+                snapshot[event_time_key] = None
+                snapshot[event_prefix + "_event_time_integrity"] = "FUTURE_TIMESTAMP_REJECTED"
+            else:
+                snapshot[event_time_key] = event_time
+                snapshot[event_prefix + "_event_time_integrity"] = "AS_OF_CANDIDATE"
+
+            choch_time_key = event_prefix + "_choch_time_ms"
+            choch_time = to_ms(snapshot.get(choch_time_key))
+            choch_confirmed_key = event_prefix + "_choch_confirmed"
+            choch_state_key = event_prefix + "_choch_evaluation_state"
+            choch_present = (
+                snapshot.get(choch_confirmed_key) not in (None, "", False)
+                or snapshot.get(choch_state_key) not in (None, "")
+                or choch_time is not None
+            )
+            if not choch_present:
+                snapshot[event_prefix + "_choch_time_integrity"] = "NO_CHOCH_EVENT"
+            elif choch_time is None:
+                snapshot[choch_confirmed_key] = None
+                snapshot[choch_state_key] = "UNKNOWN_AS_OF_TIMESTAMP"
+                snapshot[choch_time_key] = None
+                snapshot[event_prefix + "_choch_timeframe"] = None
+                snapshot[event_prefix + "_choch_level"] = None
+                snapshot[event_prefix + "_choch_reference_swing_time_ms"] = None
+                snapshot[event_prefix + "_choch_pre_event_structure"] = None
+                snapshot[event_prefix + "_choch_time_integrity"] = "UNKNOWN_AS_OF_TIMESTAMP"
+            elif choch_time > candidate_ms:
+                snapshot[choch_confirmed_key] = None
+                snapshot[choch_state_key] = "FUTURE_TIMESTAMP_REJECTED"
+                snapshot[choch_time_key] = None
+                snapshot[event_prefix + "_choch_timeframe"] = None
+                snapshot[event_prefix + "_choch_level"] = None
+                snapshot[event_prefix + "_choch_reference_swing_time_ms"] = None
+                snapshot[event_prefix + "_choch_pre_event_structure"] = None
+                snapshot[event_prefix + "_choch_time_integrity"] = "FUTURE_TIMESTAMP_REJECTED"
+            else:
+                reference_key = event_prefix + "_choch_reference_swing_time_ms"
+                reference_time = to_ms(snapshot.get(reference_key))
+                if reference_time is not None and reference_time > candidate_ms:
+                    snapshot[choch_confirmed_key] = None
+                    snapshot[choch_state_key] = "FUTURE_REFERENCE_TIMESTAMP_REJECTED"
+                    snapshot[reference_key] = None
+                    snapshot[event_prefix + "_choch_time_integrity"] = "FUTURE_REFERENCE_TIMESTAMP_REJECTED"
+                else:
+                    snapshot[choch_time_key] = choch_time
+                    snapshot[event_prefix + "_choch_time_integrity"] = "AS_OF_CANDIDATE"
+
         def flow_sign(value):
             # Flow snapshots can be categorical labels (BULLISH/BEARISH) rather
             # than signed numeric deltas. Preserve those labels for cohort analysis.
@@ -16974,6 +17086,58 @@ class HistoricalReplayEngine:
         snapshot["spot_flow_1h_sign"] = flow_sign(snapshot.get("spot_flow_1h"))
         snapshot["futures_flow_15m_sign"] = flow_sign(snapshot.get("futures_flow_15m"))
         snapshot["futures_flow_1h_sign"] = flow_sign(snapshot.get("futures_flow_1h"))
+
+        def side_alignment(value, side):
+            label = flow_sign(value)
+            side = str(side or "").upper()
+            if label in ("UNKNOWN", "MISSING", "UNAVAILABLE", "NOT_AVAILABLE"):
+                return "UNKNOWN"
+            if label in ("NEUTRAL", "ZERO"):
+                return "NEUTRAL"
+            bullish = label in ("BULLISH", "POSITIVE")
+            bearish = label in ("BEARISH", "NEGATIVE")
+            if not (bullish or bearish) or side not in ("LONG", "SHORT"):
+                return "UNKNOWN"
+            return "ALIGNED" if (
+                (side == "LONG" and bullish) or (side == "SHORT" and bearish)
+            ) else "OPPOSED"
+
+        setup_side = str((case or {}).get("side") or "").upper()
+        for alias in ("spot_flow_15m", "spot_flow_1h", "futures_flow_15m", "futures_flow_1h"):
+            snapshot[alias + "_alignment"] = side_alignment(snapshot.get(alias), setup_side)
+
+        def numeric_sign(value):
+            parsed = finite_number(value)
+            if parsed is None:
+                return "UNKNOWN"
+            return "POSITIVE" if parsed > 0 else "NEGATIVE" if parsed < 0 else "ZERO"
+
+        for alias in (
+            "v2_open_interest_delta_15m",
+            "v2_open_interest_delta_1h",
+            "v2_open_interest_delta_4h",
+            "v2_funding_rate_percent",
+        ):
+            snapshot[alias + "_sign"] = numeric_sign(snapshot.get(alias))
+
+        def ratio_alignment(value, side):
+            parsed = finite_number(value)
+            side = str(side or "").upper()
+            if parsed is None or side not in ("LONG", "SHORT"):
+                return "UNKNOWN"
+            if parsed == 1:
+                return "BALANCED"
+            long_dominant = parsed > 1
+            return "ALIGNED" if (
+                (side == "LONG" and long_dominant) or (side == "SHORT" and not long_dominant)
+            ) else "OPPOSED"
+
+        snapshot["top_trader_positions_side_alignment"] = ratio_alignment(
+            snapshot.get("v2_top_trader_positions_ratio"), setup_side
+        )
+        snapshot["top_trader_accounts_side_alignment"] = ratio_alignment(
+            snapshot.get("v2_top_trader_accounts_ratio"), setup_side
+        )
 
         try:
             raw_audit = json.loads(origin.get("entry_decision_candidate_audit_json") or "[]")
@@ -17386,9 +17550,20 @@ class HistoricalReplayEngine:
         }
 
         common_factor_fields = (
-            "structure_15m", "structure_1h", "structure_4h",
+            "structure_15m", "structure_1h", "structure_4h", "structure_1d",
             "v2_daily_bias", "v2_breakout_state", "v2_trend_state",
-            "v2_major_wave_context_status",
+            "v2_major_wave_context_status", "v2_crowding_risk",
+            "v2_funding_direction", "v2_funding_rate_percent_sign",
+            "v2_funding_status", "v2_oi_15m_status", "v2_oi_1h_status",
+            "v2_oi_4h_status", "v2_open_interest_delta_15m_sign",
+            "v2_open_interest_delta_1h_sign", "v2_open_interest_delta_4h_sign",
+            "v2_top_trader_positions_status", "v2_top_trader_accounts_status",
+            "top_trader_positions_side_alignment", "top_trader_accounts_side_alignment",
+            "spot_flow_15m_sign", "spot_flow_1h_sign",
+            "futures_flow_15m_sign", "futures_flow_1h_sign",
+            "spot_flow_15m_alignment", "spot_flow_1h_alignment",
+            "futures_flow_15m_alignment", "futures_flow_1h_alignment",
+            "intermediate_zone_state",
         )
         ready_rows = [
             item for item in entry_rows
@@ -17405,9 +17580,21 @@ class HistoricalReplayEngine:
                     and path_resolution(item) == resolution
                 ]
                 side_factors = {}
+                reversal_prefix = "v2_reversal_" + side.lower()
                 side_factor_fields = common_factor_fields + (
-                    ("v2_reversal_long_state",) if side == "LONG"
-                    else ("v2_reversal_short_state",)
+                    reversal_prefix + "_state",
+                    reversal_prefix + "_event_type",
+                    reversal_prefix + "_event_time_integrity",
+                    reversal_prefix + "_sweep_detected",
+                    reversal_prefix + "_reclaim_confirmed",
+                    reversal_prefix + "_directional_rejection_confirmed",
+                    reversal_prefix + "_event_candle_closed",
+                    reversal_prefix + "_choch_confirmed",
+                    reversal_prefix + "_choch_evaluation_state",
+                    reversal_prefix + "_choch_time_integrity",
+                    reversal_prefix + "_choch_timeframe",
+                    reversal_prefix + "_choch_pre_event_structure",
+                    reversal_prefix + "_sweep_detection_scope",
                 )
                 for field in side_factor_fields:
                     buckets = {}
@@ -17605,7 +17792,7 @@ class HistoricalReplayEngine:
         }
 
         return {
-            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.2",
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.3",
             "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
             "diagnostic_only": True,
             "decision_engine_v2_changed": False,
@@ -17621,6 +17808,31 @@ class HistoricalReplayEngine:
             "by_source": grouped("source"),
             "by_side_source": by_side_source,
             "factor_comparison_by_side_and_resolution": factor_comparison_by_side_and_resolution,
+            "factor_research_scope": {
+                "version": "NO_HEATMAP_ENTRY_RESEARCH_1.0",
+                "status": "READY" if ready_rows else "NO_LOOKAHEAD_SAFE_CANDIDATE_SNAPSHOTS",
+                "heatmap_required": False,
+                "key_liquidation_factors_included": False,
+                "factor_families": [
+                    "PRICE_STRUCTURE_15M_1H_4H_1D",
+                    "SIDE_SPECIFIC_SWEEP_RECLAIM_REJECTION_CHOCH",
+                    "SPOT_AND_FUTURES_FLOW_SIGN_AND_SIDE_ALIGNMENT",
+                    "OPEN_INTEREST_DELTA_SIGN_AND_SOURCE_STATUS",
+                    "FUNDING_SIGN_DIRECTION_AND_SOURCE_STATUS",
+                    "TOP_TRADER_POSITIONING_SIDE_ALIGNMENT_AND_SOURCE_STATUS",
+                    "INTERMEDIATE_ZONE_CONTEXT",
+                ],
+                "as_of_policy": (
+                    "Only candidate-creation snapshots with close_time_ms <= candidate_time_ms are admitted. "
+                    "External OI, funding and Top Trader metrics require their own observation timestamps "
+                    "at or before the candidate close. Reversal and CHoCH flags require event timestamps "
+                    "at or before the candidate close; missing/future event times remain UNKNOWN."
+                ),
+                "interpretation": (
+                    "This descriptive factor study does not require or use Key Liquidation/Heatmap factors. "
+                    "It does not change V2 Entry authority and does not establish an executable strategy."
+                ),
+            },
             "chronological_validation": chronological_validation,
             "horizon_policy": (
                 "15M, 1H, 4H and 8H horizons start strictly after the estimated Entry-touch candle. "
@@ -18426,7 +18638,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="tablewrap"><table id="entryStudyChronologyTable"><thead><tr><th>Phase</th><th>Cohort</th><th>Setups</th><th>1H complete</th><th>1H +1R</th><th>1H -1R</th><th>1H ambiguous</th><th>1H no touch</th><th>1H +1R %</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no touch</th><th>4H +1R %</th><th>4H Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
 <h3>By side and V2 source · fixed horizons</h3>
 <div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
-<h3>Candidate-time factors · split by side</h3>
+<h3>Candidate-time factors · split by side</h3><div id="entryStudyScopeSummary" class="muted"></div>
 <div class="tablewrap"><table id="entryStudyFactorTable"><thead><tr><th>Side</th><th>Resolution</th><th>Factor</th><th>As-of value</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>+1R first %</th><th>Median MFE R</th><th>Median MAE R</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Entry quality cohorts</h2><div id="qualitySummary" class="muted"></div>
 <div class="tablewrap"><table id="qualityTable"><thead><tr><th>Cohort</th><th>Cases</th><th>Measured</th><th>Complete</th><th>STOP</th><th>TP1</th><th>No touch</th><th>Median MFE R</th><th>Median MAE R</th><th>TP1 first rate</th></tr></thead><tbody></tbody></table></div></div>
@@ -18690,6 +18902,13 @@ function appendChronologyRow(phase,cohort,group){
   appendChronologyRow(label,cohort,group);
  });
 });
+const factorScope=entryStudy.factor_research_scope||{};
+$("entryStudyScopeSummary").textContent=
+ "Research scope: "+(factorScope.version||"UNAVAILABLE")+
+ " · Heatmap required: "+(factorScope.heatmap_required===false?"No":"Unknown")+
+ " · Key Liquidation factors included: "+(factorScope.key_liquidation_factors_included===false?"No":"Unknown")+
+ " · Candidate-time/as-of controlled; missing or future OI/Funding/Top Trader/Event timestamps remain UNKNOWN. "+
+ (factorScope.factor_families||[]).join(" · ");
 const factorStudyBody=$("entryStudyFactorTable").querySelector("tbody");
 Object.entries(entryStudy.factor_comparison_by_side_and_resolution||{}).forEach(([side,resolutions])=>{
  Object.entries(resolutions||{}).forEach(([resolution,factors])=>{
