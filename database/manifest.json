@@ -192,18 +192,54 @@
       "month": "2026-12",
       "release_tag": "binance-market-db-2026-12",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-      "asset_id": 927226595,
-      "asset_size_bytes": 3242304,
-      "compressed_sha256": "402e380ca90946085036e8e98bec9ec16dd5c9bdf88cb478a9014a8436cd0bad",
-      "local_db_size_bytes": 16068608,
+      "asset_id": 927315682,
+      "asset_size_bytes": 3244271,
+      "compressed_sha256": "4360876b2e35e389c56d93201d0ed74540157cb9fc4c6541f9ba3d6dfc92ea4a",
+      "local_db_size_bytes": 16089088,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-23T10:07:05.243309+00:00",
+      "synced_at_utc": "2026-12-23T10:25:21.111893+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-        "size_bytes": 3241903
+        "size_bytes": 3242304
       }
     }
   },
-  "updated_at_utc": "2026-12-23T10:07:05.369505+00:00"
+  "updated_at_utc": "2026-12-23T10:25:21.374475+00:00",
+  "latest_collector_run": {
+    "run_id": "f61c389181cd4bec9678474da3491929",
+    "captured_at_ms": 1798021512195,
+    "status": "COLLECTOR_PARTIAL",
+    "details": {
+      "collector": "GITHUB_ACTIONS",
+      "runtime": {
+        "github_event_name": "push",
+        "github_run_id": "51308887852",
+        "runner_arch": "X64",
+        "runner_environment": "github-hosted",
+        "runner_os": "Linux"
+      },
+      "failed_datasets": [
+        "BINANCE_USDM_FUTURES:1m",
+        "BINANCE_USDM_FUTURES:5m",
+        "BINANCE_USDM_FUTURES:15m",
+        "BINANCE_USDM_FUTURES:1h",
+        "BINANCE_USDM_FUTURES:4h",
+        "BINANCE_USDM_FUTURES:1d",
+        "funding_rate",
+        "open_interest",
+        "top_trader_positions",
+        "top_trader_accounts"
+      ],
+      "failure_diagnostics": {
+        "failed_dataset_count": 10,
+        "api_failure_class_counts": {
+          "GEO_RESTRICTED": 10
+        },
+        "failure_pattern_counts": {
+          "BINANCE_LOCATION_RESTRICTION_CONFIRMED": 10
+        }
+      }
+    }
+  }
 }
