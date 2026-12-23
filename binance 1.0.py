@@ -14879,7 +14879,7 @@ class HistoricalReplayProvider:
         )
         source_cadences = {
             "open_interest_15m": (5 * 60 * 1000, 15 * 60 * 1000),
-            "funding": (8 * 60 * 60 * 1000, 8 * 60 * 60 * 1000),
+            "funding": (None, None),
             "top_trader_positions_1h": (60 * 60 * 1000, 60 * 60 * 1000),
             "top_trader_accounts_1h": (60 * 60 * 1000, 60 * 60 * 1000),
         }
@@ -15068,13 +15068,7 @@ class HistoricalReplayProvider:
                         "timestamp_ms": current_stamp,
                         "status": "PARSED",
                         "freshness": "FRESH",
-                        "source": (
-                            "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_MIXED_5M_DB_15M_API"
-                            if (historical_context.get("source_audit") or {}).get(
-                                "open_interest_15m", {}
-                            ).get("database_records_used")
-                            else "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M"
-                        ),
+                        "source": "BINANCE_USDM_FUTURES_HISTORICAL_OPEN_INTEREST_15M",
                         "basis": (
                             "sumOpenInterestValue delta between exact historical samples "
                             f"{current_stamp - horizon_ms} -> {current_stamp}; horizon={horizon_ms // 60000}m"
@@ -31126,9 +31120,53 @@ class App:
                 f"{collector_run.get('status')} · "
                 f"{collector_run.get('captured_at_ms')} · {dataset_text or 'no dataset detail'}"
             )
+            failure_diagnostics = collector_details.get("failure_diagnostics") or {}
+            if failure_diagnostics:
+                lines.append(
+                    "COLLECTOR FAILURE DIAGNOSTICS: "
+                    + str(failure_diagnostics.get("failure_pattern_counts") or "—")
+                    + " · failed datasets "
+                    + str(failure_diagnostics.get("failed_dataset_count") or 0)
+                    + " · "
+                    + str(failure_diagnostics.get("interpretation") or "")
+                )
+            else:
+                endpoint_statuses = [
+                    int(attempt.get("http_status") or 0)
+                    for item in dataset_results if isinstance(item, dict)
+                    for attempt in (item.get("endpoint_attempts") or [])
+                    if isinstance(attempt, dict) and not attempt.get("skipped")
+                ]
+                if 451 in endpoint_statuses and 202 in endpoint_statuses:
+                    lines.append(
+                        "COLLECTOR FAILURE DIAGNOSTICS: GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES "
+                        "· HTTP 451 plus HTTP 202; HTTP status pattern only, exact infrastructure cause unknown."
+                    )
         else:
             lines.append("LATEST SCHEDULED COLLECTOR: NOT_FOUND_IN_RESTORED_DATABASE")
         metric_coverage = metadata.get("historical_metric_coverage") or {}
+        oi_coverage = metric_coverage.get("historical_open_interest") or {}
+        if oi_coverage:
+            oi_audit = oi_coverage.get("source_audit") or {}
+            db_profile = oi_audit.get("database_cadence_profile") or {}
+            api_profile = oi_audit.get("api_cadence_profile") or {}
+            source_coverage = oi_coverage.get("source_coverage") or {}
+            lines.append(
+                "HISTORICAL OI CADENCE: "
+                + str(oi_coverage.get("coverage_basis") or "UNKNOWN")
+                + " · DB 5M median interval "
+                + str(db_profile.get("observed_median_interval_ms") or "—") + "ms"
+                + " · API 15M median interval "
+                + str(api_profile.get("observed_median_interval_ms") or "—") + "ms"
+            )
+            lines.append(
+                "OI SOURCE COVERAGE: API 15M "
+                + str((source_coverage.get("api_15m") or {}).get("status") or "UNKNOWN")
+                + " · DB 5M "
+                + str((source_coverage.get("database_5m") or {}).get("status") or "UNKNOWN")
+                + " · merged gap reference "
+                + str(oi_coverage.get("gap_detection_reference_cadence_ms") or "—") + "ms"
+            )
         unavailable_metrics = [
             f"{label}={((metric_coverage.get(key) or {}).get('status') or 'MISSING')}"
             for key, label in (
