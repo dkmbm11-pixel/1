@@ -192,29 +192,29 @@
       "month": "2026-12",
       "release_tag": "binance-market-db-2026-12",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-      "asset_id": 928833692,
-      "asset_size_bytes": 3802892,
-      "compressed_sha256": "18f0a4e5027379cf635e86e3e983256977b5ce43e84d52abc3e789ed30cd6239",
-      "local_db_size_bytes": 17940480,
+      "asset_id": 928835852,
+      "asset_size_bytes": 3803305,
+      "compressed_sha256": "485e52b3168aeba53b45f927dae702ccbdca0e6b4c1625d38cdccc33bbf325c1",
+      "local_db_size_bytes": 17956864,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-23T15:33:51.581124+00:00",
+      "synced_at_utc": "2026-12-23T15:34:15.155640+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-        "size_bytes": 3798637
+        "size_bytes": 3802892
       }
     }
   },
-  "updated_at_utc": "2026-12-23T15:33:52.082903+00:00",
+  "updated_at_utc": "2026-12-23T15:34:15.308645+00:00",
   "latest_collector_run": {
-    "run_id": "c626105d9a46405ca25365f6870145bb",
-    "captured_at_ms": 1798040023530,
+    "run_id": "dbe41bffd5d64478b6a96ce2ddd600df",
+    "captured_at_ms": 1798040048467,
     "status": "COLLECTOR_PARTIAL",
     "details": {
       "collector": "GITHUB_ACTIONS",
       "runtime": {
         "github_event_name": "push",
-        "github_run_id": "51370122983",
+        "github_run_id": "51370162075",
         "runner_arch": "X64",
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
@@ -236,18 +236,15 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 37,
+          "inserted": 1,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "BINANCE_SPOT:5m",
-          "status": "READY",
-          "inserted": 7,
-          "months": [
-            "2026-12"
-          ]
+          "status": "NO_NEW_ROWS",
+          "inserted": 0
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
