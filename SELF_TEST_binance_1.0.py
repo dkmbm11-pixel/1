@@ -1053,7 +1053,7 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         )
         self.assertEqual(
             cases["REV-EARLY-OPEN"]["outcome"],
-            "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
         )
 
         frozen = cases["REV-EARLY-STOP"]["candidate_context"]
@@ -1144,6 +1144,26 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(case["entry_time_utc"], "2026-12-20T10:15:00+00:00")
         self.assertEqual(result["verified_fill_count"], 0)
         self.assertEqual(rows[0]["entry_decision_execution_audit_status"], "TP2_REACHED_AFTER_TP1")
+
+    def test_entry_zone_touch_open_at_replay_end_is_not_reported_as_filled(self):
+        rows = [
+            self.row("2026-12-20T10:00:00+00:00", open_=102, high=104, low=101.5, close=103,
+                     plan=self.long_plan()),
+            self.row("2026-12-20T10:15:00+00:00", open_=103, high=105, low=100.5, close=102),
+        ]
+
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 2)
+        case = result["cases"][0]
+
+        self.assertEqual(
+            case["outcome"],
+            "ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END",
+        )
+        self.assertIsNotNone(case["estimated_fill_price"])
+        self.assertFalse(case["verified_fill"])
+        self.assertEqual(result["estimated_entry_zone_touched_count"], 1)
+        self.assertEqual(result["verified_fill_count"], 0)
+
 
     def test_entry_stop_and_tp1_in_same_candle_is_ambiguous(self):
         rows = [
@@ -1798,7 +1818,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
                 "entry_time_ms": base + 180_000, "path_first_event": "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH",
                 "path_status": "COMPLETE_1M_PATH", "path_complete": True,
                 "mfe_r_to_first_event": 0.8, "mae_r_to_first_event": 0.4,
-                "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+                "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
             },
             {
                 "setup_id": "TREND-OPPOSITE", "source": "TREND", "side": "SHORT",
@@ -1926,14 +1946,14 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
                 "candidate_time_ms": entry_ms - 900_000, "candidate_price": 100.0,
                 "entry_time_ms": entry_ms, "estimated_fill_price": 100.0,
                 "stop_loss": 95.0, "take_profit_1": 110.0, "take_profit_2": 115.0,
-                "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+                "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
             },
             {
                 "setup_id": "CASE-SHORT", "side": "SHORT", "source": "BREAKOUT_EARLY",
                 "candidate_time_ms": entry_ms + 300_000, "candidate_price": 100.0,
                 "entry_time_ms": entry_ms + 900_000, "estimated_fill_price": 100.0,
                 "stop_loss": 105.0, "take_profit_1": 90.0, "take_profit_2": 85.0,
-                "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+                "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
             },
         ]
         minute_candles = [
@@ -2333,7 +2353,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             "candidate_price": 100.0, "entry_time_ms": entry_ms,
             "estimated_fill_price": 100.0, "stop_loss": 95.0,
             "take_profit_1": 110.0, "take_profit_2": 115.0,
-            "outcome": "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
         }
         candles = [{
             # This 15M bar closes after Entry but its opening range overlaps Entry.
@@ -6375,7 +6395,7 @@ class HistoricalReplayTests(unittest.TestCase):
         cases.append({
             "source": "REVERSAL_EARLY",
             "side": "LONG",
-            "outcome": "ENTRY_FILLED_OPEN_AT_REPLAY_END",
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END",
             "candidate_context": {
                 "side": "LONG",
                 "intraday_structure_alignment_state": "NO_RESOLVED",
@@ -6435,7 +6455,7 @@ class HistoricalReplayTests(unittest.TestCase):
                 "SUPPORT_MAJORITY", "OPPOSITION_MAJORITY",
             ),
             make_case(
-                "SHORT", "ENTRY_FILLED_OPEN_AT_REPLAY_END", "invalid-time",
+                "SHORT", "ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END", "invalid-time",
                 "MIXED", "SUPPORT_MAJORITY",
             ),
         ]
@@ -6494,8 +6514,8 @@ class HistoricalReplayTests(unittest.TestCase):
                 "2027-01-11T00:15:00+00:00",
             ),
             make_case("STOP_BEFORE_TP1", "2027-01-18T00:15:00+00:00"),
-            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "2027-01-18T01:15:00+00:00"),
-            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "invalid-time"),
+            make_case("ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END", "2027-01-18T01:15:00+00:00"),
+            make_case("ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END", "invalid-time"),
         ]
 
         diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
@@ -6600,9 +6620,9 @@ class HistoricalReplayTests(unittest.TestCase):
         cases = [
             make_case("STOP_BEFORE_TP1", "2027-01-04T00:15:00+00:00"),
             make_case("TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "2027-01-04T01:00:00+00:00"),
-            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "2027-01-11T00:15:00+00:00"),
+            make_case("ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END", "2027-01-11T00:15:00+00:00"),
             make_case("STOP_BEFORE_TP1", "invalid-time"),
-            make_case("ENTRY_FILLED_OPEN_AT_REPLAY_END", "invalid-time"),
+            make_case("ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END", "invalid-time"),
         ]
 
         diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
@@ -6756,7 +6776,7 @@ class HistoricalReplayTests(unittest.TestCase):
         cases = [
             case("LONG", "STOP_BEFORE_TP1", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
             case("LONG", "TP2_REACHED_AFTER_TP1", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
-            case("LONG", "ENTRY_FILLED_OPEN_AT_REPLAY_END", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
+            case("LONG", "ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END", "OPPOSITION_MAJORITY", "SUPPORT_MAJORITY"),
             case("SHORT", "STOP_BEFORE_TP1", "MIXED", "OPPOSITION_MAJORITY"),
             case("SHORT", "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "MIXED", "OPPOSITION_MAJORITY"),
         ]

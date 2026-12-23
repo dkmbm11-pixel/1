@@ -22301,8 +22301,8 @@ renderEventHistory();
                         )
                     else:
                         case["outcome"] = (
-                            "ENTRY_FILLED_NO_TP1_OR_SL_WITHIN_HORIZON"
-                            if horizon_complete else "ENTRY_FILLED_OPEN_AT_REPLAY_END"
+                            "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
+                            if horizon_complete else "ENTRY_ZONE_TOUCHED_ESTIMATED_OPEN_AT_REPLAY_END"
                         )
 
             outcome = str(case.get("outcome") or "UNKNOWN")
