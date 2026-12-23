@@ -2130,7 +2130,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
             [long_case, duplicate, short_case]
         )
-        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.3")
+        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.4")
         self.assertEqual(study["unique_setup_count"], 2)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
         self.assertEqual(study["estimated_entry_touch_case_count"], 2)
@@ -2187,6 +2187,14 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
                     None if index == 6 else candidate_ms + 60_000 + 8 * 60 * 60 * 1000
                 ),
                 "entry_price": 100.0,
+                "entry_precondition_snapshot": {
+                    "lookahead_safe": index != 9,
+                    "spot_flow_15m_alignment": "ALIGNED" if index % 2 == 0 else "OPPOSED",
+                    "futures_flow_15m_alignment": None if index == 0 else (
+                        "ALIGNED" if index % 2 == 0 else "OPPOSED"
+                    ),
+                    "v2_reversal_long_event_type": "BULLISH_SPRING_RECLAIM" if index % 2 == 0 else None,
+                },
                 "fixed_horizon_metrics": {
                     horizon: {
                         **dict(metric),
@@ -2218,7 +2226,8 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             cases + [duplicate]
         )
         validation = study["chronological_validation"]
-        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.1")
+        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.2")
+        self.assertEqual(validation["factor_validation_version"], "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.0")
         self.assertEqual(validation["status"], "READY")
         self.assertEqual(study["unique_setup_count"], 11)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
@@ -2246,6 +2255,27 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             "LONG|REVERSAL_EARLY|1M",
             validation["holdout"]["by_side_source_resolution"],
         )
+        discovery_factor_group = validation["discovery"][
+            "by_side_source_resolution_and_factor"
+        ]["LONG|REVERSAL_EARLY|1M"]
+        holdout_factor_group = validation["holdout"][
+            "by_side_source_resolution_and_factor"
+        ]["LONG|REVERSAL_EARLY|1M"]
+        self.assertEqual(validation["discovery"]["factor_snapshot_case_count"], 6)
+        self.assertEqual(validation["holdout"]["factor_snapshot_case_count"], 2)
+        self.assertEqual(discovery_factor_group["case_count"], 6)
+        self.assertEqual(holdout_factor_group["case_count"], 2)
+        discovery_flow = discovery_factor_group["factors"]["spot_flow_15m_alignment"]
+        holdout_flow = holdout_factor_group["factors"]["spot_flow_15m_alignment"]
+        self.assertEqual(sum(bucket["case_count"] for bucket in discovery_flow.values()), 6)
+        self.assertEqual(sum(bucket["case_count"] for bucket in holdout_flow.values()), 2)
+        self.assertIn("UNKNOWN", discovery_factor_group["factors"]["futures_flow_15m_alignment"])
+        self.assertEqual(
+            discovery_factor_group["factors"]["futures_flow_15m_alignment"]["UNKNOWN"]["case_count"],
+            1,
+        )
+        # A later Holdout case with lookahead_safe=False is excluded from factor cohorts.
+        self.assertNotEqual(holdout_factor_group["case_count"], validation["holdout_case_count"])
 
     def test_15m_fallback_excludes_bar_that_opened_before_estimated_entry(self):
         entry_ms = 1_800_600_000_000

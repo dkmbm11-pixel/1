@@ -17740,11 +17740,77 @@ class HistoricalReplayEngine:
                     retained_discovery.append(item)
             chronological_discovery = retained_discovery
 
+        def grouped_side_source_resolution_and_factor(items):
+            # Factor cohorts are calculated only from the phase's retained cases
+            # and candidate snapshots explicitly marked lookahead-safe.
+            phase_setup_ids = {
+                str(item.get("setup_id") or "").strip()
+                for item in items
+                if str(item.get("setup_id") or "").strip()
+            }
+            phase_ready_rows = [
+                item for item in ready_rows
+                if str(item.get("setup_id") or "").strip() in phase_setup_ids
+            ]
+            grouped_rows = {}
+            for item in phase_ready_rows:
+                side = str(item.get("side") or "UNKNOWN").upper()
+                key = (
+                    side + "|"
+                    + str(item.get("source") or "UNKNOWN").upper()
+                    + "|" + path_resolution(item)
+                )
+                grouped_rows.setdefault(key, []).append(item)
+
+            result = {}
+            for key, cohort_rows in sorted(grouped_rows.items()):
+                side = key.split("|", 1)[0]
+                reversal_prefix = "v2_reversal_" + side.lower()
+                side_factor_fields = common_factor_fields + (
+                    reversal_prefix + "_state",
+                    reversal_prefix + "_event_type",
+                    reversal_prefix + "_event_time_integrity",
+                    reversal_prefix + "_sweep_detected",
+                    reversal_prefix + "_reclaim_confirmed",
+                    reversal_prefix + "_directional_rejection_confirmed",
+                    reversal_prefix + "_event_candle_closed",
+                    reversal_prefix + "_choch_confirmed",
+                    reversal_prefix + "_choch_evaluation_state",
+                    reversal_prefix + "_choch_time_integrity",
+                    reversal_prefix + "_choch_timeframe",
+                    reversal_prefix + "_choch_pre_event_structure",
+                    reversal_prefix + "_sweep_detection_scope",
+                )
+                factors = {}
+                for field in side_factor_fields:
+                    buckets = {}
+                    for item in cohort_rows:
+                        snapshot = item.get("entry_precondition_snapshot") or {}
+                        raw = snapshot.get(field)
+                        value = str(raw).strip().upper() if raw not in (None, "") else "UNKNOWN"
+                        buckets.setdefault(value, []).append(item)
+                    if buckets:
+                        factors[field] = {
+                            value: summarize(group)
+                            for value, group in sorted(buckets.items())
+                        }
+                result[key] = {
+                    "case_count": len(cohort_rows),
+                    "factors": factors,
+                }
+            return {
+                "factor_snapshot_case_count": len(phase_ready_rows),
+                "by_side_source_resolution": result,
+            }
+
         def phase_summary(items):
+            factor_summary = grouped_side_source_resolution_and_factor(items)
             return {
                 "case_count": len(items),
                 "overall": summarize(items),
                 "by_side_source_resolution": grouped_side_source_resolution(items),
+                "factor_snapshot_case_count": factor_summary["factor_snapshot_case_count"],
+                "by_side_source_resolution_and_factor": factor_summary["by_side_source_resolution"],
                 "start_candidate_time_ms": min(
                     (candidate_stamp(item) for item in items),
                     default=None,
@@ -17756,7 +17822,8 @@ class HistoricalReplayEngine:
             }
 
         chronological_validation = {
-            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.1",
+            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.2",
+            "factor_validation_version": "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.0",
             "status": (
                 "READY" if len(chronological_discovery) >= 2 and len(chronological_holdout) >= 2
                 else "INSUFFICIENT_CHRONOLOGICAL_SAMPLE"
@@ -17790,13 +17857,14 @@ class HistoricalReplayEngine:
             ),
             "interpretation": (
                 "Chronological split is a descriptive generalization check, not a fitted or optimized strategy. "
-                "No rule thresholds are selected from discovery in this version. Holdout results are not proof "
+                "Factor cohorts are reported independently within each phase and retained Discovery rows are purged "
+                "when their outcome window overlaps Holdout. No rule thresholds are selected from discovery in this version. Holdout results are not proof "
                 "of edge until a candidate method is fixed in advance and tested on additional forward data."
             ),
         }
 
         return {
-            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.3",
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.4",
             "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
             "diagnostic_only": True,
             "decision_engine_v2_changed": False,
@@ -17813,7 +17881,7 @@ class HistoricalReplayEngine:
             "by_side_source": by_side_source,
             "factor_comparison_by_side_and_resolution": factor_comparison_by_side_and_resolution,
             "factor_research_scope": {
-                "version": "NO_HEATMAP_ENTRY_RESEARCH_1.0",
+                "version": "NO_HEATMAP_ENTRY_RESEARCH_1.1",
                 "status": "READY" if ready_rows else "NO_LOOKAHEAD_SAFE_CANDIDATE_SNAPSHOTS",
                 "heatmap_required": False,
                 "key_liquidation_factors_included": False,
@@ -17834,7 +17902,8 @@ class HistoricalReplayEngine:
                 ),
                 "interpretation": (
                     "This descriptive factor study does not require or use Key Liquidation/Heatmap factors. "
-                    "It does not change V2 Entry authority and does not establish an executable strategy."
+                    "Factor outcomes are split by purged Discovery and later Holdout, using only lookahead-safe "
+                    "candidate snapshots; it does not change V2 Entry authority or establish an executable strategy."
                 ),
             },
             "chronological_validation": chronological_validation,
@@ -18636,10 +18705,13 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
 <div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
-<div class="panel"><h2>Entry Signal Event Study · 1.1</h2><div id="entryStudySummary" class="muted"></div>
+<div class="panel"><h2>Entry Signal Event Study · 1.4</h2><div id="entryStudySummary" class="muted"></div>
 <h3>Chronological discovery vs later holdout · 70/30 target</h3>
 <div id="entryStudyChronologySummary" class="muted"></div>
 <div class="tablewrap"><table id="entryStudyChronologyTable"><thead><tr><th>Phase</th><th>Cohort</th><th>Setups</th><th>1H complete</th><th>1H +1R</th><th>1H -1R</th><th>1H ambiguous</th><th>1H no touch</th><th>1H +1R %</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no touch</th><th>4H +1R %</th><th>4H Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
+<h3>Factor cohorts · chronological Discovery vs Holdout</h3>
+<div id="entryStudyPhaseFactorSummary" class="muted">Factor values are grouped only within each phase after Discovery outcome-window purge. Only lookahead-safe candidate snapshots are included; missing values remain UNKNOWN.</div>
+<div class="tablewrap"><table id="entryStudyPhaseFactorTable"><thead><tr><th>Phase</th><th>Side</th><th>V2 source</th><th>Path resolution</th><th>Factor</th><th>As-of value</th><th>n</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no-touch</th><th>4H unknown</th><th>4H +1R rate</th><th>Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
 <h3>By side and V2 source · fixed horizons</h3>
 <div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Candidate-time factors · split by side</h3><div id="entryStudyScopeSummary" class="muted"></div>
@@ -18906,6 +18978,36 @@ function appendChronologyRow(phase,cohort,group){
   appendChronologyRow(label,cohort,group);
  });
 });
+const phaseFactorBody=$("entryStudyPhaseFactorTable").querySelector("tbody");
+[["DISCOVERY","discovery"],["HOLDOUT","holdout"]].forEach(([phaseLabel,phaseKey])=>{
+ const phase=chronology[phaseKey]||{};
+ Object.entries(phase.by_side_source_resolution_and_factor||{}).forEach(([cohort,group])=>{
+  const [side,source,resolution]=cohort.split("|");
+  Object.entries(group.factors||{}).forEach(([factor,values])=>{
+   Object.entries(values||{}).forEach(([state,statsGroup])=>{
+    const four=(statsGroup.horizons||{})["4h"]||{};
+    const ci=four.profit_1r_first_wilson_95_ci_pct;
+    const cells=[phaseLabel,side,source,resolution,factor,state,statsGroup.case_count,
+     four.complete_horizon_count,four.profit_1r_first_count,four.loss_1r_first_count,
+     four.same_candle_ambiguous_count,four.no_1r_touch_complete_horizon_count,
+     four.unknown_incomplete_no_barrier_count,
+     four.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":four.profit_1r_first_rate_pct_of_resolved_barriers+"%",
+     Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—"];
+    const tr=document.createElement("tr");
+    cells.forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);tr.appendChild(td);});
+    phaseFactorBody.appendChild(tr);
+   });
+  });
+ });
+});
+const phaseFactorSummary=$("entryStudyPhaseFactorSummary");
+phaseFactorSummary.textContent=
+ "Factor validation: "+(chronology.factor_validation_version||"UNAVAILABLE")+
+ " · Discovery lookahead-safe snapshots: "+(chronology.discovery?.factor_snapshot_case_count||0)+
+ " / "+(chronology.discovery_case_count||0)+
+ " · Holdout lookahead-safe snapshots: "+(chronology.holdout?.factor_snapshot_case_count||0)+
+ " / "+(chronology.holdout_case_count||0)+
+ " · Candidate-as-of only; UNKNOWN is preserved; Discovery outcome-window purge is applied before cohorts. Rates are descriptive, not fitted thresholds or proof of edge.";
 const factorScope=entryStudy.factor_research_scope||{};
 $("entryStudyScopeSummary").textContent=
  "Research scope: "+(factorScope.version||"UNAVAILABLE")+
