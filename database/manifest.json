@@ -192,29 +192,29 @@
       "month": "2026-12",
       "release_tag": "binance-market-db-2026-12",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-      "asset_id": 927315682,
-      "asset_size_bytes": 3244271,
-      "compressed_sha256": "4360876b2e35e389c56d93201d0ed74540157cb9fc4c6541f9ba3d6dfc92ea4a",
-      "local_db_size_bytes": 16089088,
+      "asset_id": 928345169,
+      "asset_size_bytes": 3263395,
+      "compressed_sha256": "e99fea7e4e4a98e71bcfd4f229fd882ebced8406765a0310410d725b54f63963",
+      "local_db_size_bytes": 16162816,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-23T10:25:21.111893+00:00",
+      "synced_at_utc": "2026-12-23T13:58:01.764858+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-        "size_bytes": 3242304
+        "size_bytes": 3244271
       }
     }
   },
-  "updated_at_utc": "2026-12-23T10:25:21.374475+00:00",
+  "updated_at_utc": "2026-12-23T13:58:01.911394+00:00",
   "latest_collector_run": {
-    "run_id": "f61c389181cd4bec9678474da3491929",
-    "captured_at_ms": 1798021512195,
+    "run_id": "b35a2d5b01fc4a6588c73a1e824b3242",
+    "captured_at_ms": 1798034275831,
     "status": "COLLECTOR_PARTIAL",
     "details": {
       "collector": "GITHUB_ACTIONS",
       "runtime": {
         "github_event_name": "push",
-        "github_run_id": "51308887852",
+        "github_run_id": "51349775274",
         "runner_arch": "X64",
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
@@ -230,6 +230,71 @@
         "open_interest",
         "top_trader_positions",
         "top_trader_accounts"
+      ],
+      "dataset_results_recorded": true,
+      "dataset_results": [
+        {
+          "dataset": "BINANCE_SPOT:1m",
+          "status": "READY",
+          "inserted": 212,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "open_interest",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "UNAVAILABLE",
+          "inserted": 0
+        }
+      ],
+      "restored_months": [
+        "2026-11",
+        "2026-12"
       ],
       "failure_diagnostics": {
         "failed_dataset_count": 10,
