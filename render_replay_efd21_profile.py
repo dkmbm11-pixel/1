@@ -52,6 +52,9 @@ DATABASE_MANIFEST_PANEL_END = "<!-- END DATABASE MANIFEST FRESHNESS -->"
 SOURCE_FINGERPRINT_SCHEMA = "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0"
 SOURCE_FINGERPRINT_PANEL_START = '<div class="panel" id="replaySourceFingerprintAuditPanel"><h2>Replay source fingerprint audit · REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0</h2>'
 SOURCE_FINGERPRINT_PANEL_END = "<!-- END REPLAY SOURCE FINGERPRINT AUDIT -->"
+REPLAY_ACCOUNTING_SCHEMA = "REPLAY_ACCOUNTING_AUDIT_1.0"
+REPLAY_ACCOUNTING_PANEL_START = '<div class="panel" id="replayAccountingAuditPanel"><h2>Replay accounting audit · REPLAY_ACCOUNTING_AUDIT_1.0</h2>'
+REPLAY_ACCOUNTING_PANEL_END = "<!-- END REPLAY ACCOUNTING AUDIT -->"
 
 
 def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -939,9 +942,210 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
     }
 
 
+
+def _sum_nonnegative_counts(value) -> int | None:
+    if not isinstance(value, dict):
+        return None
+    counts = list(value.values())
+    if any(
+        not isinstance(count, int) or isinstance(count, bool) or count < 0
+        for count in counts
+    ):
+        return None
+    return sum(counts)
+
+
+def build_replay_accounting_audit(report: dict) -> dict:
+    """Reconcile report aggregates without rerunning the Replay Engine or changing Entry logic."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cohorts = execution.get("cohort_breakdowns") or {}
+    reversal_quality = execution.get("reversal_early_quality_diagnostic") or {}
+    reversal_counts = reversal_quality.get("cohort_counts") or {}
+    bars = summary.get("replay_bars_15m")
+    try:
+        bars = int(bars)
+        if bars < 0:
+            bars = None
+    except (TypeError, ValueError, OverflowError):
+        bars = None
+
+    checks: dict[str, str] = {}
+    observed: dict[str, object] = {}
+    failed_checks: list[str] = []
+    missing_checks: list[str] = []
+
+    def reconcile(name: str, actual, expected) -> None:
+        if actual is None or expected is None:
+            checks[name] = "MISSING"
+            missing_checks.append(name)
+        elif actual == expected:
+            checks[name] = "PASS"
+        else:
+            checks[name] = "FAIL"
+            failed_checks.append(name)
+        observed[name] = {"actual": actual, "expected": expected}
+
+    def require_condition(name: str, available: bool, passed: bool | None) -> None:
+        if not available or passed is None:
+            checks[name] = "MISSING"
+            missing_checks.append(name)
+        elif passed:
+            checks[name] = "PASS"
+        else:
+            checks[name] = "FAIL"
+            failed_checks.append(name)
+        observed[name] = {"passed": passed if available else None}
+
+    events = report.get("events")
+    event_count = len(events) if isinstance(events, list) else None
+    reconcile("event_count_matches_event_array", summary.get("event_count"), event_count)
+
+    state_fields = (
+        "decision_engine_v2_state_counts",
+        "decision_engine_v2_entry_state_counts",
+        "decision_engine_v2_reversal_long_state_counts",
+        "decision_engine_v2_reversal_short_state_counts",
+        "decision_engine_v2_breakout_state_counts",
+        "decision_engine_v2_trend_state_counts",
+    )
+    for field in state_fields:
+        reconcile(field + "_sum_matches_replay_bars", _sum_nonnegative_counts(summary.get(field)), bars)
+
+    candidate_bars = summary.get("entry_decision_structural_candidate_bars")
+    selected_sides = _sum_nonnegative_counts(summary.get("entry_decision_selected_side_counts"))
+    selected_sources = _sum_nonnegative_counts(summary.get("entry_decision_selected_source_counts"))
+    reconcile("selected_side_counts_match_structural_candidate_bars", selected_sides, candidate_bars)
+    reconcile("selected_source_counts_match_structural_candidate_bars", selected_sources, candidate_bars)
+    reconcile(
+        "decision_engine_candidate_bars_match_structural_candidate_bars",
+        summary.get("decision_engine_v2_candidate_bars"),
+        candidate_bars,
+    )
+
+    candidate_setups = execution.get("candidate_setups")
+    valid_plans = execution.get("valid_plan_count")
+    invalid_plans = execution.get("invalid_plan_count")
+    by_source = cohorts.get("by_source") if isinstance(cohorts, dict) else None
+    by_source_total = (
+        sum(v.get("case_count", 0) for v in by_source.values()
+            if isinstance(v, dict) and isinstance(v.get("case_count"), int)
+            and not isinstance(v.get("case_count"), bool) and v.get("case_count") >= 0)
+        if isinstance(by_source, dict)
+        and all(isinstance(v, dict) and isinstance(v.get("case_count"), int)
+                and not isinstance(v.get("case_count"), bool) and v.get("case_count") >= 0
+                for v in by_source.values())
+        else None
+    )
+    reconcile("execution_source_cohorts_match_candidate_setups", by_source_total, candidate_setups)
+    reconcile(
+        "execution_valid_and_invalid_plans_match_candidate_setups",
+        (valid_plans + invalid_plans)
+        if isinstance(valid_plans, int) and not isinstance(valid_plans, bool)
+        and isinstance(invalid_plans, int) and not isinstance(invalid_plans, bool)
+        and valid_plans >= 0 and invalid_plans >= 0 else None,
+        candidate_setups,
+    )
+    reconcile("execution_outcomes_match_candidate_setups", _sum_nonnegative_counts(execution.get("outcome_counts")), candidate_setups)
+
+    touched = execution.get("estimated_entry_zone_touched_count")
+    require_condition(
+        "estimated_entry_touches_do_not_exceed_valid_plans",
+        isinstance(touched, int) and not isinstance(touched, bool)
+        and isinstance(valid_plans, int) and not isinstance(valid_plans, bool),
+        touched <= valid_plans if isinstance(touched, int) and not isinstance(touched, bool)
+        and isinstance(valid_plans, int) and not isinstance(valid_plans, bool) else None,
+    )
+    verified_fills = execution.get("verified_fill_count")
+    require_condition(
+        "verified_fills_do_not_exceed_estimated_touches",
+        isinstance(verified_fills, int) and not isinstance(verified_fills, bool)
+        and isinstance(touched, int) and not isinstance(touched, bool),
+        verified_fills <= touched if isinstance(verified_fills, int) and not isinstance(verified_fills, bool)
+        and isinstance(touched, int) and not isinstance(touched, bool) else None,
+    )
+
+    early_total = reversal_counts.get("reversal_early_total")
+    early_parts = (
+        reversal_counts.get("stop_before_tp1"),
+        reversal_counts.get("tp1_reached"),
+        reversal_counts.get("unresolved_or_ambiguous_excluded"),
+    )
+    early_parts_sum = (
+        sum(early_parts)
+        if all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in early_parts)
+        else None
+    )
+    reconcile("reversal_early_outcome_cohorts_match_total", early_parts_sum, early_total)
+    resolved = (
+        reversal_counts.get("resolved_directional_denominator")
+    )
+    resolved_parts = (
+        reversal_counts.get("stop_before_tp1"),
+        reversal_counts.get("tp1_reached"),
+    )
+    resolved_sum = (
+        sum(resolved_parts)
+        if all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in resolved_parts)
+        else None
+    )
+    reconcile("reversal_early_resolved_denominator_reconciles", resolved_sum, resolved)
+
+    status = "FAIL" if failed_checks else "INCOMPLETE" if missing_checks else "PASS"
+    return {
+        "version": REPLAY_ACCOUNTING_SCHEMA,
+        "status": status,
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "check_count": len(checks),
+        "passed_check_count": sum(value == "PASS" for value in checks.values()),
+        "failed_check_count": len(failed_checks),
+        "missing_check_count": len(missing_checks),
+        "checks": checks,
+        "observed": observed,
+        "failed_checks": failed_checks,
+        "missing_checks": missing_checks,
+        "scope_note": (
+            "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 "
+            "state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. "
+            "A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, "
+            "signal quality, independent samples, verified fills or profitable performance. "
+            "This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
+        ),
+    }
+
+
+def build_replay_accounting_panel(audit: dict) -> str:
+    observed = audit.get("observed") or {}
+    def actual(name):
+        value = observed.get(name)
+        return value.get("actual") if isinstance(value, dict) else "UNKNOWN"
+    lines = [
+        REPLAY_ACCOUNTING_PANEL_START,
+        '<p id="replayAccountingAuditSummary">Status: ' + escape(str(audit.get("status") or "UNAVAILABLE"))
+        + " · Checks: " + escape(str(audit.get("passed_check_count", 0))) + "/"
+        + escape(str(audit.get("check_count", 0))) + " passed · Failed: "
+        + escape(str(audit.get("failed_check_count", 0))) + " · Missing: "
+        + escape(str(audit.get("missing_check_count", 0))) + "</p>",
+        "<p>Replay bars: " + escape(str(actual("decision_engine_v2_state_counts_sum_matches_replay_bars"))
+        + " · Event count reconciled: " + escape(str(actual("event_count_matches_event_array")))
+        + " · Selected side/source reconciliations: "
+        + escape(str(actual("selected_side_counts_match_structural_candidate_bars"))) + " / "
+        + escape(str(actual("selected_source_counts_match_structural_candidate_bars"))) + "</p>",
+        "<p>Execution candidate cases: " + escape(str(actual("execution_source_cohorts_match_candidate_setups")))
+        + " · Outcome cases: " + escape(str(actual("execution_outcomes_match_candidate_setups")))
+        + " · Verified fills recorded: " + escape(str((audit.get("execution_semantics") or {}).get("verified_fill_count", "UNKNOWN")))
+        + "</p>",
+        "<p>" + escape(str(audit.get("scope_note") or "")) + "</p>",
+        REPLAY_ACCOUNTING_PANEL_END,
+    ]
+    return "".join(lines)
+
 def _embed_chart_data(
     html: str, audit: dict, candle_scope_audit: dict, collector_audit: dict,
     manifest_audit: dict | None = None, source_fingerprint_audit: dict | None = None,
+    replay_accounting_audit: dict | None = None,
 ) -> str:
     marker = "const D="
     start = html.find(marker)
@@ -957,6 +1161,7 @@ def _embed_chart_data(
     chart_data["collector_freshness_audit"] = collector_audit
     chart_data["database_manifest_freshness_audit"] = manifest_audit or {}
     chart_data["replay_source_fingerprint_audit"] = source_fingerprint_audit or {}
+    chart_data["replay_accounting_audit"] = replay_accounting_audit or {}
     encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return html[:start] + encoded + html[end:]
 
@@ -966,6 +1171,7 @@ def render_existing_html(
     collector_audit: dict | None = None,
     manifest_audit: dict | None = None,
     source_fingerprint_audit: dict | None = None,
+    replay_accounting_audit: dict | None = None,
 ) -> str:
     collector_audit = collector_audit or {
         "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
@@ -1058,7 +1264,7 @@ def render_existing_html(
 
     html = _embed_chart_data(
         html, interaction_audit, candle_scope_audit, collector_audit, manifest_audit,
-        source_fingerprint_audit,
+        source_fingerprint_audit, accounting_audit,
     )
 
     source_fingerprint_panel = build_replay_source_fingerprint_panel(
@@ -1085,6 +1291,29 @@ def render_existing_html(
             raise ValueError("Replay toolbar boundary is missing for source fingerprint panel.")
         html = html.replace(CHART_SCOPE_PANEL_END, source_fingerprint_panel + CHART_SCOPE_PANEL_END, 1)
 
+
+    accounting_audit = replay_accounting_audit or {
+        "version": REPLAY_ACCOUNTING_SCHEMA,
+        "status": "INCOMPLETE",
+        "check_count": 0,
+        "passed_check_count": 0,
+        "failed_check_count": 0,
+        "missing_check_count": 0,
+        "checks": {},
+        "observed": {},
+        "scope_note": "Replay accounting audit was not supplied.",
+    }
+    accounting_panel = build_replay_accounting_panel(accounting_audit)
+    if REPLAY_ACCOUNTING_PANEL_START in html:
+        panel_start = html.find(REPLAY_ACCOUNTING_PANEL_START)
+        panel_end = html.find(REPLAY_ACCOUNTING_PANEL_END, panel_start)
+        if panel_end < 0:
+            raise ValueError("Existing Replay accounting audit panel has no end boundary.")
+        html = html[:panel_start] + accounting_panel + html[panel_end + len(REPLAY_ACCOUNTING_PANEL_END):]
+    else:
+        if CHART_SCOPE_PANEL_START not in html:
+            raise ValueError("Replay candle scope panel boundary is missing for accounting audit.")
+        html = html.replace(CHART_SCOPE_PANEL_START, accounting_panel + CHART_SCOPE_PANEL_START, 1)
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -1134,6 +1363,9 @@ def render_existing_html(
         'id="databaseManifestFreshnessSummary"',
         'id="replaySourceFingerprintAuditPanel"',
         'id="replaySourceFingerprintAuditSummary"',
+        'id="replayAccountingAuditPanel"',
+        'id="replayAccountingAuditSummary"',
+        REPLAY_ACCOUNTING_SCHEMA,
         SOURCE_FINGERPRINT_SCHEMA,
         DATABASE_MANIFEST_FRESHNESS_SCHEMA,
         COLLECTOR_FRESHNESS_SCHEMA,
@@ -1175,6 +1407,7 @@ def main() -> None:
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
     manifest_audit = build_database_manifest_freshness_audit(report, manifest)
     source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
+    replay_accounting_audit = build_replay_accounting_audit(report)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -1196,9 +1429,12 @@ def main() -> None:
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
     report.setdefault("research_audits", {})["database_manifest_freshness_audit"] = manifest_audit
     report.setdefault("research_audits", {})["replay_source_fingerprint_audit"] = source_fingerprint_audit
+    report.setdefault("research_audits", {})["replay_accounting_audit"] = replay_accounting_audit
+    summary["replay_accounting_audit"] = replay_accounting_audit
     metadata["collector_freshness_audit"] = collector_audit
     metadata["database_manifest_freshness_audit"] = manifest_audit
     metadata["replay_source_fingerprint_audit"] = source_fingerprint_audit
+    metadata["replay_accounting_audit"] = replay_accounting_audit
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["stop_recovery_structure_wick_audit"] = {
         "version": INTERACTION_SCHEMA,
@@ -1239,6 +1475,16 @@ def main() -> None:
         "consumed_source_mismatch_count": source_fingerprint_audit["consumed_source_mismatch_count"],
         "unused_source_mismatch_count": source_fingerprint_audit["unused_source_mismatch_count"],
     }
+    derived["replay_accounting_audit"] = {
+        "version": REPLAY_ACCOUNTING_SCHEMA,
+        "method": "COUNTS_ONLY_RECONCILIATION_OF_PERSISTED_REPLAY_ARTIFACTS",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": replay_accounting_audit["status"],
+        "check_count": replay_accounting_audit["check_count"],
+        "failed_check_count": replay_accounting_audit["failed_check_count"],
+        "missing_check_count": replay_accounting_audit["missing_check_count"],
+    }
     derived["chart_candle_scope_audit"] = {
         "version": candle_scope_audit["version"],
         "method": candle_scope_audit["method"],
@@ -1255,7 +1501,7 @@ def main() -> None:
 
     rendered = render_existing_html(
         source, html, profile, interaction_audit, candle_scope_audit,
-        collector_audit, manifest_audit, source_fingerprint_audit,
+        collector_audit, manifest_audit, source_fingerprint_audit, replay_accounting_audit,
     )
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
@@ -1279,6 +1525,8 @@ def main() -> None:
         f"source_fingerprint_status={source_fingerprint_audit.get('status')}, "
         f"source_consumed_mismatches={source_fingerprint_audit.get('consumed_source_mismatch_count')}, "
         f"source_unused_mismatches={source_fingerprint_audit.get('unused_source_mismatch_count')}, "
+        f"replay_accounting_status={replay_accounting_audit.get('status')}, "
+        f"replay_accounting_failed={replay_accounting_audit.get('failed_check_count')}, "
         f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
         "replay_engine_rerun=false"
     )
