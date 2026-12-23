@@ -23338,6 +23338,7 @@ renderEventHistory();
                 key: summarize(group) for key, group in sorted(by_diagnosis.items())
             },
             "by_axis": aggregate["axis_finding_counts"],
+            "stop_touch_candle_behavior": aggregate["stop_touch_candle_behavior"],
             "axis_denominator": "All STOP_BEFORE_TP1 cases; each axis is counted independently and findings can co-exist.",
             "by_source": by_source,
             "by_side": by_side,
