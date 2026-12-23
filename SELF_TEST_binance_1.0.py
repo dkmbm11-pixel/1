@@ -10566,23 +10566,26 @@ class StopStructureContextAuditTests(unittest.TestCase):
         fifteen = self._candles(interval_15m, 60, stop_ms - interval_15m)
         fifteen.append({"close_time_ms": stop_ms, "open": 99.0, "high": 104.0, "low": 94.0, "close": 98.0})
         fifteen.append({"close_time_ms": stop_ms + interval_15m, "open": 100.0, "high": 250.0, "low": 1.0, "close": 200.0})
-        hourly = self._candles(interval_1h, 12, stop_ms - interval_1h, high=110.0, low=90.0)
+        hourly = self._candles(interval_1h, 13, stop_ms - interval_1h, high=110.0, low=90.0)
         hourly.append({"close_time_ms": stop_ms, "open": 100.0, "high": 111.0, "low": 95.0, "close": 105.0})
         hourly.append({"close_time_ms": stop_ms + interval_1h, "open": 100.0, "high": 300.0, "low": 1.0, "close": 250.0})
 
         context = APP.HistoricalReplayEngine._build_stop_structure_context(
             stop_ms, candles_15m=fifteen, candles_1h=hourly,
         )
+        self.assertEqual(context["version"], "STOP_STRUCTURE_CONTEXT_1.1")
         self.assertEqual(context["15m"]["status"], "READY")
-        self.assertEqual(context["15m"]["pattern"], "LOWER_SWEEP_RECLAIM")
-        self.assertEqual(context["15m"]["bar_time_ms"], stop_ms)
+        self.assertEqual(context["15m"]["pattern"], "NO_RANGE_BREAK")
+        self.assertEqual(context["15m"]["bar_time_ms"], stop_ms - interval_15m)
         self.assertEqual(context["15m"]["prior_range_high"], 105.0)
         self.assertEqual(context["15m"]["prior_range_low"], 95.0)
         self.assertEqual(context["15m"]["future_candles_excluded"], 1)
+        self.assertEqual(context["15m"]["same_timestamp_candles_excluded"], 1)
         self.assertEqual(context["1h"]["status"], "READY")
-        self.assertEqual(context["1h"]["pattern"], "UPPER_SWEEP_RECLAIM")
-        self.assertEqual(context["1h"]["bar_time_ms"], stop_ms)
+        self.assertEqual(context["1h"]["pattern"], "NO_RANGE_BREAK")
+        self.assertEqual(context["1h"]["bar_time_ms"], stop_ms - interval_1h)
         self.assertEqual(context["1h"]["future_candles_excluded"], 1)
+        self.assertEqual(context["1h"]["same_timestamp_candles_excluded"], 1)
 
     def test_structure_choch_candidate_uses_only_pivots_confirmed_by_stop(self):
         interval = 15 * 60_000
@@ -10609,8 +10612,10 @@ class StopStructureContextAuditTests(unittest.TestCase):
         fifteen = context["15m"]
         self.assertEqual(fifteen["structure_status"], "READY")
         self.assertEqual(fifteen["structure_state"], "BULLISH_SEQUENCE")
-        self.assertEqual(fifteen["choch_state"], "BEARISH_CHOCH_CANDIDATE")
-        self.assertLessEqual(fifteen["latest_confirmed_pivot_low"]["confirmed_at_ms"], stop_ms)
+        self.assertEqual(fifteen["choch_state"], "NO_CHOCH_CLOSE_BREAK")
+        self.assertEqual(fifteen["bar_time_ms"], stop_ms - interval)
+        self.assertEqual(fifteen["same_timestamp_candles_excluded"], 1)
+        self.assertLess(fifteen["latest_confirmed_pivot_low"]["confirmed_at_ms"], stop_ms)
 
     def test_missing_candle_cadence_keeps_range_context_unknown(self):
         interval = 15 * 60_000
