@@ -10298,13 +10298,13 @@ class BinanceMarketCollectorGapTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "PARTIAL")
             self.assertEqual(result["capture_status"], "COLLECTOR_PARTIAL")
-            self.assertEqual(len(result["failed_datasets"]), 7)
-            self.assertTrue(all(item["status"] == "UNAVAILABLE" for item in result["datasets"][:7]))
+            self.assertEqual(len(result["failed_datasets"]), 8)
+            self.assertTrue(all(item["status"] == "UNAVAILABLE" for item in result["datasets"][:8]))
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
             inventory = MARKET_DB.inspect_database_inventory(temp)
             self.assertEqual(inventory["latest_collector_run"]["status"], "COLLECTOR_PARTIAL")
             details = inventory["latest_collector_run"]["details"]
-            self.assertEqual(len(details["failed_datasets"]), 7)
+            self.assertEqual(len(details["failed_datasets"]), 8)
             self.assertIn("HTTP 451", details["results"][0]["error"])
 
     def test_top_trader_history_is_attempted_without_an_api_key(self):
