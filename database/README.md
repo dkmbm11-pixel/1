@@ -141,6 +141,8 @@ collector uses GitHub Actions GITHUB_TOKEN with contents: write.
   queue by an older upload.
 - database/manifest.json contains each partition's asset name, compressed size,
   checksum, and sync time.
+- The same manifest stores the newest compact `latest_collector_run` summary from persisted SQLite capture runs: capture run ID/time/status, collector source, allowlisted non-identifying runner metadata, failed dataset names, and aggregate failure counts/patterns. It deliberately excludes raw endpoint responses, API keys, tokens, hostnames, and full dataset result payloads. A manifest update only replaces this summary when its capture timestamp is newer, so syncing an older partition cannot roll collector health backwards.
+- Replay's Collector Freshness Audit prefers this manifest collector record when it is newer than the collector run embedded in the Replay snapshot, and displays the record source. The manifest's latest sync time and collector capture time are separate facts: a newer sync does not prove that Historical Replay consumed new eligible market observations. Replay still needs to be rerun and its source coverage checked before claiming that.
 
 Before Historical Replay, the desktop app downloads and merges monthly Release
 partitions covering the selected window plus the 60-day 1D warm-up, then uses those
