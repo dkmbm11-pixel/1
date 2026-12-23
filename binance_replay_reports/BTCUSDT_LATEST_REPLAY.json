@@ -1840,7 +1840,775 @@
       "Sparse validated CoinGlass Key Levels snapshots were applied as-of their capture times; full heatmap maps/images are not stored.",
       "Historical executable ticker was not simulated.",
       "Intrabar fill order, fees and PnL were not simulated."
-    ]
+    ],
+    "collector_freshness_audit": {
+      "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
+      "status": "FRESH_SUCCESS",
+      "freshness_status": "FRESH",
+      "collector_status": "COLLECTOR_SUCCESS",
+      "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
+      "age_minutes": 11.7,
+      "stale_after_minutes": 90,
+      "failed_dataset_count": 0,
+      "failed_datasets": [],
+      "dataset_results_recorded": false,
+      "dataset_results": [],
+      "inserted_row_count": 0,
+      "inserted_datasets": [],
+      "restored_months": [],
+      "failure_class_counts": {},
+      "failure_pattern_counts": {},
+      "action_run_id": "UNAVAILABLE",
+      "collector_capture_run_id": "cb6c5eab25ef4749bdbd490618284baf",
+      "collector_record_source": "REPLAY_DATABASE_SNAPSHOT",
+      "collector": "LOCAL_WINDOWS",
+      "runtime": {
+        "github_event_name": "LOCAL_RUN",
+        "github_run_id": "UNAVAILABLE",
+        "runner_arch": "AMD64",
+        "runner_environment": "LOCAL",
+        "runner_os": "Windows"
+      },
+      "as_of_utc": "2026-12-23T18:19:29.875000+00:00",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
+      "replay_dataset_relevance_audit": {
+        "version": "COLLECTOR_REPLAY_DATASET_RELEVANCE_AUDIT_1.0",
+        "status": "UNAVAILABLE",
+        "diagnostic_only": true,
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "dataset_count": 0,
+        "inserted_dataset_count": 0,
+        "replay_relevance_counts": {},
+        "datasets": [],
+        "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. API_ONLY means the Replay used a direct API source rather than database inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
+      },
+      "replay_required_input_coverage_audit": {
+        "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
+        "status": "READY",
+        "diagnostic_only": true,
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "registry_status": "READY",
+        "replay_range_days": 30.7571,
+        "input_count": 11,
+        "applicable_input_count": 11,
+        "replay_ready_input_count": 11,
+        "replay_not_ready_input_count": 0,
+        "collector_configured_input_count": 11,
+        "collector_not_configured_input_count": 0,
+        "collector_unavailable_input_count": 0,
+        "collector_missing_latest_run_record_count": 11,
+        "inputs": [
+          {
+            "input": "FUTURES:15m",
+            "dataset": "BINANCE_USDM_FUTURES:15m",
+            "kind": "OHLCV",
+            "role": "CORE_STRUCTURE",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 3720,
+            "replay_expected_rows": 3720,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:1h",
+            "dataset": "BINANCE_USDM_FUTURES:1h",
+            "kind": "OHLCV",
+            "role": "CORE_STRUCTURE",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 930,
+            "replay_expected_rows": 930,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:4h",
+            "dataset": "BINANCE_USDM_FUTURES:4h",
+            "kind": "OHLCV",
+            "role": "CORE_STRUCTURE",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 394,
+            "replay_expected_rows": 394,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:1d",
+            "dataset": "BINANCE_USDM_FUTURES:1d",
+            "kind": "OHLCV",
+            "role": "DAILY_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 90,
+            "replay_expected_rows": 90,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "SPOT:5m",
+            "dataset": "BINANCE_SPOT:5m",
+            "kind": "OHLCV",
+            "role": "FLOW_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 8930,
+            "replay_expected_rows": 8930,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:5m",
+            "dataset": "BINANCE_USDM_FUTURES:5m",
+            "kind": "OHLCV",
+            "role": "FLOW_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 8930,
+            "replay_expected_rows": 8930,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:1m",
+            "dataset": "BINANCE_USDM_FUTURES:1m",
+            "kind": "OHLCV",
+            "role": "CONDITIONAL_EXECUTION",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 44290,
+            "replay_expected_rows": 44290,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "historical_open_interest",
+            "dataset": "open_interest",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API+DATABASE",
+            "replay_api_records_used": true,
+            "replay_database_records_used": true,
+            "replay_record_count": 8988,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          },
+          {
+            "input": "historical_funding",
+            "dataset": "funding_rate",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 93,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          },
+          {
+            "input": "historical_top_trader_positioning.positions",
+            "dataset": "top_trader_positions",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API+DATABASE",
+            "replay_api_records_used": true,
+            "replay_database_records_used": true,
+            "replay_record_count": 749,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          },
+          {
+            "input": "historical_top_trader_positioning.accounts",
+            "dataset": "top_trader_accounts",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API+DATABASE",
+            "replay_api_records_used": true,
+            "replay_database_records_used": true,
+            "replay_record_count": 749,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          }
+        ],
+        "scope_note": "The registry reflects configured Collector datasets, not successful collection. Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean the archive is empty. Replay source status comes from the saved Replay snapshot. API_ONLY means this Replay used API data; it does not prove that database rows were consumed. Database fallback flags do not prove exact row-level linkage. The 1M execution input applies only to Replay ranges of 45 days or less. This audit is diagnostic only and does not alter V2 Entry/SL/TP authority."
+      }
+    },
+    "replay_required_input_coverage_audit": {
+      "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "registry_status": "READY",
+      "replay_range_days": 30.7571,
+      "input_count": 11,
+      "applicable_input_count": 11,
+      "replay_ready_input_count": 11,
+      "replay_not_ready_input_count": 0,
+      "collector_configured_input_count": 11,
+      "collector_not_configured_input_count": 0,
+      "collector_unavailable_input_count": 0,
+      "collector_missing_latest_run_record_count": 11,
+      "inputs": [
+        {
+          "input": "FUTURES:15m",
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "kind": "OHLCV",
+          "role": "CORE_STRUCTURE",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 3720,
+          "replay_expected_rows": 3720,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:1h",
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "kind": "OHLCV",
+          "role": "CORE_STRUCTURE",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 930,
+          "replay_expected_rows": 930,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:4h",
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "kind": "OHLCV",
+          "role": "CORE_STRUCTURE",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 394,
+          "replay_expected_rows": 394,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:1d",
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "kind": "OHLCV",
+          "role": "DAILY_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 90,
+          "replay_expected_rows": 90,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "SPOT:5m",
+          "dataset": "BINANCE_SPOT:5m",
+          "kind": "OHLCV",
+          "role": "FLOW_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 8930,
+          "replay_expected_rows": 8930,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:5m",
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "kind": "OHLCV",
+          "role": "FLOW_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 8930,
+          "replay_expected_rows": 8930,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:1m",
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "kind": "OHLCV",
+          "role": "CONDITIONAL_EXECUTION",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 44290,
+          "replay_expected_rows": 44290,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "historical_open_interest",
+          "dataset": "open_interest",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API+DATABASE",
+          "replay_api_records_used": true,
+          "replay_database_records_used": true,
+          "replay_record_count": 8988,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        },
+        {
+          "input": "historical_funding",
+          "dataset": "funding_rate",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 93,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        },
+        {
+          "input": "historical_top_trader_positioning.positions",
+          "dataset": "top_trader_positions",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API+DATABASE",
+          "replay_api_records_used": true,
+          "replay_database_records_used": true,
+          "replay_record_count": 749,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        },
+        {
+          "input": "historical_top_trader_positioning.accounts",
+          "dataset": "top_trader_accounts",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API+DATABASE",
+          "replay_api_records_used": true,
+          "replay_database_records_used": true,
+          "replay_record_count": 749,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        }
+      ],
+      "scope_note": "The registry reflects configured Collector datasets, not successful collection. Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean the archive is empty. Replay source status comes from the saved Replay snapshot. API_ONLY means this Replay used API data; it does not prove that database rows were consumed. Database fallback flags do not prove exact row-level linkage. The 1M execution input applies only to Replay ranges of 45 days or less. This audit is diagnostic only and does not alter V2 Entry/SL/TP authority."
+    },
+    "database_manifest_freshness_audit": {
+      "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
+      "status": "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC",
+      "replay_selected_end_utc": "2026-12-23T18:10:17.134000+00:00",
+      "manifest_updated_at_utc": "2026-12-23T15:58:24.180617+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": -131.88,
+      "manifest_updated_after_replay_cutoff": false,
+      "latest_partition_sync_at_utc": "2026-12-23T15:58:23.910152+00:00",
+      "partitions_synced_after_replay_cutoff": [],
+      "data_available_after_replay_cutoff": "UNKNOWN",
+      "newer_database_data_consumed_by_replay": "NOT_PROVEN",
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "diagnostic_only": true,
+      "scope_note": "This audit compares the repository database manifest and partition sync timestamps with the Replay selected_end_utc. A later sync may contain backfilled rows at or before the Replay cutoff, a small incremental update, or metadata-only changes; it does not prove that eligible market data changed or was consumed. Newer database data remains unproven until Historical Replay is rerun against the restored partitions and its input coverage/source fingerprints are checked."
+    },
+    "replay_source_fingerprint_audit": {
+      "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
+      "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
+      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "source_revision": "LOCAL_SHA256:dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+      "source_revision_kind": "LOCAL_SOURCE_SHA256",
+      "source_revision_check": {
+        "status": "MATCH",
+        "recorded_local_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+        "current_main_source_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b"
+      },
+      "source_count": 4,
+      "matched_source_count": 3,
+      "consumed_source_mismatch_count": 0,
+      "unknown_use_mismatch_count": 0,
+      "unused_source_mismatch_count": 1,
+      "consumed_source_mismatches": [],
+      "unknown_use_mismatches": [],
+      "unused_source_mismatches": [
+        "binance_vision_archive_py_sha256"
+      ],
+      "sources": {
+        "binance_1_0_py_sha256": {
+          "label": "Main application + embedded Replay",
+          "path": "binance 1.0.py",
+          "use_status": "USED",
+          "expected_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+          "actual_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+          "comparison": "MATCH",
+          "status": "MATCH"
+        },
+        "binance_decision_engine_py_sha256": {
+          "label": "Decision Engine V2",
+          "path": "binance_decision_engine.py",
+          "use_status": "USED",
+          "expected_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
+          "actual_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
+          "comparison": "MATCH",
+          "status": "MATCH"
+        },
+        "binance_market_database_py_sha256": {
+          "label": "Market Database",
+          "path": "binance_market_database.py",
+          "use_status": "USED",
+          "expected_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
+          "actual_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
+          "comparison": "MATCH",
+          "status": "MATCH"
+        },
+        "binance_vision_archive_py_sha256": {
+          "label": "Vision Archive helper",
+          "path": "binance_vision_archive.py",
+          "use_status": "NOT_USED",
+          "expected_sha256": "d5e7b5331dde3780ce77cb277d77d1f95da54cc8603a37f949e7f387a58221ea",
+          "actual_sha256": "094f4840a95dc1bb03ecd63cc0290fbc63e937b3675f5af4f6774252cf3f2990",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_NOT_USED"
+        }
+      },
+      "embedded_replay_engine": {
+        "expected_sha256": "404e82da335b2ab94bf69261876fd2e234746dcab028591ab93a9882d6a8c2d4",
+        "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
+        "covered_by_main_source_match": true
+      },
+      "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
+    },
+    "replay_accounting_audit": {
+      "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "check_count": 17,
+      "passed_check_count": 17,
+      "failed_check_count": 0,
+      "missing_check_count": 0,
+      "checks": {
+        "event_count_matches_event_array": "PASS",
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": "PASS",
+        "selected_side_counts_match_structural_candidate_bars": "PASS",
+        "selected_source_counts_match_structural_candidate_bars": "PASS",
+        "decision_engine_candidate_bars_match_structural_candidate_bars": "PASS",
+        "execution_source_cohorts_match_candidate_setups": "PASS",
+        "execution_valid_and_invalid_plans_match_candidate_setups": "PASS",
+        "execution_outcomes_match_candidate_setups": "PASS",
+        "estimated_entry_touches_do_not_exceed_valid_plans": "PASS",
+        "verified_fills_do_not_exceed_estimated_touches": "PASS",
+        "reversal_early_outcome_cohorts_match_total": "PASS",
+        "reversal_early_resolved_denominator_reconciles": "PASS"
+      },
+      "observed": {
+        "event_count_matches_event_array": {
+          "actual": 12989,
+          "expected": 12989
+        },
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "selected_side_counts_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "selected_source_counts_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "decision_engine_candidate_bars_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "execution_source_cohorts_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "execution_valid_and_invalid_plans_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "execution_outcomes_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "estimated_entry_touches_do_not_exceed_valid_plans": {
+          "passed": true
+        },
+        "verified_fills_do_not_exceed_estimated_touches": {
+          "passed": true
+        },
+        "reversal_early_outcome_cohorts_match_total": {
+          "actual": 73,
+          "expected": 73
+        },
+        "reversal_early_resolved_denominator_reconciles": {
+          "actual": 59,
+          "expected": 59
+        }
+      },
+      "failed_checks": [],
+      "missing_checks": [],
+      "execution_semantics": {
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill_count": 0
+      },
+      "scope_note": "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, signal quality, independent samples, verified fills or profitable performance. This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
+    },
+    "derived_replay_audits": {
+      "stop_recovery_structure_wick_audit": {
+        "version": "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0",
+        "method": "DERIVED_FROM_PERSISTED_EFD_STOP_CASE_RECORDS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "original_source_revision_preserved": true,
+        "case_count": 81,
+        "joint_interaction_case_count": 81
+      },
+      "replay_required_input_coverage_audit": {
+        "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
+        "method": "COLLECTOR_DATASET_REGISTRY_VS_REPLAY_PROVIDER_INPUTS_AND_SAVED_REPLAY_COVERAGE",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "READY",
+        "applicable_input_count": 11,
+        "replay_ready_input_count": 11,
+        "collector_configured_input_count": 11,
+        "collector_not_configured_input_count": 0,
+        "collector_unavailable_input_count": 0,
+        "collector_missing_latest_run_record_count": 11
+      },
+      "collector_freshness_audit": {
+        "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
+        "method": "DERIVED_FROM_PERSISTED_MARKET_DATABASE_COLLECTOR_RUN",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "FRESH_SUCCESS",
+        "collector_run_id": "cb6c5eab25ef4749bdbd490618284baf",
+        "collector_record_source": "REPLAY_DATABASE_SNAPSHOT",
+        "failed_dataset_count": 0,
+        "replay_dataset_relevance_status": "UNAVAILABLE",
+        "replay_relevance_counts": {},
+        "as_of_utc": "2026-12-23T18:19:29.875000+00:00"
+      },
+      "database_manifest_freshness_audit": {
+        "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
+        "method": "COMPARE_REPOSITORY_DATABASE_MANIFEST_WITH_REPLAY_CUTOFF",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC",
+        "manifest_updated_after_replay_cutoff": false,
+        "newer_database_data_consumed_by_replay": "NOT_PROVEN"
+      },
+      "replay_source_fingerprint_audit": {
+        "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
+        "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "PASS_WITH_UNUSED_MISMATCH",
+        "matched_source_count": 3,
+        "consumed_source_mismatch_count": 0,
+        "unused_source_mismatch_count": 1
+      },
+      "replay_accounting_audit": {
+        "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+        "method": "COUNTS_ONLY_RECONCILIATION_OF_PERSISTED_REPLAY_ARTIFACTS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "PASS",
+        "check_count": 17,
+        "failed_check_count": 0,
+        "missing_check_count": 0
+      },
+      "chart_candle_scope_audit": {
+        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+        "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+        "replay_engine_rerun": false,
+        "replay_source_revision_preserved": true,
+        "status": "PASS",
+        "csv_row_count": 2952,
+        "html_detail_window_missing_count": 0
+      }
+    }
   },
   "summary": {
     "replay_bars_15m": 2952,
@@ -156245,46 +157013,42 @@
         "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
         "status": "PASS",
         "diagnostic_only": true,
+        "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+        "replay_engine_rerun": false,
         "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
-        "15m": {
-          "status": "PASS",
-          "source_candle_count": 3720,
-          "source_unique_timestamp_count": 3720,
-          "source_duplicate_timestamp_count": 0,
-          "shared_detail_candle_count": 2750,
+        "full_replay_timeline": {
+          "csv_row_count": 2952,
+          "csv_unique_timestamp_count": 2952,
+          "json_replay_bar_count": 2952,
+          "first_time_utc": "2026-11-23T00:14:59.999000+00:00",
+          "last_time_utc": "2026-12-23T17:59:59.999000+00:00",
+          "invalid_timestamp_row_count": 0,
+          "duplicate_timestamp_count": 0,
+          "invalid_ohlc_row_count": 0
+        },
+        "html_15m_detail_windows": {
+          "shared_candle_count": 2750,
           "shared_unique_timestamp_count": 2750,
-          "shared_duplicate_timestamp_count": 0,
           "detail_panel_count": 138,
+          "valid_detail_panel_count": 138,
           "invalid_detail_panel_bounds_count": 0,
-          "detail_window_source_candle_count": 2750,
-          "detail_window_missing_from_shared_count": 0,
-          "shared_outside_detail_windows_count": 0,
-          "replay_scope_candle_count": 2952,
-          "replay_scope_in_detail_windows_count": 2741,
-          "replay_scope_outside_detail_windows_count": 211,
-          "shared_context_outside_replay_scope_count": 9,
-          "replay_scope_detail_coverage_pct": 92.85
+          "csv_timeline_candles_inside_detail_windows_count": 2741,
+          "csv_timeline_candles_outside_detail_windows_count": 211,
+          "csv_candles_inside_detail_windows_missing_from_html_count": 0,
+          "csv_candles_outside_detail_windows_not_embedded_count": 211,
+          "html_context_candles_not_in_full_csv_count": 9
         },
-        "1m": {
-          "status": "PASS",
-          "source_candle_count": 44290,
-          "source_unique_timestamp_count": 44290,
-          "source_duplicate_timestamp_count": 0,
-          "shared_detail_candle_count": 19647,
-          "shared_unique_timestamp_count": 19647,
-          "shared_duplicate_timestamp_count": 0,
-          "detail_panel_count": 141,
-          "invalid_detail_panel_bounds_count": 0,
-          "detail_window_source_candle_count": 19647,
-          "detail_window_missing_from_shared_count": 0,
-          "shared_outside_detail_windows_count": 0,
-          "replay_scope_candle_count": null,
-          "replay_scope_in_detail_windows_count": null,
-          "replay_scope_outside_detail_windows_count": null,
-          "shared_context_outside_replay_scope_count": null,
-          "replay_scope_detail_coverage_pct": null
+        "checks": {
+          "csv_timestamps_valid": true,
+          "csv_timestamps_unique": true,
+          "csv_ohlc_valid": true,
+          "json_replay_bar_count_matches_csv": true,
+          "html_15m_timestamps_unique": true,
+          "detail_panel_bounds_valid": true,
+          "all_csv_candles_inside_detail_windows_present_in_html": true
         },
-        "scope_note": "HTML 15M/1M arrays contain the deduplicated union of selected Entry and Major-pivot detail windows. Replay candles outside those windows are intentionally not embedded in the detail arrays; the CSV retains the full 15M Replay timeline. Panel-window candles must all be present in the shared arrays."
+        "failed_checks": [],
+        "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
       },
       "candles": {
         "4h_overview_count": 184,
@@ -382195,6 +382959,152 @@
       "discovery_only_factor_bucket_count": 265,
       "holdout_only_factor_bucket_count": 99,
       "underpowered_matched_factor_bucket_count": 178
+    },
+    "chart_candle_scope_audit": {
+      "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+      "replay_engine_rerun": false,
+      "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+      "full_replay_timeline": {
+        "csv_row_count": 2952,
+        "csv_unique_timestamp_count": 2952,
+        "json_replay_bar_count": 2952,
+        "first_time_utc": "2026-11-23T00:14:59.999000+00:00",
+        "last_time_utc": "2026-12-23T17:59:59.999000+00:00",
+        "invalid_timestamp_row_count": 0,
+        "duplicate_timestamp_count": 0,
+        "invalid_ohlc_row_count": 0
+      },
+      "html_15m_detail_windows": {
+        "shared_candle_count": 2750,
+        "shared_unique_timestamp_count": 2750,
+        "detail_panel_count": 138,
+        "valid_detail_panel_count": 138,
+        "invalid_detail_panel_bounds_count": 0,
+        "csv_timeline_candles_inside_detail_windows_count": 2741,
+        "csv_timeline_candles_outside_detail_windows_count": 211,
+        "csv_candles_inside_detail_windows_missing_from_html_count": 0,
+        "csv_candles_outside_detail_windows_not_embedded_count": 211,
+        "html_context_candles_not_in_full_csv_count": 9
+      },
+      "checks": {
+        "csv_timestamps_valid": true,
+        "csv_timestamps_unique": true,
+        "csv_ohlc_valid": true,
+        "json_replay_bar_count_matches_csv": true,
+        "html_15m_timestamps_unique": true,
+        "detail_panel_bounds_valid": true,
+        "all_csv_candles_inside_detail_windows_present_in_html": true
+      },
+      "failed_checks": [],
+      "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
+    },
+    "replay_accounting_audit": {
+      "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "check_count": 17,
+      "passed_check_count": 17,
+      "failed_check_count": 0,
+      "missing_check_count": 0,
+      "checks": {
+        "event_count_matches_event_array": "PASS",
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": "PASS",
+        "selected_side_counts_match_structural_candidate_bars": "PASS",
+        "selected_source_counts_match_structural_candidate_bars": "PASS",
+        "decision_engine_candidate_bars_match_structural_candidate_bars": "PASS",
+        "execution_source_cohorts_match_candidate_setups": "PASS",
+        "execution_valid_and_invalid_plans_match_candidate_setups": "PASS",
+        "execution_outcomes_match_candidate_setups": "PASS",
+        "estimated_entry_touches_do_not_exceed_valid_plans": "PASS",
+        "verified_fills_do_not_exceed_estimated_touches": "PASS",
+        "reversal_early_outcome_cohorts_match_total": "PASS",
+        "reversal_early_resolved_denominator_reconciles": "PASS"
+      },
+      "observed": {
+        "event_count_matches_event_array": {
+          "actual": 12989,
+          "expected": 12989
+        },
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "selected_side_counts_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "selected_source_counts_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "decision_engine_candidate_bars_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "execution_source_cohorts_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "execution_valid_and_invalid_plans_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "execution_outcomes_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "estimated_entry_touches_do_not_exceed_valid_plans": {
+          "passed": true
+        },
+        "verified_fills_do_not_exceed_estimated_touches": {
+          "passed": true
+        },
+        "reversal_early_outcome_cohorts_match_total": {
+          "actual": 73,
+          "expected": 73
+        },
+        "reversal_early_resolved_denominator_reconciles": {
+          "actual": 59,
+          "expected": 59
+        }
+      },
+      "failed_checks": [],
+      "missing_checks": [],
+      "execution_semantics": {
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill_count": 0
+      },
+      "scope_note": "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, signal quality, independent samples, verified fills or profitable performance. This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
     }
   },
   "research_audits": {
@@ -545336,6 +546246,2120 @@
         }
       ],
       "interpretation_policy": "Only contiguous closed 1M candles strictly after the Stop-touch candle are used. The recovery observation window spans 480 minutes from the Stop-touch candle, excluding that candle itself. A no-TP1 result is complete only after all post-Stop minutes in this window are present without gaps. A level reclaim means a later candle close returned to the favorable side of that level; a wick touch alone does not count. TP1-after-Stop is a retrospective OHLC sequence, not proof of a real fill, causal Stop error, or executable alternative."
+    },
+    "stop_recovery_structure_wick_audit": {
+      "version": "STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "stop_case_count": 81,
+      "joint_interaction_case_count": 81,
+      "excluded_1h_context_not_ready_count": 0,
+      "excluded_wick_penetration_unknown_count": 0,
+      "post_stop_horizon_minutes": 480,
+      "outcome_denominator_policy": "All STOP_BEFORE_TP1 cases are counted in descriptive case and close-reclaim counts. Recovery rate uses only post_stop_tp1_reached=true or false, where false requires a complete contiguous post-Stop horizon. UNKNOWN_OR_INCOMPLETE outcomes are reported separately and excluded from recovery-rate denominators. The joint interaction includes only cases with READY 1H structure_state available strictly as-of Stop and a known non-negative Stop wick penetration in planned-risk units. 1H structure and wick are as-of-Stop descriptors; post-Stop TP1 is the retrospective outcome. This audit is diagnostic only and cannot alter V2 Entry/Stop authority.",
+      "by_reclaim_status": {
+        "CLOSE_RECLAIMED": {
+          "case_count": 44,
+          "close_reclaimed_count": 44,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 9,
+          "tp1_not_reached_complete_horizon_count": 35,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 44,
+          "recovery_rate_pct": 20.45,
+          "recovery_rate_wilson_95_ci_pct": [
+            11.15,
+            34.5
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "CLOSE_NOT_RECLAIMED": {
+          "case_count": 37,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 37,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 5,
+          "tp1_not_reached_complete_horizon_count": 32,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 37,
+          "recovery_rate_pct": 13.51,
+          "recovery_rate_wilson_95_ci_pct": [
+            5.91,
+            27.98
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "CLOSE_RECLAIM_UNKNOWN": {
+          "case_count": 0,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 0,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 0,
+          "recovery_rate_pct": null,
+          "recovery_rate_wilson_95_ci_pct": null,
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        }
+      },
+      "by_side": {
+        "LONG": {
+          "case_count": 30,
+          "close_reclaimed_count": 19,
+          "close_not_reclaimed_count": 11,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 6,
+          "tp1_not_reached_complete_horizon_count": 24,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 30,
+          "recovery_rate_pct": 20.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            9.5,
+            37.31
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "SHORT": {
+          "case_count": 51,
+          "close_reclaimed_count": 25,
+          "close_not_reclaimed_count": 26,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 8,
+          "tp1_not_reached_complete_horizon_count": 43,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 51,
+          "recovery_rate_pct": 15.69,
+          "recovery_rate_wilson_95_ci_pct": [
+            8.17,
+            28.01
+          ],
+          "sample_size_tier": "LARGE",
+          "small_sample_flag": false
+        }
+      },
+      "by_wick_bucket": {
+        "0_10_TO_0_25R": {
+          "case_count": 24,
+          "close_reclaimed_count": 12,
+          "close_not_reclaimed_count": 12,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 3,
+          "tp1_not_reached_complete_horizon_count": 21,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 24,
+          "recovery_rate_pct": 12.5,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.34,
+            31.0
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "0_25_TO_0_50R": {
+          "case_count": 14,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 10,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 12,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 14,
+          "recovery_rate_pct": 14.29,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.01,
+            39.94
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "0_50R_OR_MORE": {
+          "case_count": 9,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 9,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 8,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 9,
+          "recovery_rate_pct": 11.11,
+          "recovery_rate_wilson_95_ci_pct": [
+            1.99,
+            43.5
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "0_TO_0_10R": {
+          "case_count": 34,
+          "close_reclaimed_count": 28,
+          "close_not_reclaimed_count": 6,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 8,
+          "tp1_not_reached_complete_horizon_count": 26,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 34,
+          "recovery_rate_pct": 23.53,
+          "recovery_rate_wilson_95_ci_pct": [
+            12.44,
+            40.0
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        }
+      },
+      "by_1h_structure_state": {
+        "BEARISH_SEQUENCE": {
+          "case_count": 40,
+          "close_reclaimed_count": 18,
+          "close_not_reclaimed_count": 22,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 6,
+          "tp1_not_reached_complete_horizon_count": 34,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 40,
+          "recovery_rate_pct": 15.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            7.06,
+            29.07
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        },
+        "BULLISH_SEQUENCE": {
+          "case_count": 18,
+          "close_reclaimed_count": 10,
+          "close_not_reclaimed_count": 8,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 16,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 18,
+          "recovery_rate_pct": 11.11,
+          "recovery_rate_wilson_95_ci_pct": [
+            3.1,
+            32.8
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE": {
+          "case_count": 23,
+          "close_reclaimed_count": 16,
+          "close_not_reclaimed_count": 7,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 6,
+          "tp1_not_reached_complete_horizon_count": 17,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 23,
+          "recovery_rate_pct": 26.09,
+          "recovery_rate_wilson_95_ci_pct": [
+            12.55,
+            46.47
+          ],
+          "sample_size_tier": "MODERATE",
+          "small_sample_flag": false
+        }
+      },
+      "joint_1h_state_wick_side_reclaim": {
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 0,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 100.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 1,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 5,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            43.45
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 5,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 4,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 20.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            3.62,
+            62.45
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_25_TO_0_50R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 7,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 7,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 7,
+          "recovery_rate_pct": 28.57,
+          "recovery_rate_wilson_95_ci_pct": [
+            8.22,
+            64.11
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_25_TO_0_50R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 3,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            56.15
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_50R_OR_MORE|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_50R_OR_MORE|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 4,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 25.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 3,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            56.15
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 25.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BEARISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 5,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            43.45
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 3,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            56.15
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_10_TO_0_25R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 2,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_25_TO_0_50R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_25_TO_0_50R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 1,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_50R_OR_MORE|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 2,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_TO_0_10R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 4,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            48.99
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 0,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 100.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "BULLISH_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 3,
+          "close_reclaimed_count": 3,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 3,
+          "recovery_rate_pct": 33.33,
+          "recovery_rate_wilson_95_ci_pct": [
+            6.15,
+            79.23
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 2,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_10_TO_0_25R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 4,
+          "close_reclaimed_count": 4,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 1,
+          "tp1_not_reached_complete_horizon_count": 3,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 4,
+          "recovery_rate_pct": 25.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_25_TO_0_50R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_25_TO_0_50R|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_50R_OR_MORE|SHORT|CLOSE_NOT_RECLAIMED": {
+          "case_count": 2,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 2,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 2,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            65.76
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_TO_0_10R|LONG|CLOSE_NOT_RECLAIMED": {
+          "case_count": 1,
+          "close_reclaimed_count": 0,
+          "close_not_reclaimed_count": 1,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 0,
+          "tp1_not_reached_complete_horizon_count": 1,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 1,
+          "recovery_rate_pct": 0.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "sample_size_tier": "VERY_SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_TO_0_10R|LONG|CLOSE_RECLAIMED": {
+          "case_count": 5,
+          "close_reclaimed_count": 5,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 3,
+          "tp1_not_reached_complete_horizon_count": 2,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 5,
+          "recovery_rate_pct": 60.0,
+          "recovery_rate_wilson_95_ci_pct": [
+            23.07,
+            88.24
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        },
+        "MIXED_SEQUENCE|0_TO_0_10R|SHORT|CLOSE_RECLAIMED": {
+          "case_count": 7,
+          "close_reclaimed_count": 7,
+          "close_not_reclaimed_count": 0,
+          "close_reclaim_unknown_count": 0,
+          "tp1_reached_after_stop_count": 2,
+          "tp1_not_reached_complete_horizon_count": 5,
+          "unknown_or_incomplete_outcome_count": 0,
+          "eligible_recovery_comparison_count": 7,
+          "recovery_rate_pct": 28.57,
+          "recovery_rate_wilson_95_ci_pct": [
+            8.22,
+            64.11
+          ],
+          "sample_size_tier": "SMALL",
+          "small_sample_flag": true
+        }
+      },
+      "source_side_1h_state_audit": {
+        "version": "STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0",
+        "status": "READY",
+        "diagnostic_only": true,
+        "stop_case_count": 81,
+        "ready_1h_context_case_count": 81,
+        "excluded_1h_context_not_ready_count": 0,
+        "by_source": {
+          "BREAKOUT_EARLY": {
+            "case_count": 23,
+            "close_reclaimed_count": 11,
+            "close_not_reclaimed_count": 12,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 6,
+            "tp1_not_reached_complete_horizon_count": 17,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 23,
+            "recovery_rate_pct": 26.09,
+            "recovery_rate_wilson_95_ci_pct": [
+              12.55,
+              46.47
+            ],
+            "sample_size_tier": "MODERATE",
+            "small_sample_flag": false
+          },
+          "BREAKOUT_RETEST": {
+            "case_count": 1,
+            "close_reclaimed_count": 0,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_CONFIRMED": {
+            "case_count": 4,
+            "close_reclaimed_count": 3,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 4,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 4,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              48.99
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY": {
+            "case_count": 42,
+            "close_reclaimed_count": 25,
+            "close_not_reclaimed_count": 17,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 7,
+            "tp1_not_reached_complete_horizon_count": 35,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 42,
+            "recovery_rate_pct": 16.67,
+            "recovery_rate_wilson_95_ci_pct": [
+              8.32,
+              30.6
+            ],
+            "sample_size_tier": "MODERATE",
+            "small_sample_flag": false
+          },
+          "TREND": {
+            "case_count": 11,
+            "close_reclaimed_count": 5,
+            "close_not_reclaimed_count": 6,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 10,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 11,
+            "recovery_rate_pct": 9.09,
+            "recovery_rate_wilson_95_ci_pct": [
+              1.62,
+              37.74
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          }
+        },
+        "by_source_side": {
+          "BREAKOUT_EARLY|LONG": {
+            "case_count": 4,
+            "close_reclaimed_count": 2,
+            "close_not_reclaimed_count": 2,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 2,
+            "tp1_not_reached_complete_horizon_count": 2,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 4,
+            "recovery_rate_pct": 50.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              15.0,
+              85.0
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_EARLY|SHORT": {
+            "case_count": 19,
+            "close_reclaimed_count": 9,
+            "close_not_reclaimed_count": 10,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 4,
+            "tp1_not_reached_complete_horizon_count": 15,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 19,
+            "recovery_rate_pct": 21.05,
+            "recovery_rate_wilson_95_ci_pct": [
+              8.51,
+              43.33
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_RETEST|SHORT": {
+            "case_count": 1,
+            "close_reclaimed_count": 0,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_CONFIRMED|LONG": {
+            "case_count": 2,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 2,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 2,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              65.76
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_CONFIRMED|SHORT": {
+            "case_count": 2,
+            "close_reclaimed_count": 2,
+            "close_not_reclaimed_count": 0,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 2,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 2,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              65.76
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|LONG": {
+            "case_count": 23,
+            "close_reclaimed_count": 15,
+            "close_not_reclaimed_count": 8,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 4,
+            "tp1_not_reached_complete_horizon_count": 19,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 23,
+            "recovery_rate_pct": 17.39,
+            "recovery_rate_wilson_95_ci_pct": [
+              6.98,
+              37.14
+            ],
+            "sample_size_tier": "MODERATE",
+            "small_sample_flag": false
+          },
+          "REVERSAL_EARLY|SHORT": {
+            "case_count": 19,
+            "close_reclaimed_count": 10,
+            "close_not_reclaimed_count": 9,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 3,
+            "tp1_not_reached_complete_horizon_count": 16,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 19,
+            "recovery_rate_pct": 15.79,
+            "recovery_rate_wilson_95_ci_pct": [
+              5.52,
+              37.57
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "TREND|LONG": {
+            "case_count": 1,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 0,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "TREND|SHORT": {
+            "case_count": 10,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 6,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 9,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 10,
+            "recovery_rate_pct": 10.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              1.79,
+              40.42
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          }
+        },
+        "by_source_side_1h_state": {
+          "BREAKOUT_EARLY|LONG|BEARISH_SEQUENCE": {
+            "case_count": 1,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 0,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 0,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 100.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              20.65,
+              100.0
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_EARLY|LONG|BULLISH_SEQUENCE": {
+            "case_count": 1,
+            "close_reclaimed_count": 0,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_EARLY|LONG|MIXED_SEQUENCE": {
+            "case_count": 2,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 2,
+            "recovery_rate_pct": 50.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              9.45,
+              90.55
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_EARLY|SHORT|BEARISH_SEQUENCE": {
+            "case_count": 10,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 6,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 9,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 10,
+            "recovery_rate_pct": 10.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              1.79,
+              40.42
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_EARLY|SHORT|BULLISH_SEQUENCE": {
+            "case_count": 4,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 3,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 3,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 4,
+            "recovery_rate_pct": 25.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              4.56,
+              69.94
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_EARLY|SHORT|MIXED_SEQUENCE": {
+            "case_count": 5,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 2,
+            "tp1_not_reached_complete_horizon_count": 3,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 5,
+            "recovery_rate_pct": 40.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              11.76,
+              76.93
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "BREAKOUT_RETEST|SHORT|BEARISH_SEQUENCE": {
+            "case_count": 1,
+            "close_reclaimed_count": 0,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_CONFIRMED|LONG|BULLISH_SEQUENCE": {
+            "case_count": 1,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 0,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_CONFIRMED|LONG|MIXED_SEQUENCE": {
+            "case_count": 1,
+            "close_reclaimed_count": 0,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_CONFIRMED|SHORT|BEARISH_SEQUENCE": {
+            "case_count": 2,
+            "close_reclaimed_count": 2,
+            "close_not_reclaimed_count": 0,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 2,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 2,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              65.76
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|LONG|BEARISH_SEQUENCE": {
+            "case_count": 9,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 5,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 8,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 9,
+            "recovery_rate_pct": 11.11,
+            "recovery_rate_wilson_95_ci_pct": [
+              1.99,
+              43.5
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|LONG|BULLISH_SEQUENCE": {
+            "case_count": 5,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 1,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 5,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 5,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              43.45
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|LONG|MIXED_SEQUENCE": {
+            "case_count": 9,
+            "close_reclaimed_count": 7,
+            "close_not_reclaimed_count": 2,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 3,
+            "tp1_not_reached_complete_horizon_count": 6,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 9,
+            "recovery_rate_pct": 33.33,
+            "recovery_rate_wilson_95_ci_pct": [
+              12.06,
+              64.58
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|SHORT|BEARISH_SEQUENCE": {
+            "case_count": 7,
+            "close_reclaimed_count": 3,
+            "close_not_reclaimed_count": 4,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 2,
+            "tp1_not_reached_complete_horizon_count": 5,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 7,
+            "recovery_rate_pct": 28.57,
+            "recovery_rate_wilson_95_ci_pct": [
+              8.22,
+              64.11
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|SHORT|BULLISH_SEQUENCE": {
+            "case_count": 7,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 3,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 6,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 7,
+            "recovery_rate_pct": 14.29,
+            "recovery_rate_wilson_95_ci_pct": [
+              2.57,
+              51.31
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "REVERSAL_EARLY|SHORT|MIXED_SEQUENCE": {
+            "case_count": 5,
+            "close_reclaimed_count": 3,
+            "close_not_reclaimed_count": 2,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 5,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 5,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              43.45
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "TREND|LONG|MIXED_SEQUENCE": {
+            "case_count": 1,
+            "close_reclaimed_count": 1,
+            "close_not_reclaimed_count": 0,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 1,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 1,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              79.35
+            ],
+            "sample_size_tier": "VERY_SMALL",
+            "small_sample_flag": true
+          },
+          "TREND|SHORT|BEARISH_SEQUENCE": {
+            "case_count": 10,
+            "close_reclaimed_count": 4,
+            "close_not_reclaimed_count": 6,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 1,
+            "tp1_not_reached_complete_horizon_count": 9,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 10,
+            "recovery_rate_pct": 10.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              1.79,
+              40.42
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          }
+        },
+        "by_side_1h_state": {
+          "LONG|BEARISH_SEQUENCE": {
+            "case_count": 10,
+            "close_reclaimed_count": 5,
+            "close_not_reclaimed_count": 5,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 2,
+            "tp1_not_reached_complete_horizon_count": 8,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 10,
+            "recovery_rate_pct": 20.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              5.67,
+              50.98
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "LONG|BULLISH_SEQUENCE": {
+            "case_count": 7,
+            "close_reclaimed_count": 5,
+            "close_not_reclaimed_count": 2,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 0,
+            "tp1_not_reached_complete_horizon_count": 7,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 7,
+            "recovery_rate_pct": 0.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              0.0,
+              35.43
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "LONG|MIXED_SEQUENCE": {
+            "case_count": 13,
+            "close_reclaimed_count": 9,
+            "close_not_reclaimed_count": 4,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 4,
+            "tp1_not_reached_complete_horizon_count": 9,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 13,
+            "recovery_rate_pct": 30.77,
+            "recovery_rate_wilson_95_ci_pct": [
+              12.68,
+              57.63
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "SHORT|BEARISH_SEQUENCE": {
+            "case_count": 30,
+            "close_reclaimed_count": 13,
+            "close_not_reclaimed_count": 17,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 4,
+            "tp1_not_reached_complete_horizon_count": 26,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 30,
+            "recovery_rate_pct": 13.33,
+            "recovery_rate_wilson_95_ci_pct": [
+              5.31,
+              29.68
+            ],
+            "sample_size_tier": "MODERATE",
+            "small_sample_flag": false
+          },
+          "SHORT|BULLISH_SEQUENCE": {
+            "case_count": 11,
+            "close_reclaimed_count": 5,
+            "close_not_reclaimed_count": 6,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 2,
+            "tp1_not_reached_complete_horizon_count": 9,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 11,
+            "recovery_rate_pct": 18.18,
+            "recovery_rate_wilson_95_ci_pct": [
+              5.14,
+              47.7
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          },
+          "SHORT|MIXED_SEQUENCE": {
+            "case_count": 10,
+            "close_reclaimed_count": 7,
+            "close_not_reclaimed_count": 3,
+            "close_reclaim_unknown_count": 0,
+            "tp1_reached_after_stop_count": 2,
+            "tp1_not_reached_complete_horizon_count": 8,
+            "unknown_or_incomplete_outcome_count": 0,
+            "eligible_recovery_comparison_count": 10,
+            "recovery_rate_pct": 20.0,
+            "recovery_rate_wilson_95_ci_pct": [
+              5.67,
+              50.98
+            ],
+            "sample_size_tier": "SMALL",
+            "small_sample_flag": true
+          }
+        },
+        "outcome_denominator_policy": "Source and source×side summaries include every STOP_BEFORE_TP1 case. The source×side×1H-state table includes only cases whose 1H structure context is READY strictly as-of Stop. All three groupings retain unknown or incomplete post-Stop outcomes as a separate count; recovery rates use only post_stop_tp1_reached=true or false, where false requires a complete contiguous post-Stop horizon. Missing 1H context is excluded only from the 1H-state grouping, never relabelled as a structure state. This audit is diagnostic only and cannot alter V2 Entry/Stop authority.",
+        "sample_size_note": "Groups are descriptive and unadjusted. Wilson 95% intervals and sample tiers show uncertainty; no source/side/1H-state cell is a validated rule."
+      },
+      "sample_size_note": "Every joint cell is reported, including VERY_SMALL and SMALL samples. Wilson 95% intervals describe uncertainty; no cell is a validated predictive rule."
+    },
+    "chart_candle_scope_audit": {
+      "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+      "replay_engine_rerun": false,
+      "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+      "full_replay_timeline": {
+        "csv_row_count": 2952,
+        "csv_unique_timestamp_count": 2952,
+        "json_replay_bar_count": 2952,
+        "first_time_utc": "2026-11-23T00:14:59.999000+00:00",
+        "last_time_utc": "2026-12-23T17:59:59.999000+00:00",
+        "invalid_timestamp_row_count": 0,
+        "duplicate_timestamp_count": 0,
+        "invalid_ohlc_row_count": 0
+      },
+      "html_15m_detail_windows": {
+        "shared_candle_count": 2750,
+        "shared_unique_timestamp_count": 2750,
+        "detail_panel_count": 138,
+        "valid_detail_panel_count": 138,
+        "invalid_detail_panel_bounds_count": 0,
+        "csv_timeline_candles_inside_detail_windows_count": 2741,
+        "csv_timeline_candles_outside_detail_windows_count": 211,
+        "csv_candles_inside_detail_windows_missing_from_html_count": 0,
+        "csv_candles_outside_detail_windows_not_embedded_count": 211,
+        "html_context_candles_not_in_full_csv_count": 9
+      },
+      "checks": {
+        "csv_timestamps_valid": true,
+        "csv_timestamps_unique": true,
+        "csv_ohlc_valid": true,
+        "json_replay_bar_count_matches_csv": true,
+        "html_15m_timestamps_unique": true,
+        "detail_panel_bounds_valid": true,
+        "all_csv_candles_inside_detail_windows_present_in_html": true
+      },
+      "failed_checks": [],
+      "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
+    },
+    "collector_freshness_audit": {
+      "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
+      "status": "FRESH_SUCCESS",
+      "freshness_status": "FRESH",
+      "collector_status": "COLLECTOR_SUCCESS",
+      "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
+      "age_minutes": 11.7,
+      "stale_after_minutes": 90,
+      "failed_dataset_count": 0,
+      "failed_datasets": [],
+      "dataset_results_recorded": false,
+      "dataset_results": [],
+      "inserted_row_count": 0,
+      "inserted_datasets": [],
+      "restored_months": [],
+      "failure_class_counts": {},
+      "failure_pattern_counts": {},
+      "action_run_id": "UNAVAILABLE",
+      "collector_capture_run_id": "cb6c5eab25ef4749bdbd490618284baf",
+      "collector_record_source": "REPLAY_DATABASE_SNAPSHOT",
+      "collector": "LOCAL_WINDOWS",
+      "runtime": {
+        "github_event_name": "LOCAL_RUN",
+        "github_run_id": "UNAVAILABLE",
+        "runner_arch": "AMD64",
+        "runner_environment": "LOCAL",
+        "runner_os": "Windows"
+      },
+      "as_of_utc": "2026-12-23T18:19:29.875000+00:00",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
+      "replay_dataset_relevance_audit": {
+        "version": "COLLECTOR_REPLAY_DATASET_RELEVANCE_AUDIT_1.0",
+        "status": "UNAVAILABLE",
+        "diagnostic_only": true,
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "dataset_count": 0,
+        "inserted_dataset_count": 0,
+        "replay_relevance_counts": {},
+        "datasets": [],
+        "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. API_ONLY means the Replay used a direct API source rather than database inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
+      },
+      "replay_required_input_coverage_audit": {
+        "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
+        "status": "READY",
+        "diagnostic_only": true,
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "registry_status": "READY",
+        "replay_range_days": 30.7571,
+        "input_count": 11,
+        "applicable_input_count": 11,
+        "replay_ready_input_count": 11,
+        "replay_not_ready_input_count": 0,
+        "collector_configured_input_count": 11,
+        "collector_not_configured_input_count": 0,
+        "collector_unavailable_input_count": 0,
+        "collector_missing_latest_run_record_count": 11,
+        "inputs": [
+          {
+            "input": "FUTURES:15m",
+            "dataset": "BINANCE_USDM_FUTURES:15m",
+            "kind": "OHLCV",
+            "role": "CORE_STRUCTURE",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 3720,
+            "replay_expected_rows": 3720,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:1h",
+            "dataset": "BINANCE_USDM_FUTURES:1h",
+            "kind": "OHLCV",
+            "role": "CORE_STRUCTURE",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 930,
+            "replay_expected_rows": 930,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:4h",
+            "dataset": "BINANCE_USDM_FUTURES:4h",
+            "kind": "OHLCV",
+            "role": "CORE_STRUCTURE",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 394,
+            "replay_expected_rows": 394,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:1d",
+            "dataset": "BINANCE_USDM_FUTURES:1d",
+            "kind": "OHLCV",
+            "role": "DAILY_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 90,
+            "replay_expected_rows": 90,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "SPOT:5m",
+            "dataset": "BINANCE_SPOT:5m",
+            "kind": "OHLCV",
+            "role": "FLOW_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 8930,
+            "replay_expected_rows": 8930,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:5m",
+            "dataset": "BINANCE_USDM_FUTURES:5m",
+            "kind": "OHLCV",
+            "role": "FLOW_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 8930,
+            "replay_expected_rows": 8930,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "FUTURES:1m",
+            "dataset": "BINANCE_USDM_FUTURES:1m",
+            "kind": "OHLCV",
+            "role": "CONDITIONAL_EXECUTION",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API_ONLY",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 44290,
+            "replay_expected_rows": 44290,
+            "replay_missing_rows_after_fallback": 0,
+            "replay_gap_count": null
+          },
+          {
+            "input": "historical_open_interest",
+            "dataset": "open_interest",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API+DATABASE",
+            "replay_api_records_used": true,
+            "replay_database_records_used": true,
+            "replay_record_count": 8988,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          },
+          {
+            "input": "historical_funding",
+            "dataset": "funding_rate",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API",
+            "replay_api_records_used": true,
+            "replay_database_records_used": false,
+            "replay_record_count": 93,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          },
+          {
+            "input": "historical_top_trader_positioning.positions",
+            "dataset": "top_trader_positions",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API+DATABASE",
+            "replay_api_records_used": true,
+            "replay_database_records_used": true,
+            "replay_record_count": 749,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          },
+          {
+            "input": "historical_top_trader_positioning.accounts",
+            "dataset": "top_trader_accounts",
+            "kind": "METRIC",
+            "role": "OPTIONAL_METRIC_CONTEXT",
+            "applicable_to_replay": true,
+            "collector_configured": true,
+            "collector_latest_run_status": "NOT_RECORDED",
+            "collector_latest_run_inserted_rows": null,
+            "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+            "replay_snapshot_status": "READY",
+            "replay_source_mode": "API+DATABASE",
+            "replay_api_records_used": true,
+            "replay_database_records_used": true,
+            "replay_record_count": 749,
+            "replay_expected_rows": null,
+            "replay_missing_rows_after_fallback": null,
+            "replay_gap_count": 0
+          }
+        ],
+        "scope_note": "The registry reflects configured Collector datasets, not successful collection. Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean the archive is empty. Replay source status comes from the saved Replay snapshot. API_ONLY means this Replay used API data; it does not prove that database rows were consumed. Database fallback flags do not prove exact row-level linkage. The 1M execution input applies only to Replay ranges of 45 days or less. This audit is diagnostic only and does not alter V2 Entry/SL/TP authority."
+      }
+    },
+    "replay_required_input_coverage_audit": {
+      "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "registry_status": "READY",
+      "replay_range_days": 30.7571,
+      "input_count": 11,
+      "applicable_input_count": 11,
+      "replay_ready_input_count": 11,
+      "replay_not_ready_input_count": 0,
+      "collector_configured_input_count": 11,
+      "collector_not_configured_input_count": 0,
+      "collector_unavailable_input_count": 0,
+      "collector_missing_latest_run_record_count": 11,
+      "inputs": [
+        {
+          "input": "FUTURES:15m",
+          "dataset": "BINANCE_USDM_FUTURES:15m",
+          "kind": "OHLCV",
+          "role": "CORE_STRUCTURE",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 3720,
+          "replay_expected_rows": 3720,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:1h",
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "kind": "OHLCV",
+          "role": "CORE_STRUCTURE",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 930,
+          "replay_expected_rows": 930,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:4h",
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "kind": "OHLCV",
+          "role": "CORE_STRUCTURE",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 394,
+          "replay_expected_rows": 394,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:1d",
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "kind": "OHLCV",
+          "role": "DAILY_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 90,
+          "replay_expected_rows": 90,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "SPOT:5m",
+          "dataset": "BINANCE_SPOT:5m",
+          "kind": "OHLCV",
+          "role": "FLOW_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 8930,
+          "replay_expected_rows": 8930,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:5m",
+          "dataset": "BINANCE_USDM_FUTURES:5m",
+          "kind": "OHLCV",
+          "role": "FLOW_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 8930,
+          "replay_expected_rows": 8930,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "FUTURES:1m",
+          "dataset": "BINANCE_USDM_FUTURES:1m",
+          "kind": "OHLCV",
+          "role": "CONDITIONAL_EXECUTION",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API_ONLY",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 44290,
+          "replay_expected_rows": 44290,
+          "replay_missing_rows_after_fallback": 0,
+          "replay_gap_count": null
+        },
+        {
+          "input": "historical_open_interest",
+          "dataset": "open_interest",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API+DATABASE",
+          "replay_api_records_used": true,
+          "replay_database_records_used": true,
+          "replay_record_count": 8988,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        },
+        {
+          "input": "historical_funding",
+          "dataset": "funding_rate",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API",
+          "replay_api_records_used": true,
+          "replay_database_records_used": false,
+          "replay_record_count": 93,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        },
+        {
+          "input": "historical_top_trader_positioning.positions",
+          "dataset": "top_trader_positions",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API+DATABASE",
+          "replay_api_records_used": true,
+          "replay_database_records_used": true,
+          "replay_record_count": 749,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        },
+        {
+          "input": "historical_top_trader_positioning.accounts",
+          "dataset": "top_trader_accounts",
+          "kind": "METRIC",
+          "role": "OPTIONAL_METRIC_CONTEXT",
+          "applicable_to_replay": true,
+          "collector_configured": true,
+          "collector_latest_run_status": "NOT_RECORDED",
+          "collector_latest_run_inserted_rows": null,
+          "collector_state": "CONFIGURED_NOT_RECORDED_IN_LATEST_RUN",
+          "replay_snapshot_status": "READY",
+          "replay_source_mode": "API+DATABASE",
+          "replay_api_records_used": true,
+          "replay_database_records_used": true,
+          "replay_record_count": 749,
+          "replay_expected_rows": null,
+          "replay_missing_rows_after_fallback": null,
+          "replay_gap_count": 0
+        }
+      ],
+      "scope_note": "The registry reflects configured Collector datasets, not successful collection. Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean the archive is empty. Replay source status comes from the saved Replay snapshot. API_ONLY means this Replay used API data; it does not prove that database rows were consumed. Database fallback flags do not prove exact row-level linkage. The 1M execution input applies only to Replay ranges of 45 days or less. This audit is diagnostic only and does not alter V2 Entry/SL/TP authority."
+    },
+    "database_manifest_freshness_audit": {
+      "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
+      "status": "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC",
+      "replay_selected_end_utc": "2026-12-23T18:10:17.134000+00:00",
+      "manifest_updated_at_utc": "2026-12-23T15:58:24.180617+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": -131.88,
+      "manifest_updated_after_replay_cutoff": false,
+      "latest_partition_sync_at_utc": "2026-12-23T15:58:23.910152+00:00",
+      "partitions_synced_after_replay_cutoff": [],
+      "data_available_after_replay_cutoff": "UNKNOWN",
+      "newer_database_data_consumed_by_replay": "NOT_PROVEN",
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "diagnostic_only": true,
+      "scope_note": "This audit compares the repository database manifest and partition sync timestamps with the Replay selected_end_utc. A later sync may contain backfilled rows at or before the Replay cutoff, a small incremental update, or metadata-only changes; it does not prove that eligible market data changed or was consumed. Newer database data remains unproven until Historical Replay is rerun against the restored partitions and its input coverage/source fingerprints are checked."
+    },
+    "replay_source_fingerprint_audit": {
+      "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
+      "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
+      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "source_revision": "LOCAL_SHA256:dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+      "source_revision_kind": "LOCAL_SOURCE_SHA256",
+      "source_revision_check": {
+        "status": "MATCH",
+        "recorded_local_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+        "current_main_source_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b"
+      },
+      "source_count": 4,
+      "matched_source_count": 3,
+      "consumed_source_mismatch_count": 0,
+      "unknown_use_mismatch_count": 0,
+      "unused_source_mismatch_count": 1,
+      "consumed_source_mismatches": [],
+      "unknown_use_mismatches": [],
+      "unused_source_mismatches": [
+        "binance_vision_archive_py_sha256"
+      ],
+      "sources": {
+        "binance_1_0_py_sha256": {
+          "label": "Main application + embedded Replay",
+          "path": "binance 1.0.py",
+          "use_status": "USED",
+          "expected_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+          "actual_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
+          "comparison": "MATCH",
+          "status": "MATCH"
+        },
+        "binance_decision_engine_py_sha256": {
+          "label": "Decision Engine V2",
+          "path": "binance_decision_engine.py",
+          "use_status": "USED",
+          "expected_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
+          "actual_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
+          "comparison": "MATCH",
+          "status": "MATCH"
+        },
+        "binance_market_database_py_sha256": {
+          "label": "Market Database",
+          "path": "binance_market_database.py",
+          "use_status": "USED",
+          "expected_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
+          "actual_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
+          "comparison": "MATCH",
+          "status": "MATCH"
+        },
+        "binance_vision_archive_py_sha256": {
+          "label": "Vision Archive helper",
+          "path": "binance_vision_archive.py",
+          "use_status": "NOT_USED",
+          "expected_sha256": "d5e7b5331dde3780ce77cb277d77d1f95da54cc8603a37f949e7f387a58221ea",
+          "actual_sha256": "094f4840a95dc1bb03ecd63cc0290fbc63e937b3675f5af4f6774252cf3f2990",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_NOT_USED"
+        }
+      },
+      "embedded_replay_engine": {
+        "expected_sha256": "404e82da335b2ab94bf69261876fd2e234746dcab028591ab93a9882d6a8c2d4",
+        "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
+        "covered_by_main_source_match": true
+      },
+      "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
+    },
+    "replay_accounting_audit": {
+      "version": "REPLAY_ACCOUNTING_AUDIT_1.0",
+      "status": "PASS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "check_count": 17,
+      "passed_check_count": 17,
+      "failed_check_count": 0,
+      "missing_check_count": 0,
+      "checks": {
+        "event_count_matches_event_array": "PASS",
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": "PASS",
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": "PASS",
+        "selected_side_counts_match_structural_candidate_bars": "PASS",
+        "selected_source_counts_match_structural_candidate_bars": "PASS",
+        "decision_engine_candidate_bars_match_structural_candidate_bars": "PASS",
+        "execution_source_cohorts_match_candidate_setups": "PASS",
+        "execution_valid_and_invalid_plans_match_candidate_setups": "PASS",
+        "execution_outcomes_match_candidate_setups": "PASS",
+        "estimated_entry_touches_do_not_exceed_valid_plans": "PASS",
+        "verified_fills_do_not_exceed_estimated_touches": "PASS",
+        "reversal_early_outcome_cohorts_match_total": "PASS",
+        "reversal_early_resolved_denominator_reconciles": "PASS"
+      },
+      "observed": {
+        "event_count_matches_event_array": {
+          "actual": 12989,
+          "expected": 12989
+        },
+        "decision_engine_v2_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_entry_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_reversal_long_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_reversal_short_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_breakout_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "decision_engine_v2_trend_state_counts_sum_matches_replay_bars": {
+          "actual": 2952,
+          "expected": 2952
+        },
+        "selected_side_counts_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "selected_source_counts_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "decision_engine_candidate_bars_match_structural_candidate_bars": {
+          "actual": 236,
+          "expected": 236
+        },
+        "execution_source_cohorts_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "execution_valid_and_invalid_plans_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "execution_outcomes_match_candidate_setups": {
+          "actual": 127,
+          "expected": 127
+        },
+        "estimated_entry_touches_do_not_exceed_valid_plans": {
+          "passed": true
+        },
+        "verified_fills_do_not_exceed_estimated_touches": {
+          "passed": true
+        },
+        "reversal_early_outcome_cohorts_match_total": {
+          "actual": 73,
+          "expected": 73
+        },
+        "reversal_early_resolved_denominator_reconciles": {
+          "actual": 59,
+          "expected": 59
+        }
+      },
+      "failed_checks": [],
+      "missing_checks": [],
+      "execution_semantics": {
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "verified_fill_count": 0
+      },
+      "scope_note": "Counts-only reconciliation across persisted Replay summary, event array, Decision Engine V2 state counts, selected candidate totals, execution cohorts and Reversal Early outcomes. A PASS confirms arithmetic consistency only; it does not prove source completeness, no-lookahead, signal quality, independent samples, verified fills or profitable performance. This audit does not rerun HistoricalReplayEngine or alter Entry/SL/TP authority."
     }
   },
   "events": [
