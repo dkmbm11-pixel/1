@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import re
 import os
 import platform
 import sys
@@ -246,6 +248,57 @@ def _collector_failure_diagnostics(results):
     }
 
 
+SAFE_RESPONSE_HEADER_NAMES = (
+    "server", "via", "content-type", "content-length", "date",
+    "retry-after", "x-cache", "cf-ray", "x-amz-cf-pop",
+    "x-request-id", "x-correlation-id",
+)
+
+
+def _safe_http_response_diagnostics(response, body_limit=1024):
+    """Capture proxy/edge diagnostics from a failed HTTP response without secrets."""
+    headers_out = {}
+    headers = getattr(response, "headers", None)
+    if headers is not None:
+        for name in SAFE_RESPONSE_HEADER_NAMES:
+            try:
+                value = headers.get(name)
+            except Exception:
+                value = None
+            if value is not None:
+                headers_out[name] = str(value).strip()[:160]
+
+    body = b""
+    try:
+        raw = response.read(int(body_limit))
+        body = raw if isinstance(raw, bytes) else str(raw).encode("utf-8", "replace")
+    except TypeError:
+        try:
+            raw = response.read()
+            body = raw if isinstance(raw, bytes) else str(raw).encode("utf-8", "replace")
+        except Exception:
+            body = b""
+    except Exception:
+        body = b""
+
+    result = {"response_headers": headers_out}
+    if body:
+        preview = re.sub(r"\\s+", " ", body.decode("utf-8", "replace")).strip()
+        preview = re.sub(
+            r'(?i)(api[_-]?key|signature|authorization|access[_-]?token|token)'
+            r'(\\s*[:=]\\s*)("[^"]*"|[^,\\s}]+)',
+            r'\\1\\2"[REDACTED]"',
+            preview,
+        )
+        result.update({
+            "response_body_preview": preview[:240],
+            "response_body_prefix_sha256": hashlib.sha256(body).hexdigest(),
+            "response_body_prefix_bytes": len(body),
+            "response_body_preview_truncated": len(body) >= int(body_limit),
+        })
+    return result
+
+
 def _get_json(bases, path, params, api_key=None, timeout=20):
     query = urlencode(params)
     errors = []
@@ -276,11 +329,13 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
                     failure_class = _binance_http_failure_class(status)
                     if status == 451:
                         GEO_BLOCKED_BASES_THIS_RUN.add(base)
-                    attempts.append({
+                    attempt = {
                         "endpoint": endpoint,
                         "http_status": status,
                         "failure_class": failure_class,
-                    })
+                    }
+                    attempt.update(_safe_http_response_diagnostics(response))
+                    attempts.append(attempt)
                     errors.append(f"{endpoint}: HTTP {status} ({failure_class})")
                     # A 202 response is not a completed market-data payload. It is
                     # treated as a failed endpoint and the next public host is tried.
@@ -323,6 +378,7 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
                 retry_after = None
             if retry_after:
                 attempt["retry_after"] = str(retry_after)[:80]
+            attempt.update(_safe_http_response_diagnostics(exc))
             attempts.append(attempt)
             if status == 451:
                 GEO_BLOCKED_BASES_THIS_RUN.add(base)

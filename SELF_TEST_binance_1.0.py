@@ -10001,9 +10001,10 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
         MARKET_COLLECTOR._reset_collector_request_state()
 
     class FakeResponse:
-        def __init__(self, status, payload=b"[]"):
+        def __init__(self, status, payload=b"[]", headers=None):
             self.status = status
             self.payload = payload
+            self.headers = headers or {}
             self.read_called = False
 
         def __enter__(self):
@@ -10012,9 +10013,9 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
         def __exit__(self, *_args):
             return False
 
-        def read(self):
+        def read(self, size=-1):
             self.read_called = True
-            return self.payload
+            return self.payload if size is None or size < 0 else self.payload[:size]
 
     def test_spot_bases_include_official_public_market_data_and_alternate_hosts(self):
         hosts = {base.rsplit("/", 1)[-1] for base in MARKET_COLLECTOR.SPOT_BASES}
@@ -10121,7 +10122,15 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
     def test_get_json_exposes_structured_diagnostics_when_all_hosts_fail(self):
         responses = [
             HTTPError("https://fapi.binance.com/test", 451, "Unavailable", {}, None),
-            self.FakeResponse(202, b'{"accepted": true}'),
+            self.FakeResponse(
+                202, b'{"accepted": true, "token": "do-not-persist"}',
+                headers={
+                    "Server": "edge-proxy",
+                    "Via": "egress-gateway",
+                    "Content-Type": "application/json",
+                    "X-MBX-APIKEY": "must-not-be-stored",
+                },
+            ),
             HTTPError("https://fapi2.binance.com/test", 451, "Unavailable", {}, None),
         ]
         calls = []
@@ -10147,11 +10156,22 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
             [item.get("http_status") for item in error.endpoint_attempts],
             [451, 202, 451],
         )
+        self.assertTrue(responses[1].read_called)
         self.assertEqual(
             [item["failure_class"] for item in error.endpoint_attempts],
             ["GEO_RESTRICTED", "NON_FINAL_HTTP_RESPONSE", "GEO_RESTRICTED"],
         )
         self.assertIn("HTTP 202", str(error))
+        self.assertEqual(
+            error.endpoint_attempts[1]["response_headers"]["server"], "edge-proxy",
+        )
+        self.assertEqual(
+            error.endpoint_attempts[1]["response_headers"]["via"], "egress-gateway",
+        )
+        self.assertIn("accepted", error.endpoint_attempts[1]["response_body_preview"])
+        self.assertIn("[REDACTED]", error.endpoint_attempts[1]["response_body_preview"])
+        self.assertNotIn("do-not-persist", repr(error.endpoint_attempts))
+        self.assertNotIn("must-not-be-stored", repr(error.endpoint_attempts))
         self.assertNotIn("X-MBX-APIKEY", repr(error.endpoint_attempts))
         metadata = MARKET_COLLECTOR._request_failure_metadata(error)
         self.assertEqual(
