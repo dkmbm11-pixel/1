@@ -11029,6 +11029,105 @@ class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
 
 
 
+class CollectorReplayDatasetRelevanceAuditTests(unittest.TestCase):
+    def test_collector_rows_are_mapped_to_replay_inputs_without_claiming_row_consumption(self):
+        report = {
+            "metadata": {
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "SPOT:5m": {
+                            "status": "READY",
+                            "source_mode": "API_ONLY",
+                            "api_records_used": True,
+                            "database_records_used": False,
+                        },
+                        "FUTURES:5m": {
+                            "status": "READY",
+                            "source_mode": "API_ONLY",
+                            "api_records_used": True,
+                            "database_records_used": False,
+                        },
+                    },
+                },
+            },
+            "summary": {
+                "historical_metric_coverage": {
+                    "historical_funding": {
+                        "status": "READY",
+                        "api_records_used": True,
+                        "database_records_used": False,
+                    },
+                    "historical_open_interest": {
+                        "status": "READY",
+                        "api_records_used": True,
+                        "database_records_used": True,
+                    },
+                },
+            },
+        }
+        collector = {
+            "dataset_results_recorded": True,
+            "dataset_results": [
+                {"dataset": "BINANCE_SPOT:1m", "status": "READY", "inserted": 212},
+                {"dataset": "BINANCE_USDM_FUTURES:5m", "status": "READY", "inserted": 20},
+                {"dataset": "open_interest", "status": "READY", "inserted": 5},
+                {"dataset": "funding_rate", "status": "READY", "inserted": 0},
+            ],
+        }
+
+        audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(report, collector)
+        rows = {item["dataset"]: item for item in audit["datasets"]}
+
+        self.assertEqual(rows["BINANCE_SPOT:1m"]["replay_relevance"], "NOT_IN_REPLAY_INPUTS")
+        self.assertEqual(
+            rows["BINANCE_USDM_FUTURES:5m"]["replay_relevance"],
+            "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED",
+        )
+        self.assertEqual(
+            rows["open_interest"]["replay_relevance"],
+            "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
+        )
+        self.assertEqual(rows["funding_rate"]["replay_relevance"], "NO_ROWS_INSERTED")
+        self.assertEqual(audit["inserted_dataset_count"], 3)
+        self.assertFalse(audit["replay_engine_rerun"])
+
+    def test_missing_dataset_insert_counts_are_not_claimed_as_consumed(self):
+        audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(
+            {"metadata": {}, "summary": {}},
+            {
+                "dataset_results_recorded": False,
+                "dataset_results": [],
+            },
+        )
+
+        self.assertEqual(audit["status"], "UNAVAILABLE")
+        self.assertEqual(audit["datasets"], [])
+        self.assertEqual(audit["inserted_dataset_count"], 0)
+
+    def test_collector_panel_displays_replay_input_relevance(self):
+        report = {
+            "metadata": {
+                "market_database": {
+                    "ohlcv_source_audit": {},
+                },
+            },
+            "summary": {},
+        }
+        collector = {
+            "dataset_results_recorded": True,
+            "dataset_results": [
+                {"dataset": "BINANCE_SPOT:1m", "status": "READY", "inserted": 212},
+            ],
+        }
+        collector["replay_dataset_relevance_audit"] = (
+            REPLAY_RENDERER.build_collector_dataset_consumption_audit(report, collector)
+        )
+        panel = REPLAY_RENDERER.build_collector_freshness_panel(collector)
+
+        self.assertIn("Replay input relevance:", panel)
+        self.assertIn("BINANCE_SPOT:1m: NOT_IN_REPLAY_INPUTS", panel)
+
+
 class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
     def test_manifest_synced_after_replay_cutoff_is_flagged_without_claiming_consumption(self):
         report = {
