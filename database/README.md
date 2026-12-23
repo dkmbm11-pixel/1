@@ -89,6 +89,44 @@ The Binance historical OI and Top Trader endpoints have limited history/access, 
 long outages can create unrecoverable gaps. Spot/Futures flow proxies can be
 recalculated from stored 1m klines.
 
+## Official Binance Vision archives · evaluated, not integrated
+
+Binance publishes official Spot and USD-M/COIN-M Futures market archives through
+[binance-public-data](https://github.com/binance/binance-public-data) and
+[data.binance.vision](https://data.binance.vision/). The archive README describes
+daily files becoming available on the next day and monthly files on the first
+Monday of the month. USD-M Futures Kline files are derived from the public
+`/fapi/v1/klines` endpoint and include OHLCV, trade count, and taker-buy volumes.
+The documented daily intervals include 1m, 5m, 15m, 1h, 4h and 1d. This could be a
+historical closed-candle recovery source, but it is not a same-day or live Futures
+replacement. Check each requested file and its `.CHECKSUM`; do not assume every
+date is published. For example, the Binance Public Data issue tracker reported
+missing USD-M/COIN-M Futures Kline archives for 2026-10-28:
+[issue #525](https://github.com/binance/binance-public-data/issues/525).
+
+**Do not pipe Binance Vision archives into the shared monthly database or public
+GitHub Release sync without a separate licensing review.** Binance Vision Terms
+Version 1.1, last updated 2026-12-21, grants access for specified non-commercial
+uses and personal trading on one's own account, but its personal-use permission
+does not authorise making the datasets or derivative historical/real-time feeds
+available to others for their own download. This repository's monthly SQLite
+partitions are published as GitHub Release assets. A future archive fallback must
+therefore use a genuinely local-only cache that is excluded from Release uploads,
+or wait for written permission covering the intended storage and sharing model.
+See the
+[Binance Vision Dataset Terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md).
+
+The Futures `metrics` archives are **not approved as an as-of substitute** for the
+current OI/Top Trader pipeline. Binance's public issue tracker documents changes
+to the `create_time` convention, duplicate boundary labels, and another convention
+change from 2026-11-16. A file's timestamp cannot safely be interpreted as a
+fixed period-start or period-end without per-file validation against independently
+timed source observations. See
+[issue #491](https://github.com/binance/binance-public-data/issues/491).
+Until a separate audit establishes per-file semantics and duplicate handling, keep
+OI, Funding and Top Trader unavailable when the existing permitted API sources fail;
+never shift timestamps or synthesize missing observations.
+
 ## Local Windows API collection
 
 The repository includes `RUN_LOCAL_COLLECTOR_Binance_1.0.bat`. Run
