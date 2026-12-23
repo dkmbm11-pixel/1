@@ -10000,6 +10000,28 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
         )
         self.assertIn("HTTP 202", str(error))
         self.assertNotIn("X-MBX-APIKEY", repr(error.endpoint_attempts))
+        metadata = MARKET_COLLECTOR._request_failure_metadata(error)
+        self.assertEqual(
+            metadata["endpoint_failure_diagnostic"]["pattern"],
+            "GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES",
+        )
+        self.assertFalse(metadata["endpoint_failure_diagnostic"]["market_data_accepted"])
+        summary = MARKET_COLLECTOR._collector_failure_diagnostics([
+            {
+                "dataset": "open_interest", "status": "UNAVAILABLE",
+                **metadata,
+            },
+            {
+                "dataset": "funding_rate", "status": "UNAVAILABLE",
+                **metadata,
+            },
+        ])
+        self.assertEqual(summary["failed_dataset_count"], 2)
+        self.assertEqual(
+            summary["failure_pattern_counts"]["GEO_RESTRICTED_AND_NON_FINAL_HOST_RESPONSES"],
+            2,
+        )
+        self.assertIn("do not prove a permanent Binance block", summary["interpretation"])
 
     def test_get_json_stops_host_fallback_on_ip_rate_limit_and_keeps_retry_after(self):
         calls = []
