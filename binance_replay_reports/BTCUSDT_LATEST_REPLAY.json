@@ -3141,19 +3141,28 @@
         "method": "DERIVED_FROM_PERSISTED_MARKET_DATABASE_COLLECTOR_RUN",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "PARTIAL",
+        "status": "STALE_PARTIAL",
         "collector_run_id": "e5dfe13c0e9242f5878d8db1b4e655ea",
         "failed_dataset_count": 10,
-        "as_of_utc": "2026-12-23T09:48:54.796000+00:00"
+        "as_of_utc": "2026-12-23T10:19:46.488000+00:00"
+      },
+      "database_manifest_freshness_audit": {
+        "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
+        "method": "COMPARE_REPOSITORY_DATABASE_MANIFEST_WITH_REPLAY_CUTOFF",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
+        "manifest_updated_after_replay_cutoff": true,
+        "newer_database_data_consumed_by_replay": "NOT_PROVEN"
       }
     },
     "collector_freshness_audit": {
       "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
-      "status": "PARTIAL",
-      "freshness_status": "FRESH",
+      "status": "STALE_PARTIAL",
+      "freshness_status": "STALE",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T08:29:55.488000+00:00",
-      "age_minutes": 79.0,
+      "age_minutes": 109.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -3184,10 +3193,31 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T09:48:54.796000+00:00",
+      "as_of_utc": "2026-12-23T10:19:46.488000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit reads the latest collector run embedded in the current Replay snapshot; the HTML render step does not query the live database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
+    },
+    "database_manifest_freshness_audit": {
+      "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
+      "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
+      "replay_selected_end_utc": "2026-12-23T09:02:14.690000+00:00",
+      "manifest_updated_at_utc": "2026-12-23T10:07:05.369505+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": 64.84,
+      "manifest_updated_after_replay_cutoff": true,
+      "latest_partition_sync_at_utc": "2026-12-23T10:07:05.243309+00:00",
+      "partitions_synced_after_replay_cutoff": [
+        {
+          "month": "2026-12",
+          "synced_at_utc": "2026-12-23T10:07:05.243309+00:00"
+        }
+      ],
+      "data_available_after_replay_cutoff": "UNKNOWN",
+      "newer_database_data_consumed_by_replay": "NOT_PROVEN",
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "diagnostic_only": true,
+      "scope_note": "This audit compares the repository database manifest and partition sync timestamps with the Replay selected_end_utc. A later sync may contain backfilled rows at or before the Replay cutoff, a small incremental update, or metadata-only changes; it does not prove that eligible market data changed or was consumed. Newer database data remains unproven until Historical Replay is rerun against the restored partitions and its input coverage/source fingerprints are checked."
     }
   },
   "summary": {
@@ -546655,11 +546685,11 @@
     },
     "collector_freshness_audit": {
       "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
-      "status": "PARTIAL",
-      "freshness_status": "FRESH",
+      "status": "STALE_PARTIAL",
+      "freshness_status": "STALE",
       "collector_status": "COLLECTOR_PARTIAL",
       "captured_at_utc": "2026-12-23T08:29:55.488000+00:00",
-      "age_minutes": 79.0,
+      "age_minutes": 109.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 10,
       "failed_datasets": [
@@ -546690,10 +546720,31 @@
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
       },
-      "as_of_utc": "2026-12-23T09:48:54.796000+00:00",
+      "as_of_utc": "2026-12-23T10:19:46.488000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit reads the latest collector run embedded in the current Replay snapshot; the HTML render step does not query the live database. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
+    },
+    "database_manifest_freshness_audit": {
+      "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
+      "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
+      "replay_selected_end_utc": "2026-12-23T09:02:14.690000+00:00",
+      "manifest_updated_at_utc": "2026-12-23T10:07:05.369505+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": 64.84,
+      "manifest_updated_after_replay_cutoff": true,
+      "latest_partition_sync_at_utc": "2026-12-23T10:07:05.243309+00:00",
+      "partitions_synced_after_replay_cutoff": [
+        {
+          "month": "2026-12",
+          "synced_at_utc": "2026-12-23T10:07:05.243309+00:00"
+        }
+      ],
+      "data_available_after_replay_cutoff": "UNKNOWN",
+      "newer_database_data_consumed_by_replay": "NOT_PROVEN",
+      "replay_engine_rerun": false,
+      "entry_stop_logic_changed": false,
+      "diagnostic_only": true,
+      "scope_note": "This audit compares the repository database manifest and partition sync timestamps with the Replay selected_end_utc. A later sync may contain backfilled rows at or before the Replay cutoff, a small incremental update, or metadata-only changes; it does not prove that eligible market data changed or was consumed. Newer database data remains unproven until Historical Replay is rerun against the restored partitions and its input coverage/source fingerprints are checked."
     }
   },
   "events": [
