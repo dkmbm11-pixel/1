@@ -1125,6 +1125,10 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             2.6,
         )
         self.assertEqual(result["verified_fill_count"], 0)
+        self.assertEqual(
+            result["stop_touch_candle_behavior"]["close_reclaim_observation_count"],
+            1,
+        )
 
     def test_long_execution_audit_excludes_candidate_bar_and_tracks_tp2(self):
         rows = [
@@ -10284,7 +10288,23 @@ class EntryFailureDiagnosisFourAxisTests(unittest.TestCase):
         diagnosis = case["entry_failure_diagnosis"]
 
         self.assertEqual(result["status"], "READY")
-        self.assertEqual(result["axes_schema_version"], "EFD_2.0_FOUR_INDEPENDENT_AXES")
+        self.assertEqual(
+            result["axes_schema_version"],
+            "EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE",
+        )
+        stop_profile = result["stop_touch_candle_behavior"]
+        self.assertEqual(stop_profile["stop_touch_candle_observation_count"], 1)
+        self.assertEqual(stop_profile["close_reclaim_observation_count"], 1)
+        self.assertEqual(stop_profile["close_reclaimed_stop_count"], 1)
+        self.assertEqual(stop_profile["close_not_reclaimed_stop_count"], 0)
+        self.assertEqual(stop_profile["close_reclaim_rate_pct"], 100.0)
+        self.assertAlmostEqual(stop_profile["median_stop_wick_penetration_r"], 0.2, places=4)
+        self.assertEqual(stop_profile["wick_penetration_bucket_counts"]["0_10_TO_0_25R"], 1)
+        self.assertEqual(
+            result["by_source"]["REVERSAL_EARLY"]["stop_touch_candle_behavior"]
+            ["close_reclaimed_stop_count"],
+            1,
+        )
         self.assertEqual(diagnosis["entry_timing_finding"], "FAVORABLE_MOVE_BEFORE_ENTRY")
         self.assertAlmostEqual(diagnosis["pre_entry_mfe_r"], 1.0, places=4)
         self.assertEqual(diagnosis["stop_distance_finding"], "3_TO_10X_MEDIAN_1M_RANGE")
