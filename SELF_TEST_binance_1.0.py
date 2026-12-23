@@ -11481,6 +11481,40 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
         with patch.object(APP, "BINANCE_VISION_ARCHIVE", None):
             self.assertEqual(APP._vision_archive_cache_status(), "MODULE_UNAVAILABLE")
 
+    def test_corrupt_vision_module_syntax_is_recovered_from_repository(self):
+        payload = Path(VISION_ARCHIVE.__file__).read_bytes()
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return payload
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            app_path = root / "binance 1.0.py"
+            app_path.write_text("# bootstrap test\\n", encoding="utf-8")
+            module_path = root / "binance_vision_archive.py"
+            module_path.write_text("def broken(:\\n", encoding="utf-8")
+            old_sys_path = list(sys.path)
+            old_module = sys.modules.pop("binance_vision_archive", None)
+            try:
+                sys.path.insert(0, temp)
+                with patch.object(APP, "__file__", str(app_path)), \\
+                     patch.object(APP, "urlopen", return_value=FakeResponse()):
+                    recovered = APP._load_binance_vision_archive_module()
+                self.assertTrue(hasattr(recovered, "BinanceVisionLocalCache"))
+                self.assertEqual(module_path.read_bytes(), payload)
+            finally:
+                sys.modules.pop("binance_vision_archive", None)
+                if old_module is not None:
+                    sys.modules["binance_vision_archive"] = old_module
+                sys.path[:] = old_sys_path
+
     def test_official_archive_urls_use_spot_and_usdm_layout(self):
         spot = VISION_ARCHIVE.archive_url(
             "SPOT", "BTCUSDT", "5m", "daily", "2026-12-20",
