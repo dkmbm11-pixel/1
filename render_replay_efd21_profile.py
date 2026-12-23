@@ -248,6 +248,13 @@ def build_structure_wick_audit(failure: dict) -> dict:
                     structure_state(item),
                 )),
             ),
+            "by_side_1h_state": aggregate(
+                [item for item in cases if structure_state(item) is not None],
+                lambda item: "|".join((
+                    str(item.get("side") or "UNKNOWN").strip().upper() or "UNKNOWN",
+                    structure_state(item),
+                )),
+            ),
             "outcome_denominator_policy": (
                 "Source and source×side summaries include every STOP_BEFORE_TP1 case. "
                 "The source×side×1H-state table includes only cases whose 1H structure "
@@ -556,6 +563,8 @@ def render_existing_html(
         "joint_1h_state_wick_side_reclaim",
         'id="stopRecoverySourceStructureSummary"',
         'id="stopRecoverySourceStructureTable"',
+        'id="stopRecoverySideStructureSummary"',
+        'id="stopRecoverySideStructureTable"',
         SOURCE_STRUCTURE_SCHEMA,
         EFD_SCHEMA,
     )

@@ -19255,7 +19255,10 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="tablewrap"><table id="stopRecoveryStructureWickTable"><thead><tr><th>1H structure state</th><th>Wick penetration</th><th>Side</th><th>Stop close</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
 <h3>Recovery by V2 source × side × 1H structure state (wick-independent)</h3>
 <div id="stopRecoverySourceStructureSummary" class="muted">Source and side are taken from the stopped V2 case; 1H state is measured strictly as-of Stop. This table does not require a known wick bucket.</div>
-<div class="tablewrap"><table id="stopRecoverySourceStructureTable"><thead><tr><th>V2 source</th><th>Side</th><th>1H state</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tablewrap"><table id="stopRecoverySourceStructureTable"><thead><tr><th>V2 source</th><th>Side</th><th>1H state</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
+<h3>Aggregated recovery by side × 1H structure (less fragmented)</h3>
+<div id="stopRecoverySideStructureSummary" class="muted">Aggregates across V2 sources; 1H state is measured strictly as-of Stop. This view is still diagnostic and is not an Entry/Stop rule.</div>
+<div class="tablewrap"><table id="stopRecoverySideStructureTable"><thead><tr><th>Side</th><th>1H state at Stop</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>
 <div class="muted">Đo hình học nến 1M chạm Stop bằng OHLC. Close reclaim chỉ mô tả giá đóng cửa của chính nến đó; không xác nhận thứ tự intrabar, lệnh Stop thực tế hay kết luận Stop đặt sai. TP1 sau Stop được thống kê riêng.</div>
 <div id="stopTouchSummary" class="muted">Loading EFD 2.1 profile...</div>
@@ -19414,6 +19417,25 @@ Object.entries(sourceStructureAudit.by_source_side_1h_state||{}).forEach(([key,s
   stats.eligible_recovery_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
  .forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);row.appendChild(td);});
  sourceStructureBody.appendChild(row);
+});
+const sideStructureSummary=$("stopRecoverySideStructureSummary");
+const sideStructureBody=$("stopRecoverySideStructureTable").querySelector("tbody");
+const sideStructureGroups=sourceStructureAudit.by_side_1h_state||{};
+sideStructureSummary.textContent=(sourceStructureAudit.version||"Side/1H recovery audit unavailable")+
+ " · "+Object.values(sideStructureGroups).reduce((sum,item)=>sum+(Number(item.case_count)||0),0)+
+ " cases with READY 1H context across "+Object.keys(sideStructureGroups).length+
+ " side/state groups. Aggregated across sources; missing 1H context is not assigned a state.";
+Object.entries(sideStructureGroups).forEach(([key,stats])=>{
+ const [side,state]=key.split("|");
+ const ci=stats.recovery_rate_wilson_95_ci_pct;
+ const row=document.createElement("tr");
+ [side,state,stats.case_count,stats.tp1_reached_after_stop_count,
+  stats.tp1_not_reached_complete_horizon_count,stats.unknown_or_incomplete_outcome_count,
+  stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+  Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+  stats.eligible_recovery_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+ .forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);row.appendChild(td);});
+ sideStructureBody.appendChild(row);
 });
 const comparisonAudit=(D.post_stop_recovery_audit||{}).comparative_cohort_audit||{};
 const comparisonSummary=$("recoveryCohortSummary"),comparisonBody=$("recoveryCohortTable").querySelector("tbody");
@@ -23591,6 +23613,16 @@ renderEventHistory();
                         ],
                         lambda item: "|".join((
                             stop_case_metadata(item, "source"),
+                            stop_case_metadata(item, "side"),
+                            structure_state(diagnosis(item)),
+                        )),
+                    ),
+                    "by_side_1h_state": aggregate(
+                        [
+                            item for item in stop_cases
+                            if structure_state(diagnosis(item)) is not None
+                        ],
+                        lambda item: "|".join((
                             stop_case_metadata(item, "side"),
                             structure_state(diagnosis(item)),
                         )),

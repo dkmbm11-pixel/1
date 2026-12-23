@@ -10586,6 +10586,19 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         source_state_groups = source_state["by_source_side_1h_state"]
         self.assertEqual(sum(row["case_count"] for row in source_state_groups.values()), 3)
         self.assertTrue(all(len(key.split("|")) == 3 for key in source_state_groups))
+        side_state_groups = source_state["by_side_1h_state"]
+        self.assertEqual(sum(row["case_count"] for row in side_state_groups.values()), 3)
+        self.assertEqual(side_state_groups["LONG|MIXED_SEQUENCE"]["case_count"], 2)
+        self.assertEqual(side_state_groups["SHORT|MIXED_SEQUENCE"]["case_count"], 1)
+        self.assertEqual(
+            sum(row["tp1_reached_after_stop_count"] for row in side_state_groups.values()), 1
+        )
+        self.assertEqual(
+            sum(row["tp1_not_reached_complete_horizon_count"] for row in side_state_groups.values()), 1
+        )
+        self.assertEqual(
+            sum(row["unknown_or_incomplete_outcome_count"] for row in side_state_groups.values()), 1
+        )
         self.assertIn("strictly as-of Stop", source_state["outcome_denominator_policy"])
         self.assertIn("complete contiguous post-Stop horizon", structure_wick["outcome_denominator_policy"])
         self.assertIn("cannot alter V2 Entry/Stop authority", structure_wick["outcome_denominator_policy"])
@@ -10683,6 +10696,8 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         self.assertIn("joint_1h_state_wick_side_reclaim", chart_html)
         self.assertIn('id="stopRecoverySourceStructureSummary"', chart_html)
         self.assertIn('id="stopRecoverySourceStructureTable"', chart_html)
+        self.assertIn('id="stopRecoverySideStructureSummary"', chart_html)
+        self.assertIn('id="stopRecoverySideStructureTable"', chart_html)
         self.assertIn("STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0", chart_html)
         self.assertIn("STOP_RECOVERY_STRUCTURE_WICK_INTERACTION_1.0", chart_html)
         self.assertIn('id="recoveryFactorTable"', chart_html)
