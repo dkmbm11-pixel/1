@@ -182,11 +182,91 @@ except (ModuleNotFoundError, ImportError) as import_error:
 
 
 # Binance Vision Kline archives are an optional, private local Replay fallback.
-# They are intentionally not wired into MonthlyMarketDatabase or GitHub Releases.
+# Keep the cache isolated from MonthlyMarketDatabase and GitHub Releases. Desktop folders
+# that only receive "binance 1.0.py" must recover this companion module before Replay.
+VISION_ARCHIVE_MODULE_NAME = "binance_vision_archive.py"
+VISION_ARCHIVE_MODULE_URL = (
+    "https://raw.githubusercontent.com/dkmbm11-pixel/1/main/"
+    "binance_vision_archive.py"
+)
+
+
+def _bootstrap_binance_vision_archive_module(module_path=None, opener=None, force=False):
+    module_path = Path(module_path or Path(__file__).resolve().with_name(VISION_ARCHIVE_MODULE_NAME))
+    if module_path.is_file() and not force:
+        return module_path
+
+    temp_path = module_path.with_name(module_path.name + ".download.tmp")
+    request = Request(
+        VISION_ARCHIVE_MODULE_URL,
+        headers={"User-Agent": "Binance-1.0-Vision-Archive-Bootstrap"},
+    )
+    open_url = opener or urlopen
+    try:
+        with open_url(request, timeout=25) as response:
+            payload = response.read()
+        required_markers = (
+            b"class BinanceVisionLocalCache",
+            b"def default_cache_directory",
+            b"def parse_kline_archive",
+            b"def archive_url",
+        )
+        if not payload or any(marker not in payload for marker in required_markers):
+            raise RuntimeError("Downloaded file is not a valid Binance Vision local archive module.")
+        compile(payload, str(module_path), "exec")
+        module_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path.write_bytes(payload)
+        os.replace(temp_path, module_path)
+        return module_path
+    except Exception as exc:
+        try:
+            if temp_path.exists():
+                temp_path.unlink()
+        except OSError:
+            pass
+        raise RuntimeError(
+            "Missing or outdated binance_vision_archive.py and automatic recovery failed. "
+            "Connect to the Internet and run the Binance 1.0 updater. "
+            f"Recovery detail: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def _load_binance_vision_archive_module():
+    module_path = Path(__file__).resolve().with_name(VISION_ARCHIVE_MODULE_NAME)
+    if not module_path.is_file():
+        _bootstrap_binance_vision_archive_module(module_path)
+
+    importlib.invalidate_caches()
+    module = importlib.import_module("binance_vision_archive")
+    required_api = (
+        "BinanceVisionLocalCache",
+        "default_cache_directory",
+        "parse_kline_archive",
+        "archive_url",
+    )
+    missing = [name for name in required_api if not hasattr(module, name)]
+    if missing:
+        _bootstrap_binance_vision_archive_module(module_path, force=True)
+        sys.modules.pop("binance_vision_archive", None)
+        importlib.invalidate_caches()
+        module = importlib.import_module("binance_vision_archive")
+        missing = [name for name in required_api if not hasattr(module, name)]
+    if missing:
+        raise ImportError("Binance Vision module is missing APIs: " + ", ".join(missing))
+    return module
+
+
 try:
-    import binance_vision_archive as BINANCE_VISION_ARCHIVE
-except (ModuleNotFoundError, ImportError):
+    BINANCE_VISION_ARCHIVE = _load_binance_vision_archive_module()
+    VISION_ARCHIVE_MODULE_STATUS = "READY"
+    VISION_ARCHIVE_MODULE_ERROR = None
+except Exception as vision_import_error:
+    # Keep the desktop app usable if offline; Replay records that the fallback is disabled.
     BINANCE_VISION_ARCHIVE = None
+    VISION_ARCHIVE_MODULE_STATUS = "UNAVAILABLE"
+    VISION_ARCHIVE_MODULE_ERROR = (
+        type(vision_import_error).__name__ + ": " + str(vision_import_error)
+    )
 
 
 APP_VERSION = "1.0"
@@ -30754,6 +30834,8 @@ renderEventHistory();
                 },
             },
             "binance_vision_local_archive": {
+                "module_status": VISION_ARCHIVE_MODULE_STATUS,
+                "module_error": VISION_ARCHIVE_MODULE_ERROR,
                 "status": (
                     "USED_LOCAL_ONLY"
                     if any(
