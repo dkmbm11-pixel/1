@@ -3722,6 +3722,42 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertTrue(audit["database_records_used"])
         self.assertTrue(audit["api_records_used"])
 
+    def test_metric_timestamp_cadence_profile_reports_mixed_5m_and_15m_intervals(self):
+        start = 1_800_000_000_000
+        step_5m = 5 * 60 * 1000
+        rows = [
+            {"timestamp": start + index * step_5m}
+            for index in range(7)
+        ]
+        # Duplicate timestamps are ignored in the cadence distribution.
+        rows.append({"timestamp": start + 3 * step_5m})
+        profile = APP.HistoricalReplayProvider._metric_timestamp_cadence_profile(
+            rows, "timestamp", expected_cadence_ms=step_5m,
+        )
+        self.assertEqual(profile["record_count"], 7)
+        self.assertEqual(profile["interval_count"], 6)
+        self.assertEqual(profile["observed_median_interval_ms"], step_5m)
+        self.assertEqual(profile["dominant_interval_ms"], step_5m)
+        self.assertEqual(profile["expected_cadence_ms"], step_5m)
+
+        mixed = rows + [
+            {"timestamp": start + 7 * step_5m},
+            {"timestamp": start + 9 * step_5m},
+        ]
+        audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
+            "/futures/data/openInterestHist",
+            mixed, [{"timestamp": start + 3 * step_5m}],
+            database_expected_cadence_ms=step_5m,
+            api_expected_cadence_ms=15 * 60 * 1000,
+        )
+        self.assertEqual(audit["database_cadence_profile"]["dominant_interval_ms"], step_5m)
+        self.assertEqual(audit["api_cadence_profile"]["record_count"], 1)
+        self.assertEqual(audit["api_cadence_profile"]["expected_cadence_ms"], 15 * 60 * 1000)
+        self.assertEqual(audit["merged_cadence_profile"]["dominant_interval_ms"], step_5m)
+        self.assertEqual(audit["source_cadence_policy"],
+                         "DATABASE_AND_API_CADENCE_ARE_REPORTED_SEPARATELY; "
+                         "MERGED_UNION_HAS_NO_SINGLE_EXPECTED_CADENCE")
+
     def test_historical_metric_source_audit_exposes_duplicates_invalid_timestamps_and_reconciles(self):
         audit = APP.HistoricalReplayProvider._historical_metric_source_audit(
             "/futures/data/openInterestHist",
@@ -9587,6 +9623,21 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         read_db.assert_called_once()
         self.assertEqual(context["coverage"]["historical_open_interest"]["status"], "READY")
         self.assertTrue(context["coverage"]["historical_open_interest"]["database_records_used"])
+        oi_coverage = context["coverage"]["historical_open_interest"]
+        self.assertEqual(oi_coverage["coverage_basis"],
+                         "MIXED_DATABASE_5M_PLUS_API_15M_TIMESTAMP_UNION")
+        self.assertIsNone(oi_coverage["expected_cadence_ms"])
+        self.assertEqual(oi_coverage["expected_cadence_by_source_ms"]["database"], 5 * 60 * 1000)
+        self.assertEqual(oi_coverage["expected_cadence_by_source_ms"]["api"], 15 * 60 * 1000)
+        self.assertEqual(oi_coverage["source_coverage"]["api_15m"]["expected_cadence_ms"], step)
+        self.assertEqual(oi_coverage["source_coverage"]["database_5m"]["expected_cadence_ms"], 5 * 60 * 1000)
+        self.assertEqual(
+            oi_coverage["source_audit"]["database_cadence_profile"]["expected_cadence_ms"],
+            5 * 60 * 1000,
+        )
+        self.assertEqual(
+            oi_coverage["source_audit"]["api_cadence_profile"]["expected_cadence_ms"], step,
+        )
         self.assertEqual(context["open_interest_15m"][5]["sumOpenInterestValue"], "1055")
         self.assertFalse(
             context["coverage"]["historical_top_trader_positioning"]["positions"]["database_records_used"]
