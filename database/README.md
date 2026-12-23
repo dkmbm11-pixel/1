@@ -233,10 +233,21 @@ microsecond timestamps are rejected rather than guessed. The coverage audit repo
 expected rows, unique rows and missing open-time samples. It never fills missing
 candles.
 
-The cache supports fixed Kline intervals used by Replay, but **does not currently feed
-Historical Replay**. No changes are made to Entry, Stop, TP, historical OI, Funding,
-Top Trader, or CoinGlass liquidation inputs. It does not reconstruct a liquidation
-heatmap or CoinGlass-anchored CVD.
+The cache supports fixed Kline intervals used by Historical Replay as a
+third-tier, exact-timestamp OHLC fallback. Replay source priority is Binance REST API
+first, the existing monthly SQLite database second, and this private Vision cache only
+for any remaining expected candle opens. Complete higher-priority coverage bypasses
+the Vision cache. Source counts and the selected source mode are recorded per
+market/interval in Replay metadata; missing timestamps are still rejected when the
+combined sources cannot cover the full expected range.
+
+If even one Replay candle is supplied by this local archive, the report metadata is
+marked `USED_LOCAL_ONLY`. The Replay upload button is disabled, and the uploader
+checks the saved JSON again before making any GitHub request. Keep that Replay's JSON,
+CSV, and HTML on the local machine; do not upload/share the report or derived outputs.
+The underlying V2 Decision Engine, Entry/Stop/TP rules, historical OI, Funding,
+Top Trader, and CoinGlass liquidation inputs are unchanged. The cache does not
+reconstruct a liquidation heatmap or CoinGlass-anchored CVD.
 
 Binance Vision's current dataset terms (Version 1.1, last updated December 21, 2026)
 allow specified personal-trading uses on one's own account and funds, while limiting
