@@ -865,7 +865,9 @@ class MonthlyMarketDatabase:
             "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
             "partitions": partitions,
             "latest_collector_run": self.latest_collector_run(),
-            "pending_sync_months": self.pending_months(),
+            "storage_mode": "LOCAL_ONLY",
+            "remote_release_sync_enabled": False,
+            "pending_sync_months": [],
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }
         target = self.root / "manifest.json"
@@ -930,10 +932,10 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
         set(candle_result["months"]) | set(metric_result["months"])
         | set(key_levels_result["months"]) | {month_key(captured_at)}
     )
-    manager.mark_pending(months)
     manifest = manager.write_local_manifest()
     return {
-        "status": "LOCAL_SAVED_SYNC_PENDING",
+        "status": "LOCAL_SAVED_LOCAL_ONLY",
+        "storage_mode": "LOCAL_ONLY",
         "run_id": run_id,
         "captured_at_ms": captured_at,
         "months": months,
@@ -960,7 +962,7 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
         "rejected_metrics": metric_result["rejected"],
         "heatmap_saved": False,
         "local_root": str(manager.root),
-        "pending_sync_months": manifest["pending_sync_months"],
+        "pending_sync_months": [],
     }
 
 

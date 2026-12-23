@@ -1054,15 +1054,15 @@ def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPO
 def upload_report_and_market_database_to_github(
     project_root, token, report_text, *, repository=GITHUB_REPORT_REPOSITORY,
 ):
-    """Upload the Full Report and every queued monthly database partition independently.
-
-    Both sides are attempted even if one fails. Failed database partitions remain queued
-    locally through sync_monthly_databases; a report commit is not rolled back.
-    """
+    """Legacy wrapper: upload the Full Report only; monthly SQLite data stays local."""
     result = {
-        "status": "PARTIAL",
+        "status": "FAILED",
         "report": {"status": "NOT_STARTED"},
-        "database": {"status": "NOT_STARTED"},
+        "database": {
+            "status": "LOCAL_ONLY",
+            "storage": "market_database_local",
+            "pending_months": [],
+        },
         "automatic": False,
     }
     try:
@@ -1074,44 +1074,7 @@ def upload_report_and_market_database_to_github(
             "error": f"{type(exc).__name__}: {exc}",
             "status_code": getattr(exc, "status_code", None),
         }
-
-    try:
-        manager = MonthlyMarketDatabase(project_root)
-        pending = manager.pending_months()
-        if not pending:
-            result["database"] = {
-                "status": "UP_TO_DATE", "months": [], "pending_months": [],
-            }
-        else:
-            database_result = sync_monthly_databases(
-                project_root, token, repository=repository, months=pending,
-            )
-            result["database"] = {
-                "status": "SYNCED",
-                "months": [
-                    str(item.get("month"))
-                    for item in database_result.get("partitions", [])
-                ],
-                "partitions": database_result.get("partitions", []),
-                "pending_months": database_result.get("pending_months", []),
-            }
-    except Exception as exc:
-        try:
-            remaining = MonthlyMarketDatabase(project_root).pending_months()
-        except Exception:
-            remaining = []
-        result["database"] = {
-            "status": "FAILED",
-            "error": f"{type(exc).__name__}: {exc}",
-            "status_code": getattr(exc, "status_code", None),
-            "pending_months": remaining,
-        }
-
-    report_ok = result["report"].get("status") == "UPLOADED"
-    database_ok = result["database"].get("status") in ("SYNCED", "UP_TO_DATE")
-    result["status"] = "SYNCED" if report_ok and database_ok else (
-        "FAILED" if not report_ok and not database_ok else "PARTIAL"
-    )
+    result["status"] = "SYNCED" if result["report"].get("status") == "UPLOADED" else "FAILED"
     return result
 
 
@@ -31375,9 +31338,9 @@ class App:
         except Exception as exc:
             self.status.set(f"Không lưu được cài đặt Auto Upload: {type(exc).__name__}: {exc}")
             return False
-        self.status.set("AUTO UPLOAD REPORT + DB · " + (
-            "BẬT · sau ANALYZE sẽ upload Full Report và Database đang chờ."
-            if enabled else "TẮT · Database được giữ local đến khi upload thủ công."
+        self.status.set("AUTO UPLOAD REPORT · " + (
+            "BẬT · sau ANALYZE sẽ upload Full Report; SQLite luôn giữ local."
+            if enabled else "TẮT · Full Report chỉ upload khi được yêu cầu."
         ))
         return True
 
@@ -31634,9 +31597,9 @@ class App:
                 "message": str(message),
             }))
         try:
-            repository_token = load_github_token()
             database_restore = {
-                "status": "NOT_REQUESTED",
+                "status": "LOCAL_ONLY",
+                "storage_mode": "LOCAL_ONLY",
                 "months_restored": [],
                 "months_missing": [],
                 "errors": [],
@@ -31645,34 +31608,14 @@ class App:
             restore_attempted = False
 
             def ensure_database_restored(reason="API_FALLBACK_OR_NON_API_ARCHIVE"):
-                nonlocal restore_attempted, database_restore
+                nonlocal restore_attempted
                 reason = str(reason or "UNSPECIFIED")
                 if reason not in database_restore["trigger_reasons"]:
                     database_restore["trigger_reasons"].append(reason)
-                if restore_attempted:
-                    return database_restore
-                restore_attempted = True
-                if not repository_token:
-                    database_restore["status"] = "SKIPPED_NO_GITHUB_TOKEN"
-                    return database_restore
-                progress(0.02, "API đã được ưu tiên · đang khôi phục archive cần thiết từ GitHub…")
-                try:
-                    restored = restore_database_range(
-                        ROOT_DIR, repository_token, GITHUB_REPORT_REPOSITORY,
-                        max(0, int(start_ms) - 60 * 24 * 60 * 60 * 1000), int(end_ms),
-                    )
-                    trigger_reasons = list(database_restore.get("trigger_reasons") or [])
-                    database_restore.update(restored or {})
-                    database_restore["trigger_reasons"] = trigger_reasons
-                    database_restore.setdefault("status", "RESTORE_COMPLETED")
-                except Exception as restore_exc:
-                    database_restore.update({
-                        "status": "RESTORE_ERROR",
-                        "months_restored": [],
-                        "errors": [{
-                            "error": f"{type(restore_exc).__name__}: {restore_exc}",
-                        }],
-                    })
+                if not restore_attempted:
+                    restore_attempted = True
+                    database_restore["status"] = "LOCAL_ONLY_NO_REMOTE_RESTORE"
+                # Replay reads the local SQLite archive only; absent rows remain UNKNOWN.
                 return database_restore
 
             dataset = HistoricalReplayProvider.fetch_all(
@@ -31700,13 +31643,10 @@ class App:
                     "Monthly database integrity/row-count audit failed: "
                     + type(inventory_exc).__name__ + ": " + str(inventory_exc)
                 )
-            if (
-                database_restore.get("errors")
-                or database_restore.get("months_missing")
-                or database_restore.get("status") == "SKIPPED_NO_GITHUB_TOKEN"
-            ):
+            if database_restore.get("status") == "LOCAL_ONLY_NO_REMOTE_RESTORE":
                 dataset.setdefault("warnings", []).append(
-                    "Monthly GitHub database restore was partial or skipped; Binance datasets were collected API-first and only incomplete datasets used local database fallback."
+                    "Market database policy is LOCAL_ONLY: Replay did not fetch GitHub Release databases. "
+                    "Only locally available SQLite rows may be used; missing local history remains UNKNOWN."
                 )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(
@@ -32293,12 +32233,12 @@ class App:
         self.copy_report_button = ttk.Button(analysis_top, text="COPY FULL REPORT", command=self.copy_analysis_report)
         self.copy_report_button.pack(side="left", padx=(0, 5))
         self.upload_report_button = ttk.Button(
-            analysis_top, text="UPLOAD REPORT + DB",
+            analysis_top, text="UPLOAD REPORT",
             command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_button.pack(side="left", padx=(0, 5))
         self.auto_upload_report_check = ttk.Checkbutton(
-            analysis_top, text="TỰ UPLOAD REPORT + DB",
+            analysis_top, text="TỰ UPLOAD REPORT",
             variable=self.auto_upload_report_var,
             command=self._save_auto_upload_report_setting,
         )
@@ -32624,10 +32564,10 @@ class App:
         full_report_tools.pack(fill="x", pady=(0, 4))
         ttk.Button(full_report_tools, text="COPY FULL REPORT", command=self.copy_analysis_report).pack(side="left")
         self.upload_report_page_button = ttk.Button(
-            full_report_tools, text="UPLOAD REPORT + DB", command=self.upload_analysis_report_to_github, state="disabled"
+            full_report_tools, text="UPLOAD REPORT", command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_page_button.pack(side="left", padx=(6, 0))
-        ttk.Label(full_report_tools, text="Upload Full Report + Database partitions đang chờ lên GitHub.",
+        ttk.Label(full_report_tools, text="Chỉ upload Full Report; SQLite monthly database luôn được giữ trên máy local.",
                   foreground="#666666").pack(side="left", padx=10)
         self.report_freshness_var = tk.StringVar(value=analysis_report_freshness_text(None, ""))
         self.report_freshness_label = ttk.Label(
@@ -33126,21 +33066,13 @@ class App:
             )
             return False
         payload = compose_full_report_text(summary_text, engine_text)
-        pending_months = MonthlyMarketDatabase(ROOT_DIR).pending_months()
-        pending_text = ", ".join(pending_months) if pending_months else (
-            "Không có partition chờ upload (Database đã đồng bộ)."
-        )
         if not automatic:
             confirmed = messagebox.askyesno(
-                "UPLOAD REPORT + DATABASE TO GITHUB",
-                "Sẽ upload cả hai thành phần:\n\n"
-                "1. FULL REPORT: dkmbm11-pixel/1 · main/binance_report\n"
-                "   BTC Decision Summary + toàn bộ Analysis Engine report\n\n"
-                "2. MARKET DATABASE: GitHub Releases\n"
-                f"   Partition đang chờ: {pending_text}\n\n"
-                "Hai tác vụ được thử độc lập. Nếu một tác vụ lỗi, tác vụ còn lại vẫn được thử; "
-                "Database lỗi sẽ tiếp tục nằm trong hàng đợi local.\n\n"
-                "Tiếp tục upload cả Report + Database?"
+                "UPLOAD FULL REPORT TO GITHUB",
+                "Sẽ upload BTC Decision Summary + toàn bộ Analysis Engine report tới:\n\n"
+                "dkmbm11-pixel/1 · main/binance_report\n\n"
+                "Monthly SQLite database không được upload và sẽ tiếp tục nằm trên máy local.\n\n"
+                "Tiếp tục upload Full Report?"
             )
             if not confirmed:
                 return False
@@ -33173,8 +33105,8 @@ class App:
             self._github_token = token
         self._github_upload_active = True
         self._refresh_github_upload_buttons()
-        self.analysis_status_var.set("Đang upload Full Report + Market Database lên GitHub…")
-        self.status.set("GitHub: đang upload Full Report + các Database partition đang chờ…")
+        self.analysis_status_var.set("Đang upload Full Report lên GitHub · SQLite giữ local…")
+        self.status.set("GitHub: đang upload Full Report; Market Database không đồng bộ lên GitHub.")
         self._github_upload_automatic = bool(automatic)
         threading.Thread(
             target=self._github_upload_worker,
@@ -33185,7 +33117,7 @@ class App:
         return True
 
     def _github_upload_worker(self, token, payload, automatic=False):
-        """Upload Full Report and queued Database partitions in one background workflow."""
+        """Upload the Full Report only; the monthly market database remains local."""
         try:
             result = upload_report_and_market_database_to_github(
                 ROOT_DIR, token, payload, repository=GITHUB_REPORT_REPOSITORY,
@@ -33719,45 +33651,17 @@ class App:
             except Exception:
                 pass
 
-    def _market_database_sync_worker(self, token, months):
-        """Sync queued monthly SQLite partitions outside the Tk thread."""
-        try:
-            result = sync_monthly_databases(
-                ROOT_DIR, token, repository=GITHUB_REPORT_REPOSITORY, months=months,
-            )
-            self.events.put(("market_database_sync_done", result))
-        except Exception as exc:
-            self.events.put(("market_database_sync_error", {
-                "message": f"{type(exc).__name__}: {exc}",
-            }))
+    def _market_database_sync_worker(self, token=None, months=None):
+        """Deprecated compatibility hook: monthly SQLite database is local-only."""
+        self.events.put(("market_database_sync_done", {
+            "status": "LOCAL_ONLY",
+            "pending_months": [],
+        }))
 
     def _start_market_database_sync(self, capture_result):
-        """Queue the local monthly database for GitHub Release sync after ANALYZE."""
-        months = list((capture_result or {}).get("months") or [])
-        if not months:
-            return False
-        manager = MonthlyMarketDatabase(ROOT_DIR)
-        manager.mark_pending(months)
-        if getattr(self, "_market_database_sync_active", False):
-            return True
-        token = getattr(self, "_github_token", None)
-        if not token:
-            token = load_github_token()
-        if not token:
-            self.events.put(("market_database_sync_done", {
-                "status": "QUEUED_NO_GITHUB_TOKEN",
-                "pending_months": manager.pending_months(),
-            }))
-            return False
-        self._github_token = token
-        self._market_database_sync_active = True
-        threading.Thread(
-            target=self._market_database_sync_worker,
-            args=(token, months),
-            name="BinanceMonthlyMarketDatabaseSync",
-            daemon=True,
-        ).start()
-        return True
+        """Deprecated compatibility hook; ANALYZE never uploads SQLite partitions."""
+        self.analysis_status_var.set("Market database đã lưu local · GitHub DB sync đã tắt.")
+        return False
 
     def analyze_btc_now(self, silent=False):
         """Run the local rule engine only after all active metrics pass the QC gate."""
@@ -33864,8 +33768,8 @@ class App:
             self._update_analysis_report_freshness()
             self._refresh_github_upload_buttons()
             self._record_engine_trade_signal(report)
-            # Database remains queued locally until the combined Report + DB upload.
-            self.analysis_status_var.set(f"Đã lưu báo cáo + Database local · {json_path.name}")
+            # Analysis snapshots are persisted to local SQLite; no GitHub DB sync is started.
+            self.analysis_status_var.set(f"Đã lưu Full Report + Database local · {json_path.name}")
             bias = report["flow"]["bias"]
             stage = report["flow"]["stage"]
             quality = report["data_quality"]["status"]
@@ -37500,34 +37404,15 @@ class App:
                 kind, payload = self.events.get_nowait()
                 if kind == "market_database_sync_done":
                     self._market_database_sync_active = False
-                    status = str(payload.get("status") or "").upper()
-                    pending = payload.get("pending_months") or MonthlyMarketDatabase(ROOT_DIR).pending_months()
-                    if status == "SYNCED":
-                        synced = [str(item.get("month")) for item in payload.get("partitions", [])]
-                        self.analysis_status_var.set(
-                            "Market database đã đồng bộ GitHub Release · " + (", ".join(synced) or "latest")
-                        )
-                        self.status.set(
-                            "BINANCE MARKET DATABASE · GitHub Release synced · " + (", ".join(synced) or "")
-                        )
-                    else:
-                        self.analysis_status_var.set(
-                            "Database đã lưu local · chờ GitHub token/kết nối · "
-                            + ", ".join(str(x) for x in pending)
-                        )
-                    # A second ANALYZE may have appended rows while the upload was running.
-                    if pending and getattr(self, "_github_token", None):
-                        self.root.after(
-                            1200,
-                            lambda p=list(pending): self._start_market_database_sync({"months": p}),
-                        )
+                    self.analysis_status_var.set("Market database được giữ local · không có GitHub DB sync.")
+                    self.status.set("BINANCE MARKET DATABASE · LOCAL ONLY")
                 elif kind == "market_database_sync_error":
                     self._market_database_sync_active = False
                     error_text = str(payload.get("message") or "Unknown database sync error")
                     self.analysis_status_var.set(
-                        "Database đã lưu local · GitHub sync pending · " + error_text[:150]
+                        "Market database vẫn được giữ local · " + error_text[:150]
                     )
-                    self.status.set("BINANCE MARKET DATABASE · sync pending · " + error_text[:180])
+                    self.status.set("BINANCE MARKET DATABASE · LOCAL ONLY · " + error_text[:180])
                 elif kind == "github_replay_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()
@@ -37569,7 +37454,7 @@ class App:
                     report_result = payload.get("report") or {}
                     database_result = payload.get("database") or {}
                     report_ok = report_result.get("status") == "UPLOADED"
-                    database_ok = database_result.get("status") in ("SYNCED", "UP_TO_DATE")
+                    database_ok = database_result.get("status") == "LOCAL_ONLY"
                     status_codes = {
                         report_result.get("status_code"),
                         database_result.get("status_code"),
@@ -37586,32 +37471,22 @@ class App:
                         report_line = "FULL REPORT: FAILED · " + str(
                             report_result.get("error") or "Không rõ lỗi"
                         )
-                    if database_result.get("status") == "SYNCED":
-                        months = database_result.get("months") or []
-                        db_line = "MARKET DATABASE: SYNCED · " + (
-                            ", ".join(months) if months else "không có partition mới"
-                        )
-                    elif database_result.get("status") == "UP_TO_DATE":
-                        db_line = "MARKET DATABASE: UP TO DATE · không có partition chờ upload"
+                    if database_result.get("status") == "LOCAL_ONLY":
+                        db_line = "MARKET DATABASE: LOCAL ONLY · SQLite stays on this PC; no Release upload."
                     else:
-                        pending = database_result.get("pending_months") or []
-                        db_line = "MARKET DATABASE: FAILED · " + str(
-                            database_result.get("error") or "Không rõ lỗi"
-                        )
-                        if pending:
-                            db_line += " · còn chờ: " + ", ".join(pending)
+                        db_line = "MARKET DATABASE: NOT UPLOADED · local SQLite is preserved."
                     message = report_line + "\n\n" + db_line
                     prefix = "Auto upload" if payload.get("automatic") else "Upload thủ công"
                     if report_ok and database_ok:
-                        self.analysis_status_var.set(prefix + " Report + Database thành công.")
-                        self.status.set("Đã upload Full Report + Market Database lên GitHub.")
+                        self.analysis_status_var.set(prefix + " Full Report thành công · Database giữ local.")
+                        self.status.set("Đã upload Full Report · SQLite market database vẫn local.")
                         if not payload.get("automatic"):
-                            messagebox.showinfo("UPLOAD REPORT + DATABASE · SUCCESS", message)
+                            messagebox.showinfo("UPLOAD REPORT · SUCCESS", message)
                     else:
                         self.analysis_status_var.set(prefix + " chưa hoàn tất · xem trạng thái từng phần.")
                         self.status.set("GitHub upload một phần thất bại · dữ liệu lỗi vẫn được giữ local.")
                         if not payload.get("automatic"):
-                            messagebox.showwarning("UPLOAD REPORT + DATABASE · PARTIAL", message)
+                            messagebox.showwarning("UPLOAD REPORT · FAILED", message)
                 elif kind == "github_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()

@@ -8,8 +8,8 @@ echo             BINANCE 1.0 - LOCAL MARKET COLLECTOR
 echo ============================================================
 echo.
 echo This runs Binance API collection from this Windows network.
-echo GitHub token is read from github_token.dpapi using Windows DPAPI.
-echo No token is written to this BAT or passed as a command-line value.
+echo Monthly SQLite data is saved locally only in market_database_local.
+echo No GitHub token is required. No database restore or upload is performed.
 echo.
 if not exist "%~dp0binance_market_collector.py" (
   echo [ERROR] Missing binance_market_collector.py. Run UPDATE_Binance_1.0.bat first.

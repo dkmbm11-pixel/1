@@ -1,44 +1,17 @@
-name: Collect Binance Market Database
+name: Binance Market Database Collection (Local Only)
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch:
-  # Run once immediately when the collector/database implementation changes.
-  # Release and manifest writes do not match these paths, so this cannot loop.
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/collect-binance-market-data.yml"
-      - "binance_market_collector.py"
-      - "binance_market_database.py"
 
 permissions:
-  contents: write
-
-concurrency:
-  group: binance-market-database-collector
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  collect:
-    # Set the Actions variable to a JSON label array to use a Binance-permitted runner.
-    # Default remains GitHub-hosted until that repository variable is configured.
-    runs-on: ${{ fromJSON(vars.BINANCE_COLLECTOR_RUNNER_LABELS || '["ubuntu-latest"]') }}
-    timeout-minutes: 25
+  local-only:
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout Binance 1.0 source
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-
-      - name: Collect and backfill Binance API data
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}
+      - name: Explain local-only database policy
         run: |
-          python -m py_compile binance_market_database.py binance_market_collector.py
-          python binance_market_collector.py
+          echo "Binance 1.0 market database collection now runs on the user's Windows machine."
+          echo "This workflow intentionally does not call Binance APIs, restore GitHub Releases, or upload SQLite files."
+          echo "Use RUN_LOCAL_COLLECTOR_Binance_1.0.bat to append data to local market_database_local."

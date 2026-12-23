@@ -933,14 +933,24 @@ def _collect_top_trader(manager, now_ms, api_key=None):
     return results
 
 
-def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
+def collect(project_root, token=None, repository=DATABASE_REPOSITORY, api_key=None,
             bootstrap_days_1m=7, bootstrap_days_ohlc=30,
-            collector_source="GITHUB_ACTIONS"):
+            collector_source="GITHUB_ACTIONS", local_only=None):
     # A new run gets fresh attempts in case the runner location or API routing changed.
     _reset_collector_request_state()
     now_ms = utc_now_ms()
     manager = MonthlyMarketDatabase(project_root)
-    restored = restore_recent_months(project_root, token, repository, count=2)
+    if local_only is None:
+        local_only = str(collector_source or "").upper() in {"LOCAL", "LOCAL_WINDOWS"}
+    local_only = bool(local_only)
+    if local_only:
+        # Do not fetch monthly Release assets: local SQLite is the sole archive.
+        restored = []
+    else:
+        token = str(token or "").strip()
+        if not token:
+            raise ValueError("GitHub token is required when remote database sync mode is enabled.")
+        restored = restore_recent_months(project_root, token, repository, count=2)
     results = []
     changed_months = set()
 
@@ -997,6 +1007,7 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         details={
             "collector": str(collector_source or "GITHUB_ACTIONS").upper(),
             "runtime": collector_runtime_metadata(collector=str(collector_source or "GITHUB_ACTIONS").upper()),
+            "database_storage_mode": "LOCAL_ONLY" if local_only else "GITHUB_RELEASE_SYNC",
             "restored_months": restored,
             "heatmap_stored": False,
             "partial": bool(failed_datasets),
@@ -1006,18 +1017,29 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
         },
     )
     changed_months.add(datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).strftime("%Y-%m"))
-    manager.mark_pending(changed_months)
+    if not local_only:
+        manager.mark_pending(changed_months)
     manager.write_local_manifest()
 
-    sync_result = sync_monthly_databases(
-        project_root, token, repository=repository, months=sorted(changed_months),
-    )
+    if local_only:
+        sync_result = {
+            "status": "LOCAL_ONLY",
+            "partitions": [],
+            "pending_months": [],
+            "remote_restore_attempted": False,
+            "remote_sync_attempted": False,
+        }
+    else:
+        sync_result = sync_monthly_databases(
+            project_root, token, repository=repository, months=sorted(changed_months),
+        )
     return {
         "status": "PARTIAL" if failed_datasets else "SUCCESS",
         "run_id": run_id,
         "capture_status": capture_status,
         "failed_datasets": failed_datasets,
         "restored_months": restored,
+        "database_storage_mode": "LOCAL_ONLY" if local_only else "GITHUB_RELEASE_SYNC",
         "updated_months": sorted(changed_months),
         "datasets": results,
         "sync": sync_result,
@@ -1032,29 +1054,23 @@ def main(argv=None):
     parser.add_argument("--api-key", default=os.environ.get("BINANCE_API_KEY"))
     parser.add_argument(
         "--local", action="store_true",
-        help="Run on Windows and load the app's saved DPAPI GitHub token automatically.",
+        help="Run on Windows using local SQLite only; do not restore or sync database data through GitHub.",
     )
     parser.add_argument("--bootstrap-days-1m", type=int, default=7)
     parser.add_argument("--bootstrap-days-ohlc", type=int, default=30)
     args = parser.parse_args(argv)
-    token = args.token or os.environ.get("GITHUB_TOKEN")
-    if args.local and not token:
-        try:
-            token = load_github_token_from_dpapi_file(
-                Path(args.root) / "github_token.dpapi",
-            )
-        except Exception as exc:
-            parser.error(f"Could not load the saved local GitHub token: {type(exc).__name__}: {exc}")
-    if not token:
+    token = None if args.local else (args.token or os.environ.get("GITHUB_TOKEN"))
+    if not args.local and not token:
         parser.error(
-            "GitHub token is required. Use --local with the Binance 1.0 saved token, "
-            "or provide GITHUB_TOKEN for a scheduled runner."
+            "GitHub token is required only for legacy remote-sync mode. "
+            "Use --local for the recommended local-only Collector."
         )
     result = collect(
         args.root, token, repository=args.repository, api_key=args.api_key,
         bootstrap_days_1m=max(1, args.bootstrap_days_1m),
         bootstrap_days_ohlc=max(7, args.bootstrap_days_ohlc),
         collector_source="LOCAL_WINDOWS" if args.local else "GITHUB_ACTIONS",
+        local_only=bool(args.local),
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if str(result.get("status") or "").upper() == "PARTIAL":

@@ -31,92 +31,50 @@ SPEC.loader.exec_module(APP)
 
 
 
-class CombinedGitHubUploadTests(unittest.TestCase):
-    def test_combined_upload_sends_report_and_all_pending_database_partitions(self):
+class ReportUploadLocalDatabaseTests(unittest.TestCase):
+    def test_report_upload_never_syncs_pending_database_partitions(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
             manager.mark_pending(["2026-12", "2027-01"])
             with patch.object(APP, "upload_report_to_github", return_value={
                 "commit_sha": "report-commit", "created": False,
                 "url": "https://github.com/dkmbm11-pixel/1/blob/main/binance_report",
-            }) as upload_report, patch.object(APP, "sync_monthly_databases", return_value={
-                "status": "SYNCED",
-                "partitions": [{"month": "2026-12"}, {"month": "2027-01"}],
-                "pending_months": [],
-            }) as upload_database:
+            }) as upload_report, patch.object(APP, "sync_monthly_databases") as upload_database:
                 result = APP.upload_report_and_market_database_to_github(
                     temp, "test-token", "FULL REPORT",
                 )
             self.assertEqual(result["status"], "SYNCED")
             self.assertEqual(result["report"]["status"], "UPLOADED")
-            self.assertEqual(result["database"]["status"], "SYNCED")
-            self.assertEqual(result["database"]["months"], ["2026-12", "2027-01"])
+            self.assertEqual(result["database"]["status"], "LOCAL_ONLY")
+            self.assertEqual(result["database"]["storage"], "market_database_local")
             upload_report.assert_called_once_with(
                 "test-token", "FULL REPORT", repository=APP.GITHUB_REPORT_REPOSITORY,
             )
-            upload_database.assert_called_once_with(
-                temp, "test-token", repository=APP.GITHUB_REPORT_REPOSITORY,
-                months=["2026-12", "2027-01"],
-            )
+            upload_database.assert_not_called()
+            self.assertEqual(manager.pending_months(), ["2026-12", "2027-01"])
 
-    def test_database_upload_is_attempted_even_when_report_upload_fails(self):
+    def test_failed_report_upload_does_not_attempt_database_sync(self):
         with tempfile.TemporaryDirectory() as temp:
-            manager = MARKET_DB.MonthlyMarketDatabase(temp)
-            manager.mark_pending(["2026-12"])
             with patch.object(
                 APP, "upload_report_to_github", side_effect=RuntimeError("report rejected"),
-            ), patch.object(APP, "sync_monthly_databases", return_value={
-                "status": "SYNCED",
-                "partitions": [{"month": "2026-12"}],
-                "pending_months": [],
-            }) as upload_database:
+            ), patch.object(APP, "sync_monthly_databases") as upload_database:
                 result = APP.upload_report_and_market_database_to_github(
                     temp, "test-token", "FULL REPORT",
                 )
-            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(result["status"], "FAILED")
             self.assertEqual(result["report"]["status"], "FAILED")
-            self.assertEqual(result["database"]["status"], "SYNCED")
-            upload_database.assert_called_once()
-
-    def test_failed_database_upload_keeps_pending_months_visible(self):
-        with tempfile.TemporaryDirectory() as temp:
-            manager = MARKET_DB.MonthlyMarketDatabase(temp)
-            manager.mark_pending(["2026-12"])
-            with patch.object(APP, "upload_report_to_github", return_value={
-                "commit_sha": "report-commit", "created": True, "url": "https://example.test/report",
-            }), patch.object(
-                APP, "sync_monthly_databases", side_effect=RuntimeError("release unavailable"),
-            ):
-                result = APP.upload_report_and_market_database_to_github(
-                    temp, "test-token", "FULL REPORT",
-                )
-            self.assertEqual(result["status"], "PARTIAL")
-            self.assertEqual(result["report"]["status"], "UPLOADED")
-            self.assertEqual(result["database"]["status"], "FAILED")
-            self.assertEqual(result["database"]["pending_months"], ["2026-12"])
-            self.assertEqual(manager.pending_months(), ["2026-12"])
-
-    def test_no_pending_database_is_reported_as_up_to_date(self):
-        with tempfile.TemporaryDirectory() as temp:
-            with patch.object(APP, "upload_report_to_github", return_value={
-                "commit_sha": "report-commit", "created": False, "url": "https://example.test/report",
-            }), patch.object(APP, "sync_monthly_databases") as upload_database:
-                result = APP.upload_report_and_market_database_to_github(
-                    temp, "test-token", "FULL REPORT",
-                )
-            self.assertEqual(result["status"], "SYNCED")
-            self.assertEqual(result["database"]["status"], "UP_TO_DATE")
+            self.assertEqual(result["database"]["status"], "LOCAL_ONLY")
             upload_database.assert_not_called()
 
-    def test_app_uses_combined_upload_for_manual_and_auto_report_paths(self):
+    def test_app_exposes_report_only_upload_and_keeps_replay_restore_local(self):
         source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('text="UPLOAD REPORT + DB"', source)
-        self.assertIn('text="TỰ UPLOAD REPORT + DB"', source)
+        self.assertIn('text="UPLOAD REPORT"', source)
+        self.assertIn('text="TỰ UPLOAD REPORT"', source)
+        self.assertNotIn('text="UPLOAD REPORT + DB"', source)
         self.assertIn('self.upload_analysis_report_to_github(automatic=True)', source)
         self.assertIn('upload_report_and_market_database_to_github(', source)
-        self.assertNotIn(
-            'self._start_market_database_sync(market_database_capture)', source,
-        )
+        self.assertIn('"LOCAL_ONLY_NO_REMOTE_RESTORE"', source)
+        self.assertNotIn('restore_database_range(\n                        ROOT_DIR', source)
 
 
 class DecisionEngineInputIntegrityTests(unittest.TestCase):
@@ -9667,6 +9625,9 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             )
 
             manifest = manager.write_local_manifest()
+            self.assertEqual(manifest["storage_mode"], "LOCAL_ONLY")
+            self.assertFalse(manifest["remote_release_sync_enabled"])
+            self.assertEqual(manifest["pending_sync_months"], [])
             latest = manifest["latest_collector_run"]
             serialized = json.dumps(latest, ensure_ascii=False)
 
@@ -10341,6 +10302,28 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
 
 
 class BinanceMarketCollectorGapTests(unittest.TestCase):
+    def test_local_collector_never_restores_or_syncs_monthly_github_releases(self):
+        with tempfile.TemporaryDirectory() as temp:
+            def fake_kline(manager, market, interval, *args, **kwargs):
+                return {
+                    "dataset": f"{market}:{interval}",
+                    "status": "READY",
+                    "inserted": 1,
+                    "months": ["2026-12"],
+                }
+            with patch.object(MARKET_COLLECTOR, "restore_recent_months") as restore_remote, patch.object(MARKET_COLLECTOR, "sync_monthly_databases") as sync_remote, patch.object(MARKET_COLLECTOR, "_collect_klines_safely", side_effect=fake_kline), patch.object(MARKET_COLLECTOR, "_collect_funding", return_value={"dataset": "funding_rate", "status": "READY", "inserted": 1, "months": []}), patch.object(MARKET_COLLECTOR, "_collect_open_interest", return_value={"dataset": "open_interest", "status": "READY", "inserted": 1, "months": []}), patch.object(MARKET_COLLECTOR, "_collect_top_trader", return_value=[]):
+                result = MARKET_COLLECTOR.collect(temp, token=None, collector_source="LOCAL_WINDOWS", local_only=True)
+            self.assertEqual(result["status"], "SUCCESS")
+            self.assertEqual(result["database_storage_mode"], "LOCAL_ONLY")
+            self.assertEqual(result["sync"]["status"], "LOCAL_ONLY")
+            self.assertFalse(result["sync"]["remote_restore_attempted"])
+            self.assertFalse(result["sync"]["remote_sync_attempted"])
+            restore_remote.assert_not_called()
+            sync_remote.assert_not_called()
+            local_manifest = MARKET_DB.MonthlyMarketDatabase(temp).write_local_manifest()
+            self.assertEqual(local_manifest["storage_mode"], "LOCAL_ONLY")
+            self.assertFalse(local_manifest["remote_release_sync_enabled"])
+
     def test_collector_continues_after_spot_endpoint_is_blocked_and_records_partial_run(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(MARKET_COLLECTOR, "restore_recent_months", return_value=[]), \
@@ -10849,6 +10832,18 @@ class CollectorRuntimeAuditTests(unittest.TestCase):
         }):
             self.assertEqual(MARKET_COLLECTOR.main(["--token", "test-token"]), 0)
 
+    def test_local_collector_cli_does_not_load_or_require_a_github_token(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(MARKET_COLLECTOR, "collect", return_value={
+                "status": "SUCCESS", "failed_datasets": [], "database_storage_mode": "LOCAL_ONLY",
+            }) as collect, patch.object(MARKET_COLLECTOR, "load_github_token_from_dpapi_file") as token_loader:
+                code = MARKET_COLLECTOR.main(["--local", "--root", temp])
+            self.assertEqual(code, 0)
+            token_loader.assert_not_called()
+            self.assertIsNone(collect.call_args.args[1])
+            self.assertTrue(collect.call_args.kwargs["local_only"])
+            self.assertEqual(collect.call_args.kwargs["collector_source"], "LOCAL_WINDOWS")
+
     def test_local_collector_reads_the_apps_current_user_dpapi_token_format(self):
         self.assertEqual(
             MARKET_COLLECTOR.GITHUB_TOKEN_FILE_MAGIC,
@@ -10912,19 +10907,19 @@ class CollectorRuntimeAuditTests(unittest.TestCase):
                     inventory["latest_collector_run"]["details"]["collector"],
                     collector_marker,
                 )
-    def test_collector_workflow_supports_configurable_runner_with_safe_default(self):
+    def test_collector_workflow_is_manual_only_and_cannot_upload_database_files(self):
         workflow_path = (
             Path(__file__).resolve().parent
             / ".github" / "workflows" / "collect-binance-market-data.yml"
         )
         source = workflow_path.read_text(encoding="utf-8")
-        self.assertIn(
-            "runs-on: ${{ fromJSON(vars.BINANCE_COLLECTOR_RUNNER_LABELS || '[\"ubuntu-latest\"]') }}",
-            source,
-        )
-        self.assertIn("BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}", source)
         self.assertIn("workflow_dispatch:", source)
-
+        self.assertNotIn("schedule:", source)
+        self.assertNotIn("push:", source)
+        self.assertIn("contents: read", source)
+        self.assertNotIn("contents: write", source)
+        self.assertNotIn("GITHUB_TOKEN", source)
+        self.assertIn("does not call Binance APIs", source)
 
 
 class ReplayCollectorFreshnessAuditTests(unittest.TestCase):
