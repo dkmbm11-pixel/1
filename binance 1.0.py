@@ -19031,12 +19031,28 @@ class HistoricalReplayEngine:
         return path_audit, chart_data
 
     @staticmethod
-    def _render_replay_chart_html(chart_data, path_audit=None):
+    def _render_replay_chart_html(chart_data, path_audit=None, execution_audit=None):
         """Render an offline, self-contained 4H/15M/1M Replay chart and event browser."""
         if not isinstance(chart_data, dict):
             return ""
         data = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         audit = path_audit if isinstance(path_audit, dict) else {}
+        execution = execution_audit if isinstance(execution_audit, dict) else {}
+        failure_diagnosis = execution.get("entry_failure_diagnosis")
+        failure_diagnosis = failure_diagnosis if isinstance(failure_diagnosis, dict) else {}
+        stop_touch_profile = {
+            "status": failure_diagnosis.get("status", "UNAVAILABLE"),
+            "axes_schema_version": failure_diagnosis.get("axes_schema_version"),
+            "stop_case_count": failure_diagnosis.get("stop_case_count", 0),
+            "diagnosed_case_count": failure_diagnosis.get("diagnosed_case_count", 0),
+            "insufficient_evidence_count": failure_diagnosis.get("insufficient_evidence_count", 0),
+            "stop_touch_candle_behavior": failure_diagnosis.get("stop_touch_candle_behavior") or {},
+            "by_source": failure_diagnosis.get("by_source") or {},
+            "by_side": failure_diagnosis.get("by_side") or {},
+        }
+        stop_touch_data = json.dumps(
+            stop_touch_profile, ensure_ascii=False, separators=(",", ":")
+        ).replace("</", "<\\/")
         summary = (
             "4H candles: " + str(len(chart_data.get("candles_4h") or []))
             + " · System events: " + str(len(chart_data.get("system_events") or []))
@@ -19127,11 +19143,42 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <h3>Recovery rates stratified by side and source</h3>
 <div id="recoveryStrataSummary" class="muted">Descriptive strata; no causal or risk-adjusted interpretation.</div>
 <div class="tablewrap"><table id="recoveryStrataTable"><thead><tr><th>Stratification</th><th>Group</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>
+<div class="muted">Đo hình học nến 1M chạm Stop bằng OHLC. Close reclaim chỉ mô tả giá đóng cửa của chính nến đó; không xác nhận thứ tự intrabar, lệnh Stop thực tế hay kết luận Stop đặt sai. TP1 sau Stop được thống kê riêng.</div>
+<div id="stopTouchSummary" class="muted">Loading EFD 2.1 profile...</div>
+<h3>Wick penetration beyond Stop</h3>
+<div class="tablewrap"><table id="stopTouchBucketTable"><thead><tr><th>Wick penetration</th><th>Cases</th></tr></thead><tbody></tbody></table></div>
+<h3>By V2 source</h3>
+<div class="tablewrap"><table id="stopTouchBySource"><thead><tr><th>Source</th><th>Stop cases</th><th>Close reclaim</th><th>Reclaim rate</th><th>Median wick (R)</th><th>Max wick (R)</th><th>TP1 after Stop</th></tr></thead><tbody></tbody></table></div>
+<h3>By side</h3>
+<div class="tablewrap"><table id="stopTouchBySide"><thead><tr><th>Side</th><th>Stop cases</th><th>Close reclaim</th><th>Reclaim rate</th><th>Median wick (R)</th><th>Max wick (R)</th><th>TP1 after Stop</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Post-Entry path audit</h2><div class="muted">MFE/MAE to the first SL/TP1 touch use only candles closing after the Entry-touch candle. Full-window excursions are separate. Click any case to open its 1M Entry window.</div>
 <div class="tablewrap"><table id="cases"><thead><tr><th>Setup</th><th>Side</th><th>Source</th><th>Major context</th><th>Major role</th><th>Intermediate context</th><th>Outcome</th><th>Path</th><th>MFE R</th><th>MAE R</th><th>First event</th><th>Observed min</th></tr></thead><tbody></tbody></table></div></div>
 <script>
-const D=__DATA__, $=id=>document.getElementById(id), canvas=$("chart"),ctx=canvas.getContext("2d");
+const D=__DATA__, EFD=__EFD__, $=id=>document.getElementById(id), canvas=$("chart"),ctx=canvas.getContext("2d");
 $("summary").textContent="__SUMMARY__";
+function efdNum(value,digits=2){return value===null||value===undefined||value===""||!Number.isFinite(Number(value))?"—":Number(value).toFixed(digits);}
+function efdCell(value){return value===null||value===undefined||value===""?"—":String(value);}
+function efdFillTable(id,rows){
+ const body=$(id).querySelector("tbody");body.innerHTML="";
+ rows.forEach(values=>{const tr=document.createElement("tr");values.forEach(value=>{const td=document.createElement("td");td.textContent=efdCell(value);tr.appendChild(td);});body.appendChild(tr);});
+}
+function renderEfdStopTouchProfile(){
+ const p=EFD.stop_touch_candle_behavior||{};
+ const ready=EFD.axes_schema_version==="EFD_2.1_FOUR_INDEPENDENT_AXES_STOP_TOUCH_PROFILE"&&Number(p.stop_touch_candle_observation_count||0)>=0;
+ if(!ready){$("stopTouchSummary").textContent="EFD 2.1 aggregate profile unavailable in this Replay artifact. Regenerate Replay with the updated Binance 1.0 source.";return;}
+ const reclaimN=Number(p.close_reclaimed_stop_count||0),reclaimObs=Number(p.close_reclaim_observation_count||0);
+ $("stopTouchSummary").textContent="Status "+efdCell(EFD.status)+" · Stop-before-TP1 cases "+efdCell(EFD.stop_case_count)+" · Diagnosed "+efdCell(EFD.diagnosed_case_count)+" · Insufficient evidence "+efdCell(EFD.insufficient_evidence_count)+" · Stop-touch observations "+efdCell(p.stop_touch_candle_observation_count)+" · Close reclaim "+reclaimN+"/"+reclaimObs+" ("+efdNum(p.close_reclaim_rate_pct)+"%) · Median wick "+efdNum(p.median_stop_wick_penetration_r,4)+"R · Max wick "+efdNum(p.max_stop_wick_penetration_r,4)+"R";
+ const labels=[["NO_WICK_BEYOND_STOP","No wick beyond Stop"],["0_TO_0_10R","0–0.10R"],["0_10_TO_0_25R","0.10–0.25R"],["0_25_TO_0_50R","0.25–0.50R"],["0_50R_OR_MORE","≥0.50R"]];
+ efdFillTable("stopTouchBucketTable",labels.map(([key,label])=>[label,(p.wick_penetration_bucket_counts||{})[key]??0]));
+ const groupRows=map=>Object.entries(map||{}).sort((a,b)=>a[0].localeCompare(b[0])).map(([name,group])=>{
+  const x=group.stop_touch_candle_behavior||{};
+  return [name,group.stop_case_count??"—",String(x.close_reclaimed_stop_count??0)+"/"+String(x.close_reclaim_observation_count??0),x.close_reclaim_rate_pct==null?"—":efdNum(x.close_reclaim_rate_pct)+"%",efdNum(x.median_stop_wick_penetration_r,4),efdNum(x.max_stop_wick_penetration_r,4),group.post_stop_tp1_reached_count??0];
+ });
+ efdFillTable("stopTouchBySource",groupRows(EFD.by_source));
+ efdFillTable("stopTouchBySide",groupRows(EFD.by_side));
+}
+renderEfdStopTouchProfile();
 const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
 const categoryEnabled=category=>{const el=document.querySelector('[data-event-category="'+category+'"]');return !!(el&&el.checked);};
 const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316",stop:"#fb7185",reclaim:"#facc15",tp1_hit:"#34d399"}[x.kind]||"#94a3b8");
@@ -19522,7 +19569,7 @@ eventSearch.addEventListener("input",()=>renderEventHistory(true));
 $("eventPrev").addEventListener("click",()=>{eventPage=Math.max(0,eventPage-1);renderEventHistory();});
 $("eventNext").addEventListener("click",()=>{eventPage+=1;renderEventHistory();});
 renderEventHistory();
-</script></body></html>""".replace("__DATA__", data).replace("__SUMMARY__", summary)
+</script></body></html>""".replace("__DATA__", data).replace("__EFD__", stop_touch_data).replace("__SUMMARY__", summary)
 
     @staticmethod
     def _build_4h_multilayer_swing_map(candles, engine_cls, as_of_ms=None):
@@ -30259,9 +30306,11 @@ renderEventHistory();
         csv_tmp = output_dir / (csv_path.name + ".tmp")
         chart_path = output_dir / "BTCUSDT_LATEST_REPLAY_CHART.html"
         chart_tmp = output_dir / (chart_path.name + ".tmp")
+        report_summary = result.get("summary") or {}
         chart_html = HistoricalReplayEngine._render_replay_chart_html(
             result.get("chart_data"),
-            (result.get("summary") or {}).get("chart_price_path_audit"),
+            report_summary.get("chart_price_path_audit"),
+            report_summary.get("entry_decision_ohlc_execution_audit"),
         )
         chart_written = bool(chart_html)
         if chart_written:
