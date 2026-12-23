@@ -3725,9 +3725,10 @@ class HistoricalReplayTests(unittest.TestCase):
     def test_metric_timestamp_cadence_profile_reports_mixed_5m_and_15m_intervals(self):
         start = 1_800_000_000_000
         step_5m = 5 * 60 * 1000
+        offsets = (0, 1, 2, 5, 6, 9, 10)
         rows = [
             {"timestamp": start + index * step_5m}
-            for index in range(7)
+            for index in offsets
         ]
         # Duplicate timestamps are ignored in the cadence distribution.
         rows.append({"timestamp": start + 3 * step_5m})
