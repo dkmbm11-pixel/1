@@ -18959,6 +18959,79 @@ class HistoricalReplayEngine:
         shared_15m_candles = pack_panel_candles(detail_15m, fifteen_rows, fifteen_stamps)
         shared_1m_candles = pack_panel_candles(detail_1m, minute_rows, minute_stamps)
 
+        def build_candle_scope_audit(source_rows, shared_rows, panels, replay_rows=None):
+            source_times = [int(row["time_ms"]) for row in source_rows]
+            shared_times_list = [int(row["time_ms"]) for row in shared_rows]
+            source_times_set = set(source_times)
+            shared_times = set(shared_times_list)
+            panel_union_times = set()
+            for panel in panels:
+                panel_start = stamp(panel.get("candle_start_ms"))
+                panel_end = stamp(panel.get("candle_end_ms"))
+                if panel_start is None or panel_end is None or panel_end < panel_start:
+                    continue
+                panel_union_times.update(
+                    time_ms for time_ms in source_times_set
+                    if panel_start <= time_ms <= panel_end
+                )
+            replay_times = (
+                {int(row["time_ms"]) for row in replay_rows}
+                if replay_rows is not None else set()
+            )
+            panel_missing = panel_union_times - shared_times
+            shared_outside_panels = shared_times - panel_union_times
+            replay_outside_panels = replay_times - panel_union_times
+            replay_in_panels = replay_times & panel_union_times
+            duplicate_shared = len(shared_times_list) - len(shared_times)
+            duplicate_source = len(source_times) - len(source_times_set)
+            return {
+                "status": (
+                    "PASS"
+                    if not panel_missing and not shared_outside_panels and duplicate_shared == 0
+                    else "DEGRADED"
+                ),
+                "source_candle_count": len(source_rows),
+                "source_unique_timestamp_count": len(source_times_set),
+                "source_duplicate_timestamp_count": duplicate_source,
+                "shared_detail_candle_count": len(shared_rows),
+                "shared_unique_timestamp_count": len(shared_times),
+                "shared_duplicate_timestamp_count": duplicate_shared,
+                "detail_panel_count": len(panels),
+                "detail_window_source_candle_count": len(panel_union_times),
+                "detail_window_missing_from_shared_count": len(panel_missing),
+                "shared_outside_detail_windows_count": len(shared_outside_panels),
+                "replay_scope_candle_count": len(replay_rows) if replay_rows is not None else None,
+                "replay_scope_in_detail_windows_count": len(replay_in_panels) if replay_rows is not None else None,
+                "replay_scope_outside_detail_windows_count": len(replay_outside_panels) if replay_rows is not None else None,
+                "shared_context_outside_replay_scope_count": (
+                    len(shared_times - replay_times) if replay_rows is not None else None
+                ),
+                "replay_scope_detail_coverage_pct": (
+                    round(len(replay_in_panels) / len(replay_times) * 100, 2)
+                    if replay_rows is not None and replay_times else None
+                ),
+            }
+
+        scope_15m = build_candle_scope_audit(
+            fifteen_rows, shared_15m_candles, detail_15m, replay_rows=chart_15m,
+        )
+        scope_1m = build_candle_scope_audit(
+            minute_rows, shared_1m_candles, detail_1m,
+        )
+        chart_candle_scope_audit = {
+            "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+            "status": "PASS" if scope_15m["status"] == "PASS" and scope_1m["status"] == "PASS" else "DEGRADED",
+            "diagnostic_only": True,
+            "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+            "15m": scope_15m,
+            "1m": scope_1m,
+            "scope_note": (
+                "HTML 15M/1M arrays contain the deduplicated union of selected Entry and Major-pivot detail windows. "
+                "Replay candles outside those windows are intentionally not embedded in the detail arrays; the CSV "
+                "retains the full 15M Replay timeline. Panel-window candles must all be present in the shared arrays."
+            ),
+        }
+
         path_audit = {
             "status": "READY" if path_cases else "NO_EXECUTION_CASES",
             "version": "CHART_PRICE_PATH_AUDIT_1.0",
@@ -18983,6 +19056,7 @@ class HistoricalReplayEngine:
             ),
             "execution_fill_status": "ESTIMATED_OHLC_TOUCH_NOT_VERIFIED_EXCHANGE_FILL",
             "verified_fill_count": 0,
+            "chart_candle_scope_audit": chart_candle_scope_audit,
             "candles": {
                 "4h_overview_count": len(chart_4h), "15m_source_count": len(chart_15m),
                 "1m_source_count": len(minute_rows),
@@ -19013,6 +19087,8 @@ class HistoricalReplayEngine:
                 "15M and 1M detail panels include every V2 case with an Entry timestamp, as well as Major pivot context; the CSV retains the full timeline.",
                 "All timestamped system events are stored once in the global chart event log; each detail panel references its time window instead of duplicating event records.",
                 "15M and 1M OHLC windows are stored as deduplicated shared candle arrays with panel time bounds.",
+                "The shared HTML candle arrays contain only the union of selected detail windows; candles outside those windows are intentionally omitted from the detail payload, while the CSV retains the full Replay timeline.",
+                "A chart candle-scope audit verifies that every source candle inside a detail-panel range is present in the shared array; it does not treat intentionally omitted out-of-window candles as missing data.",
                 "Major Turn and Major Structure Break are evaluated as separate retrospective cohorts; Intermediate labels are context-only and cannot create Entry.",
             ],
         }
@@ -19032,6 +19108,7 @@ class HistoricalReplayEngine:
                     "stop_recovery_structure_wick_audit"
                 ) or {}
             ),
+            "chart_candle_scope_audit": chart_candle_scope_audit,
         }
         return path_audit, chart_data
 
@@ -19058,6 +19135,20 @@ class HistoricalReplayEngine:
         stop_touch_data = json.dumps(
             stop_touch_profile, ensure_ascii=False, separators=(",", ":")
         ).replace("</", "<\\/")
+        scope_audit = chart_data.get("chart_candle_scope_audit") or {}
+        scope_15m = scope_audit.get("15m") or {}
+        scope_1m = scope_audit.get("1m") or {}
+        scope_summary = (
+            "Audit " + str(scope_audit.get("status") or "UNAVAILABLE")
+            + " · 15M full Replay candles: " + str(scope_15m.get("replay_scope_candle_count") or 0)
+            + " · 15M candles in selected detail windows: " + str(scope_15m.get("replay_scope_in_detail_windows_count") or 0)
+            + " · Replay candles outside detail windows: " + str(scope_15m.get("replay_scope_outside_detail_windows_count") or 0)
+            + " · Context candles outside Replay interval: " + str(scope_15m.get("shared_context_outside_replay_scope_count") or 0)
+            + " · Missing 15M panel candles: " + str(scope_15m.get("detail_window_missing_from_shared_count") or 0)
+            + " · 1M detail panels: " + str(scope_1m.get("detail_panel_count") or 0)
+            + " · Missing 1M panel candles: " + str(scope_1m.get("detail_window_missing_from_shared_count") or 0)
+            + ". " + str(scope_audit.get("scope_note") or "The CSV retains the full Replay timeline.")
+        )
         summary = (
             "4H candles: " + str(len(chart_data.get("candles_4h") or []))
             + " · System events: " + str(len(chart_data.get("system_events") or []))
@@ -19093,6 +19184,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <h1>BTCUSDT · Binance 1.0 Chart Replay Audit</h1>
 <div class="muted">API OHLC → all system events → case-specific 15M/1M inspection → post-Entry price-path metrics. Diagnostic only; V2 Entry authority is unchanged.</div>
 <div class="panel"><div id="summary" class="muted">__SUMMARY__</div></div>
+<div class="panel"><h2>Replay candle scope audit</h2><div id="chartCandleScopeSummary" class="muted">__CHART_SCOPE_AUDIT__</div></div>
 <div class="toolbar">
 <label>View <select id="view"><option value="4h">4H · full replay overview</option><option value="15m">15M · all Entry cases + Major pivots</option><option value="1m">1M · Entry + Stop→TP1 recovery windows</option></select></label>
 <label>Window <select id="window"></select></label>
@@ -19620,7 +19712,7 @@ eventSearch.addEventListener("input",()=>renderEventHistory(true));
 $("eventPrev").addEventListener("click",()=>{eventPage=Math.max(0,eventPage-1);renderEventHistory();});
 $("eventNext").addEventListener("click",()=>{eventPage+=1;renderEventHistory();});
 renderEventHistory();
-</script></body></html>""".replace("__DATA__", data).replace("__EFD__", stop_touch_data).replace("__SUMMARY__", summary)
+</script></body></html>""".replace("__DATA__", data).replace("__EFD__", stop_touch_data).replace("__SUMMARY__", summary).replace("__CHART_SCOPE_AUDIT__", scope_summary)
 
     @staticmethod
     def _build_4h_multilayer_swing_map(candles, engine_cls, as_of_ms=None):
