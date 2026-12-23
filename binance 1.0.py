@@ -15516,7 +15516,7 @@ class HistoricalReplayProvider:
         cls, market, interval, start_ms, end_ms, cancel_event=None,
         database_fallback_callback=None, source_audit=None,
     ):
-        """Fetch Binance first; consult monthly SQLite only when API candles are incomplete."""
+        """Fetch API first, monthly SQLite second, and private Vision cache only for remaining gaps."""
         interval_ms = cls.INTERVAL_MS[interval]
         now_ms = int(time.time() * 1000)
         first_expected = ((int(start_ms) + interval_ms - 1) // interval_ms) * interval_ms
@@ -15910,8 +15910,10 @@ class HistoricalReplayProvider:
             "ohlcv_source_audit": ohlcv_source_audit,
             "binance_source_policy": {
                 "priority": "API_FIRST",
-                "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
+                "database_role": "SECONDARY_FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
+                "vision_archive_role": "THIRD_FALLBACK_FOR_REMAINING_OHLC_GAPS_LOCAL_ONLY",
                 "api_complete_dataset_uses_database": False,
+                "api_and_database_complete_dataset_uses_vision": False,
                 "coinglass_key_levels_role": "DATABASE_ARCHIVE_NON_API_SOURCE",
             },
             "historical_key_liquidation_snapshots": historical_key_liquidation,
@@ -30743,7 +30745,7 @@ renderEventHistory();
                 },
                 "key_liquidation_history": dataset.get("historical_key_liquidation_coverage") or {},
                 "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
-                "ohlc_source": "BINANCE_API_FIRST_WITH_MONTHLY_SQLITE_FALLBACK",
+                "ohlc_source": "BINANCE_API_FIRST_WITH_MONTHLY_SQLITE_THEN_PRIVATE_VISION_LOCAL_FALLBACK",
                 "ohlcv_source_audit": dataset.get("ohlcv_source_audit") or {},
                 "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
                 "binance_source_policy": dataset.get("binance_source_policy") or {
