@@ -148,6 +148,36 @@ INTERVAL_MS = {
     "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
 }
 
+# Single registry for every dataset the Collector is configured to persist.
+# SPOT:5m is a Replay flow input; SPOT:1m is retained for higher-resolution
+# spot flow research but is not itself consumed by the current Replay engine.
+COLLECTOR_KLINE_DATASETS = (
+    ("SPOT", "1m", "1m"),
+    ("SPOT", "5m", "ohlc"),
+    ("FUTURES", "1m", "1m"),
+    ("FUTURES", "5m", "ohlc"),
+    ("FUTURES", "15m", "ohlc"),
+    ("FUTURES", "1h", "ohlc"),
+    ("FUTURES", "4h", "ohlc"),
+    ("FUTURES", "1d", "ohlc"),
+)
+COLLECTOR_METRIC_DATASETS = (
+    "funding_rate",
+    "open_interest",
+    "top_trader_positions",
+    "top_trader_accounts",
+)
+
+
+def configured_collector_dataset_ids():
+    """Return dataset IDs configured by the Collector, regardless of last-run outcome."""
+    kline_ids = tuple(
+        ("BINANCE_SPOT:" if market == "SPOT" else "BINANCE_USDM_FUTURES:") + interval
+        for market, interval, _bootstrap_profile in COLLECTOR_KLINE_DATASETS
+    )
+    return kline_ids + COLLECTOR_METRIC_DATASETS
+
+
 
 class BinanceAPIRequestError(RuntimeError):
     """Binance endpoint failure with sanitized failover diagnostics."""
@@ -914,18 +944,15 @@ def collect(project_root, token, repository=DATABASE_REPOSITORY, api_key=None,
     results = []
     changed_months = set()
 
-    # High-resolution 1m candles preserve the source data for Spot/Futures flow proxies.
-    # Treat each endpoint independently: a geographically blocked Spot endpoint must
-    # not prevent attempts for Futures klines, funding, OI or Top Trader.
-    for market in ("SPOT", "FUTURES"):
-        result = _collect_klines_safely(manager, market, "1m", now_ms, bootstrap_days_1m)
-        results.append(result)
-        changed_months.update(result.get("months") or [])
-
-    # Store the main market-structure frames used by the Decision Engine and Replay.
-    for interval in ("5m", "15m", "1h", "4h", "1d"):
+    # Collect every registered OHLCV fallback independently. SPOT:5m is an
+    # explicit Replay flow input and must be archived alongside FUTURES:5m.
+    # A restricted endpoint must not prevent attempts against other datasets.
+    for market, interval, bootstrap_profile in COLLECTOR_KLINE_DATASETS:
+        bootstrap_days = (
+            bootstrap_days_1m if bootstrap_profile == "1m" else bootstrap_days_ohlc
+        )
         result = _collect_klines_safely(
-            manager, "FUTURES", interval, now_ms, bootstrap_days_ohlc,
+            manager, market, interval, now_ms, bootstrap_days,
         )
         results.append(result)
         changed_months.update(result.get("months") or [])
