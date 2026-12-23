@@ -17821,9 +17821,208 @@ class HistoricalReplayEngine:
                 ),
             }
 
+        def compact_factor_horizon(group, horizon):
+            metrics = ((group or {}).get("horizons") or {}).get(horizon) or {}
+            return {
+                "case_count": metrics.get("case_count", 0),
+                "complete_horizon_count": metrics.get("complete_horizon_count", 0),
+                "incomplete_horizon_count": metrics.get("incomplete_horizon_count", 0),
+                "profit_1r_first_count": metrics.get("profit_1r_first_count", 0),
+                "loss_1r_first_count": metrics.get("loss_1r_first_count", 0),
+                "same_candle_ambiguous_count": metrics.get("same_candle_ambiguous_count", 0),
+                "no_1r_touch_complete_horizon_count": metrics.get("no_1r_touch_complete_horizon_count", 0),
+                "unknown_incomplete_no_barrier_count": metrics.get("unknown_incomplete_no_barrier_count", 0),
+                "resolved_first_barrier_count": metrics.get("resolved_first_barrier_count", 0),
+                "profit_1r_first_rate_pct_of_resolved_barriers": metrics.get(
+                    "profit_1r_first_rate_pct_of_resolved_barriers"
+                ),
+                "profit_1r_first_wilson_95_ci_pct": metrics.get(
+                    "profit_1r_first_wilson_95_ci_pct"
+                ),
+            }
+
+        def factor_replication_audit(discovery_phase, holdout_phase):
+            # Compare exact side/source/resolution/factor/value buckets across
+            # time. Discovery is already purged; both sides use only as-of-safe
+            # factor snapshots. Missing values remain explicit UNKNOWN buckets.
+            def index_phase(phase):
+                indexed = {}
+                cohorts = phase.get("by_side_source_resolution_and_factor") or {}
+                for cohort_key, cohort in sorted(cohorts.items()):
+                    pieces = cohort_key.split("|")
+                    if len(pieces) != 3:
+                        continue
+                    side, source, resolution = pieces
+                    for factor, values in sorted((cohort.get("factors") or {}).items()):
+                        for value, group in sorted((values or {}).items()):
+                            key = (cohort_key, str(factor), str(value))
+                            indexed[key] = {
+                                "side": side,
+                                "source": source,
+                                "resolution": resolution,
+                                "factor": str(factor),
+                                "value": str(value),
+                                "group": group,
+                            }
+                return indexed
+
+            discovery_index = index_phase(discovery_phase)
+            holdout_index = index_phase(holdout_phase)
+            all_keys = sorted(set(discovery_index) | set(holdout_index))
+            rows = []
+            counts = {
+                "matched": 0,
+                "discovery_only": 0,
+                "holdout_only": 0,
+                "underpowered_matched": 0,
+                "above_50_both": 0,
+                "below_50_both": 0,
+                "crosses_50": 0,
+                "touches_50": 0,
+                "no_resolved_rate": 0,
+                "wilson_ci_overlap": 0,
+                "wilson_ci_non_overlap": 0,
+            }
+            minimum_resolved = 5
+
+            for key in all_keys:
+                discovery_item = discovery_index.get(key)
+                holdout_item = holdout_index.get(key)
+                if discovery_item and holdout_item:
+                    comparison_state = "MATCHED"
+                    counts["matched"] += 1
+                elif discovery_item:
+                    comparison_state = "DISCOVERY_ONLY"
+                    counts["discovery_only"] += 1
+                else:
+                    comparison_state = "HOLDOUT_ONLY"
+                    counts["holdout_only"] += 1
+
+                discovery_horizons = {}
+                holdout_horizons = {}
+                for horizon in ("1h", "4h"):
+                    discovery_stats = compact_factor_horizon(
+                        (discovery_item or {}).get("group"), horizon
+                    ) if discovery_item else None
+                    holdout_stats = compact_factor_horizon(
+                        (holdout_item or {}).get("group"), horizon
+                    ) if holdout_item else None
+                    discovery_horizons[horizon] = discovery_stats
+                    holdout_horizons[horizon] = holdout_stats
+
+                d4 = discovery_horizons["4h"]
+                h4 = holdout_horizons["4h"]
+                d_rate = (
+                    d4.get("profit_1r_first_rate_pct_of_resolved_barriers")
+                    if d4 else None
+                )
+                h_rate = (
+                    h4.get("profit_1r_first_rate_pct_of_resolved_barriers")
+                    if h4 else None
+                )
+                d_resolved = d4.get("resolved_first_barrier_count", 0) if d4 else 0
+                h_resolved = h4.get("resolved_first_barrier_count", 0) if h4 else 0
+                rate_delta = (
+                    round(h_rate - d_rate, 2)
+                    if d_rate is not None and h_rate is not None else None
+                )
+
+                d_ci = d4.get("profit_1r_first_wilson_95_ci_pct") if d4 else None
+                h_ci = h4.get("profit_1r_first_wilson_95_ci_pct") if h4 else None
+                ci_overlap = (
+                    max(d_ci[0], h_ci[0]) <= min(d_ci[1], h_ci[1])
+                    if isinstance(d_ci, list) and len(d_ci) == 2
+                    and isinstance(h_ci, list) and len(h_ci) == 2
+                    else None
+                )
+                if ci_overlap is True:
+                    counts["wilson_ci_overlap"] += 1
+                elif ci_overlap is False:
+                    counts["wilson_ci_non_overlap"] += 1
+
+                if d_rate is None or h_rate is None:
+                    direction = "NO_RESOLVED_RATE"
+                    counts["no_resolved_rate"] += 1
+                elif d_rate > 50 and h_rate > 50:
+                    direction = "ABOVE_50_BOTH"
+                    counts["above_50_both"] += 1
+                elif d_rate < 50 and h_rate < 50:
+                    direction = "BELOW_50_BOTH"
+                    counts["below_50_both"] += 1
+                elif d_rate == 50 or h_rate == 50:
+                    direction = "TOUCHES_50"
+                    counts["touches_50"] += 1
+                else:
+                    direction = "CROSSES_50"
+                    counts["crosses_50"] += 1
+
+                if comparison_state != "MATCHED":
+                    sample_status = "NO_MATCHED_BUCKET"
+                elif min(d_resolved, h_resolved) < minimum_resolved:
+                    sample_status = "UNDERPOWERED_RESOLVED_N_LT_5"
+                    counts["underpowered_matched"] += 1
+                else:
+                    sample_status = "RESOLVED_SAMPLE_FLOOR_MET_FOR_DESCRIPTION"
+
+                item = discovery_item or holdout_item
+                rows.append({
+                    "side": item["side"],
+                    "source": item["source"],
+                    "resolution": item["resolution"],
+                    "cohort_key": key[0],
+                    "factor": item["factor"],
+                    "value": item["value"],
+                    "comparison_state": comparison_state,
+                    "discovery": discovery_horizons,
+                    "holdout": holdout_horizons,
+                    "holdout_minus_discovery_4h_rate_pp": rate_delta,
+                    "wilson_95_ci_overlap_4h": ci_overlap,
+                    "direction_vs_50_4h": direction,
+                    "sample_status_4h": sample_status,
+                })
+
+            return {
+                "version": "ENTRY_FACTOR_REPLICATION_AUDIT_1.0",
+                "status": (
+                    "READY" if counts["matched"] else "NO_MATCHED_FACTOR_BUCKETS"
+                ),
+                "diagnostic_only": True,
+                "comparison_unit": "EXACT_SIDE_SOURCE_PATH_RESOLUTION_FACTOR_AND_VALUE",
+                "primary_horizon": "4h",
+                "secondary_horizon": "1h",
+                "minimum_resolved_barriers_per_phase_for_sample_floor": minimum_resolved,
+                "matched_bucket_count": counts["matched"],
+                "discovery_only_bucket_count": counts["discovery_only"],
+                "holdout_only_bucket_count": counts["holdout_only"],
+                "underpowered_matched_bucket_count": counts["underpowered_matched"],
+                "direction_vs_50_counts_4h": {
+                    "above_50_both": counts["above_50_both"],
+                    "below_50_both": counts["below_50_both"],
+                    "crosses_50": counts["crosses_50"],
+                    "touches_50": counts["touches_50"],
+                    "no_resolved_rate": counts["no_resolved_rate"],
+                },
+                "wilson_95_ci_overlap_count_4h": counts["wilson_ci_overlap"],
+                "wilson_95_ci_non_overlap_count_4h": counts["wilson_ci_non_overlap"],
+                "interpretation": (
+                    "This is a descriptive exact-bucket replication check, not a strategy selector. "
+                    "It compares candidate-as-of factor values in purged Discovery against later Holdout. "
+                    "The 50% reference is descriptive only and does not account for fees, slippage, "
+                    "position sizing or execution. A resolved sample floor of five per phase is a "
+                    "display-quality flag, not statistical proof. Confidence intervals and no-touch/"
+                    "incomplete outcomes remain visible; one-sided buckets are not treated as replicated."
+                ),
+                "rows": rows,
+            }
+
+        discovery_phase = phase_summary(chronological_discovery)
+        holdout_phase = phase_summary(chronological_holdout)
+        replication_audit = factor_replication_audit(discovery_phase, holdout_phase)
+
         chronological_validation = {
-            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.2",
-            "factor_validation_version": "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.0",
+            "version": "ENTRY_CHRONOLOGICAL_VALIDATION_1.3",
+            "factor_validation_version": "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.1",
+            "factor_replication_version": replication_audit["version"],
             "status": (
                 "READY" if len(chronological_discovery) >= 2 and len(chronological_holdout) >= 2
                 else "INSUFFICIENT_CHRONOLOGICAL_SAMPLE"
@@ -17841,8 +18040,9 @@ class HistoricalReplayEngine:
             "discovery_case_count": len(chronological_discovery),
             "holdout_case_count": len(chronological_holdout),
             "split_boundary_candidate_time_ms": split_timestamp_ms,
-            "discovery": phase_summary(chronological_discovery),
-            "holdout": phase_summary(chronological_holdout),
+            "discovery": discovery_phase,
+            "holdout": holdout_phase,
+            "factor_replication_audit": replication_audit,
             "purge_policy": (
                 "A Discovery setup is excluded from Discovery statistics when its estimated Entry time "
                 "or its latest observed post-Entry outcome candle is at or after the first Holdout "
@@ -17864,7 +18064,7 @@ class HistoricalReplayEngine:
         }
 
         return {
-            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.4",
+            "version": "ENTRY_SIGNAL_EVENT_STUDY_1.5",
             "status": "READY" if entry_rows else "NO_ESTIMATED_ENTRY_TOUCH_CASES",
             "diagnostic_only": True,
             "decision_engine_v2_changed": False,
@@ -18705,13 +18905,16 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
 <div class="filters"><button id="eventPrev" type="button">Previous</button><span id="eventPageInfo" class="muted">Page 1</span><button id="eventNext" type="button">Next</button></div>
 <div class="tablewrap"><table id="events"><thead><tr><th>Time (UTC)</th><th>Event type</th><th>Direction</th><th>State</th><th>Price</th><th>TF</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
-<div class="panel"><h2>Entry Signal Event Study · 1.4</h2><div id="entryStudySummary" class="muted"></div>
+<div class="panel"><h2>Entry Signal Event Study · 1.5</h2><div id="entryStudySummary" class="muted"></div>
 <h3>Chronological discovery vs later holdout · 70/30 target</h3>
 <div id="entryStudyChronologySummary" class="muted"></div>
 <div class="tablewrap"><table id="entryStudyChronologyTable"><thead><tr><th>Phase</th><th>Cohort</th><th>Setups</th><th>1H complete</th><th>1H +1R</th><th>1H -1R</th><th>1H ambiguous</th><th>1H no touch</th><th>1H +1R %</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no touch</th><th>4H +1R %</th><th>4H Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Factor cohorts · chronological Discovery vs Holdout</h3>
 <div id="entryStudyPhaseFactorSummary" class="muted">Factor values are grouped only within each phase after Discovery outcome-window purge. Only lookahead-safe candidate snapshots are included; missing values remain UNKNOWN.</div>
 <div class="tablewrap"><table id="entryStudyPhaseFactorTable"><thead><tr><th>Phase</th><th>Side</th><th>V2 source</th><th>Path resolution</th><th>Factor</th><th>As-of value</th><th>n</th><th>4H complete</th><th>4H +1R</th><th>4H -1R</th><th>4H ambiguous</th><th>4H no-touch</th><th>4H unknown</th><th>4H +1R rate</th><th>Wilson 95% CI</th></tr></thead><tbody></tbody></table></div>
+<h3>Factor replication consistency · exact cohort and value match</h3>
+<div id="entryStudyReplicationSummary" class="muted">Comparing the same side/source/path-resolution/factor/value in purged Discovery and later Holdout. This is descriptive, not a strategy selector.</div>
+<div class="tablewrap"><table id="entryStudyReplicationTable"><thead><tr><th>Match</th><th>Side</th><th>Source</th><th>Resolution</th><th>Factor</th><th>As-of value</th><th>Discovery n</th><th>Discovery 4H rate (success/resolved)</th><th>Discovery CI</th><th>Holdout n</th><th>Holdout 4H rate (success/resolved)</th><th>Holdout CI</th><th>Holdout − Discovery</th><th>CI overlap</th><th>Sample status</th><th>Direction vs 50%</th></tr></thead><tbody></tbody></table></div>
 <h3>By side and V2 source · fixed horizons</h3>
 <div class="tablewrap"><table id="entryStudyTable"><thead><tr><th>Cohort</th><th>Horizon</th><th>Complete</th><th>+1R first</th><th>-1R first</th><th>Ambiguous</th><th>No touch</th><th>Unknown</th><th>+1R first % of resolved</th><th>Median MFE R</th><th>Median MAE R</th><th>95% Wilson CI</th></tr></thead><tbody></tbody></table></div>
 <h3>Candidate-time factors · split by side</h3><div id="entryStudyScopeSummary" class="muted"></div>
@@ -19008,6 +19211,40 @@ phaseFactorSummary.textContent=
  " · Holdout lookahead-safe snapshots: "+(chronology.holdout?.factor_snapshot_case_count||0)+
  " / "+(chronology.holdout_case_count||0)+
  " · Candidate-as-of only; UNKNOWN is preserved; Discovery outcome-window purge is applied before cohorts. Rates are descriptive, not fitted thresholds or proof of edge.";
+const replication=chronology.factor_replication_audit||{};
+const replicationSummary=$("entryStudyReplicationSummary");
+replicationSummary.textContent=
+ "Audit: "+(replication.version||"UNAVAILABLE")+
+ " · Exact matched buckets: "+(replication.matched_bucket_count||0)+
+ " · Discovery-only: "+(replication.discovery_only_bucket_count||0)+
+ " · Holdout-only: "+(replication.holdout_only_bucket_count||0)+
+ " · Matched but underpowered: "+(replication.underpowered_matched_bucket_count||0)+
+ " · 4H 95% Wilson CI overlap: "+(replication.wilson_95_ci_overlap_count_4h||0)+
+ " · Five resolved barriers per phase is only a descriptive sample-floor flag. 50% is not a fee-adjusted break-even threshold; this audit does not select factors or alter V2 Entry.";
+const replicationBody=$("entryStudyReplicationTable").querySelector("tbody");
+function replicationRate(stats){
+ if(!stats)return "—";
+ return (stats.profit_1r_first_rate_pct_of_resolved_barriers==null?"—":stats.profit_1r_first_rate_pct_of_resolved_barriers+"%")+
+  " ("+(stats.profit_1r_first_count||0)+"/"+(stats.resolved_first_barrier_count||0)+")";
+}
+function replicationCi(stats){
+ const ci=stats?.profit_1r_first_wilson_95_ci_pct;
+ return Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—";
+}
+(replication.rows||[]).forEach(item=>{
+ const d=item.discovery?.["4h"],h=item.holdout?.["4h"];
+ const cells=[
+  item.comparison_state,item.side,item.source,item.resolution,item.factor,item.value,
+  d?.case_count??"—",replicationRate(d),replicationCi(d),
+  h?.case_count??"—",replicationRate(h),replicationCi(h),
+  item.holdout_minus_discovery_4h_rate_pp==null?"—":item.holdout_minus_discovery_4h_rate_pp+" pp",
+  item.wilson_95_ci_overlap_4h==null?"—":(item.wilson_95_ci_overlap_4h?"Yes":"No"),
+  item.sample_status_4h,item.direction_vs_50_4h
+ ];
+ const tr=document.createElement("tr");
+ cells.forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);tr.appendChild(td);});
+ replicationBody.appendChild(tr);
+});
 const factorScope=entryStudy.factor_research_scope||{};
 $("entryStudyScopeSummary").textContent=
  "Research scope: "+(factorScope.version||"UNAVAILABLE")+
