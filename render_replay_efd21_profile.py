@@ -22,6 +22,7 @@ SOURCE = ROOT / "binance 1.0.py"
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
 REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
 REPORT_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
+DATABASE_MANIFEST = ROOT / "database" / "manifest.json"
 
 EFD_PANEL_START = '<div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>'
 EFD_PANEL_END = '<div class="panel"><h2>Post-Entry path audit</h2>'
@@ -43,6 +44,9 @@ SOURCE_STRUCTURE_SCHEMA = "STOP_RECOVERY_SOURCE_SIDE_1H_STATE_1.0"
 COLLECTOR_FRESHNESS_SCHEMA = "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0"
 COLLECTOR_PANEL_START = '<div class="panel" id="collectorFreshnessPanel"><h2>Binance market-data collector health · BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0</h2>'
 COLLECTOR_PANEL_END = "<!-- END BINANCE COLLECTOR HEALTH -->"
+DATABASE_MANIFEST_FRESHNESS_SCHEMA = "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0"
+DATABASE_MANIFEST_PANEL_START = '<div class="panel" id="databaseManifestFreshnessPanel"><h2>Database sync vs Replay snapshot · BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0</h2>'
+DATABASE_MANIFEST_PANEL_END = "<!-- END DATABASE MANIFEST FRESHNESS -->"
 
 
 def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -407,6 +411,109 @@ def build_collector_freshness_audit(report: dict, now_ms: int | None = None) -> 
     }
 
 
+def build_database_manifest_freshness_audit(report: dict, manifest: dict | None) -> dict:
+    """Compare persisted database sync timestamps with the Replay's fixed cutoff.
+
+    A later manifest sync is not evidence that newer market observations were
+    consumed by Replay; this audit deliberately leaves consumption unproven.
+    """
+    metadata = report.get("metadata") or {}
+    replay_cutoff = metadata.get("selected_end_utc")
+    manifest = manifest if isinstance(manifest, dict) else {}
+    manifest_updated = manifest.get("updated_at_utc")
+    cutoff_ms = _timestamp_ms(replay_cutoff)
+    updated_ms = _timestamp_ms(manifest_updated)
+    partitions = manifest.get("partitions") if isinstance(manifest.get("partitions"), dict) else {}
+
+    synced_partitions = []
+    for month, entry in partitions.items():
+        if not isinstance(entry, dict):
+            continue
+        synced_at = entry.get("synced_at_utc")
+        synced_ms = _timestamp_ms(synced_at)
+        if synced_ms is not None:
+            synced_partitions.append((synced_ms, str(month), str(synced_at)))
+    synced_partitions.sort()
+    latest_partition = synced_partitions[-1] if synced_partitions else None
+
+    if not manifest:
+        status = "MANIFEST_MISSING"
+        delta_minutes = None
+        updated_after = None
+    elif updated_ms is None:
+        status = "INVALID_MANIFEST_TIMESTAMP"
+        delta_minutes = None
+        updated_after = None
+    elif cutoff_ms is None:
+        status = "INVALID_REPLAY_CUTOFF"
+        delta_minutes = None
+        updated_after = None
+    else:
+        delta_ms = updated_ms - cutoff_ms
+        delta_minutes = round(delta_ms / 60000.0, 2)
+        updated_after = delta_ms > 0
+        status = (
+            "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF"
+            if updated_after else "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC"
+        )
+
+    later_partitions = [
+        {"month": month, "synced_at_utc": synced_at}
+        for synced_ms, month, synced_at in synced_partitions
+        if cutoff_ms is not None and synced_ms > cutoff_ms
+    ]
+    return {
+        "version": DATABASE_MANIFEST_FRESHNESS_SCHEMA,
+        "status": status,
+        "replay_selected_end_utc": str(replay_cutoff) if replay_cutoff else None,
+        "manifest_updated_at_utc": str(manifest_updated) if manifest_updated else None,
+        "manifest_update_minus_replay_cutoff_minutes": delta_minutes,
+        "manifest_updated_after_replay_cutoff": updated_after,
+        "latest_partition_sync_at_utc": latest_partition[2] if latest_partition else None,
+        "partitions_synced_after_replay_cutoff": later_partitions,
+        "data_available_after_replay_cutoff": "UNKNOWN",
+        "newer_database_data_consumed_by_replay": "NOT_PROVEN",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "diagnostic_only": True,
+        "scope_note": (
+            "This audit compares the repository database manifest and partition sync timestamps "
+            "with the Replay selected_end_utc. A later sync may contain backfilled rows at or before "
+            "the Replay cutoff, a small incremental update, or metadata-only changes; it does not "
+            "prove that eligible market data changed or was consumed. Newer database data remains "
+            "unproven until Historical Replay is rerun against the restored partitions and its "
+            "input coverage/source fingerprints are checked."
+        ),
+    }
+
+
+def build_database_manifest_freshness_panel(audit: dict) -> str:
+    status = escape(str(audit.get("status") or "UNAVAILABLE"))
+    replay_cutoff = escape(str(audit.get("replay_selected_end_utc") or "unknown"))
+    manifest_updated = escape(str(audit.get("manifest_updated_at_utc") or "unknown"))
+    delta = audit.get("manifest_update_minus_replay_cutoff_minutes")
+    delta_text = "unknown" if delta is None else f"{float(delta):+.2f} min"
+    later = audit.get("partitions_synced_after_replay_cutoff") or []
+    later_text = ", ".join(
+        escape(str(item.get("month") or "unknown")) + " @ "
+        + escape(str(item.get("synced_at_utc") or "unknown"))
+        for item in later
+    ) if later else "none identified"
+    scope_note = escape(str(audit.get("scope_note") or ""))
+    consumed = escape(str(audit.get("newer_database_data_consumed_by_replay") or "NOT_PROVEN"))
+    return (
+        DATABASE_MANIFEST_PANEL_START
+        + '<p id="databaseManifestFreshnessSummary"><strong>Status: ' + status + '</strong>'
+        + ' · Manifest updated: ' + manifest_updated
+        + ' · Replay cutoff: ' + replay_cutoff
+        + ' · Sync minus cutoff: ' + delta_text + '</p>'
+        + '<p>Partition syncs after Replay cutoff: ' + later_text + '</p>'
+        + '<p>Newer database data consumed by Replay: ' + consumed + '</p>'
+        + '<p>' + scope_note + '</p>'
+        + DATABASE_MANIFEST_PANEL_END
+    )
+
+
 def build_collector_freshness_panel(audit: dict) -> str:
     """Render an explicit HTML panel; dataset names and runner metadata are escaped."""
     status = escape(str(audit.get("status") or "UNAVAILABLE"))
@@ -560,7 +667,10 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
     }
 
 
-def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict, collector_audit: dict) -> str:
+def _embed_chart_data(
+    html: str, audit: dict, candle_scope_audit: dict, collector_audit: dict,
+    manifest_audit: dict | None = None,
+) -> str:
     marker = "const D="
     start = html.find(marker)
     if start < 0:
@@ -573,6 +683,7 @@ def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict, collecto
     chart_data["stop_recovery_structure_wick_audit"] = audit
     chart_data["chart_candle_scope_audit"] = candle_scope_audit
     chart_data["collector_freshness_audit"] = collector_audit
+    chart_data["database_manifest_freshness_audit"] = manifest_audit or {}
     encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return html[:start] + encoded + html[end:]
 
@@ -580,6 +691,7 @@ def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict, collecto
 def render_existing_html(
     source: str, html: str, profile: dict, interaction_audit: dict, candle_scope_audit: dict,
     collector_audit: dict | None = None,
+    manifest_audit: dict | None = None,
 ) -> str:
     collector_audit = collector_audit or {
         "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
@@ -643,6 +755,22 @@ def render_existing_html(
             raise ValueError("Replay toolbar boundary is missing for collector health panel.")
         html = html.replace(CHART_SCOPE_PANEL_END, collector_panel + CHART_SCOPE_PANEL_END, 1)
 
+    manifest_panel = build_database_manifest_freshness_panel(manifest_audit or {
+        "version": DATABASE_MANIFEST_FRESHNESS_SCHEMA,
+        "status": "UNAVAILABLE",
+        "scope_note": "Database manifest audit was not supplied.",
+    })
+    if DATABASE_MANIFEST_PANEL_START in html:
+        panel_start = html.find(DATABASE_MANIFEST_PANEL_START)
+        panel_end = html.find(DATABASE_MANIFEST_PANEL_END, panel_start)
+        if panel_end < 0:
+            raise ValueError("Existing database manifest freshness panel has no end boundary.")
+        html = html[:panel_start] + manifest_panel + html[panel_end + len(DATABASE_MANIFEST_PANEL_END):]
+    else:
+        if CHART_SCOPE_PANEL_END not in html:
+            raise ValueError("Replay toolbar boundary is missing for database manifest freshness panel.")
+        html = html.replace(CHART_SCOPE_PANEL_END, manifest_panel + CHART_SCOPE_PANEL_END, 1)
+
     if INTERACTION_JS_START in html:
         js_start = html.find(INTERACTION_JS_START)
         js_end = html.find(INTERACTION_JS_END, js_start)
@@ -654,7 +782,9 @@ def render_existing_html(
             raise ValueError("Replay HTML recovery cohort JavaScript boundary is missing.")
         html = html.replace(INTERACTION_JS_END, interaction_js + INTERACTION_JS_END, 1)
 
-    html = _embed_chart_data(html, interaction_audit, candle_scope_audit, collector_audit)
+    html = _embed_chart_data(
+        html, interaction_audit, candle_scope_audit, collector_audit, manifest_audit,
+    )
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -700,6 +830,9 @@ def render_existing_html(
         'id="chartCandleScopeSummary"',
         'id="collectorFreshnessPanel"',
         'id="collectorFreshnessSummary"',
+        'id="databaseManifestFreshnessPanel"',
+        'id="databaseManifestFreshnessSummary"',
+        DATABASE_MANIFEST_FRESHNESS_SCHEMA,
         COLLECTOR_FRESHNESS_SCHEMA,
         CHART_SCOPE_PANEL_START,
         'id="stopRecoveryReclaimTable"',
@@ -732,10 +865,12 @@ def main() -> None:
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
     html = REPORT_HTML.read_text(encoding="utf-8-sig")
     csv_text = REPORT_CSV.read_text(encoding="utf-8-sig")
+    manifest = json.loads(DATABASE_MANIFEST.read_text(encoding="utf-8-sig")) if DATABASE_MANIFEST.exists() else {}
 
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     collector_audit = build_collector_freshness_audit(report)
+    manifest_audit = build_database_manifest_freshness_audit(report, manifest)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -755,7 +890,9 @@ def main() -> None:
         report["summary"]["chart_price_path_audit"] = chart_path_audit
     report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
+    report.setdefault("research_audits", {})["database_manifest_freshness_audit"] = manifest_audit
     metadata["collector_freshness_audit"] = collector_audit
+    metadata["database_manifest_freshness_audit"] = manifest_audit
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["stop_recovery_structure_wick_audit"] = {
         "version": INTERACTION_SCHEMA,
@@ -776,6 +913,15 @@ def main() -> None:
         "failed_dataset_count": collector_audit["failed_dataset_count"],
         "as_of_utc": collector_audit["as_of_utc"],
     }
+    derived["database_manifest_freshness_audit"] = {
+        "version": DATABASE_MANIFEST_FRESHNESS_SCHEMA,
+        "method": "COMPARE_REPOSITORY_DATABASE_MANIFEST_WITH_REPLAY_CUTOFF",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": manifest_audit["status"],
+        "manifest_updated_after_replay_cutoff": manifest_audit["manifest_updated_after_replay_cutoff"],
+        "newer_database_data_consumed_by_replay": manifest_audit["newer_database_data_consumed_by_replay"],
+    }
     derived["chart_candle_scope_audit"] = {
         "version": candle_scope_audit["version"],
         "method": candle_scope_audit["method"],
@@ -790,7 +936,10 @@ def main() -> None:
         ),
     }
 
-    rendered = render_existing_html(source, html, profile, interaction_audit, candle_scope_audit, collector_audit)
+    rendered = render_existing_html(
+        source, html, profile, interaction_audit, candle_scope_audit,
+        collector_audit, manifest_audit,
+    )
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
