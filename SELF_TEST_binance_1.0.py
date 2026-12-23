@@ -11091,6 +11091,90 @@ class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
         self.assertEqual(invalid_cutoff["manifest_updated_after_replay_cutoff"], None)
 
 
+class ReplayAccountingAuditTests(unittest.TestCase):
+    @staticmethod
+    def _report():
+        execution = {
+            "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+            "candidate_setups": 1,
+            "valid_plan_count": 1,
+            "invalid_plan_count": 0,
+            "estimated_entry_zone_touched_count": 1,
+            "verified_fill_count": 0,
+            "outcome_counts": {"STOP_BEFORE_TP1": 1},
+            "cohort_breakdowns": {
+                "by_source": {
+                    "REVERSAL_EARLY": {"case_count": 1},
+                },
+            },
+            "reversal_early_quality_diagnostic": {
+                "cohort_counts": {
+                    "reversal_early_total": 1,
+                    "stop_before_tp1": 0,
+                    "tp1_reached": 1,
+                    "unresolved_or_ambiguous_excluded": 0,
+                    "resolved_directional_denominator": 1,
+                },
+            },
+        }
+        summary = {
+            "replay_bars_15m": 3,
+            "event_count": 2,
+            "decision_engine_v2_state_counts": {"WAIT_SETUP": 2, "STRUCTURAL_CANDIDATE": 1},
+            "decision_engine_v2_entry_state_counts": {"WAIT_NO_VALID_ENTRY": 2, "STRUCTURAL_CANDIDATE_REPLAY_ONLY": 1},
+            "decision_engine_v2_reversal_long_state_counts": {"WAIT_SWEEP": 3},
+            "decision_engine_v2_reversal_short_state_counts": {"WAIT_SWEEP": 3},
+            "decision_engine_v2_breakout_state_counts": {"NO_COMPRESSION": 3},
+            "decision_engine_v2_trend_state_counts": {"WAIT_ALIGNMENT": 3},
+            "entry_decision_structural_candidate_bars": 1,
+            "decision_engine_v2_candidate_bars": 1,
+            "entry_decision_selected_side_counts": {"LONG": 1},
+            "entry_decision_selected_source_counts": {"REVERSAL_EARLY": 1},
+            "entry_decision_ohlc_execution_audit": execution,
+        }
+        return {"summary": summary, "events": [{}, {}]}
+
+    def test_consistent_replay_aggregates_pass(self):
+        report = self._report()
+        audit = REPLAY_RENDERER.build_replay_accounting_audit(report)
+
+        self.assertEqual(audit["status"], "PASS")
+        self.assertEqual(audit["failed_check_count"], 0)
+        self.assertEqual(audit["missing_check_count"], 0)
+        self.assertEqual(audit["execution_semantics"]["verified_fill_count"], 0)
+        self.assertFalse(audit["replay_engine_rerun"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
+    def test_count_mismatches_fail_and_name_the_failed_checks(self):
+        report = self._report()
+        report["summary"]["decision_engine_v2_state_counts"] = {"WAIT_SETUP": 2}
+        report["summary"]["entry_decision_ohlc_execution_audit"]["outcome_counts"] = {}
+
+        audit = REPLAY_RENDERER.build_replay_accounting_audit(report)
+
+        self.assertEqual(audit["status"], "FAIL")
+        self.assertIn(
+            "decision_engine_v2_state_counts_sum_matches_replay_bars",
+            audit["failed_checks"],
+        )
+        self.assertIn("execution_outcomes_match_candidate_setups", audit["failed_checks"])
+
+    def test_missing_aggregates_are_incomplete_not_silently_passed(self):
+        audit = REPLAY_RENDERER.build_replay_accounting_audit({"summary": {}, "events": []})
+
+        self.assertEqual(audit["status"], "INCOMPLETE")
+        self.assertGreater(audit["missing_check_count"], 0)
+        self.assertEqual(audit["failed_check_count"], 0)
+
+    def test_accounting_panel_discloses_proxy_fill_semantics(self):
+        audit = REPLAY_RENDERER.build_replay_accounting_audit(self._report())
+        panel = REPLAY_RENDERER.build_replay_accounting_panel(audit)
+
+        self.assertIn("REPLAY_ACCOUNTING_AUDIT_1.0", panel)
+        self.assertIn('id="replayAccountingAuditSummary"', panel)
+        self.assertIn("Verified fills recorded: 0", panel)
+
+
 class ReplaySourceFingerprintAuditTests(unittest.TestCase):
     def _make_project(self, root):
         contents = {
