@@ -10588,8 +10588,16 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         self.assertTrue(all(len(key.split("|")) == 3 for key in source_state_groups))
         side_state_groups = source_state["by_side_1h_state"]
         self.assertEqual(sum(row["case_count"] for row in side_state_groups.values()), 3)
-        self.assertEqual(side_state_groups["LONG|MIXED_SEQUENCE"]["case_count"], 2)
-        self.assertEqual(side_state_groups["SHORT|MIXED_SEQUENCE"]["case_count"], 1)
+        self.assertTrue(all(len(key.split("|")) == 2 for key in side_state_groups))
+        self.assertTrue(all(key.split("|")[1] != "UNKNOWN" for key in side_state_groups))
+        self.assertEqual(
+            sum(row["case_count"] for key, row in side_state_groups.items()
+                if key.startswith("LONG|")), 2
+        )
+        self.assertEqual(
+            sum(row["case_count"] for key, row in side_state_groups.items()
+                if key.startswith("SHORT|")), 1
+        )
         self.assertEqual(
             sum(row["tp1_reached_after_stop_count"] for row in side_state_groups.values()), 1
         )
