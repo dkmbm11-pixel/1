@@ -4158,6 +4158,22 @@ class HistoricalReplayTests(unittest.TestCase):
                 )
         self.assertEqual(request_page.call_count, 2)
 
+    def test_historical_parser_rejects_open_timestamp_off_interval_grid(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
+        row = self._kline(1, interval_ms)
+        with self.assertRaisesRegex(ValueError, "open timestamp nến không căn lưới"):
+            HistoricalReplayProvider.parse_kline_rows(
+                [row], "5m", now_ms=interval_ms + 1000,
+            )
+
+    def test_embedded_replay_parser_rejects_open_timestamp_off_interval_grid(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        row = self._kline(1, interval_ms)
+        with self.assertRaisesRegex(ValueError, "open timestamp nến không căn lưới"):
+            APP.HistoricalReplayProvider.parse_kline_rows(
+                [row], "5m", now_ms=interval_ms + 1000,
+            )
+
     def test_historical_parser_rejects_bad_close_timestamp(self):
         interval_ms = HistoricalReplayProvider.INTERVAL_MS["15m"]
         row = self._kline(0, interval_ms)

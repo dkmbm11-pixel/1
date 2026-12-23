@@ -109,6 +109,10 @@ class HistoricalReplayProvider:
                 continue
             if close_ms >= now_ms:
                 continue
+            if open_ms % interval_ms != 0:
+                raise ValueError(
+                    f"{interval}: open timestamp nến không căn lưới interval ({open_ms})."
+                )
             values = (opn, high, low, close, volume, quote_volume, taker_buy_volume, taker_buy_quote_volume)
             if not all(math.isfinite(value) for value in values):
                 continue
