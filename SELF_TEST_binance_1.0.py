@@ -4100,6 +4100,25 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(parsed[0]["open_time_ms"], 0)
         self.assertEqual(parsed[0]["close_time_ms"], interval_ms - 1)
 
+    def test_historical_parser_deduplicates_identical_closed_candles(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
+        row = self._kline(0, interval_ms)
+        parsed = HistoricalReplayProvider.parse_kline_rows(
+            [row, list(row)], "5m", now_ms=interval_ms + 1000,
+        )
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["open_time_ms"], 0)
+
+    def test_historical_parser_rejects_conflicting_duplicate_open_timestamp(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
+        first = self._kline(0, interval_ms)
+        conflicting = self._kline(0, interval_ms, delta_quote=20.0)
+        conflicting[4] = "100.5"  # Valid close, but conflicts at the same open timestamp.
+        with self.assertRaisesRegex(ValueError, "nến trùng timestamp"):
+            HistoricalReplayProvider.parse_kline_rows(
+                [first, conflicting], "5m", now_ms=interval_ms + 1000,
+            )
+
     def test_historical_parser_rejects_bad_close_timestamp(self):
         interval_ms = HistoricalReplayProvider.INTERVAL_MS["15m"]
         row = self._kline(0, interval_ms)
