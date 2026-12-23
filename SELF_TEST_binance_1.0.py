@@ -11418,7 +11418,7 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                     "--market", "FUTURES", "--intervals", "5m",
                     "--start", "2026-12-01", "--end", "2026-12-02",
                 ])
-                ])
+        payload = json.loads(output.getvalue())
         self.assertEqual(payload["status"], "READY")
         self.assertEqual(exit_code, 0)
 
@@ -11438,7 +11438,7 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                     "--market", "FUTURES", "--intervals", "5m",
                     "--start", "2026-12-01", "--end", "2026-12-02",
                 ])
-                ])
+        payload = json.loads(output.getvalue())
         self.assertEqual(payload["status"], "PARTIAL")
         self.assertEqual(exit_code, 1)
 
@@ -11455,7 +11455,7 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                     "--market", "FUTURES", "--intervals", "",
                     "--start", "2026-12-01", "--end", "2026-12-02",
                 ])
-                ])
+        payload = json.loads(output.getvalue())
         self.assertEqual(payload["status"], "NO_DATASETS")
         self.assertEqual(exit_code, 2)
 
