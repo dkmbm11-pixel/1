@@ -3335,6 +3335,9 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(result["stop_case_count"], 1)
         self.assertEqual(diagnosis["diagnosis"], "STOP_TOO_TIGHT_OR_SWEEP")
         self.assertEqual(diagnosis["post_stop_tp1_reached"], True)
+        self.assertEqual(diagnosis["post_stop_horizon_minutes"], 15)
+        self.assertEqual(diagnosis["post_stop_horizon_anchor_time_ms"], candidate_ms + 240_000)
+        self.assertEqual(diagnosis["post_stop_horizon_end_time_ms"], candidate_ms + 1_140_000)
         self.assertEqual(diagnosis["post_stop_first_tp1_time_ms"], candidate_ms + 360_000)
         self.assertEqual(diagnosis["post_stop_minutes_to_tp1_from_stop"], 2.0)
         self.assertEqual(diagnosis["post_stop_stop_level_reclaimed"], True)
@@ -3356,7 +3359,7 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(result["verified_fill_count"], 0)
         recovery = result["post_stop_recovery_audit"]
-        self.assertEqual(recovery["version"], "POST_STOP_RECOVERY_AUDIT_1.1")
+        self.assertEqual(recovery["version"], "POST_STOP_RECOVERY_AUDIT_1.2")
         self.assertEqual(recovery["tp1_reached_after_stop_count"], 1)
         self.assertEqual(recovery["both_levels_reclaimed_count"], 1)
         self.assertEqual(recovery["median_minutes_to_tp1_from_stop"], 2.0)
@@ -10405,7 +10408,7 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
                 "low": 99.0 if is_short else 94.0,
                 "close": 105.5 if is_short else 94.5,
             })
-            for offset in range(1, 14):
+            for offset in range(1, 16):
                 if outcome == "GAP" and offset == 2:
                     continue
                 target_touch = outcome == "RECOVERED" and offset == 1
@@ -10438,17 +10441,19 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
             cases,
             minute_rows,
             max_forward_bars=1,
-            execution_window_end_ms=last_stop + 13 * minute_ms,
+            execution_window_end_ms=last_stop + 15 * minute_ms,
             candles_15m=candles_15m,
             candles_1h=candles_1h,
         )
         audit = result["post_stop_recovery_audit"]["comparative_cohort_audit"]
 
-        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.2")
+        self.assertEqual(audit["version"], "POST_STOP_RECOVERY_COHORT_COMPARISON_1.3")
         self.assertEqual(audit["cohort_counts"]["TP1_REACHED_AFTER_STOP"], 1)
         self.assertEqual(audit["cohort_counts"]["TP1_NOT_REACHED_COMPLETE_HORIZON"], 1)
         self.assertEqual(audit["cohort_counts"]["UNKNOWN_OR_INCOMPLETE"], 1)
         self.assertEqual(audit["eligible_comparison_case_count"], 2)
+        self.assertEqual(audit["post_stop_horizon_minutes"], 15)
+        self.assertIn("anchored at the Stop-touch candle", audit["denominator_policy"])
         self.assertEqual(audit["excluded_unknown_or_incomplete_count"], 1)
 
         recovered = audit["by_cohort"]["TP1_REACHED_AFTER_STOP"]
@@ -10528,7 +10533,7 @@ class PostStopRecoveryCohortComparisonTests(unittest.TestCase):
         self.assertIn('id="recoveryFactorTable"', chart_html)
         self.assertIn('id="recoveryFactorSideTable"', chart_html)
         self.assertIn('id="recoveryStrataTable"', chart_html)
-        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.2", chart_html)
+        self.assertIn("POST_STOP_RECOVERY_COHORT_COMPARISON_1.3", chart_html)
 
         self.assertEqual(
             cases[0]["entry_failure_diagnosis"]["post_stop_comparison_cohort"],
