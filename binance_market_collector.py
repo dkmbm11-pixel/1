@@ -286,6 +286,12 @@ def _safe_http_response_diagnostics(response, body_limit=1024):
         for name in SAFE_RESPONSE_HEADER_NAMES:
             try:
                 value = headers.get(name)
+                if value is None and hasattr(headers, "items"):
+                    value = next(
+                        (item_value for item_name, item_value in headers.items()
+                         if str(item_name).lower() == name),
+                        None,
+                    )
             except Exception:
                 value = None
             if value is not None:
@@ -445,7 +451,7 @@ def _get_json(bases, path, params, api_key=None, timeout=20):
             attempts.append(attempt)
             if status == 451 and not location_restricted:
                 GEO_BLOCKED_BASES_THIS_RUN.add(base)
-            detail = f"{endpoint}: HTTP {status} ({failure_class})"
+            detail = f"{endpoint}: HTTP {status} ({attempt['failure_class']})"
             if retry_after:
                 detail += f"; Retry-After={retry_after}s"
             errors.append(detail)
