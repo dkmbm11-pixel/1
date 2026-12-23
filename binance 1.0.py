@@ -19148,6 +19148,12 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <h3>Recovery rates stratified by side and source</h3>
 <div id="recoveryStrataSummary" class="muted">Descriptive strata; no causal or risk-adjusted interpretation.</div>
 <div class="tablewrap"><table id="recoveryStrataTable"><thead><tr><th>Stratification</th><th>Group</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel"><h2>Stop recovery interaction · 1H structure × wick × side</h2>
+<div id="stopRecoveryStructureWickSummary" class="muted">Diagnostic-only interaction. 1H state and Stop wick are measured as-of Stop; post-Stop TP1 is the retrospective outcome. Unknown/incomplete horizons are excluded from recovery-rate denominators.</div>
+<h3>Recovery comparison by Stop close reclaim</h3>
+<div class="tablewrap"><table id="stopRecoveryReclaimTable"><thead><tr><th>Stop-touch close</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div>
+<h3>Joint 1H structure × wick × side × reclaim status</h3>
+<div class="tablewrap"><table id="stopRecoveryStructureWickTable"><thead><tr><th>1H structure state</th><th>Wick penetration</th><th>Side</th><th>Stop close</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1 · full horizon</th><th>Unknown / incomplete</th><th>Recovery rate</th><th>Wilson 95% CI</th><th>Eligible n</th><th>Sample tier</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>
 <div class="muted">Đo hình học nến 1M chạm Stop bằng OHLC. Close reclaim chỉ mô tả giá đóng cửa của chính nến đó; không xác nhận thứ tự intrabar, lệnh Stop thực tế hay kết luận Stop đặt sai. TP1 sau Stop được thống kê riêng.</div>
 <div id="stopTouchSummary" class="muted">Loading EFD 2.1 profile...</div>
@@ -19246,6 +19252,46 @@ function openRecoveryCase(item){
  $("view").value="1m";refresh();$("window").value=target.id;draw();
  canvas.scrollIntoView({behavior:"smooth",block:"center"});
 }
+const structureWickAudit=D.stop_recovery_structure_wick_audit||{};
+const structureWickSummary=$("stopRecoveryStructureWickSummary");
+const reclaimInteractionBody=$("stopRecoveryReclaimTable").querySelector("tbody");
+const structureWickBody=$("stopRecoveryStructureWickTable").querySelector("tbody");
+const structureWickHorizon=Number(structureWickAudit.post_stop_horizon_minutes)||480;
+structureWickSummary.textContent=(structureWickAudit.version||"Stop recovery interaction audit unavailable")+
+ " · "+(structureWickAudit.joint_interaction_case_count||0)+" joint cases · "+
+ (structureWickAudit.excluded_1h_context_not_ready_count||0)+" excluded for non-READY 1H context · "+
+ (structureWickAudit.excluded_wick_penetration_unknown_count||0)+" excluded for unknown wick. "+
+ "Recovery uses only complete "+structureWickHorizon+"m post-Stop horizons; unknown/gapped paths remain separate. "+
+ (structureWickAudit.sample_size_note||"");
+const interactionReclaimLabels={
+ CLOSE_RECLAIMED:"Close reclaimed Stop",
+ CLOSE_NOT_RECLAIMED:"Close did not reclaim Stop",
+ CLOSE_RECLAIM_UNKNOWN:"Close reclaim unknown"
+};
+Object.entries(structureWickAudit.by_reclaim_status||{}).forEach(([key,stats])=>{
+ const ci=stats.recovery_rate_wilson_95_ci_pct;
+ const row=document.createElement("tr");
+ [interactionReclaimLabels[key]||key,stats.case_count,stats.tp1_reached_after_stop_count,
+  stats.tp1_not_reached_complete_horizon_count,stats.unknown_or_incomplete_outcome_count,
+  stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+  Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+  stats.eligible_recovery_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+ .forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);row.appendChild(td);});
+ reclaimInteractionBody.appendChild(row);
+});
+Object.entries(structureWickAudit.joint_1h_state_wick_side_reclaim||{}).forEach(([key,stats])=>{
+ const [state,wick,side,reclaim]=key.split("|");
+ const ci=stats.recovery_rate_wilson_95_ci_pct;
+ const row=document.createElement("tr");
+ [state,wick,side,interactionReclaimLabels[reclaim]||reclaim,stats.case_count,
+  stats.tp1_reached_after_stop_count,stats.tp1_not_reached_complete_horizon_count,
+  stats.unknown_or_incomplete_outcome_count,
+  stats.recovery_rate_pct==null?"—":stats.recovery_rate_pct+"%",
+  Array.isArray(ci)?ci[0]+"–"+ci[1]+"%":"—",
+  stats.eligible_recovery_comparison_count,stats.sample_size_tier+(stats.small_sample_flag?" · small n":"")]
+ .forEach(value=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);row.appendChild(td);});
+ structureWickBody.appendChild(row);
+});
 const comparisonAudit=(D.post_stop_recovery_audit||{}).comparative_cohort_audit||{};
 const comparisonSummary=$("recoveryCohortSummary"),comparisonBody=$("recoveryCohortTable").querySelector("tbody");
 const comparisonSpecs=[
