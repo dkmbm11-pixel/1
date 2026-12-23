@@ -10620,7 +10620,9 @@ class StopStructureContextAuditTests(unittest.TestCase):
     def test_missing_candle_cadence_keeps_range_context_unknown(self):
         interval = 15 * 60_000
         stop_ms = 1_800_000_000_000
-        rows = self._candles(interval, 18, stop_ms)
+        # One extra pre-Stop candle is required because the strict as-of-Stop policy excludes
+        # the candle sharing the Stop timestamp before cadence validation runs.
+        rows = self._candles(interval, 19, stop_ms)
         rows.pop(7)
         context = APP.HistoricalReplayEngine._build_stop_structure_context(
             stop_ms, candles_15m=rows, candles_1h=[],
