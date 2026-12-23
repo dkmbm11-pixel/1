@@ -1460,7 +1460,7 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
     buckets = {}
     for item in minute_rows.values():
         bucket = (item["open_time_ms"] // 300_000) * 300_000
-        if bucket in result_by_open or bucket < start_ms - (start_ms % 300_000) or bucket > end_ms:
+        if bucket in result_by_open or bucket < start_ms or bucket > end_ms:
             continue
         buckets.setdefault(bucket, []).append(item)
 
