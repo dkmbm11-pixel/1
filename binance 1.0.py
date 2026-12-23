@@ -264,9 +264,21 @@ except Exception as vision_import_error:
     # Keep the desktop app usable if offline; Replay records that the fallback is disabled.
     BINANCE_VISION_ARCHIVE = None
     VISION_ARCHIVE_MODULE_STATUS = "UNAVAILABLE"
-    VISION_ARCHIVE_MODULE_ERROR = (
-        type(vision_import_error).__name__ + ": " + str(vision_import_error)
-    )
+    # Persist only a safe error class; raw network/path details must not leak into reports.
+    VISION_ARCHIVE_MODULE_ERROR = type(vision_import_error).__name__
+
+
+def _vision_archive_cache_status():
+    if BINANCE_VISION_ARCHIVE is None:
+        return "MODULE_UNAVAILABLE"
+    try:
+        cache_path = (
+            Path(BINANCE_VISION_ARCHIVE.default_cache_directory())
+            / "binance_vision_archive.sqlite3"
+        )
+    except Exception:
+        return "CACHE_PATH_UNAVAILABLE"
+    return "PRESENT" if cache_path.is_file() else "NOT_FOUND"
 
 
 APP_VERSION = "1.0"
@@ -30836,6 +30848,7 @@ renderEventHistory();
             "binance_vision_local_archive": {
                 "module_status": VISION_ARCHIVE_MODULE_STATUS,
                 "module_error": VISION_ARCHIVE_MODULE_ERROR,
+                "cache_status": _vision_archive_cache_status(),
                 "status": (
                     "USED_LOCAL_ONLY"
                     if any(
