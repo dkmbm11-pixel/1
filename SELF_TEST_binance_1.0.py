@@ -3731,7 +3731,7 @@ class HistoricalReplayTests(unittest.TestCase):
             for index in offsets
         ]
         # Duplicate timestamps are ignored in the cadence distribution.
-        rows.append({"timestamp": start + 3 * step_5m})
+        rows.append({"timestamp": start + 5 * step_5m})
         profile = APP.HistoricalReplayProvider._metric_timestamp_cadence_profile(
             rows, "timestamp", expected_cadence_ms=step_5m,
         )
