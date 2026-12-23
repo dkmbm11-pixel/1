@@ -15370,7 +15370,7 @@ class HistoricalReplayProvider:
             raise ValueError("Kline interval không được hỗ trợ: " + str(interval))
         interval_ms = cls.INTERVAL_MS[interval]
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
-        parsed, seen = [], set()
+        parsed, by_open = [], {}
         for row in raw_rows if isinstance(raw_rows, list) else []:
             if not isinstance(row, (list, tuple)) or len(row) < 11:
                 continue
@@ -15383,7 +15383,7 @@ class HistoricalReplayProvider:
                 taker_buy_quote_volume = float(row[10])
             except (TypeError, ValueError, OverflowError):
                 continue
-            if open_ms in seen or close_ms >= now_ms:
+            if close_ms >= now_ms:
                 continue
             values = (opn, high, low, close, volume, quote_volume, taker_buy_volume, taker_buy_quote_volume)
             if not all(math.isfinite(value) for value in values):
@@ -15394,8 +15394,7 @@ class HistoricalReplayProvider:
                 raise ValueError(
                     f"{interval}: timestamp nến không khớp interval ({open_ms}->{close_ms})."
                 )
-            seen.add(open_ms)
-            parsed.append({
+            candle = {
                 "open_time_ms": open_ms,
                 "close_time_ms": close_ms,
                 "open": opn,
@@ -15406,7 +15405,16 @@ class HistoricalReplayProvider:
                 "quote_volume": quote_volume,
                 "taker_buy_volume": taker_buy_volume,
                 "taker_buy_quote_volume": taker_buy_quote_volume,
-            })
+            }
+            previous = by_open.get(open_ms)
+            if previous is not None:
+                if previous != candle:
+                    raise ValueError(
+                        f"{interval}: nến trùng timestamp nhưng dữ liệu OHLCV không nhất quán ({open_ms})."
+                    )
+                continue
+            by_open[open_ms] = candle
+            parsed.append(candle)
         parsed.sort(key=lambda item: item["open_time_ms"])
         return parsed
 
@@ -15426,7 +15434,14 @@ class HistoricalReplayProvider:
             parsed = cls.parse_kline_rows(raw_rows, interval)
             for candle in parsed:
                 if start_ms <= candle["open_time_ms"] <= end_ms:
-                    by_open[candle["open_time_ms"]] = candle
+                    open_ms = candle["open_time_ms"]
+                    previous = by_open.get(open_ms)
+                    if previous is not None and previous != candle:
+                        raise ValueError(
+                            f"{market} {interval}: nến trùng timestamp nhưng dữ liệu OHLCV "
+                            f"không nhất quán ({open_ms})."
+                        )
+                    by_open[open_ms] = candle
             page_opens = []
             for row in raw_rows:
                 try:

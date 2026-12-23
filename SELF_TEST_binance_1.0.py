@@ -4119,6 +4119,45 @@ class HistoricalReplayTests(unittest.TestCase):
                 [first, conflicting], "5m", now_ms=interval_ms + 1000,
             )
 
+    def test_embedded_replay_parser_deduplicates_identical_closed_candles(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        row = self._kline(0, interval_ms)
+        parsed = APP.HistoricalReplayProvider.parse_kline_rows(
+            [row, list(row)], "5m", now_ms=interval_ms + 1000,
+        )
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["open_time_ms"], 0)
+
+    def test_embedded_replay_parser_rejects_conflicting_duplicate_open_timestamp(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        first = self._kline(0, interval_ms)
+        conflicting = self._kline(0, interval_ms, delta_quote=20.0)
+        conflicting[4] = "100.5"
+        with self.assertRaisesRegex(ValueError, "nến trùng timestamp"):
+            APP.HistoricalReplayProvider.parse_kline_rows(
+                [first, conflicting], "5m", now_ms=interval_ms + 1000,
+            )
+
+    def test_embedded_replay_fetch_rejects_conflicting_duplicate_across_api_pages(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        start = ((int(time.time() * 1000) - 60 * 60 * 1000) // interval_ms) * interval_ms
+        first = self._kline(start, interval_ms)
+        conflicting = self._kline(start, interval_ms, delta_quote=20.0)
+        conflicting[4] = "100.5"
+        next_candle = self._kline(start + interval_ms, interval_ms)
+        with patch.object(
+            APP.HistoricalReplayProvider,
+            "_request_json",
+            side_effect=[[first], [conflicting, next_candle]],
+        ) as request_page, \
+             patch.object(APP.HistoricalReplayProvider, "PAGE_LIMIT", 1), \
+             patch.object(APP.time, "sleep", return_value=None):
+            with self.assertRaisesRegex(ValueError, "nến trùng timestamp"):
+                APP.HistoricalReplayProvider._fetch_series(
+                    "SPOT", "5m", start, start + interval_ms,
+                )
+        self.assertEqual(request_page.call_count, 2)
+
     def test_historical_parser_rejects_bad_close_timestamp(self):
         interval_ms = HistoricalReplayProvider.INTERVAL_MS["15m"]
         row = self._kline(0, interval_ms)
