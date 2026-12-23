@@ -10076,9 +10076,7 @@ class BinanceMarketCollectorRequestTests(unittest.TestCase):
             __import__("io").BytesIO(message.encode("utf-8")),
         )
 
-        spot_response = MARKET_COLLECTOR.BinanceMarketCollectorRequestTests.FakeResponse(
-            200, b"[]",
-        )
+        spot_response = self.FakeResponse(200, b"[]")
 
         def fake_urlopen(request, timeout):
             host = request.full_url.split("/", 3)[2]
