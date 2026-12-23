@@ -2130,7 +2130,7 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         study = APP.HistoricalReplayEngine._build_entry_signal_event_study(
             [long_case, duplicate, short_case]
         )
-        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.4")
+        self.assertEqual(study["version"], "ENTRY_SIGNAL_EVENT_STUDY_1.5")
         self.assertEqual(study["unique_setup_count"], 2)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
         self.assertEqual(study["estimated_entry_touch_case_count"], 2)
@@ -2226,8 +2226,8 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
             cases + [duplicate]
         )
         validation = study["chronological_validation"]
-        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.2")
-        self.assertEqual(validation["factor_validation_version"], "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.0")
+        self.assertEqual(validation["version"], "ENTRY_CHRONOLOGICAL_VALIDATION_1.3")
+        self.assertEqual(validation["factor_validation_version"], "ENTRY_CHRONOLOGICAL_FACTOR_VALIDATION_1.1")
         self.assertEqual(validation["status"], "READY")
         self.assertEqual(study["unique_setup_count"], 11)
         self.assertEqual(study["duplicate_setup_rows_discarded"], 1)
@@ -2276,6 +2276,33 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         )
         # A later Holdout case with lookahead_safe=False is excluded from factor cohorts.
         self.assertNotEqual(holdout_factor_group["case_count"], validation["holdout_case_count"])
+
+        replication = validation["factor_replication_audit"]
+        self.assertEqual(replication["version"], "ENTRY_FACTOR_REPLICATION_AUDIT_1.0")
+        self.assertEqual(validation["factor_replication_version"], "ENTRY_FACTOR_REPLICATION_AUDIT_1.0")
+        self.assertGreater(replication["matched_bucket_count"], 0)
+        self.assertGreater(replication["discovery_only_bucket_count"], 0)
+        self.assertGreater(replication["holdout_only_bucket_count"], 0)
+        self.assertEqual(replication["minimum_resolved_barriers_per_phase_for_sample_floor"], 5)
+        aligned_replication = next(
+            row for row in replication["rows"]
+            if row["cohort_key"] == "LONG|REVERSAL_EARLY|1M"
+            and row["factor"] == "spot_flow_15m_alignment"
+            and row["value"] == "ALIGNED"
+        )
+        self.assertEqual(aligned_replication["comparison_state"], "MATCHED")
+        self.assertEqual(aligned_replication["discovery"]["4h"]["case_count"], 3)
+        self.assertEqual(aligned_replication["holdout"]["4h"]["case_count"], 1)
+        self.assertEqual(aligned_replication["holdout_minus_discovery_4h_rate_pp"], 0.0)
+        self.assertEqual(aligned_replication["sample_status_4h"], "UNDERPOWERED_RESOLVED_N_LT_5")
+        unknown_replication = next(
+            row for row in replication["rows"]
+            if row["cohort_key"] == "LONG|REVERSAL_EARLY|1M"
+            and row["factor"] == "futures_flow_15m_alignment"
+            and row["value"] == "UNKNOWN"
+        )
+        self.assertEqual(unknown_replication["comparison_state"], "DISCOVERY_ONLY")
+        self.assertIsNone(unknown_replication["holdout"]["4h"])
 
     def test_15m_fallback_excludes_bar_that_opened_before_estimated_entry(self):
         entry_ms = 1_800_600_000_000
