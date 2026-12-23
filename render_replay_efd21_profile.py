@@ -9,16 +9,23 @@ authority, original Replay timestamps and original source fingerprints stay inta
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
+import math
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "binance 1.0.py"
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
 REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
+REPORT_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
 
 EFD_PANEL_START = '<div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>'
 EFD_PANEL_END = '<div class="panel"><h2>Post-Entry path audit</h2>'
+CHART_SCOPE_PANEL_START = '<div class="panel"><h2>Replay candle scope audit</h2>'
+CHART_SCOPE_PANEL_END = '<div class="toolbar">'
 INTERACTION_PANEL_START = '<div class="panel"><h2>Stop recovery interaction · 1H structure × wick × side</h2>'
 INTERACTION_PANEL_END = EFD_PANEL_START
 SUMMARY_MARKER = ' $("summary").textContent='
@@ -232,7 +239,153 @@ def build_structure_wick_audit(failure: dict) -> dict:
     return audit
 
 
-def _embed_chart_data(html: str, audit: dict) -> str:
+def _chart_data_from_html(html: str) -> dict:
+    start = html.find(CHART_DATA_MARKER)
+    if start < 0:
+        raise ValueError("Replay HTML chart data initializer was not found.")
+    start += len(CHART_DATA_MARKER)
+    end = html.find(EFD_INIT_MARKER, start)
+    if end < 0:
+        raise ValueError("Replay HTML EFD initializer boundary was not found.")
+    value = json.loads(html[start:end])
+    if not isinstance(value, dict):
+        raise ValueError("Replay HTML chart data is not a JSON object.")
+    return value
+
+
+def _timestamp_ms(value: str):
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp() * 1000)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> dict:
+    """Reconcile the full CSV timeline with the deliberately window-scoped HTML candles."""
+    chart_data = _chart_data_from_html(html)
+    reader = csv.DictReader(io.StringIO(csv_text.lstrip("\\ufeff")))
+    rows = list(reader)
+    parsed_rows = []
+    invalid_timestamp_rows = 0
+    invalid_ohlc_rows = 0
+    for row in rows:
+        time_ms = _timestamp_ms(row.get("time_utc"))
+        if time_ms is None:
+            invalid_timestamp_rows += 1
+            continue
+        parsed_rows.append((time_ms, row))
+        try:
+            open_price, high, low, close = (
+                float(row[key]) for key in ("replay_open", "replay_high", "replay_low", "replay_close")
+            )
+            valid_ohlc = (
+                all(math.isfinite(value) for value in (open_price, high, low, close))
+                and low > 0 and high >= max(open_price, close, low)
+                and low <= min(open_price, close)
+            )
+        except (KeyError, TypeError, ValueError, OverflowError):
+            valid_ohlc = False
+        if not valid_ohlc:
+            invalid_ohlc_rows += 1
+
+    csv_times = {time_ms for time_ms, _ in parsed_rows}
+    html_candles = chart_data.get("candles_15m") or []
+    html_time_list = [
+        int(item["time_ms"])
+        for item in html_candles
+        if isinstance(item, dict) and isinstance(item.get("time_ms"), (int, float))
+    ]
+    html_times = set(html_time_list)
+    panels = chart_data.get("detail_15m") or []
+    windows = []
+    invalid_panel_bounds = 0
+    for panel in panels:
+        if not isinstance(panel, dict):
+            invalid_panel_bounds += 1
+            continue
+        try:
+            start_ms = int(panel.get("candle_start_ms"))
+            end_ms = int(panel.get("candle_end_ms"))
+        except (TypeError, ValueError, OverflowError):
+            invalid_panel_bounds += 1
+            continue
+        if start_ms <= 0 or end_ms < start_ms:
+            invalid_panel_bounds += 1
+            continue
+        windows.append((start_ms, end_ms))
+
+    csv_window_times = set()
+    for time_ms in csv_times:
+        if any(start_ms <= time_ms <= end_ms for start_ms, end_ms in windows):
+            csv_window_times.add(time_ms)
+
+    csv_missing_from_html_in_windows = csv_window_times - html_times
+    csv_missing_from_html_all = csv_times - html_times
+    csv_missing_from_html_outside_windows = csv_missing_from_html_all - csv_window_times
+    html_extra_context_times = html_times - csv_times
+    replay_bar_count = (report.get("summary") or {}).get("replay_bars_15m")
+    try:
+        replay_bar_count = int(replay_bar_count)
+    except (TypeError, ValueError, OverflowError):
+        replay_bar_count = None
+
+    checks = {
+        "csv_timestamps_valid": invalid_timestamp_rows == 0,
+        "csv_timestamps_unique": len(csv_times) == len(parsed_rows),
+        "csv_ohlc_valid": invalid_ohlc_rows == 0,
+        "json_replay_bar_count_matches_csv": replay_bar_count == len(rows),
+        "html_15m_timestamps_unique": len(html_times) == len(html_time_list),
+        "detail_panel_bounds_valid": invalid_panel_bounds == 0,
+        "all_csv_candles_inside_detail_windows_present_in_html": len(csv_missing_from_html_in_windows) == 0,
+    }
+    failed_checks = [name for name, passed in checks.items() if not passed]
+    first_csv_ms = min(csv_times) if csv_times else None
+    last_csv_ms = max(csv_times) if csv_times else None
+    return {
+        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+        "status": "PASS" if not failed_checks else "DEGRADED",
+        "diagnostic_only": True,
+        "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+        "replay_engine_rerun": False,
+        "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
+        "full_replay_timeline": {
+            "csv_row_count": len(rows),
+            "csv_unique_timestamp_count": len(csv_times),
+            "json_replay_bar_count": replay_bar_count,
+            "first_time_utc": datetime.fromtimestamp(first_csv_ms / 1000, timezone.utc).isoformat() if first_csv_ms is not None else None,
+            "last_time_utc": datetime.fromtimestamp(last_csv_ms / 1000, timezone.utc).isoformat() if last_csv_ms is not None else None,
+            "invalid_timestamp_row_count": invalid_timestamp_rows,
+            "duplicate_timestamp_count": len(parsed_rows) - len(csv_times),
+            "invalid_ohlc_row_count": invalid_ohlc_rows,
+        },
+        "html_15m_detail_windows": {
+            "shared_candle_count": len(html_time_list),
+            "shared_unique_timestamp_count": len(html_times),
+            "detail_panel_count": len(panels),
+            "valid_detail_panel_count": len(windows),
+            "invalid_detail_panel_bounds_count": invalid_panel_bounds,
+            "csv_timeline_candles_inside_detail_windows_count": len(csv_window_times),
+            "csv_timeline_candles_outside_detail_windows_count": len(csv_times - csv_window_times),
+            "csv_candles_inside_detail_windows_missing_from_html_count": len(csv_missing_from_html_in_windows),
+            "csv_candles_outside_detail_windows_not_embedded_count": len(csv_missing_from_html_outside_windows),
+            "html_context_candles_not_in_full_csv_count": len(html_extra_context_times),
+        },
+        "checks": checks,
+        "failed_checks": failed_checks,
+        "scope_note": (
+            "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, "
+            "not the full Replay timeline. CSV rows outside every selected detail window are intentionally "
+            "not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain "
+            "context candles outside the Replay CSV range. Every CSV candle inside a selected detail window "
+            "must still be present in the HTML shared array."
+        ),
+    }
+
+
+def _embed_chart_data(html: str, audit: dict, candle_scope_audit: dict) -> str:
     marker = "const D="
     start = html.find(marker)
     if start < 0:
@@ -243,11 +396,14 @@ def _embed_chart_data(html: str, audit: dict) -> str:
         raise ValueError("Replay HTML EFD initializer boundary was not found.")
     chart_data = json.loads(html[start:end])
     chart_data["stop_recovery_structure_wick_audit"] = audit
+    chart_data["chart_candle_scope_audit"] = candle_scope_audit
     encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return html[:start] + encoded + html[end:]
 
 
-def render_existing_html(source: str, html: str, profile: dict, interaction_audit: dict) -> str:
+def render_existing_html(
+    source: str, html: str, profile: dict, interaction_audit: dict, candle_scope_audit: dict,
+) -> str:
     # Copy the exact presentation panel and its renderer from the application source.
     interaction_panel = _extract_between(source, INTERACTION_PANEL_START, INTERACTION_PANEL_END)
     interaction_js = _extract_between(source, INTERACTION_JS_START, INTERACTION_JS_END)
@@ -265,6 +421,34 @@ def render_existing_html(source: str, html: str, profile: dict, interaction_audi
             raise ValueError("Stop-touch EFD panel boundary is missing from Replay HTML.")
         html = html.replace(INTERACTION_PANEL_END, interaction_panel + INTERACTION_PANEL_END, 1)
 
+    scope_panel = _extract_between(source, CHART_SCOPE_PANEL_START, CHART_SCOPE_PANEL_END)
+    scope15 = candle_scope_audit.get("html_15m_detail_windows") or {}
+    timeline = candle_scope_audit.get("full_replay_timeline") or {}
+    scope_summary = (
+        "Audit " + str(candle_scope_audit.get("status") or "UNAVAILABLE")
+        + " · Full Replay CSV rows: " + str(timeline.get("csv_row_count", 0))
+        + " · 15M candles inside selected detail windows: "
+        + str(scope15.get("csv_timeline_candles_inside_detail_windows_count", 0))
+        + " · Replay candles outside detail windows (intentionally not embedded): "
+        + str(scope15.get("csv_timeline_candles_outside_detail_windows_count", 0))
+        + " · Context candles outside CSV range: " + str(scope15.get("html_context_candles_not_in_full_csv_count", 0))
+        + " · Missing candles inside detail windows: "
+        + str(scope15.get("csv_candles_inside_detail_windows_missing_from_html_count", 0))
+        + " · Invalid OHLC rows: " + str(timeline.get("invalid_ohlc_row_count", 0))
+        + ". " + str(candle_scope_audit.get("scope_note") or "")
+    )
+    scope_panel = scope_panel.replace("__CHART_SCOPE_AUDIT__", scope_summary)
+    if CHART_SCOPE_PANEL_START in html:
+        old_start = html.find(CHART_SCOPE_PANEL_START)
+        old_end = html.find(CHART_SCOPE_PANEL_END, old_start)
+        if old_end < 0:
+            raise ValueError("Existing Replay candle scope panel has no end boundary.")
+        html = html[:old_start] + scope_panel + html[old_end:]
+    else:
+        if CHART_SCOPE_PANEL_END not in html:
+            raise ValueError("Replay HTML toolbar boundary is missing.")
+        html = html.replace(CHART_SCOPE_PANEL_END, scope_panel + CHART_SCOPE_PANEL_END, 1)
+
     if INTERACTION_JS_START in html:
         js_start = html.find(INTERACTION_JS_START)
         js_end = html.find(INTERACTION_JS_END, js_start)
@@ -276,7 +460,7 @@ def render_existing_html(source: str, html: str, profile: dict, interaction_audi
             raise ValueError("Replay HTML recovery cohort JavaScript boundary is missing.")
         html = html.replace(INTERACTION_JS_END, interaction_js + INTERACTION_JS_END, 1)
 
-    html = _embed_chart_data(html, interaction_audit)
+    html = _embed_chart_data(html, interaction_audit, candle_scope_audit)
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -319,6 +503,8 @@ def render_existing_html(source: str, html: str, profile: dict, interaction_audi
         html = html.replace(CHART_INIT_END_MARKER, EFD_INIT_MARKER + encoded_profile + CHART_INIT_END_MARKER, 1)
 
     required = (
+        'id="chartCandleScopeSummary"',
+        CHART_SCOPE_PANEL_START,
         'id="stopRecoveryReclaimTable"',
         'id="stopRecoveryStructureWickTable"',
         'id="stopTouchSummary"',
@@ -343,8 +529,10 @@ def main() -> None:
     source = SOURCE.read_text(encoding="utf-8-sig")
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
     html = REPORT_HTML.read_text(encoding="utf-8-sig")
+    csv_text = REPORT_CSV.read_text(encoding="utf-8-sig")
 
     profile = build_efd_profile(report)
+    candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -356,19 +544,38 @@ def main() -> None:
     execution["entry_failure_diagnosis"] = failure
     summary["entry_decision_ohlc_execution_audit"] = execution
     report.setdefault("research_audits", {})["stop_recovery_structure_wick_audit"] = interaction_audit
-    report.setdefault("metadata", {})["derived_replay_audits"] = {
-        "stop_recovery_structure_wick_audit": {
-            "version": INTERACTION_SCHEMA,
-            "method": "DERIVED_FROM_PERSISTED_EFD_STOP_CASE_RECORDS",
-            "replay_engine_rerun": False,
-            "entry_stop_logic_changed": False,
-            "original_source_revision_preserved": True,
-            "case_count": interaction_audit["stop_case_count"],
-            "joint_interaction_case_count": interaction_audit["joint_interaction_case_count"],
-        }
+    report.setdefault("summary", {})["chart_candle_scope_audit"] = candle_scope_audit
+    chart_path_audit = report.setdefault("summary", {}).get("chart_price_path_audit") or {}
+    if isinstance(chart_path_audit, dict):
+        chart_path_audit["chart_candle_scope_audit"] = candle_scope_audit
+        report["summary"]["chart_price_path_audit"] = chart_path_audit
+    report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
+    metadata = report.setdefault("metadata", {})
+    derived = metadata.setdefault("derived_replay_audits", {})
+    derived["stop_recovery_structure_wick_audit"] = {
+        "version": INTERACTION_SCHEMA,
+        "method": "DERIVED_FROM_PERSISTED_EFD_STOP_CASE_RECORDS",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "original_source_revision_preserved": True,
+        "case_count": interaction_audit["stop_case_count"],
+        "joint_interaction_case_count": interaction_audit["joint_interaction_case_count"],
+    }
+    derived["chart_candle_scope_audit"] = {
+        "version": candle_scope_audit["version"],
+        "method": candle_scope_audit["method"],
+        "replay_engine_rerun": False,
+        "replay_source_revision_preserved": True,
+        "status": candle_scope_audit["status"],
+        "csv_row_count": (candle_scope_audit.get("full_replay_timeline") or {}).get("csv_row_count", 0),
+        "html_detail_window_missing_count": (
+            (candle_scope_audit.get("html_15m_detail_windows") or {}).get(
+                "csv_candles_inside_detail_windows_missing_from_html_count", 0
+            )
+        ),
     }
 
-    rendered = render_existing_html(source, html, profile, interaction_audit)
+    rendered = render_existing_html(source, html, profile, interaction_audit, candle_scope_audit)
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -383,6 +590,9 @@ def main() -> None:
         f"excluded_1h={interaction_audit['excluded_1h_context_not_ready_count']}, "
         f"reclaim={interaction_audit['by_reclaim_status']['CLOSE_RECLAIMED']['case_count']}, "
         f"non_reclaim={interaction_audit['by_reclaim_status']['CLOSE_NOT_RECLAIMED']['case_count']}, "
+        f"chart_scope={candle_scope_audit['status']}, "
+        f"csv_bars={(candle_scope_audit.get('full_replay_timeline') or {}).get('csv_row_count', 0)}, "
+        f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
         f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
         "replay_engine_rerun=false"
     )
