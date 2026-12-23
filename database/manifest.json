@@ -192,29 +192,29 @@
       "month": "2026-12",
       "release_tag": "binance-market-db-2026-12",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-      "asset_id": 928643927,
-      "asset_size_bytes": 3798637,
-      "compressed_sha256": "978da90cc3e354745c1fc906c89c9c3016ce9983ceaf9fd31ff2d27caf384d7d",
-      "local_db_size_bytes": 17911808,
+      "asset_id": 928833692,
+      "asset_size_bytes": 3802892,
+      "compressed_sha256": "18f0a4e5027379cf635e86e3e983256977b5ce43e84d52abc3e789ed30cd6239",
+      "local_db_size_bytes": 17940480,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-23T14:57:17.760141+00:00",
+      "synced_at_utc": "2026-12-23T15:33:51.581124+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-        "size_bytes": 3272336
+        "size_bytes": 3798637
       }
     }
   },
-  "updated_at_utc": "2026-12-23T14:57:17.938958+00:00",
+  "updated_at_utc": "2026-12-23T15:33:52.082903+00:00",
   "latest_collector_run": {
-    "run_id": "4cedc2508e744bae945c992707e1c4cb",
-    "captured_at_ms": 1798037814518,
+    "run_id": "c626105d9a46405ca25365f6870145bb",
+    "captured_at_ms": 1798040023530,
     "status": "COLLECTOR_PARTIAL",
     "details": {
       "collector": "GITHUB_ACTIONS",
       "runtime": {
         "github_event_name": "push",
-        "github_run_id": "51362131254",
+        "github_run_id": "51370122983",
         "runner_arch": "X64",
         "runner_environment": "github-hosted",
         "runner_os": "Linux"
@@ -236,7 +236,7 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 59,
+          "inserted": 37,
           "months": [
             "2026-12"
           ]
@@ -244,9 +244,8 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 8639,
+          "inserted": 7,
           "months": [
-            "2026-11",
             "2026-12"
           ]
         },
