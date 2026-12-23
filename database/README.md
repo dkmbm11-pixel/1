@@ -212,8 +212,11 @@ cache; it does not claim that Replay has consumed the archive data.
 By default, the SQLite cache is stored outside the repository under
 `%LOCALAPPDATA%\Binance 1.0\binance_vision_cache\binance_vision_archive.sqlite3`
 (on Windows). `BINANCE_VISION_CACHE_DIR` or `--cache-dir` can select another local
-folder. The module never uploads archive ZIPs, normalized Klines, or its local SQLite
-file to GitHub.
+folder. To make Historical Replay discover a non-default folder, set
+`BINANCE_VISION_CACHE_DIR` in the same Windows user environment before launching
+the desktop app. The one-shot `--cache-dir` argument only selects the downloader's
+destination; it does not register that path with the app. The module never uploads
+archive ZIPs, normalized Klines, or its local SQLite file to GitHub.
 
 Example for Futures OHLC + execution/flow intervals:
 
