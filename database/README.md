@@ -210,7 +210,7 @@ sync, or Historical Replay. This first phase only builds and audits a local veri
 cache; it does not claim that Replay has consumed the archive data.
 
 By default, the SQLite cache is stored outside the repository under
-`%LOCALAPPDATA%\\Binance 1.0\\binance_vision_cache\\binance_vision_archive.sqlite3`
+`%LOCALAPPDATA%\Binance 1.0\binance_vision_cache\binance_vision_archive.sqlite3`
 (on Windows). `BINANCE_VISION_CACHE_DIR` or `--cache-dir` can select another local
 folder. The module never uploads archive ZIPs, normalized Klines, or its local SQLite
 file to GitHub.
