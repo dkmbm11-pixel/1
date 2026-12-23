@@ -2639,6 +2639,48 @@ class MajorExtremeEntryScorecardTests(unittest.TestCase):
 
 
 class HistoricalReplayTests(unittest.TestCase):
+    def test_execution_input_audit_separates_asof_snapshot_from_fill_limitations(self):
+        with_key_levels = APP.HistoricalReplayEngine._execution_input_audit_fields({
+            "usable_ranges": ["24h"],
+            "snapshots_used": [{
+                "range_code": "24h",
+                "validation_status": "DOM_VALIDATED",
+                "captured_at_ms": 1_800_000_000_000,
+            }],
+            "rejected_ranges": {"3d": "SNAPSHOT_EXPIRED"},
+        })
+        missing_with_key_levels = with_key_levels["entry_decision_missing_inputs"].split(";")
+        self.assertEqual(missing_with_key_levels, ["HISTORICAL_EXECUTABLE_TICKER"])
+        self.assertEqual(
+            with_key_levels["entry_decision_liquidation_context_status"],
+            "AS_OF_KEY_LEVEL_SNAPSHOTS_AVAILABLE",
+        )
+        self.assertNotIn("INTRABAR_FILL_ORDER", with_key_levels["entry_decision_missing_inputs"])
+        self.assertIn(
+            "INTRABAR_FILL_ORDER_UNRESOLVED_WHEN_TOUCHES_SHARE_1M_CANDLE",
+            with_key_levels["entry_decision_execution_limitations"],
+        )
+
+        without_key_levels = APP.HistoricalReplayEngine._execution_input_audit_fields({
+            "usable_ranges": [],
+            "snapshots_used": [],
+            "rejected_ranges": {"24h": "SNAPSHOT_EXPIRED"},
+        })
+        self.assertEqual(
+            without_key_levels["entry_decision_missing_inputs"].split(";"),
+            ["HISTORICAL_EXECUTABLE_TICKER", "COINGLASS_LIQUIDATION_SNAPSHOTS"],
+        )
+        self.assertEqual(
+            without_key_levels["entry_decision_liquidation_context_status"],
+            "NO_VALID_AS_OF_KEY_LEVEL_SNAPSHOTS",
+        )
+
+        malformed_context = APP.HistoricalReplayEngine._execution_input_audit_fields(None)
+        self.assertEqual(
+            malformed_context["entry_decision_liquidation_context_status"],
+            "NO_VALID_AS_OF_KEY_LEVEL_SNAPSHOTS",
+        )
+
     def test_entry_precondition_snapshot_rejects_future_and_unstamped_external_metrics(self):
         origin = {
             "close_time_ms": 1_800_000_000_000,

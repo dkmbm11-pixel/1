@@ -20466,6 +20466,43 @@ renderEventHistory();
         }
 
     @staticmethod
+    def _execution_input_audit_fields(historical_liquidation):
+        """Separate per-bar unavailable inputs from execution-model limitations.
+
+        Key Levels are available only when a validated as-of snapshot was actually
+        admitted by _historical_liquidation_context for this Replay bar. A missing
+        snapshot is not the same thing as an unresolved intrabar fill sequence.
+        """
+        context = historical_liquidation if isinstance(historical_liquidation, dict) else {}
+        usable_ranges = context.get("usable_ranges")
+        snapshots_used = context.get("snapshots_used")
+        has_asof_key_levels = bool(
+            isinstance(usable_ranges, (list, tuple))
+            and usable_ranges
+            and isinstance(snapshots_used, (list, tuple))
+            and snapshots_used
+        )
+
+        missing_inputs = ["HISTORICAL_EXECUTABLE_TICKER"]
+        if not has_asof_key_levels:
+            missing_inputs.append("COINGLASS_LIQUIDATION_SNAPSHOTS")
+
+        execution_limitations = [
+            "INTRABAR_FILL_ORDER_UNRESOLVED_WHEN_TOUCHES_SHARE_1M_CANDLE",
+            "SPREAD_SLIPPAGE_FEES_NOT_SIMULATED",
+            "QUEUE_POSITION_PARTIAL_FILLS_NOT_SIMULATED",
+            "PNL_NOT_SIMULATED",
+        ]
+        return {
+            "entry_decision_missing_inputs": ";".join(missing_inputs),
+            "entry_decision_liquidation_context_status": (
+                "AS_OF_KEY_LEVEL_SNAPSHOTS_AVAILABLE"
+                if has_asof_key_levels else "NO_VALID_AS_OF_KEY_LEVEL_SNAPSHOTS"
+            ),
+            "entry_decision_execution_limitations": ";".join(execution_limitations),
+        }
+
+    @staticmethod
     def _delta_window(bars, end_index, window_bars):
         start_index = end_index - window_bars
         if start_index < 0:
@@ -30084,7 +30121,7 @@ renderEventHistory();
                 ensure_ascii=False, separators=(",", ":"),
             )
             row["entry_decision_fill_status"] = "NOT_SIMULATED_NO_HISTORICAL_FILL_MODEL"
-            row["entry_decision_missing_inputs"] = "HISTORICAL_EXECUTION_PRICE;COINGLASS_LIQUIDATION_SNAPSHOTS;INTRABAR_FILL_ORDER"
+            row.update(cls._execution_input_audit_fields(historical_liquidation))
             row["entry_decision_reason"] = (
                 (entry_decision.get("reason") or "") +
                 " · V2 structural decision only; Replay does not claim historical fills or PnL."
