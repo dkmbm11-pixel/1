@@ -11455,6 +11455,41 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
                 payload, "FUTURES", "1m", "daily", "2026-12-20",
             )
 
+    def test_sync_range_does_not_count_next_day_boundary_as_missing_candle(self):
+        import hashlib
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            cache = VISION_ARCHIVE.BinanceVisionLocalCache(temp)
+            day = "2026-12-20"
+            base_ms = int(datetime.fromisoformat(day).replace(tzinfo=timezone.utc).timestamp() * 1000)
+            hour_ms = 60 * 60 * 1000
+            rows = [
+                self._row(base_ms + hour * hour_ms, base_ms + (hour + 1) * hour_ms - 1)
+                for hour in range(24)
+            ]
+            payload = self._archive_bytes(rows, filename="BTCUSDT-1h-2026-12-20.csv")
+            digest = hashlib.sha256(payload).hexdigest()
+
+            def ingest_daily(market, symbol, interval, period_type, period_key, force=False):
+                self.assertEqual((market, symbol, interval, period_type, period_key),
+                                 ("FUTURES", "BTCUSDT", "1h", "daily", day))
+                result = cache.ingest_archive_bytes(
+                    market, symbol, interval, period_type, period_key,
+                    payload, digest + "  BTCUSDT-1h-2026-12-20.zip",
+                )
+                return result
+
+            with patch.object(cache, "_download_period", side_effect=ingest_daily):
+                summary = cache.sync_range(
+                    "FUTURES", "1h", day, day, pause_seconds=0,
+                )
+
+            self.assertEqual(summary["coverage"]["status"], "READY")
+            self.assertEqual(summary["coverage"]["expected_rows"], 24)
+            self.assertEqual(summary["coverage"]["actual_unique_rows"], 24)
+            self.assertEqual(summary["coverage"]["gap_count"], 0)
+
     def test_coverage_audit_keeps_missing_minute_explicit(self):
         import hashlib
         with tempfile.TemporaryDirectory() as temp:
