@@ -36,14 +36,25 @@ jobs:
           python -m py_compile render_replay_efd21_profile.py
           python render_replay_efd21_profile.py
 
-      - name: Commit enriched Replay JSON and refreshed HTML report
+      - name: Publish enriched Replay JSON and HTML (retry-safe)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
-          if git diff --cached --quiet; then
-            echo "Replay JSON and HTML already contain the current diagnostic Stop audits."
-          else
+          for attempt in 1 2 3; do
+            echo "Render/publish attempt ${attempt}/3"
+            git fetch origin main
+            git reset --hard origin/main
+            python render_replay_efd21_profile.py
+            git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
+            if git diff --cached --quiet; then
+              echo "Replay JSON and HTML already contain current diagnostic Stop audits."
+              exit 0
+            fi
             git commit -m "Enrich latest Replay with Stop structure-wick recovery audit"
-            git push
-          fi
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "main moved during publish; refetch and regenerate from latest files."
+          done
+          echo "Could not publish Replay enrichment after three attempts."
+          exit 1
