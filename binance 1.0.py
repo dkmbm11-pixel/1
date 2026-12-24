@@ -15545,6 +15545,7 @@ class HistoricalReplayProvider:
         rows_with_collector_run_link = 0
         rows_with_non_collector_capture = 0
         rows_with_missing_run_link = 0
+        rows_with_any_capture_run_candidate = 0
         capture_groups = {}
         source_counts = {}
         dataset_status_counts = {}
@@ -15563,16 +15564,26 @@ class HistoricalReplayProvider:
                 str(item.get("capture_run_id"))
                 for item in records if item.get("capture_run_id")
             }
+            candidate_ids = {
+                str(candidate_id)
+                for item in records
+                for candidate_id in (item.get("capture_run_candidate_ids") or [])
+                if candidate_id
+            }
+            if run_ids or candidate_ids:
+                rows_with_any_capture_run_candidate += 1
             all_linked = bool(records) and len(run_ids) == 1 and all(
                 item.get("capture_run_id") for item in records
+            ) and all(
+                str(item.get("capture_run_link_status") or "").upper()
+                == "EXACT_CAPTURED_AT_MATCH"
+                for item in records
             )
             if all_linked:
                 rows_with_exact_run_link += 1
-            elif run_ids:
-                # Multiple capture runs inside a derived 5m candle are traceable,
-                # but it is not a single-run lineage.
-                rows_with_missing_run_link += 1
             else:
+                # Multiple capture runs inside a derived 5m candle, or an
+                # ambiguous same-timestamp match, are traceable but not exact.
                 rows_with_missing_run_link += 1
 
             run_is_collector = bool(records) and all(
@@ -15611,7 +15622,7 @@ class HistoricalReplayProvider:
             status = "NOT_APPLICABLE_NO_SQLITE_ROWS"
         elif rows_with_exact_run_link == len(rows):
             status = "FULL_EXACT_CAPTURE_RUN_LINKAGE"
-        elif rows_with_exact_run_link or rows_with_collector_run_link:
+        elif rows_with_any_capture_run_candidate:
             status = "PARTIAL_CAPTURE_RUN_LINKAGE"
         else:
             status = "CAPTURE_RUN_LINKAGE_UNKNOWN"
@@ -15623,6 +15634,7 @@ class HistoricalReplayProvider:
             "rows_with_exact_single_capture_run_link": rows_with_exact_run_link,
             "rows_with_collector_run_link": rows_with_collector_run_link,
             "rows_with_non_collector_capture_run_link": rows_with_non_collector_capture,
+            "rows_with_any_capture_run_candidate": rows_with_any_capture_run_candidate,
             "rows_without_exact_single_capture_run_link": rows_with_missing_run_link,
             "capture_run_count": len(capture_groups),
             "capture_runs": [
