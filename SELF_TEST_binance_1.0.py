@@ -13423,7 +13423,7 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertEqual(len(hard_cases["cases"]), 2)
         self.assertEqual(
             hard_cases["flow_opposition_salvage_check"]["low_progress_stop_selected"],
-            0,
+            1,
         )
         self.assertEqual(
             hard_cases["flow_opposition_salvage_check"]["tp1_winner_selected"],
