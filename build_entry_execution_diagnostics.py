@@ -132,6 +132,7 @@ def build_audit(report: dict) -> dict:
         return result
 
     by_edge = {
+        "ALL_ENTRY_ZONE_TOUCHES": cohort(touched),
         "FAR_EDGE_TOUCHED": cohort(far),
         "FAR_EDGE_NOT_TOUCHED": cohort(no_far),
     }
@@ -234,6 +235,7 @@ def build_panel(audit: dict) -> str:
 
     rows = []
     for key, label in (
+        ("ALL_ENTRY_ZONE_TOUCHES", "All Entry-zone touches"),
         ("FAR_EDGE_TOUCHED", "Far edge touched"),
         ("FAR_EDGE_NOT_TOUCHED", "Far edge not touched"),
     ):
