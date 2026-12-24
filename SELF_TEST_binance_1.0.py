@@ -13743,6 +13743,111 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["entry_stop_logic_changed"])
         self.assertFalse(audit["replay_engine_rerun"])
 
+    def test_reversal_filter_walk_forward_releases_only_strictly_prior_events_and_batches_same_time_peers(self):
+        base_ms = int(datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+        def make_case(setup_id, candidate_ms, label, age, release_offset_ms=500):
+            case = self._valid_case()
+            candidate_utc = datetime.fromtimestamp(candidate_ms / 1000, tz=timezone.utc)
+            case["setup_id"] = setup_id
+            case["candidate_time_ms"] = candidate_ms
+            case["candidate_time_utc"] = candidate_utc.isoformat()
+            case["candidate_context"]["snapshot_time_utc"] = candidate_utc.isoformat()
+            case["candidate_context"]["reversal_event_age_15m_bars"] = age
+            case["candidate_context"]["flow_alignment_state"] = "MIXED"
+            case["candidate_context"]["intraday_structure_alignment_state"] = "MIXED"
+            case["candidate_context"]["structure_4h"] = "BULLISH_HH_HL"
+            case["price_path_first_event_time_ms"] = candidate_ms + release_offset_ms
+            if label == "LOW_PROGRESS_STOP":
+                case["outcome"] = "STOP_BEFORE_TP1"
+                case["price_path_first_event"] = "STOP"
+                case["entry_failure_diagnosis"] = {
+                    "diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+                }
+            else:
+                case["outcome"] = "TP2_REACHED_AFTER_TP1"
+                case["price_path_first_event"] = "TP1"
+                case.pop("entry_failure_diagnosis", None)
+            return case
+
+        cases = []
+        for index in range(12):
+            label = "LOW_PROGRESS_STOP" if index < 6 else "TP1_WINNER"
+            age = 2 if label == "LOW_PROGRESS_STOP" else 1
+            cases.append(make_case(
+                f"REVERSAL:LONG:TRAIN-{index:02d}",
+                base_ms + index * 1_000,
+                label,
+                age,
+            ))
+
+        # This label is not mature at the next two candidates: its first event
+        # occurs after their candidate timestamp and must not enter their history.
+        lagged = make_case(
+            "REVERSAL:LONG:LAGGED",
+            base_ms + 11_900,
+            "LOW_PROGRESS_STOP",
+            2,
+            release_offset_ms=600,
+        )
+        same_time_age1 = make_case(
+            "REVERSAL:LONG:SAME-TIME-AGE1",
+            base_ms + 12_000,
+            "TP1_WINNER",
+            1,
+            release_offset_ms=1_000,
+        )
+        same_time_age2 = make_case(
+            "REVERSAL:LONG:SAME-TIME-AGE2",
+            base_ms + 12_000,
+            "LOW_PROGRESS_STOP",
+            2,
+            release_offset_ms=1_000,
+        )
+        later = make_case(
+            "REVERSAL:LONG:LATER",
+            base_ms + 14_000,
+            "TP1_WINNER",
+            1,
+        )
+        cases.extend([lagged, same_time_age1, same_time_age2, later])
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report(cases))
+        discriminator = audit["outcome_separation_audit"]["post_entry_stop_diagnosis"][
+            "early_reversal_stop_cause_audit"
+        ]["candidate_vs_tp1_discriminator_audit"]
+        walk = discriminator["chronological_walk_forward_audit"]
+        decisions = {item["setup_id"]: item for item in walk["cases"]}
+
+        self.assertEqual(walk["candidate_count"], 16)
+        self.assertEqual(walk["eligible_binary_label_count"], 16)
+        self.assertEqual(walk["same_timestamp_candidate_group_count"], 1)
+        self.assertTrue(walk["all_training_event_times_strictly_precede_candidate"])
+
+        peer_a = decisions["REVERSAL:LONG:SAME-TIME-AGE1"]
+        peer_b = decisions["REVERSAL:LONG:SAME-TIME-AGE2"]
+        self.assertEqual(peer_a["training_label_count"], 12)
+        self.assertEqual(peer_b["training_label_count"], 12)
+        self.assertEqual(peer_a["training_latest_event_time_ms"], peer_b["training_latest_event_time_ms"])
+        self.assertEqual(peer_a["selected_rule"], "AGE_1_ONLY")
+        self.assertEqual(peer_b["selected_rule"], "AGE_1_ONLY")
+        self.assertEqual(peer_a["decision"], "RETAIN")
+        self.assertEqual(peer_b["decision"], "FILTER_OUT")
+
+        later_decision = decisions["REVERSAL:LONG:LATER"]
+        self.assertEqual(later_decision["training_label_count"], 15)
+        self.assertLess(
+            later_decision["training_latest_event_time_ms"],
+            later_decision["candidate_time_ms"],
+        )
+        self.assertEqual(walk["validation_scope"], (
+            "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS"
+        ))
+        panel = REPLAY_RENDERER.build_reversal_quality_gate_panel(audit)
+        self.assertIn("Strict Event-Time Walk-Forward", panel)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
     def test_both_higher_timeframes_opposing_produces_no_trade(self):
         case = self._valid_case()
         case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
