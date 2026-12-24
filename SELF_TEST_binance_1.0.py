@@ -12454,5 +12454,131 @@ class BinanceVisionLocalArchiveTests(unittest.TestCase):
             self.assertEqual(report["storage_scope"], "LOCAL_USER_CACHE_NOT_GITHUB_RELEASE")
 
 
+
+class ReversalQualityGateShadowTests(unittest.TestCase):
+    @staticmethod
+    def _valid_case():
+        candidate_time = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
+        candidate_ms = int(candidate_time.timestamp() * 1000)
+        event_ms = candidate_ms - 15 * 60 * 1000
+        return {
+            "setup_id": "REVERSAL:LONG:TEST",
+            "source": "REVERSAL_EARLY",
+            "side": "LONG",
+            "candidate_time_utc": candidate_time.isoformat(),
+            "candidate_time_ms": candidate_ms,
+            "candidate_price": 100.0,
+            "entry_min": 99.0,
+            "entry_max": 101.0,
+            "stop_loss": 94.0,
+            "outcome": "STOP_BEFORE_TP1",
+            "price_path_first_event": "STOP",
+            "candidate_context": {
+                "snapshot_time_utc": candidate_time.isoformat(),
+                "side": "LONG",
+                "sweep_detected": "TRUE",
+                "liquidity_sweep_confirmed": "TRUE",
+                "event_candle_closed": "TRUE",
+                "reclaim_confirmed": "TRUE",
+                "directional_rejection_confirmed": "TRUE",
+                "reversal_event_time_ms": event_ms,
+                "reversal_event_age_15m_bars": 1,
+                "v2_reversal_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
+                "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+                "flow_alignment_known_count": 4,
+                "structure_1h": "BULLISH_HH_HL",
+                "structure_4h": "RANGE_OR_MIXED",
+                "risk_reward_1": 1.5,
+                "sweep_extreme": 95.0,
+                "target_quality_state": "VERIFIED_MARKET_TARGET",
+                "oi_15m_status": "PARSED",
+                "oi_1h_status": "PARSED",
+                "oi_4h_status": "PARSED",
+                "open_interest_delta_15m": 10.0,
+                "open_interest_delta_1h": 20.0,
+                "open_interest_delta_4h": 30.0,
+            },
+        }
+
+    @staticmethod
+    def _report(cases):
+        return {
+            "metadata": {
+                "flow_source": "Binance 5M taker-buy quote-volume delta proxy",
+            },
+            "summary": {
+                "decision_engine": "BINANCE_DECISION_ENGINE_V2",
+                "entry_decision_ohlc_execution_audit": {
+                    "cases": cases,
+                    "verified_fill_count": 0,
+                    "entry_failure_diagnosis": {"by_diagnosis": {}},
+                    "delayed_entry_research": {},
+                },
+            },
+        }
+
+    def test_all_confirmed_candidate_evidence_can_pass_shadow_without_authorizing_live_entry(self):
+        report = self._report([self._valid_case()])
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(report)
+        self.assertEqual(audit["gate_decisions"], {"PASS": 1, "WAIT": 0, "NO_TRADE": 0})
+        checks = audit["cases"][0]["checks"]
+        for key in (
+            "LIQUIDITY_SWEEP", "RECLAIM_REJECTION", "FOLLOW_THROUGH",
+            "FLOW", "HIGHER_TIMEFRAME", "RISK_REWARD",
+            "STOP_INVALIDATION", "TARGET_QUALITY",
+        ):
+            self.assertEqual(checks[key], "PASS")
+        self.assertEqual(audit["cases"][0]["decision"], "PASS")
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertEqual(
+            audit["cases"][0]["no_chase_entry_stage"]["status"],
+            "NOT_PROVEN_AT_ENTRY_STAGE",
+        )
+        self.assertFalse(audit["cases"][0]["no_chase_entry_stage"]["included_in_gate_decision"])
+
+    def test_future_outcome_cannot_change_candidate_time_gate_decision(self):
+        first = self._valid_case()
+        second = self._valid_case()
+        second["outcome"] = "TP2_REACHED_AFTER_TP1"
+        second["price_path_first_event"] = "TP1"
+        first_decision = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([first])
+        )["cases"][0]["decision"]
+        second_decision = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([second])
+        )["cases"][0]["decision"]
+        self.assertEqual(first_decision, "PASS")
+        self.assertEqual(second_decision, first_decision)
+
+    def test_both_higher_timeframes_opposing_produces_no_trade(self):
+        case = self._valid_case()
+        case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
+        case["candidate_context"]["structure_4h"] = "BEARISH_LH_LL"
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report([case]))
+        self.assertEqual(audit["cases"][0]["checks"]["HIGHER_TIMEFRAME"], "NO_TRADE")
+        self.assertEqual(audit["cases"][0]["decision"], "NO_TRADE")
+
+    def test_missing_confirmed_snapshot_stays_wait_not_false_pass_or_no_trade(self):
+        case = self._valid_case()
+        case["source"] = "REVERSAL_CONFIRMED"
+        case["candidate_context"] = None
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report([case]))
+        self.assertEqual(audit["cases"][0]["decision"], "WAIT")
+        self.assertEqual(audit["missing_candidate_context_count"], 1)
+        self.assertEqual(audit["status"], "PARTIAL_CONTEXT")
+
+    def test_snapshot_after_candidate_is_rejected_as_lookahead_risk(self):
+        case = self._valid_case()
+        candidate_ms = case["candidate_time_ms"]
+        case["candidate_context"]["snapshot_time_utc"] = datetime.fromtimestamp(
+            (candidate_ms + 60_000) / 1000, tz=timezone.utc,
+        ).isoformat()
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report([case]))
+        self.assertEqual(audit["cases"][0]["checks"]["AS_OF_SNAPSHOT"], "NO_TRADE")
+        self.assertEqual(audit["cases"][0]["decision"], "NO_TRADE")
+
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
