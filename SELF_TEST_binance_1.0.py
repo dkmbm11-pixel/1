@@ -14414,5 +14414,24 @@ class ReplayOHLCVRowLineageTests(unittest.TestCase):
         self.assertEqual(fingerprints[0], fingerprints[1])
 
 
+class ReplayChartMarkerRendererCompatibilityTests(unittest.TestCase):
+    def test_renderer_supports_entry_marker_free_chart_template(self):
+        html = '<script>if(x.kind==="major"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){drawLabel(x);}</script>'
+        rendered = REPLAY_RENDERER._ensure_chart_marker_labels(html)
+        self.assertIn('x.kind==="tp1_reached"', rendered)
+        self.assertIn('x.kind==="tp2_reached"', rendered)
+        self.assertNotIn('x.kind==="entry"', rendered)
+
+    def test_renderer_upgrades_legacy_chart_template_without_leaving_entry_label(self):
+        html = '<script>if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){drawLabel(x);}</script>'
+        rendered = REPLAY_RENDERER._ensure_chart_marker_labels(html)
+        self.assertIn('x.kind==="tp1_reached"', rendered)
+        self.assertNotIn('x.kind==="entry"', rendered)
+
+    def test_renderer_rejects_unknown_chart_marker_template(self):
+        with self.assertRaisesRegex(ValueError, "marker-label template is missing"):
+            REPLAY_RENDERER._ensure_chart_marker_labels("<script>function draw(){}</script>")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
