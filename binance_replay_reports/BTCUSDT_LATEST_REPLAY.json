@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 986.3,
+      "age_minutes": 987.5,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T10:34:09.774000+00:00",
+      "as_of_utc": "2026-12-24T10:35:21.600000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -3906,7 +3906,7 @@
           "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED": 6,
           "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
-          "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
+          "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
         "datasets": [
           {
@@ -4033,7 +4033,7 @@
             "latest_collector_run_linked_sqlite_rows": 635,
             "latest_collector_run_linked_dataset": "open_interest",
             "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
           },
           {
             "dataset": "top_trader_positions",
@@ -4047,7 +4047,7 @@
             "latest_collector_run_linked_sqlite_rows": 53,
             "latest_collector_run_linked_dataset": "top_trader_positions",
             "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
           },
           {
             "dataset": "top_trader_accounts",
@@ -4061,7 +4061,7 @@
             "latest_collector_run_linked_sqlite_rows": 53,
             "latest_collector_run_linked_dataset": "top_trader_accounts",
             "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
           }
         ],
         "scope_note": "This maps collector dataset names to Replay inputs and joins the selected Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id proves the Collector's linked SQLite rows were part of the database-primary Replay input; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is reported, but API-first timestamp precedence remains unproven unless a separate used-row audit establishes that those exact rows won the merge. Freshness status remains independent from whether previously captured rows were consumed."
@@ -4819,9 +4819,9 @@
           "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED": 6,
           "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
-          "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
+          "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T10:34:09.774000+00:00"
+        "as_of_utc": "2026-12-24T10:35:21.600000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -561232,7 +561232,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 986.3,
+      "age_minutes": 987.5,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -561437,7 +561437,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T10:34:09.774000+00:00",
+      "as_of_utc": "2026-12-24T10:35:21.600000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -561454,7 +561454,7 @@
           "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED": 6,
           "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
-          "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
+          "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
         "datasets": [
           {
@@ -561581,7 +561581,7 @@
             "latest_collector_run_linked_sqlite_rows": 635,
             "latest_collector_run_linked_dataset": "open_interest",
             "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
           },
           {
             "dataset": "top_trader_positions",
@@ -561595,7 +561595,7 @@
             "latest_collector_run_linked_sqlite_rows": 53,
             "latest_collector_run_linked_dataset": "top_trader_positions",
             "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
           },
           {
             "dataset": "top_trader_accounts",
@@ -561609,7 +561609,7 @@
             "latest_collector_run_linked_sqlite_rows": 53,
             "latest_collector_run_linked_dataset": "top_trader_accounts",
             "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
           }
         ],
         "scope_note": "This maps collector dataset names to Replay inputs and joins the selected Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id proves the Collector's linked SQLite rows were part of the database-primary Replay input; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is reported, but API-first timestamp precedence remains unproven unless a separate used-row audit establishes that those exact rows won the merge. Freshness status remains independent from whether previously captured rows were consumed."
