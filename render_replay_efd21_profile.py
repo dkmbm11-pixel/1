@@ -1821,6 +1821,409 @@ def _reversal_gate_evaluate_case(case: dict) -> dict:
 
 
 
+def _build_early_reversal_filter_walk_forward(early_pairs: list[tuple[dict, dict]]) -> dict:
+    """Select a small candidate-only filter using only labels already observed before each setup."""
+    history_window = 40
+    minimum_history_observations = 12
+    minimum_history_per_class = 4
+    minimum_tp1_retention_pct = 70.0
+    minimum_balanced_accuracy_pct = 55.0
+
+    tp1_outcomes = {
+        "TP2_REACHED_AFTER_TP1",
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        "TP1_THEN_STOP_BEFORE_TP2",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+        "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
+    }
+
+    def _timestamp(value) -> int | None:
+        if isinstance(value, bool) or value is None:
+            return None
+        try:
+            if isinstance(value, (int, float)):
+                number = float(value)
+                return int(number) if math.isfinite(number) else None
+            return _reversal_gate_parse_datetime_ms(str(value))
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def _age_is_one(features: dict) -> bool:
+        return features.get("event_age_15m_bars") == 1
+
+    def _flow_not_opposed(features: dict) -> bool:
+        return features.get("flow_alignment_state") != "OPPOSITION_MAJORITY"
+
+    def _intraday_not_opposed(features: dict) -> bool:
+        return features.get("intraday_structure_alignment_state") != "OPPOSITION_MAJORITY"
+
+    def _h4_not_opposed(features: dict) -> bool:
+        return features.get("structure_4h_side_alignment") != "OPPOSED"
+
+    predicates = {
+        "AGE_1_ONLY": _age_is_one,
+        "AGE_1_AND_FLOW_NOT_OPPOSED": lambda f: _age_is_one(f) and _flow_not_opposed(f),
+        "AGE_1_AND_INTRADAY_NOT_OPPOSED": lambda f: _age_is_one(f) and _intraday_not_opposed(f),
+        "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": (
+            lambda f: _age_is_one(f) and _flow_not_opposed(f) and _intraday_not_opposed(f)
+        ),
+        "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED": (
+            lambda f: _age_is_one(f) and _flow_not_opposed(f) and _h4_not_opposed(f)
+        ),
+    }
+    complexity = {
+        "AGE_1_ONLY": 1,
+        "AGE_1_AND_FLOW_NOT_OPPOSED": 2,
+        "AGE_1_AND_INTRADAY_NOT_OPPOSED": 2,
+        "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": 3,
+        "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED": 3,
+    }
+
+    prepared = []
+    outcome_label_counts = {
+        "LOW_PROGRESS_STOP": 0,
+        "OTHER_STOP": 0,
+        "TP1_WINNER": 0,
+        "UNRESOLVED_OR_AMBIGUOUS": 0,
+    }
+    invalid_snapshot_count = 0
+    missing_candidate_time_count = 0
+    missing_label_release_time_count = 0
+    invalid_label_order_count = 0
+    label_time_mismatch_count = 0
+
+    for case, _decision in early_pairs or []:
+        if not isinstance(case, dict):
+            continue
+        context = case.get("candidate_context")
+        if not isinstance(context, dict):
+            invalid_snapshot_count += 1
+            continue
+        candidate_ms = _timestamp(case.get("candidate_time_ms"))
+        if candidate_ms is None:
+            candidate_ms = _timestamp(case.get("candidate_time_utc"))
+        snapshot_ms = _timestamp(context.get("snapshot_time_utc"))
+        if candidate_ms is None:
+            missing_candidate_time_count += 1
+            continue
+        if snapshot_ms is None or snapshot_ms > candidate_ms:
+            invalid_snapshot_count += 1
+            continue
+
+        outcome = str(case.get("outcome") or "UNKNOWN").upper()
+        diagnosis = case.get("entry_failure_diagnosis")
+        if not isinstance(diagnosis, dict):
+            diagnosis = {}
+        diagnosis_label = str(diagnosis.get("diagnosis") or "UNKNOWN").upper()
+        if outcome == "STOP_BEFORE_TP1" and diagnosis_label == "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE":
+            label = "LOW_PROGRESS_STOP"
+        elif outcome == "STOP_BEFORE_TP1":
+            label = "OTHER_STOP"
+        elif outcome in tp1_outcomes:
+            label = "TP1_WINNER"
+        else:
+            label = "UNRESOLVED_OR_AMBIGUOUS"
+        outcome_label_counts[label] += 1
+
+        raw_age = _reversal_gate_number(context.get("reversal_event_age_15m_bars"))
+        event_age = (
+            int(raw_age)
+            if raw_age is not None and raw_age.is_integer() and raw_age >= 1
+            else None
+        )
+        side = str(case.get("side") or context.get("side") or "").upper()
+        h4 = str(context.get("structure_4h") or "UNKNOWN").upper()
+        if side == "LONG":
+            h4_alignment = (
+                "ALIGNED" if h4.startswith("BULLISH")
+                else "OPPOSED" if h4.startswith("BEARISH")
+                else "MIXED_OR_UNKNOWN"
+            )
+        elif side == "SHORT":
+            h4_alignment = (
+                "ALIGNED" if h4.startswith("BEARISH")
+                else "OPPOSED" if h4.startswith("BULLISH")
+                else "MIXED_OR_UNKNOWN"
+            )
+        else:
+            h4_alignment = "MIXED_OR_UNKNOWN"
+
+        features = {
+            "event_age_15m_bars": event_age,
+            "flow_alignment_state": str(context.get("flow_alignment_state") or "UNKNOWN").upper(),
+            "intraday_structure_alignment_state": str(
+                context.get("intraday_structure_alignment_state") or "UNKNOWN"
+            ).upper(),
+            "structure_4h_side_alignment": h4_alignment,
+        }
+
+        release_ms = None
+        release_source = None
+        if label in {"LOW_PROGRESS_STOP", "TP1_WINNER"}:
+            release_ms = _timestamp(case.get("price_path_first_event_time_ms"))
+            if release_ms is not None:
+                release_source = "FIRST_CONFIRMED_1M_PRICE_PATH_EVENT"
+            else:
+                # Conservative fallback: a terminal timestamp is later than or equal to
+                # the first TP1/Stop touch, so it cannot make a label available too early.
+                release_ms = _timestamp(case.get("outcome_time_utc"))
+                if release_ms is not None:
+                    release_source = "TERMINAL_OUTCOME_TIME_CONSERVATIVE_FALLBACK"
+            if release_ms is None:
+                missing_label_release_time_count += 1
+                label = None
+            elif release_ms <= candidate_ms:
+                invalid_label_order_count += 1
+                label = None
+            else:
+                expected_event = "STOP" if outcome == "STOP_BEFORE_TP1" else "TP1"
+                observed_event = str(case.get("price_path_first_event") or "").upper()
+                if observed_event and observed_event != expected_event:
+                    label_time_mismatch_count += 1
+                    label = None
+                elif case.get("price_path_first_event_matches_execution_audit") is False:
+                    label_time_mismatch_count += 1
+                    label = None
+
+        prepared.append({
+            "setup_id": str(case.get("setup_id") or "UNKNOWN"),
+            "candidate_time_ms": candidate_ms,
+            "label": label,
+            "label_release_time_ms": release_ms if label in {"LOW_PROGRESS_STOP", "TP1_WINNER"} else None,
+            "label_release_source": release_source,
+            "features": features,
+        })
+
+    prepared.sort(key=lambda item: (item["candidate_time_ms"], item["setup_id"]))
+
+    def _rule_metrics(history: list[dict], predicate) -> dict:
+        low_total = sum(1 for item in history if item["label"] == "LOW_PROGRESS_STOP")
+        tp1_total = sum(1 for item in history if item["label"] == "TP1_WINNER")
+        low_retained = sum(
+            1 for item in history
+            if item["label"] == "LOW_PROGRESS_STOP" and predicate(item["features"])
+        )
+        tp1_retained = sum(
+            1 for item in history
+            if item["label"] == "TP1_WINNER" and predicate(item["features"])
+        )
+        stop_rejection = (
+            100.0 * (low_total - low_retained) / low_total if low_total else None
+        )
+        tp1_retention = 100.0 * tp1_retained / tp1_total if tp1_total else None
+        balanced_accuracy = (
+            (stop_rejection + tp1_retention) / 2.0
+            if stop_rejection is not None and tp1_retention is not None
+            else None
+        )
+        return {
+            "history_low_progress_stop_count": low_total,
+            "history_tp1_winner_count": tp1_total,
+            "history_low_progress_stop_retained": low_retained,
+            "history_tp1_winner_retained": tp1_retained,
+            "history_stop_rejection_pct": round(stop_rejection, 2) if stop_rejection is not None else None,
+            "history_tp1_retention_pct": round(tp1_retention, 2) if tp1_retention is not None else None,
+            "history_balanced_accuracy_pct": round(balanced_accuracy, 2) if balanced_accuracy is not None else None,
+        }
+
+    decisions = []
+    selected_rule_counts = {"ALL_WARMUP": 0, "ALL_NO_FILTER_EVIDENCE": 0}
+    selected_rule_counts.update({name: 0 for name in predicates})
+    history_ready_count = 0
+    same_time_groups = {}
+    for item in prepared:
+        same_time_groups[item["candidate_time_ms"]] = same_time_groups.get(item["candidate_time_ms"], 0) + 1
+
+    for item in prepared:
+        candidate_ms = item["candidate_time_ms"]
+        available_history = [
+            prior for prior in prepared
+            if prior["label"] in {"LOW_PROGRESS_STOP", "TP1_WINNER"}
+            and prior.get("label_release_time_ms") is not None
+            and prior["label_release_time_ms"] < candidate_ms
+        ]
+        available_history.sort(
+            key=lambda prior: (prior["label_release_time_ms"], prior["candidate_time_ms"], prior["setup_id"])
+        )
+        history = available_history[-history_window:]
+        history_low = sum(1 for prior in history if prior["label"] == "LOW_PROGRESS_STOP")
+        history_tp1 = sum(1 for prior in history if prior["label"] == "TP1_WINNER")
+        history_max_event_ms = max(
+            (prior["label_release_time_ms"] for prior in history),
+            default=None,
+        )
+        history_ready = (
+            len(history) >= minimum_history_observations
+            and history_low >= minimum_history_per_class
+            and history_tp1 >= minimum_history_per_class
+        )
+
+        selected_rule = "ALL"
+        selected_metrics = None
+        if history_ready:
+            history_ready_count += 1
+            candidates = []
+            for rule_name, predicate in predicates.items():
+                metrics = _rule_metrics(history, predicate)
+                balanced = metrics.get("history_balanced_accuracy_pct")
+                tp1_retention = metrics.get("history_tp1_retention_pct")
+                if (
+                    balanced is not None
+                    and tp1_retention is not None
+                    and balanced >= minimum_balanced_accuracy_pct
+                    and tp1_retention >= minimum_tp1_retention_pct
+                ):
+                    candidates.append((rule_name, metrics))
+            if candidates:
+                candidates.sort(
+                    key=lambda pair: (
+                        -float(pair[1]["history_balanced_accuracy_pct"]),
+                        -float(pair[1]["history_tp1_retention_pct"]),
+                        complexity[pair[0]],
+                        pair[0],
+                    )
+                )
+                selected_rule, selected_metrics = candidates[0]
+            else:
+                selected_rule_counts["ALL_NO_FILTER_EVIDENCE"] += 1
+        else:
+            selected_rule_counts["ALL_WARMUP"] += 1
+
+        retained = predicates[selected_rule](item["features"]) if selected_rule != "ALL" else True
+        selected_rule_counts[selected_rule] += 1
+        decisions.append({
+            "setup_id": item["setup_id"],
+            "candidate_time_ms": candidate_ms,
+            "selected_rule": selected_rule,
+            "decision": "RETAIN" if retained else "FILTER_OUT",
+            "retrospective_label_diagnostic_only": item["label"] or "EXCLUDED_FROM_BINARY_LABEL_COHORT",
+            "label_release_time_ms": item.get("label_release_time_ms"),
+            "training_label_count": len(history),
+            "training_low_progress_stop_count": history_low,
+            "training_tp1_winner_count": history_tp1,
+            "training_latest_event_time_ms": history_max_event_ms,
+            "training_latest_event_strictly_before_candidate": (
+                history_max_event_ms is None or history_max_event_ms < candidate_ms
+            ),
+            "history_ready": history_ready,
+            "selected_rule_history_metrics": selected_metrics,
+        })
+
+    def _oos_metrics(items: list[dict]) -> dict:
+        low_total = sum(1 for item in items if item["retrospective_label_diagnostic_only"] == "LOW_PROGRESS_STOP")
+        tp1_total = sum(1 for item in items if item["retrospective_label_diagnostic_only"] == "TP1_WINNER")
+        low_retained = sum(
+            1 for item in items
+            if item["retrospective_label_diagnostic_only"] == "LOW_PROGRESS_STOP"
+            and item["decision"] == "RETAIN"
+        )
+        tp1_retained = sum(
+            1 for item in items
+            if item["retrospective_label_diagnostic_only"] == "TP1_WINNER"
+            and item["decision"] == "RETAIN"
+        )
+        low_rejected = low_total - low_retained
+        tp1_rejected = tp1_total - tp1_retained
+        stop_rejection_pct = round(100.0 * low_rejected / low_total, 2) if low_total else None
+        tp1_retention_pct = round(100.0 * tp1_retained / tp1_total, 2) if tp1_total else None
+        balanced = (
+            round((stop_rejection_pct + tp1_retention_pct) / 2.0, 2)
+            if stop_rejection_pct is not None and tp1_retention_pct is not None
+            else None
+        )
+        return {
+            "binary_label_case_count": low_total + tp1_total,
+            "low_progress_stop_count": low_total,
+            "low_progress_stop_retained": low_retained,
+            "low_progress_stop_rejected": low_rejected,
+            "low_progress_stop_rejection_pct": stop_rejection_pct,
+            "tp1_winner_count": tp1_total,
+            "tp1_winner_retained": tp1_retained,
+            "tp1_winner_rejected": tp1_rejected,
+            "tp1_winner_retention_pct": tp1_retention_pct,
+            "balanced_accuracy_pct": balanced,
+        }
+
+    labeled_decisions = [
+        item for item in decisions
+        if item["retrospective_label_diagnostic_only"] in {"LOW_PROGRESS_STOP", "TP1_WINNER"}
+    ]
+    active_labeled = [item for item in labeled_decisions if item["selected_rule"] != "ALL"]
+    rule_breakdowns = {}
+    for rule_name in ["ALL", *predicates.keys()]:
+        selected = [item for item in labeled_decisions if item["selected_rule"] == rule_name]
+        if selected:
+            rule_breakdowns[rule_name] = _oos_metrics(selected)
+
+    same_time_group_count = sum(1 for count in same_time_groups.values() if count > 1)
+    same_time_peer_count = sum(count for count in same_time_groups.values() if count > 1)
+    return {
+        "version": "EARLY_REVERSAL_FILTER_WALK_FORWARD_1.0",
+        "status": "READY_DIAGNOSTIC_ONLY" if prepared else "UNAVAILABLE",
+        "diagnostic_only": True,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "replay_engine_rerun": False,
+        "method": "STRICT_EVENT_TIME_EXPANDING_WALK_FORWARD_CANDIDATE_ONLY_FILTER_SELECTION",
+        "candidate_count": len(early_pairs or []),
+        "valid_as_of_candidate_count": len(prepared),
+        "invalid_or_missing_snapshot_count": invalid_snapshot_count,
+        "missing_candidate_time_count": missing_candidate_time_count,
+        "outcome_label_counts_before_event_time_validation": outcome_label_counts,
+        "eligible_binary_label_count": len(labeled_decisions),
+        "eligible_binary_label_counts": {
+            "LOW_PROGRESS_STOP": sum(1 for item in labeled_decisions if item["retrospective_label_diagnostic_only"] == "LOW_PROGRESS_STOP"),
+            "TP1_WINNER": sum(1 for item in labeled_decisions if item["retrospective_label_diagnostic_only"] == "TP1_WINNER"),
+        },
+        "missing_label_release_time_count": missing_label_release_time_count,
+        "invalid_or_noncausal_label_event_time_count": invalid_label_order_count,
+        "first_event_vs_outcome_mismatch_count": label_time_mismatch_count,
+        "history_window": history_window,
+        "minimum_history_observations": minimum_history_observations,
+        "minimum_history_per_class": minimum_history_per_class,
+        "minimum_tp1_retention_pct": minimum_tp1_retention_pct,
+        "minimum_balanced_accuracy_pct": minimum_balanced_accuracy_pct,
+        "history_ready_candidate_decision_count": history_ready_count,
+        "warmup_or_insufficient_history_decision_count": selected_rule_counts["ALL_WARMUP"],
+        "no_filter_evidence_decision_count": selected_rule_counts["ALL_NO_FILTER_EVIDENCE"],
+        "selected_rule_counts": {
+            key: value for key, value in selected_rule_counts.items() if value
+        },
+        "same_timestamp_candidate_group_count": same_time_group_count,
+        "same_timestamp_candidate_count": same_time_peer_count,
+        "all_training_event_times_strictly_precede_candidate": all(
+            item["training_latest_event_strictly_before_candidate"] for item in decisions
+        ),
+        "oos_binary_metrics_all_decisions": _oos_metrics(labeled_decisions),
+        "oos_binary_metrics_filter_active_only": _oos_metrics(active_labeled),
+        "oos_metrics_by_selected_rule": rule_breakdowns,
+        "selection_policy": (
+            "At each candidate timestamp, only LOW_PROGRESS_STOP and TP1_WINNER labels whose first "
+            "confirmed 1M path event timestamp is strictly earlier than that candidate timestamp are "
+            "eligible for training. Same-timestamp candidates share the same history; peer outcomes "
+            "are not visible until a later timestamp. Use the last 40 matured labels, require at least "
+            "12 labels with at least 4 per class, and select only a rule with >=70% prior TP1 retention "
+            "and >=55% prior balanced accuracy. If no rule qualifies, keep ALL candidates."
+        ),
+        "label_policy": (
+            "LOW_PROGRESS_STOP is STOP_BEFORE_TP1 with the retrospective low-favourable-progress diagnosis. "
+            "TP1_WINNER includes an observed TP1 first-touch regardless of later TP2/Stop outcome. Other "
+            "Stop diagnoses, unresolved, same-candle ambiguous, data-gap and invalid cases do not train "
+            "the binary selector and remain counted separately. A terminal outcome timestamp is only a "
+            "conservative fallback when a first-event timestamp is absent."
+        ),
+        "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+        "verified_fill_count": 0,
+        "cases": decisions,
+        "limitations": [
+            "The selector is a shadow research diagnostic; it does not change Decision Engine V2 or live Entry/SL/TP authority.",
+            "The binary target intentionally compares low-progress directional failures with TP1 winners; other Stop diagnoses and unresolved setups are excluded from model training and binary metrics.",
+            "The walk-forward uses one Replay window and is not an independent external out-of-sample test.",
+            "All labels come from 1M OHLC path touch proxies, not verified exchange fills; fees, spread and slippage are not modeled.",
+        ],
+    }
+
+
 def _build_reversal_gate_outcome_separation(
     cases: list[dict], decisions: list[dict],
 ) -> dict:
@@ -2500,6 +2903,7 @@ def _build_reversal_gate_outcome_separation(
             "which cases to inspect and are not predictors. No additional rule is promoted."
         ),
     }
+    walk_forward_filter_audit = _build_early_reversal_filter_walk_forward(early_pairs)
     early_reversal_discriminator_audit = {
         "version": EARLY_REVERSAL_CANDIDATE_DISCRIMINATOR_SCHEMA,
         "status": "READY_DIAGNOSTIC_ONLY" if discriminator_records else "UNAVAILABLE",
@@ -2516,6 +2920,7 @@ def _build_reversal_gate_outcome_separation(
         "valid_comparison_case_count": len(discriminator_records),
         "feature_distributions": discriminator_feature_distributions,
         "candidate_only_filter_scenarios": discriminator_scenarios,
+        "chronological_walk_forward_audit": walk_forward_filter_audit,
         "base_filter_hard_case_audit": base_filter_hard_case_audit,
         "interpretation_policy": (
             "The contrast compares only REVERSAL_EARLY STOP cases diagnosed as "
