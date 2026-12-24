@@ -4446,6 +4446,13 @@ def recover_candidate_contexts_from_replay_csv(report: dict, csv_text: str) -> d
             return None
 
     def timestamp(value):
+        if isinstance(value, str):
+            text_value = value.strip()
+            if text_value and text_value.lstrip("-").isdigit():
+                try:
+                    return int(text_value)
+                except (TypeError, ValueError, OverflowError):
+                    return None
         return _execution_timestamp_ms(value)
 
     def boolean(value):
