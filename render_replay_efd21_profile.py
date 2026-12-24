@@ -1758,6 +1758,23 @@ def _build_reversal_gate_outcome_separation(
         resolved = counts["STOP"] + counts["TP1"]
         stop_rate = round(100.0 * counts["STOP"] / resolved, 1) if resolved else None
         tp1_rate = round(100.0 * counts["TP1"] / resolved, 1) if resolved else None
+        stop_rate_wilson_95_ci = None
+        if resolved:
+            z = 1.959963984540054
+            p = counts["STOP"] / resolved
+            z2 = z * z
+            denominator = 1.0 + z2 / resolved
+            center = (p + z2 / (2.0 * resolved)) / denominator
+            margin = (
+                z * math.sqrt(
+                    (p * (1.0 - p) / resolved)
+                    + (z2 / (4.0 * resolved * resolved))
+                ) / denominator
+            )
+            stop_rate_wilson_95_ci = [
+                round(100.0 * max(0.0, center - margin), 1),
+                round(100.0 * min(1.0, center + margin), 1),
+            ]
         return {
             "case_count": len(items),
             "stop_before_tp1_count": counts["STOP"],
@@ -1765,6 +1782,7 @@ def _build_reversal_gate_outcome_separation(
             "unresolved_or_ambiguous_count": counts["UNRESOLVED"],
             "resolved_count": resolved,
             "stop_rate_pct_of_resolved": stop_rate,
+            "stop_rate_wilson_95_ci_pct": stop_rate_wilson_95_ci,
             "tp1_rate_pct_of_resolved": tp1_rate,
             "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
             "sample_flag": (
@@ -1829,6 +1847,15 @@ def _build_reversal_gate_outcome_separation(
             ) + "|SCORE_" + _score_band(
                 (case.get("candidate_context") or {}).get("score", case.get("score"))
             )
+        ),
+        "REVERSAL_EVENT_AGE_X_SIDE": lambda case, decision: (
+            "AGE_" + (
+                str(int(_reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars"))))
+                if _reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")) is not None
+                else "UNKNOWN"
+            ) + "|SIDE_" + str(
+                case.get("side") or (case.get("candidate_context") or {}).get("side") or "UNKNOWN"
+            ).upper()
         ),
         "REVERSAL_EVENT_AGE_X_FLOW": lambda case, decision: (
             "AGE_" + (
@@ -1920,15 +1947,57 @@ def _build_reversal_gate_outcome_separation(
                 (case.get("candidate_context") or {}).get("score", case.get("score"))
             ) >= 80
         ),
+        "FRESH_AGE_1_AND_INTRADAY_MIXED": lambda case, decision: (
+            _reversal_gate_number(
+                (case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")
+            ) == 1
+            and str(
+                (case.get("candidate_context") or {}).get("intraday_structure_alignment_state") or ""
+            ).upper() == "MIXED"
+        ),
+        "FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT": lambda case, decision: (
+            _reversal_gate_number(
+                (case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")
+            ) == 1
+            and str(
+                (case.get("candidate_context") or {}).get("intraday_structure_alignment_state") or ""
+            ).upper() == "MIXED"
+            and str(
+                (case.get("candidate_context") or {}).get("flow_alignment_state") or ""
+            ).upper() in {"SUPPORT_MAJORITY", "ALL_KNOWN_LANES_SUPPORT"}
+        ),
     }
     candidate_filter_scenarios = {}
+    baseline_metrics = _metrics(pairs)
+    baseline_stop_count = baseline_metrics["stop_before_tp1_count"]
+    baseline_tp1_count = baseline_metrics["tp1_reached_count"]
     for name, predicate in scenario_predicates.items():
         retained = [(case, decision) for case, decision in pairs if predicate(case, decision)]
         excluded = [(case, decision) for case, decision in pairs if not predicate(case, decision)]
+        retained_metrics = _metrics(retained)
+        excluded_metrics = _metrics(excluded)
         candidate_filter_scenarios[name] = {
             "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
-            "retained": _metrics(retained),
-            "excluded": _metrics(excluded),
+            "retained": retained_metrics,
+            "excluded": excluded_metrics,
+            "tradeoff_vs_baseline": {
+                "baseline_case_count": baseline_metrics["case_count"],
+                "retained_case_pct": (
+                    round(100.0 * len(retained) / len(pairs), 1) if pairs else None
+                ),
+                "baseline_stop_count": baseline_stop_count,
+                "excluded_stop_count": excluded_metrics["stop_before_tp1_count"],
+                "stop_exclusion_pct": (
+                    round(100.0 * excluded_metrics["stop_before_tp1_count"] / baseline_stop_count, 1)
+                    if baseline_stop_count else None
+                ),
+                "baseline_tp1_count": baseline_tp1_count,
+                "retained_tp1_count": retained_metrics["tp1_reached_count"],
+                "tp1_retention_pct": (
+                    round(100.0 * retained_metrics["tp1_reached_count"] / baseline_tp1_count, 1)
+                    if baseline_tp1_count else None
+                ),
+            },
         }
 
     stop_pairs = [
@@ -2737,24 +2806,30 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
 
     def _outcome_row(label: str, scenario: dict) -> str:
         retained = scenario.get("retained") or {}
+        tradeoff = scenario.get("tradeoff_vs_baseline") or {}
         return (
             "<tr><td>" + _cell(label) + "</td><td>" + _cell(retained.get("case_count", 0))
             + "</td><td>" + _cell(retained.get("stop_before_tp1_count", 0))
             + "</td><td>" + _cell(retained.get("tp1_reached_count", 0))
             + "</td><td>" + _cell(retained.get("unresolved_or_ambiguous_count", 0))
             + "</td><td>" + _cell(retained.get("stop_rate_pct_of_resolved"))
+            + "</td><td>" + _cell(tradeoff.get("stop_exclusion_pct"))
+            + "</td><td>" + _cell(tradeoff.get("tp1_retention_pct"))
             + "</td></tr>"
         )
 
     feature_breakdowns = separation.get("candidate_feature_breakdowns") or {}
 
     def _feature_row(label: str, item: dict) -> str:
+        ci = item.get("stop_rate_wilson_95_ci_pct")
+        ci_text = (str(ci[0]) + "–" + str(ci[1]) + "%") if isinstance(ci, list) and len(ci) == 2 else "UNKNOWN"
         return (
             "<tr><td>" + _cell(label) + "</td><td>" + _cell(item.get("case_count", 0))
             + "</td><td>" + _cell(item.get("stop_before_tp1_count", 0))
             + "</td><td>" + _cell(item.get("tp1_reached_count", 0))
             + "</td><td>" + _cell(item.get("unresolved_or_ambiguous_count", 0))
             + "</td><td>" + _cell(item.get("stop_rate_pct_of_resolved"))
+            + "</td><td>" + _cell(ci_text)
             + "</td><td>" + _cell(item.get("sample_flag", "UNKNOWN"))
             + "</td></tr>"
         )
@@ -2764,6 +2839,7 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "REVERSAL_EVENT_AGE_X_SCORE",
         "REVERSAL_EVENT_AGE_X_FLOW",
         "REVERSAL_EVENT_AGE_X_INTRADAY",
+        "REVERSAL_EVENT_AGE_X_SIDE",
     ):
         groups = feature_breakdowns.get(feature_name) or {}
         for group_name, item in sorted(groups.items()):
@@ -2819,15 +2895,15 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "</tbody></table>",
         "<p>" + _cell(walk_forward_note) + "</p>",
         "<h3>Candidate Feature Outcome Separation · Research Only</h3>",
-        "<table style=\"" + style + "\"><thead><tr><th>Candidate filter</th><th>Retained</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % of resolved</th></tr></thead><tbody>",
+        "<table style=\"" + style + "\"><thead><tr><th>Candidate filter</th><th>Retained</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Stop cases excluded %</th><th>TP1 retained %</th></tr></thead><tbody>",
         "".join(outcome_rows),
         "</tbody></table>",
         "<p>" + _cell(separation_note) + "</p>",
         "<h3>Freshness × Candidate Context Cross-tabs · Diagnostic</h3>",
-        "<table style=\"" + style + "\"><thead><tr><th>Candidate cohort</th><th>Cases</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Sample</th></tr></thead><tbody>",
+        "<table style=\"" + style + "\"><thead><tr><th>Candidate cohort</th><th>Cases</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Stop 95% Wilson CI</th><th>Sample</th></tr></thead><tbody>",
         "".join(joint_feature_rows),
         "</tbody></table>",
-        "<p>Cross-tabs use frozen candidate-time context and are descriptive only; small groups are not entry rules.</p>",
+        "<p>Cross-tabs use frozen candidate-time context and are descriptive only; small groups are not entry rules. Stop confidence intervals use the Wilson 95% interval; stop exclusion and TP1 retention are measured against all reversal cases in this Replay window.</p>",
         "<p>Flow uses the saved Binance 5M taker-buy quote-volume delta proxy, not anchored CoinGlass CVD. OI is contextual, not directionally gated from sign alone. CHoCH is not mandatory. No-chase must be checked at the later entry stage.</p>",
         "<p>OOS validation: NOT VALIDATED. Target 100-200 independent OOS setups; fees/spread/slippage and verified fills are not yet available.</p>",
         "<p>" + _cell(audit.get("scope_note") or "") + "</p>",

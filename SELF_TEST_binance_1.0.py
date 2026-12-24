@@ -13222,8 +13222,34 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertEqual(early_stale["retained"]["tp1_reached_count"], 1)
         self.assertEqual(fresh_high_score["retained"]["case_count"], 1)
         self.assertEqual(fresh_high_score["retained"]["tp1_reached_count"], 1)
+
+        # Freshness cohorts report uncertainty and explicit winner/stop retention trade-offs.
+        self.assertEqual(fresh["retained"]["stop_rate_wilson_95_ci_pct"], [9.5, 90.5])
+        self.assertEqual(fresh["tradeoff_vs_baseline"]["stop_exclusion_pct"], 50.0)
+        self.assertEqual(fresh["tradeoff_vs_baseline"]["tp1_retention_pct"], 50.0)
+
+        # Intraday mixed is a counterfactual research cohort, not a production gate.
+        fresh_win["candidate_context"]["intraday_structure_alignment_state"] = "MIXED"
+        fresh_stop["candidate_context"]["intraday_structure_alignment_state"] = "MIXED"
+        audit_mixed = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([fresh_win, fresh_stop, stale_win, stale_stop])
+        )
+        mixed_scenarios = audit_mixed["outcome_separation_audit"]["candidate_filter_scenarios"]
+        mixed = mixed_scenarios["FRESH_AGE_1_AND_INTRADAY_MIXED"]
+        self.assertEqual(mixed["retained"]["case_count"], 2)
+        self.assertEqual(mixed["retained"]["stop_before_tp1_count"], 1)
+        self.assertEqual(mixed["retained"]["tp1_reached_count"], 1)
+        self.assertEqual(
+            mixed_scenarios["FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT"]["retained"]["case_count"],
+            2,
+        )
+
         self.assertEqual(
             separation["candidate_feature_breakdowns"]["REVERSAL_EVENT_AGE_15M_BARS"]["1"]["case_count"],
+            2,
+        )
+        self.assertEqual(
+            separation["candidate_feature_breakdowns"]["REVERSAL_EVENT_AGE_X_SIDE"]["AGE_1|SIDE_LONG"]["case_count"],
             2,
         )
         self.assertEqual(
