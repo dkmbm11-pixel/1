@@ -20917,6 +20917,26 @@ renderEventHistory();
         }
 
     @staticmethod
+    def _build_replay_reversal_candidate_context(source, origin, plan, side, context_candles_1h):
+        """Freeze candidate-time context for both V2 reversal lanes; never use post-candidate data."""
+        source_code = str(source or "").strip().upper()
+        if source_code not in {"REVERSAL_EARLY", "REVERSAL_CONFIRMED"}:
+            return None
+        # The legacy builder is side-aware and reads only the candidate row plus its selected plan.
+        context = HistoricalReplayEngine._reversal_early_candidate_context(
+            origin, plan, side,
+        )
+        context.update(
+            HistoricalReplayEngine._replay_1h_choch_evidence(
+                context_candles_1h,
+                side,
+                context.get("reversal_event_time_ms"),
+                context.get("snapshot_time_utc"),
+            )
+        )
+        return context
+
+    @staticmethod
     def _summarize_reversal_early_execution_quality(cases):
         """Compare STOP-first and TP1-reached REVERSAL_EARLY cohorts descriptively."""
         early_cases = [
@@ -22161,21 +22181,18 @@ renderEventHistory();
                 "execution_model": "CLOSED_15M_OHLC_TOUCH_PROXY",
                 "verified_fill": False,
             }
-            if str(plan.get("source_code") or origin.get("entry_decision_source") or "") == "REVERSAL_EARLY":
-                case["candidate_context"] = HistoricalReplayEngine._reversal_early_candidate_context(
-                    origin, plan, side,
+            candidate_context = HistoricalReplayEngine._build_replay_reversal_candidate_context(
+                case.get("source"), origin, plan, side, context_candles_1h,
+            )
+            if candidate_context is not None:
+                case["candidate_context"] = candidate_context
+                context_json = json.dumps(
+                    candidate_context, ensure_ascii=False, separators=(",", ":"),
                 )
-                case["candidate_context"].update(
-                    HistoricalReplayEngine._replay_1h_choch_evidence(
-                        context_candles_1h,
-                        side,
-                        case["candidate_context"].get("reversal_event_time_ms"),
-                        case["candidate_context"].get("snapshot_time_utc"),
-                    )
-                )
-                origin["entry_decision_reversal_early_quality_context_json"] = json.dumps(
-                    case["candidate_context"], ensure_ascii=False, separators=(",", ":"),
-                )
+                origin["entry_decision_reversal_candidate_quality_context_json"] = context_json
+                if case.get("source") == "REVERSAL_EARLY":
+                    # Preserve the legacy field consumed by older Replay readers.
+                    origin["entry_decision_reversal_early_quality_context_json"] = context_json
             if not geometry_ok:
                 case["outcome"] = "INVALID_OR_INCOMPLETE_ENTRY_PLAN"
                 invalid_plan_count += 1
