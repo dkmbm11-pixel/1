@@ -13417,6 +13417,26 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
             ],
             1,
         )
+        hard_cases = discriminator["base_filter_hard_case_audit"]
+        self.assertEqual(hard_cases["low_progress_stop_retained_count"], 0)
+        self.assertEqual(hard_cases["tp1_winner_rejected_count"], 2)
+        self.assertEqual(len(hard_cases["cases"]), 2)
+        self.assertEqual(
+            hard_cases["flow_opposition_salvage_check"]["low_progress_stop_selected"],
+            0,
+        )
+        self.assertEqual(
+            hard_cases["flow_opposition_salvage_check"]["tp1_winner_selected"],
+            1,
+        )
+        self.assertTrue(all(
+            item["snapshot_time_utc"] <= item["candidate_time_utc"]
+            for item in hard_cases["cases"]
+        ))
+        self.assertIn(
+            "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED",
+            discriminator["candidate_only_filter_scenarios"],
+        )
         panel = REPLAY_RENDERER.build_reversal_quality_gate_panel(audit)
         self.assertIn("Low-Progress Stop vs TP1 Winner", panel)
         self.assertIn("TP1 winners retained", panel)

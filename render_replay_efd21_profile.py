@@ -2293,6 +2293,13 @@ def _build_reversal_gate_outcome_separation(
             and str(context.get("intraday_structure_alignment_state") or "UNKNOWN").upper()
             != "OPPOSITION_MAJORITY"
         ),
+        "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED": lambda case, context: (
+            _candidate_age_bucket(context) == "1"
+            and str(context.get("flow_alignment_state") or "UNKNOWN").upper() != "OPPOSITION_MAJORITY"
+            and _side_alignment(
+                case.get("side") or context.get("side"), context.get("structure_4h")
+            ) != "OPPOSED"
+        ),
     }
     low_total = sum(1 for record in discriminator_records if record["label"] == "LOW_PROGRESS_STOP")
     winner_total = sum(1 for record in discriminator_records if record["label"] == "TP1_WINNER")
@@ -2323,6 +2330,88 @@ def _build_reversal_gate_outcome_separation(
                 round(100.0 * retained_winners / winner_total, 1) if winner_total else None
             ),
         }
+    base_filter = discriminator_predicates["AGE_1_AND_FLOW_NOT_OPPOSED"]
+    base_filter_hard_cases = []
+    for record in discriminator_records:
+        selected = base_filter(record["case"], record["context"])
+        disposition = None
+        if record["label"] == "LOW_PROGRESS_STOP" and selected:
+            disposition = "LOW_PROGRESS_STOP_RETAINED_BY_BASE_FILTER"
+        elif record["label"] == "TP1_WINNER" and not selected:
+            disposition = "TP1_WINNER_REJECTED_BY_BASE_FILTER"
+        if disposition is None:
+            continue
+        case = record["case"]
+        context = record["context"]
+        side = case.get("side") or context.get("side")
+        base_filter_hard_cases.append({
+            "setup_id": str(case.get("setup_id") or "UNKNOWN"),
+            "disposition": disposition,
+            "side": str(side or "UNKNOWN").upper(),
+            "candidate_time_utc": case.get("candidate_time_utc"),
+            "snapshot_time_utc": context.get("snapshot_time_utc"),
+            "event_age_15m_bars": _candidate_age_bucket(context),
+            "flow_alignment_state": str(context.get("flow_alignment_state") or "UNKNOWN").upper(),
+            "intraday_structure_alignment_state": str(
+                context.get("intraday_structure_alignment_state") or "UNKNOWN"
+            ).upper(),
+            "structure_1h_side_alignment": _side_alignment(side, context.get("structure_1h")),
+            "structure_4h_side_alignment": _side_alignment(side, context.get("structure_4h")),
+            "daily_bias_side_alignment": _daily_alignment(case, context),
+            "spot_futures_15m_flow_alignment": _spot_futures_15m_alignment(case, context),
+            "choch_15m_state": str(context.get("choch_evaluation_state") or "UNKNOWN").upper(),
+            "choch_1h_state": str(context.get("choch_1h_evaluation_state") or "UNKNOWN").upper(),
+            "candidate_score_band": _score_band(context.get("score", case.get("score"))),
+            "risk_reward_1": _reversal_gate_number(context.get("risk_reward_1")),
+            "risk_pct": _reversal_gate_number(context.get("risk_pct")),
+            "reversal_event_type": str(context.get("reversal_event_type") or "UNKNOWN").upper(),
+        })
+
+    salvage_predicate = lambda case, context: (
+        _candidate_age_bucket(context) == "1"
+        and str(context.get("flow_alignment_state") or "UNKNOWN").upper() == "OPPOSITION_MAJORITY"
+        and (
+            _side_alignment(case.get("side") or context.get("side"), context.get("structure_1h")) == "ALIGNED"
+            or _side_alignment(case.get("side") or context.get("side"), context.get("structure_4h")) == "ALIGNED"
+            or _daily_alignment(case, context) == "ALIGNED"
+        )
+    )
+    salvage_records = [
+        record for record in discriminator_records
+        if salvage_predicate(record["case"], record["context"])
+    ]
+    salvage_low_count = sum(1 for record in salvage_records if record["label"] == "LOW_PROGRESS_STOP")
+    salvage_winner_count = sum(1 for record in salvage_records if record["label"] == "TP1_WINNER")
+    base_filter_hard_case_audit = {
+        "version": "EARLY_REVERSAL_BASE_FILTER_HARD_CASES_1.0",
+        "diagnostic_only": True,
+        "base_filter": "AGE_1_AND_FLOW_NOT_OPPOSED",
+        "low_progress_stop_retained_count": sum(
+            1 for item in base_filter_hard_cases
+            if item["disposition"] == "LOW_PROGRESS_STOP_RETAINED_BY_BASE_FILTER"
+        ),
+        "tp1_winner_rejected_count": sum(
+            1 for item in base_filter_hard_cases
+            if item["disposition"] == "TP1_WINNER_REJECTED_BY_BASE_FILTER"
+        ),
+        "candidate_snapshot_policy": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+        "cases": base_filter_hard_cases,
+        "flow_opposition_salvage_check": {
+            "predicate": "AGE_1_AND_FLOW_OPPOSITION_AND_ANY_1H_4H_OR_DAILY_ALIGNMENT",
+            "low_progress_stop_selected": salvage_low_count,
+            "tp1_winner_selected": salvage_winner_count,
+            "separation": "NONE" if salvage_low_count == salvage_winner_count else "DESCRIPTIVE_ONLY",
+            "interpretation": (
+                "A simple alignment override among age-1 flow-opposed cases selects both "
+                "low-progress Stops and TP1 winners; it does not separate the outcomes."
+            ),
+        },
+        "interpretation": (
+            "These are the false-retain and false-reject cases for the base diagnostic filter. "
+            "The rows expose only candidate-time snapshots; retrospective outcome labels identify "
+            "which cases to inspect and are not predictors. No additional rule is promoted."
+        ),
+    }
     early_reversal_discriminator_audit = {
         "version": EARLY_REVERSAL_CANDIDATE_DISCRIMINATOR_SCHEMA,
         "status": "READY_DIAGNOSTIC_ONLY" if discriminator_records else "UNAVAILABLE",
@@ -2339,6 +2428,7 @@ def _build_reversal_gate_outcome_separation(
         "valid_comparison_case_count": len(discriminator_records),
         "feature_distributions": discriminator_feature_distributions,
         "candidate_only_filter_scenarios": discriminator_scenarios,
+        "base_filter_hard_case_audit": base_filter_hard_case_audit,
         "interpretation_policy": (
             "The contrast compares only REVERSAL_EARLY STOP cases diagnosed as "
             "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE against TP1-reaching "
@@ -3213,6 +3303,30 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
             + _cell(item.get("median_stop_wick_penetration_r")) + "</td></tr>"
         )
     early_discriminator = early_stop_audit.get("candidate_vs_tp1_discriminator_audit") or {}
+    hard_case_audit = early_discriminator.get("base_filter_hard_case_audit") or {}
+    hard_case_rows = []
+    for item in hard_case_audit.get("cases") or []:
+        hard_case_rows.append(
+            "<tr><td>" + _cell(item.get("disposition")) + "</td><td>" + _cell(item.get("setup_id"))
+            + "</td><td>" + _cell(item.get("side")) + "</td><td>" + _cell(item.get("event_age_15m_bars"))
+            + "</td><td>" + _cell(item.get("flow_alignment_state")) + "</td><td>"
+            + _cell(item.get("intraday_structure_alignment_state")) + "</td><td>"
+            + _cell(item.get("structure_1h_side_alignment")) + "</td><td>"
+            + _cell(item.get("structure_4h_side_alignment")) + "</td><td>"
+            + _cell(item.get("daily_bias_side_alignment")) + "</td><td>"
+            + _cell(item.get("spot_futures_15m_flow_alignment")) + "</td><td>"
+            + _cell(item.get("candidate_score_band")) + "</td><td>"
+            + _cell(item.get("choch_15m_state")) + "</td></tr>"
+        )
+    hard_case_summary = (
+        "Base filter false-retains: " + str(hard_case_audit.get("low_progress_stop_retained_count", 0))
+        + " low-progress Stops · false-rejects: " + str(hard_case_audit.get("tp1_winner_rejected_count", 0))
+        + " TP1 winners. Flow-opposition salvage selects "
+        + str((hard_case_audit.get("flow_opposition_salvage_check") or {}).get("low_progress_stop_selected", 0))
+        + " low-progress Stops and "
+        + str((hard_case_audit.get("flow_opposition_salvage_check") or {}).get("tp1_winner_selected", 0))
+        + " TP1 winners, so it does not separate them."
+    )
     discriminator_feature_rows = []
     for feature_name, categories in (early_discriminator.get("feature_distributions") or {}).items():
         for category, item in categories.items():
@@ -3227,6 +3341,7 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "AGE_1_AND_FLOW_NOT_OPPOSED": "Keep age = 1 + Flow not opposed",
         "AGE_1_AND_INTRADAY_NOT_OPPOSED": "Keep age = 1 + intraday not opposed",
         "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": "Keep age = 1 + Flow and intraday not opposed",
+        "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED": "Keep age = 1 + Flow not opposed + 4H not opposed",
     }
     for scenario_name, item in (early_discriminator.get("candidate_only_filter_scenarios") or {}).items():
         discriminator_scenario_rows.append(
@@ -3310,6 +3425,11 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "</tbody></table>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate feature</th><th>Value</th><th>Low-progress Stops</th><th>TP1 winners</th></tr></thead><tbody>",
         "".join(discriminator_feature_rows),
+        "</tbody></table>",
+        "<h4>Base Filter Hard Cases · Candidate-Time Snapshots Only</h4>",
+        "<p>" + _cell(hard_case_summary) + "</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Disposition</th><th>Setup ID</th><th>Side</th><th>Event age</th><th>Flow</th><th>Intraday</th><th>1H</th><th>4H</th><th>Daily</th><th>Spot/Futures 15M</th><th>Score</th><th>CHoCH 15M</th></tr></thead><tbody>",
+        "".join(hard_case_rows),
         "</tbody></table>",
         "<p>Counts compare retrospective labels but all feature values are frozen candidate-time values. The cohort excludes other Stop diagnoses and unresolved outcomes; small sample and single-window limitations apply. Do not promote these filters to V2 without independent OOS replay.</p>",
         "<h3>Freshness × Candidate Context Cross-tabs · Diagnostic</h3>",
