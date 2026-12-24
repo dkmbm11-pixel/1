@@ -4433,7 +4433,14 @@ def recover_candidate_contexts_from_replay_csv(report: dict, csv_text: str) -> d
     for row in reader:
         csv_row_count += 1
         setup_id = str(row.get("entry_decision_candidate_setup_id") or "").strip()
-        close_ms = _execution_timestamp_ms(row.get("close_time_ms"))
+        close_ms_raw = str(row.get("close_time_ms") or "").strip()
+        if close_ms_raw and close_ms_raw.lstrip("-").isdigit():
+            try:
+                close_ms = int(close_ms_raw)
+            except (TypeError, ValueError, OverflowError):
+                close_ms = None
+        else:
+            close_ms = _execution_timestamp_ms(row.get("close_time_ms"))
         if not setup_id or setup_id in {"—", "-"} or close_ms is None:
             continue
         rows_by_key.setdefault((close_ms, setup_id), []).append(row)
