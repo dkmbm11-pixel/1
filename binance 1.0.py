@@ -15433,6 +15433,17 @@ class HistoricalReplayProvider:
             values = (opn, high, low, close, volume, quote_volume, taker_buy_volume, taker_buy_quote_volume)
             if not all(math.isfinite(value) for value in values):
                 continue
+            # Binance taker-buy fields are subsets of total base/quote volume.
+            # Reject malformed rows before they can distort the signed Flow proxy.
+            if min(volume, quote_volume, taker_buy_volume, taker_buy_quote_volume) < 0:
+                continue
+            base_volume_tolerance = max(1e-12, abs(volume) * 1e-10)
+            quote_volume_tolerance = max(1e-12, abs(quote_volume) * 1e-10)
+            if (
+                taker_buy_volume > volume + base_volume_tolerance
+                or taker_buy_quote_volume > quote_volume + quote_volume_tolerance
+            ):
+                continue
             if min(opn, high, low, close) <= 0 or high < max(opn, close, low) or low > min(opn, close):
                 continue
             if close_ms + 1 != open_ms + interval_ms:
