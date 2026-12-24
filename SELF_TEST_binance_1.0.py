@@ -14433,5 +14433,52 @@ class ReplayChartMarkerRendererCompatibilityTests(unittest.TestCase):
             REPLAY_RENDERER._ensure_chart_marker_labels("<script>function draw(){}</script>")
 
 
+class ReversalWalkForwardTargetAuditTests(unittest.TestCase):
+    def test_filter_active_oos_metrics_below_selection_targets_are_flagged(self):
+        audit = {
+            "outcome_separation_audit": {
+                "post_entry_stop_diagnosis": {
+                    "early_reversal_stop_cause_audit": {
+                        "candidate_vs_tp1_discriminator_audit": {
+                            "chronological_walk_forward_audit": {
+                                "candidate_count": 74,
+                                "minimum_tp1_retention_pct": 70,
+                                "minimum_balanced_accuracy_pct": 55,
+                                "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+                                "oos_binary_metrics_all_decisions": {
+                                    "binary_label_case_count": 40,
+                                    "tp1_winner_retention_pct": 73.68,
+                                    "balanced_accuracy_pct": 53.51,
+                                },
+                                "oos_binary_metrics_filter_active_only": {
+                                    "binary_label_case_count": 27,
+                                    "tp1_winner_retention_pct": 58.33,
+                                    "balanced_accuracy_pct": 52.5,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        result = REPLAY_RENDERER.build_reversal_walk_forward_oos_validation(audit)
+        self.assertEqual(result["status"], "WITHIN_WINDOW_TARGETS_NOT_MET")
+        self.assertEqual(
+            result["metrics"]["TP1_WINNER_RETENTION"]["filter_active_status"],
+            "BELOW_TARGET",
+        )
+        self.assertEqual(
+            result["metrics"]["BALANCED_ACCURACY"]["filter_active_status"],
+            "BELOW_TARGET",
+        )
+        self.assertFalse(result["decision_engine_v2_changed"])
+        self.assertFalse(result["entry_stop_logic_changed"])
+        self.assertFalse(result["replay_engine_rerun"])
+
+    def test_missing_walk_forward_metrics_are_not_treated_as_pass(self):
+        result = REPLAY_RENDERER.build_reversal_walk_forward_oos_validation({})
+        self.assertEqual(result["status"], "NOT_ASSESSABLE")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
