@@ -11533,6 +11533,113 @@ class CollectorReplayDatasetRelevanceAuditTests(unittest.TestCase):
             "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN",
         )
 
+    def test_latest_collector_ohlcv_rows_are_exactly_linked_and_marked_consumed(self):
+        captured = int(datetime(2026, 12, 23, 18, 7, tzinfo=timezone.utc).timestamp() * 1000)
+        provenance = {
+            "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "capture_runs": [{
+                "capture_run_id": "latest-run",
+                "capture_run_status": "COLLECTOR_SUCCESS",
+                "collector": "LOCAL_WINDOWS",
+                "captured_at_ms": captured,
+                "dataset": "BINANCE_USDM_FUTURES:5m",
+                "source_record_count": 635,
+                "dataset_result_inserted": 635,
+            }],
+        }
+        report = {
+            "metadata": {
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:5m": {
+                            "status": "READY",
+                            "source_mode": "DATABASE_PLUS_API_FILL",
+                            "api_records_used": True,
+                            "database_records_used": True,
+                            "database_rows_used_count": 8641,
+                            "row_lineage": {
+                                "database_capture_provenance": provenance,
+                            },
+                        },
+                    },
+                },
+            },
+            "summary": {},
+        }
+        collector = {
+            "collector_capture_run_id": "latest-run",
+            "dataset_results_recorded": True,
+            "dataset_results": [{
+                "dataset": "BINANCE_USDM_FUTURES:5m",
+                "status": "READY",
+                "inserted": 635,
+            }],
+        }
+
+        audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(report, collector)
+        row = audit["datasets"][0]
+        self.assertEqual(
+            row["replay_relevance"],
+            "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
+        )
+        self.assertEqual(row["latest_collector_run_linked_sqlite_rows"], 635)
+        self.assertEqual(row["latest_collector_run_link_status"], "EXACT_CAPTURE_RUN_LINKAGE")
+        self.assertEqual(row["database_capture_provenance_status"], "FULL_EXACT_CAPTURE_RUN_LINKAGE")
+
+    def test_latest_collector_metric_rows_are_linked_but_api_precedence_stays_unproven(self):
+        provenance = {
+            "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "capture_runs": [{
+                "capture_run_id": "latest-run",
+                "capture_run_status": "COLLECTOR_SUCCESS",
+                "collector": "LOCAL_WINDOWS",
+                "captured_at_ms": 1_798_049_269_491,
+                "dataset": "open_interest",
+                "source_record_count": 635,
+                "dataset_result_inserted": 1270,
+            }],
+        }
+        report = {
+            "metadata": {
+                "market_database": {"ohlcv_source_audit": {}},
+                "historical_metric_source_integrity_audit": {
+                    "datasets": {
+                        "open_interest_15m": {
+                            "database_capture_provenance": provenance,
+                        },
+                    },
+                },
+            },
+            "summary": {
+                "historical_metric_coverage": {
+                    "historical_open_interest": {
+                        "status": "READY",
+                        "api_records_used": True,
+                        "database_records_used": True,
+                        "record_count": 8922,
+                    },
+                },
+            },
+        }
+        collector = {
+            "collector_capture_run_id": "latest-run",
+            "dataset_results_recorded": True,
+            "dataset_results": [{
+                "dataset": "open_interest",
+                "status": "READY",
+                "inserted": 1270,
+            }],
+        }
+
+        audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(report, collector)
+        row = audit["datasets"][0]
+        self.assertEqual(
+            row["replay_relevance"],
+            "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN",
+        )
+        self.assertEqual(row["latest_collector_run_linked_sqlite_rows"], 635)
+        self.assertEqual(row["latest_collector_run_link_status"], "EXACT_CAPTURE_RUN_LINKAGE")
+
     def test_missing_dataset_insert_counts_are_not_claimed_as_consumed(self):
         audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(
             {"metadata": {}, "summary": {}},
@@ -11731,6 +11838,104 @@ class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
         self.assertIn("BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0", panel)
         self.assertIn("MANIFEST_SYNC_AFTER_REPLAY_CUTOFF", panel)
         self.assertIn("Newer database data consumed by Replay: NOT_PROVEN", panel)
+
+    def test_manifest_audit_proves_exact_local_ohlcv_rows_consumed_after_manifest_sync(self):
+        cutoff = "2026-12-24T10:14:08.848000+00:00"
+        manifest_sync = "2026-12-23T15:58:24.180617+00:00"
+        collector_capture = "2026-12-23T18:07:49.491000+00:00"
+        captured_ms = int(datetime.fromisoformat(
+            collector_capture.replace("Z", "+00:00")
+        ).timestamp() * 1000)
+        report = {
+            "metadata": {
+                "selected_end_utc": cutoff,
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:5m": {
+                            "database_rows_used_count": 8641,
+                            "row_lineage": {
+                                "database_capture_provenance": {
+                                    "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+                                    "capture_runs": [{
+                                        "capture_run_id": "local-collector-run",
+                                        "capture_run_status": "COLLECTOR_SUCCESS",
+                                        "collector": "LOCAL_WINDOWS",
+                                        "captured_at_ms": captured_ms,
+                                        "dataset": "BINANCE_USDM_FUTURES:5m",
+                                        "source_record_count": 635,
+                                        "dataset_result_inserted": 635,
+                                    }],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        manifest = {
+            "updated_at_utc": manifest_sync,
+            "partitions": {
+                "2026-12": {"synced_at_utc": manifest_sync},
+            },
+        }
+
+        audit = REPLAY_RENDERER.build_database_manifest_freshness_audit(report, manifest)
+        self.assertEqual(audit["status"], "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC")
+        self.assertEqual(
+            audit["local_sqlite_capture_lineage_status"],
+            "PROVEN_LOCAL_SQLITE_ROWS_AFTER_MANIFEST_SYNC_CONSUMED",
+        )
+        self.assertEqual(audit["local_sqlite_rows_after_manifest_sync_consumed_count"], 635)
+        self.assertEqual(audit["local_sqlite_capture_runs_after_manifest_sync_consumed_count"], 1)
+        self.assertEqual(
+            audit["newer_database_data_consumed_by_replay"],
+            "PROVEN_EXACT_CAPTURE_RUN_LINKED_SQLITE_OHLCV_ROWS_AFTER_MANIFEST_SYNC",
+        )
+        self.assertEqual(
+            audit["local_sqlite_capture_evidence"][0]["capture_run_id"],
+            "local-collector-run",
+        )
+        self.assertFalse(audit["replay_engine_rerun"])
+
+        panel = REPLAY_RENDERER.build_database_manifest_freshness_panel(audit)
+        self.assertIn("Exact linked OHLCV rows consumed after manifest sync: 635", panel)
+        self.assertIn("PROVEN_EXACT_CAPTURE_RUN_LINKED_SQLITE_OHLCV_ROWS_AFTER_MANIFEST_SYNC", panel)
+
+    def test_manifest_audit_does_not_count_analysis_snapshots_or_post_cutoff_rows(self):
+        cutoff = "2026-12-24T10:14:08.848000+00:00"
+        captured_after_cutoff = int(datetime(
+            2026, 12, 24, 10, 15, tzinfo=timezone.utc,
+        ).timestamp() * 1000)
+        report = {
+            "metadata": {
+                "selected_end_utc": cutoff,
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:5m": {
+                            "database_rows_used_count": 1,
+                            "row_lineage": {
+                                "database_capture_provenance": {
+                                    "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+                                    "capture_runs": [{
+                                        "capture_run_id": "post-cutoff-run",
+                                        "capture_run_status": "ANALYZE_SUCCESS",
+                                        "collector": None,
+                                        "captured_at_ms": captured_after_cutoff,
+                                        "dataset": "BINANCE_USDM_FUTURES:5m",
+                                        "source_record_count": 1,
+                                    }],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        manifest = {"updated_at_utc": "2026-12-23T15:58:24+00:00", "partitions": {}}
+        audit = REPLAY_RENDERER.build_database_manifest_freshness_audit(report, manifest)
+        self.assertEqual(audit["local_sqlite_rows_after_manifest_sync_consumed_count"], 0)
+        self.assertEqual(audit["local_sqlite_capture_lineage_status"], "NOT_PROVEN")
+        self.assertEqual(audit["newer_database_data_consumed_by_replay"], "NOT_PROVEN")
 
     def test_manifest_sync_at_replay_cutoff_is_not_classified_as_newer(self):
         cutoff = "2026-12-23T09:02:14+00:00"
