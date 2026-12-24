@@ -4220,6 +4220,70 @@ class HistoricalReplayTests(unittest.TestCase):
                 start_ms, too_long, now_ms=too_long + 1000
             )
 
+    def test_replay_input_fingerprint_is_deterministic_and_covers_consumed_inputs(self):
+        dataset = {
+            "symbol": "BTCUSDT",
+            "market": "BINANCE_USDM_FUTURES",
+            "start_ms": 1_800_000_000_000,
+            "end_ms": 1_800_086_400_000,
+            "frames": {
+                "15m": [{"close_time_ms": 1_800_000_000_000, "close": 100.0}],
+                "1h": [{"close_time_ms": 1_800_000_000_000, "close": 100.0}],
+                "4h": [{"close_time_ms": 1_800_000_000_000, "close": 100.0}],
+                "1d": [{"close_time_ms": 1_800_000_000_000, "close": 100.0}],
+            },
+            "flow_5m": {
+                "spot": [{"close_time_ms": 1_800_000_000_000, "delta": 10.0}],
+                "futures": [{"close_time_ms": 1_800_000_000_000, "delta": -5.0}],
+            },
+            "historical_metrics": {
+                "open_interest": [{"timestamp": 1_800_000_000_000, "value": 12.0}],
+                "funding": [{"fundingTime": 1_800_000_000_000, "fundingRate": 0.001}],
+            },
+            "historical_key_liquidation_snapshots": [
+                {"captured_at_ms": 1_800_000_000_000, "range_code": "24h", "levels": []},
+            ],
+            "execution_candles_1m": [
+                {"open_time_ms": 1_800_000_000_000, "close_time_ms": 1_800_000_059_999, "close": 100.0},
+            ],
+            "execution_1m_coverage": {"status": "READY", "record_count": 1},
+        }
+        first = APP.HistoricalReplayEngine._build_replay_input_fingerprint(dataset)
+        second = APP.HistoricalReplayEngine._build_replay_input_fingerprint(dataset)
+        self.assertEqual(first["status"], "READY")
+        self.assertEqual(first["version"], "HISTORICAL_REPLAY_INPUT_FINGERPRINT_1.0")
+        self.assertEqual(first["component_count"], 10)
+        self.assertEqual(first["overall_sha256"], second["overall_sha256"])
+        self.assertEqual(len(first["overall_sha256"]), 64)
+        self.assertEqual(
+            first["components"]["futures_15m_ohlcv"]["first_timestamp_ms"],
+            1_800_000_000_000,
+        )
+        self.assertEqual(
+            first["components"]["futures_1m_execution"]["item_count"],
+            1,
+        )
+        changed = {
+            **dataset,
+            "flow_5m": {
+                **dataset["flow_5m"],
+                "futures": [{"close_time_ms": 1_800_000_000_000, "delta": -4.0}],
+            },
+        }
+        changed_fingerprint = APP.HistoricalReplayEngine._build_replay_input_fingerprint(changed)
+        self.assertNotEqual(first["overall_sha256"], changed_fingerprint["overall_sha256"])
+        self.assertNotEqual(
+            first["components"]["futures_5m_flow"]["sha256"],
+            changed_fingerprint["components"]["futures_5m_flow"]["sha256"],
+        )
+        non_finite = {
+            **dataset,
+            "historical_metrics": {"open_interest": [{"timestamp": 1_800_000_000_000, "value": float("nan")}]},
+        }
+        non_finite_fingerprint = APP.HistoricalReplayEngine._build_replay_input_fingerprint(non_finite)
+        self.assertEqual(non_finite_fingerprint["status"], "READY")
+        self.assertEqual(len(non_finite_fingerprint["overall_sha256"]), 64)
+
     def test_walk_forward_never_passes_future_candles_to_engine(self):
         interval_15m = 15 * 60 * 1000
         interval_1h = 60 * 60 * 1000

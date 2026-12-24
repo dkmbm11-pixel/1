@@ -16282,6 +16282,128 @@ class HistoricalReplayProvider:
 class HistoricalReplayEngine:
     """Walk-forward replay using only candles closed at each replay timestamp."""
 
+    @staticmethod
+    def _build_replay_input_fingerprint(dataset):
+        """Fingerprint the exact in-memory datasets consumed by this Replay run.
+
+        The digest is designed for comparing subsequent runs over the same window.
+        It does not hash the SQLite files themselves and does not prove source
+        provenance; those remain covered by the per-source audits.
+        """
+        dataset = dataset if isinstance(dataset, dict) else {}
+        frames = dataset.get("frames") or {}
+        flow = dataset.get("flow_5m") or {}
+        components = {
+            "futures_15m_ohlcv": frames.get("15m") or [],
+            "futures_1h_ohlcv": frames.get("1h") or [],
+            "futures_4h_ohlcv": frames.get("4h") or [],
+            "futures_1d_ohlcv": frames.get("1d") or [],
+            "spot_5m_flow": flow.get("spot") or [],
+            "futures_5m_flow": flow.get("futures") or [],
+            "historical_metrics": dataset.get("historical_metrics") or {},
+            "key_liquidation_snapshots": dataset.get("historical_key_liquidation_snapshots") or [],
+            "futures_1m_execution": dataset.get("execution_candles_1m") or [],
+            "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
+        }
+
+        def canonical(value):
+            if isinstance(value, dict):
+                return {
+                    str(key): canonical(value[key])
+                    for key in sorted(value, key=lambda item: str(item))
+                }
+            if isinstance(value, (list, tuple)):
+                return [canonical(item) for item in value]
+            if isinstance(value, float) and not math.isfinite(value):
+                if math.isnan(value):
+                    marker = "NAN"
+                elif value > 0:
+                    marker = "POSITIVE_INFINITY"
+                else:
+                    marker = "NEGATIVE_INFINITY"
+                return {"__non_finite_float__": marker}
+            if value is None or isinstance(value, (str, int, float, bool)):
+                return value
+            return {
+                "__unsupported_value_type__": type(value).__name__,
+                "repr": str(value),
+            }
+
+        def timestamp_range(value):
+            stamps = []
+            rows = value if isinstance(value, (list, tuple)) else []
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                for key in (
+                    "close_time_ms", "timestamp", "fundingTime",
+                    "captured_at_ms", "open_time_ms",
+                ):
+                    raw = row.get(key)
+                    try:
+                        stamp = int(raw) if raw is not None and not isinstance(raw, bool) else None
+                    except (TypeError, ValueError, OverflowError):
+                        stamp = None
+                    if stamp is not None and stamp > 0:
+                        stamps.append(stamp)
+                        break
+            return {
+                "first_timestamp_ms": min(stamps) if stamps else None,
+                "last_timestamp_ms": max(stamps) if stamps else None,
+            }
+
+        component_audits = {}
+        canonical_components = {}
+        for name, value in components.items():
+            normalized = canonical(value)
+            encoded = json.dumps(
+                normalized, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+            canonical_components[name] = normalized
+            item_count = len(value) if isinstance(value, (list, tuple, dict)) else (
+                1 if value is not None else 0
+            )
+            component_audits[name] = {
+                "sha256": hashlib.sha256(encoded).hexdigest(),
+                "item_count": item_count,
+                **timestamp_range(value),
+                "canonical_payload_bytes": len(encoded),
+            }
+
+        identity_payload = {
+            "version": "HISTORICAL_REPLAY_INPUT_FINGERPRINT_1.0",
+            "symbol": str(dataset.get("symbol") or "BTCUSDT"),
+            "market": str(dataset.get("market") or "BINANCE_USDM_FUTURES"),
+            "start_ms": dataset.get("start_ms"),
+            "end_ms": dataset.get("end_ms"),
+            "components": canonical_components,
+        }
+        encoded_identity = json.dumps(
+            canonical(identity_payload), ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        return {
+            "version": "HISTORICAL_REPLAY_INPUT_FINGERPRINT_1.0",
+            "status": "READY",
+            "algorithm": "SHA256_CANONICAL_SORTED_JSON_PER_CONSUMED_INPUT_COMPONENT",
+            "fingerprint_scope": (
+                "Exact in-memory OHLCV, flow, historical metrics, Key Levels and execution "
+                "inputs supplied to HistoricalReplayEngine.run. Does not hash SQLite files, "
+                "prove database/API origin, or include renderer-only diagnostics."
+            ),
+            "symbol": str(dataset.get("symbol") or "BTCUSDT"),
+            "market": str(dataset.get("market") or "BINANCE_USDM_FUTURES"),
+            "start_ms": dataset.get("start_ms"),
+            "end_ms": dataset.get("end_ms"),
+            "component_count": len(component_audits),
+            "components": component_audits,
+            "overall_sha256": hashlib.sha256(encoded_identity).hexdigest(),
+            "canonical_payload_bytes": len(encoded_identity),
+            "replay_engine_rerun": True,
+            "entry_stop_logic_changed": False,
+        }
+
     KEY_LEVEL_MAX_AGE_MS = {
         "24h": 24 * 60 * 60 * 1000,
         "3d": 3 * 24 * 60 * 60 * 1000,
@@ -31209,6 +31331,7 @@ renderEventHistory();
                 ),
                 "pnl_and_fees": "NOT_SIMULATED",
             },
+            "replay_input_fingerprint_audit": cls._build_replay_input_fingerprint(dataset),
             "source_revision": source_revision_info["source_revision"],
             "source_revision_kind": source_revision_info["source_revision_kind"],
             "replay_implementation": "BINANCE_1_0_EMBEDDED_HISTORICAL_REPLAY",
