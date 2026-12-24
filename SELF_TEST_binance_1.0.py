@@ -9891,6 +9891,130 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
 
 
 
+    def test_ohlcv_read_links_rows_to_exact_collector_capture_run(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            candle = MonthlyMarketDatabaseTests._candle(stamp)
+            result = manager.save_candles(
+                [candle], source="BINANCE_USDM_PUBLIC_KLINES",
+                captured_at_ms=stamp + 5_000,
+            )
+            self.assertEqual(result["inserted"], 1)
+            manager.record_capture_run(
+                captured_at_ms=stamp + 5_000,
+                candle_count=1,
+                metric_count=0,
+                status="COLLECTOR_SUCCESS",
+                details={
+                    "collector": "LOCAL_WINDOWS",
+                    "results": [{
+                        "dataset": "BINANCE_USDM_FUTURES:15m",
+                        "status": "READY",
+                        "inserted": 1,
+                    }],
+                },
+            )
+
+            rows = MARKET_DB.read_ohlcv_range(
+                temp, "FUTURES", "15m", stamp, stamp,
+            )
+            provenance = rows[0]["_source_provenance"]
+            self.assertEqual(provenance["source"], "BINANCE_USDM_PUBLIC_KLINES")
+            self.assertEqual(provenance["captured_at_ms"], stamp + 5_000)
+            self.assertRegex(provenance["capture_run_id"], r"^[0-9a-f]{32}$")
+            self.assertEqual(provenance["capture_run_status"], "COLLECTOR_SUCCESS")
+            self.assertEqual(provenance["collector"], "LOCAL_WINDOWS")
+            self.assertEqual(provenance["dataset_result_status"], "READY")
+            self.assertEqual(provenance["dataset_result_inserted"], 1)
+
+    def test_derived_five_minute_rows_retain_each_underlying_minute_capture_link(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            start = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            captured_at = start + 20_000
+            rows = []
+            for index in range(5):
+                row = MonthlyMarketDatabaseTests._candle(
+                    start + index * 60_000,
+                    interval="1m",
+                    close_ms=start + (index + 1) * 60_000 - 1,
+                )
+                row["market"] = "BINANCE_USDM_FUTURES"
+                rows.append(row)
+            saved = manager.save_candles(
+                rows, source="BINANCE_USDM_PUBLIC_KLINES",
+                default_market="BINANCE_USDM_FUTURES",
+                captured_at_ms=captured_at,
+            )
+            self.assertEqual(saved["inserted"], 5)
+            manager.record_capture_run(
+                captured_at_ms=captured_at,
+                candle_count=5,
+                metric_count=0,
+                status="COLLECTOR_SUCCESS",
+                details={
+                    "collector": "LOCAL_WINDOWS",
+                    "results": [{
+                        "dataset": "BINANCE_USDM_FUTURES:1m",
+                        "status": "READY",
+                        "inserted": 5,
+                    }],
+                },
+            )
+
+            candles = MARKET_DB.read_ohlcv_range(
+                temp, "FUTURES", "5m", start, start,
+            )
+            self.assertEqual(len(candles), 1)
+            provenance = candles[0]["_source_provenance"]
+            self.assertEqual(provenance["kind"], "DERIVED_FROM_1M")
+            self.assertEqual(len(provenance["source_records"]), 5)
+            self.assertEqual(
+                {item["capture_run_id"] for item in provenance["source_records"]},
+                {manager.latest_collector_run()["run_id"]},
+            )
+
+    def test_historical_metric_rows_retain_exact_capture_run_provenance(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            observed = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            captured = observed + 10_000
+            result = manager.save_metrics([{
+                "id": "open_interest_value_5m",
+                "metric_source": "BINANCE_USDM_HISTORICAL_OI",
+                "source_status": "READY",
+                "timestamp_ms": observed,
+                "last_test_value": 125000.0,
+                "market": "BINANCE_USDM_FUTURES",
+                "tf": "5m",
+            }], captured_at_ms=captured)
+            self.assertEqual(result["inserted"], 1)
+            manager.record_capture_run(
+                captured_at_ms=captured,
+                candle_count=0,
+                metric_count=1,
+                status="COLLECTOR_SUCCESS",
+                details={
+                    "collector": "LOCAL_WINDOWS",
+                    "results": [{
+                        "dataset": "open_interest",
+                        "status": "READY",
+                        "inserted": 1,
+                    }],
+                },
+            )
+            context = MARKET_DB.read_historical_metric_context(
+                temp, observed - 1, observed + 1,
+            )
+            provenance = context["open_interest_15m"][0]["_source_provenance"]
+            self.assertEqual(provenance["source"], "BINANCE_USDM_HISTORICAL_OI")
+            self.assertEqual(provenance["capture_run_status"], "COLLECTOR_SUCCESS")
+            self.assertEqual(provenance["collector"], "LOCAL_WINDOWS")
+            self.assertEqual(provenance["dataset_result_status"], "READY")
+            self.assertEqual(provenance["dataset_result_inserted"], 1)
+
+
     def test_database_inventory_runs_integrity_check_and_counts_monthly_sources(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
@@ -12789,6 +12913,56 @@ class ReplayOHLCVRowLineageTests(unittest.TestCase):
             lineage["database"]["ohlcv_sha256"],
             lineage["merged_replay_input"]["ohlcv_sha256"],
         )
+
+    def test_capture_run_provenance_audit_keeps_unlinked_rows_unknown(self):
+        run_id = "a" * 32
+        rows = [
+            {"_source_provenance": {
+                "source": "BINANCE_USDM_PUBLIC_KLINES",
+                "capture_run_id": run_id,
+                "capture_run_status": "COLLECTOR_SUCCESS",
+                "collector": "LOCAL_WINDOWS",
+                "dataset": "BINANCE_USDM_FUTURES:1m",
+                "dataset_result_status": "READY",
+                "dataset_result_inserted": 10,
+            }},
+            {"_source_provenance": {
+                "source": "LEGACY_SOURCE",
+                "capture_run_id": None,
+                "capture_run_status": None,
+                "collector": None,
+            }},
+        ]
+        audit = APP.HistoricalReplayProvider._capture_run_provenance_audit(rows)
+        self.assertEqual(audit["status"], "PARTIAL_CAPTURE_RUN_LINKAGE")
+        self.assertEqual(audit["replay_sqlite_row_count"], 2)
+        self.assertEqual(audit["rows_with_exact_single_capture_run_link"], 1)
+        self.assertEqual(audit["rows_with_collector_run_link"], 1)
+        self.assertEqual(audit["rows_without_exact_single_capture_run_link"], 1)
+        self.assertEqual(audit["capture_run_count"], 1)
+        self.assertEqual(audit["capture_runs"][0]["capture_run_id"], run_id)
+        self.assertEqual(audit["dataset_result_status_counts"]["READY"], 1)
+        self.assertEqual(audit["dataset_result_status_counts"]["NO_MATCHING_DATASET_RESULT"], 1)
+
+    def test_capture_run_provenance_audit_reports_multi_run_derived_candle_as_partial(self):
+        rows = [{
+            "_source_provenance": {
+                "kind": "DERIVED_FROM_1M",
+                "source_records": [
+                    {"source": "BINANCE_USDM_PUBLIC_KLINES", "capture_run_id": "a" * 32,
+                     "capture_run_status": "COLLECTOR_SUCCESS", "collector": "LOCAL_WINDOWS"},
+                    {"source": "BINANCE_USDM_PUBLIC_KLINES", "capture_run_id": "b" * 32,
+                     "capture_run_status": "COLLECTOR_SUCCESS", "collector": "LOCAL_WINDOWS"},
+                ],
+            },
+        }]
+        audit = APP.HistoricalReplayProvider._capture_run_provenance_audit(rows)
+        self.assertEqual(audit["status"], "PARTIAL_CAPTURE_RUN_LINKAGE")
+        self.assertEqual(audit["rows_with_exact_single_capture_run_link"], 0)
+        self.assertEqual(audit["rows_with_collector_run_link"], 0)
+        self.assertEqual(audit["rows_without_exact_single_capture_run_link"], 1)
+        self.assertEqual(audit["capture_run_count"], 2)
+
 
     def test_identical_source_rows_produce_stable_fingerprints_independent_of_input_order(self):
         step = 60_000
