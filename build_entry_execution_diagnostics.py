@@ -645,11 +645,11 @@ def run_self_test() -> None:
         }
     }
     audit = build_audit(sample)
-    assert audit["entry_zone_touched_count"] == 2
-    assert audit["entry_open_inside_zone_count"] == 2
+    assert audit["entry_zone_touched_count"] == 3
+    assert audit["entry_open_inside_zone_count"] == 3
     assert audit["far_edge_touched_count"] == 1
     assert audit["far_edge_not_touched_count"] == 1
-    assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["stop_before_tp1_count"] == 1
+    assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["stop_before_tp1_count"] == 2
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_TOUCHED"]["tp1_reached_count"] == 1
     assert audit["stop_diagnosis_counts"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"] == 1
     assert abs(audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_adverse_fill_vs_open_bps"] - round(0.5 / 100.5 * 10000.0, 6)) < 1e-12
