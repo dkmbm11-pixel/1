@@ -32,26 +32,37 @@ SPEC.loader.exec_module(APP)
 
 
 class ReportUploadLocalDatabaseTests(unittest.TestCase):
-    def test_report_upload_never_syncs_pending_database_partitions(self):
+    def test_report_upload_syncs_all_local_monthly_database_partitions(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
-            manager.mark_pending(["2026-12", "2027-01"])
+            path = manager.db_path("2026-12")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE sample(value TEXT)")
+            connection.commit()
+            connection.close()
             with patch.object(APP, "upload_report_to_github", return_value={
                 "commit_sha": "report-commit", "created": False,
                 "url": "https://github.com/dkmbm11-pixel/1/blob/main/binance_report",
-            }) as upload_report, patch.object(APP, "sync_monthly_databases") as upload_database:
+            }) as upload_report, patch.object(APP, "sync_monthly_databases", return_value={
+                "status": "SYNCED", "partitions": [{"month": "2026-12", "status": "SYNCED"}],
+                "pending_months": [],
+            }) as upload_database:
                 result = APP.upload_report_and_market_database_to_github(
                     temp, "test-token", "FULL REPORT",
                 )
             self.assertEqual(result["status"], "SYNCED")
             self.assertEqual(result["report"]["status"], "UPLOADED")
-            self.assertEqual(result["database"]["status"], "LOCAL_ONLY")
-            self.assertEqual(result["database"]["storage"], "market_database_local")
+            self.assertEqual(result["database"]["status"], "SYNCED")
+            self.assertEqual(result["database"]["months_requested"], ["2026-12"])
             upload_report.assert_called_once_with(
                 "test-token", "FULL REPORT", repository=APP.GITHUB_REPORT_REPOSITORY,
             )
-            upload_database.assert_not_called()
-            self.assertEqual(manager.pending_months(), ["2026-12", "2027-01"])
+            upload_database.assert_called_once_with(
+                temp, "test-token", repository=MARKET_DB.DATABASE_REPOSITORY,
+                months=["2026-12"],
+            )
+            self.assertEqual(manager.pending_months(), ["2026-12"])
 
     def test_failed_report_upload_does_not_attempt_database_sync(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -63,18 +74,17 @@ class ReportUploadLocalDatabaseTests(unittest.TestCase):
                 )
             self.assertEqual(result["status"], "FAILED")
             self.assertEqual(result["report"]["status"], "FAILED")
-            self.assertEqual(result["database"]["status"], "LOCAL_ONLY")
+            self.assertEqual(result["database"]["status"], "NOT_ATTEMPTED")
             upload_database.assert_not_called()
 
-    def test_app_exposes_report_only_upload_and_keeps_replay_restore_local(self):
+    def test_app_exposes_report_and_database_upload_plus_replay_restore(self):
         source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('text="UPLOAD REPORT"', source)
-        self.assertIn('text="TỰ UPLOAD REPORT"', source)
-        self.assertNotIn('text="UPLOAD REPORT + DB"', source)
+        self.assertIn('text="UPLOAD REPORT + DB"', source)
         self.assertIn('self.upload_analysis_report_to_github(automatic=True)', source)
         self.assertIn('upload_report_and_market_database_to_github(', source)
-        self.assertIn('"LOCAL_ONLY_NO_REMOTE_RESTORE"', source)
-        self.assertNotIn('restore_database_range(\n                        ROOT_DIR', source)
+        self.assertIn("restore_database_range(", source)
+        self.assertIn("DATABASE_REPOSITORY", source)
+        self.assertNotIn('"LOCAL_ONLY_NO_REMOTE_RESTORE"', source)
 
 
 class DecisionEngineInputIntegrityTests(unittest.TestCase):
@@ -131,7 +141,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
             updater,
         )
         self.assertIn(
-            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Local Market Collector','binance_market_collector.py','--local')",
+            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Market Collector + GitHub DB Backup','binance_market_collector.py','--bootstrap-days-1m')",
             updater,
         )
         main_source = SOURCE.read_text(encoding="utf-8")
@@ -10179,6 +10189,18 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(provenance["dataset_result_inserted"], 1)
 
 
+    def test_local_database_manifest_preserves_github_backup_mode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            enabled = manager.write_local_manifest(remote_release_sync_enabled=True)
+            self.assertEqual(enabled["storage_mode"], "LOCAL_SQLITE_WITH_GITHUB_RELEASE_BACKUP")
+            self.assertTrue(enabled["remote_release_sync_enabled"])
+            preserved = manager.write_local_manifest()
+            self.assertTrue(preserved["remote_release_sync_enabled"])
+            disabled = manager.write_local_manifest(remote_release_sync_enabled=False)
+            self.assertEqual(disabled["storage_mode"], "LOCAL_ONLY")
+            self.assertFalse(disabled["remote_release_sync_enabled"])
+
     def test_database_inventory_runs_integrity_check_and_counts_monthly_sources(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
@@ -10712,6 +10734,21 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             local_manifest = MARKET_DB.MonthlyMarketDatabase(temp).write_local_manifest()
             self.assertEqual(local_manifest["storage_mode"], "LOCAL_ONLY")
             self.assertFalse(local_manifest["remote_release_sync_enabled"])
+
+    def test_local_collector_cli_loads_saved_dpapi_token_for_github_database_sync(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(
+                MARKET_COLLECTOR, "load_github_token_from_dpapi_file", return_value="saved-token",
+            ) as load_token, patch.object(
+                MARKET_COLLECTOR, "collect", return_value={"status": "SUCCESS"},
+            ) as collect:
+                exit_code = MARKET_COLLECTOR.main(["--root", temp])
+            self.assertEqual(exit_code, 0)
+            load_token.assert_called_once()
+            args, kwargs = collect.call_args
+            self.assertEqual(args[0], temp)
+            self.assertEqual(args[1], "saved-token")
+            self.assertFalse(kwargs["local_only"])
 
     def test_collector_continues_after_spot_endpoint_is_blocked_and_records_partial_run(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -94,6 +94,7 @@ except ModuleNotFoundError as import_error:
 
 try:
     from binance_market_database import (
+        DATABASE_REPOSITORY,
         MonthlyMarketDatabase,
         record_analysis_snapshot,
         read_ohlcv_range,
@@ -149,6 +150,7 @@ except (ModuleNotFoundError, ImportError) as import_error:
         database_module = importlib.import_module("binance_market_database")
         database_module = importlib.reload(database_module)
         required_database_api = (
+            "DATABASE_REPOSITORY",
             "MonthlyMarketDatabase",
             "record_analysis_snapshot",
             "read_ohlcv_range",
@@ -161,6 +163,7 @@ except (ModuleNotFoundError, ImportError) as import_error:
         missing_api = [name for name in required_database_api if not hasattr(database_module, name)]
         if missing_api:
             raise RuntimeError("Recovered DB module is still missing APIs: " + ", ".join(missing_api))
+        DATABASE_REPOSITORY = database_module.DATABASE_REPOSITORY
         MonthlyMarketDatabase = database_module.MonthlyMarketDatabase
         record_analysis_snapshot = database_module.record_analysis_snapshot
         read_ohlcv_range = database_module.read_ohlcv_range
@@ -301,7 +304,7 @@ def _vision_archive_cache_status():
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
 CHART_URL = "https://www.coinglass.com/legend/qnXuVckQ"
-LIQUIDATION_URL = "https://www.coinglass.com/LiquidationHeatMap/BTC?mode=coin&model=2"
+LIQUIDATION_URL = "https://www.coinglass.com/LiquidationHeatMap/BTC"
 CHART_WINDOW_MARKER = "CG_LEGEND_CHART_MONITOR_2215"
 LIQUIDATION_WINDOW_MARKER = "CG_BTC_KEY_LIQUIDATION_LEVELS_2217"
 ROOT_DIR = Path(__file__).resolve().parent
@@ -1054,15 +1057,11 @@ def upload_report_to_github(token, report_text, *, repository=GITHUB_REPORT_REPO
 def upload_report_and_market_database_to_github(
     project_root, token, report_text, *, repository=GITHUB_REPORT_REPOSITORY,
 ):
-    """Legacy wrapper: upload the Full Report only; monthly SQLite data stays local."""
+    """Upload the Full Report and synchronize local monthly SQLite partitions to GitHub Releases."""
     result = {
         "status": "FAILED",
         "report": {"status": "NOT_STARTED"},
-        "database": {
-            "status": "LOCAL_ONLY",
-            "storage": "market_database_local",
-            "pending_months": [],
-        },
+        "database": {"status": "NOT_ATTEMPTED", "storage": "LOCAL_SQLITE_WITH_GITHUB_RELEASE_BACKUP"},
         "automatic": False,
     }
     try:
@@ -1074,7 +1073,47 @@ def upload_report_and_market_database_to_github(
             "error": f"{type(exc).__name__}: {exc}",
             "status_code": getattr(exc, "status_code", None),
         }
-    result["status"] = "SYNCED" if result["report"].get("status") == "UPLOADED" else "FAILED"
+
+    if result["report"].get("status") == "UPLOADED":
+        try:
+            manager = MonthlyMarketDatabase(project_root)
+            months = manager.list_months()
+            if months:
+                # Include existing local partitions on re-enable as well as queued updates.
+                manager.mark_pending(months)
+                sync_result = sync_monthly_databases(
+                    project_root,
+                    token,
+                    repository=DATABASE_REPOSITORY,
+                    months=months,
+                )
+                result["database"] = {
+                    "status": "SYNCED",
+                    "storage": "github_release_assets",
+                    "months_requested": months,
+                    "sync": sync_result,
+                }
+            else:
+                result["database"] = {
+                    "status": "NO_LOCAL_DATABASE",
+                    "storage": "market_database_local",
+                    "months_requested": [],
+                    "error": "No local monthly SQLite partitions were found.",
+                }
+        except Exception as exc:
+            result["database"] = {
+                "status": "FAILED",
+                "storage": "github_release_assets",
+                "error": f"{type(exc).__name__}: {exc}",
+                "status_code": getattr(exc, "status_code", None),
+            }
+
+    if result["report"].get("status") == "UPLOADED" and result["database"].get("status") == "SYNCED":
+        result["status"] = "SYNCED"
+    elif result["report"].get("status") == "UPLOADED":
+        result["status"] = "PARTIAL"
+    else:
+        result["status"] = "FAILED"
     return result
 
 
@@ -32038,13 +32077,13 @@ class App:
         self.replay_summary_text.configure(state="disabled")
         self._replay_thread = threading.Thread(
             target=self._historical_replay_worker,
-            args=(start_ms, end_ms, self._replay_cancel_event, self._binance_api_key),
+            args=(start_ms, end_ms, self._replay_cancel_event, self._binance_api_key, self._github_token),
             name="BinanceHistoricalReplay",
             daemon=True,
         )
         self._replay_thread.start()
 
-    def _historical_replay_worker(self, start_ms, end_ms, cancel_event, api_key=None):
+    def _historical_replay_worker(self, start_ms, end_ms, cancel_event, api_key=None, github_token=None):
         def progress(percent, message):
             self.events.put(("historical_replay_progress", {
                 "percent": max(0.0, min(100.0, float(percent) * 100.0)),
@@ -32052,24 +32091,48 @@ class App:
             }))
         try:
             database_restore = {
-                "status": "LOCAL_ONLY",
-                "storage_mode": "LOCAL_ONLY",
+                "status": "NOT_REQUESTED",
+                "storage_mode": "LOCAL_SQLITE_WITH_GITHUB_RELEASE_BACKUP",
+                "months_requested": [],
                 "months_restored": [],
                 "months_missing": [],
                 "errors": [],
                 "trigger_reasons": [],
+                "remote_restore_attempted": False,
             }
-            restore_attempted = False
+
+            # Restore before HistoricalReplayProvider reads SQLite. The 60-day
+            # warm-up window covers the provider's longest 1D context lookback.
+            if github_token:
+                database_restore["remote_restore_attempted"] = True
+                progress(0.01, "Đang khôi phục monthly SQLite từ GitHub Release…")
+                try:
+                    remote_restore = restore_database_range(
+                        ROOT_DIR,
+                        github_token,
+                        DATABASE_REPOSITORY,
+                        max(1, int(start_ms) - 60 * 24 * 60 * 60 * 1000),
+                        int(end_ms),
+                    )
+                    if isinstance(remote_restore, dict):
+                        database_restore.update(remote_restore)
+                        database_restore["remote_restore_attempted"] = True
+                        database_restore["storage_mode"] = "LOCAL_SQLITE_WITH_GITHUB_RELEASE_BACKUP"
+                except Exception as restore_exc:
+                    database_restore["status"] = "RESTORE_FAILED"
+                    database_restore["errors"].append({
+                        "error": f"{type(restore_exc).__name__}: {restore_exc}",
+                    })
+            else:
+                database_restore["status"] = "SKIPPED_NO_GITHUB_TOKEN"
+                database_restore["storage_mode"] = "LOCAL_SQLITE_ONLY_NO_GITHUB_TOKEN"
 
             def ensure_database_restored(reason="API_FALLBACK_OR_NON_API_ARCHIVE"):
-                nonlocal restore_attempted
                 reason = str(reason or "UNSPECIFIED")
                 if reason not in database_restore["trigger_reasons"]:
                     database_restore["trigger_reasons"].append(reason)
-                if not restore_attempted:
-                    restore_attempted = True
-                    database_restore["status"] = "LOCAL_ONLY_NO_REMOTE_RESTORE"
-                # Replay reads the local SQLite archive only; absent rows remain UNKNOWN.
+                # Remote restore is completed before the provider reads SQLite.
+                # Missing rows stay UNKNOWN and can only be filled by permitted APIs.
                 return database_restore
 
             dataset = HistoricalReplayProvider.fetch_all(
@@ -32097,12 +32160,21 @@ class App:
                     "Monthly database integrity/row-count audit failed: "
                     + type(inventory_exc).__name__ + ": " + str(inventory_exc)
                 )
-            if database_restore.get("status") == "LOCAL_ONLY_NO_REMOTE_RESTORE":
+            if database_restore.get("status") == "SKIPPED_NO_GITHUB_TOKEN":
                 dataset.setdefault("warnings", []).append(
-                    "Market database policy is LOCAL_ONLY: Replay did not fetch GitHub Release databases. "
-                    "Local SQLite is primary for OHLCV; Binance API fills only missing timestamps, and "
-                    "the local Vision cache is the final fallback. Timestamps unavailable from every "
-                    "permitted source remain missing; Replay does not synthesize market candles."
+                    "GitHub monthly database restore was skipped because no saved GitHub token was available. "
+                    "Replay used existing local SQLite, Binance API missing-data fills, and the separate "
+                    "local Vision fallback; unavailable timestamps remain missing."
+                )
+            elif database_restore.get("status") == "RESTORE_FAILED":
+                dataset.setdefault("warnings", []).append(
+                    "GitHub monthly database restore failed; Replay continued with existing local SQLite "
+                    "and permitted Binance API fallbacks. Details are recorded in market_database_restore.errors."
+                )
+            elif database_restore.get("months_missing"):
+                dataset.setdefault("warnings", []).append(
+                    "Some requested GitHub Release month partitions were not available; existing local SQLite "
+                    "and Binance API fallbacks remain in use. Missing months are listed in market_database_restore."
                 )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(
@@ -32689,7 +32761,7 @@ class App:
         self.copy_report_button = ttk.Button(analysis_top, text="COPY FULL REPORT", command=self.copy_analysis_report)
         self.copy_report_button.pack(side="left", padx=(0, 5))
         self.upload_report_button = ttk.Button(
-            analysis_top, text="UPLOAD REPORT",
+            analysis_top, text="UPLOAD REPORT + DB",
             command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_button.pack(side="left", padx=(0, 5))
@@ -33020,10 +33092,10 @@ class App:
         full_report_tools.pack(fill="x", pady=(0, 4))
         ttk.Button(full_report_tools, text="COPY FULL REPORT", command=self.copy_analysis_report).pack(side="left")
         self.upload_report_page_button = ttk.Button(
-            full_report_tools, text="UPLOAD REPORT", command=self.upload_analysis_report_to_github, state="disabled"
+            full_report_tools, text="UPLOAD REPORT + DB", command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_page_button.pack(side="left", padx=(6, 0))
-        ttk.Label(full_report_tools, text="Chỉ upload Full Report; SQLite monthly database luôn được giữ trên máy local.",
+        ttk.Label(full_report_tools, text="Upload Full Report + đồng bộ monthly SQLite lên GitHub Releases; bản local vẫn được giữ.",
                   foreground="#666666").pack(side="left", padx=10)
         self.report_freshness_var = tk.StringVar(value=analysis_report_freshness_text(None, ""))
         self.report_freshness_label = ttk.Label(
@@ -33527,8 +33599,8 @@ class App:
                 "UPLOAD FULL REPORT TO GITHUB",
                 "Sẽ upload BTC Decision Summary + toàn bộ Analysis Engine report tới:\n\n"
                 "dkmbm11-pixel/1 · main/binance_report\n\n"
-                "Monthly SQLite database không được upload và sẽ tiếp tục nằm trên máy local.\n\n"
-                "Tiếp tục upload Full Report?"
+                "Monthly SQLite database sẽ được merge với bản GitHub và đồng bộ lên GitHub Releases theo từng tháng.\n\n"
+                "GitHub Release backup là dữ liệu công khai trong repository. Tiếp tục upload Report + DB?"
             )
             if not confirmed:
                 return False
@@ -33573,7 +33645,7 @@ class App:
         return True
 
     def _github_upload_worker(self, token, payload, automatic=False):
-        """Upload the Full Report only; the monthly market database remains local."""
+        """Upload the Full Report and synchronize monthly SQLite backups."""
         try:
             result = upload_report_and_market_database_to_github(
                 ROOT_DIR, token, payload, repository=GITHUB_REPORT_REPOSITORY,
@@ -37910,7 +37982,7 @@ class App:
                     report_result = payload.get("report") or {}
                     database_result = payload.get("database") or {}
                     report_ok = report_result.get("status") == "UPLOADED"
-                    database_ok = database_result.get("status") == "LOCAL_ONLY"
+                    database_ok = database_result.get("status") == "SYNCED"
                     status_codes = {
                         report_result.get("status_code"),
                         database_result.get("status_code"),
@@ -37927,15 +37999,23 @@ class App:
                         report_line = "FULL REPORT: FAILED · " + str(
                             report_result.get("error") or "Không rõ lỗi"
                         )
-                    if database_result.get("status") == "LOCAL_ONLY":
-                        db_line = "MARKET DATABASE: LOCAL ONLY · SQLite stays on this PC; no Release upload."
+                    if database_result.get("status") == "SYNCED":
+                        parts = (database_result.get("sync") or {}).get("partitions") or []
+                        db_line = (
+                            "MARKET DATABASE: SYNCED · GitHub Releases · "
+                            + str(len(parts)) + " monthly partition(s) · local SQLite preserved."
+                        )
                     else:
-                        db_line = "MARKET DATABASE: NOT UPLOADED · local SQLite is preserved."
+                        db_line = (
+                            "MARKET DATABASE: "
+                            + str(database_result.get("status") or "NOT UPLOADED")
+                            + " · " + str(database_result.get("error") or "Local SQLite is preserved.")
+                        )
                     message = report_line + "\n\n" + db_line
                     prefix = "Auto upload" if payload.get("automatic") else "Upload thủ công"
                     if report_ok and database_ok:
-                        self.analysis_status_var.set(prefix + " Full Report thành công · Database giữ local.")
-                        self.status.set("Đã upload Full Report · SQLite market database vẫn local.")
+                        self.analysis_status_var.set(prefix + " Full Report + DB đã đồng bộ GitHub.")
+                        self.status.set("Đã upload Full Report và đồng bộ monthly SQLite lên GitHub Releases.")
                         if not payload.get("automatic"):
                             messagebox.showinfo("UPLOAD REPORT · SUCCESS", message)
                     else:

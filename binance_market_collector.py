@@ -1019,7 +1019,7 @@ def collect(project_root, token=None, repository=DATABASE_REPOSITORY, api_key=No
     changed_months.add(datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).strftime("%Y-%m"))
     if not local_only:
         manager.mark_pending(changed_months)
-    manager.write_local_manifest()
+    manager.write_local_manifest(remote_release_sync_enabled=not local_only)
 
     if local_only:
         sync_result = {
@@ -1059,17 +1059,32 @@ def main(argv=None):
     parser.add_argument("--bootstrap-days-1m", type=int, default=7)
     parser.add_argument("--bootstrap-days-ohlc", type=int, default=30)
     args = parser.parse_args(argv)
-    token = None if args.local else (args.token or os.environ.get("GITHUB_TOKEN"))
-    if not args.local and not token:
-        parser.error(
-            "GitHub token is required only for legacy remote-sync mode. "
-            "Use --local for the recommended local-only Collector."
-        )
+    token = None
+    if not args.local:
+        try:
+            token = (
+                args.token
+                or os.environ.get("GITHUB_TOKEN")
+                or load_github_token_from_dpapi_file(
+                    path=Path(args.root).resolve() / "github_token.dpapi"
+                )
+            )
+        except Exception as exc:
+            parser.error(f"Could not read saved GitHub DPAPI token: {type(exc).__name__}: {exc}")
+        if not token:
+            parser.error(
+                "GitHub token is required for monthly database restore/sync. "
+                "Open Binance 1.0, save the GitHub token, or use --local for explicit local-only mode."
+            )
+    collector_source = (
+        "GITHUB_ACTIONS" if str(os.environ.get("GITHUB_ACTIONS") or "").lower() == "true"
+        else "LOCAL_WINDOWS" if os.name == "nt" else "LOCAL"
+    )
     result = collect(
         args.root, token, repository=args.repository, api_key=args.api_key,
         bootstrap_days_1m=max(1, args.bootstrap_days_1m),
         bootstrap_days_ohlc=max(7, args.bootstrap_days_ohlc),
-        collector_source="LOCAL_WINDOWS" if args.local else "GITHUB_ACTIONS",
+        collector_source=collector_source,
         local_only=bool(args.local),
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))

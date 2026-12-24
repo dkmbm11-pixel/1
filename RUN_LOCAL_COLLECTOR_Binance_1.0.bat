@@ -1,15 +1,17 @@
 @echo off
 setlocal EnableExtensions
 pushd "%~dp0"
-title Binance 1.0 - Local Market Collector
+title Binance 1.0 - Market Collector + GitHub DB Backup
 
 echo ============================================================
 echo             BINANCE 1.0 - LOCAL MARKET COLLECTOR
 echo ============================================================
 echo.
 echo This runs Binance API collection from this Windows network.
-echo Monthly SQLite data is saved locally only in market_database_local.
-echo No GitHub token is required. No database restore or upload is performed.
+echo It restores recent monthly SQLite partitions from GitHub Releases first.
+echo New and updated monthly SQLite partitions are synced back to GitHub Releases.
+echo The token is read from github_token.dpapi saved by Binance 1.0.
+echo Local SQLite remains the working copy; GitHub Releases is the backup.
 echo.
 if not exist "%~dp0binance_market_collector.py" (
   echo [ERROR] Missing binance_market_collector.py. Run UPDATE_Binance_1.0.bat first.
@@ -49,11 +51,11 @@ if not defined PYEXE (
 echo Python: %PYEXE%
 "%PYEXE%" --version
 echo.
-echo Starting collector. First run may backfill 7 days of 1m candles
+echo Starting collector with GitHub monthly DB restore/sync. First run may backfill 7 days of 1m candles
 echo and up to 30 days of higher-timeframe history.
 echo OI and Top Trader APIs retain only a limited recent history window.
 echo.
-"%PYEXE%" "%~dp0binance_market_collector.py" --local --bootstrap-days-1m 7 --bootstrap-days-ohlc 30
+"%PYEXE%" "%~dp0binance_market_collector.py" --bootstrap-days-1m 7 --bootstrap-days-ohlc 30
 set "COLLECTOR_EXIT=%ERRORLEVEL%"
 echo.
 if "%COLLECTOR_EXIT%"=="0" (

@@ -844,7 +844,7 @@ class MonthlyMarketDatabase:
                 break
         return latest
 
-    def write_local_manifest(self):
+    def write_local_manifest(self, remote_release_sync_enabled=None):
         partitions = []
         for month in self.list_months():
             path = self.db_path(month)
@@ -857,6 +857,16 @@ class MonthlyMarketDatabase:
                 "size_bytes": path.stat().st_size,
                 "sha256": _sha256_file(path),
             })
+        target = self.root / "manifest.json"
+        if remote_release_sync_enabled is None:
+            try:
+                previous = json.loads(target.read_text(encoding="utf-8"))
+                remote_enabled = bool(previous.get("remote_release_sync_enabled", False))
+            except (OSError, ValueError, AttributeError):
+                remote_enabled = False
+        else:
+            remote_enabled = bool(remote_release_sync_enabled)
+        pending_months = self.pending_months()
         manifest = {
             "schema_version": DATABASE_SCHEMA_VERSION,
             "symbol": self.symbol,
@@ -865,12 +875,14 @@ class MonthlyMarketDatabase:
             "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
             "partitions": partitions,
             "latest_collector_run": self.latest_collector_run(),
-            "storage_mode": "LOCAL_ONLY",
-            "remote_release_sync_enabled": False,
-            "pending_sync_months": [],
+            "storage_mode": (
+                "LOCAL_SQLITE_WITH_GITHUB_RELEASE_BACKUP"
+                if remote_enabled else "LOCAL_ONLY"
+            ),
+            "remote_release_sync_enabled": remote_enabled,
+            "pending_sync_months": pending_months,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }
-        target = self.root / "manifest.json"
         temp = target.with_suffix(".tmp")
         temp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temp, target)
@@ -1352,7 +1364,7 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
     )
     # Keep the local queue until both the Release asset and repository manifest are updated.
     manager.clear_pending(month, expected_version=expected_pending_version)
-    local_manifest = manager.write_local_manifest()
+    local_manifest = manager.write_local_manifest(remote_release_sync_enabled=True)
     return {
         "month": str(month),
         "status": "SYNCED",
@@ -1369,6 +1381,7 @@ def sync_month_to_github(project_root, token, repository, month, branch=DATABASE
 def sync_monthly_databases(project_root, token, repository=DATABASE_REPOSITORY, months=None,
                            branch=DATABASE_BRANCH):
     manager = MonthlyMarketDatabase(project_root)
+    manager.write_local_manifest(remote_release_sync_enabled=True)
     requested = set(manager.pending_months())
     requested.update(str(x) for x in (months or []) if re.fullmatch(r"\d{4}-\d{2}", str(x)))
     results = []
@@ -1379,7 +1392,7 @@ def sync_monthly_databases(project_root, token, repository=DATABASE_REPOSITORY, 
         except Exception as exc:
             manager.mark_pending([month])
             errors.append({"month": month, "error": f"{type(exc).__name__}: {exc}"})
-    manager.write_local_manifest()
+    manager.write_local_manifest(remote_release_sync_enabled=True)
     if errors:
         raise RuntimeError("Some monthly database partitions remain queued: " + json.dumps(errors, ensure_ascii=False))
     return {"status": "SYNCED", "partitions": results, "pending_months": manager.pending_months()}
@@ -2064,7 +2077,7 @@ def restore_database_range(project_root, token, repository, start_ms, end_ms):
                 "error": f"{type(exc).__name__}: {exc}",
             })
     manager = MonthlyMarketDatabase(project_root)
-    manager.write_local_manifest()
+    manager.write_local_manifest(remote_release_sync_enabled=bool(token))
     if errors:
         status = "PARTIAL" if restored or missing else "UNAVAILABLE"
     elif missing:
@@ -2097,5 +2110,5 @@ def restore_recent_months(project_root, token, repository=DATABASE_REPOSITORY, c
         result = restore_release_month(project_root, token, repository, month)
         if result.get("restored"):
             restored.append(month)
-    manager.write_local_manifest()
+    manager.write_local_manifest(remote_release_sync_enabled=True)
     return restored
