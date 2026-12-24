@@ -17597,6 +17597,8 @@ class HistoricalReplayEngine:
             "v2_oi_15m_status", "v2_oi_1h_status", "v2_major_wave_context_status",
             "intermediate_zone_state", "spot_flow_15m_sign", "spot_flow_1h_sign",
             "futures_flow_15m_sign", "futures_flow_1h_sign",
+            "spot_flow_15m_alignment", "spot_flow_1h_alignment",
+            "futures_flow_15m_alignment", "futures_flow_1h_alignment",
         )
         numeric_fields = (
             "v2_trend_plan_risk_reward_1", "v2_trend_stop_risk_expansion",
