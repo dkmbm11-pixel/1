@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1008.3,
+      "age_minutes": 1017.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T10:56:04.891000+00:00",
+      "as_of_utc": "2026-12-24T11:05:43.033000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T10:56:04.891000+00:00"
+        "as_of_utc": "2026-12-24T11:05:43.033000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -4880,6 +4880,15 @@
         "status": "PASS",
         "csv_row_count": 2920,
         "html_detail_window_missing_count": 0
+      },
+      "reversal_entry_stage_research_audit": {
+        "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
+        "method": "RENDERER_SUMMARY_OF_PERSISTED_DELAYED_ENTRY_RESEARCH",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "decision_engine_v2_changed": false,
+        "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
+        "depth_count": 3
       }
     }
   },
@@ -393912,7 +393921,691 @@
           "outcome_diagnostic_only": "STOP_BEFORE_TP1"
         }
       ],
-      "scope_note": "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the candidate-time risk/target fields only. The saved outcome is appended after evaluation for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed."
+      "scope_note": "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the candidate-time risk/target fields only. The saved outcome is appended after evaluation for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed.",
+      "entry_stage_research_audit": {
+        "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
+        "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
+        "diagnostic_only": true,
+        "shadow_only": true,
+        "decision_engine_v2_changed": false,
+        "entry_stop_logic_changed": false,
+        "replay_engine_rerun": false,
+        "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+        "candidate_count": 73,
+        "baseline_early": {
+          "stop_before_tp1_count": 41,
+          "tp1_reached_count": 18,
+          "unresolved_or_ambiguous_count": 14,
+          "resolved_count": 59,
+          "stop_rate_pct_of_resolved": 69.49
+        },
+        "confirmation_policy": "LONG requires a later closed 15M close strictly above the candidate 15M high; SHORT requires a later closed 15M close strictly below the candidate 15M low. The candidate candle itself cannot confirm.",
+        "pullback_policy": "After confirmation, the retracement level is calculated from the sweep extreme to the best favourable extreme observed before the current 1M candle. A new favourable extreme updates levels only for subsequent candles, preventing intrabar look-ahead.",
+        "execution_policy": "The original candidate SL and TP1 are retained for comparability. A stop or TP1 reached before pullback entry prevents a late chase. Entry/SL/TP1 interactions inside the same 1M candle remain ambiguous.",
+        "depths": {
+          "PULLBACK_25": {
+            "candidate_count": 73,
+            "confirmation_count": 60,
+            "entry_touch_count": 50,
+            "stop_before_tp1_count": 22,
+            "tp1_reached_count": 14,
+            "resolved_count": 36,
+            "unresolved_after_entry_count": 14,
+            "stop_rate_pct_of_resolved": 61.11,
+            "no_confirmation_count": 13,
+            "invalidated_before_confirmation_count": 6,
+            "tp1_before_entry_count": 4,
+            "no_shallow_pullback_count": 0,
+            "data_gap_count": 0,
+            "ambiguous_count": 0,
+            "median_entry_delay_minutes": 49.5,
+            "median_risk_reward_1": 1.7523,
+            "excluded_early_setup_count": 23,
+            "excluded_baseline_stop_count": 19,
+            "excluded_baseline_tp1_count": 4,
+            "excluded_baseline_unresolved_count": 0,
+            "excluded_baseline_resolved_count": 23,
+            "excluded_baseline_stop_rate_pct": 82.61,
+            "baseline_stop_exclusion_pct": 46.34,
+            "baseline_tp1_retention_pct": 77.78,
+            "stop_rate_improvement_vs_early_pp": 8.38,
+            "paired_resolved_outcome_count": 36,
+            "paired_same_outcome_transition_count": 36,
+            "paired_changed_outcome_transition_count": 0,
+            "delayed_win_transition_count": 0,
+            "delayed_loss_transition_count": 0,
+            "median_entry_price_improvement_r_vs_early": -0.2342,
+            "median_risk_reward_1_delta_vs_early": -0.6292,
+            "median_mfe_delta_r_vs_early": -0.3541,
+            "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+            "outcome_counts": {
+              "INVALIDATED_BEFORE_CONFIRMATION": 6,
+              "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+              "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+              "STOP_BEFORE_TP1": 22,
+              "TP1_REACHED": 14,
+              "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+              "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 3
+            },
+            "paired_outcome_transitions": {
+              "EARLY_STOP_TO_DELAYED_STOP": 22,
+              "EARLY_TP1_TO_DELAYED_TP1": 14
+            },
+            "exclusion_reasons": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 13,
+                "baseline_resolved_count": 13,
+                "baseline_stop_count": 13,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 13
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 3,
+                "baseline_resolved_count": 3,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 3,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            }
+          },
+          "PULLBACK_38P2": {
+            "candidate_count": 73,
+            "confirmation_count": 60,
+            "entry_touch_count": 49,
+            "stop_before_tp1_count": 22,
+            "tp1_reached_count": 13,
+            "resolved_count": 35,
+            "unresolved_after_entry_count": 14,
+            "stop_rate_pct_of_resolved": 62.86,
+            "no_confirmation_count": 13,
+            "invalidated_before_confirmation_count": 6,
+            "tp1_before_entry_count": 5,
+            "no_shallow_pullback_count": 0,
+            "data_gap_count": 0,
+            "ambiguous_count": 0,
+            "median_entry_delay_minutes": 66.0,
+            "median_risk_reward_1": 1.9035,
+            "excluded_early_setup_count": 24,
+            "excluded_baseline_stop_count": 19,
+            "excluded_baseline_tp1_count": 5,
+            "excluded_baseline_unresolved_count": 0,
+            "excluded_baseline_resolved_count": 24,
+            "excluded_baseline_stop_rate_pct": 79.17,
+            "baseline_stop_exclusion_pct": 46.34,
+            "baseline_tp1_retention_pct": 72.22,
+            "stop_rate_improvement_vs_early_pp": 6.63,
+            "paired_resolved_outcome_count": 35,
+            "paired_same_outcome_transition_count": 35,
+            "paired_changed_outcome_transition_count": 0,
+            "delayed_win_transition_count": 0,
+            "delayed_loss_transition_count": 0,
+            "median_entry_price_improvement_r_vs_early": -0.1086,
+            "median_risk_reward_1_delta_vs_early": -0.3017,
+            "median_mfe_delta_r_vs_early": -0.4159,
+            "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+            "outcome_counts": {
+              "INVALIDATED_BEFORE_CONFIRMATION": 6,
+              "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+              "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+              "STOP_BEFORE_TP1": 22,
+              "TP1_REACHED": 13,
+              "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+              "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 4
+            },
+            "paired_outcome_transitions": {
+              "EARLY_STOP_TO_DELAYED_STOP": 22,
+              "EARLY_TP1_TO_DELAYED_TP1": 13
+            },
+            "exclusion_reasons": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 13,
+                "baseline_resolved_count": 13,
+                "baseline_stop_count": 13,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 13
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 4,
+                "baseline_resolved_count": 4,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 4,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 2
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            }
+          },
+          "PULLBACK_50": {
+            "candidate_count": 73,
+            "confirmation_count": 60,
+            "entry_touch_count": 43,
+            "stop_before_tp1_count": 22,
+            "tp1_reached_count": 11,
+            "resolved_count": 33,
+            "unresolved_after_entry_count": 10,
+            "stop_rate_pct_of_resolved": 66.67,
+            "no_confirmation_count": 13,
+            "invalidated_before_confirmation_count": 6,
+            "tp1_before_entry_count": 7,
+            "no_shallow_pullback_count": 4,
+            "data_gap_count": 0,
+            "ambiguous_count": 0,
+            "median_entry_delay_minutes": 62.0,
+            "median_risk_reward_1": 2.4586,
+            "excluded_early_setup_count": 30,
+            "excluded_baseline_stop_count": 19,
+            "excluded_baseline_tp1_count": 7,
+            "excluded_baseline_unresolved_count": 4,
+            "excluded_baseline_resolved_count": 26,
+            "excluded_baseline_stop_rate_pct": 73.08,
+            "baseline_stop_exclusion_pct": 46.34,
+            "baseline_tp1_retention_pct": 61.11,
+            "stop_rate_improvement_vs_early_pp": 2.82,
+            "paired_resolved_outcome_count": 33,
+            "paired_same_outcome_transition_count": 33,
+            "paired_changed_outcome_transition_count": 0,
+            "delayed_win_transition_count": 0,
+            "delayed_loss_transition_count": 0,
+            "median_entry_price_improvement_r_vs_early": 0.0631,
+            "median_risk_reward_1_delta_vs_early": 0.1775,
+            "median_mfe_delta_r_vs_early": -0.3287,
+            "provisional_entry_quality_leader": "DELAYED_ENTRY_QUALITY_EDGE",
+            "outcome_counts": {
+              "INVALIDATED_BEFORE_CONFIRMATION": 6,
+              "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+              "NO_SHALLOW_PULLBACK_WITHIN_HORIZON": 4,
+              "NO_TP1_OR_STOP_WITHIN_HORIZON": 10,
+              "STOP_BEFORE_TP1": 22,
+              "TP1_REACHED": 11,
+              "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+              "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 6
+            },
+            "paired_outcome_transitions": {
+              "EARLY_STOP_TO_DELAYED_STOP": 22,
+              "EARLY_TP1_TO_DELAYED_TP1": 11
+            },
+            "exclusion_reasons": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 13,
+                "baseline_resolved_count": 13,
+                "baseline_stop_count": 13,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 13
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_PULLBACK": {
+                "candidate_count": 4,
+                "baseline_resolved_count": 0,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 4,
+                "baseline_outcome_counts": {
+                  "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON": 4
+                },
+                "baseline_stop_rate_pct": null
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 6,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 4
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            }
+          }
+        },
+        "tradeoff_readout": {
+          "lowest_stop_rate_depth": "PULLBACK_25",
+          "highest_tp1_retention_depth": "PULLBACK_25",
+          "best_median_entry_price_depth": "PULLBACK_50",
+          "note": "Pullback depth changes which Early candidates receive a delayed Entry touch. For matched resolved cases, paired outcomes must be read from the transition table; a lower selected-cohort Stop rate does not mean the delayed Entry converted a Stop into TP1."
+        },
+        "verified_fill_count": 0,
+        "limitations": [
+          "All delayed Entry and outcome observations use closed 1M OHLC touch proxies, not verified exchange fills.",
+          "The confirmation requires a later closed 15M close beyond the candidate candle extreme; pullback levels use only favourable extremes known before the current 1M candle.",
+          "The original candidate Stop Loss and TP1 are retained for comparability; same-1M-candle Entry/SL/TP1 ordering remains ambiguous.",
+          "Stop-rate denominators include only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, no-entry and ambiguous cases remain separate.",
+          "The cohort is one Replay window with no independent out-of-sample validation or fees/spread/slippage model.",
+          "This audit is a renderer-side summary of saved delayed_entry_research; it does not rerun HistoricalReplayEngine or change V2 Entry/SL/TP."
+        ],
+        "scope_note": "Entry-stage confirmation and pullback are counterfactual research only. A setup without a later closed 15M confirmation or without a subsequent 1M pullback touch is not treated as an entered trade. The analysis does not alter Decision Engine V2 authority."
+      }
+    },
+    "reversal_entry_stage_research_audit": {
+      "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
+      "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
+      "diagnostic_only": true,
+      "shadow_only": true,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "replay_engine_rerun": false,
+      "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+      "candidate_count": 73,
+      "baseline_early": {
+        "stop_before_tp1_count": 41,
+        "tp1_reached_count": 18,
+        "unresolved_or_ambiguous_count": 14,
+        "resolved_count": 59,
+        "stop_rate_pct_of_resolved": 69.49
+      },
+      "confirmation_policy": "LONG requires a later closed 15M close strictly above the candidate 15M high; SHORT requires a later closed 15M close strictly below the candidate 15M low. The candidate candle itself cannot confirm.",
+      "pullback_policy": "After confirmation, the retracement level is calculated from the sweep extreme to the best favourable extreme observed before the current 1M candle. A new favourable extreme updates levels only for subsequent candles, preventing intrabar look-ahead.",
+      "execution_policy": "The original candidate SL and TP1 are retained for comparability. A stop or TP1 reached before pullback entry prevents a late chase. Entry/SL/TP1 interactions inside the same 1M candle remain ambiguous.",
+      "depths": {
+        "PULLBACK_25": {
+          "candidate_count": 73,
+          "confirmation_count": 60,
+          "entry_touch_count": 50,
+          "stop_before_tp1_count": 22,
+          "tp1_reached_count": 14,
+          "resolved_count": 36,
+          "unresolved_after_entry_count": 14,
+          "stop_rate_pct_of_resolved": 61.11,
+          "no_confirmation_count": 13,
+          "invalidated_before_confirmation_count": 6,
+          "tp1_before_entry_count": 4,
+          "no_shallow_pullback_count": 0,
+          "data_gap_count": 0,
+          "ambiguous_count": 0,
+          "median_entry_delay_minutes": 49.5,
+          "median_risk_reward_1": 1.7523,
+          "excluded_early_setup_count": 23,
+          "excluded_baseline_stop_count": 19,
+          "excluded_baseline_tp1_count": 4,
+          "excluded_baseline_unresolved_count": 0,
+          "excluded_baseline_resolved_count": 23,
+          "excluded_baseline_stop_rate_pct": 82.61,
+          "baseline_stop_exclusion_pct": 46.34,
+          "baseline_tp1_retention_pct": 77.78,
+          "stop_rate_improvement_vs_early_pp": 8.38,
+          "paired_resolved_outcome_count": 36,
+          "paired_same_outcome_transition_count": 36,
+          "paired_changed_outcome_transition_count": 0,
+          "delayed_win_transition_count": 0,
+          "delayed_loss_transition_count": 0,
+          "median_entry_price_improvement_r_vs_early": -0.2342,
+          "median_risk_reward_1_delta_vs_early": -0.6292,
+          "median_mfe_delta_r_vs_early": -0.3541,
+          "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+          "outcome_counts": {
+            "INVALIDATED_BEFORE_CONFIRMATION": 6,
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+            "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+            "STOP_BEFORE_TP1": 22,
+            "TP1_REACHED": 14,
+            "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+            "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 3
+          },
+          "paired_outcome_transitions": {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 14
+          },
+          "exclusion_reasons": {
+            "INVALIDATED_BEFORE_CONFIRMATION": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 6,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 6
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_CONFIRMATION": {
+              "candidate_count": 13,
+              "baseline_resolved_count": 13,
+              "baseline_stop_count": 13,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 13
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "TP1_BEFORE_CONFIRMATION": {
+              "candidate_count": 1,
+              "baseline_resolved_count": 1,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 1,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_THEN_STOP_BEFORE_TP2": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            },
+            "TP1_BEFORE_PULLBACK": {
+              "candidate_count": 3,
+              "baseline_resolved_count": 3,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 3,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                "TP1_THEN_STOP_BEFORE_TP2": 1,
+                "TP2_REACHED_AFTER_TP1": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            }
+          }
+        },
+        "PULLBACK_38P2": {
+          "candidate_count": 73,
+          "confirmation_count": 60,
+          "entry_touch_count": 49,
+          "stop_before_tp1_count": 22,
+          "tp1_reached_count": 13,
+          "resolved_count": 35,
+          "unresolved_after_entry_count": 14,
+          "stop_rate_pct_of_resolved": 62.86,
+          "no_confirmation_count": 13,
+          "invalidated_before_confirmation_count": 6,
+          "tp1_before_entry_count": 5,
+          "no_shallow_pullback_count": 0,
+          "data_gap_count": 0,
+          "ambiguous_count": 0,
+          "median_entry_delay_minutes": 66.0,
+          "median_risk_reward_1": 1.9035,
+          "excluded_early_setup_count": 24,
+          "excluded_baseline_stop_count": 19,
+          "excluded_baseline_tp1_count": 5,
+          "excluded_baseline_unresolved_count": 0,
+          "excluded_baseline_resolved_count": 24,
+          "excluded_baseline_stop_rate_pct": 79.17,
+          "baseline_stop_exclusion_pct": 46.34,
+          "baseline_tp1_retention_pct": 72.22,
+          "stop_rate_improvement_vs_early_pp": 6.63,
+          "paired_resolved_outcome_count": 35,
+          "paired_same_outcome_transition_count": 35,
+          "paired_changed_outcome_transition_count": 0,
+          "delayed_win_transition_count": 0,
+          "delayed_loss_transition_count": 0,
+          "median_entry_price_improvement_r_vs_early": -0.1086,
+          "median_risk_reward_1_delta_vs_early": -0.3017,
+          "median_mfe_delta_r_vs_early": -0.4159,
+          "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+          "outcome_counts": {
+            "INVALIDATED_BEFORE_CONFIRMATION": 6,
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+            "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+            "STOP_BEFORE_TP1": 22,
+            "TP1_REACHED": 13,
+            "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+            "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 4
+          },
+          "paired_outcome_transitions": {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 13
+          },
+          "exclusion_reasons": {
+            "INVALIDATED_BEFORE_CONFIRMATION": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 6,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 6
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_CONFIRMATION": {
+              "candidate_count": 13,
+              "baseline_resolved_count": 13,
+              "baseline_stop_count": 13,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 13
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "TP1_BEFORE_CONFIRMATION": {
+              "candidate_count": 1,
+              "baseline_resolved_count": 1,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 1,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_THEN_STOP_BEFORE_TP2": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            },
+            "TP1_BEFORE_PULLBACK": {
+              "candidate_count": 4,
+              "baseline_resolved_count": 4,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 4,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                "TP1_THEN_STOP_BEFORE_TP2": 1,
+                "TP2_REACHED_AFTER_TP1": 2
+              },
+              "baseline_stop_rate_pct": 0.0
+            }
+          }
+        },
+        "PULLBACK_50": {
+          "candidate_count": 73,
+          "confirmation_count": 60,
+          "entry_touch_count": 43,
+          "stop_before_tp1_count": 22,
+          "tp1_reached_count": 11,
+          "resolved_count": 33,
+          "unresolved_after_entry_count": 10,
+          "stop_rate_pct_of_resolved": 66.67,
+          "no_confirmation_count": 13,
+          "invalidated_before_confirmation_count": 6,
+          "tp1_before_entry_count": 7,
+          "no_shallow_pullback_count": 4,
+          "data_gap_count": 0,
+          "ambiguous_count": 0,
+          "median_entry_delay_minutes": 62.0,
+          "median_risk_reward_1": 2.4586,
+          "excluded_early_setup_count": 30,
+          "excluded_baseline_stop_count": 19,
+          "excluded_baseline_tp1_count": 7,
+          "excluded_baseline_unresolved_count": 4,
+          "excluded_baseline_resolved_count": 26,
+          "excluded_baseline_stop_rate_pct": 73.08,
+          "baseline_stop_exclusion_pct": 46.34,
+          "baseline_tp1_retention_pct": 61.11,
+          "stop_rate_improvement_vs_early_pp": 2.82,
+          "paired_resolved_outcome_count": 33,
+          "paired_same_outcome_transition_count": 33,
+          "paired_changed_outcome_transition_count": 0,
+          "delayed_win_transition_count": 0,
+          "delayed_loss_transition_count": 0,
+          "median_entry_price_improvement_r_vs_early": 0.0631,
+          "median_risk_reward_1_delta_vs_early": 0.1775,
+          "median_mfe_delta_r_vs_early": -0.3287,
+          "provisional_entry_quality_leader": "DELAYED_ENTRY_QUALITY_EDGE",
+          "outcome_counts": {
+            "INVALIDATED_BEFORE_CONFIRMATION": 6,
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+            "NO_SHALLOW_PULLBACK_WITHIN_HORIZON": 4,
+            "NO_TP1_OR_STOP_WITHIN_HORIZON": 10,
+            "STOP_BEFORE_TP1": 22,
+            "TP1_REACHED": 11,
+            "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+            "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 6
+          },
+          "paired_outcome_transitions": {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 11
+          },
+          "exclusion_reasons": {
+            "INVALIDATED_BEFORE_CONFIRMATION": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 6,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 6
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_CONFIRMATION": {
+              "candidate_count": 13,
+              "baseline_resolved_count": 13,
+              "baseline_stop_count": 13,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 13
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_PULLBACK": {
+              "candidate_count": 4,
+              "baseline_resolved_count": 0,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 4,
+              "baseline_outcome_counts": {
+                "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON": 4
+              },
+              "baseline_stop_rate_pct": null
+            },
+            "TP1_BEFORE_CONFIRMATION": {
+              "candidate_count": 1,
+              "baseline_resolved_count": 1,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 1,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_THEN_STOP_BEFORE_TP2": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            },
+            "TP1_BEFORE_PULLBACK": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 6,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                "TP1_THEN_STOP_BEFORE_TP2": 1,
+                "TP2_REACHED_AFTER_TP1": 4
+              },
+              "baseline_stop_rate_pct": 0.0
+            }
+          }
+        }
+      },
+      "tradeoff_readout": {
+        "lowest_stop_rate_depth": "PULLBACK_25",
+        "highest_tp1_retention_depth": "PULLBACK_25",
+        "best_median_entry_price_depth": "PULLBACK_50",
+        "note": "Pullback depth changes which Early candidates receive a delayed Entry touch. For matched resolved cases, paired outcomes must be read from the transition table; a lower selected-cohort Stop rate does not mean the delayed Entry converted a Stop into TP1."
+      },
+      "verified_fill_count": 0,
+      "limitations": [
+        "All delayed Entry and outcome observations use closed 1M OHLC touch proxies, not verified exchange fills.",
+        "The confirmation requires a later closed 15M close beyond the candidate candle extreme; pullback levels use only favourable extremes known before the current 1M candle.",
+        "The original candidate Stop Loss and TP1 are retained for comparability; same-1M-candle Entry/SL/TP1 ordering remains ambiguous.",
+        "Stop-rate denominators include only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, no-entry and ambiguous cases remain separate.",
+        "The cohort is one Replay window with no independent out-of-sample validation or fees/spread/slippage model.",
+        "This audit is a renderer-side summary of saved delayed_entry_research; it does not rerun HistoricalReplayEngine or change V2 Entry/SL/TP."
+      ],
+      "scope_note": "Entry-stage confirmation and pullback are counterfactual research only. A setup without a later closed 15M confirmation or without a subsequent 1M pullback touch is not treated as an entered trade. The analysis does not alter Decision Engine V2 authority."
     }
   },
   "research_audits": {
@@ -561688,7 +562381,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1008.3,
+      "age_minutes": 1017.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -561893,7 +562586,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T10:56:04.891000+00:00",
+      "as_of_utc": "2026-12-24T11:05:43.033000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -566203,7 +566896,691 @@
           "outcome_diagnostic_only": "STOP_BEFORE_TP1"
         }
       ],
-      "scope_note": "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the candidate-time risk/target fields only. The saved outcome is appended after evaluation for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed."
+      "scope_note": "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the candidate-time risk/target fields only. The saved outcome is appended after evaluation for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed.",
+      "entry_stage_research_audit": {
+        "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
+        "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
+        "diagnostic_only": true,
+        "shadow_only": true,
+        "decision_engine_v2_changed": false,
+        "entry_stop_logic_changed": false,
+        "replay_engine_rerun": false,
+        "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+        "candidate_count": 73,
+        "baseline_early": {
+          "stop_before_tp1_count": 41,
+          "tp1_reached_count": 18,
+          "unresolved_or_ambiguous_count": 14,
+          "resolved_count": 59,
+          "stop_rate_pct_of_resolved": 69.49
+        },
+        "confirmation_policy": "LONG requires a later closed 15M close strictly above the candidate 15M high; SHORT requires a later closed 15M close strictly below the candidate 15M low. The candidate candle itself cannot confirm.",
+        "pullback_policy": "After confirmation, the retracement level is calculated from the sweep extreme to the best favourable extreme observed before the current 1M candle. A new favourable extreme updates levels only for subsequent candles, preventing intrabar look-ahead.",
+        "execution_policy": "The original candidate SL and TP1 are retained for comparability. A stop or TP1 reached before pullback entry prevents a late chase. Entry/SL/TP1 interactions inside the same 1M candle remain ambiguous.",
+        "depths": {
+          "PULLBACK_25": {
+            "candidate_count": 73,
+            "confirmation_count": 60,
+            "entry_touch_count": 50,
+            "stop_before_tp1_count": 22,
+            "tp1_reached_count": 14,
+            "resolved_count": 36,
+            "unresolved_after_entry_count": 14,
+            "stop_rate_pct_of_resolved": 61.11,
+            "no_confirmation_count": 13,
+            "invalidated_before_confirmation_count": 6,
+            "tp1_before_entry_count": 4,
+            "no_shallow_pullback_count": 0,
+            "data_gap_count": 0,
+            "ambiguous_count": 0,
+            "median_entry_delay_minutes": 49.5,
+            "median_risk_reward_1": 1.7523,
+            "excluded_early_setup_count": 23,
+            "excluded_baseline_stop_count": 19,
+            "excluded_baseline_tp1_count": 4,
+            "excluded_baseline_unresolved_count": 0,
+            "excluded_baseline_resolved_count": 23,
+            "excluded_baseline_stop_rate_pct": 82.61,
+            "baseline_stop_exclusion_pct": 46.34,
+            "baseline_tp1_retention_pct": 77.78,
+            "stop_rate_improvement_vs_early_pp": 8.38,
+            "paired_resolved_outcome_count": 36,
+            "paired_same_outcome_transition_count": 36,
+            "paired_changed_outcome_transition_count": 0,
+            "delayed_win_transition_count": 0,
+            "delayed_loss_transition_count": 0,
+            "median_entry_price_improvement_r_vs_early": -0.2342,
+            "median_risk_reward_1_delta_vs_early": -0.6292,
+            "median_mfe_delta_r_vs_early": -0.3541,
+            "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+            "outcome_counts": {
+              "INVALIDATED_BEFORE_CONFIRMATION": 6,
+              "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+              "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+              "STOP_BEFORE_TP1": 22,
+              "TP1_REACHED": 14,
+              "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+              "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 3
+            },
+            "paired_outcome_transitions": {
+              "EARLY_STOP_TO_DELAYED_STOP": 22,
+              "EARLY_TP1_TO_DELAYED_TP1": 14
+            },
+            "exclusion_reasons": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 13,
+                "baseline_resolved_count": 13,
+                "baseline_stop_count": 13,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 13
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 3,
+                "baseline_resolved_count": 3,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 3,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            }
+          },
+          "PULLBACK_38P2": {
+            "candidate_count": 73,
+            "confirmation_count": 60,
+            "entry_touch_count": 49,
+            "stop_before_tp1_count": 22,
+            "tp1_reached_count": 13,
+            "resolved_count": 35,
+            "unresolved_after_entry_count": 14,
+            "stop_rate_pct_of_resolved": 62.86,
+            "no_confirmation_count": 13,
+            "invalidated_before_confirmation_count": 6,
+            "tp1_before_entry_count": 5,
+            "no_shallow_pullback_count": 0,
+            "data_gap_count": 0,
+            "ambiguous_count": 0,
+            "median_entry_delay_minutes": 66.0,
+            "median_risk_reward_1": 1.9035,
+            "excluded_early_setup_count": 24,
+            "excluded_baseline_stop_count": 19,
+            "excluded_baseline_tp1_count": 5,
+            "excluded_baseline_unresolved_count": 0,
+            "excluded_baseline_resolved_count": 24,
+            "excluded_baseline_stop_rate_pct": 79.17,
+            "baseline_stop_exclusion_pct": 46.34,
+            "baseline_tp1_retention_pct": 72.22,
+            "stop_rate_improvement_vs_early_pp": 6.63,
+            "paired_resolved_outcome_count": 35,
+            "paired_same_outcome_transition_count": 35,
+            "paired_changed_outcome_transition_count": 0,
+            "delayed_win_transition_count": 0,
+            "delayed_loss_transition_count": 0,
+            "median_entry_price_improvement_r_vs_early": -0.1086,
+            "median_risk_reward_1_delta_vs_early": -0.3017,
+            "median_mfe_delta_r_vs_early": -0.4159,
+            "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+            "outcome_counts": {
+              "INVALIDATED_BEFORE_CONFIRMATION": 6,
+              "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+              "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+              "STOP_BEFORE_TP1": 22,
+              "TP1_REACHED": 13,
+              "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+              "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 4
+            },
+            "paired_outcome_transitions": {
+              "EARLY_STOP_TO_DELAYED_STOP": 22,
+              "EARLY_TP1_TO_DELAYED_TP1": 13
+            },
+            "exclusion_reasons": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 13,
+                "baseline_resolved_count": 13,
+                "baseline_stop_count": 13,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 13
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 4,
+                "baseline_resolved_count": 4,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 4,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 2
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            }
+          },
+          "PULLBACK_50": {
+            "candidate_count": 73,
+            "confirmation_count": 60,
+            "entry_touch_count": 43,
+            "stop_before_tp1_count": 22,
+            "tp1_reached_count": 11,
+            "resolved_count": 33,
+            "unresolved_after_entry_count": 10,
+            "stop_rate_pct_of_resolved": 66.67,
+            "no_confirmation_count": 13,
+            "invalidated_before_confirmation_count": 6,
+            "tp1_before_entry_count": 7,
+            "no_shallow_pullback_count": 4,
+            "data_gap_count": 0,
+            "ambiguous_count": 0,
+            "median_entry_delay_minutes": 62.0,
+            "median_risk_reward_1": 2.4586,
+            "excluded_early_setup_count": 30,
+            "excluded_baseline_stop_count": 19,
+            "excluded_baseline_tp1_count": 7,
+            "excluded_baseline_unresolved_count": 4,
+            "excluded_baseline_resolved_count": 26,
+            "excluded_baseline_stop_rate_pct": 73.08,
+            "baseline_stop_exclusion_pct": 46.34,
+            "baseline_tp1_retention_pct": 61.11,
+            "stop_rate_improvement_vs_early_pp": 2.82,
+            "paired_resolved_outcome_count": 33,
+            "paired_same_outcome_transition_count": 33,
+            "paired_changed_outcome_transition_count": 0,
+            "delayed_win_transition_count": 0,
+            "delayed_loss_transition_count": 0,
+            "median_entry_price_improvement_r_vs_early": 0.0631,
+            "median_risk_reward_1_delta_vs_early": 0.1775,
+            "median_mfe_delta_r_vs_early": -0.3287,
+            "provisional_entry_quality_leader": "DELAYED_ENTRY_QUALITY_EDGE",
+            "outcome_counts": {
+              "INVALIDATED_BEFORE_CONFIRMATION": 6,
+              "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+              "NO_SHALLOW_PULLBACK_WITHIN_HORIZON": 4,
+              "NO_TP1_OR_STOP_WITHIN_HORIZON": 10,
+              "STOP_BEFORE_TP1": 22,
+              "TP1_REACHED": 11,
+              "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+              "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 6
+            },
+            "paired_outcome_transitions": {
+              "EARLY_STOP_TO_DELAYED_STOP": 22,
+              "EARLY_TP1_TO_DELAYED_TP1": 11
+            },
+            "exclusion_reasons": {
+              "INVALIDATED_BEFORE_CONFIRMATION": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 6,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 6
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_CONFIRMATION": {
+                "candidate_count": 13,
+                "baseline_resolved_count": 13,
+                "baseline_stop_count": 13,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "STOP_BEFORE_TP1": 13
+                },
+                "baseline_stop_rate_pct": 100.0
+              },
+              "NO_PULLBACK": {
+                "candidate_count": 4,
+                "baseline_resolved_count": 0,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 0,
+                "baseline_unresolved_count": 4,
+                "baseline_outcome_counts": {
+                  "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON": 4
+                },
+                "baseline_stop_rate_pct": null
+              },
+              "TP1_BEFORE_CONFIRMATION": {
+                "candidate_count": 1,
+                "baseline_resolved_count": 1,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 1,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_THEN_STOP_BEFORE_TP2": 1
+                },
+                "baseline_stop_rate_pct": 0.0
+              },
+              "TP1_BEFORE_PULLBACK": {
+                "candidate_count": 6,
+                "baseline_resolved_count": 6,
+                "baseline_stop_count": 0,
+                "baseline_tp1_count": 6,
+                "baseline_unresolved_count": 0,
+                "baseline_outcome_counts": {
+                  "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                  "TP1_THEN_STOP_BEFORE_TP2": 1,
+                  "TP2_REACHED_AFTER_TP1": 4
+                },
+                "baseline_stop_rate_pct": 0.0
+              }
+            }
+          }
+        },
+        "tradeoff_readout": {
+          "lowest_stop_rate_depth": "PULLBACK_25",
+          "highest_tp1_retention_depth": "PULLBACK_25",
+          "best_median_entry_price_depth": "PULLBACK_50",
+          "note": "Pullback depth changes which Early candidates receive a delayed Entry touch. For matched resolved cases, paired outcomes must be read from the transition table; a lower selected-cohort Stop rate does not mean the delayed Entry converted a Stop into TP1."
+        },
+        "verified_fill_count": 0,
+        "limitations": [
+          "All delayed Entry and outcome observations use closed 1M OHLC touch proxies, not verified exchange fills.",
+          "The confirmation requires a later closed 15M close beyond the candidate candle extreme; pullback levels use only favourable extremes known before the current 1M candle.",
+          "The original candidate Stop Loss and TP1 are retained for comparability; same-1M-candle Entry/SL/TP1 ordering remains ambiguous.",
+          "Stop-rate denominators include only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, no-entry and ambiguous cases remain separate.",
+          "The cohort is one Replay window with no independent out-of-sample validation or fees/spread/slippage model.",
+          "This audit is a renderer-side summary of saved delayed_entry_research; it does not rerun HistoricalReplayEngine or change V2 Entry/SL/TP."
+        ],
+        "scope_note": "Entry-stage confirmation and pullback are counterfactual research only. A setup without a later closed 15M confirmation or without a subsequent 1M pullback touch is not treated as an entered trade. The analysis does not alter Decision Engine V2 authority."
+      }
+    },
+    "reversal_entry_stage_research_audit": {
+      "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
+      "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
+      "diagnostic_only": true,
+      "shadow_only": true,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "replay_engine_rerun": false,
+      "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+      "candidate_count": 73,
+      "baseline_early": {
+        "stop_before_tp1_count": 41,
+        "tp1_reached_count": 18,
+        "unresolved_or_ambiguous_count": 14,
+        "resolved_count": 59,
+        "stop_rate_pct_of_resolved": 69.49
+      },
+      "confirmation_policy": "LONG requires a later closed 15M close strictly above the candidate 15M high; SHORT requires a later closed 15M close strictly below the candidate 15M low. The candidate candle itself cannot confirm.",
+      "pullback_policy": "After confirmation, the retracement level is calculated from the sweep extreme to the best favourable extreme observed before the current 1M candle. A new favourable extreme updates levels only for subsequent candles, preventing intrabar look-ahead.",
+      "execution_policy": "The original candidate SL and TP1 are retained for comparability. A stop or TP1 reached before pullback entry prevents a late chase. Entry/SL/TP1 interactions inside the same 1M candle remain ambiguous.",
+      "depths": {
+        "PULLBACK_25": {
+          "candidate_count": 73,
+          "confirmation_count": 60,
+          "entry_touch_count": 50,
+          "stop_before_tp1_count": 22,
+          "tp1_reached_count": 14,
+          "resolved_count": 36,
+          "unresolved_after_entry_count": 14,
+          "stop_rate_pct_of_resolved": 61.11,
+          "no_confirmation_count": 13,
+          "invalidated_before_confirmation_count": 6,
+          "tp1_before_entry_count": 4,
+          "no_shallow_pullback_count": 0,
+          "data_gap_count": 0,
+          "ambiguous_count": 0,
+          "median_entry_delay_minutes": 49.5,
+          "median_risk_reward_1": 1.7523,
+          "excluded_early_setup_count": 23,
+          "excluded_baseline_stop_count": 19,
+          "excluded_baseline_tp1_count": 4,
+          "excluded_baseline_unresolved_count": 0,
+          "excluded_baseline_resolved_count": 23,
+          "excluded_baseline_stop_rate_pct": 82.61,
+          "baseline_stop_exclusion_pct": 46.34,
+          "baseline_tp1_retention_pct": 77.78,
+          "stop_rate_improvement_vs_early_pp": 8.38,
+          "paired_resolved_outcome_count": 36,
+          "paired_same_outcome_transition_count": 36,
+          "paired_changed_outcome_transition_count": 0,
+          "delayed_win_transition_count": 0,
+          "delayed_loss_transition_count": 0,
+          "median_entry_price_improvement_r_vs_early": -0.2342,
+          "median_risk_reward_1_delta_vs_early": -0.6292,
+          "median_mfe_delta_r_vs_early": -0.3541,
+          "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+          "outcome_counts": {
+            "INVALIDATED_BEFORE_CONFIRMATION": 6,
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+            "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+            "STOP_BEFORE_TP1": 22,
+            "TP1_REACHED": 14,
+            "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+            "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 3
+          },
+          "paired_outcome_transitions": {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 14
+          },
+          "exclusion_reasons": {
+            "INVALIDATED_BEFORE_CONFIRMATION": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 6,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 6
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_CONFIRMATION": {
+              "candidate_count": 13,
+              "baseline_resolved_count": 13,
+              "baseline_stop_count": 13,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 13
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "TP1_BEFORE_CONFIRMATION": {
+              "candidate_count": 1,
+              "baseline_resolved_count": 1,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 1,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_THEN_STOP_BEFORE_TP2": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            },
+            "TP1_BEFORE_PULLBACK": {
+              "candidate_count": 3,
+              "baseline_resolved_count": 3,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 3,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                "TP1_THEN_STOP_BEFORE_TP2": 1,
+                "TP2_REACHED_AFTER_TP1": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            }
+          }
+        },
+        "PULLBACK_38P2": {
+          "candidate_count": 73,
+          "confirmation_count": 60,
+          "entry_touch_count": 49,
+          "stop_before_tp1_count": 22,
+          "tp1_reached_count": 13,
+          "resolved_count": 35,
+          "unresolved_after_entry_count": 14,
+          "stop_rate_pct_of_resolved": 62.86,
+          "no_confirmation_count": 13,
+          "invalidated_before_confirmation_count": 6,
+          "tp1_before_entry_count": 5,
+          "no_shallow_pullback_count": 0,
+          "data_gap_count": 0,
+          "ambiguous_count": 0,
+          "median_entry_delay_minutes": 66.0,
+          "median_risk_reward_1": 1.9035,
+          "excluded_early_setup_count": 24,
+          "excluded_baseline_stop_count": 19,
+          "excluded_baseline_tp1_count": 5,
+          "excluded_baseline_unresolved_count": 0,
+          "excluded_baseline_resolved_count": 24,
+          "excluded_baseline_stop_rate_pct": 79.17,
+          "baseline_stop_exclusion_pct": 46.34,
+          "baseline_tp1_retention_pct": 72.22,
+          "stop_rate_improvement_vs_early_pp": 6.63,
+          "paired_resolved_outcome_count": 35,
+          "paired_same_outcome_transition_count": 35,
+          "paired_changed_outcome_transition_count": 0,
+          "delayed_win_transition_count": 0,
+          "delayed_loss_transition_count": 0,
+          "median_entry_price_improvement_r_vs_early": -0.1086,
+          "median_risk_reward_1_delta_vs_early": -0.3017,
+          "median_mfe_delta_r_vs_early": -0.4159,
+          "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+          "outcome_counts": {
+            "INVALIDATED_BEFORE_CONFIRMATION": 6,
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+            "NO_TP1_OR_STOP_WITHIN_HORIZON": 14,
+            "STOP_BEFORE_TP1": 22,
+            "TP1_REACHED": 13,
+            "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+            "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 4
+          },
+          "paired_outcome_transitions": {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 13
+          },
+          "exclusion_reasons": {
+            "INVALIDATED_BEFORE_CONFIRMATION": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 6,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 6
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_CONFIRMATION": {
+              "candidate_count": 13,
+              "baseline_resolved_count": 13,
+              "baseline_stop_count": 13,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 13
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "TP1_BEFORE_CONFIRMATION": {
+              "candidate_count": 1,
+              "baseline_resolved_count": 1,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 1,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_THEN_STOP_BEFORE_TP2": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            },
+            "TP1_BEFORE_PULLBACK": {
+              "candidate_count": 4,
+              "baseline_resolved_count": 4,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 4,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                "TP1_THEN_STOP_BEFORE_TP2": 1,
+                "TP2_REACHED_AFTER_TP1": 2
+              },
+              "baseline_stop_rate_pct": 0.0
+            }
+          }
+        },
+        "PULLBACK_50": {
+          "candidate_count": 73,
+          "confirmation_count": 60,
+          "entry_touch_count": 43,
+          "stop_before_tp1_count": 22,
+          "tp1_reached_count": 11,
+          "resolved_count": 33,
+          "unresolved_after_entry_count": 10,
+          "stop_rate_pct_of_resolved": 66.67,
+          "no_confirmation_count": 13,
+          "invalidated_before_confirmation_count": 6,
+          "tp1_before_entry_count": 7,
+          "no_shallow_pullback_count": 4,
+          "data_gap_count": 0,
+          "ambiguous_count": 0,
+          "median_entry_delay_minutes": 62.0,
+          "median_risk_reward_1": 2.4586,
+          "excluded_early_setup_count": 30,
+          "excluded_baseline_stop_count": 19,
+          "excluded_baseline_tp1_count": 7,
+          "excluded_baseline_unresolved_count": 4,
+          "excluded_baseline_resolved_count": 26,
+          "excluded_baseline_stop_rate_pct": 73.08,
+          "baseline_stop_exclusion_pct": 46.34,
+          "baseline_tp1_retention_pct": 61.11,
+          "stop_rate_improvement_vs_early_pp": 2.82,
+          "paired_resolved_outcome_count": 33,
+          "paired_same_outcome_transition_count": 33,
+          "paired_changed_outcome_transition_count": 0,
+          "delayed_win_transition_count": 0,
+          "delayed_loss_transition_count": 0,
+          "median_entry_price_improvement_r_vs_early": 0.0631,
+          "median_risk_reward_1_delta_vs_early": 0.1775,
+          "median_mfe_delta_r_vs_early": -0.3287,
+          "provisional_entry_quality_leader": "DELAYED_ENTRY_QUALITY_EDGE",
+          "outcome_counts": {
+            "INVALIDATED_BEFORE_CONFIRMATION": 6,
+            "NO_15M_CONFIRMATION_WITHIN_HORIZON": 13,
+            "NO_SHALLOW_PULLBACK_WITHIN_HORIZON": 4,
+            "NO_TP1_OR_STOP_WITHIN_HORIZON": 10,
+            "STOP_BEFORE_TP1": 22,
+            "TP1_REACHED": 11,
+            "TP1_REACHED_BEFORE_CONFIRMATION": 1,
+            "TP1_REACHED_BEFORE_PULLBACK_ENTRY": 6
+          },
+          "paired_outcome_transitions": {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 11
+          },
+          "exclusion_reasons": {
+            "INVALIDATED_BEFORE_CONFIRMATION": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 6,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 6
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_CONFIRMATION": {
+              "candidate_count": 13,
+              "baseline_resolved_count": 13,
+              "baseline_stop_count": 13,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "STOP_BEFORE_TP1": 13
+              },
+              "baseline_stop_rate_pct": 100.0
+            },
+            "NO_PULLBACK": {
+              "candidate_count": 4,
+              "baseline_resolved_count": 0,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 0,
+              "baseline_unresolved_count": 4,
+              "baseline_outcome_counts": {
+                "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON": 4
+              },
+              "baseline_stop_rate_pct": null
+            },
+            "TP1_BEFORE_CONFIRMATION": {
+              "candidate_count": 1,
+              "baseline_resolved_count": 1,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 1,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_THEN_STOP_BEFORE_TP2": 1
+              },
+              "baseline_stop_rate_pct": 0.0
+            },
+            "TP1_BEFORE_PULLBACK": {
+              "candidate_count": 6,
+              "baseline_resolved_count": 6,
+              "baseline_stop_count": 0,
+              "baseline_tp1_count": 6,
+              "baseline_unresolved_count": 0,
+              "baseline_outcome_counts": {
+                "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1,
+                "TP1_THEN_STOP_BEFORE_TP2": 1,
+                "TP2_REACHED_AFTER_TP1": 4
+              },
+              "baseline_stop_rate_pct": 0.0
+            }
+          }
+        }
+      },
+      "tradeoff_readout": {
+        "lowest_stop_rate_depth": "PULLBACK_25",
+        "highest_tp1_retention_depth": "PULLBACK_25",
+        "best_median_entry_price_depth": "PULLBACK_50",
+        "note": "Pullback depth changes which Early candidates receive a delayed Entry touch. For matched resolved cases, paired outcomes must be read from the transition table; a lower selected-cohort Stop rate does not mean the delayed Entry converted a Stop into TP1."
+      },
+      "verified_fill_count": 0,
+      "limitations": [
+        "All delayed Entry and outcome observations use closed 1M OHLC touch proxies, not verified exchange fills.",
+        "The confirmation requires a later closed 15M close beyond the candidate candle extreme; pullback levels use only favourable extremes known before the current 1M candle.",
+        "The original candidate Stop Loss and TP1 are retained for comparability; same-1M-candle Entry/SL/TP1 ordering remains ambiguous.",
+        "Stop-rate denominators include only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, no-entry and ambiguous cases remain separate.",
+        "The cohort is one Replay window with no independent out-of-sample validation or fees/spread/slippage model.",
+        "This audit is a renderer-side summary of saved delayed_entry_research; it does not rerun HistoricalReplayEngine or change V2 Entry/SL/TP."
+      ],
+      "scope_note": "Entry-stage confirmation and pullback are counterfactual research only. A setup without a later closed 15M confirmation or without a subsequent 1M pullback touch is not treated as an entered trade. The analysis does not alter Decision Engine V2 authority."
     }
   },
   "events": [
