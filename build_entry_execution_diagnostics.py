@@ -604,7 +604,34 @@ def run_self_test() -> None:
                         "entry_failure_diagnosis": {"diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
                             "mfe_before_stop_r": 0.1, "mae_before_stop_r": 0.8,
                             "tp1_distance_progress_before_stop_pct": 5,
-                            "post_stop_tp1_reached": False},
+                            "post_stop_tp1_reached": False,
+                            "post_stop_path_state": "HORIZON_COMPLETE_TP1_NOT_REACHED_AFTER_STOP",
+                            "post_stop_entry_level_reclaimed": False,
+                            "stop_structure_context": {
+                                "15m": {"structure_state": "BEARISH_SEQUENCE", "pattern": "NO_RANGE_BREAK", "choch_state": "NO_CHOCH_CLOSE_BREAK"},
+                                "1h": {"structure_state": "BEARISH_SEQUENCE", "pattern": "NO_RANGE_BREAK", "choch_state": "NO_CHOCH_CLOSE_BREAK"},
+                            }},
+                    },
+                    {
+                        "source": "BREAKOUT_EARLY", "side": "LONG",
+                        "estimated_fill_price": 101.0, "entry_touch_candle_open": 100.5,
+                        "stop_loss": 95.0, "take_profit_1": 110.0,
+                        "entry_open_inside_zone": True, "entry_far_edge_touched": False,
+                        "outcome": STOP_OUTCOME,
+                        "entry_failure_diagnosis": {
+                            "diagnosis": "STOP_TOO_TIGHT_OR_SWEEP",
+                            "mfe_before_stop_r": 0.2, "mae_before_stop_r": 0.9,
+                            "tp1_distance_progress_before_stop_pct": 10,
+                            "post_stop_tp1_reached": True,
+                            "post_stop_path_state": "TP1_REACHED_AFTER_STOP",
+                            "post_stop_entry_level_reclaimed": True,
+                            "post_stop_minutes_to_entry_level_reclaim": 6,
+                            "post_stop_minutes_to_tp1_from_stop": 80,
+                            "stop_structure_context": {
+                                "15m": {"structure_state": "MIXED_SEQUENCE", "pattern": "NO_RANGE_BREAK", "choch_state": "NO_CHOCH_CLOSE_BREAK"},
+                                "1h": {"structure_state": "MIXED_SEQUENCE", "pattern": "NO_RANGE_BREAK", "choch_state": "NO_CHOCH_CLOSE_BREAK"},
+                            },
+                        },
                     },
                     {
                         "source": "REVERSAL_EARLY", "side": "SHORT",
@@ -628,7 +655,14 @@ def run_self_test() -> None:
     assert abs(audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_adverse_fill_vs_open_bps"] - round(0.5 / 100.5 * 10000.0, 6)) < 1e-12
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_rr1_at_estimated_fill"] == 1.5
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_rr1_at_touch_candle_open_proxy"] == round(9.5 / 5.5, 6)
-    assert "Far-edge touch is a separate price-path observation" in build_panel(audit)
+    recovery = build_post_stop_recovery_profile(sample)
+    assert recovery["stop_case_count"] == 2
+    assert recovery["complete_recovered_count"] == 1
+    assert recovery["complete_no_tp1_count"] == 1
+    assert recovery["as_of_stop_factor_breakdowns"]["1h_structure_state"]["MIXED_SEQUENCE"]["recovered_tp1_after_stop_count"] == 1
+    assert recovery["post_stop_entry_level_reclaim_watch"]["entry_level_reclaimed"]["recovered_tp1_after_stop_count"] == 1
+    assert "future post_stop_tp1_reached outcome itself" in recovery["legacy_stop_diagnosis_semantics"]["critical_note"]
+    assert "does not independently prove" in build_panel(audit, recovery)
 
 
 def main() -> None:
