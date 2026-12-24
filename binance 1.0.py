@@ -15023,6 +15023,9 @@ class HistoricalReplayProvider:
                 database_expected_cadence_ms=db_cadence_ms,
                 api_expected_cadence_ms=api_cadence_ms,
             )
+            source_audit[key]["database_capture_provenance"] = (
+                cls._capture_run_provenance_audit(db_items)
+            )
             source_audit[key]["database_fallback_requested"] = key in fallback_keys
             source_audit[key]["database_fallback_read_error"] = (
                 database_read_warning if key in fallback_keys else None
@@ -15534,6 +15537,108 @@ class HistoricalReplayProvider:
         return audit
 
     @staticmethod
+    def _capture_run_provenance_audit(rows):
+        """Summarize exact capture-run links carried by SQLite rows used in Replay."""
+        rows = list(rows or [])
+        source_row_count = 0
+        rows_with_exact_run_link = 0
+        rows_with_collector_run_link = 0
+        rows_with_non_collector_capture = 0
+        rows_with_missing_run_link = 0
+        capture_groups = {}
+        source_counts = {}
+        dataset_status_counts = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                rows_with_missing_run_link += 1
+                continue
+            provenance = row.get("_source_provenance")
+            provenance = provenance if isinstance(provenance, dict) else {}
+            records = provenance.get("source_records")
+            if not isinstance(records, list):
+                records = [provenance]
+            records = [item for item in records if isinstance(item, dict)]
+            source_row_count += len(records)
+            run_ids = {
+                str(item.get("capture_run_id"))
+                for item in records if item.get("capture_run_id")
+            }
+            all_linked = bool(records) and len(run_ids) == 1 and all(
+                item.get("capture_run_id") for item in records
+            )
+            if all_linked:
+                rows_with_exact_run_link += 1
+            elif run_ids:
+                # Multiple capture runs inside a derived 5m candle are traceable,
+                # but it is not a single-run lineage.
+                rows_with_missing_run_link += 1
+            else:
+                rows_with_missing_run_link += 1
+
+            run_is_collector = bool(records) and all(
+                str(item.get("capture_run_status") or "").upper().startswith("COLLECTOR_")
+                and bool(item.get("collector"))
+                for item in records
+            )
+            if all_linked and run_is_collector:
+                rows_with_collector_run_link += 1
+            elif all_linked:
+                rows_with_non_collector_capture += 1
+
+            for item in records:
+                source = str(item.get("source") or "UNKNOWN")
+                source_counts[source] = source_counts.get(source, 0) + 1
+                result_status = str(item.get("dataset_result_status") or "NO_MATCHING_DATASET_RESULT").upper()
+                dataset_status_counts[result_status] = dataset_status_counts.get(result_status, 0) + 1
+                run_id = str(item.get("capture_run_id") or "")
+                if not run_id:
+                    continue
+                group = capture_groups.setdefault(run_id, {
+                    "capture_run_id": run_id,
+                    "capture_run_status": item.get("capture_run_status"),
+                    "collector": item.get("collector"),
+                    "captured_at_ms": item.get("captured_at_ms"),
+                    "dataset": item.get("dataset") or item.get("metric_id"),
+                    "dataset_result_status": item.get("dataset_result_status"),
+                    "dataset_result_inserted": item.get("dataset_result_inserted"),
+                    "source_counts": {},
+                    "source_record_count": 0,
+                })
+                group["source_record_count"] += 1
+                group["source_counts"][source] = group["source_counts"].get(source, 0) + 1
+
+        if not rows:
+            status = "NOT_APPLICABLE_NO_SQLITE_ROWS"
+        elif rows_with_exact_run_link == len(rows):
+            status = "FULL_EXACT_CAPTURE_RUN_LINKAGE"
+        elif rows_with_exact_run_link or rows_with_collector_run_link:
+            status = "PARTIAL_CAPTURE_RUN_LINKAGE"
+        else:
+            status = "CAPTURE_RUN_LINKAGE_UNKNOWN"
+        return {
+            "version": "SQLITE_CAPTURE_RUN_ROW_LINEAGE_1.0",
+            "status": status,
+            "replay_sqlite_row_count": len(rows),
+            "source_record_count": source_row_count,
+            "rows_with_exact_single_capture_run_link": rows_with_exact_run_link,
+            "rows_with_collector_run_link": rows_with_collector_run_link,
+            "rows_with_non_collector_capture_run_link": rows_with_non_collector_capture,
+            "rows_without_exact_single_capture_run_link": rows_with_missing_run_link,
+            "capture_run_count": len(capture_groups),
+            "capture_runs": [
+                capture_groups[key] for key in sorted(capture_groups)
+            ],
+            "source_record_counts": source_counts,
+            "dataset_result_status_counts": dataset_status_counts,
+            "policy": (
+                "Capture links require exact equality between each SQLite row captured_at_ms "
+                "and a persisted capture_runs.captured_at_ms. Missing or multi-run component "
+                "links remain UNKNOWN/PARTIAL; ingestion time is provenance metadata, never "
+                "substituted for the market event timestamp."
+            ),
+        }
+
+    @staticmethod
     def _historical_metric_source_integrity_audit(source_audit):
         """Aggregate per-dataset API/DB timestamp reconciliation results."""
         source_audit = source_audit if isinstance(source_audit, dict) else {}
@@ -15559,6 +15664,7 @@ class HistoricalReplayProvider:
                 "database_rows_invalid_timestamp": item.get("database_rows_invalid_timestamp", 0),
                 "database_duplicate_timestamp_rows": item.get("database_duplicate_timestamp_rows", 0),
                 "merged_unique_rows": item.get("merged_unique_rows", 0),
+                "database_capture_provenance": item.get("database_capture_provenance") or {},
             }
         statuses = [item["status"] for item in datasets.values()]
         status = (
@@ -15576,7 +15682,8 @@ class HistoricalReplayProvider:
                 "Unique source timestamps are reconciled across API and DB fallback. "
                 "Raw duplicate rows and rows with invalid timestamps are reported separately; "
                 "API values continue to win exact-timestamp merges. This audit checks source "
-                "accounting only and does not establish coverage completeness or signal quality."
+                "accounting only and does not establish coverage completeness or signal quality. "
+                "Exact capture_run links are reported separately for DB rows; missing links stay UNKNOWN."
             ),
         }
 
@@ -15669,12 +15776,14 @@ class HistoricalReplayProvider:
             database_error = f"{type(exc).__name__}: {exc}"
 
         database_by_open = {}
+        database_provenance_rows = []
         invalid_database_rows = 0
         for item in cached or []:
             candle = normalize_candle(item)
             if candle is None:
                 invalid_database_rows += 1
                 continue
+            database_provenance_rows.append(item)
             stamp = candle["open_time_ms"]
             previous = database_by_open.get(stamp)
             if previous is not None and previous != candle:
@@ -15849,6 +15958,9 @@ class HistoricalReplayProvider:
             "api_fill": _source_row_fingerprint(api_by_open),
             "vision_local": _source_row_fingerprint(vision_by_open),
             "merged_replay_input": _source_row_fingerprint(merged_by_open),
+            "database_capture_provenance": cls._capture_run_provenance_audit(
+                database_provenance_rows,
+            ),
             "row_count_reconciliation": {
                 "expected_rows": len(expected_opens),
                 "database_rows": len(database_by_open),
