@@ -10004,7 +10004,7 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(context["top_trader_positions_1h"][0]["longShortRatio"], 1.25)
             self.assertEqual(context["top_trader_accounts_1h"][0]["longShortRatio"], 1.15)
 
-    def test_replay_series_uses_api_without_database_when_api_coverage_is_complete(self):
+    def test_replay_series_prefers_local_database_when_database_is_complete(self):
         interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
         now_ms = int(time.time() * 1000)
         start = ((now_ms - 30 * 60 * 1000) // interval_ms) * interval_ms
@@ -10012,18 +10012,22 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                start + interval_ms - 1, "100", 10, "0.5", "55", "0"]
         candle = APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")[0]
         audit = {}
-        with patch.object(APP, "read_ohlcv_range",
-                          side_effect=AssertionError("DB must not be read for API-complete OHLC")) as read_db, \
-             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=[candle]):
+        with patch.object(APP, "read_ohlcv_range", return_value=[candle]) as read_db, \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                          side_effect=AssertionError("API must not be requested for complete local DB data")) as fetch_api, \
+             patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
+                          side_effect=AssertionError("Vision must not be requested for complete local DB data")):
             result = APP.HistoricalReplayProvider._fetch_series_with_database(
                 "SPOT", "5m", start, start, source_audit=audit,
             )
-        read_db.assert_not_called()
+        read_db.assert_called_once()
+        fetch_api.assert_not_called()
         self.assertEqual(len(result), 1)
-        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_ONLY")
-        self.assertFalse(audit["SPOT:5m"]["database_records_used"])
-
-    def test_replay_series_uses_database_only_to_fill_missing_api_candles(self):
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "DATABASE_ONLY")
+        self.assertTrue(audit["SPOT:5m"]["database_records_used"])
+        self.assertFalse(audit["SPOT:5m"]["api_records_used"])
+        self.assertEqual(audit["SPOT:5m"]["api_request_status"], "NOT_REQUESTED_DATABASE_COMPLETE")
+    def test_replay_series_uses_database_first_and_api_only_fills_missing_candles(self):
         interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
         now_ms = int(time.time() * 1000)
         start = ((now_ms - 60 * 60 * 1000) // interval_ms) * interval_ms
@@ -10038,7 +10042,8 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         db_candle = candle(start + interval_ms, 20.0)
         calls, audit = [], {}
         with patch.object(APP, "read_ohlcv_range", return_value=[db_candle]) as read_db, \
-             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=[api_candle]):
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                          return_value=[api_candle]) as fetch_api:
             result = APP.HistoricalReplayProvider._fetch_series_with_database(
                 "SPOT", "5m", start, start + interval_ms,
                 database_fallback_callback=lambda reason: calls.append(reason),
@@ -10046,11 +10051,15 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             )
         read_db.assert_called_once()
         self.assertEqual(calls, ["OHLCV:SPOT:5m"])
+        fetch_api.assert_called_once()
+        self.assertEqual(fetch_api.call_args.args[:4], ("SPOT", "5m", start, start))
         self.assertEqual([row["open_time_ms"] for row in result], [start, start + interval_ms])
-        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_PLUS_DATABASE_FALLBACK")
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "DATABASE_PLUS_API_FILL")
         self.assertTrue(audit["SPOT:5m"]["database_records_used"])
+        self.assertTrue(audit["SPOT:5m"]["api_records_used"])
+        self.assertEqual(audit["SPOT:5m"]["database_rows_used_count"], 1)
+        self.assertEqual(audit["SPOT:5m"]["api_rows_added_to_replay"], 1)
         self.assertEqual(audit["SPOT:5m"]["missing_rows_after_fallback"], 0)
-
     def test_replay_historical_metrics_uses_api_without_database_when_coverage_is_ready(self):
         now_ms = 1_800_000_000_000
         step = 15 * 60 * 1000
@@ -10173,6 +10182,28 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(len(candles), 1)
             self.assertEqual(candles[0]["open_time_ms"], start)
 
+    def test_replay_series_fails_closed_on_unexpected_database_api_ohlcv_conflict(self):
+        interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
+        now_ms = int(time.time() * 1000)
+        start = ((now_ms - 60 * 60 * 1000) // interval_ms) * interval_ms
+
+        def candle(open_ms, delta_quote):
+            raw = [open_ms, "100", "102", "99", "101", "1",
+                   open_ms + interval_ms - 1, "100", 10, "0.5",
+                   str((100 + delta_quote) / 2.0), "0"]
+            return APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")[0]
+
+        db_candle = candle(start + interval_ms, 20.0)
+        api_missing_candle = candle(start, 10.0)
+        conflicting_api_candle = candle(start + interval_ms, 30.0)
+        with patch.object(APP, "read_ohlcv_range", return_value=[db_candle]), \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                          return_value=[api_missing_candle, conflicting_api_candle]):
+            with self.assertRaisesRegex(ValueError, "API và SQLite khác OHLCV"):
+                APP.HistoricalReplayProvider._fetch_series_with_database(
+                    "SPOT", "5m", start, start + interval_ms,
+                )
+
     def test_api_metric_rows_override_matching_database_timestamp(self):
         existing = [{"timestamp": 1000, "longShortRatio": 1.1}]
         incoming = [{"timestamp": 1000, "longShortRatio": 1.2},
@@ -10228,7 +10259,7 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         self.assertFalse(audit["SPOT:5m"]["database_records_used"])
         self.assertEqual(fake_cache.request[0:2], ("SPOT", "5m"))
 
-    def test_replay_source_does_not_open_vision_cache_when_api_is_complete(self):
+    def test_replay_source_does_not_open_api_or_vision_when_database_is_complete(self):
         interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
         now_ms = int(time.time() * 1000)
         start = ((now_ms - 30 * 60 * 1000) // interval_ms) * interval_ms
@@ -10236,16 +10267,17 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                start + interval_ms - 1, "100", 10, "0.5", "55", "0"]
         candle = APP.HistoricalReplayProvider.parse_kline_rows([raw], "5m")
         audit = {}
-        with patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
-                          side_effect=AssertionError("Vision cache must not be opened for complete API data")), \
-             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=candle):
+        with patch.object(APP, "read_ohlcv_range", return_value=candle), \
+             patch.object(APP.BINANCE_VISION_ARCHIVE, "default_cache_directory",
+                          side_effect=AssertionError("Vision must not be opened for complete DB data")), \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series",
+                          side_effect=AssertionError("API must not be requested for complete DB data")) as fetch_api:
             result = APP.HistoricalReplayProvider._fetch_series_with_database(
                 "SPOT", "5m", start, start, source_audit=audit,
             )
+        fetch_api.assert_not_called()
         self.assertEqual(len(result), 1)
-        self.assertEqual(audit["SPOT:5m"]["source_mode"], "API_ONLY")
-
-
+        self.assertEqual(audit["SPOT:5m"]["source_mode"], "DATABASE_ONLY")
     def test_replay_series_fails_closed_when_vision_cannot_fill_remaining_ohlc_gap(self):
         interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
         now_ms = int(time.time() * 1000)
@@ -10259,8 +10291,6 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         api_candle = candle(start)
         database_candle = candle(start + interval_ms)
         invalid_vision_candle = candle(start + 2 * interval_ms)
-        # The row has the requested timestamp but violates OHLC bounds; it must
-        # not be allowed to make the merged source look complete.
         invalid_vision_candle["high"] = 98.0
 
         class FakeVisionCache:
@@ -10290,18 +10320,14 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         source = audit["SPOT:5m"]
         self.assertEqual(source["expected_rows"], 3)
         self.assertEqual(source["api_rows_returned"], 1)
-        self.assertEqual(source["database_rows_added_to_api"], 1)
+        self.assertEqual(source["database_rows_used_count"], 1)
+        self.assertEqual(source["api_rows_added_to_replay"], 1)
         self.assertEqual(source["vision_local_rows_available"], 0)
+        self.assertEqual(source["vision_local_rows_rejected"], 1)
         self.assertEqual(source["missing_rows_after_fallback"], 1)
-        self.assertEqual(source["source_mode"], "API_PLUS_DATABASE_FALLBACK")
+        self.assertEqual(source["source_mode"], "DATABASE_PLUS_API_FILL")
         self.assertFalse(source["vision_local_archive_records_used"])
-        self.assertEqual(
-            fake_cache.request[0:2],
-            ("SPOT", "5m"),
-        )
-
-
-class BinanceMarketCollectorGapTests(unittest.TestCase):
+        self.assertEqual(fake_cache.request[0:2], ("SPOT", "5m"))
     def test_local_collector_never_restores_or_syncs_monthly_github_releases(self):
         with tempfile.TemporaryDirectory() as temp:
             def fake_kline(manager, market, interval, *args, **kwargs):
