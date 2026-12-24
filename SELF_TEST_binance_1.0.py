@@ -1514,6 +1514,73 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(result["verified_fill_count"], 0)
 
 
+    def test_delayed_pullback_marks_entry_stop_tp1_same_1m_candle_ambiguous_for_both_sides(self):
+        candidate_ms = 900_000
+        confirmation_ms = candidate_ms + 900_000
+        for side in ("LONG", "SHORT"):
+            if side == "LONG":
+                confirmation = {
+                    "close_time_ms": confirmation_ms,
+                    "replay_high": 112.0, "replay_low": 106.0, "replay_close": 110.0,
+                }
+                pre_confirmation_minutes = [
+                    self.delayed_minute(
+                        candidate_ms + minute * 60_000, 104.0, 105.0, 103.0, 104.0,
+                    )
+                    for minute in range(1, 15)
+                ]
+                confirmation_minute = self.delayed_minute(
+                    confirmation_ms, 108.0, 112.0, 107.0, 110.0,
+                )
+                entry_stop_tp1_minute = self.delayed_minute(
+                    confirmation_ms + 60_000, 110.0, 131.0, 87.0, 100.0,
+                )
+            else:
+                confirmation = {
+                    "close_time_ms": confirmation_ms,
+                    "replay_high": 94.0, "replay_low": 88.0, "replay_close": 90.0,
+                }
+                pre_confirmation_minutes = [
+                    self.delayed_minute(
+                        candidate_ms + minute * 60_000, 100.0, 104.0, 96.0, 100.0,
+                    )
+                    for minute in range(1, 15)
+                ]
+                confirmation_minute = self.delayed_minute(
+                    confirmation_ms, 95.0, 96.0, 88.0, 90.0,
+                )
+                entry_stop_tp1_minute = self.delayed_minute(
+                    confirmation_ms + 60_000, 100.0, 113.0, 69.0, 90.0,
+                )
+
+            timeline = [
+                {
+                    "close_time_ms": candidate_ms,
+                    "replay_high": 105.0, "replay_low": 95.0, "replay_close": 104.0,
+                },
+                confirmation,
+            ]
+            execution = (
+                pre_confirmation_minutes
+                + [confirmation_minute, entry_stop_tp1_minute]
+            )
+            result = APP.HistoricalReplayEngine._simulate_delayed_pullback_entry_research(
+                [self.delayed_case(candidate_ms=candidate_ms, side=side)],
+                timeline,
+                execution,
+                max_forward_bars=2,
+                execution_window_end_ms=confirmation_ms + 60_000,
+            )
+            self.assertEqual(result["verified_fill_count"], 0)
+            for depth_key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50"):
+                path = result["cases_by_depth"][depth_key][0]
+                self.assertEqual(
+                    path["outcome"],
+                    "ENTRY_STOP_TP1_SAME_1M_CANDLE_AMBIGUOUS",
+                    msg=f"{side} {depth_key}",
+                )
+                self.assertIsNotNone(path["estimated_entry_price"])
+
     def test_delayed_pullback_mae_excludes_uncertain_entry_touch_candle_wick(self):
         candidate_ms = 900_000
         confirmation_ms = candidate_ms + 900_000
