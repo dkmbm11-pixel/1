@@ -81,6 +81,19 @@ def _adverse_fill_delta(case: dict) -> float | None:
     return fill - opened if side == "LONG" else opened - fill
 
 
+def _risk_reward_at_entry(case: dict, entry: float | None) -> float | None:
+    stop = _number(case.get("stop_loss"))
+    target = _number(case.get("take_profit_1"))
+    side = str(case.get("side") or "").upper()
+    if entry is None or stop is None or target is None:
+        return None
+    risk = entry - stop if side == "LONG" else stop - entry
+    reward = target - entry if side == "LONG" else entry - target
+    if side not in {"LONG", "SHORT"} or risk <= 0 or reward <= 0:
+        return None
+    return reward / risk
+
+
 def build_audit(report: dict) -> dict:
     summary = report.get("summary") or {}
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
@@ -102,9 +115,20 @@ def build_audit(report: dict) -> dict:
             else None
             for c, delta in zip(items, deltas)
         ]
+        estimated_rr = [_risk_reward_at_entry(c, _number(c.get("estimated_fill_price"))) for c in items]
+        open_rr = [_risk_reward_at_entry(c, _number(c.get("entry_touch_candle_open"))) for c in items]
+        paired_rr_delta = [
+            open_value - estimated_value
+            for estimated_value, open_value in zip(estimated_rr, open_rr)
+            if estimated_value is not None and open_value is not None
+        ]
         result["median_adverse_fill_vs_open_price"] = _median(deltas)
         result["median_adverse_fill_vs_open_bps"] = _median(bps)
         result["max_adverse_fill_vs_open_bps"] = round(max((v for v in bps if v is not None), default=0.0), 4) if any(v is not None for v in bps) else None
+        result["valid_rr_sensitivity_pair_count"] = len(paired_rr_delta)
+        result["median_rr1_at_estimated_fill"] = _median(estimated_rr)
+        result["median_rr1_at_touch_candle_open_proxy"] = _median(open_rr)
+        result["median_rr1_delta_open_proxy_minus_estimated_fill"] = _median(paired_rr_delta)
         return result
 
     by_edge = {
@@ -220,7 +244,10 @@ def build_panel(audit: dict) -> str:
             + "</td><td>" + cell(item.get("tp1_reached_count"))
             + "</td><td>" + cell(item.get("unresolved_count"))
             + "</td><td>" + cell(item.get("stop_rate_pct_of_resolved")) + "%</td><td>"
-            + cell(item.get("median_adverse_fill_vs_open_bps")) + " bps</td></tr>"
+            + cell(item.get("median_adverse_fill_vs_open_bps")) + " bps</td><td>"
+            + cell(item.get("median_rr1_at_estimated_fill")) + "R</td><td>"
+            + cell(item.get("median_rr1_at_touch_candle_open_proxy")) + "R</td><td>"
+            + cell(item.get("median_rr1_delta_open_proxy_minus_estimated_fill")) + "R</td></tr>"
         )
     diagnosis_rows = []
     for key, item in diagnosis.items():
@@ -248,7 +275,7 @@ def build_panel(audit: dict) -> str:
         "<p>The Replay assigns the less favourable boundary as its estimated fill "
         "(LONG entry_max, SHORT entry_min), even when the 1M open is inside the zone. "
         "Far-edge touch is a separate price-path observation, not proof of fill.</p>",
-        '<div class="tablewrap"><table><thead><tr><th>Entry cohort</th><th>Cases</th><th>Stop</th><th>TP1 reached</th><th>Unresolved</th><th>Stop % of resolved</th><th>Median adverse price vs open</th></tr></thead><tbody>',
+        '<div class="tablewrap"><table><thead><tr><th>Entry cohort</th><th>Cases</th><th>Stop</th><th>TP1 reached</th><th>Unresolved</th><th>Stop % of resolved</th><th>Median adverse price vs open</th><th>Median RR1 · saved fill</th><th>Median RR1 · open proxy</th><th>Median ΔRR1</th></tr></thead><tbody>',
         "".join(rows),
         "</tbody></table></div>",
         "<h3>Stop-before-TP1 diagnosis · " + cell(audit.get("stop_case_count")) + " cases</h3>",
@@ -316,6 +343,8 @@ def run_self_test() -> None:
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_TOUCHED"]["tp1_reached_count"] == 1
     assert audit["stop_diagnosis_counts"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"] == 1
     assert abs(audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_adverse_fill_vs_open_bps"] - round(0.5 / 100.5 * 10000.0, 6)) < 1e-12
+    assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_rr1_at_estimated_fill"] == 1.5
+    assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_rr1_at_touch_candle_open_proxy"] == round(9.5 / 5.5, 6)
     assert "Far-edge touch is a separate price-path observation" in build_panel(audit)
 
 
