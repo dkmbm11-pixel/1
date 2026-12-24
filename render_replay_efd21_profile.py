@@ -4249,6 +4249,8 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + ". " + str(candidate_review.get("research_conclusion") or "No candidate-only filter is promoted.")
     )
     coverage_audit = audit.get("candidate_snapshot_coverage_audit") or {}
+    recovery_audit = audit.get("candidate_snapshot_recovery_audit") or {}
+    recovery_counts = recovery_audit.get("recovery_counts") or {}
     coverage_status = coverage_audit.get("snapshot_status_counts") or {}
     coverage_by_source = coverage_audit.get("by_source") or {}
     coverage_rows = []
@@ -4278,6 +4280,14 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + " low-progress Stops and "
         + str((coverage_audit.get("valid_snapshot_comparison_counts") or {}).get("tp1_winner_count", 0))
         + " TP1 winners have valid snapshots for candidate-time comparison. "
+        + "Exact CSV recovery restored " + str(recovery_audit.get("restored_context_count", 0))
+        + " missing contexts from unique same-setup, same-candidate-time rows; rejected duplicate, "
+        + "timestamp or source mismatches: "
+        + str(recovery_counts.get("duplicate_exact_rows", 0)
+              + recovery_counts.get("row_timestamp_mismatch", 0)
+              + recovery_counts.get("source_mismatch", 0)
+              + recovery_counts.get("plan_source_or_side_mismatch", 0))
+        + ". Future rows used: " + str(recovery_audit.get("future_rows_used", "UNKNOWN")) + ". "
         + str(coverage_audit.get("interpretation") or "")
     )
     early_stop_summary = (
@@ -4712,7 +4722,7 @@ def recover_candidate_contexts_from_replay_csv(report: dict, csv_text: str) -> d
         "csv_timeline_row_count": csv_row_count,
         "execution_case_count": len(cases),
         "recovery_counts": recovery_counts,
-        "attempted_missing_context_count": attempted - recovery_counts["already_present"],
+        "attempted_missing_context_count": attempted,
         "restored_context_count": recovery_counts["restored"],
         "all_restored_rows_match_source_setup_and_candidate_timestamp": True,
         "future_rows_used": False,
