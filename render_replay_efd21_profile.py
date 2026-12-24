@@ -2605,7 +2605,6 @@ def _self_test_execution_outcome_markers() -> None:
                         "take_profit_1": 101, "take_profit_2": 102,
                     },
                     {
-                        {
                         "setup_id": "SAME_1M_TP_CASE", "outcome": "TP2_REACHED_AFTER_TP1",
                         "entry_time_utc": "2026-01-01T00:00:00+00:00",
                         "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225780000,
@@ -2613,30 +2612,30 @@ def _self_test_execution_outcome_markers() -> None:
                         "take_profit_1": 103, "take_profit_2": 104,
                     },
                     {
-                    "setup_id": "TP1_ONLY_CASE", "outcome": "TP1_THEN_STOP_BEFORE_TP2",
+                        "setup_id": "TP1_ONLY_CASE", "outcome": "TP1_THEN_STOP_BEFORE_TP2",
                         "entry_time_utc": "2026-01-01T00:00:00+00:00",
-                        "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225780000,
+                        "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225840000,
                         "outcome_time_utc": "2026-01-01T00:10:00+00:00",
-                        "take_profit_1": 103, "take_profit_2": 104,
+                        "take_profit_1": 105, "take_profit_2": 106,
                     },
                     {
                         "setup_id": "STOP_CASE", "outcome": "STOP_BEFORE_TP1",
                         "entry_time_utc": "2026-01-01T00:00:00+00:00",
                         "price_path_first_event": "STOP", "price_path_first_event_time_ms": 1767225900000,
-                        "take_profit_1": 105, "take_profit_2": 106,
+                        "take_profit_1": 107, "take_profit_2": 108,
                     },
                     {
                         "setup_id": "AMBIGUOUS_CASE", "outcome": "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS",
                         "entry_time_utc": "2026-01-01T00:00:00+00:00",
                         "price_path_first_event": "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH",
-                        "take_profit_1": 107, "take_profit_2": 108,
+                        "take_profit_1": 109, "take_profit_2": 110,
                     },
                 ]
             }
         }
     }
     markers, audit = _build_execution_outcome_markers(sample)
-    assert audit["tp1_marker_count"] == 2, audit
+    assert audit["tp1_marker_count"] == 3, audit
     assert audit["tp2_marker_count"] == 2, audit
     assert audit["tp2_same_1m_candle_as_tp1_count"] == 1, audit
     assert all(item["verified_fill"] is False for item in markers)
@@ -2645,8 +2644,14 @@ def _self_test_execution_outcome_markers() -> None:
         if item["kind"] == "tp2_reached" and item["sequence_ambiguous_same_1m_candle"]
     )
     assert "order unknown" in same_candle_tp2["label"]
-    tp2 = next(item for item in markers if item["kind"] == "tp2_reached")
-    tp1 = next(item for item in markers if item["setup_id"] == "TP2_CASE" and item["kind"] == "tp1_reached")
+    tp2 = next(
+        item for item in markers
+        if item["kind"] == "tp2_reached" and item["setup_id"] == "TP2_CASE"
+    )
+    tp1 = next(
+        item for item in markers
+        if item["kind"] == "tp1_reached" and item["setup_id"] == "TP2_CASE"
+    )
     assert tp2["time_ms"] > tp1["time_ms"]
 
 def main() -> None:
