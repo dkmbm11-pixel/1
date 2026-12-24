@@ -23,6 +23,7 @@ import hashlib
 import inspect
 import importlib
 import shutil
+import subprocess
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -31722,6 +31723,7 @@ class App:
         except Exception:
             self._binance_api_key = None
         self._github_upload_active = False
+        self._local_collector_sync_active = False
         self.auto_interval_minutes = self._load_auto_interval_minutes()
         self.auto_interval_var = tk.StringVar(value=str(self.auto_interval_minutes))
         self.auto_upload_report_var = tk.BooleanVar(value=self._load_auto_upload_report_setting())
@@ -32079,6 +32081,13 @@ class App:
         self.replay_tree.tag_configure("watch", foreground="#8a5a16")
 
     def start_historical_replay(self):
+        if getattr(self, "_local_collector_sync_active", False):
+            messagebox.showwarning(
+                "HISTORICAL REPLAY",
+                "Đang SYNC dữ liệu Binance. Hãy chạy Replay sau khi Collector hoàn tất.",
+                parent=self.root,
+            )
+            return
         if self._replay_active:
             self.replay_progress_text_var.set("Replay đang chạy.")
             return
@@ -32799,6 +32808,10 @@ class App:
             analysis_top, text="UPLOAD DB", command=self.upload_market_database_to_github,
         )
         self.upload_database_button.pack(side="left", padx=(0, 5))
+        self.sync_data_button = ttk.Button(
+            analysis_top, text="SYNC DATA", command=self.sync_market_data_from_tool,
+        )
+        self.sync_data_button.pack(side="left", padx=(0, 5))
         self.auto_upload_report_check = ttk.Checkbutton(
             analysis_top, text="TỰ UPLOAD REPORT + DB",
             variable=self.auto_upload_report_var,
@@ -33608,7 +33621,7 @@ class App:
                 except tk.TclError:
                     pass
         database_state = "disabled" if getattr(self, "_github_upload_active", False) else "normal"
-        for name in ("upload_database_button", "upload_database_page_button"):
+        for name in ("upload_database_button", "upload_database_page_button", "sync_data_button"):
             button = getattr(self, name, None)
             if button is not None:
                 try:
@@ -33759,6 +33772,169 @@ class App:
             self.events.put(("github_database_upload_error", {
                 "message": f"{type(exc).__name__}: {exc}",
                 "status_code": getattr(exc, "status_code", None),
+            }))
+
+    def _set_local_collector_sync_active(self, active):
+        """Pause analysis and Replay while the local Collector updates SQLite."""
+        self._local_collector_sync_active = bool(active)
+        state = "disabled" if self._local_collector_sync_active else "normal"
+        for name in ("analysis_button", "auto_button", "replay_start_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                try:
+                    button.configure(state=state)
+                except tk.TclError:
+                    pass
+
+    def sync_market_data_from_tool(self):
+        """Run one LOCAL_WINDOWS Collector cycle and let it restore/sync GitHub DB backups."""
+        if getattr(self, "_github_upload_active", False) or getattr(self, "_local_collector_sync_active", False):
+            return False
+        if (
+            getattr(self, "_analysis_run_active", False)
+            or getattr(self, "_capture_both_active", False)
+            or getattr(self, "_replay_active", False)
+            or getattr(self, "_auto_enabled", False)
+        ):
+            messagebox.showwarning(
+                "SYNC DATA",
+                "Hãy đợi ANALYZE/REPLAY hiện tại kết thúc và tắt START AUTO trước khi chạy Collector.",
+                parent=self.root,
+            )
+            return False
+
+        collector_path = ROOT_DIR / "binance_market_collector.py"
+        if not collector_path.is_file():
+            messagebox.showerror(
+                "SYNC DATA",
+                "Không tìm thấy binance_market_collector.py. Hãy chạy UPDATE_Binance_1.0.bat trước.",
+                parent=self.root,
+            )
+            return False
+
+        confirmed = messagebox.askyesno(
+            "SYNC MARKET DATA",
+            "Nút này sẽ chạy LOCAL COLLECTOR ngay trên máy tính này:\n\n"
+            "1. Khôi phục 2 monthly SQLite partition gần nhất từ GitHub Releases.\n"
+            "2. Thu thập dữ liệu mới từ Binance API.\n"
+            "3. Ghi dữ liệu vào SQLite local.\n"
+            "4. Đồng bộ các partition thay đổi lên GitHub Releases.\n\n"
+            "Collector chạy nền. ANALYZE và REPLAY sẽ tạm khóa trong lúc đồng bộ. "
+            "Không chạy Historical Replay và không upload Replay Report.\n\n"
+            "GitHub Releases là bản backup công khai của repository; SQLite local vẫn được giữ.\n\n"
+            "Bắt đầu SYNC?",
+            parent=self.root,
+        )
+        if not confirmed:
+            return False
+
+        token = getattr(self, "_github_token", None)
+        if not token:
+            try:
+                token = load_github_token_from_file()
+            except Exception:
+                token = None
+        if not token:
+            token = simpledialog.askstring(
+                "GitHub authentication",
+                "Nhập Fine-grained Personal Access Token cho repo dkmbm11-pixel/1 "
+                "với Contents: Read and write. Token sẽ được mã hóa bằng Windows DPAPI.",
+                parent=self.root,
+                show="*",
+            )
+            if token is None:
+                return False
+            token = str(token).strip()
+            if not token:
+                messagebox.showwarning("GitHub authentication", "Token đang trống.", parent=self.root)
+                return False
+        try:
+            # The Collector reads this encrypted file itself; never expose the token
+            # in a child-process command line or environment variable.
+            save_github_token_to_file(token)
+        except Exception as exc:
+            messagebox.showerror(
+                "SYNC DATA · TOKEN",
+                "Không lưu được GitHub token bằng Windows DPAPI nên chưa thể chạy Collector.\n\n"
+                f"{type(exc).__name__}: {exc}",
+                parent=self.root,
+            )
+            return False
+
+        self._github_token = token
+        self._github_upload_active = True
+        self._set_local_collector_sync_active(True)
+        self._refresh_github_upload_buttons()
+        self.analysis_status_var.set("Đang chạy LOCAL COLLECTOR · lấy Binance API và đồng bộ monthly SQLite…")
+        self.status.set("SYNC DATA · LOCAL_WINDOWS COLLECTOR đang chạy nền.")
+        threading.Thread(
+            target=self._local_market_collector_sync_worker,
+            args=(sys.executable, str(collector_path), str(ROOT_DIR)),
+            name="BinanceLocalMarketCollector",
+            daemon=True,
+        ).start()
+        return True
+
+    def _local_market_collector_sync_worker(self, python_executable, collector_path, project_root):
+        """Run the Collector off the Tk thread and return its structured JSON summary."""
+        command = [
+            str(python_executable), str(collector_path),
+            "--root", str(project_root),
+            "--bootstrap-days-1m", "7",
+            "--bootstrap-days-ohlc", "30",
+        ]
+        try:
+            run_kwargs = {
+                "args": command,
+                "cwd": str(project_root),
+                "stdout": subprocess.PIPE,
+                "stderr": subprocess.STDOUT,
+                "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
+                "check": False,
+            }
+            if os.name == "nt":
+                run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            completed = subprocess.run(**run_kwargs)
+            output = str(completed.stdout or "")
+            collector_result = None
+            try:
+                parsed = json.loads(output)
+                if isinstance(parsed, dict) and "run_id" in parsed and "datasets" in parsed:
+                    collector_result = parsed
+            except Exception:
+                decoder = json.JSONDecoder()
+                for index, char in enumerate(output):
+                    if char != "{":
+                        continue
+                    try:
+                        parsed, _end = decoder.raw_decode(output[index:])
+                    except Exception:
+                        continue
+                    if isinstance(parsed, dict) and "run_id" in parsed and "datasets" in parsed:
+                        collector_result = parsed
+                        break
+            if collector_result is None:
+                self.events.put(("local_collector_sync_error", {
+                    "message": (
+                        "Collector không trả về JSON kết quả hợp lệ. "
+                        f"Exit code: {completed.returncode}"
+                    ),
+                    "output_tail": output[-8000:],
+                    "returncode": completed.returncode,
+                }))
+                return
+            self.events.put(("local_collector_sync_done", {
+                "collector": collector_result,
+                "returncode": completed.returncode,
+                "output_tail": output[-4000:],
+            }))
+        except Exception as exc:
+            self.events.put(("local_collector_sync_error", {
+                "message": f"{type(exc).__name__}: {exc}",
+                "output_tail": "",
+                "returncode": None,
             }))
 
     def _github_upload_worker(self, token, payload, automatic=False):
@@ -36832,6 +37008,16 @@ class App:
 
     def capture_both_and_analyze(self, silent=False, auto_trigger=False):
         """Fetch 15 Binance metrics + Binance OHLC, and capture CoinGlass Heatmap only."""
+        if getattr(self, "_local_collector_sync_active", False):
+            if auto_trigger:
+                self.stop_auto_analysis()
+            else:
+                messagebox.showwarning(
+                    "ANALYZE",
+                    "Đang SYNC dữ liệu Binance. Hãy đợi Collector hoàn tất trước khi ANALYZE.",
+                    parent=self.root,
+                )
+            return
         if self._analysis_run_active or getattr(self, "_capture_both_active", False):
             self.status.set("ANALYZE đang chạy · đợi lượt Binance + Heatmap hiện tại hoàn tất.")
             return
@@ -38128,6 +38314,64 @@ class App:
                     self.analysis_status_var.set("Market Database upload thất bại · " + error_text[:180])
                     self.status.set("GitHub DB upload failed · " + error_text[:220])
                     messagebox.showerror("UPLOAD DB · FAILED", error_text)
+                elif kind == "local_collector_sync_done":
+                    self._github_upload_active = False
+                    self._set_local_collector_sync_active(False)
+                    self._refresh_github_upload_buttons()
+                    collector = payload.get("collector") or {}
+                    datasets = collector.get("datasets") or []
+                    inserted_rows = sum(
+                        int(item.get("inserted") or 0)
+                        for item in datasets if isinstance(item, dict)
+                    )
+                    failed_datasets = collector.get("failed_datasets") or []
+                    sync_result = collector.get("sync") or {}
+                    sync_status = str(sync_result.get("status") or "UNKNOWN")
+                    synced_parts = sync_result.get("partitions") or []
+                    months = collector.get("updated_months") or []
+                    restored = collector.get("restored_months") or []
+                    collector_status = str(collector.get("capture_status") or collector.get("status") or "UNKNOWN")
+                    message = (
+                        f"Collector: {collector_status}\n"
+                        f"Dữ liệu mới: {inserted_rows:,} rows\n"
+                        f"Monthly partitions thay đổi: {', '.join(months) if months else 'không có'}\n"
+                        f"Khôi phục từ GitHub: {', '.join(restored) if restored else 'không có'}\n"
+                        f"GitHub DB backup: {sync_status} · {len(synced_parts)} partition(s)\n"
+                        f"Dataset lỗi: {', '.join(failed_datasets) if failed_datasets else 'không có'}\n"
+                        "SQLite local vẫn được giữ."
+                    )
+                    collector_ok = str(collector.get("status") or "").upper() == "SUCCESS"
+                    sync_ok = sync_status == "SYNCED"
+                    exit_ok = payload.get("returncode") == 0
+                    if collector_ok and sync_ok and exit_ok and not failed_datasets:
+                        self.analysis_status_var.set(
+                            f"SYNC hoàn tất · {inserted_rows:,} dòng mới · {len(synced_parts)} monthly partition(s) đã backup."
+                        )
+                        self.status.set("SYNC DATA · COLLECTOR_SUCCESS · GitHub DB SYNCED · local SQLite preserved.")
+                        messagebox.showinfo("SYNC DATA · SUCCESS", message, parent=self.root)
+                    else:
+                        self.analysis_status_var.set(
+                            "SYNC hoàn tất một phần hoặc có lỗi · kiểm tra dataset và trạng thái GitHub backup."
+                        )
+                        self.status.set("SYNC DATA · PARTIAL/FAILED · SQLite local vẫn được giữ.")
+                        output_tail = str(payload.get("output_tail") or "").strip()
+                        if output_tail:
+                            message += "\n\nCollector log (cuối):\n" + output_tail[-5000:]
+                        messagebox.showwarning("SYNC DATA · CHECK RESULT", message, parent=self.root)
+                elif kind == "local_collector_sync_error":
+                    self._github_upload_active = False
+                    self._set_local_collector_sync_active(False)
+                    status_code = payload.get("status_code")
+                    if status_code in (401, 403):
+                        self._github_token = None
+                    self._refresh_github_upload_buttons()
+                    error_text = str(payload.get("message") or "Không rõ lỗi")
+                    output_tail = str(payload.get("output_tail") or "").strip()
+                    if output_tail:
+                        error_text += "\n\nCollector log (cuối):\n" + output_tail[-5000:]
+                    self.analysis_status_var.set("SYNC DATA thất bại · " + error_text[:180])
+                    self.status.set("SYNC DATA FAILED · " + error_text[:220])
+                    messagebox.showerror("SYNC DATA · FAILED", error_text, parent=self.root)
                 elif kind == "github_combined_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()
