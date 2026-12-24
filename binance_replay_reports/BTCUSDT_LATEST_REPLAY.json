@@ -5076,7 +5076,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 24.6,
+      "age_minutes": 32.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5262,7 +5262,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T18:49:15.152000+00:00",
+      "as_of_utc": "2026-12-24T18:57:25.129000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6217,7 +6217,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T18:49:15.152000+00:00"
+        "as_of_utc": "2026-12-24T18:57:25.129000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6317,6 +6317,25 @@
         "matched_oos_candidate_count": 51,
         "walk_forward_decision_count": 62,
         "unresolved_excluded_count": 11
+      },
+      "candidate_snapshot_coverage_audit": {
+        "version": "CANDIDATE_TIME_SNAPSHOT_COVERAGE_1.0",
+        "method": "VALIDATE_SAVED_CANDIDATE_CONTEXT_TIMESTAMP_AGAINST_CANDIDATE_TIME_BY_EXECUTION_SOURCE",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "status": "READY_WITH_COVERAGE_GAPS",
+        "total_execution_case_count": 131,
+        "snapshot_status_counts": {
+          "VALID_AS_OF": 82,
+          "MISSING_CONTEXT": 49,
+          "MISSING_TIME": 0,
+          "AFTER_CANDIDATE": 0
+        },
+        "valid_snapshot_comparison_counts": {
+          "low_progress_stop_count": 23,
+          "tp1_winner_count": 22,
+          "binary_comparison_case_count": 45
+        }
       }
     }
   },
@@ -405801,6 +405820,239 @@
         }
       ],
       "scope_note": "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the candidate-time risk/target fields only. The saved outcome is appended after evaluation for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed.",
+      "candidate_snapshot_coverage_audit": {
+        "version": "CANDIDATE_TIME_SNAPSHOT_COVERAGE_1.0",
+        "status": "READY_WITH_COVERAGE_GAPS",
+        "diagnostic_only": true,
+        "replay_engine_rerun": false,
+        "decision_engine_v2_changed": false,
+        "entry_stop_logic_changed": false,
+        "total_execution_case_count": 131,
+        "snapshot_status_counts": {
+          "VALID_AS_OF": 82,
+          "MISSING_CONTEXT": 49,
+          "MISSING_TIME": 0,
+          "AFTER_CANDIDATE": 0
+        },
+        "missing_or_noncausal_snapshot_count": 49,
+        "retrospective_outcome_label_counts": {
+          "LOW_PROGRESS_STOP": 44,
+          "OTHER_STOP": 36,
+          "TP1_WINNER": 31,
+          "UNRESOLVED_OR_AMBIGUOUS": 20
+        },
+        "valid_snapshot_comparison_counts": {
+          "low_progress_stop_count": 23,
+          "tp1_winner_count": 22,
+          "binary_comparison_case_count": 45
+        },
+        "by_source": {
+          "REVERSAL_EARLY": {
+            "case_count": 75,
+            "outcome_label_counts": {
+              "LOW_PROGRESS_STOP": 21,
+              "OTHER_STOP": 20,
+              "TP1_WINNER": 20,
+              "UNRESOLVED_OR_AMBIGUOUS": 14
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 75,
+              "MISSING_CONTEXT": 0,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {
+              "LOW_PROGRESS_STOP": 21,
+              "OTHER_STOP": 20,
+              "TP1_WINNER": 20,
+              "UNRESOLVED_OR_AMBIGUOUS": 14
+            },
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 75,
+              "flow_alignment_state": 75,
+              "intraday_structure_alignment_state": 75,
+              "structure_1h": 75,
+              "structure_4h": 75,
+              "v2_daily_bias": 75,
+              "flow_spot_15m": 75,
+              "flow_futures_15m": 75,
+              "choch_confirmed": 75,
+              "choch_1h_confirmed": 75,
+              "score": 75,
+              "risk_reward_1": 75,
+              "risk_pct": 75,
+              "open_interest_delta_15m": 75,
+              "funding_rate_percent": 75,
+              "top_trader_positions_ratio": 75,
+              "top_trader_accounts_ratio": 75
+            }
+          },
+          "BREAKOUT_EARLY": {
+            "case_count": 33,
+            "outcome_label_counts": {
+              "OTHER_STOP": 11,
+              "LOW_PROGRESS_STOP": 13,
+              "TP1_WINNER": 6,
+              "UNRESOLVED_OR_AMBIGUOUS": 3
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 0,
+              "MISSING_CONTEXT": 33,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 0,
+              "flow_alignment_state": 0,
+              "intraday_structure_alignment_state": 0,
+              "structure_1h": 0,
+              "structure_4h": 0,
+              "v2_daily_bias": 0,
+              "flow_spot_15m": 0,
+              "flow_futures_15m": 0,
+              "choch_confirmed": 0,
+              "choch_1h_confirmed": 0,
+              "score": 0,
+              "risk_reward_1": 0,
+              "risk_pct": 0,
+              "open_interest_delta_15m": 0,
+              "funding_rate_percent": 0,
+              "top_trader_positions_ratio": 0,
+              "top_trader_accounts_ratio": 0
+            }
+          },
+          "REVERSAL_CONFIRMED": {
+            "case_count": 7,
+            "outcome_label_counts": {
+              "LOW_PROGRESS_STOP": 2,
+              "OTHER_STOP": 1,
+              "TP1_WINNER": 2,
+              "UNRESOLVED_OR_AMBIGUOUS": 2
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 7,
+              "MISSING_CONTEXT": 0,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {
+              "LOW_PROGRESS_STOP": 2,
+              "OTHER_STOP": 1,
+              "TP1_WINNER": 2,
+              "UNRESOLVED_OR_AMBIGUOUS": 2
+            },
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 7,
+              "flow_alignment_state": 7,
+              "intraday_structure_alignment_state": 7,
+              "structure_1h": 7,
+              "structure_4h": 7,
+              "v2_daily_bias": 7,
+              "flow_spot_15m": 7,
+              "flow_futures_15m": 7,
+              "choch_confirmed": 7,
+              "choch_1h_confirmed": 7,
+              "score": 7,
+              "risk_reward_1": 7,
+              "risk_pct": 7,
+              "open_interest_delta_15m": 7,
+              "funding_rate_percent": 7,
+              "top_trader_positions_ratio": 7,
+              "top_trader_accounts_ratio": 7
+            }
+          },
+          "TREND": {
+            "case_count": 14,
+            "outcome_label_counts": {
+              "OTHER_STOP": 4,
+              "TP1_WINNER": 2,
+              "LOW_PROGRESS_STOP": 7,
+              "UNRESOLVED_OR_AMBIGUOUS": 1
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 0,
+              "MISSING_CONTEXT": 14,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 0,
+              "flow_alignment_state": 0,
+              "intraday_structure_alignment_state": 0,
+              "structure_1h": 0,
+              "structure_4h": 0,
+              "v2_daily_bias": 0,
+              "flow_spot_15m": 0,
+              "flow_futures_15m": 0,
+              "choch_confirmed": 0,
+              "choch_1h_confirmed": 0,
+              "score": 0,
+              "risk_reward_1": 0,
+              "risk_pct": 0,
+              "open_interest_delta_15m": 0,
+              "funding_rate_percent": 0,
+              "top_trader_positions_ratio": 0,
+              "top_trader_accounts_ratio": 0
+            }
+          },
+          "BREAKOUT_RETEST": {
+            "case_count": 2,
+            "outcome_label_counts": {
+              "TP1_WINNER": 1,
+              "LOW_PROGRESS_STOP": 1
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 0,
+              "MISSING_CONTEXT": 2,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 0,
+              "flow_alignment_state": 0,
+              "intraday_structure_alignment_state": 0,
+              "structure_1h": 0,
+              "structure_4h": 0,
+              "v2_daily_bias": 0,
+              "flow_spot_15m": 0,
+              "flow_futures_15m": 0,
+              "choch_confirmed": 0,
+              "choch_1h_confirmed": 0,
+              "score": 0,
+              "risk_reward_1": 0,
+              "risk_pct": 0,
+              "open_interest_delta_15m": 0,
+              "funding_rate_percent": 0,
+              "top_trader_positions_ratio": 0,
+              "top_trader_accounts_ratio": 0
+            }
+          }
+        },
+        "feature_fields_audited": [
+          "reversal_event_age_15m_bars",
+          "flow_alignment_state",
+          "intraday_structure_alignment_state",
+          "structure_1h",
+          "structure_4h",
+          "v2_daily_bias",
+          "flow_spot_15m",
+          "flow_futures_15m",
+          "choch_confirmed",
+          "choch_1h_confirmed",
+          "score",
+          "risk_reward_1",
+          "risk_pct",
+          "open_interest_delta_15m",
+          "funding_rate_percent",
+          "top_trader_positions_ratio",
+          "top_trader_accounts_ratio"
+        ],
+        "interpretation": "Candidate-time feature comparisons are permitted only for cases with a non-empty candidate_context whose snapshot_time_utc is present and no later than candidate_time. Outcome labels identify retrospective cohorts only and are never predictors. Modules without frozen snapshots must not inherit filters learned from REVERSAL_EARLY. Capture complete candidate-time snapshots for each module, then rerun Historical Replay before evaluating cross-module filters or changing V2.",
+        "scope_note": "Coverage is measured from persisted Decision Engine V2 execution cases. This renderer audit does not reconstruct missing historical snapshots, infer candidate-time fields from later candles, or rerun HistoricalReplayEngine."
+      },
       "entry_stage_research_audit": {
         "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
         "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
@@ -576201,7 +576453,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 24.6,
+      "age_minutes": 32.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -576387,7 +576639,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T18:49:15.152000+00:00",
+      "as_of_utc": "2026-12-24T18:57:25.129000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -585209,6 +585461,239 @@
         }
       ],
       "scope_note": "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the candidate-time risk/target fields only. The saved outcome is appended after evaluation for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed.",
+      "candidate_snapshot_coverage_audit": {
+        "version": "CANDIDATE_TIME_SNAPSHOT_COVERAGE_1.0",
+        "status": "READY_WITH_COVERAGE_GAPS",
+        "diagnostic_only": true,
+        "replay_engine_rerun": false,
+        "decision_engine_v2_changed": false,
+        "entry_stop_logic_changed": false,
+        "total_execution_case_count": 131,
+        "snapshot_status_counts": {
+          "VALID_AS_OF": 82,
+          "MISSING_CONTEXT": 49,
+          "MISSING_TIME": 0,
+          "AFTER_CANDIDATE": 0
+        },
+        "missing_or_noncausal_snapshot_count": 49,
+        "retrospective_outcome_label_counts": {
+          "LOW_PROGRESS_STOP": 44,
+          "OTHER_STOP": 36,
+          "TP1_WINNER": 31,
+          "UNRESOLVED_OR_AMBIGUOUS": 20
+        },
+        "valid_snapshot_comparison_counts": {
+          "low_progress_stop_count": 23,
+          "tp1_winner_count": 22,
+          "binary_comparison_case_count": 45
+        },
+        "by_source": {
+          "REVERSAL_EARLY": {
+            "case_count": 75,
+            "outcome_label_counts": {
+              "LOW_PROGRESS_STOP": 21,
+              "OTHER_STOP": 20,
+              "TP1_WINNER": 20,
+              "UNRESOLVED_OR_AMBIGUOUS": 14
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 75,
+              "MISSING_CONTEXT": 0,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {
+              "LOW_PROGRESS_STOP": 21,
+              "OTHER_STOP": 20,
+              "TP1_WINNER": 20,
+              "UNRESOLVED_OR_AMBIGUOUS": 14
+            },
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 75,
+              "flow_alignment_state": 75,
+              "intraday_structure_alignment_state": 75,
+              "structure_1h": 75,
+              "structure_4h": 75,
+              "v2_daily_bias": 75,
+              "flow_spot_15m": 75,
+              "flow_futures_15m": 75,
+              "choch_confirmed": 75,
+              "choch_1h_confirmed": 75,
+              "score": 75,
+              "risk_reward_1": 75,
+              "risk_pct": 75,
+              "open_interest_delta_15m": 75,
+              "funding_rate_percent": 75,
+              "top_trader_positions_ratio": 75,
+              "top_trader_accounts_ratio": 75
+            }
+          },
+          "BREAKOUT_EARLY": {
+            "case_count": 33,
+            "outcome_label_counts": {
+              "OTHER_STOP": 11,
+              "LOW_PROGRESS_STOP": 13,
+              "TP1_WINNER": 6,
+              "UNRESOLVED_OR_AMBIGUOUS": 3
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 0,
+              "MISSING_CONTEXT": 33,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 0,
+              "flow_alignment_state": 0,
+              "intraday_structure_alignment_state": 0,
+              "structure_1h": 0,
+              "structure_4h": 0,
+              "v2_daily_bias": 0,
+              "flow_spot_15m": 0,
+              "flow_futures_15m": 0,
+              "choch_confirmed": 0,
+              "choch_1h_confirmed": 0,
+              "score": 0,
+              "risk_reward_1": 0,
+              "risk_pct": 0,
+              "open_interest_delta_15m": 0,
+              "funding_rate_percent": 0,
+              "top_trader_positions_ratio": 0,
+              "top_trader_accounts_ratio": 0
+            }
+          },
+          "REVERSAL_CONFIRMED": {
+            "case_count": 7,
+            "outcome_label_counts": {
+              "LOW_PROGRESS_STOP": 2,
+              "OTHER_STOP": 1,
+              "TP1_WINNER": 2,
+              "UNRESOLVED_OR_AMBIGUOUS": 2
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 7,
+              "MISSING_CONTEXT": 0,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {
+              "LOW_PROGRESS_STOP": 2,
+              "OTHER_STOP": 1,
+              "TP1_WINNER": 2,
+              "UNRESOLVED_OR_AMBIGUOUS": 2
+            },
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 7,
+              "flow_alignment_state": 7,
+              "intraday_structure_alignment_state": 7,
+              "structure_1h": 7,
+              "structure_4h": 7,
+              "v2_daily_bias": 7,
+              "flow_spot_15m": 7,
+              "flow_futures_15m": 7,
+              "choch_confirmed": 7,
+              "choch_1h_confirmed": 7,
+              "score": 7,
+              "risk_reward_1": 7,
+              "risk_pct": 7,
+              "open_interest_delta_15m": 7,
+              "funding_rate_percent": 7,
+              "top_trader_positions_ratio": 7,
+              "top_trader_accounts_ratio": 7
+            }
+          },
+          "TREND": {
+            "case_count": 14,
+            "outcome_label_counts": {
+              "OTHER_STOP": 4,
+              "TP1_WINNER": 2,
+              "LOW_PROGRESS_STOP": 7,
+              "UNRESOLVED_OR_AMBIGUOUS": 1
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 0,
+              "MISSING_CONTEXT": 14,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 0,
+              "flow_alignment_state": 0,
+              "intraday_structure_alignment_state": 0,
+              "structure_1h": 0,
+              "structure_4h": 0,
+              "v2_daily_bias": 0,
+              "flow_spot_15m": 0,
+              "flow_futures_15m": 0,
+              "choch_confirmed": 0,
+              "choch_1h_confirmed": 0,
+              "score": 0,
+              "risk_reward_1": 0,
+              "risk_pct": 0,
+              "open_interest_delta_15m": 0,
+              "funding_rate_percent": 0,
+              "top_trader_positions_ratio": 0,
+              "top_trader_accounts_ratio": 0
+            }
+          },
+          "BREAKOUT_RETEST": {
+            "case_count": 2,
+            "outcome_label_counts": {
+              "TP1_WINNER": 1,
+              "LOW_PROGRESS_STOP": 1
+            },
+            "snapshot_status_counts": {
+              "VALID_AS_OF": 0,
+              "MISSING_CONTEXT": 2,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {
+              "reversal_event_age_15m_bars": 0,
+              "flow_alignment_state": 0,
+              "intraday_structure_alignment_state": 0,
+              "structure_1h": 0,
+              "structure_4h": 0,
+              "v2_daily_bias": 0,
+              "flow_spot_15m": 0,
+              "flow_futures_15m": 0,
+              "choch_confirmed": 0,
+              "choch_1h_confirmed": 0,
+              "score": 0,
+              "risk_reward_1": 0,
+              "risk_pct": 0,
+              "open_interest_delta_15m": 0,
+              "funding_rate_percent": 0,
+              "top_trader_positions_ratio": 0,
+              "top_trader_accounts_ratio": 0
+            }
+          }
+        },
+        "feature_fields_audited": [
+          "reversal_event_age_15m_bars",
+          "flow_alignment_state",
+          "intraday_structure_alignment_state",
+          "structure_1h",
+          "structure_4h",
+          "v2_daily_bias",
+          "flow_spot_15m",
+          "flow_futures_15m",
+          "choch_confirmed",
+          "choch_1h_confirmed",
+          "score",
+          "risk_reward_1",
+          "risk_pct",
+          "open_interest_delta_15m",
+          "funding_rate_percent",
+          "top_trader_positions_ratio",
+          "top_trader_accounts_ratio"
+        ],
+        "interpretation": "Candidate-time feature comparisons are permitted only for cases with a non-empty candidate_context whose snapshot_time_utc is present and no later than candidate_time. Outcome labels identify retrospective cohorts only and are never predictors. Modules without frozen snapshots must not inherit filters learned from REVERSAL_EARLY. Capture complete candidate-time snapshots for each module, then rerun Historical Replay before evaluating cross-module filters or changing V2.",
+        "scope_note": "Coverage is measured from persisted Decision Engine V2 execution cases. This renderer audit does not reconstruct missing historical snapshots, infer candidate-time fields from later candles, or rerun HistoricalReplayEngine."
+      },
       "entry_stage_research_audit": {
         "version": "REVERSAL_ENTRY_STAGE_RESEARCH_1.0",
         "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
@@ -586702,6 +587187,239 @@
       },
       "verified_fill_count": 0,
       "interpretation": "This is an apples-to-apples retrospective diagnostic on the same OOS setup IDs. The adaptive selector itself remains chronological and uses prior outcomes only; this matched-cohort restriction is applied after decisions solely to compare observed results."
+    },
+    "candidate_snapshot_coverage_audit": {
+      "version": "CANDIDATE_TIME_SNAPSHOT_COVERAGE_1.0",
+      "status": "READY_WITH_COVERAGE_GAPS",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "total_execution_case_count": 131,
+      "snapshot_status_counts": {
+        "VALID_AS_OF": 82,
+        "MISSING_CONTEXT": 49,
+        "MISSING_TIME": 0,
+        "AFTER_CANDIDATE": 0
+      },
+      "missing_or_noncausal_snapshot_count": 49,
+      "retrospective_outcome_label_counts": {
+        "LOW_PROGRESS_STOP": 44,
+        "OTHER_STOP": 36,
+        "TP1_WINNER": 31,
+        "UNRESOLVED_OR_AMBIGUOUS": 20
+      },
+      "valid_snapshot_comparison_counts": {
+        "low_progress_stop_count": 23,
+        "tp1_winner_count": 22,
+        "binary_comparison_case_count": 45
+      },
+      "by_source": {
+        "REVERSAL_EARLY": {
+          "case_count": 75,
+          "outcome_label_counts": {
+            "LOW_PROGRESS_STOP": 21,
+            "OTHER_STOP": 20,
+            "TP1_WINNER": 20,
+            "UNRESOLVED_OR_AMBIGUOUS": 14
+          },
+          "snapshot_status_counts": {
+            "VALID_AS_OF": 75,
+            "MISSING_CONTEXT": 0,
+            "MISSING_TIME": 0,
+            "AFTER_CANDIDATE": 0
+          },
+          "valid_snapshot_label_counts": {
+            "LOW_PROGRESS_STOP": 21,
+            "OTHER_STOP": 20,
+            "TP1_WINNER": 20,
+            "UNRESOLVED_OR_AMBIGUOUS": 14
+          },
+          "candidate_feature_nonempty_counts": {
+            "reversal_event_age_15m_bars": 75,
+            "flow_alignment_state": 75,
+            "intraday_structure_alignment_state": 75,
+            "structure_1h": 75,
+            "structure_4h": 75,
+            "v2_daily_bias": 75,
+            "flow_spot_15m": 75,
+            "flow_futures_15m": 75,
+            "choch_confirmed": 75,
+            "choch_1h_confirmed": 75,
+            "score": 75,
+            "risk_reward_1": 75,
+            "risk_pct": 75,
+            "open_interest_delta_15m": 75,
+            "funding_rate_percent": 75,
+            "top_trader_positions_ratio": 75,
+            "top_trader_accounts_ratio": 75
+          }
+        },
+        "BREAKOUT_EARLY": {
+          "case_count": 33,
+          "outcome_label_counts": {
+            "OTHER_STOP": 11,
+            "LOW_PROGRESS_STOP": 13,
+            "TP1_WINNER": 6,
+            "UNRESOLVED_OR_AMBIGUOUS": 3
+          },
+          "snapshot_status_counts": {
+            "VALID_AS_OF": 0,
+            "MISSING_CONTEXT": 33,
+            "MISSING_TIME": 0,
+            "AFTER_CANDIDATE": 0
+          },
+          "valid_snapshot_label_counts": {},
+          "candidate_feature_nonempty_counts": {
+            "reversal_event_age_15m_bars": 0,
+            "flow_alignment_state": 0,
+            "intraday_structure_alignment_state": 0,
+            "structure_1h": 0,
+            "structure_4h": 0,
+            "v2_daily_bias": 0,
+            "flow_spot_15m": 0,
+            "flow_futures_15m": 0,
+            "choch_confirmed": 0,
+            "choch_1h_confirmed": 0,
+            "score": 0,
+            "risk_reward_1": 0,
+            "risk_pct": 0,
+            "open_interest_delta_15m": 0,
+            "funding_rate_percent": 0,
+            "top_trader_positions_ratio": 0,
+            "top_trader_accounts_ratio": 0
+          }
+        },
+        "REVERSAL_CONFIRMED": {
+          "case_count": 7,
+          "outcome_label_counts": {
+            "LOW_PROGRESS_STOP": 2,
+            "OTHER_STOP": 1,
+            "TP1_WINNER": 2,
+            "UNRESOLVED_OR_AMBIGUOUS": 2
+          },
+          "snapshot_status_counts": {
+            "VALID_AS_OF": 7,
+            "MISSING_CONTEXT": 0,
+            "MISSING_TIME": 0,
+            "AFTER_CANDIDATE": 0
+          },
+          "valid_snapshot_label_counts": {
+            "LOW_PROGRESS_STOP": 2,
+            "OTHER_STOP": 1,
+            "TP1_WINNER": 2,
+            "UNRESOLVED_OR_AMBIGUOUS": 2
+          },
+          "candidate_feature_nonempty_counts": {
+            "reversal_event_age_15m_bars": 7,
+            "flow_alignment_state": 7,
+            "intraday_structure_alignment_state": 7,
+            "structure_1h": 7,
+            "structure_4h": 7,
+            "v2_daily_bias": 7,
+            "flow_spot_15m": 7,
+            "flow_futures_15m": 7,
+            "choch_confirmed": 7,
+            "choch_1h_confirmed": 7,
+            "score": 7,
+            "risk_reward_1": 7,
+            "risk_pct": 7,
+            "open_interest_delta_15m": 7,
+            "funding_rate_percent": 7,
+            "top_trader_positions_ratio": 7,
+            "top_trader_accounts_ratio": 7
+          }
+        },
+        "TREND": {
+          "case_count": 14,
+          "outcome_label_counts": {
+            "OTHER_STOP": 4,
+            "TP1_WINNER": 2,
+            "LOW_PROGRESS_STOP": 7,
+            "UNRESOLVED_OR_AMBIGUOUS": 1
+          },
+          "snapshot_status_counts": {
+            "VALID_AS_OF": 0,
+            "MISSING_CONTEXT": 14,
+            "MISSING_TIME": 0,
+            "AFTER_CANDIDATE": 0
+          },
+          "valid_snapshot_label_counts": {},
+          "candidate_feature_nonempty_counts": {
+            "reversal_event_age_15m_bars": 0,
+            "flow_alignment_state": 0,
+            "intraday_structure_alignment_state": 0,
+            "structure_1h": 0,
+            "structure_4h": 0,
+            "v2_daily_bias": 0,
+            "flow_spot_15m": 0,
+            "flow_futures_15m": 0,
+            "choch_confirmed": 0,
+            "choch_1h_confirmed": 0,
+            "score": 0,
+            "risk_reward_1": 0,
+            "risk_pct": 0,
+            "open_interest_delta_15m": 0,
+            "funding_rate_percent": 0,
+            "top_trader_positions_ratio": 0,
+            "top_trader_accounts_ratio": 0
+          }
+        },
+        "BREAKOUT_RETEST": {
+          "case_count": 2,
+          "outcome_label_counts": {
+            "TP1_WINNER": 1,
+            "LOW_PROGRESS_STOP": 1
+          },
+          "snapshot_status_counts": {
+            "VALID_AS_OF": 0,
+            "MISSING_CONTEXT": 2,
+            "MISSING_TIME": 0,
+            "AFTER_CANDIDATE": 0
+          },
+          "valid_snapshot_label_counts": {},
+          "candidate_feature_nonempty_counts": {
+            "reversal_event_age_15m_bars": 0,
+            "flow_alignment_state": 0,
+            "intraday_structure_alignment_state": 0,
+            "structure_1h": 0,
+            "structure_4h": 0,
+            "v2_daily_bias": 0,
+            "flow_spot_15m": 0,
+            "flow_futures_15m": 0,
+            "choch_confirmed": 0,
+            "choch_1h_confirmed": 0,
+            "score": 0,
+            "risk_reward_1": 0,
+            "risk_pct": 0,
+            "open_interest_delta_15m": 0,
+            "funding_rate_percent": 0,
+            "top_trader_positions_ratio": 0,
+            "top_trader_accounts_ratio": 0
+          }
+        }
+      },
+      "feature_fields_audited": [
+        "reversal_event_age_15m_bars",
+        "flow_alignment_state",
+        "intraday_structure_alignment_state",
+        "structure_1h",
+        "structure_4h",
+        "v2_daily_bias",
+        "flow_spot_15m",
+        "flow_futures_15m",
+        "choch_confirmed",
+        "choch_1h_confirmed",
+        "score",
+        "risk_reward_1",
+        "risk_pct",
+        "open_interest_delta_15m",
+        "funding_rate_percent",
+        "top_trader_positions_ratio",
+        "top_trader_accounts_ratio"
+      ],
+      "interpretation": "Candidate-time feature comparisons are permitted only for cases with a non-empty candidate_context whose snapshot_time_utc is present and no later than candidate_time. Outcome labels identify retrospective cohorts only and are never predictors. Modules without frozen snapshots must not inherit filters learned from REVERSAL_EARLY. Capture complete candidate-time snapshots for each module, then rerun Historical Replay before evaluating cross-module filters or changing V2.",
+      "scope_note": "Coverage is measured from persisted Decision Engine V2 execution cases. This renderer audit does not reconstruct missing historical snapshots, infer candidate-time fields from later candles, or rerun HistoricalReplayEngine."
     }
   },
   "events": [
