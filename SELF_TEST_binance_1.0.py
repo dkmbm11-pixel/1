@@ -11223,6 +11223,48 @@ class CollectorReplayDatasetRelevanceAuditTests(unittest.TestCase):
         self.assertEqual(audit["inserted_dataset_count"], 3)
         self.assertFalse(audit["replay_engine_rerun"])
 
+
+    def test_ohlcv_database_primary_source_is_not_labeled_as_fallback(self):
+        report = {
+            "metadata": {
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:5m": {
+                            "status": "READY",
+                            "source_mode": "DATABASE_PLUS_API_FILL",
+                            "api_records_used": True,
+                            "database_records_used": True,
+                        },
+                        "SPOT:5m": {
+                            "status": "READY",
+                            "source_mode": "DATABASE_ONLY",
+                            "api_records_used": False,
+                            "database_records_used": True,
+                        },
+                    },
+                },
+            },
+            "summary": {},
+        }
+        collector = {
+            "dataset_results_recorded": True,
+            "dataset_results": [
+                {"dataset": "BINANCE_USDM_FUTURES:5m", "status": "READY", "inserted": 20},
+                {"dataset": "BINANCE_SPOT:5m", "status": "READY", "inserted": 10},
+            ],
+        }
+
+        audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(report, collector)
+        rows = {item["dataset"]: item for item in audit["datasets"]}
+        self.assertEqual(
+            rows["BINANCE_USDM_FUTURES:5m"]["replay_relevance"],
+            "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+        )
+        self.assertEqual(
+            rows["BINANCE_SPOT:5m"]["replay_relevance"],
+            "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN",
+        )
+
     def test_missing_dataset_insert_counts_are_not_claimed_as_consumed(self):
         audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(
             {"metadata": {}, "summary": {}},
