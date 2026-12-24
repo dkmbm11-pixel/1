@@ -996,6 +996,137 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(result["choch_1h_post_event_closed_bars"], 0)
         self.assertIsNone(result["choch_1h_time_ms"])
 
+    def test_non_reversal_execution_cases_freeze_asof_context_for_breakout_retest_and_trend(self):
+        candidate_time = "2026-12-20T10:00:00+00:00"
+        candidate_ms = int(datetime.fromisoformat(candidate_time).timestamp() * 1000)
+        module_cases = (
+            (
+                "BREAKOUT_EARLY",
+                {
+                    "decision_engine_v2_breakout_state": "EARLY_BREAKOUT",
+                    "decision_engine_v2_breakout_direction": "BULLISH",
+                    "decision_engine_v2_breakout_setup_event_time_ms": candidate_ms - 900_000,
+                    "decision_engine_v2_breakout_level": 104.0,
+                    "decision_engine_v2_pre_breakout_watch_state": "PROMOTED_TO_CORE",
+                    "radar_status": "PRE_BREAKOUT_WATCH",
+                    "radar_direction": "BULLISH",
+                    "range_high": 104.0,
+                    "range_low": 96.0,
+                },
+                "breakout_context",
+                "decision_engine_v2_breakout_state",
+                "EARLY_BREAKOUT",
+            ),
+            (
+                "BREAKOUT_RETEST",
+                {
+                    "decision_engine_v2_breakout_state": "CONFIRMED_BREAKOUT",
+                    "decision_engine_v2_breakout_direction": "BULLISH",
+                    "breakout_entry_retest_status": "RETEST_HOLD_CONTINUATION",
+                    "breakout_15m_state": "CONFIRMED_BREAKOUT",
+                    "intermediate_replay_candidate_id": "4H:INTERMEDIATE:TEST",
+                    "intermediate_replay_zone_low": 100.0,
+                    "intermediate_replay_zone_high": 102.0,
+                    "intermediate_replay_zone_state": "RETEST_IN_PROGRESS",
+                },
+                "breakout_context",
+                "breakout_entry_retest_status",
+                "RETEST_HOLD_CONTINUATION",
+            ),
+            (
+                "TREND",
+                {
+                    "trend_trade_status": "ENTRY_CANDIDATE",
+                    "trend_trade_direction": "BULLISH",
+                    "trend_trade_daily_alignment_status": "ALIGNED",
+                    "decision_engine_v2_trend_state": "ENTRY_CANDIDATE",
+                    "decision_engine_v2_trend_regime": "BULLISH",
+                    "decision_engine_v2_trend_plan_structural_ready": True,
+                    "decision_engine_v2_major_wave_context_status": "READY",
+                },
+                "trend_context",
+                "decision_engine_v2_trend_state",
+                "ENTRY_CANDIDATE",
+            ),
+        )
+
+        for index, (source, fields, nested_context, expected_field, expected_value) in enumerate(module_cases):
+            setup_id = f"NON_REVERSAL:{source}:{index}"
+            plan = {
+                **self.long_plan(),
+                "setup_id": setup_id,
+                "source_code": source,
+                "risk_reward_1": 2.25,
+                "risk_pct": 0.55,
+                "score": 76,
+                "target_source": "STRUCTURE_OR_LIQUIDITY",
+                "target_quality_state": "VERIFIED_MARKET_TARGET",
+                "flow_state": "FULL_ALIGNMENT",
+                "daily_context": "WITH_DAILY_TREND",
+                "daily_alignment": "ALIGNED",
+            }
+            origin = self.row(
+                candidate_time, open_=102, high=104, low=101.5, close=103,
+                plan=plan, setup_id=setup_id,
+            )
+            origin.update({
+                "close_time_ms": candidate_ms,
+                "structure_15m": "BULLISH_HH_HL",
+                "structure_1h": "BULLISH_HH_HL",
+                "structure_4h": "BULLISH_HH_HL",
+                "structure_1d": "BULLISH_HH_HL",
+                "daily_bias": "BULLISH",
+                "decision_engine_v2_daily_bias": "BULLISH",
+                "flow_spot_15m": "BULLISH",
+                "flow_spot_1h": "BULLISH",
+                "flow_spot_4h": "BULLISH",
+                "flow_futures_15m": "BULLISH",
+                "flow_futures_1h": "BULLISH",
+                "decision_engine_v2_open_interest_delta_15m": 125.5,
+                "decision_engine_v2_oi_15m_status": "PARSED",
+                "decision_engine_v2_funding_rate_percent": 0.001,
+                "decision_engine_v2_funding_status": "PARSED",
+                "decision_engine_v2_top_trader_positions_ratio": 1.25,
+                "decision_engine_v2_top_trader_accounts_ratio": 1.45,
+                "decision_engine_v2_crowding_risk": "LOW",
+                "decision_engine_v2_atr_15m": 2.4,
+                "decision_engine_v2_atr_4h": 12.0,
+                "entry_decision_candidate_setup_is_new": True,
+                "entry_decision_candidate_setup_bars_seen": 1,
+                **fields,
+            })
+            # A later row for the same setup deliberately carries conflicting values.
+            # The saved context must remain the first, exact candidate-time snapshot.
+            later = dict(origin)
+            later["time_utc"] = "2026-12-20T10:15:00+00:00"
+            later["close_time_ms"] = candidate_ms + 900_000
+            later["structure_1h"] = "BEARISH_LH_LL"
+            later["flow_spot_15m"] = "BEARISH"
+            later["decision_engine_v2_breakout_state"] = "FAILED_BREAKOUT"
+            later["decision_engine_v2_trend_state"] = "INVALIDATED"
+
+            result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(
+                [origin, later], 2,
+            )
+            self.assertEqual(len(result["cases"]), 1)
+            context = result["cases"][0]["candidate_context"]
+            self.assertEqual(context["version"], "V2_NON_REVERSAL_CANDIDATE_CONTEXT_1.0")
+            self.assertEqual(context["snapshot_time_utc"], candidate_time)
+            self.assertEqual(context["candidate_time_ms"], candidate_ms)
+            self.assertEqual(context["source_code"], source)
+            self.assertEqual(context["structure_1h"], "BULLISH_HH_HL")
+            self.assertEqual(context["flow_spot_15m"], "BULLISH")
+            self.assertEqual(context["risk_reward_1"], 2.25)
+            self.assertEqual(context[nested_context][expected_field], expected_value)
+            self.assertEqual(context["open_interest_delta_15m"], 125.5)
+            self.assertNotIn("outcome", context)
+            self.assertNotIn("entry_time_utc", context)
+            self.assertNotIn("post_stop_tp1_reached", context)
+            self.assertEqual(
+                result["cases"][0]["candidate_time_ms"],
+                candidate_ms,
+            )
+
     def test_reversal_early_execution_diagnostic_uses_asof_candidate_context_and_excludes_unresolved(self):
         base = self.long_plan()
         def plan(setup_id, risk_reward, risk_pct, score):
