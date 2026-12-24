@@ -1245,7 +1245,7 @@ class ExecutionReplayAuditTests(unittest.TestCase):
             }
         execution = [
             minute(1, 102, 104, 102, 103),  # no Entry touch
-            minute(2, 103, 104, 100, 101),  # Entry zone only
+            minute(2, 103, 104, 98.5, 101),  # Entry zone and far edge
             minute(3, 101, 111, 100, 110),  # TP1
             minute(4, 110, 116, 109, 115),  # TP2
         ]
