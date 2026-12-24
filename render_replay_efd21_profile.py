@@ -501,21 +501,19 @@ def build_collector_freshness_audit(
         "replay_engine_rerun": False,
         "scope_note": (
             "This audit prefers a newer compact collector record from database/manifest.json; "
-            "otherwise it uses the latest collector run embedded in the Replay snapshot. The "
-            "HTML render step does not query the live SQLite database. Dataset result counts, when present, "
-            "describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have "
-            "successfully persisted some datasets, but failed datasets remain unavailable; "
-            "it does not infer API recovery from an ANALYZE_SUCCESS snapshot."
+            "otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML "
+            "render step does not query the live SQLite database. Embedded row-level capture_run_id "
+            "provenance is used separately to prove which exact Collector OHLCV rows entered the "
+            "database-primary Replay input. Historical metric rows remain API-first, so linked DB "
+            "rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector "
+            "run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS "
+            "snapshot is substituted for a Collector run."
         ),
     }
 
 
 def build_database_manifest_freshness_audit(report: dict, manifest: dict | None) -> dict:
-    """Compare persisted database sync timestamps with the Replay's fixed cutoff.
-
-    A later manifest sync is not evidence that newer market observations were
-    consumed by Replay; this audit deliberately leaves consumption unproven.
-    """
+    """Compare repository manifest with exact local SQLite provenance consumed by Replay."""
     metadata = report.get("metadata") or {}
     replay_cutoff = metadata.get("selected_end_utc")
     manifest = manifest if isinstance(manifest, dict) else {}
@@ -523,6 +521,51 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
     cutoff_ms = _timestamp_ms(replay_cutoff)
     updated_ms = _timestamp_ms(manifest_updated)
     partitions = manifest.get("partitions") if isinstance(manifest.get("partitions"), dict) else {}
+
+    # The monthly SQLite archive is intentionally LOCAL_ONLY. Use exact linked
+    # Collector capture records to show which SQLite OHLCV rows entered Replay
+    # after the remote manifest's last sync but before the fixed Replay cutoff.
+    ohlcv_sources = ((metadata.get("market_database") or {}).get("ohlcv_source_audit") or {})
+    consumed_after_manifest = []
+    for input_key, source in sorted(ohlcv_sources.items()):
+        if not isinstance(source, dict) or int(source.get("database_rows_used_count") or 0) <= 0:
+            continue
+        provenance = ((source.get("row_lineage") or {}).get("database_capture_provenance") or {})
+        if str(provenance.get("status") or "").upper() != "FULL_EXACT_CAPTURE_RUN_LINKAGE":
+            continue
+        for run in provenance.get("capture_runs") or []:
+            if not isinstance(run, dict) or not str(run.get("capture_run_status") or "").upper().startswith("COLLECTOR_"):
+                continue
+            try:
+                captured_ms = int(run.get("captured_at_ms"))
+                linked_rows = int(run.get("source_record_count") or 0)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if (
+                linked_rows > 0 and updated_ms is not None and cutoff_ms is not None
+                and captured_ms > updated_ms and captured_ms <= cutoff_ms
+            ):
+                consumed_after_manifest.append({
+                    "input": str(input_key),
+                    "dataset": str(run.get("dataset") or input_key),
+                    "capture_run_id": str(run.get("capture_run_id") or ""),
+                    "collector": str(run.get("collector") or "UNKNOWN"),
+                    "capture_run_status": str(run.get("capture_run_status") or "").upper(),
+                    "captured_at_utc": datetime.fromtimestamp(
+                        captured_ms / 1000, timezone.utc,
+                    ).isoformat(),
+                    "linked_sqlite_rows_consumed": linked_rows,
+                    "dataset_result_inserted": run.get("dataset_result_inserted"),
+                })
+    consumed_after_manifest.sort(
+        key=lambda item: (item["captured_at_utc"], item["dataset"], item["capture_run_id"])
+    )
+    consumed_row_count = sum(
+        int(item.get("linked_sqlite_rows_consumed") or 0) for item in consumed_after_manifest
+    )
+    latest_consumed_capture = (
+        consumed_after_manifest[-1]["captured_at_utc"] if consumed_after_manifest else None
+    )
 
     synced_partitions = []
     for month, entry in partitions.items():
@@ -571,17 +614,30 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
         "latest_partition_sync_at_utc": latest_partition[2] if latest_partition else None,
         "partitions_synced_after_replay_cutoff": later_partitions,
         "data_available_after_replay_cutoff": "UNKNOWN",
-        "newer_database_data_consumed_by_replay": "NOT_PROVEN",
+        "local_sqlite_capture_lineage_status": (
+            "PROVEN_LOCAL_SQLITE_ROWS_AFTER_MANIFEST_SYNC_CONSUMED"
+            if consumed_row_count > 0 else "NOT_PROVEN"
+        ),
+        "local_sqlite_rows_after_manifest_sync_consumed_count": consumed_row_count,
+        "local_sqlite_capture_runs_after_manifest_sync_consumed_count": len({
+            item["capture_run_id"] for item in consumed_after_manifest
+        }),
+        "latest_local_sqlite_capture_consumed_utc": latest_consumed_capture,
+        "local_sqlite_capture_evidence": consumed_after_manifest,
+        "newer_database_data_consumed_by_replay": (
+            "PROVEN_EXACT_CAPTURE_RUN_LINKED_SQLITE_OHLCV_ROWS_AFTER_MANIFEST_SYNC"
+            if consumed_row_count > 0 else "NOT_PROVEN"
+        ),
         "replay_engine_rerun": False,
         "entry_stop_logic_changed": False,
         "diagnostic_only": True,
         "scope_note": (
-            "This audit compares the repository database manifest and partition sync timestamps "
-            "with the Replay selected_end_utc. A later sync may contain backfilled rows at or before "
-            "the Replay cutoff, a small incremental update, or metadata-only changes; it does not "
-            "prove that eligible market data changed or was consumed. Newer database data remains "
-            "unproven until Historical Replay is rerun against the restored partitions and its "
-            "input coverage/source fingerprints are checked."
+            "Repository manifest timestamps are not a complete view of the LOCAL_ONLY SQLite archive. "
+            "This audit joins exact OHLCV database_capture_provenance capture_run_id records against the "
+            "Replay cutoff. A Collector run captured after manifest sync and at or before the Replay "
+            "cutoff proves that its linked SQLite OHLCV rows were consumed as database-primary inputs. "
+            "ANALYZE_SUCCESS snapshots, post-cutoff captures, and historical metric rows with unresolved "
+            "API precedence are excluded from this consumed-row proof. No database file is uploaded."
         ),
     }
 
@@ -600,6 +656,15 @@ def build_database_manifest_freshness_panel(audit: dict) -> str:
     ) if later else "none identified"
     scope_note = escape(str(audit.get("scope_note") or ""))
     consumed = escape(str(audit.get("newer_database_data_consumed_by_replay") or "NOT_PROVEN"))
+    lineage_status = escape(str(audit.get("local_sqlite_capture_lineage_status") or "NOT_PROVEN"))
+    linked_rows = int(audit.get("local_sqlite_rows_after_manifest_sync_consumed_count") or 0)
+    evidence = audit.get("local_sqlite_capture_evidence") or []
+    evidence_text = " · ".join(
+        escape(str(item.get("dataset") or "UNKNOWN"))
+        + ": " + str(int(item.get("linked_sqlite_rows_consumed") or 0))
+        + " rows @ " + escape(str(item.get("captured_at_utc") or "unknown"))
+        for item in evidence if isinstance(item, dict)
+    ) if evidence else "none"
     return (
         DATABASE_MANIFEST_PANEL_START
         + '<p id="databaseManifestFreshnessSummary"><strong>Status: ' + status + '</strong>'
@@ -607,6 +672,9 @@ def build_database_manifest_freshness_panel(audit: dict) -> str:
         + ' · Replay cutoff: ' + replay_cutoff
         + ' · Sync minus cutoff: ' + delta_text + '</p>'
         + '<p>Partition syncs after Replay cutoff: ' + later_text + '</p>'
+        + '<p>Local SQLite row lineage: ' + lineage_status
+        + ' · Exact linked OHLCV rows consumed after manifest sync: ' + str(linked_rows) + '</p>'
+        + '<p>Capture evidence: ' + evidence_text + '</p>'
         + '<p>Newer database data consumed by Replay: ' + consumed + '</p>'
         + '<p>' + scope_note + '</p>'
         + DATABASE_MANIFEST_PANEL_END
@@ -796,6 +864,30 @@ def build_replay_source_fingerprint_panel(audit: dict) -> str:
 
 
 
+def _capture_run_group(provenance: dict, capture_run_id: str | None) -> dict | None:
+    """Return row-count evidence for one exact capture_run_id."""
+    if not isinstance(provenance, dict) or not capture_run_id:
+        return None
+    for item in provenance.get("capture_runs") or []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("capture_run_id") or "") == str(capture_run_id):
+            return item
+    return None
+
+
+def _metric_capture_provenance(report: dict, metric_key: str) -> dict:
+    metadata = report.get("metadata") or {}
+    integrity = metadata.get("historical_metric_source_integrity_audit") or {}
+    datasets = integrity.get("datasets") or {}
+    item = datasets.get(metric_key) if isinstance(datasets, dict) else None
+    return (
+        item.get("database_capture_provenance")
+        if isinstance(item, dict) and isinstance(item.get("database_capture_provenance"), dict)
+        else {}
+    )
+
+
 def build_collector_dataset_consumption_audit(report: dict, collector_audit: dict) -> dict:
     """Classify collector inserts against the exact Replay input families; never claim row-level consumption."""
     metadata = report.get("metadata") or {}
@@ -805,27 +897,30 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
     metric_coverage = summary.get("historical_metric_coverage") or {}
 
     source_map = {
-        "BINANCE_SPOT:1m": ("OHLCV", "SPOT:1m", None),
-        "BINANCE_SPOT:5m": ("OHLCV", "SPOT:5m", ohlcv_sources.get("SPOT:5m")),
-        "BINANCE_USDM_FUTURES:1m": ("OHLCV", "FUTURES:1m", ohlcv_sources.get("FUTURES:1m")),
-        "BINANCE_USDM_FUTURES:5m": ("OHLCV", "FUTURES:5m", ohlcv_sources.get("FUTURES:5m")),
-        "BINANCE_USDM_FUTURES:15m": ("OHLCV", "FUTURES:15m", ohlcv_sources.get("FUTURES:15m")),
-        "BINANCE_USDM_FUTURES:1h": ("OHLCV", "FUTURES:1h", ohlcv_sources.get("FUTURES:1h")),
-        "BINANCE_USDM_FUTURES:4h": ("OHLCV", "FUTURES:4h", ohlcv_sources.get("FUTURES:4h")),
-        "BINANCE_USDM_FUTURES:1d": ("OHLCV", "FUTURES:1d", ohlcv_sources.get("FUTURES:1d")),
-        "funding_rate": ("METRIC", "historical_funding", metric_coverage.get("historical_funding")),
-        "open_interest": ("METRIC", "historical_open_interest", metric_coverage.get("historical_open_interest")),
+        "BINANCE_SPOT:1m": ("OHLCV", "SPOT:1m", None, None),
+        "BINANCE_SPOT:5m": ("OHLCV", "SPOT:5m", ohlcv_sources.get("SPOT:5m"), None),
+        "BINANCE_USDM_FUTURES:1m": ("OHLCV", "FUTURES:1m", ohlcv_sources.get("FUTURES:1m"), None),
+        "BINANCE_USDM_FUTURES:5m": ("OHLCV", "FUTURES:5m", ohlcv_sources.get("FUTURES:5m"), None),
+        "BINANCE_USDM_FUTURES:15m": ("OHLCV", "FUTURES:15m", ohlcv_sources.get("FUTURES:15m"), None),
+        "BINANCE_USDM_FUTURES:1h": ("OHLCV", "FUTURES:1h", ohlcv_sources.get("FUTURES:1h"), None),
+        "BINANCE_USDM_FUTURES:4h": ("OHLCV", "FUTURES:4h", ohlcv_sources.get("FUTURES:4h"), None),
+        "BINANCE_USDM_FUTURES:1d": ("OHLCV", "FUTURES:1d", ohlcv_sources.get("FUTURES:1d"), None),
+        "funding_rate": ("METRIC", "historical_funding", metric_coverage.get("historical_funding"), "funding"),
+        "open_interest": ("METRIC", "historical_open_interest", metric_coverage.get("historical_open_interest"), "open_interest_15m"),
         "top_trader_positions": (
             "METRIC", "historical_top_trader_positioning.positions",
             (metric_coverage.get("historical_top_trader_positioning") or {}).get("positions"),
+            "top_trader_positions_1h",
         ),
         "top_trader_accounts": (
             "METRIC", "historical_top_trader_positioning.accounts",
             (metric_coverage.get("historical_top_trader_positioning") or {}).get("accounts"),
+            "top_trader_accounts_1h",
         ),
     }
 
     results = collector_audit.get("dataset_results") or []
+    collector_run_id = str(collector_audit.get("collector_capture_run_id") or "")
     datasets = []
     for item in results:
         if not isinstance(item, dict):
@@ -859,23 +954,62 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         elif mapping is None:
             entry["replay_relevance"] = "NOT_MAPPED_TO_REPLAY_INPUTS"
         else:
-            source_kind, source_key, source_info = mapping
+            source_kind, source_key, source_info, metric_provenance_key = mapping
             entry["source_kind"] = source_kind
             entry["replay_source_key"] = source_key
             if source_info is None:
                 entry["replay_relevance"] = "NOT_IN_REPLAY_INPUTS"
             else:
                 entry["source_status"] = str(source_info.get("status") or "UNKNOWN").upper()
-                database_used = source_info.get("database_records_used") is True
+                database_used = (
+                    source_info.get("database_records_used") is True
+                    or (
+                        source_kind == "OHLCV"
+                        and int(source_info.get("database_rows_used_count") or 0) > 0
+                    )
+                )
                 api_used = (
                     source_info.get("api_records_used") is True
                     or str(source_info.get("source_mode") or "").upper() == "API_ONLY"
                 )
-                source_mode = str(source_info.get("source_mode") or "").upper()
+                if source_kind == "OHLCV":
+                    lineage = source_info.get("row_lineage") or {}
+                    provenance = lineage.get("database_capture_provenance") or {}
+                else:
+                    provenance = _metric_capture_provenance(report, metric_provenance_key)
+                run_group = _capture_run_group(provenance, collector_run_id)
+                linked_rows = (
+                    int(run_group.get("source_record_count") or 0)
+                    if isinstance(run_group, dict) else 0
+                )
+                entry["collector_capture_run_id"] = collector_run_id or None
+                entry["database_capture_provenance_status"] = (
+                    str(provenance.get("status") or "NOT_AUDITED").upper()
+                    if isinstance(provenance, dict) else "NOT_AUDITED"
+                )
+                entry["latest_collector_run_linked_sqlite_rows"] = linked_rows
+                entry["latest_collector_run_linked_dataset"] = (
+                    str(run_group.get("dataset") or "") if isinstance(run_group, dict) else None
+                )
+                entry["latest_collector_run_link_status"] = (
+                    "EXACT_CAPTURE_RUN_LINKAGE"
+                    if run_group and linked_rows > 0
+                    and provenance.get("status") == "FULL_EXACT_CAPTURE_RUN_LINKAGE"
+                    else "NO_EXACT_REPLAY_ROW_LINKAGE"
+                )
                 if database_used and source_kind == "OHLCV":
+                    if entry["latest_collector_run_link_status"] == "EXACT_CAPTURE_RUN_LINKAGE":
+                        entry["replay_relevance"] = (
+                            "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+                        )
+                    else:
+                        entry["replay_relevance"] = (
+                            "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
+                            if api_used else "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
+                        )
+                elif database_used and api_used and linked_rows > 0:
                     entry["replay_relevance"] = (
-                        "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
-                        if api_used else "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
+                        "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
                     )
                 elif database_used and api_used:
                     entry["replay_relevance"] = "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
@@ -906,12 +1040,13 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         "replay_relevance_counts": counts,
         "datasets": datasets,
         "scope_note": (
-            "This maps collector dataset names to the Replay's declared OHLCV and historical-metric "
-            "input families. For OHLCV, LOCAL_DATABASE_PRIMARY means Replay consumed local SQLite "
-            "rows first; API_FILL means API rows were requested only for timestamps missing from SQLite. "
-            "For historical metrics, the existing API-first fallback policy remains. These labels do not "
-            "prove the newly inserted Collector rows themselves were selected; exact row-level linkage is "
-            "not available in the manifest. No inserted row is claimed as consumed without that linkage."
+            "This maps collector dataset names to Replay inputs and joins the selected Collector run "
+            "to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching "
+            "capture_run_id proves the Collector's linked SQLite rows were part of the database-primary "
+            "Replay input; API fills cover only missing timestamps. For historical metrics, exact DB "
+            "capture linkage is reported, but API-first timestamp precedence remains unproven unless a "
+            "separate used-row audit establishes that those exact rows won the merge. Freshness status "
+            "remains independent from whether previously captured rows were consumed."
         ),
     }
 
@@ -1210,7 +1345,9 @@ def build_collector_freshness_panel(audit: dict) -> str:
     relevance_text = " · ".join(
         escape(str(item.get("dataset") or "UNKNOWN")) + ": "
         + escape(str(item.get("replay_relevance") or "UNKNOWN"))
-        + " (Replay source: " + escape(str(item.get("replay_source_key") or "none")) + ")"
+        + " (Replay source: " + escape(str(item.get("replay_source_key") or "none"))
+        + " · exact linked SQLite rows: "
+        + str(int(item.get("latest_collector_run_linked_sqlite_rows") or 0)) + ")"
         for item in relevance_rows if isinstance(item, dict)
     ) if relevance_rows else "Unavailable"
     return (
