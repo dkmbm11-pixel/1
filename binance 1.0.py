@@ -15923,11 +15923,13 @@ class HistoricalReplayProvider:
             "failed_check_count": failed_check_count,
             "datasets": datasets,
             "policy": (
-                "Unique source timestamps are reconciled across API and DB fallback. "
-                "Raw duplicate rows and rows with invalid timestamps are reported separately; "
-                "API values continue to win exact-timestamp merges. This audit checks source "
-                "accounting only and does not establish coverage completeness or signal quality. "
-                "Exact capture_run links are reported separately for DB rows; missing links stay UNKNOWN."
+                "Unique source timestamps are reconciled across API and DB fallback. The final "
+                "merged series is compared against the exact API-first/SQLite-fallback row choice "
+                "at each timestamp, and exact Collector-linked rows are separated into selected "
+                "SQLite rows versus API-shadowed overlaps. Raw duplicate and invalid source rows "
+                "are reported separately. This proves in-memory row-selection precedence, not a "
+                "hash of the local SQLite file, coverage completeness, signal quality or exchange fills. "
+                "Exact capture_run links remain separately reported; missing links stay UNKNOWN."
             ),
         }
 
