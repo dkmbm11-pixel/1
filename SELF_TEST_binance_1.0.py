@@ -13945,6 +13945,78 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["entry_stop_logic_changed"])
         self.assertFalse(audit["replay_engine_rerun"])
 
+    def test_candidate_time_feature_review_does_not_promote_score_rr_or_choch_filters(self):
+        low_age1 = self._valid_case()
+        low_age1["setup_id"] = "REVERSAL:LONG:LOW_AGE1"
+        low_age1["candidate_context"].update({
+            "score": 70,
+            "risk_reward_1": 2.5,
+            "choch_confirmed": True,
+            "choch_1h_confirmed": False,
+        })
+        low_age1["entry_failure_diagnosis"] = {
+            "diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+        }
+
+        low_age2 = self._valid_case()
+        low_age2["setup_id"] = "REVERSAL:LONG:LOW_AGE2"
+        low_age2["candidate_context"].update({
+            "reversal_event_age_15m_bars": 2,
+            "score": 68,
+            "risk_reward_1": 3.0,
+            "choch_confirmed": False,
+            "choch_1h_confirmed": False,
+        })
+        low_age2["entry_failure_diagnosis"] = {
+            "diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+        }
+
+        tp1_age1 = self._valid_case()
+        tp1_age1["setup_id"] = "REVERSAL:LONG:TP1_AGE1"
+        tp1_age1["candidate_context"].update({
+            "score": 70,
+            "risk_reward_1": 1.8,
+            "choch_confirmed": False,
+            "choch_1h_confirmed": False,
+        })
+        tp1_age1["outcome"] = "TP2_REACHED_AFTER_TP1"
+
+        tp1_age2 = self._valid_case()
+        tp1_age2["setup_id"] = "REVERSAL:LONG:TP1_AGE2"
+        tp1_age2["candidate_context"].update({
+            "reversal_event_age_15m_bars": 2,
+            "score": 68,
+            "risk_reward_1": 2.1,
+            "choch_confirmed": False,
+            "choch_1h_confirmed": False,
+        })
+        tp1_age2["outcome"] = "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([low_age1, low_age2, tp1_age1, tp1_age2])
+        )
+        discriminator = audit["outcome_separation_audit"]["post_entry_stop_diagnosis"][
+            "early_reversal_stop_cause_audit"
+        ]["candidate_vs_tp1_discriminator_audit"]
+        review = discriminator["candidate_time_feature_review"]
+        self.assertEqual(review["cohort_counts"], {"LOW_PROGRESS_STOP": 2, "TP1_WINNER": 2})
+        self.assertEqual(review["event_age_15m_bars"]["LOW_PROGRESS_STOP"]["AGE_2_PLUS"], 1)
+        self.assertEqual(review["event_age_15m_bars"]["TP1_WINNER"]["AGE_2_PLUS"], 1)
+        self.assertEqual(review["candidate_score"]["LOW_PROGRESS_STOP"]["median"], 69.0)
+        self.assertEqual(review["candidate_score"]["TP1_WINNER"]["median"], 69.0)
+        self.assertEqual(review["planned_risk_reward_1"]["LOW_PROGRESS_STOP"]["median"], 2.75)
+        self.assertEqual(review["planned_risk_reward_1"]["TP1_WINNER"]["median"], 1.95)
+        self.assertEqual(review["choch"]["15M"]["LOW_PROGRESS_STOP"]["confirmed_count"], 1)
+        self.assertEqual(review["choch"]["15M"]["TP1_WINNER"]["confirmed_count"], 0)
+        self.assertEqual(review["choch"]["1H"]["LOW_PROGRESS_STOP"]["confirmed_count"], 0)
+        self.assertIn("NO_FILTER_PROMOTION", review["research_conclusion"])
+        panel = REPLAY_RENDERER.build_reversal_quality_gate_panel(audit)
+        self.assertIn("Candidate-Time Feature Review", panel)
+        self.assertIn("candidateTimeFeatureReview", panel)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+        self.assertFalse(audit["replay_engine_rerun"])
+
     def test_reversal_filter_walk_forward_releases_only_strictly_prior_events_and_batches_same_time_peers(self):
         base_ms = int(datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
