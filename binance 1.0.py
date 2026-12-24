@@ -113,7 +113,7 @@ except (ModuleNotFoundError, ImportError) as import_error:
         isinstance(import_error, ImportError)
         and any(
             name in str(import_error)
-            for name in ("read_key_liquidation_snapshots", "inspect_database_inventory")
+            for name in ("DATABASE_REPOSITORY", "read_key_liquidation_snapshots", "inspect_database_inventory")
         )
     )
     if not (missing_module or missing_new_database_api):
@@ -32766,7 +32766,7 @@ class App:
         )
         self.upload_report_button.pack(side="left", padx=(0, 5))
         self.auto_upload_report_check = ttk.Checkbutton(
-            analysis_top, text="TỰ UPLOAD REPORT",
+            analysis_top, text="TỰ UPLOAD REPORT + DB",
             variable=self.auto_upload_report_var,
             command=self._save_auto_upload_report_setting,
         )

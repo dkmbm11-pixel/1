@@ -1077,7 +1077,8 @@ def main(argv=None):
                 "Open Binance 1.0, save the GitHub token, or use --local for explicit local-only mode."
             )
     collector_source = (
-        "GITHUB_ACTIONS" if str(os.environ.get("GITHUB_ACTIONS") or "").lower() == "true"
+        "LOCAL_WINDOWS" if args.local and os.name == "nt"
+        else "GITHUB_ACTIONS" if str(os.environ.get("GITHUB_ACTIONS") or "").lower() == "true"
         else "LOCAL_WINDOWS" if os.name == "nt" else "LOCAL"
     )
     result = collect(
