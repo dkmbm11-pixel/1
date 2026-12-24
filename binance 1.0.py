@@ -19484,11 +19484,6 @@ class HistoricalReplayEngine:
                     "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
                     "label": "V2 Candidate " + item["setup_id"], "kind": "candidate",
                 })
-            if item.get("entry_time_ms") is not None and item.get("entry_price") is not None:
-                entry_markers.append({
-                    "time_ms": item["entry_time_ms"], "price": item["entry_price"],
-                    "label": "Estimated Entry " + item["setup_id"], "kind": "entry",
-                })
 
         def event_category(event_type):
             key = str(event_type or "").upper()
@@ -19606,8 +19601,6 @@ class HistoricalReplayEngine:
             for item in nearby:
                 if item.get("candidate_time_ms") is not None and item.get("candidate_price") is not None:
                     markers.append({"time_ms": item["candidate_time_ms"], "price": item["candidate_price"], "label": "Candidate " + item["setup_id"], "kind": "candidate"})
-                if item.get("entry_time_ms") is not None and item.get("entry_price") is not None:
-                    markers.append({"time_ms": item["entry_time_ms"], "price": item["entry_price"], "label": "Entry " + item["setup_id"], "kind": "entry"})
                 for field, label in (("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
                     level = num(item.get(field))
                     if level is not None and not any(abs(line["price"] - level) < 1e-9 for line in lines):
@@ -19635,11 +19628,6 @@ class HistoricalReplayEngine:
                 markers.append({
                     "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
                     "label": "V2 Candidate " + item["setup_id"], "kind": "candidate",
-                })
-            if item.get("entry_price") is not None:
-                markers.append({
-                    "time_ms": entry_ms, "price": item["entry_price"],
-                    "label": "Estimated Entry " + item["setup_id"], "kind": "entry",
                 })
             lines = []
             for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
@@ -19679,11 +19667,6 @@ class HistoricalReplayEngine:
                     "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
                     "label": "V2 Candidate", "kind": "candidate",
                 })
-            if item.get("entry_price") is not None:
-                markers.append({
-                    "time_ms": entry_ms, "price": item["entry_price"],
-                    "label": "Estimated Entry", "kind": "entry",
-                })
             lines = []
             for field, label in (("entry_price", "Entry"), ("stop_loss", "SL"), ("take_profit_1", "TP1"), ("take_profit_2", "TP2")):
                 level = num(item.get(field))
@@ -19722,11 +19705,6 @@ class HistoricalReplayEngine:
                 markers.append({
                     "time_ms": item["candidate_time_ms"], "price": item["candidate_price"],
                     "label": "V2 Candidate", "kind": "candidate",
-                })
-            if item.get("entry_price") is not None:
-                markers.append({
-                    "time_ms": entry_ms, "price": item["entry_price"],
-                    "label": "Estimated Entry", "kind": "entry",
                 })
             if item.get("stop_loss") is not None:
                 markers.append({
@@ -20051,7 +20029,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 </div></div>
 <div class="panel"><canvas id="chart" width="1600" height="680"></canvas><div class="legend">
 <span><i class="dot" style="background:#eab308"></i>Major</span><span><i class="dot" style="background:#a78bfa"></i>Intermediate</span>
-<span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span><span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>
+<span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span>
 <span><i class="dot" style="background:#fb7185"></i>Stop touch</span><span><i class="dot" style="background:#facc15"></i>Post-Stop reclaim close</span><span><i class="dot" style="background:#34d399"></i>TP1 after Stop</span>
 <span><i class="dot" style="background:#fb7185"></i>Reversal / system event (category colors)</span></div><div id="caption" class="muted"></div></div>
 <div class="panel"><h2>System event history</h2><div id="eventCount" class="muted">Loading events...</div>
@@ -20135,8 +20113,8 @@ function renderEfdStopTouchProfile(){
 renderEfdStopTouchProfile();
 const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
 const categoryEnabled=category=>{const el=document.querySelector('[data-event-category="'+category+'"]');return !!(el&&el.checked);};
-const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316",stop:"#fb7185",reclaim:"#facc15",tp1_hit:"#34d399"}[x.kind]||"#94a3b8");
-function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="system"||categoryEnabled(x.category));}
+const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",stop:"#fb7185",reclaim:"#facc15",tp1_hit:"#34d399"}[x.kind]||"#94a3b8");
+function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="entry"&&(x.kind!=="system"||categoryEnabled(x.category)));}
 function config(){
  const mode=$("view").value;
  if(mode==="4h"){
@@ -20166,7 +20144,7 @@ function draw(){
  const step=W/Math.max(1,bars.length),body=Math.max(2,Math.min(16,step*.68));
  bars.forEach(x=>{const px=xp(x.time_ms),up=x.close>=x.open,co=up?"#22c55e":"#ef4444";ctx.strokeStyle=co;ctx.beginPath();ctx.moveTo(px,yp(x.high));ctx.lineTo(px,yp(x.low));ctx.stroke();ctx.fillStyle=co;ctx.fillRect(px-body/2,Math.min(yp(x.open),yp(x.close)),body,Math.max(1,Math.abs(yp(x.open)-yp(x.close))));});
  (c.lines||[]).forEach(x=>{const y=yp(x.price);ctx.strokeStyle=x.kind==="sl"?"#fb7185":(x.kind==="tp1"||x.kind==="tp2")?"#34d399":"#eab308";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+W,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(x.label+" "+Number(x.price).toFixed(2),L+8,Math.max(T+12,y-5));});
- (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=markerColor(x);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:4),0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
+ (c.markers||[]).forEach(x=>{if(!Number.isFinite(x.time_ms)||!Number.isFinite(x.price)||x.time_ms<first||x.time_ms>last)return;const px=xp(x.time_ms),py=yp(x.price);ctx.fillStyle=markerColor(x);ctx.beginPath();ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:4),0,Math.PI*2);ctx.fill();if(x.kind==="major"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){ctx.font="11px Segoe UI";ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));}});
  ctx.fillStyle="#9fb0c5";for(let i=0;i<=5;i++){const d=new Date(first+span*i/5);ctx.fillText(d.toISOString().slice(0,16).replace("T"," "),L+W*i/5-34,T+H+26);}
 }
 function refresh(){
