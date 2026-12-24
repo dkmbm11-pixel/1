@@ -15093,6 +15093,11 @@ class HistoricalReplayProvider:
                 database_expected_cadence_ms=db_cadence_ms,
                 api_expected_cadence_ms=api_cadence_ms,
             )
+            source_audit[key]["source_selection_audit"] = (
+                cls._historical_metric_source_selection_audit(
+                    db_items, api_items, context[key], timestamp_field,
+                )
+            )
             source_audit[key]["database_capture_provenance"] = (
                 cls._capture_run_provenance_audit(db_items)
             )
@@ -15607,6 +15612,146 @@ class HistoricalReplayProvider:
         return audit
 
     @staticmethod
+    def _historical_metric_source_selection_audit(
+        database_rows, api_rows, merged_rows, timestamp_field,
+    ):
+        """Prove which API/DB row won each exact-timestamp merge in the consumed series."""
+        if merged_rows is None:
+            return {
+                "version": "HISTORICAL_METRIC_SOURCE_SELECTION_1.0",
+                "status": "NOT_VERIFIED_NO_MERGED_ROWS",
+                "database_rows_selected": 0,
+                "api_rows_selected": 0,
+                "overlap_rows_api_preferred": 0,
+                "latest_collector_capture_run_id": None,
+                "latest_collector_rows_in_database": 0,
+                "latest_collector_rows_selected_from_database": 0,
+                "latest_collector_rows_shadowed_by_api": 0,
+                "merge_mismatch_count": None,
+                "policy": "No merged series was supplied to the audit; row selection cannot be verified.",
+            }
+
+        def indexed_rows(rows):
+            indexed = {}
+            invalid_count = 0
+            for row in rows or []:
+                if not isinstance(row, dict):
+                    invalid_count += 1
+                    continue
+                try:
+                    stamp = int(row.get(timestamp_field))
+                except (TypeError, ValueError, OverflowError):
+                    invalid_count += 1
+                    continue
+                indexed[stamp] = dict(row)
+            return indexed, invalid_count
+
+        database_by_stamp, database_invalid = indexed_rows(database_rows)
+        api_by_stamp, api_invalid = indexed_rows(api_rows)
+        merged_by_stamp, merged_invalid = indexed_rows(merged_rows)
+        database_stamps = set(database_by_stamp)
+        api_stamps = set(api_by_stamp)
+        expected_stamps = database_stamps | api_stamps
+        overlap_stamps = database_stamps & api_stamps
+        database_only = database_stamps - api_stamps
+
+        mismatch_stamps = []
+        for stamp in sorted(expected_stamps):
+            expected = api_by_stamp[stamp] if stamp in api_by_stamp else database_by_stamp[stamp]
+            if merged_by_stamp.get(stamp) != expected:
+                mismatch_stamps.append(stamp)
+
+        missing_stamps = expected_stamps - set(merged_by_stamp)
+        unexpected_stamps = set(merged_by_stamp) - expected_stamps
+        duplicate_merged_rows = max(0, len(list(merged_rows or [])) - len(merged_by_stamp))
+
+        collector_run_rows = {}
+        for stamp, row in database_by_stamp.items():
+            provenance = row.get("_source_provenance")
+            provenance = provenance if isinstance(provenance, dict) else {}
+            records = provenance.get("source_records")
+            if not isinstance(records, list):
+                records = [provenance]
+            for record in records:
+                if not isinstance(record, dict):
+                    continue
+                run_id = str(record.get("capture_run_id") or "")
+                run_status = str(record.get("capture_run_status") or "").upper()
+                collector = str(record.get("collector") or "").strip()
+                link_status = str(record.get("capture_run_link_status") or "").upper()
+                if not run_id or not collector or not run_status.startswith("COLLECTOR_"):
+                    continue
+                if link_status != "EXACT_CAPTURED_AT_MATCH":
+                    continue
+                try:
+                    captured_at_ms = int(record.get("captured_at_ms"))
+                except (TypeError, ValueError, OverflowError):
+                    captured_at_ms = 0
+                group = collector_run_rows.setdefault(run_id, {
+                    "captured_at_ms": captured_at_ms,
+                    "database_timestamps": set(),
+                })
+                group["captured_at_ms"] = max(group["captured_at_ms"], captured_at_ms)
+                group["database_timestamps"].add(stamp)
+
+        latest_run_id = None
+        if collector_run_rows:
+            latest_run_id = max(
+                collector_run_rows,
+                key=lambda run_id: (
+                    collector_run_rows[run_id]["captured_at_ms"], run_id,
+                ),
+            )
+        latest_timestamps = (
+            collector_run_rows[latest_run_id]["database_timestamps"]
+            if latest_run_id else set()
+        )
+        latest_selected_db = sum(1 for stamp in latest_timestamps if stamp in database_only)
+        latest_shadowed_api = sum(1 for stamp in latest_timestamps if stamp in overlap_stamps)
+
+        checks = {
+            "merged_timestamps_match_api_database_union": (
+                not missing_stamps and not unexpected_stamps
+            ),
+            "merged_rows_follow_api_first_precedence": not mismatch_stamps,
+            "merged_rows_have_unique_timestamps": duplicate_merged_rows == 0,
+            "merged_rows_have_valid_timestamps": merged_invalid == 0,
+            "source_rows_have_valid_timestamps": database_invalid == 0 and api_invalid == 0,
+        }
+        failed_checks = [name for name, passed in checks.items() if not passed]
+        return {
+            "version": "HISTORICAL_METRIC_SOURCE_SELECTION_1.0",
+            "status": "PASS" if not failed_checks else "FAIL",
+            "database_rows_available": len(database_by_stamp),
+            "api_rows_available": len(api_by_stamp),
+            "merged_rows_observed": len(merged_by_stamp),
+            "merged_rows_expected": len(expected_stamps),
+            "database_rows_selected": len(database_only),
+            "api_rows_selected": len(api_stamps),
+            "overlap_rows_api_preferred": len(overlap_stamps),
+            "latest_collector_capture_run_id": latest_run_id,
+            "latest_collector_rows_in_database": len(latest_timestamps),
+            "latest_collector_rows_selected_from_database": latest_selected_db,
+            "latest_collector_rows_shadowed_by_api": latest_shadowed_api,
+            "merge_mismatch_count": len(mismatch_stamps),
+            "merge_mismatch_timestamp_samples": mismatch_stamps[:10],
+            "missing_merged_timestamp_count": len(missing_stamps),
+            "unexpected_merged_timestamp_count": len(unexpected_stamps),
+            "duplicate_merged_row_count": duplicate_merged_rows,
+            "invalid_timestamp_count": database_invalid + api_invalid + merged_invalid,
+            "checks": checks,
+            "failed_checks": failed_checks,
+            "policy": (
+                "The final merged metric series is compared against the exact API and SQLite "
+                "rows passed to the merge. API wins exact timestamp overlaps; SQLite is selected "
+                "only at timestamps absent from API. Latest Collector rows are counted by exact "
+                "capture_run provenance and separated into selected SQLite rows versus API-shadowed "
+                "overlaps. This proves row-selection precedence for this in-memory Replay input; "
+                "it does not hash the SQLite file or establish exchange fills."
+            ),
+        }
+
+    @staticmethod
     def _capture_run_provenance_audit(rows):
         """Summarize exact capture-run links carried by SQLite rows used in Replay."""
         rows = list(rows or [])
@@ -15733,6 +15878,8 @@ class HistoricalReplayProvider:
             failed = list(item.get("integrity_failed_checks") or [])
             check_count += len(checks)
             failed_check_count += len(failed)
+            selection = item.get("source_selection_audit")
+            selection = selection if isinstance(selection, dict) else None
             datasets[str(key)] = {
                 "status": item.get("integrity_status", "NOT_AUDITED"),
                 "check_count": len(checks),
@@ -15746,12 +15893,19 @@ class HistoricalReplayProvider:
                 "database_rows_invalid_timestamp": item.get("database_rows_invalid_timestamp", 0),
                 "database_duplicate_timestamp_rows": item.get("database_duplicate_timestamp_rows", 0),
                 "merged_unique_rows": item.get("merged_unique_rows", 0),
+                "source_selection_audit": selection,
                 "database_capture_provenance": item.get("database_capture_provenance") or {},
             }
         statuses = [item["status"] for item in datasets.values()]
+        selection_failures = sum(
+            1 for item in datasets.values()
+            if isinstance(item.get("source_selection_audit"), dict)
+            and item["source_selection_audit"].get("status") == "FAIL"
+        )
         status = (
             "NOT_AUDITED" if not datasets
-            else "PASS" if all(value == "PASS" for value in statuses) and failed_check_count == 0
+            else "PASS" if all(value == "PASS" for value in statuses)
+            and failed_check_count == 0 and selection_failures == 0
             else "FAIL"
         )
         return {
