@@ -12713,6 +12713,12 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report([case]))
         self.assertEqual(audit["cases"][0]["decision"], "WAIT")
         self.assertEqual(audit["missing_candidate_context_count"], 1)
+        self.assertEqual(audit["missing_candidate_context_by_source"], {
+            "REVERSAL_EARLY": 0, "REVERSAL_CONFIRMED": 1,
+        })
+        self.assertTrue(any(
+            "1 REVERSAL_CONFIRMED" in item for item in audit["limitations"]
+        ))
         self.assertEqual(audit["status"], "PARTIAL_CONTEXT")
 
     def test_snapshot_after_candidate_is_rejected_as_lookahead_risk(self):
