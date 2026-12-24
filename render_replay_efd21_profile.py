@@ -2988,6 +2988,7 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         _outcome_row("Fresh age 1 + intraday mixed", scenarios.get("FRESH_AGE_1_AND_INTRADAY_MIXED") or {}),
         _outcome_row("Fresh age 1 + intraday mixed + flow support", scenarios.get("FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT") or {}),
     ]
+    post_stop = separation.get("post_entry_stop_diagnosis") or {}
     early_stop_audit = post_stop.get("early_reversal_stop_cause_audit") or {}
     early_stop_rows = []
     early_age_order = {"1": 0, "2": 1, "3": 2, "4+": 3, "UNKNOWN": 4}
@@ -3019,7 +3020,6 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + str((early_stop_audit.get("candidate_snapshot_status_counts") or {}).get("AFTER_CANDIDATE", 0))
         + ". " + str(early_stop_audit.get("interpretation_policy") or "")
     )
-    post_stop = separation.get("post_entry_stop_diagnosis") or {}
     separation_note = (
         "Outcome separation is descriptive only. Resolved-only stop rate excludes "
         "unresolved/ambiguous cases. Post-entry Stop diagnoses: "
