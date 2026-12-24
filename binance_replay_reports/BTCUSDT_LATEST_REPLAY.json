@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1017.9,
+      "age_minutes": 1021.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:05:43.033000+00:00",
+      "as_of_utc": "2026-12-24T11:09:04.826000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T11:05:43.033000+00:00"
+        "as_of_utc": "2026-12-24T11:09:04.826000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -394247,6 +394247,165 @@
             }
           }
         },
+        "adaptive_walk_forward": {
+          "status": "READY",
+          "selection_model": "CHRONOLOGICAL_WALK_FORWARD_TRAILING_EXPECTANCY",
+          "selection_policy": "For each candidate, select only from each method's prior rolling window. Require at least the configured number of known candidate outcomes and resolved trades. A known no-entry candidate contributes 0R and is separately tagged; unresolved, open, ambiguous, truncated and data-gap cases do not train the selector. If every qualified method has non-positive expectancy, choose NO_TRADE. Ties prefer Early, then shallower pullbacks. Current-candidate outcomes are appended only after its selection.",
+          "reward_proxy_policy": "Diagnostic TP1-only R proxy: resolved STOP=-1R; resolved TP1=the setup's RR1; fully observed no-entry=0R. This is not realized PnL, does not model partial exits, TP2 management, fees, spread or slippage.",
+          "history_window": 20,
+          "minimum_history_observations": 10,
+          "minimum_history_trades": 5,
+          "candidate_count": 73,
+          "warmup_candidate_count": 13,
+          "walk_forward_decision_count": 60,
+          "known_out_of_sample_count": 52,
+          "unresolved_out_of_sample_count": 8,
+          "trade_count": 28,
+          "no_trade_count": 24,
+          "missed_tp1_before_entry_count": 3,
+          "stop_count": 19,
+          "tp1_count": 9,
+          "cumulative_reward_r_proxy": 7.2169,
+          "mean_reward_r_proxy_per_candidate": 0.1388,
+          "mean_reward_r_proxy_per_trade": 0.2577,
+          "selected_method_counts": {
+            "EARLY": 2,
+            "PULLBACK_25": 0,
+            "PULLBACK_38P2": 16,
+            "PULLBACK_50": 35,
+            "NO_TRADE_WARMUP": 13,
+            "NO_TRADE_NON_POSITIVE_EXPECTANCY": 7
+          },
+          "fixed_method_benchmarks": {
+            "EARLY": {
+              "known_candidate_count": 49,
+              "trade_count": 49,
+              "no_trade_count": 0,
+              "missed_tp1_before_entry_count": 0,
+              "stop_count": 35,
+              "tp1_count": 14,
+              "cumulative_reward_r_proxy": 2.7611,
+              "mean_reward_r_proxy_per_candidate": 0.0563,
+              "mean_reward_r_proxy_per_trade": 0.0563
+            },
+            "PULLBACK_25": {
+              "known_candidate_count": 49,
+              "trade_count": 30,
+              "no_trade_count": 19,
+              "missed_tp1_before_entry_count": 3,
+              "stop_count": 19,
+              "tp1_count": 11,
+              "cumulative_reward_r_proxy": 0.6213,
+              "mean_reward_r_proxy_per_candidate": 0.0127,
+              "mean_reward_r_proxy_per_trade": 0.0207
+            },
+            "PULLBACK_38P2": {
+              "known_candidate_count": 49,
+              "trade_count": 29,
+              "no_trade_count": 20,
+              "missed_tp1_before_entry_count": 4,
+              "stop_count": 19,
+              "tp1_count": 10,
+              "cumulative_reward_r_proxy": 5.141,
+              "mean_reward_r_proxy_per_candidate": 0.1049,
+              "mean_reward_r_proxy_per_trade": 0.1773
+            },
+            "PULLBACK_50": {
+              "known_candidate_count": 53,
+              "trade_count": 29,
+              "no_trade_count": 24,
+              "missed_tp1_before_entry_count": 4,
+              "stop_count": 19,
+              "tp1_count": 10,
+              "cumulative_reward_r_proxy": 12.0228,
+              "mean_reward_r_proxy_per_candidate": 0.2268,
+              "mean_reward_r_proxy_per_trade": 0.4146
+            }
+          },
+          "weekly_walk_forward": {
+            "2026-W48": {
+              "decision_count": 5,
+              "known_outcome_count": 4,
+              "unresolved_outcome_count": 1,
+              "trade_count": 2,
+              "no_trade_count": 2,
+              "stop_count": 2,
+              "tp1_count": 0,
+              "missed_tp1_before_entry_count": 1,
+              "selected_method_counts": {
+                "EARLY": 1,
+                "PULLBACK_38P2": 4
+              }
+            },
+            "2026-W49": {
+              "decision_count": 16,
+              "known_outcome_count": 11,
+              "unresolved_outcome_count": 5,
+              "trade_count": 9,
+              "no_trade_count": 2,
+              "stop_count": 5,
+              "tp1_count": 4,
+              "missed_tp1_before_entry_count": 0,
+              "selected_method_counts": {
+                "PULLBACK_38P2": 12,
+                "PULLBACK_50": 4
+              }
+            },
+            "2026-W50": {
+              "decision_count": 18,
+              "known_outcome_count": 16,
+              "unresolved_outcome_count": 2,
+              "trade_count": 9,
+              "no_trade_count": 7,
+              "stop_count": 5,
+              "tp1_count": 4,
+              "missed_tp1_before_entry_count": 0,
+              "selected_method_counts": {
+                "PULLBACK_50": 18
+              }
+            },
+            "2026-W51": {
+              "decision_count": 15,
+              "known_outcome_count": 15,
+              "unresolved_outcome_count": 0,
+              "trade_count": 6,
+              "no_trade_count": 9,
+              "stop_count": 5,
+              "tp1_count": 1,
+              "missed_tp1_before_entry_count": 2,
+              "selected_method_counts": {
+                "PULLBACK_50": 12,
+                "NO_TRADE_NON_POSITIVE_EXPECTANCY": 3
+              }
+            },
+            "2026-W52": {
+              "decision_count": 6,
+              "known_outcome_count": 6,
+              "unresolved_outcome_count": 0,
+              "trade_count": 2,
+              "no_trade_count": 4,
+              "stop_count": 2,
+              "tp1_count": 0,
+              "missed_tp1_before_entry_count": 0,
+              "selected_method_counts": {
+                "EARLY": 1,
+                "NO_TRADE_NON_POSITIVE_EXPECTANCY": 4,
+                "PULLBACK_50": 1
+              }
+            }
+          },
+          "same_timestamp_candidate_group_count": 0,
+          "same_timestamp_batching_policy": "All candidates sharing candidate_time_ms are selected from identical strictly-earlier history; all peer outcomes are appended only after every candidate at that timestamp is evaluated.",
+          "verified_fill_count": 0,
+          "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+          "limitations": [
+            "The trailing selector uses only prior outcomes and appends a candidate outcome after selection; this is chronological walk-forward, not an independent external data window.",
+            "The fixed-method benchmark denominators vary because each method has a different number of known outcomes; read known_candidate_count beside every mean.",
+            "Reward is a TP1-only R proxy and is not realized PnL; partial exits, TP2 management, fees, spread and slippage are not modeled.",
+            "Unresolved outcomes do not train the selector; no-entry candidates that are fully observed contribute 0R under the saved selector policy.",
+            "OHLC touch outcomes are not verified exchange fills."
+          ]
+        },
         "tradeoff_readout": {
           "lowest_stop_rate_depth": "PULLBACK_25",
           "highest_tp1_retention_depth": "PULLBACK_25",
@@ -394589,6 +394748,165 @@
             }
           }
         }
+      },
+      "adaptive_walk_forward": {
+        "status": "READY",
+        "selection_model": "CHRONOLOGICAL_WALK_FORWARD_TRAILING_EXPECTANCY",
+        "selection_policy": "For each candidate, select only from each method's prior rolling window. Require at least the configured number of known candidate outcomes and resolved trades. A known no-entry candidate contributes 0R and is separately tagged; unresolved, open, ambiguous, truncated and data-gap cases do not train the selector. If every qualified method has non-positive expectancy, choose NO_TRADE. Ties prefer Early, then shallower pullbacks. Current-candidate outcomes are appended only after its selection.",
+        "reward_proxy_policy": "Diagnostic TP1-only R proxy: resolved STOP=-1R; resolved TP1=the setup's RR1; fully observed no-entry=0R. This is not realized PnL, does not model partial exits, TP2 management, fees, spread or slippage.",
+        "history_window": 20,
+        "minimum_history_observations": 10,
+        "minimum_history_trades": 5,
+        "candidate_count": 73,
+        "warmup_candidate_count": 13,
+        "walk_forward_decision_count": 60,
+        "known_out_of_sample_count": 52,
+        "unresolved_out_of_sample_count": 8,
+        "trade_count": 28,
+        "no_trade_count": 24,
+        "missed_tp1_before_entry_count": 3,
+        "stop_count": 19,
+        "tp1_count": 9,
+        "cumulative_reward_r_proxy": 7.2169,
+        "mean_reward_r_proxy_per_candidate": 0.1388,
+        "mean_reward_r_proxy_per_trade": 0.2577,
+        "selected_method_counts": {
+          "EARLY": 2,
+          "PULLBACK_25": 0,
+          "PULLBACK_38P2": 16,
+          "PULLBACK_50": 35,
+          "NO_TRADE_WARMUP": 13,
+          "NO_TRADE_NON_POSITIVE_EXPECTANCY": 7
+        },
+        "fixed_method_benchmarks": {
+          "EARLY": {
+            "known_candidate_count": 49,
+            "trade_count": 49,
+            "no_trade_count": 0,
+            "missed_tp1_before_entry_count": 0,
+            "stop_count": 35,
+            "tp1_count": 14,
+            "cumulative_reward_r_proxy": 2.7611,
+            "mean_reward_r_proxy_per_candidate": 0.0563,
+            "mean_reward_r_proxy_per_trade": 0.0563
+          },
+          "PULLBACK_25": {
+            "known_candidate_count": 49,
+            "trade_count": 30,
+            "no_trade_count": 19,
+            "missed_tp1_before_entry_count": 3,
+            "stop_count": 19,
+            "tp1_count": 11,
+            "cumulative_reward_r_proxy": 0.6213,
+            "mean_reward_r_proxy_per_candidate": 0.0127,
+            "mean_reward_r_proxy_per_trade": 0.0207
+          },
+          "PULLBACK_38P2": {
+            "known_candidate_count": 49,
+            "trade_count": 29,
+            "no_trade_count": 20,
+            "missed_tp1_before_entry_count": 4,
+            "stop_count": 19,
+            "tp1_count": 10,
+            "cumulative_reward_r_proxy": 5.141,
+            "mean_reward_r_proxy_per_candidate": 0.1049,
+            "mean_reward_r_proxy_per_trade": 0.1773
+          },
+          "PULLBACK_50": {
+            "known_candidate_count": 53,
+            "trade_count": 29,
+            "no_trade_count": 24,
+            "missed_tp1_before_entry_count": 4,
+            "stop_count": 19,
+            "tp1_count": 10,
+            "cumulative_reward_r_proxy": 12.0228,
+            "mean_reward_r_proxy_per_candidate": 0.2268,
+            "mean_reward_r_proxy_per_trade": 0.4146
+          }
+        },
+        "weekly_walk_forward": {
+          "2026-W48": {
+            "decision_count": 5,
+            "known_outcome_count": 4,
+            "unresolved_outcome_count": 1,
+            "trade_count": 2,
+            "no_trade_count": 2,
+            "stop_count": 2,
+            "tp1_count": 0,
+            "missed_tp1_before_entry_count": 1,
+            "selected_method_counts": {
+              "EARLY": 1,
+              "PULLBACK_38P2": 4
+            }
+          },
+          "2026-W49": {
+            "decision_count": 16,
+            "known_outcome_count": 11,
+            "unresolved_outcome_count": 5,
+            "trade_count": 9,
+            "no_trade_count": 2,
+            "stop_count": 5,
+            "tp1_count": 4,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {
+              "PULLBACK_38P2": 12,
+              "PULLBACK_50": 4
+            }
+          },
+          "2026-W50": {
+            "decision_count": 18,
+            "known_outcome_count": 16,
+            "unresolved_outcome_count": 2,
+            "trade_count": 9,
+            "no_trade_count": 7,
+            "stop_count": 5,
+            "tp1_count": 4,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {
+              "PULLBACK_50": 18
+            }
+          },
+          "2026-W51": {
+            "decision_count": 15,
+            "known_outcome_count": 15,
+            "unresolved_outcome_count": 0,
+            "trade_count": 6,
+            "no_trade_count": 9,
+            "stop_count": 5,
+            "tp1_count": 1,
+            "missed_tp1_before_entry_count": 2,
+            "selected_method_counts": {
+              "PULLBACK_50": 12,
+              "NO_TRADE_NON_POSITIVE_EXPECTANCY": 3
+            }
+          },
+          "2026-W52": {
+            "decision_count": 6,
+            "known_outcome_count": 6,
+            "unresolved_outcome_count": 0,
+            "trade_count": 2,
+            "no_trade_count": 4,
+            "stop_count": 2,
+            "tp1_count": 0,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {
+              "EARLY": 1,
+              "NO_TRADE_NON_POSITIVE_EXPECTANCY": 4,
+              "PULLBACK_50": 1
+            }
+          }
+        },
+        "same_timestamp_candidate_group_count": 0,
+        "same_timestamp_batching_policy": "All candidates sharing candidate_time_ms are selected from identical strictly-earlier history; all peer outcomes are appended only after every candidate at that timestamp is evaluated.",
+        "verified_fill_count": 0,
+        "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+        "limitations": [
+          "The trailing selector uses only prior outcomes and appends a candidate outcome after selection; this is chronological walk-forward, not an independent external data window.",
+          "The fixed-method benchmark denominators vary because each method has a different number of known outcomes; read known_candidate_count beside every mean.",
+          "Reward is a TP1-only R proxy and is not realized PnL; partial exits, TP2 management, fees, spread and slippage are not modeled.",
+          "Unresolved outcomes do not train the selector; no-entry candidates that are fully observed contribute 0R under the saved selector policy.",
+          "OHLC touch outcomes are not verified exchange fills."
+        ]
       },
       "tradeoff_readout": {
         "lowest_stop_rate_depth": "PULLBACK_25",
@@ -562381,7 +562699,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1017.9,
+      "age_minutes": 1021.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -562586,7 +562904,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:05:43.033000+00:00",
+      "as_of_utc": "2026-12-24T11:09:04.826000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -567222,6 +567540,165 @@
             }
           }
         },
+        "adaptive_walk_forward": {
+          "status": "READY",
+          "selection_model": "CHRONOLOGICAL_WALK_FORWARD_TRAILING_EXPECTANCY",
+          "selection_policy": "For each candidate, select only from each method's prior rolling window. Require at least the configured number of known candidate outcomes and resolved trades. A known no-entry candidate contributes 0R and is separately tagged; unresolved, open, ambiguous, truncated and data-gap cases do not train the selector. If every qualified method has non-positive expectancy, choose NO_TRADE. Ties prefer Early, then shallower pullbacks. Current-candidate outcomes are appended only after its selection.",
+          "reward_proxy_policy": "Diagnostic TP1-only R proxy: resolved STOP=-1R; resolved TP1=the setup's RR1; fully observed no-entry=0R. This is not realized PnL, does not model partial exits, TP2 management, fees, spread or slippage.",
+          "history_window": 20,
+          "minimum_history_observations": 10,
+          "minimum_history_trades": 5,
+          "candidate_count": 73,
+          "warmup_candidate_count": 13,
+          "walk_forward_decision_count": 60,
+          "known_out_of_sample_count": 52,
+          "unresolved_out_of_sample_count": 8,
+          "trade_count": 28,
+          "no_trade_count": 24,
+          "missed_tp1_before_entry_count": 3,
+          "stop_count": 19,
+          "tp1_count": 9,
+          "cumulative_reward_r_proxy": 7.2169,
+          "mean_reward_r_proxy_per_candidate": 0.1388,
+          "mean_reward_r_proxy_per_trade": 0.2577,
+          "selected_method_counts": {
+            "EARLY": 2,
+            "PULLBACK_25": 0,
+            "PULLBACK_38P2": 16,
+            "PULLBACK_50": 35,
+            "NO_TRADE_WARMUP": 13,
+            "NO_TRADE_NON_POSITIVE_EXPECTANCY": 7
+          },
+          "fixed_method_benchmarks": {
+            "EARLY": {
+              "known_candidate_count": 49,
+              "trade_count": 49,
+              "no_trade_count": 0,
+              "missed_tp1_before_entry_count": 0,
+              "stop_count": 35,
+              "tp1_count": 14,
+              "cumulative_reward_r_proxy": 2.7611,
+              "mean_reward_r_proxy_per_candidate": 0.0563,
+              "mean_reward_r_proxy_per_trade": 0.0563
+            },
+            "PULLBACK_25": {
+              "known_candidate_count": 49,
+              "trade_count": 30,
+              "no_trade_count": 19,
+              "missed_tp1_before_entry_count": 3,
+              "stop_count": 19,
+              "tp1_count": 11,
+              "cumulative_reward_r_proxy": 0.6213,
+              "mean_reward_r_proxy_per_candidate": 0.0127,
+              "mean_reward_r_proxy_per_trade": 0.0207
+            },
+            "PULLBACK_38P2": {
+              "known_candidate_count": 49,
+              "trade_count": 29,
+              "no_trade_count": 20,
+              "missed_tp1_before_entry_count": 4,
+              "stop_count": 19,
+              "tp1_count": 10,
+              "cumulative_reward_r_proxy": 5.141,
+              "mean_reward_r_proxy_per_candidate": 0.1049,
+              "mean_reward_r_proxy_per_trade": 0.1773
+            },
+            "PULLBACK_50": {
+              "known_candidate_count": 53,
+              "trade_count": 29,
+              "no_trade_count": 24,
+              "missed_tp1_before_entry_count": 4,
+              "stop_count": 19,
+              "tp1_count": 10,
+              "cumulative_reward_r_proxy": 12.0228,
+              "mean_reward_r_proxy_per_candidate": 0.2268,
+              "mean_reward_r_proxy_per_trade": 0.4146
+            }
+          },
+          "weekly_walk_forward": {
+            "2026-W48": {
+              "decision_count": 5,
+              "known_outcome_count": 4,
+              "unresolved_outcome_count": 1,
+              "trade_count": 2,
+              "no_trade_count": 2,
+              "stop_count": 2,
+              "tp1_count": 0,
+              "missed_tp1_before_entry_count": 1,
+              "selected_method_counts": {
+                "EARLY": 1,
+                "PULLBACK_38P2": 4
+              }
+            },
+            "2026-W49": {
+              "decision_count": 16,
+              "known_outcome_count": 11,
+              "unresolved_outcome_count": 5,
+              "trade_count": 9,
+              "no_trade_count": 2,
+              "stop_count": 5,
+              "tp1_count": 4,
+              "missed_tp1_before_entry_count": 0,
+              "selected_method_counts": {
+                "PULLBACK_38P2": 12,
+                "PULLBACK_50": 4
+              }
+            },
+            "2026-W50": {
+              "decision_count": 18,
+              "known_outcome_count": 16,
+              "unresolved_outcome_count": 2,
+              "trade_count": 9,
+              "no_trade_count": 7,
+              "stop_count": 5,
+              "tp1_count": 4,
+              "missed_tp1_before_entry_count": 0,
+              "selected_method_counts": {
+                "PULLBACK_50": 18
+              }
+            },
+            "2026-W51": {
+              "decision_count": 15,
+              "known_outcome_count": 15,
+              "unresolved_outcome_count": 0,
+              "trade_count": 6,
+              "no_trade_count": 9,
+              "stop_count": 5,
+              "tp1_count": 1,
+              "missed_tp1_before_entry_count": 2,
+              "selected_method_counts": {
+                "PULLBACK_50": 12,
+                "NO_TRADE_NON_POSITIVE_EXPECTANCY": 3
+              }
+            },
+            "2026-W52": {
+              "decision_count": 6,
+              "known_outcome_count": 6,
+              "unresolved_outcome_count": 0,
+              "trade_count": 2,
+              "no_trade_count": 4,
+              "stop_count": 2,
+              "tp1_count": 0,
+              "missed_tp1_before_entry_count": 0,
+              "selected_method_counts": {
+                "EARLY": 1,
+                "NO_TRADE_NON_POSITIVE_EXPECTANCY": 4,
+                "PULLBACK_50": 1
+              }
+            }
+          },
+          "same_timestamp_candidate_group_count": 0,
+          "same_timestamp_batching_policy": "All candidates sharing candidate_time_ms are selected from identical strictly-earlier history; all peer outcomes are appended only after every candidate at that timestamp is evaluated.",
+          "verified_fill_count": 0,
+          "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+          "limitations": [
+            "The trailing selector uses only prior outcomes and appends a candidate outcome after selection; this is chronological walk-forward, not an independent external data window.",
+            "The fixed-method benchmark denominators vary because each method has a different number of known outcomes; read known_candidate_count beside every mean.",
+            "Reward is a TP1-only R proxy and is not realized PnL; partial exits, TP2 management, fees, spread and slippage are not modeled.",
+            "Unresolved outcomes do not train the selector; no-entry candidates that are fully observed contribute 0R under the saved selector policy.",
+            "OHLC touch outcomes are not verified exchange fills."
+          ]
+        },
         "tradeoff_readout": {
           "lowest_stop_rate_depth": "PULLBACK_25",
           "highest_tp1_retention_depth": "PULLBACK_25",
@@ -567564,6 +568041,165 @@
             }
           }
         }
+      },
+      "adaptive_walk_forward": {
+        "status": "READY",
+        "selection_model": "CHRONOLOGICAL_WALK_FORWARD_TRAILING_EXPECTANCY",
+        "selection_policy": "For each candidate, select only from each method's prior rolling window. Require at least the configured number of known candidate outcomes and resolved trades. A known no-entry candidate contributes 0R and is separately tagged; unresolved, open, ambiguous, truncated and data-gap cases do not train the selector. If every qualified method has non-positive expectancy, choose NO_TRADE. Ties prefer Early, then shallower pullbacks. Current-candidate outcomes are appended only after its selection.",
+        "reward_proxy_policy": "Diagnostic TP1-only R proxy: resolved STOP=-1R; resolved TP1=the setup's RR1; fully observed no-entry=0R. This is not realized PnL, does not model partial exits, TP2 management, fees, spread or slippage.",
+        "history_window": 20,
+        "minimum_history_observations": 10,
+        "minimum_history_trades": 5,
+        "candidate_count": 73,
+        "warmup_candidate_count": 13,
+        "walk_forward_decision_count": 60,
+        "known_out_of_sample_count": 52,
+        "unresolved_out_of_sample_count": 8,
+        "trade_count": 28,
+        "no_trade_count": 24,
+        "missed_tp1_before_entry_count": 3,
+        "stop_count": 19,
+        "tp1_count": 9,
+        "cumulative_reward_r_proxy": 7.2169,
+        "mean_reward_r_proxy_per_candidate": 0.1388,
+        "mean_reward_r_proxy_per_trade": 0.2577,
+        "selected_method_counts": {
+          "EARLY": 2,
+          "PULLBACK_25": 0,
+          "PULLBACK_38P2": 16,
+          "PULLBACK_50": 35,
+          "NO_TRADE_WARMUP": 13,
+          "NO_TRADE_NON_POSITIVE_EXPECTANCY": 7
+        },
+        "fixed_method_benchmarks": {
+          "EARLY": {
+            "known_candidate_count": 49,
+            "trade_count": 49,
+            "no_trade_count": 0,
+            "missed_tp1_before_entry_count": 0,
+            "stop_count": 35,
+            "tp1_count": 14,
+            "cumulative_reward_r_proxy": 2.7611,
+            "mean_reward_r_proxy_per_candidate": 0.0563,
+            "mean_reward_r_proxy_per_trade": 0.0563
+          },
+          "PULLBACK_25": {
+            "known_candidate_count": 49,
+            "trade_count": 30,
+            "no_trade_count": 19,
+            "missed_tp1_before_entry_count": 3,
+            "stop_count": 19,
+            "tp1_count": 11,
+            "cumulative_reward_r_proxy": 0.6213,
+            "mean_reward_r_proxy_per_candidate": 0.0127,
+            "mean_reward_r_proxy_per_trade": 0.0207
+          },
+          "PULLBACK_38P2": {
+            "known_candidate_count": 49,
+            "trade_count": 29,
+            "no_trade_count": 20,
+            "missed_tp1_before_entry_count": 4,
+            "stop_count": 19,
+            "tp1_count": 10,
+            "cumulative_reward_r_proxy": 5.141,
+            "mean_reward_r_proxy_per_candidate": 0.1049,
+            "mean_reward_r_proxy_per_trade": 0.1773
+          },
+          "PULLBACK_50": {
+            "known_candidate_count": 53,
+            "trade_count": 29,
+            "no_trade_count": 24,
+            "missed_tp1_before_entry_count": 4,
+            "stop_count": 19,
+            "tp1_count": 10,
+            "cumulative_reward_r_proxy": 12.0228,
+            "mean_reward_r_proxy_per_candidate": 0.2268,
+            "mean_reward_r_proxy_per_trade": 0.4146
+          }
+        },
+        "weekly_walk_forward": {
+          "2026-W48": {
+            "decision_count": 5,
+            "known_outcome_count": 4,
+            "unresolved_outcome_count": 1,
+            "trade_count": 2,
+            "no_trade_count": 2,
+            "stop_count": 2,
+            "tp1_count": 0,
+            "missed_tp1_before_entry_count": 1,
+            "selected_method_counts": {
+              "EARLY": 1,
+              "PULLBACK_38P2": 4
+            }
+          },
+          "2026-W49": {
+            "decision_count": 16,
+            "known_outcome_count": 11,
+            "unresolved_outcome_count": 5,
+            "trade_count": 9,
+            "no_trade_count": 2,
+            "stop_count": 5,
+            "tp1_count": 4,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {
+              "PULLBACK_38P2": 12,
+              "PULLBACK_50": 4
+            }
+          },
+          "2026-W50": {
+            "decision_count": 18,
+            "known_outcome_count": 16,
+            "unresolved_outcome_count": 2,
+            "trade_count": 9,
+            "no_trade_count": 7,
+            "stop_count": 5,
+            "tp1_count": 4,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {
+              "PULLBACK_50": 18
+            }
+          },
+          "2026-W51": {
+            "decision_count": 15,
+            "known_outcome_count": 15,
+            "unresolved_outcome_count": 0,
+            "trade_count": 6,
+            "no_trade_count": 9,
+            "stop_count": 5,
+            "tp1_count": 1,
+            "missed_tp1_before_entry_count": 2,
+            "selected_method_counts": {
+              "PULLBACK_50": 12,
+              "NO_TRADE_NON_POSITIVE_EXPECTANCY": 3
+            }
+          },
+          "2026-W52": {
+            "decision_count": 6,
+            "known_outcome_count": 6,
+            "unresolved_outcome_count": 0,
+            "trade_count": 2,
+            "no_trade_count": 4,
+            "stop_count": 2,
+            "tp1_count": 0,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {
+              "EARLY": 1,
+              "NO_TRADE_NON_POSITIVE_EXPECTANCY": 4,
+              "PULLBACK_50": 1
+            }
+          }
+        },
+        "same_timestamp_candidate_group_count": 0,
+        "same_timestamp_batching_policy": "All candidates sharing candidate_time_ms are selected from identical strictly-earlier history; all peer outcomes are appended only after every candidate at that timestamp is evaluated.",
+        "verified_fill_count": 0,
+        "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+        "limitations": [
+          "The trailing selector uses only prior outcomes and appends a candidate outcome after selection; this is chronological walk-forward, not an independent external data window.",
+          "The fixed-method benchmark denominators vary because each method has a different number of known outcomes; read known_candidate_count beside every mean.",
+          "Reward is a TP1-only R proxy and is not realized PnL; partial exits, TP2 management, fees, spread and slippage are not modeled.",
+          "Unresolved outcomes do not train the selector; no-entry candidates that are fully observed contribute 0R under the saved selector policy.",
+          "OHLC touch outcomes are not verified exchange fills."
+        ]
       },
       "tradeoff_readout": {
         "lowest_stop_rate_depth": "PULLBACK_25",
