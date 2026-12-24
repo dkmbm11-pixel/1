@@ -13812,7 +13812,14 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         )
         cases.extend([lagged, same_time_age1, same_time_age2, later])
 
-        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report(cases))
+        report = self._report(cases)
+        report["research_audits"] = {
+            "replay_source_fingerprint_audit": {
+                "status": "FAIL",
+                "consumed_source_mismatch_count": 1,
+            },
+        }
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(report)
         discriminator = audit["outcome_separation_audit"]["post_entry_stop_diagnosis"][
             "early_reversal_stop_cause_audit"
         ]["candidate_vs_tp1_discriminator_audit"]
@@ -13823,6 +13830,10 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertEqual(walk["eligible_binary_label_count"], 16)
         self.assertEqual(walk["same_timestamp_candidate_group_count"], 1)
         self.assertTrue(walk["all_training_event_times_strictly_precede_candidate"])
+        self.assertEqual(sum(walk["selected_rule_counts"].values()), walk["candidate_count"])
+        self.assertEqual(walk["source_fingerprint_status"], "FAIL")
+        self.assertEqual(walk["consumed_source_mismatch_count"], 1)
+        self.assertFalse(walk["replay_engine_source_matches_saved_report"])
 
         peer_a = decisions["REVERSAL:LONG:SAME-TIME-AGE1"]
         peer_b = decisions["REVERSAL:LONG:SAME-TIME-AGE2"]
