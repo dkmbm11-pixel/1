@@ -21323,6 +21323,8 @@ renderEventHistory();
             "TP2_REACHED_AFTER_TP1",
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
             "TP1_THEN_STOP_BEFORE_TP2",
+            "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+            "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
         }
         stop_cases = [item for item in early_cases if item.get("outcome") == "STOP_BEFORE_TP1"]
         tp1_cases = [item for item in early_cases if item.get("outcome") in tp1_outcomes]
@@ -22804,6 +22806,8 @@ renderEventHistory();
                     "TP2_REACHED_AFTER_TP1",
                     "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
                     "TP1_THEN_STOP_BEFORE_TP2",
+                    "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+                    "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
                 ):
                     group["tp1_reached_count"] += 1
                 if outcome == "TP2_REACHED_AFTER_TP1":
@@ -24979,7 +24983,7 @@ renderEventHistory();
 
         def outcome_class(value):
             raw = str(value or "").strip().upper()
-            if "AMBIGUOUS" in raw or "DATA_GAP" in raw or raw.startswith("INVALID_"):
+            if "AMBIGUOUS" in raw or raw.startswith("INVALID_"):
                 return "UNRESOLVED"
             if raw == "STOP_BEFORE_TP1":
                 return "STOP"
@@ -24988,8 +24992,12 @@ renderEventHistory();
                 "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
                 "TP1_THEN_STOP_BEFORE_TP2",
                 "TP2_REACHED_AFTER_TP1",
+                "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+                "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
             }:
                 return "TP1"
+            if "DATA_GAP" in raw:
+                return "UNRESOLVED"
             return "UNRESOLVED"
 
         def median(values):
@@ -26159,6 +26167,8 @@ renderEventHistory();
                     "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
                     "TP1_THEN_STOP_BEFORE_TP2",
                     "TP2_REACHED_AFTER_TP1",
+                    "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+                    "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
                 }:
                     return "TP1"
                 return None
@@ -26338,8 +26348,10 @@ renderEventHistory();
                     "paired_comparison_policy": (
                         "Only setups with a resolved baseline outcome and a resolved delayed outcome are paired. "
                         "Baseline TP1 includes TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON, "
+                        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END, "
+                        "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP, "
                         "TP1_THEN_STOP_BEFORE_TP2 and TP2_REACHED_AFTER_TP1. "
-                        "Unresolved, no-entry, invalidated and ambiguous pairs are excluded."
+                        "TP2 may remain unresolved after a confirmed TP1; no-entry, invalidated and ambiguous pairs are excluded."
                     ),
                 }
 
