@@ -1117,6 +1117,36 @@ def upload_report_and_market_database_to_github(
     return result
 
 
+def sync_market_database_to_github(project_root, token, *, repository=DATABASE_REPOSITORY, months=None):
+    """Synchronize local monthly SQLite partitions without requiring an analysis report."""
+    token = str(token or "").strip()
+    if not token:
+        raise ValueError("A GitHub token is required for database synchronization.")
+    manager = MonthlyMarketDatabase(project_root)
+    requested_months = sorted(set(
+        str(month) for month in (months if months is not None else manager.list_months())
+        if re.fullmatch(r"\\d{4}-\\d{2}", str(month))
+    ))
+    if not requested_months:
+        return {
+            "status": "NO_LOCAL_DATABASE",
+            "storage": "market_database_local",
+            "months_requested": [],
+            "sync": None,
+        }
+    # Explicit DB upload includes all available local partitions on first re-enable.
+    manager.mark_pending(requested_months)
+    sync_result = sync_monthly_databases(
+        project_root, token, repository=repository, months=requested_months,
+    )
+    return {
+        "status": "SYNCED",
+        "storage": "github_release_assets",
+        "months_requested": requested_months,
+        "sync": sync_result,
+    }
+
+
 class GitHubReplayUploadError(RuntimeError):
     """Replay upload failure, optionally carrying files that already committed."""
 
@@ -32765,6 +32795,10 @@ class App:
             command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_button.pack(side="left", padx=(0, 5))
+        self.upload_database_button = ttk.Button(
+            analysis_top, text="UPLOAD DB", command=self.upload_market_database_to_github,
+        )
+        self.upload_database_button.pack(side="left", padx=(0, 5))
         self.auto_upload_report_check = ttk.Checkbutton(
             analysis_top, text="TỰ UPLOAD REPORT + DB",
             variable=self.auto_upload_report_var,
@@ -33095,7 +33129,11 @@ class App:
             full_report_tools, text="UPLOAD REPORT + DB", command=self.upload_analysis_report_to_github, state="disabled"
         )
         self.upload_report_page_button.pack(side="left", padx=(6, 0))
-        ttk.Label(full_report_tools, text="Upload Full Report + đồng bộ monthly SQLite lên GitHub Releases; bản local vẫn được giữ.",
+        self.upload_database_page_button = ttk.Button(
+            full_report_tools, text="UPLOAD DB", command=self.upload_market_database_to_github,
+        )
+        self.upload_database_page_button.pack(side="left", padx=(6, 0))
+        ttk.Label(full_report_tools, text="Upload Full Report + DB riêng biệt; monthly SQLite được backup lên GitHub Releases và vẫn giữ bản local.",
                   foreground="#666666").pack(side="left", padx=10)
         self.report_freshness_var = tk.StringVar(value=analysis_report_freshness_text(None, ""))
         self.report_freshness_label = ttk.Label(
@@ -33569,6 +33607,14 @@ class App:
                     button.configure(state=state)
                 except tk.TclError:
                     pass
+        database_state = "disabled" if getattr(self, "_github_upload_active", False) else "normal"
+        for name in ("upload_database_button", "upload_database_page_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                try:
+                    button.configure(state=database_state)
+                except tk.TclError:
+                    pass
         self._refresh_replay_upload_button()
 
     def upload_analysis_report_to_github(self, automatic=False):
@@ -33643,6 +33689,77 @@ class App:
             daemon=True,
         ).start()
         return True
+
+    def upload_market_database_to_github(self):
+        """Manually synchronize local monthly SQLite partitions without uploading a report."""
+        if getattr(self, "_github_upload_active", False):
+            return False
+        manager = MonthlyMarketDatabase(ROOT_DIR)
+        months = manager.list_months()
+        if not months:
+            messagebox.showwarning(
+                "UPLOAD DB",
+                "Không tìm thấy monthly SQLite partition trên máy này. Database local được giữ nguyên; "
+                "hãy chạy Collector hoặc ANALYZE để tạo dữ liệu trước.",
+                parent=self.root,
+            )
+            return False
+        confirmed = messagebox.askyesno(
+            "UPLOAD MARKET DATABASE TO GITHUB",
+            "Sẽ đồng bộ các monthly SQLite partition trên máy này với GitHub Releases:\\n\\n"
+            + ", ".join(months)
+            + "\\n\\nBản local vẫn được giữ. GitHub Release backup là dữ liệu công khai trong repository. "
+            "Tiếp tục upload DB?",
+            parent=self.root,
+        )
+        if not confirmed:
+            return False
+        token = getattr(self, "_github_token", None)
+        if not token:
+            token = simpledialog.askstring(
+                "GitHub authentication",
+                "Nhập Fine-grained Personal Access Token cho repo dkmbm11-pixel/1 "
+                "với Contents: Read and write. Token được mã hóa riêng bằng Windows DPAPI.",
+                parent=self.root,
+                show="*",
+            )
+            if token is None:
+                return False
+            token = str(token).strip()
+            if not token:
+                messagebox.showwarning("GitHub authentication", "Token đang trống.", parent=self.root)
+                return False
+            try:
+                save_github_token_to_file(token)
+            except Exception as storage_exc:
+                messagebox.showwarning(
+                    "GitHub token",
+                    "Không lưu được token vào file DPAPI; token chỉ còn trong RAM đến khi đóng ứng dụng.\\n\\n"
+                    f"{type(storage_exc).__name__}: {storage_exc}",
+                    parent=self.root,
+                )
+            self._github_token = token
+        self._github_upload_active = True
+        self._refresh_github_upload_buttons()
+        self.analysis_status_var.set("Đang đồng bộ monthly SQLite lên GitHub Releases…")
+        self.status.set("GitHub: đang upload Market Database; local SQLite vẫn được giữ.")
+        threading.Thread(
+            target=self._github_database_upload_worker,
+            args=(token, months),
+            name="GitHubMarketDatabaseUpload",
+            daemon=True,
+        ).start()
+        return True
+
+    def _github_database_upload_worker(self, token, months):
+        try:
+            result = sync_market_database_to_github(ROOT_DIR, token, months=months)
+            self.events.put(("github_database_upload_done", result))
+        except Exception as exc:
+            self.events.put(("github_database_upload_error", {
+                "message": f"{type(exc).__name__}: {exc}",
+                "status_code": getattr(exc, "status_code", None),
+            }))
 
     def _github_upload_worker(self, token, payload, automatic=False):
         """Upload the Full Report and synchronize monthly SQLite backups."""
@@ -37976,6 +38093,41 @@ class App:
                         )
                     self.status.set("GitHub Replay upload thất bại · " + error_text[:220])
                     messagebox.showerror("UPLOAD REPLAY REPORT · FAILED", error_text + partial)
+                elif kind == "github_database_upload_done":
+                    self._github_upload_active = False
+                    self._refresh_github_upload_buttons()
+                    result = payload if isinstance(payload, dict) else {}
+                    if result.get("status") == "SYNCED":
+                        months = result.get("months_requested") or []
+                        parts = ((result.get("sync") or {}).get("partitions") or [])
+                        message = (
+                            "Đã đồng bộ Market Database lên GitHub Releases.\\n\\n"
+                            f"Monthly partitions: {len(months)}\\n"
+                            f"Đã đồng bộ thành công: {len(parts)}\\n"
+                            "SQLite local vẫn được giữ nguyên."
+                        )
+                        self.analysis_status_var.set(
+                            f"Market Database đã đồng bộ · {len(parts)} monthly partition(s) · local preserved."
+                        )
+                        self.status.set("GitHub: Market Database SYNCED lên Releases; local SQLite được giữ.")
+                        messagebox.showinfo("UPLOAD DB · SUCCESS", message)
+                    else:
+                        self.analysis_status_var.set("Không có monthly SQLite partition để upload.")
+                        self.status.set("UPLOAD DB: không có local database partition.")
+                        messagebox.showwarning(
+                            "UPLOAD DB",
+                            "Không tìm thấy monthly SQLite partition trên máy này. Local database không bị thay đổi.",
+                        )
+                elif kind == "github_database_upload_error":
+                    self._github_upload_active = False
+                    status_code = payload.get("status_code")
+                    if status_code in (401, 403):
+                        self._github_token = None
+                    self._refresh_github_upload_buttons()
+                    error_text = str(payload.get("message") or "Không rõ lỗi")
+                    self.analysis_status_var.set("Market Database upload thất bại · " + error_text[:180])
+                    self.status.set("GitHub DB upload failed · " + error_text[:220])
+                    messagebox.showerror("UPLOAD DB · FAILED", error_text)
                 elif kind == "github_combined_upload_done":
                     self._github_upload_active = False
                     self._refresh_github_upload_buttons()

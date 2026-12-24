@@ -77,9 +77,43 @@ class ReportUploadLocalDatabaseTests(unittest.TestCase):
             self.assertEqual(result["database"]["status"], "NOT_ATTEMPTED")
             upload_database.assert_not_called()
 
+    def test_database_only_sync_does_not_require_a_successful_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            path = manager.db_path("2026-12")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE sample(value TEXT)")
+            connection.commit()
+            connection.close()
+            with patch.object(APP, "sync_monthly_databases", return_value={
+                "status": "SYNCED",
+                "partitions": [{"month": "2026-12", "status": "SYNCED"}],
+                "pending_months": [],
+            }) as upload_database:
+                result = APP.sync_market_database_to_github(temp, "test-token")
+            self.assertEqual(result["status"], "SYNCED")
+            self.assertEqual(result["months_requested"], ["2026-12"])
+            upload_database.assert_called_once_with(
+                temp, "test-token", repository=MARKET_DB.DATABASE_REPOSITORY,
+                months=["2026-12"],
+            )
+
+    def test_database_only_sync_reports_empty_local_store_without_remote_call(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(APP, "sync_monthly_databases") as upload_database:
+                result = APP.sync_market_database_to_github(temp, "test-token")
+            self.assertEqual(result["status"], "NO_LOCAL_DATABASE")
+            upload_database.assert_not_called()
+
     def test_app_exposes_report_and_database_upload_plus_replay_restore(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('text="UPLOAD REPORT + DB"', source)
+        self.assertIn('text="UPLOAD DB"', source)
+        self.assertIn("def upload_market_database_to_github(self):", source)
+        self.assertIn("sync_market_database_to_github(ROOT_DIR, token, months=months)", source)
+        self.assertIn('kind == "github_database_upload_done"', source)
+        self.assertIn('kind == "github_database_upload_error"', source)
         self.assertIn('self.upload_analysis_report_to_github(automatic=True)', source)
         self.assertIn('upload_report_and_market_database_to_github(', source)
         self.assertIn("restore_database_range(", source)
