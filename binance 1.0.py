@@ -30941,8 +30941,10 @@ renderEventHistory();
                 "ohlcv_source_audit": dataset.get("ohlcv_source_audit") or {},
                 "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
                 "binance_source_policy": dataset.get("binance_source_policy") or {
-                    "priority": "API_FIRST",
-                    "database_role": "FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
+                    "priority": "LOCAL_DATABASE_FIRST_FOR_OHLCV",
+                    "database_role": "PRIMARY_LOCAL_SOURCE",
+                    "api_role": "SECONDARY_FILL_ONLY_FOR_MISSING_OHLCV_TIMESTAMPS",
+                    "historical_metrics_priority": "API_FIRST_WITH_LOCAL_DATABASE_FILL_FOR_INCOMPLETE_COVERAGE",
                 },
             },
             "binance_vision_local_archive": {
@@ -31710,7 +31712,9 @@ class App:
             if database_restore.get("status") == "LOCAL_ONLY_NO_REMOTE_RESTORE":
                 dataset.setdefault("warnings", []).append(
                     "Market database policy is LOCAL_ONLY: Replay did not fetch GitHub Release databases. "
-                    "Only locally available SQLite rows may be used; missing local history remains UNKNOWN."
+                    "Local SQLite is primary for OHLCV; Binance API fills only missing timestamps, and "
+                    "the local Vision cache is the final fallback. Timestamps unavailable from every "
+                    "permitted source remain missing; Replay does not synthesize market candles."
                 )
             progress(0.50, "Dữ liệu đã tải · bắt đầu replay từng nến 15M đóng…")
             result = HistoricalReplayEngine.run(
