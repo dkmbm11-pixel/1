@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1033.0,
+      "age_minutes": 1036.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:20:47.699000+00:00",
+      "as_of_utc": "2026-12-24T11:24:08.750000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T11:20:47.699000+00:00"
+        "as_of_utc": "2026-12-24T11:24:08.750000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -391018,6 +391018,474 @@
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
+          },
+          "REVERSAL_EVENT_AGE_X_SCORE": {
+            "AGE_1|SCORE_60_TO_69": {
+              "case_count": 21,
+              "stop_before_tp1_count": 11,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 19,
+              "stop_rate_pct_of_resolved": 57.9,
+              "tp1_rate_pct_of_resolved": 42.1,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|SCORE_70_TO_79": {
+              "case_count": 8,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|SCORE_80_OR_MORE": {
+              "case_count": 7,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SCORE_60_TO_69": {
+              "case_count": 10,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 4,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SCORE_70_TO_79": {
+              "case_count": 9,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 4,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SCORE_80_OR_MORE": {
+              "case_count": 7,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SCORE_60_TO_69": {
+              "case_count": 7,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SCORE_70_TO_79": {
+              "case_count": 3,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SCORE_80_OR_MORE": {
+              "case_count": 3,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SCORE_60_TO_69": {
+              "case_count": 2,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SCORE_70_TO_79": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SCORE_80_OR_MORE": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_FLOW": {
+            "AGE_1|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 5,
+              "stop_before_tp1_count": 3,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 60.0,
+              "tp1_rate_pct_of_resolved": 40.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|FLOW_MIXED": {
+              "case_count": 12,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 10,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|FLOW_OPPOSITION_MAJORITY": {
+              "case_count": 7,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|FLOW_SUPPORT_MAJORITY": {
+              "case_count": 12,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 11,
+              "stop_rate_pct_of_resolved": 45.5,
+              "tp1_rate_pct_of_resolved": 54.5,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 11,
+              "stop_before_tp1_count": 6,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_MIXED": {
+              "case_count": 6,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_OPPOSITION_MAJORITY": {
+              "case_count": 3,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_SUPPORT_MAJORITY": {
+              "case_count": 6,
+              "stop_before_tp1_count": 3,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 75.0,
+              "tp1_rate_pct_of_resolved": 25.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 5,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 80.0,
+              "tp1_rate_pct_of_resolved": 20.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|FLOW_MIXED": {
+              "case_count": 6,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 80.0,
+              "tp1_rate_pct_of_resolved": 20.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|FLOW_SUPPORT_MAJORITY": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 3,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|FLOW_MIXED": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|FLOW_OPPOSITION_MAJORITY": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_INTRADAY": {
+            "AGE_1|INTRADAY_ALL_KNOWN_TFS_SUPPORT": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 11,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 10,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_MIXED": {
+              "case_count": 8,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 12,
+              "stop_before_tp1_count": 7,
+              "tp1_reached_count": 4,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 11,
+              "stop_rate_pct_of_resolved": 63.6,
+              "tp1_rate_pct_of_resolved": 36.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_SUPPORT_MAJORITY": {
+              "case_count": 4,
+              "stop_before_tp1_count": 3,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 8,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_MIXED": {
+              "case_count": 6,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 10,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 4,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_SUPPORT_MAJORITY": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 4,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|INTRADAY_MIXED": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 7,
+              "stop_before_tp1_count": 6,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 85.7,
+              "tp1_rate_pct_of_resolved": 14.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_MIXED": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 2,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_SUPPORT_MAJORITY": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 0,
+              "stop_rate_pct_of_resolved": null,
+              "tp1_rate_pct_of_resolved": null,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
           }
         },
         "candidate_filter_scenarios": {
@@ -562922,7 +563390,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1033.0,
+      "age_minutes": 1036.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -563127,7 +563595,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:20:47.699000+00:00",
+      "as_of_utc": "2026-12-24T11:24:08.750000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -564531,6 +564999,474 @@
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 75.0,
               "tp1_rate_pct_of_resolved": 25.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_SCORE": {
+            "AGE_1|SCORE_60_TO_69": {
+              "case_count": 21,
+              "stop_before_tp1_count": 11,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 19,
+              "stop_rate_pct_of_resolved": 57.9,
+              "tp1_rate_pct_of_resolved": 42.1,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|SCORE_70_TO_79": {
+              "case_count": 8,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|SCORE_80_OR_MORE": {
+              "case_count": 7,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SCORE_60_TO_69": {
+              "case_count": 10,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 4,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SCORE_70_TO_79": {
+              "case_count": 9,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 4,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SCORE_80_OR_MORE": {
+              "case_count": 7,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SCORE_60_TO_69": {
+              "case_count": 7,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SCORE_70_TO_79": {
+              "case_count": 3,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SCORE_80_OR_MORE": {
+              "case_count": 3,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SCORE_60_TO_69": {
+              "case_count": 2,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SCORE_70_TO_79": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SCORE_80_OR_MORE": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_FLOW": {
+            "AGE_1|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 5,
+              "stop_before_tp1_count": 3,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 60.0,
+              "tp1_rate_pct_of_resolved": 40.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|FLOW_MIXED": {
+              "case_count": 12,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 10,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|FLOW_OPPOSITION_MAJORITY": {
+              "case_count": 7,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|FLOW_SUPPORT_MAJORITY": {
+              "case_count": 12,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 11,
+              "stop_rate_pct_of_resolved": 45.5,
+              "tp1_rate_pct_of_resolved": 54.5,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 11,
+              "stop_before_tp1_count": 6,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_MIXED": {
+              "case_count": 6,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_OPPOSITION_MAJORITY": {
+              "case_count": 3,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|FLOW_SUPPORT_MAJORITY": {
+              "case_count": 6,
+              "stop_before_tp1_count": 3,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 75.0,
+              "tp1_rate_pct_of_resolved": 25.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 5,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 80.0,
+              "tp1_rate_pct_of_resolved": 20.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|FLOW_MIXED": {
+              "case_count": 6,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 80.0,
+              "tp1_rate_pct_of_resolved": 20.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|FLOW_SUPPORT_MAJORITY": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|FLOW_ALL_KNOWN_LANES_SUPPORT": {
+              "case_count": 3,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|FLOW_MIXED": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|FLOW_OPPOSITION_MAJORITY": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_INTRADAY": {
+            "AGE_1|INTRADAY_ALL_KNOWN_TFS_SUPPORT": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 11,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 10,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_MIXED": {
+              "case_count": 8,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 12,
+              "stop_before_tp1_count": 7,
+              "tp1_reached_count": 4,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 11,
+              "stop_rate_pct_of_resolved": 63.6,
+              "tp1_rate_pct_of_resolved": 36.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|INTRADAY_SUPPORT_MAJORITY": {
+              "case_count": 4,
+              "stop_before_tp1_count": 3,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 8,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_MIXED": {
+              "case_count": 6,
+              "stop_before_tp1_count": 4,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 10,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 4,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|INTRADAY_SUPPORT_MAJORITY": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 4,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "tp1_rate_pct_of_resolved": 33.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|INTRADAY_MIXED": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 7,
+              "stop_before_tp1_count": 6,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 85.7,
+              "tp1_rate_pct_of_resolved": 14.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_INSUFFICIENT_DATA": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_MIXED": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_OPPOSITION_MAJORITY": {
+              "case_count": 2,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|INTRADAY_SUPPORT_MAJORITY": {
+              "case_count": 1,
+              "stop_before_tp1_count": 0,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 0,
+              "stop_rate_pct_of_resolved": null,
+              "tp1_rate_pct_of_resolved": null,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
