@@ -1125,7 +1125,7 @@ def sync_market_database_to_github(project_root, token, *, repository=DATABASE_R
     manager = MonthlyMarketDatabase(project_root)
     requested_months = sorted(set(
         str(month) for month in (months if months is not None else manager.list_months())
-        if re.fullmatch(r"\\d{4}-\\d{2}", str(month))
+        if re.fullmatch(r"\d{4}-\d{2}", str(month))
     ))
     if not requested_months:
         return {
@@ -33680,7 +33680,7 @@ class App:
         self._github_upload_active = True
         self._refresh_github_upload_buttons()
         self.analysis_status_var.set("Đang upload Full Report lên GitHub · SQLite giữ local…")
-        self.status.set("GitHub: đang upload Full Report; Market Database không đồng bộ lên GitHub.")
+        self.status.set("GitHub: đang upload Full Report và đồng bộ Market Database; local SQLite vẫn được giữ.")
         self._github_upload_automatic = bool(automatic)
         threading.Thread(
             target=self._github_upload_worker,
@@ -33706,9 +33706,9 @@ class App:
             return False
         confirmed = messagebox.askyesno(
             "UPLOAD MARKET DATABASE TO GITHUB",
-            "Sẽ đồng bộ các monthly SQLite partition trên máy này với GitHub Releases:\\n\\n"
+            "Sẽ đồng bộ các monthly SQLite partition trên máy này với GitHub Releases:\n\n"
             + ", ".join(months)
-            + "\\n\\nBản local vẫn được giữ. GitHub Release backup là dữ liệu công khai trong repository. "
+            + "\n\nBản local vẫn được giữ. GitHub Release backup là dữ liệu công khai trong repository. "
             "Tiếp tục upload DB?",
             parent=self.root,
         )
@@ -33734,7 +33734,7 @@ class App:
             except Exception as storage_exc:
                 messagebox.showwarning(
                     "GitHub token",
-                    "Không lưu được token vào file DPAPI; token chỉ còn trong RAM đến khi đóng ứng dụng.\\n\\n"
+                    "Không lưu được token vào file DPAPI; token chỉ còn trong RAM đến khi đóng ứng dụng.\n\n"
                     f"{type(storage_exc).__name__}: {storage_exc}",
                     parent=self.root,
                 )
@@ -38101,9 +38101,9 @@ class App:
                         months = result.get("months_requested") or []
                         parts = ((result.get("sync") or {}).get("partitions") or [])
                         message = (
-                            "Đã đồng bộ Market Database lên GitHub Releases.\\n\\n"
-                            f"Monthly partitions: {len(months)}\\n"
-                            f"Đã đồng bộ thành công: {len(parts)}\\n"
+                            "Đã đồng bộ Market Database lên GitHub Releases.\n\n"
+                            f"Monthly partitions: {len(months)}\n"
+                            f"Đã đồng bộ thành công: {len(parts)}\n"
                             "SQLite local vẫn được giữ nguyên."
                         )
                         self.analysis_status_var.set(
