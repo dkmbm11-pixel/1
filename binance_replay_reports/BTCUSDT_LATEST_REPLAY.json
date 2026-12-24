@@ -3736,7 +3736,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 12.9,
+      "age_minutes": 14.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3878,7 +3878,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:04:44.299000+00:00",
+      "as_of_utc": "2026-12-24T15:06:02.821000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4706,7 +4706,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 6,
           "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 1
         },
-        "as_of_utc": "2026-12-24T15:04:44.299000+00:00"
+        "as_of_utc": "2026-12-24T15:06:02.821000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -401768,6 +401768,23 @@
         "note": "The saved estimated fill uses the less favourable zone boundary even when the 1M open is already inside the zone. Far-edge touch only records whether price later traversed to the opposite boundary; it does not prove an exchange fill."
       },
       "outcomes_by_far_edge": {
+        "ALL_ENTRY_ZONE_TOUCHES": {
+          "case_count": 130,
+          "stop_before_tp1_count": 80,
+          "tp1_reached_count": 30,
+          "unresolved_count": 19,
+          "ambiguous_count": 1,
+          "resolved_directional_count": 110,
+          "stop_rate_pct_of_resolved": 72.73,
+          "tp1_rate_pct_of_resolved": 27.27,
+          "median_adverse_fill_vs_open_price": 26.79,
+          "median_adverse_fill_vs_open_bps": 5.104281,
+          "max_adverse_fill_vs_open_bps": 36.7719,
+          "valid_rr_sensitivity_pair_count": 130,
+          "median_rr1_at_estimated_fill": 2.387704,
+          "median_rr1_at_touch_candle_open_proxy": 2.662812,
+          "median_rr1_delta_open_proxy_minus_estimated_fill": 0.301532
+        },
         "FAR_EDGE_TOUCHED": {
           "case_count": 52,
           "stop_before_tp1_count": 33,
@@ -570468,7 +570485,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 12.9,
+      "age_minutes": 14.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -570610,7 +570627,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:04:44.299000+00:00",
+      "as_of_utc": "2026-12-24T15:06:02.821000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -578032,6 +578049,23 @@
         "note": "The saved estimated fill uses the less favourable zone boundary even when the 1M open is already inside the zone. Far-edge touch only records whether price later traversed to the opposite boundary; it does not prove an exchange fill."
       },
       "outcomes_by_far_edge": {
+        "ALL_ENTRY_ZONE_TOUCHES": {
+          "case_count": 130,
+          "stop_before_tp1_count": 80,
+          "tp1_reached_count": 30,
+          "unresolved_count": 19,
+          "ambiguous_count": 1,
+          "resolved_directional_count": 110,
+          "stop_rate_pct_of_resolved": 72.73,
+          "tp1_rate_pct_of_resolved": 27.27,
+          "median_adverse_fill_vs_open_price": 26.79,
+          "median_adverse_fill_vs_open_bps": 5.104281,
+          "max_adverse_fill_vs_open_bps": 36.7719,
+          "valid_rr_sensitivity_pair_count": 130,
+          "median_rr1_at_estimated_fill": 2.387704,
+          "median_rr1_at_touch_candle_open_proxy": 2.662812,
+          "median_rr1_delta_open_proxy_minus_estimated_fill": 0.301532
+        },
         "FAR_EDGE_TOUCHED": {
           "case_count": 52,
           "stop_before_tp1_count": 33,
