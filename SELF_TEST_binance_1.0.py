@@ -4288,6 +4288,28 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(parsed[0]["open_time_ms"], 0)
         self.assertEqual(parsed[0]["close_time_ms"], interval_ms - 1)
 
+    def test_historical_parsers_reject_negative_or_impossible_volume_components(self):
+        interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
+        rows = []
+        for index in range(4):
+            row = self._kline(index * interval_ms, interval_ms)
+            if index == 0:
+                row[5] = "-1"  # Negative base volume.
+            elif index == 1:
+                row[7] = "-1"  # Negative quote volume.
+            elif index == 2:
+                row[9] = "1.0000001"  # Taker-buy base volume exceeds total base volume.
+            else:
+                row[10] = "100.0000001"  # Taker-buy quote volume exceeds total quote volume.
+            rows.append(row)
+
+        for provider in (HistoricalReplayProvider, APP.HistoricalReplayProvider):
+            with self.subTest(provider=provider.__name__):
+                parsed = provider.parse_kline_rows(
+                    rows, "5m", now_ms=4 * interval_ms + 1000,
+                )
+                self.assertEqual(parsed, [])
+
     def test_historical_parser_deduplicates_identical_closed_candles(self):
         interval_ms = HistoricalReplayProvider.INTERVAL_MS["5m"]
         row = self._kline(0, interval_ms)
