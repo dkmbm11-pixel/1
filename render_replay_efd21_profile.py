@@ -3857,6 +3857,28 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + " · valid candidate snapshots: " + str(early_discriminator.get("valid_comparison_case_count", 0))
         + ". " + str(early_discriminator.get("interpretation_policy") or "")
     )
+    walk_filter = early_discriminator.get("chronological_walk_forward_audit") or {}
+    walk_filter_all = walk_filter.get("oos_binary_metrics_all_decisions") or {}
+    walk_filter_active = walk_filter.get("oos_binary_metrics_filter_active_only") or {}
+    walk_filter_summary = (
+        "Strict event-time walk-forward: "
+        + str(walk_filter.get("candidate_count", 0)) + " Early setups · "
+        + str(walk_filter.get("eligible_binary_label_count", 0)) + " binary-labelled cases · "
+        + str(walk_filter.get("history_ready_candidate_decision_count", 0)) + " decisions with mature history · "
+        + str(walk_filter.get("warmup_or_insufficient_history_decision_count", 0)) + " warm-up kept ALL · "
+        + str(walk_filter.get("selected_rule_counts") or {})
+        + ". All decisions: rejected low-progress Stops "
+        + str(walk_filter_all.get("low_progress_stop_rejected", 0)) + "/"
+        + str(walk_filter_all.get("low_progress_stop_count", 0)) + " ("
+        + str(walk_filter_all.get("low_progress_stop_rejection_pct")) + "%) · retained TP1 winners "
+        + str(walk_filter_all.get("tp1_winner_retained", 0)) + "/"
+        + str(walk_filter_all.get("tp1_winner_count", 0)) + " ("
+        + str(walk_filter_all.get("tp1_winner_retention_pct")) + "%). Filter-active only: "
+        + str(walk_filter_active.get("low_progress_stop_rejected", 0)) + "/"
+        + str(walk_filter_active.get("low_progress_stop_count", 0)) + " Stops rejected · "
+        + str(walk_filter_active.get("tp1_winner_retained", 0)) + "/"
+        + str(walk_filter_active.get("tp1_winner_count", 0)) + " TP1 retained. Strictly earlier first-event timestamps only; this is within-window research, not external OOS."
+    )
     early_stop_summary = (
         "REVERSAL_EARLY Stop cases: " + str(early_stop_audit.get("stop_case_count", 0))
         + " · candidate snapshots as-of: "
@@ -3916,6 +3938,9 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "<table style=\"" + style + "\"><thead><tr><th>Candidate-only selection test</th><th>Low-progress Stops rejected</th><th>TP1 winners retained</th></tr></thead><tbody>",
         "".join(discriminator_scenario_rows),
         "</tbody></table>",
+        "<h4>Strict Event-Time Walk-Forward · Candidate Filter Shadow</h4>",
+        "<p>" + _cell(walk_filter_summary) + "</p>",
+        "<p>The selector trains only after a prior setup's first 1M Stop/TP1 event is strictly earlier than the current candidate time. Same-time peers share the same history. Other Stop diagnoses and unresolved cases do not train the binary selector. The selector defaults to ALL during warm-up or when historical separation is weak.</p>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate feature</th><th>Value</th><th>Low-progress Stops</th><th>TP1 winners</th></tr></thead><tbody>",
         "".join(discriminator_feature_rows),
         "</tbody></table>",
