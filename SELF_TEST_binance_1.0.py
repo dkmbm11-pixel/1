@@ -2526,7 +2526,9 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         html = APP.HistoricalReplayEngine._render_replay_chart_html({
             "version": "CHART_REPLAY_VIEW_1.0", "symbol": "BTCUSDT",
             "candles_4h": [{"time_ms": 1, "open": 1, "high": 2, "low": 0.5, "close": 1.5}],
-            "swings": [], "entry_markers": [],
+            "swings": [], "entry_markers": [{
+                "time_ms": 1, "price": 1.4, "label": "Estimated Entry fixture", "kind": "entry",
+            }],
             "system_events": [{
                 "time_ms": 1, "price": 1.5, "event_type": "BREAKOUT_DETECTED",
                 "category": "BREAKOUT", "details": "fixture event",
@@ -2560,6 +2562,8 @@ class ReplayChartPricePathAuditTests(unittest.TestCase):
         self.assertIn("Holdout bucket − complement", html)
         self.assertIn("1M · Entry + Stop→TP1 recovery windows", html)
         self.assertIn("const D=", html)
+        self.assertIn('x.kind!=="entry"', html)
+        self.assertNotIn('>Estimated Entry</span>', html)
         self.assertNotIn("cdn.", html.lower())
         self.assertIn("System event history", html)
         self.assertIn("Entry quality cohorts", html)
