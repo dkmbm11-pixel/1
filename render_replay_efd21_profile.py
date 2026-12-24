@@ -4529,7 +4529,7 @@ def main() -> None:
         f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
         f"html_ohlc_compared={(candle_scope_audit.get('html_15m_ohlc_equivalence') or {}).get('compared_shared_candle_count', 0)}, "
         f"html_ohlc_mismatches={(candle_scope_audit.get('html_15m_ohlc_equivalence') or {}).get('ohlc_mismatched_candle_count', 0)}, "
-        f"collector_status={collector_audit.get('status')}, 
+        f"collector_status={collector_audit.get('status')}, "
         f"collector_failed_datasets={collector_audit.get('failed_dataset_count')}, "
         f"replay_required_inputs={required_input_audit.get('replay_ready_input_count')}/{required_input_audit.get('applicable_input_count')}, "
         f"collector_inputs_not_configured={required_input_audit.get('collector_not_configured_input_count')}, "
