@@ -5887,11 +5887,14 @@ def main() -> None:
     replay_accounting_audit = build_replay_accounting_audit(report)
     reversal_quality_gate_audit = build_reversal_quality_gate_shadow(report)
     candidate_snapshot_coverage_audit = build_candidate_snapshot_coverage_audit(report)
+    candidate_time_feature_comparison_audit = build_candidate_time_feature_comparison_audit(report)
     reversal_quality_gate_audit["candidate_snapshot_coverage_audit"] = candidate_snapshot_coverage_audit
     reversal_quality_gate_audit["candidate_snapshot_recovery_audit"] = candidate_snapshot_recovery_audit
     entry_stage_research_audit = build_reversal_entry_stage_audit(report)
     reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
+    summary["candidate_time_feature_comparison_audit"] = candidate_time_feature_comparison_audit
+    report.setdefault("research_audits", {})["candidate_time_feature_comparison_audit"] = candidate_time_feature_comparison_audit
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
     interaction_audit = build_structure_wick_audit(failure)
@@ -6014,6 +6017,24 @@ def main() -> None:
         "status": candidate_snapshot_recovery_audit["status"],
         "restored_context_count": candidate_snapshot_recovery_audit["restored_context_count"],
         "future_rows_used": False,
+    }
+    derived["candidate_time_feature_comparison_audit"] = {
+        "version": candidate_time_feature_comparison_audit["version"],
+        "method": candidate_time_feature_comparison_audit["method"],
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "status": candidate_time_feature_comparison_audit["status"],
+        "by_source": {
+            source: {
+                "execution_case_count": values["execution_case_count"],
+                "valid_snapshot_count": values["valid_snapshot_count"],
+                "low_progress_stop_count": values["low_progress_stop_count"],
+                "tp1_winner_count": values["tp1_winner_count"],
+                "feature_comparison_count": len(values.get("feature_comparisons") or {}),
+            }
+            for source, values in candidate_time_feature_comparison_audit["by_source"].items()
+        },
     }
     derived["candidate_snapshot_coverage_audit"] = {
         "version": candidate_snapshot_coverage_audit["version"],
