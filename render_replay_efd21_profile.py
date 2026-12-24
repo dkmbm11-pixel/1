@@ -4917,6 +4917,147 @@ def build_candidate_snapshot_coverage_audit(report: dict) -> dict:
     }
 
 
+
+def build_candidate_time_feature_comparison_audit(report: dict) -> dict:
+    """Compare frozen candidate-time features across retrospective outcome cohorts by module."""
+    execution = ((report.get("summary") or {}).get("entry_decision_ohlc_execution_audit") or {})
+    cases = execution.get("cases") or []
+    tp1_outcomes = {
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+        "TP1_THEN_STOP_BEFORE_TP2",
+        "TP2_REACHED_AFTER_TP1",
+    }
+    features_by_source = {
+        "REVERSAL_EARLY": (
+            "reversal_event_age_15m_bars", "intraday_structure_support_count",
+            "intraday_structure_opposed_count", "flow_alignment_state",
+            "flow_alignment_support_count", "flow_alignment_opposed_count",
+            "structure_1h", "structure_4h", "v2_daily_bias",
+            "choch_1h_evaluation_state", "score",
+        ),
+        "REVERSAL_CONFIRMED": (
+            "reversal_event_age_15m_bars", "intraday_structure_support_count",
+            "flow_alignment_state", "structure_1h", "structure_4h",
+            "v2_daily_bias", "choch_1h_evaluation_state", "score",
+        ),
+        "BREAKOUT_EARLY": (
+            "decision_engine_v2_entry_side", "v2_daily_bias", "v2_trend_regime",
+            "structure_1h", "structure_4h", "flow_alignment_state",
+            "flow_spot_15m", "flow_spot_1h", "flow_futures_15m",
+            "flow_futures_1h", "crowding_risk", "top_trader_ratio_agreement",
+        ),
+        "BREAKOUT_RETEST": (
+            "decision_engine_v2_entry_side", "v2_daily_bias", "v2_trend_regime",
+            "structure_1h", "structure_4h", "flow_alignment_state",
+        ),
+        "TREND": (
+            "decision_engine_v2_entry_side", "v2_daily_bias", "v2_trend_regime",
+            "structure_1h", "structure_4h", "flow_alignment_state",
+            "flow_spot_15m", "flow_spot_1h", "flow_futures_15m",
+            "flow_futures_1h", "crowding_risk", "top_trader_ratio_agreement",
+        ),
+    }
+
+    by_source = {}
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        source = str(case.get("source") or "UNKNOWN").strip().upper() or "UNKNOWN"
+        row = by_source.setdefault(source, {
+            "execution_case_count": 0,
+            "valid_snapshot_count": 0,
+            "low_progress_stop_count": 0,
+            "tp1_winner_count": 0,
+            "excluded_other_outcome_count": 0,
+            "_cohort_cases": [],
+        })
+        row["execution_case_count"] += 1
+        context = case.get("candidate_context")
+        if not isinstance(context, dict) or not context:
+            row["excluded_other_outcome_count"] += 1
+            continue
+        candidate_ms = _execution_timestamp_ms(case.get("candidate_time_ms"))
+        if candidate_ms is None:
+            candidate_ms = _execution_timestamp_ms(case.get("candidate_time_utc"))
+        snapshot_ms = _execution_timestamp_ms(context.get("snapshot_time_utc"))
+        if candidate_ms is None or snapshot_ms is None or snapshot_ms > candidate_ms:
+            row["excluded_other_outcome_count"] += 1
+            continue
+        row["valid_snapshot_count"] += 1
+        outcome = str(case.get("outcome") or "").strip().upper()
+        diagnosis = case.get("entry_failure_diagnosis")
+        diagnosis = diagnosis if isinstance(diagnosis, dict) else {}
+        diagnosis_label = str(diagnosis.get("diagnosis") or "").strip().upper()
+        if outcome == "STOP_BEFORE_TP1" and diagnosis_label == "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE":
+            label = "LOW_PROGRESS_STOP"
+            row["low_progress_stop_count"] += 1
+        elif outcome in tp1_outcomes:
+            label = "TP1_WINNER"
+            row["tp1_winner_count"] += 1
+        else:
+            row["excluded_other_outcome_count"] += 1
+            continue
+        row["_cohort_cases"].append((context, label))
+
+    for source, row in by_source.items():
+        fields = features_by_source.get(source, ())
+        feature_rows = {}
+        for field in fields:
+            buckets = {}
+            for context, label in row["_cohort_cases"]:
+                value = context.get(field)
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    value = "UNKNOWN"
+                if isinstance(value, (dict, list)):
+                    continue
+                key = str(value)
+                bucket = buckets.setdefault(key, {"low_progress_stop": 0, "tp1_winner": 0})
+                bucket["low_progress_stop" if label == "LOW_PROGRESS_STOP" else "tp1_winner"] += 1
+            comparisons = []
+            for value, counts in buckets.items():
+                stop_count = counts["low_progress_stop"]
+                tp1_count = counts["tp1_winner"]
+                if stop_count < 2 or tp1_count < 2:
+                    continue
+                total = stop_count + tp1_count
+                comparisons.append({
+                    "value": value,
+                    "low_progress_stop_count": stop_count,
+                    "tp1_winner_count": tp1_count,
+                    "comparison_count": total,
+                    "low_progress_stop_rate_pct": round(100 * stop_count / total, 1),
+                })
+            if comparisons:
+                feature_rows[field] = comparisons
+        row["feature_comparisons"] = feature_rows
+        row["feature_fields_requested"] = list(fields)
+        del row["_cohort_cases"]
+
+    return {
+        "version": "CANDIDATE_TIME_FEATURE_COHORT_COMPARISON_1.0",
+        "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_WITH_RETROSPECTIVE_LABELS",
+        "status": "READY" if by_source else "NO_EXECUTION_CASES",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "minimum_each_outcome_per_feature_value": 2,
+        "outcome_label_policy": (
+            "LOW_PROGRESS_STOP is STOP_BEFORE_TP1 with the persisted low-favorable-progress diagnosis; "
+            "TP1_WINNER includes persisted TP1/TP2 reached outcomes. Other, ambiguous, unresolved, "
+            "and noncausal snapshots are excluded from feature comparisons."
+        ),
+        "feature_policy": (
+            "Only scalar fields from candidate_context snapshots at or before candidate_time are used. "
+            "Outcome labels are cohort labels only and are never predictors. Comparisons are descriptive, "
+            "module-specific, and not evidence of predictive performance or out-of-sample validity."
+        ),
+        "by_source": by_source,
+    }
+
+
+
 def _sum_nonnegative_counts(value) -> int | None:
     if not isinstance(value, dict):
         return None
