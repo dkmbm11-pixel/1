@@ -2057,6 +2057,116 @@ def build_reversal_entry_stage_audit(report: dict) -> dict:
             "exclusion_reasons": dict(exclusion.get("by_exclusion_reason") or {}),
         }
 
+    hybrid = delayed.get("hybrid_entry_audit") or {}
+    adaptive = hybrid.get("adaptive_walk_forward") or {}
+    adaptive_cases = hybrid.get("adaptive_cases_by_setup") or {}
+    fixed_benchmarks = adaptive.get("fixed_method_benchmarks_same_out_of_sample_cohort") or {}
+
+    def _iso_week_key(timestamp_ms) -> str:
+        stamp = _number(timestamp_ms)
+        if stamp is None or stamp <= 0:
+            return "UNKNOWN_TIME"
+        try:
+            return datetime.fromtimestamp(stamp / 1000.0, timezone.utc).strftime("%G-W%V")
+        except (OverflowError, OSError, ValueError):
+            return "UNKNOWN_TIME"
+
+    weekly_walk_forward: dict[str, dict[str, object]] = {}
+    warmup_candidate_count = 0
+    for setup_id, candidate in adaptive_cases.items():
+        if not isinstance(candidate, dict):
+            continue
+        if candidate.get("walk_forward_evaluation_eligible") is not True:
+            warmup_candidate_count += 1
+            continue
+        week = _iso_week_key(candidate.get("candidate_time_ms"))
+        group = weekly_walk_forward.setdefault(week, {
+            "decision_count": 0,
+            "known_outcome_count": 0,
+            "unresolved_outcome_count": 0,
+            "trade_count": 0,
+            "no_trade_count": 0,
+            "stop_count": 0,
+            "tp1_count": 0,
+            "missed_tp1_before_entry_count": 0,
+            "selected_method_counts": {},
+        })
+        group["decision_count"] += 1
+        method = str(candidate.get("selected_method") or "UNKNOWN")
+        methods = group["selected_method_counts"]
+        methods[method] = methods.get(method, 0) + 1
+        if candidate.get("selected_result_known") is True:
+            group["known_outcome_count"] += 1
+            if candidate.get("selected_trade_entered") is True:
+                group["trade_count"] += 1
+            else:
+                group["no_trade_count"] += 1
+            outcome_class = str(candidate.get("selected_outcome_class") or "").upper()
+            if outcome_class == "STOP":
+                group["stop_count"] += 1
+            elif outcome_class == "TP1":
+                group["tp1_count"] += 1
+            if candidate.get("selected_missed_tp1_before_entry") is True:
+                group["missed_tp1_before_entry_count"] += 1
+        else:
+            group["unresolved_outcome_count"] += 1
+
+    selected_methods = {
+        str(key): _count(value)
+        for key, value in (adaptive.get("selected_method_counts") or {}).items()
+    }
+    fixed_method_audits = {}
+    for method in ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50"):
+        item = fixed_benchmarks.get(method) or {}
+        fixed_method_audits[method] = {
+            "known_candidate_count": _count(item.get("known_candidate_count")),
+            "trade_count": _count(item.get("trade_count")),
+            "no_trade_count": _count(item.get("no_trade_count")),
+            "missed_tp1_before_entry_count": _count(item.get("missed_tp1_before_entry_count")),
+            "stop_count": _count(item.get("stop_count")),
+            "tp1_count": _count(item.get("tp1_count")),
+            "cumulative_reward_r_proxy": _number(item.get("cumulative_reward_r_proxy")),
+            "mean_reward_r_proxy_per_candidate": _number(item.get("mean_reward_r_proxy_per_candidate")),
+            "mean_reward_r_proxy_per_trade": _number(item.get("mean_reward_r_proxy_per_trade")),
+        }
+
+    adaptive_walk_forward_audit = {
+        "status": str(adaptive.get("status") or "NOT_AVAILABLE"),
+        "selection_model": adaptive.get("selection_model"),
+        "selection_policy": adaptive.get("selection_policy"),
+        "reward_proxy_policy": adaptive.get("reward_proxy_policy"),
+        "history_window": _count(adaptive.get("history_window")),
+        "minimum_history_observations": _count(adaptive.get("minimum_history_observations")),
+        "minimum_history_trades": _count(adaptive.get("minimum_history_trades")),
+        "candidate_count": _count(adaptive.get("candidate_count")),
+        "warmup_candidate_count": _count(adaptive.get("warmup_candidate_count")) or warmup_candidate_count,
+        "walk_forward_decision_count": _count(adaptive.get("walk_forward_decision_count")),
+        "known_out_of_sample_count": _count(adaptive.get("adaptive_known_out_of_sample_count")),
+        "unresolved_out_of_sample_count": _count(adaptive.get("adaptive_unresolved_out_of_sample_count")),
+        "trade_count": _count(adaptive.get("adaptive_trade_count")),
+        "no_trade_count": _count(adaptive.get("adaptive_no_trade_count")),
+        "missed_tp1_before_entry_count": _count(adaptive.get("adaptive_missed_tp1_before_entry_count")),
+        "stop_count": _count(adaptive.get("adaptive_stop_count")),
+        "tp1_count": _count(adaptive.get("adaptive_tp1_count")),
+        "cumulative_reward_r_proxy": _number(adaptive.get("adaptive_cumulative_reward_r_proxy")),
+        "mean_reward_r_proxy_per_candidate": _number(adaptive.get("adaptive_mean_reward_r_proxy_per_candidate")),
+        "mean_reward_r_proxy_per_trade": _number(adaptive.get("adaptive_mean_reward_r_proxy_per_trade")),
+        "selected_method_counts": selected_methods,
+        "fixed_method_benchmarks": fixed_method_audits,
+        "weekly_walk_forward": dict(sorted(weekly_walk_forward.items())),
+        "same_timestamp_candidate_group_count": _count(adaptive.get("same_timestamp_candidate_group_count")),
+        "same_timestamp_batching_policy": adaptive.get("same_timestamp_batching_policy"),
+        "verified_fill_count": _count(adaptive.get("verified_fill_count")),
+        "validation_scope": "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+        "limitations": [
+            "The trailing selector uses only prior outcomes and appends a candidate outcome after selection; this is chronological walk-forward, not an independent external data window.",
+            "The fixed-method benchmark denominators vary because each method has a different number of known outcomes; read known_candidate_count beside every mean.",
+            "Reward is a TP1-only R proxy and is not realized PnL; partial exits, TP2 management, fees, spread and slippage are not modeled.",
+            "Unresolved outcomes do not train the selector; no-entry candidates that are fully observed contribute 0R under the saved selector policy.",
+            "OHLC touch outcomes are not verified exchange fills.",
+        ],
+    }
+
     available = bool(depth_audits) and baseline_resolved > 0
     lowest_stop_depth = min(
         (
@@ -2103,6 +2213,7 @@ def build_reversal_entry_stage_audit(report: dict) -> dict:
         "pullback_policy": delayed.get("pullback_policy"),
         "execution_policy": delayed.get("execution_policy"),
         "depths": depth_audits,
+        "adaptive_walk_forward": adaptive_walk_forward_audit,
         "tradeoff_readout": {
             "lowest_stop_rate_depth": lowest_stop_depth,
             "highest_tp1_retention_depth": highest_tp1_retention_depth,
@@ -2475,6 +2586,76 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         })
         + ". Entry ΔR / RR1 Δ are median delayed-minus-Early comparisons. A negative value means delayed Entry is worse on that measure."
     )
+    walk_forward = entry_stage.get("adaptive_walk_forward") or {}
+    walk_fixed = walk_forward.get("fixed_method_benchmarks") or {}
+    walk_methods = walk_forward.get("selected_method_counts") or {}
+    walk_weekly = walk_forward.get("weekly_walk_forward") or {}
+
+    def _fixed_method_row(label: str, item: dict) -> str:
+        return (
+            "<tr><td>" + _cell(label) + "</td><td>" + _cell(item.get("known_candidate_count", 0))
+            + "</td><td>" + _cell(item.get("trade_count", 0))
+            + "</td><td>" + _cell(item.get("no_trade_count", 0))
+            + "</td><td>" + _cell(item.get("stop_count", 0))
+            + "</td><td>" + _cell(item.get("tp1_count", 0))
+            + "</td><td>" + _cell(item.get("missed_tp1_before_entry_count", 0))
+            + "</td><td>" + _cell(item.get("cumulative_reward_r_proxy"))
+            + "</td><td>" + _cell(item.get("mean_reward_r_proxy_per_candidate"))
+            + "</td></tr>"
+        )
+
+    fixed_method_rows = [
+        _fixed_method_row("Early", walk_fixed.get("EARLY") or {}),
+        _fixed_method_row("Pullback 25%", walk_fixed.get("PULLBACK_25") or {}),
+        _fixed_method_row("Pullback 38.2%", walk_fixed.get("PULLBACK_38P2") or {}),
+        _fixed_method_row("Pullback 50%", walk_fixed.get("PULLBACK_50") or {}),
+    ]
+
+    def _weekly_walk_row(week: str, item: dict) -> str:
+        method_text = ", ".join(
+            key + ":" + str(value)
+            for key, value in sorted((item.get("selected_method_counts") or {}).items())
+        )
+        return (
+            "<tr><td>" + _cell(week) + "</td><td>" + _cell(item.get("decision_count", 0))
+            + "</td><td>" + _cell(item.get("known_outcome_count", 0))
+            + "</td><td>" + _cell(item.get("unresolved_outcome_count", 0))
+            + "</td><td>" + _cell(item.get("trade_count", 0))
+            + "</td><td>" + _cell(item.get("no_trade_count", 0))
+            + "</td><td>" + _cell(item.get("stop_count", 0))
+            + "</td><td>" + _cell(item.get("tp1_count", 0))
+            + "</td><td>" + _cell(item.get("missed_tp1_before_entry_count", 0))
+            + "</td><td>" + _cell(method_text) + "</td></tr>"
+        )
+
+    weekly_walk_rows = [
+        _weekly_walk_row(week, item) for week, item in sorted(walk_weekly.items())
+    ]
+    walk_forward_text = (
+        "Chronological walk-forward: "
+        + str(walk_forward.get("walk_forward_decision_count", 0)) + " decisions after "
+        + str(walk_forward.get("warmup_candidate_count", 0)) + " warm-up candidates · "
+        + str(walk_forward.get("known_out_of_sample_count", 0)) + " known / "
+        + str(walk_forward.get("unresolved_out_of_sample_count", 0)) + " unresolved · "
+        + str(walk_forward.get("trade_count", 0)) + " trades / "
+        + str(walk_forward.get("no_trade_count", 0)) + " no-trade · "
+        + str(walk_forward.get("missed_tp1_before_entry_count", 0)) + " missed TP1 · "
+        + str(walk_forward.get("cumulative_reward_r_proxy", "UNKNOWN")) + "R cumulative proxy."
+    )
+    walk_methods_text = (
+        "Adaptive selections: "
+        + ", ".join(key + "=" + str(value) for key, value in sorted(walk_methods.items()))
+        + "."
+    )
+    walk_forward_note = (
+        "Training window " + str(walk_forward.get("history_window", "UNKNOWN"))
+        + " candidates; minimum " + str(walk_forward.get("minimum_history_observations", "UNKNOWN"))
+        + " known observations and " + str(walk_forward.get("minimum_history_trades", "UNKNOWN"))
+        + " resolved trades. PULLBACK_25 selected "
+        + str(walk_methods.get("PULLBACK_25", 0))
+        + " times. This is rolling walk-forward inside one Replay period, not an independent external OOS test. "
+        "The R proxy excludes unresolved cases and ignores fees/spread/slippage."
+    )
     separation = audit.get("outcome_separation_audit") or {}
     scenarios = separation.get("candidate_filter_scenarios") or {}
 
@@ -2521,6 +2702,16 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "</tbody></table>",
         "<p>" + _cell(entry_stage_note) + "</p>",
         "<p>15M confirmation means a later closed 15M candle closes beyond the candidate candle extreme. A 1M pullback touch is still an OHLC estimate. No verified fills are available; this is not live Entry authority or a production filter.</p>",
+        "<h3>Chronological Walk-Forward · Same Replay Window</h3>",
+        "<p>" + _cell(walk_forward_text) + "</p>",
+        "<p>" + _cell(walk_methods_text) + "</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Fixed method</th><th>Known OOS</th><th>Trades</th><th>No trade</th><th>Stop</th><th>TP1</th><th>Missed TP1</th><th>Cumulative R proxy</th><th>Mean R / candidate</th></tr></thead><tbody>",
+        "".join(fixed_method_rows),
+        "</tbody></table>",
+        "<table style=\"" + style + "\"><thead><tr><th>UTC week</th><th>Decisions</th><th>Known</th><th>Unresolved</th><th>Trades</th><th>No trade</th><th>Stop</th><th>TP1</th><th>Missed TP1</th><th>Selected methods</th></tr></thead><tbody>",
+        "".join(weekly_walk_rows),
+        "</tbody></table>",
+        "<p>" + _cell(walk_forward_note) + "</p>",
         "<h3>Candidate Feature Outcome Separation · Research Only</h3>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate filter</th><th>Retained</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % of resolved</th></tr></thead><tbody>",
         "".join(outcome_rows),

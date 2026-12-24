@@ -13272,6 +13272,92 @@ class ReversalEntryStageResearchTests(unittest.TestCase):
             },
         }
 
+    def test_chronological_walk_forward_is_exposed_without_claiming_external_oos(self):
+        report = self._report()
+        delayed = report["summary"]["entry_decision_ohlc_execution_audit"]["delayed_entry_research"]
+        delayed["hybrid_entry_audit"] = {
+            "adaptive_walk_forward": {
+                "status": "READY",
+                "history_window": 20,
+                "minimum_history_observations": 10,
+                "minimum_history_trades": 5,
+                "candidate_count": 3,
+                "warmup_candidate_count": 1,
+                "walk_forward_decision_count": 2,
+                "adaptive_known_out_of_sample_count": 1,
+                "adaptive_unresolved_out_of_sample_count": 1,
+                "adaptive_trade_count": 1,
+                "adaptive_no_trade_count": 0,
+                "adaptive_missed_tp1_before_entry_count": 0,
+                "adaptive_stop_count": 1,
+                "adaptive_tp1_count": 0,
+                "adaptive_cumulative_reward_r_proxy": -1.0,
+                "adaptive_mean_reward_r_proxy_per_candidate": -1.0,
+                "adaptive_mean_reward_r_proxy_per_trade": -1.0,
+                "selected_method_counts": {
+                    "NO_TRADE_WARMUP": 1, "PULLBACK_25": 1, "PULLBACK_50": 1,
+                },
+                "fixed_method_benchmarks_same_out_of_sample_cohort": {
+                    "EARLY": {
+                        "known_candidate_count": 2, "trade_count": 2, "no_trade_count": 0,
+                        "missed_tp1_before_entry_count": 0, "stop_count": 1, "tp1_count": 1,
+                        "cumulative_reward_r_proxy": 0.5,
+                        "mean_reward_r_proxy_per_candidate": 0.25,
+                        "mean_reward_r_proxy_per_trade": 0.25,
+                    },
+                    "PULLBACK_25": {
+                        "known_candidate_count": 1, "trade_count": 1, "no_trade_count": 0,
+                        "missed_tp1_before_entry_count": 0, "stop_count": 1, "tp1_count": 0,
+                        "cumulative_reward_r_proxy": -1.0,
+                        "mean_reward_r_proxy_per_candidate": -1.0,
+                        "mean_reward_r_proxy_per_trade": -1.0,
+                    },
+                },
+            },
+            "adaptive_cases_by_setup": {
+                "WARMUP": {
+                    "candidate_time_ms": 1795482899999,
+                    "walk_forward_evaluation_eligible": False,
+                    "selected_method": "NO_TRADE_WARMUP",
+                },
+                "STOP": {
+                    "candidate_time_ms": 1795852799999,
+                    "walk_forward_evaluation_eligible": True,
+                    "selected_method": "PULLBACK_25",
+                    "selected_result_known": True,
+                    "selected_trade_entered": True,
+                    "selected_outcome_class": "STOP",
+                    "selected_missed_tp1_before_entry": False,
+                },
+                "UNKNOWN": {
+                    "candidate_time_ms": 1795909499999,
+                    "walk_forward_evaluation_eligible": True,
+                    "selected_method": "PULLBACK_50",
+                    "selected_result_known": False,
+                    "selected_trade_entered": False,
+                    "selected_outcome_class": "UNRESOLVED",
+                    "selected_missed_tp1_before_entry": False,
+                },
+            },
+        }
+        audit = REPLAY_RENDERER.build_reversal_entry_stage_audit(report)
+        walk = audit["adaptive_walk_forward"]
+
+        self.assertEqual(walk["walk_forward_decision_count"], 2)
+        self.assertEqual(walk["known_out_of_sample_count"], 1)
+        self.assertEqual(walk["unresolved_out_of_sample_count"], 1)
+        self.assertEqual(walk["selected_method_counts"]["PULLBACK_25"], 1)
+        self.assertEqual(walk["fixed_method_benchmarks"]["EARLY"]["known_candidate_count"], 2)
+        self.assertEqual(walk["fixed_method_benchmarks"]["PULLBACK_25"]["mean_reward_r_proxy_per_candidate"], -1.0)
+        self.assertEqual(walk["weekly_walk_forward"]["2026-W48"]["stop_count"], 1)
+        self.assertEqual(walk["weekly_walk_forward"]["2026-W48"]["unresolved_outcome_count"], 1)
+        self.assertEqual(
+            walk["validation_scope"],
+            "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+        )
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
     def test_entry_stage_audit_reconciles_baseline_exclusions_and_tradeoffs(self):
         audit = REPLAY_RENDERER.build_reversal_entry_stage_audit(self._report())
         p25 = audit["depths"]["PULLBACK_25"]
