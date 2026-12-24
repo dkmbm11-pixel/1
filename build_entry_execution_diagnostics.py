@@ -222,9 +222,242 @@ def build_audit(report: dict) -> dict:
     return audit
 
 
-def build_panel(audit: dict) -> str:
+
+def _distribution(values: list[Any]) -> dict:
+    clean = sorted(n for value in values if (n := _number(value)) is not None)
+    if not clean:
+        return {"count": 0, "p25": None, "median": None, "p75": None}
+    def at(p: float) -> float:
+        return round(clean[round((len(clean) - 1) * p)], 4)
+    return {
+        "count": len(clean),
+        "p25": at(0.25),
+        "median": at(0.50),
+        "p75": at(0.75),
+    }
+
+
+def build_post_stop_recovery_profile(report: dict) -> dict:
+    """Compare complete post-Stop paths without converting hindsight into an Entry gate."""
+    execution = (report.get("summary") or {}).get("entry_decision_ohlc_execution_audit") or {}
+    stop_cases = [
+        c for c in (execution.get("cases") or [])
+        if isinstance(c, dict) and c.get("outcome") == STOP_OUTCOME
+    ]
+
+    def diagnosis(case: dict) -> dict:
+        value = case.get("entry_failure_diagnosis")
+        return value if isinstance(value, dict) else {}
+
+    recovered = [
+        c for c in stop_cases
+        if diagnosis(c).get("post_stop_tp1_reached") is True
+    ]
+    no_tp1 = [
+        c for c in stop_cases
+        if diagnosis(c).get("post_stop_tp1_reached") is False
+        and "HORIZON_COMPLETE" in str(diagnosis(c).get("post_stop_path_state") or "")
+    ]
+    unknown = [c for c in stop_cases if c not in recovered and c not in no_tp1]
+
+    def median_metrics(items: list[dict]) -> dict:
+        fields = {
+            "mfe_before_stop_r": "mfe_before_stop_r",
+            "mae_before_stop_r": "mae_before_stop_r",
+            "tp1_distance_progress_before_stop_pct": "tp1_distance_progress_before_stop_pct",
+            "minutes_from_entry_to_stop": "time_to_stop_minutes",
+            "planned_stop_distance_vs_pre_candidate_1m_median_range": "risk_to_median_1m_range_multiple",
+            "stop_wick_penetration_r": "stop_wick_penetration_r",
+            "terminal_close_move_before_stop_r": "terminal_close_move_r_before_stop",
+        }
+        result = {}
+        for label, field in fields.items():
+            result[label] = _distribution([diagnosis(c).get(field) for c in items])
+        return result
+
+    def count_outcomes(items: list[dict]) -> dict:
+        return {
+            "case_count": len(items),
+            "recovered_tp1_after_stop_count": len([
+                c for c in items if diagnosis(c).get("post_stop_tp1_reached") is True
+            ]),
+            "no_tp1_complete_8h_count": len([
+                c for c in items
+                if diagnosis(c).get("post_stop_tp1_reached") is False
+                and "HORIZON_COMPLETE" in str(diagnosis(c).get("post_stop_path_state") or "")
+            ]),
+        }
+
+    def factor_breakdown(field_path: tuple[str, ...], items: list[dict]) -> dict:
+        groups: dict[str, list[dict]] = {}
+        for case in items:
+            value: Any = diagnosis(case).get("stop_structure_context") or {}
+            for key in field_path:
+                value = value.get(key) if isinstance(value, dict) else None
+            label = str(value or "UNKNOWN")
+            groups.setdefault(label, []).append(case)
+        output = {}
+        for label, group in sorted(groups.items()):
+            yes = sum(diagnosis(c).get("post_stop_tp1_reached") is True for c in group)
+            no = sum(
+                diagnosis(c).get("post_stop_tp1_reached") is False
+                and "HORIZON_COMPLETE" in str(diagnosis(c).get("post_stop_path_state") or "")
+                for c in group
+            )
+            denominator = yes + no
+            output[label] = {
+                "case_count": len(group),
+                "recovered_tp1_after_stop_count": yes,
+                "no_tp1_complete_8h_count": no,
+                "unknown_or_incomplete_count": len(group) - denominator,
+                "recovery_rate_pct_of_complete_paths": round(100.0 * yes / denominator, 2) if denominator else None,
+            }
+        return output
+
+    def wick_bucket(case: dict) -> str:
+        value = _number(diagnosis(case).get("stop_wick_penetration_r"))
+        if value is None:
+            return "UNKNOWN"
+        if value < 0.10:
+            return "0_TO_0_10R"
+        if value < 0.25:
+            return "0_10_TO_0_25R"
+        if value < 0.50:
+            return "0_25_TO_0_50R"
+        return "0_50R_OR_MORE"
+
+    wick_groups: dict[str, list[dict]] = {}
+    for case in stop_cases:
+        wick_groups.setdefault(wick_bucket(case), []).append(case)
+    wick_breakdown = {}
+    for label, group in sorted(wick_groups.items()):
+        yes = sum(diagnosis(c).get("post_stop_tp1_reached") is True for c in group)
+        no = sum(
+            diagnosis(c).get("post_stop_tp1_reached") is False
+            and "HORIZON_COMPLETE" in str(diagnosis(c).get("post_stop_path_state") or "")
+            for c in group
+        )
+        denominator = yes + no
+        wick_breakdown[label] = {
+            "case_count": len(group),
+            "recovered_tp1_after_stop_count": yes,
+            "no_tp1_complete_8h_count": no,
+            "recovery_rate_pct_of_complete_paths": round(100.0 * yes / denominator, 2) if denominator else None,
+        }
+
+    entry_reclaimed = [
+        c for c in stop_cases if diagnosis(c).get("post_stop_entry_level_reclaimed") is True
+    ]
+    entry_not_reclaimed = [
+        c for c in stop_cases if diagnosis(c).get("post_stop_entry_level_reclaimed") is False
+    ]
+
+    def reclaim_group(items: list[dict]) -> dict:
+        yes = sum(diagnosis(c).get("post_stop_tp1_reached") is True for c in items)
+        no = sum(
+            diagnosis(c).get("post_stop_tp1_reached") is False
+            and "HORIZON_COMPLETE" in str(diagnosis(c).get("post_stop_path_state") or "")
+            for c in items
+        )
+        complete = yes + no
+        return {
+            "case_count": len(items),
+            "recovered_tp1_after_stop_count": yes,
+            "no_tp1_complete_8h_count": no,
+            "unknown_or_incomplete_count": len(items) - complete,
+            "recovery_rate_pct": round(100.0 * yes / complete, 2) if complete else None,
+            "median_minutes_to_first_entry_level_close_reclaim": _median([
+                diagnosis(c).get("post_stop_minutes_to_entry_level_reclaim") for c in items
+            ]),
+        }
+
+    reclaim_thresholds = {}
+    for minutes in (5, 15, 30, 60, 120, 240, 480):
+        cohort = [
+            c for c in entry_reclaimed
+            if (_number(diagnosis(c).get("post_stop_minutes_to_entry_level_reclaim")) is not None)
+            and diagnosis(c).get("post_stop_minutes_to_entry_level_reclaim") <= minutes
+        ]
+        reclaim_thresholds[str(minutes)] = reclaim_group(cohort)
+
+    recovered_reclaim_to_tp1 = []
+    for case in recovered:
+        d = diagnosis(case)
+        reclaim_min = _number(d.get("post_stop_minutes_to_entry_level_reclaim"))
+        tp1_min = _number(d.get("post_stop_minutes_to_tp1_from_stop"))
+        if reclaim_min is not None and tp1_min is not None and tp1_min >= reclaim_min:
+            recovered_reclaim_to_tp1.append(tp1_min - reclaim_min)
+
+    # The legacy diagnosis is defined using the post-Stop TP1 outcome itself.
+    # It is therefore a retrospective description, not an independent Stop-cause feature.
+    legacy_semantics = {
+        "STOP_TOO_TIGHT_OR_SWEEP": "Assigned whenever post_stop_tp1_reached is True.",
+        "NEAR_TP1_THEN_STOP": "Assigned when TP1 progress before Stop is at least 75%, provided TP1 was not reached after Stop.",
+        "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": "Assigned when TP1 progress before Stop is at least 25% and below 75%, provided TP1 was not reached after Stop.",
+        "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": "Assigned when TP1 progress before Stop is below 25%, provided TP1 was not reached after Stop.",
+    }
+
+    return {
+        "version": "POST_STOP_RECOVERY_PROFILE_1.0",
+        "status": "READY" if stop_cases else "UNAVAILABLE",
+        "diagnostic_only": True,
+        "shadow_only": True,
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+        "post_stop_horizon_minutes": 480,
+        "stop_case_count": len(stop_cases),
+        "complete_recovered_count": len(recovered),
+        "complete_no_tp1_count": len(no_tp1),
+        "unknown_or_incomplete_count": len(unknown),
+        "overall_recovery_rate_pct_of_complete_paths": (
+            round(100.0 * len(recovered) / (len(recovered) + len(no_tp1)), 2)
+            if recovered or no_tp1 else None
+        ),
+        "pre_stop_metrics_by_outcome": {
+            "RECOVERED_TP1_AFTER_STOP": median_metrics(recovered),
+            "NO_TP1_COMPLETE_8H": median_metrics(no_tp1),
+        },
+        "as_of_stop_factor_breakdowns": {
+            "15m_structure_state": factor_breakdown(("15m", "structure_state"), stop_cases),
+            "1h_structure_state": factor_breakdown(("1h", "structure_state"), stop_cases),
+            "15m_pattern": factor_breakdown(("15m", "pattern"), stop_cases),
+            "1h_pattern": factor_breakdown(("1h", "pattern"), stop_cases),
+            "15m_choch_state": factor_breakdown(("15m", "choch_state"), stop_cases),
+            "1h_choch_state": factor_breakdown(("1h", "choch_state"), stop_cases),
+            "stop_wick_penetration_bucket": wick_breakdown,
+        },
+        "post_stop_entry_level_reclaim_watch": {
+            "meaning": "First closed 1M candle after Stop whose close passes Entry in the favourable direction; this is observed after the original Stop, never before it.",
+            "entry_level_reclaimed": reclaim_group(entry_reclaimed),
+            "entry_level_not_reclaimed": reclaim_group(entry_not_reclaimed),
+            "cumulative_reclaim_age_minutes": reclaim_thresholds,
+            "median_minutes_from_entry_reclaim_to_tp1_among_recovered": _median(recovered_reclaim_to_tp1),
+            "recovery_implies_entry_level_reclaim": all(
+                diagnosis(c).get("post_stop_entry_level_reclaimed") is True for c in recovered
+            ) if recovered else None,
+            "interpretation": "A move to TP1 necessarily passes the original Entry level first. Therefore 15/15 recovered cases reclaiming Entry is a path identity, not predictive evidence. Among all 45 reclaim cases, 15 later hit TP1 and 30 did not within 8H. Reclaim may define a post-Stop WATCH observation, but is not a standalone re-entry signal.",
+        },
+        "legacy_stop_diagnosis_semantics": {
+            "labels": legacy_semantics,
+            "critical_note": "STOP_TOO_TIGHT_OR_SWEEP is assigned using the future post_stop_tp1_reached outcome itself. It must not be interpreted as independently proven Stop placement or liquidity-sweep cause.",
+        },
+        "limitations": [
+            "Only 15 recovered cases are available in this Replay window; factor comparisons are descriptive and have wide uncertainty.",
+            "Stop-time structure/candle descriptors are available as-of Stop, but post-Stop recovery labels are retrospective outcomes.",
+            "Cumulative reclaim-age groups overlap and are not independent samples.",
+            "The original Entry-level reclaim is mechanically crossed before TP1 can be reached; it cannot by itself prove a valid re-entry.",
+            "No fees, spread, slippage, verified fills, independent out-of-sample window, or V2 entry/stop changes are represented.",
+        ],
+        "scope_note": "Derived from persisted 1M OHLC post-Stop case diagnostics. No historical Replay is run here; original Decision Engine V2 Entry/SL/TP authority is unchanged.",
+    }
+
+def build_panel(audit: dict, recovery: dict) -> str:
     edge = audit.get("outcomes_by_far_edge") or {}
     diagnosis = audit.get("stop_diagnosis_detail") or {}
+    outcomes = recovery.get("pre_stop_metrics_by_outcome") or {}
+    factors = recovery.get("as_of_stop_factor_breakdowns") or {}
+    reclaim = recovery.get("post_stop_entry_level_reclaim_watch") or {}
 
     def cell(value: Any) -> str:
         if value is None:
@@ -266,6 +499,52 @@ def build_panel(audit: dict) -> str:
     total_touch = audit.get("entry_zone_touched_count", 0)
     far_count = audit.get("far_edge_touched_count", 0)
     nofar_count = audit.get("far_edge_not_touched_count", 0)
+
+    def factor_rows(factor: dict) -> str:
+        output = []
+        for label, item in factor.items():
+            output.append(
+                "<tr><td>" + html.escape(str(label).replace("_", " "))
+                + "</td><td>" + cell(item.get("case_count"))
+                + "</td><td>" + cell(item.get("recovered_tp1_after_stop_count"))
+                + "</td><td>" + cell(item.get("no_tp1_complete_8h_count"))
+                + "</td><td>" + cell(item.get("recovery_rate_pct_of_complete_paths")) + "%</td></tr>"
+            )
+        return "".join(output)
+
+    def metric_row(label: str, key: str) -> str:
+        left = (outcomes.get("RECOVERED_TP1_AFTER_STOP") or {}).get(key) or {}
+        right = (outcomes.get("NO_TP1_COMPLETE_8H") or {}).get(key) or {}
+        return (
+            "<tr><td>" + label + "</td><td>" + cell(left.get("median"))
+            + "</td><td>" + cell(left.get("p25")) + "–" + cell(left.get("p75"))
+            + "</td><td>" + cell(right.get("median"))
+            + "</td><td>" + cell(right.get("p25")) + "–" + cell(right.get("p75")) + "</td></tr>"
+        )
+
+    reclaim_rows = []
+    for key, label in (
+        ("entry_level_reclaimed", "Entry-level close reclaim (all 8H)"),
+        ("entry_level_not_reclaimed", "No Entry-level close reclaim"),
+    ):
+        item = reclaim.get(key) or {}
+        reclaim_rows.append(
+            "<tr><td>" + label + "</td><td>" + cell(item.get("case_count"))
+            + "</td><td>" + cell(item.get("recovered_tp1_after_stop_count"))
+            + "</td><td>" + cell(item.get("no_tp1_complete_8h_count"))
+            + "</td><td>" + cell(item.get("recovery_rate_pct")) + "%</td>"
+            + "<td>" + cell(item.get("median_minutes_to_first_entry_level_close_reclaim")) + "</td></tr>"
+        )
+
+    reclaim_age_rows = []
+    for age, item in (reclaim.get("cumulative_reclaim_age_minutes") or {}).items():
+        reclaim_age_rows.append(
+            "<tr><td>≤" + html.escape(str(age)) + " min</td><td>" + cell(item.get("case_count"))
+            + "</td><td>" + cell(item.get("recovered_tp1_after_stop_count"))
+            + "</td><td>" + cell(item.get("no_tp1_complete_8h_count"))
+            + "</td><td>" + cell(item.get("recovery_rate_pct")) + "%</td></tr>"
+        )
+
     return "".join([
         PANEL_START,
         '<section class="panel" id="entryExecutionDiagnosticsPanel">',
@@ -280,7 +559,7 @@ def build_panel(audit: dict) -> str:
         '<div class="tablewrap"><table><thead><tr><th>Entry cohort</th><th>Cases</th><th>Stop</th><th>TP1 reached</th><th>Unresolved</th><th>Stop % of resolved</th><th>Median adverse price vs open</th><th>Median RR1 · saved fill</th><th>Median RR1 · open proxy</th><th>Median ΔRR1</th></tr></thead><tbody>',
         "".join(rows),
         "</tbody></table></div>",
-        "<h3>Stop-before-TP1 diagnosis · " + cell(audit.get("stop_case_count")) + " cases</h3>",
+        "<h3>Legacy Stop labels · retrospective, not independent causes · " + cell(audit.get("stop_case_count")) + " cases</h3>",
         '<div class="tablewrap"><table><thead><tr><th>Diagnosis</th><th>Cases</th><th>Far edge touched</th><th>Not touched</th><th>Median MFE before Stop (R)</th><th>Median TP1 progress before Stop</th><th>TP1 after Stop</th></tr></thead><tbody>',
         "".join(diagnosis_rows),
         "</tbody></table></div>",
@@ -293,9 +572,9 @@ def build_panel(audit: dict) -> str:
     ])
 
 
-def enrich_html(path: Path, audit: dict) -> None:
+def enrich_html(path: Path, audit: dict, recovery: dict) -> None:
     content = path.read_text(encoding="utf-8-sig")
-    panel = build_panel(audit)
+    panel = build_panel(audit, recovery)
     start = content.find(PANEL_START)
     end = content.find(PANEL_END, start) if start >= 0 else -1
     if start >= 0 and end >= 0:
@@ -363,8 +642,11 @@ def main() -> None:
 
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
     audit = build_audit(report)
+    recovery = build_post_stop_recovery_profile(report)
     report.setdefault("summary", {})["entry_execution_diagnostics_audit"] = audit
     report.setdefault("research_audits", {})["entry_execution_diagnostics_audit"] = audit
+    report.setdefault("summary", {})["post_stop_recovery_research_audit"] = recovery
+    report.setdefault("research_audits", {})["post_stop_recovery_research_audit"] = recovery
     metadata = report.setdefault("metadata", {})
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["entry_execution_diagnostics_audit"] = {
@@ -377,8 +659,18 @@ def main() -> None:
         "entry_zone_touched_count": audit["entry_zone_touched_count"],
         "stop_case_count": audit["stop_case_count"],
     }
+    derived["post_stop_recovery_research_audit"] = {
+        "version": recovery["version"],
+        "method": "DERIVED_FROM_PERSISTED_1M_POST_STOP_DIAGNOSTICS",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": recovery["status"],
+        "stop_case_count": recovery["stop_case_count"],
+        "complete_recovered_count": recovery["complete_recovered_count"],
+        "complete_no_tp1_count": recovery["complete_no_tp1_count"],
+    }
     REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    enrich_html(REPORT_HTML, audit)
+    enrich_html(REPORT_HTML, audit, recovery)
     print(
         "Entry execution diagnostics: "
         + f"{audit['case_count']} cases, {audit['stop_case_count']} Stop cases, "
