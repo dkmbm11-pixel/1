@@ -1385,6 +1385,90 @@ def sync_monthly_databases(project_root, token, repository=DATABASE_REPOSITORY, 
     return {"status": "SYNCED", "partitions": results, "pending_months": manager.pending_months()}
 
 
+def _read_capture_run_provenance_index(database_root):
+    """Index collector capture runs across all UTC partitions by exact ingestion timestamp."""
+    output = {}
+    for path in sorted(Path(database_root).glob("*/*.db")):
+        if not path.is_file():
+            continue
+        try:
+            conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
+            try:
+                has_table = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='capture_runs'"
+                ).fetchone()
+                if not has_table:
+                    continue
+                rows = conn.execute("""
+                    SELECT run_id,captured_at_ms,status,details_json
+                    FROM capture_runs
+                    ORDER BY captured_at_ms,run_id
+                """).fetchall()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+        for run_id, captured_at_ms, status, details_json in rows:
+            try:
+                captured = int(captured_at_ms)
+                details = json.loads(details_json or "{}")
+            except (TypeError, ValueError, OverflowError, json.JSONDecodeError):
+                continue
+            details = details if isinstance(details, dict) else {}
+            results = details.get("results")
+            output.setdefault(captured, []).append({
+                "capture_run_id": str(run_id),
+                "capture_run_status": str(status or "").upper() or None,
+                "collector": str(details.get("collector") or "").upper() or None,
+                "results": results if isinstance(results, list) else [],
+            })
+    return output
+
+
+def _resolve_capture_run_provenance(index, captured_at_ms, dataset):
+    """Link a stored row to exactly one capture run with the same captured_at_ms."""
+    candidates = list(index.get(int(captured_at_ms), [])) if captured_at_ms is not None else []
+    expected = str(dataset or "").strip().lower()
+    if len(candidates) != 1:
+        return {
+            "capture_run_id": None,
+            "capture_run_status": None,
+            "collector": None,
+            "dataset": dataset,
+            "dataset_result_status": None,
+            "dataset_result_inserted": None,
+            "capture_run_link_status": (
+                "AMBIGUOUS_EXACT_TIMESTAMP_MATCH" if len(candidates) > 1
+                else "NO_EXACT_CAPTURE_RUN"
+            ),
+            "capture_run_candidate_ids": [
+                item.get("capture_run_id") for item in candidates
+                if item.get("capture_run_id")
+            ],
+        }
+    run = candidates[0]
+    result = next((
+        item for item in run.get("results", [])
+        if isinstance(item, dict)
+        and str(item.get("dataset") or "").strip().lower() == expected
+    ), None)
+    return {
+        "capture_run_id": run.get("capture_run_id"),
+        "capture_run_status": run.get("capture_run_status"),
+        "collector": run.get("collector"),
+        "dataset": dataset,
+        "dataset_result_status": (
+            str(result.get("status") or "").upper() if result else None
+        ),
+        "dataset_result_inserted": (
+            int(result.get("inserted") or 0)
+            if result and result.get("inserted") is not None else None
+        ),
+        "capture_run_link_status": "EXACT_CAPTURED_AT_MATCH",
+        "capture_run_candidate_ids": [run.get("capture_run_id")],
+    }
+
+
 def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
     """Read monthly candles for Replay; prefer stored 5m rows, then derive missing 5m from 1m."""
     root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
@@ -1396,6 +1480,9 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
         raise ValueError("Invalid database OHLC range.")
 
     query_start = start_ms - (start_ms % 300_000) if interval == "5m" else start_ms
+    # Capture runs are stored in the UTC month of ingestion, not necessarily the
+    # month of each market candle. Index all local partitions for exact cross-month joins.
+    capture_run_index = _read_capture_run_provenance_index(root)
 
     def read_rows(stored_interval, query_end):
         rows_by_open = {}
@@ -1410,52 +1497,31 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
                             "SELECT name FROM sqlite_master WHERE type='table'"
                         ).fetchall()
                     }
-                    if "capture_runs" in tables:
-                        rows = conn.execute("""
-                            SELECT o.open_time_ms,o.close_time_ms,o.open,o.high,o.low,o.close,o.volume,
-                                   o.quote_volume,o.taker_buy_base_volume,o.taker_buy_quote_volume,
-                                   o.source,o.captured_at_ms,c.run_id,c.status,c.details_json
-                            FROM ohlcv_candles o
-                            LEFT JOIN capture_runs c ON c.run_id=(
-                                SELECT cr.run_id FROM capture_runs cr
-                                WHERE cr.captured_at_ms=o.captured_at_ms
-                                ORDER BY cr.rowid DESC LIMIT 1
-                            )
-                            WHERE o.symbol=? AND o.market=? AND o.interval=?
-                              AND o.open_time_ms>=? AND o.open_time_ms<=?
-                            ORDER BY o.open_time_ms
-                        """, (
-                            "BTCUSDT", db_market, stored_interval, query_start, query_end,
-                        )).fetchall()
-                    else:
-                        rows = conn.execute("""
-                            SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
-                                   quote_volume,taker_buy_base_volume,taker_buy_quote_volume,
-                                   source,captured_at_ms,NULL,NULL,NULL
-                            FROM ohlcv_candles
-                            WHERE symbol=? AND market=? AND interval=?
-                              AND open_time_ms>=? AND open_time_ms<=?
-                            ORDER BY open_time_ms
-                        """, (
-                            "BTCUSDT", db_market, stored_interval, query_start, query_end,
-                        )).fetchall()
+                    rows = conn.execute("""
+                        SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
+                               quote_volume,taker_buy_base_volume,taker_buy_quote_volume,
+                               source,captured_at_ms
+                        FROM ohlcv_candles
+                        WHERE symbol=? AND market=? AND interval=?
+                          AND open_time_ms>=? AND open_time_ms<=?
+                        ORDER BY open_time_ms
+                    """, (
+                        "BTCUSDT", db_market, stored_interval, query_start, query_end,
+                    )).fetchall()
                 finally:
                     conn.close()
                 for row in rows:
                     try:
                         source_name = str(row[10] or "UNKNOWN")
                         captured_at_ms = int(row[11]) if row[11] is not None else None
-                        try:
-                            capture_details = json.loads(row[14] or "{}") if row[14] else {}
-                        except (TypeError, ValueError, json.JSONDecodeError):
-                            capture_details = {}
-                        capture_details = capture_details if isinstance(capture_details, dict) else {}
                         expected_dataset = f"{db_market}:{stored_interval}"
-                        dataset_result = next((
-                            result for result in capture_details.get("results", [])
-                            if isinstance(result, dict)
-                            and str(result.get("dataset") or "").upper() == expected_dataset
-                        ), None)
+                        provenance = {
+                            "source": source_name,
+                            "captured_at_ms": captured_at_ms,
+                            **_resolve_capture_run_provenance(
+                                capture_run_index, captured_at_ms, expected_dataset,
+                            ),
+                        }
                         item = {
                             "open_time_ms": int(row[0]), "close_time_ms": int(row[1]),
                             "open": float(row[2]), "high": float(row[3]), "low": float(row[4]),
@@ -1463,23 +1529,7 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
                             "quote_volume": float(row[7]) if row[7] is not None else 0.0,
                             "taker_buy_volume": float(row[8]) if row[8] is not None else 0.0,
                             "taker_buy_quote_volume": float(row[9]) if row[9] is not None else 0.0,
-                            "_source_provenance": {
-                                "source": source_name,
-                                "captured_at_ms": captured_at_ms,
-                                "capture_run_id": str(row[12]) if row[12] else None,
-                                "capture_run_status": str(row[13]) if row[13] else None,
-                                "collector": str(capture_details.get("collector") or "") or None,
-                                "dataset": expected_dataset,
-                                "dataset_result_status": (
-                                    str(dataset_result.get("status") or "").upper()
-                                    if dataset_result else None
-                                ),
-                                "dataset_result_inserted": (
-                                    int(dataset_result.get("inserted") or 0)
-                                    if dataset_result and dataset_result.get("inserted") is not None
-                                    else None
-                                ),
-                            },
+                            "_source_provenance": provenance,
                         }
                         if all(math.isfinite(item[k]) for k in (
                             "open", "high", "low", "close", "volume", "quote_volume",
@@ -1893,6 +1943,7 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
     )
     gathered = {key: {} for _metric_ids, key, _ts, _value in mappings}
     priority = {key: {} for _metric_ids, key, _ts, _value in mappings}
+    capture_run_index = _read_capture_run_provenance_index(root)
     for path in sorted(root.glob("*/*.db")):
         if not path.is_file():
             continue
@@ -1906,39 +1957,18 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
                 }
                 for metric_ids, output_key, timestamp_key, value_key in mappings:
                     for metric_id in metric_ids:
-                        if "capture_runs" in tables:
-                            rows = conn.execute("""
-                                SELECT m.observed_at_ms,m.value_num,m.status,m.source,m.captured_at_ms,
-                                       c.run_id,c.status,c.details_json
-                                FROM metric_snapshots m
-                                LEFT JOIN capture_runs c ON c.run_id=(
-                                    SELECT cr.run_id FROM capture_runs cr
-                                    WHERE cr.captured_at_ms=m.captured_at_ms
-                                    ORDER BY cr.rowid DESC LIMIT 1
-                                )
-                                WHERE m.symbol=? AND m.metric_id=? AND m.market=?
-                                  AND m.observed_at_ms>=? AND m.observed_at_ms<=?
-                                  AND m.value_num IS NOT NULL
-                                  AND UPPER(m.status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
-                                ORDER BY m.observed_at_ms
-                            """, (
-                                "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
-                                start_ms, end_ms,
-                            )).fetchall()
-                        else:
-                            rows = conn.execute("""
-                                SELECT observed_at_ms,value_num,status,source,captured_at_ms,
-                                       NULL,NULL,NULL
-                                FROM metric_snapshots
-                                WHERE symbol=? AND metric_id=? AND market=?
-                                  AND observed_at_ms>=? AND observed_at_ms<=?
-                                  AND value_num IS NOT NULL
-                                  AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
-                                ORDER BY observed_at_ms
-                            """, (
-                                "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
-                                start_ms, end_ms,
-                            )).fetchall()
+                        rows = conn.execute("""
+                            SELECT observed_at_ms,value_num,status,source,captured_at_ms
+                            FROM metric_snapshots
+                            WHERE symbol=? AND metric_id=? AND market=?
+                              AND observed_at_ms>=? AND observed_at_ms<=?
+                              AND value_num IS NOT NULL
+                              AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
+                            ORDER BY observed_at_ms
+                        """, (
+                            "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
+                            start_ms, end_ms,
+                        )).fetchall()
                         for row in rows:
                             try:
                                 stamp, value, status = int(row[0]), float(row[1]), row[2]
@@ -1946,44 +1976,25 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
                                     continue
                                 if output_key == "funding" and metric_id == "funding_4h":
                                     value /= 100.0  # Desktop live metric stores rate * 100.
-                                capture_details = {}
-                                try:
-                                    capture_details = json.loads(row[7] or "{}") if row[7] else {}
-                                except (TypeError, ValueError, json.JSONDecodeError):
-                                    capture_details = {}
-                                capture_details = capture_details if isinstance(capture_details, dict) else {}
+                                captured_at_ms = int(row[4]) if row[4] is not None else None
                                 result_dataset = {
                                     "funding_rate": "funding_rate",
                                     "open_interest_value_5m": "open_interest",
                                     "top_trader_positions": "top_trader_positions",
                                     "top_trader_accounts": "top_trader_accounts",
                                 }.get(metric_id)
-                                dataset_result = next((
-                                    result for result in capture_details.get("results", [])
-                                    if isinstance(result, dict)
-                                    and str(result.get("dataset") or "").lower() == str(result_dataset or "").lower()
-                                ), None)
+                                provenance = {
+                                    "source": str(row[3] or "UNKNOWN"),
+                                    "captured_at_ms": captured_at_ms,
+                                    "metric_id": metric_id,
+                                    **_resolve_capture_run_provenance(
+                                        capture_run_index, captured_at_ms, result_dataset,
+                                    ),
+                                }
                                 item = {
                                     timestamp_key: stamp,
                                     value_key: value,
-                                    "_source_provenance": {
-                                        "source": str(row[3] or "UNKNOWN"),
-                                        "captured_at_ms": int(row[4]) if row[4] is not None else None,
-                                        "capture_run_id": str(row[5]) if row[5] else None,
-                                        "capture_run_status": str(row[6]) if row[6] else None,
-                                        "collector": str(capture_details.get("collector") or "") or None,
-                                        "metric_id": metric_id,
-                                        "dataset": result_dataset,
-                                        "dataset_result_status": (
-                                            str(dataset_result.get("status") or "").upper()
-                                            if dataset_result else None
-                                        ),
-                                        "dataset_result_inserted": (
-                                            int(dataset_result.get("inserted") or 0)
-                                            if dataset_result and dataset_result.get("inserted") is not None
-                                            else None
-                                        ),
-                                    },
+                                    "_source_provenance": provenance,
                                 }
                                 if output_key == "funding":
                                     item["rateType"] = "Regular"
