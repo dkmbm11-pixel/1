@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1043.8,
+      "age_minutes": 1063.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:31:36.833000+00:00",
+      "as_of_utc": "2026-12-24T11:51:02.022000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T11:31:36.833000+00:00"
+        "as_of_utc": "2026-12-24T11:51:02.022000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -392519,6 +392519,235 @@
               "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 7
             }
           },
+          "early_reversal_stop_cause_audit": {
+            "version": "EARLY_REVERSAL_STOP_CAUSE_1.0",
+            "status": "READY_DIAGNOSTIC_ONLY",
+            "diagnostic_only": true,
+            "source": "REVERSAL_EARLY",
+            "stop_case_count": 41,
+            "candidate_snapshot_status_counts": {
+              "VALID_AS_OF": 41,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "by_event_age": {
+              "1": {
+                "stop_case_count": 17,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 14,
+                "post_stop_tp1_unknown_or_incomplete_count": 1,
+                "median_mfe_before_stop_r": 0.2217,
+                "median_stop_wick_penetration_r": 0.1243,
+                "median_time_to_stop_minutes": 79.0,
+                "median_minutes_to_tp1_after_stop": 277.0
+              },
+              "2": {
+                "stop_case_count": 13,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 11,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.259,
+                "median_stop_wick_penetration_r": 0.115,
+                "median_time_to_stop_minutes": 52.0,
+                "median_minutes_to_tp1_after_stop": 263.0
+              },
+              "3": {
+                "stop_case_count": 8,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 6,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.9885,
+                "median_stop_wick_penetration_r": 0.0504,
+                "median_time_to_stop_minutes": 222.0,
+                "median_minutes_to_tp1_after_stop": 158.0
+              },
+              "4+": {
+                "stop_case_count": 3,
+                "post_stop_tp1_reached_count": 1,
+                "post_stop_tp1_not_reached_complete_horizon_count": 2,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7714,
+                "median_stop_wick_penetration_r": 0.0712,
+                "median_time_to_stop_minutes": 117.0,
+                "median_minutes_to_tp1_after_stop": 395.0
+              }
+            },
+            "by_diagnosis": {
+              "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 21,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 21,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.1562,
+                "median_stop_wick_penetration_r": 0.1049,
+                "median_time_to_stop_minutes": 57.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "NEAR_TP1_THEN_STOP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 2,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 1.9885,
+                "median_stop_wick_penetration_r": 0.0384,
+                "median_time_to_stop_minutes": 211.5,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 11,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 10,
+                "post_stop_tp1_unknown_or_incomplete_count": 1,
+                "median_mfe_before_stop_r": 0.7714,
+                "median_stop_wick_penetration_r": 0.1334,
+                "median_time_to_stop_minutes": 189.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 7,
+                "post_stop_tp1_reached_count": 7,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.5419,
+                "median_stop_wick_penetration_r": 0.061,
+                "median_time_to_stop_minutes": 64.0,
+                "median_minutes_to_tp1_after_stop": 184.0
+              }
+            },
+            "by_event_age_and_diagnosis": {
+              "1|LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 11,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 11,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.1332,
+                "median_stop_wick_penetration_r": 0.1112,
+                "median_time_to_stop_minutes": 79.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "1|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 4,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 3,
+                "post_stop_tp1_unknown_or_incomplete_count": 1,
+                "median_mfe_before_stop_r": 0.7343,
+                "median_stop_wick_penetration_r": 0.3679,
+                "median_time_to_stop_minutes": 118.5,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "1|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.0824,
+                "median_stop_wick_penetration_r": 0.0827,
+                "median_time_to_stop_minutes": 38.0,
+                "median_minutes_to_tp1_after_stop": 277.0
+              },
+              "2|LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 9,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 9,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.1562,
+                "median_stop_wick_penetration_r": 0.1049,
+                "median_time_to_stop_minutes": 50.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "2|NEAR_TP1_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 1.5244,
+                "median_stop_wick_penetration_r": 0.0056,
+                "median_time_to_stop_minutes": 306.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "2|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7427,
+                "median_stop_wick_penetration_r": 0.1334,
+                "median_time_to_stop_minutes": 141.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "2|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.6087,
+                "median_stop_wick_penetration_r": 0.3407,
+                "median_time_to_stop_minutes": 176.5,
+                "median_minutes_to_tp1_after_stop": 263.0
+              },
+              "3|LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.2114,
+                "median_stop_wick_penetration_r": 0.0297,
+                "median_time_to_stop_minutes": 107.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "3|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 5,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 5,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 1.3256,
+                "median_stop_wick_penetration_r": 0.0683,
+                "median_time_to_stop_minutes": 260.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "3|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7307,
+                "median_stop_wick_penetration_r": 0.0426,
+                "median_time_to_stop_minutes": 159.5,
+                "median_minutes_to_tp1_after_stop": 158.0
+              },
+              "4+|NEAR_TP1_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 2.4526,
+                "median_stop_wick_penetration_r": 0.0712,
+                "median_time_to_stop_minutes": 117.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "4+|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7714,
+                "median_stop_wick_penetration_r": 0.9792,
+                "median_time_to_stop_minutes": 250.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "4+|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 1,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.0,
+                "median_stop_wick_penetration_r": 0.0107,
+                "median_time_to_stop_minutes": 18.0,
+                "median_minutes_to_tp1_after_stop": 395.0
+              }
+            },
+            "interpretation_policy": "Age is read only from a candidate_context snapshot whose timestamp is present and does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are retrospective execution diagnostics, never candidate-time gate inputs. A complete post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table separates low-progress directional failures from Stop-touch recoveries; it does not authorize widening Stop Loss or changing V2 Entry/SL/TP."
+          },
           "use_policy": "POST_ENTRY_DIAGNOSTIC_ONLY_NEVER_USED_AS_CANDIDATE_FILTER"
         },
         "interpretation_limits": [
@@ -564088,7 +564317,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1043.8,
+      "age_minutes": 1063.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -564293,7 +564522,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:31:36.833000+00:00",
+      "as_of_utc": "2026-12-24T11:51:02.022000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -567200,6 +567429,235 @@
               "ADVERSE_PRICE_PRESSURE_CANDIDATE": 17,
               "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 7
             }
+          },
+          "early_reversal_stop_cause_audit": {
+            "version": "EARLY_REVERSAL_STOP_CAUSE_1.0",
+            "status": "READY_DIAGNOSTIC_ONLY",
+            "diagnostic_only": true,
+            "source": "REVERSAL_EARLY",
+            "stop_case_count": 41,
+            "candidate_snapshot_status_counts": {
+              "VALID_AS_OF": 41,
+              "MISSING_TIME": 0,
+              "AFTER_CANDIDATE": 0
+            },
+            "by_event_age": {
+              "1": {
+                "stop_case_count": 17,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 14,
+                "post_stop_tp1_unknown_or_incomplete_count": 1,
+                "median_mfe_before_stop_r": 0.2217,
+                "median_stop_wick_penetration_r": 0.1243,
+                "median_time_to_stop_minutes": 79.0,
+                "median_minutes_to_tp1_after_stop": 277.0
+              },
+              "2": {
+                "stop_case_count": 13,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 11,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.259,
+                "median_stop_wick_penetration_r": 0.115,
+                "median_time_to_stop_minutes": 52.0,
+                "median_minutes_to_tp1_after_stop": 263.0
+              },
+              "3": {
+                "stop_case_count": 8,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 6,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.9885,
+                "median_stop_wick_penetration_r": 0.0504,
+                "median_time_to_stop_minutes": 222.0,
+                "median_minutes_to_tp1_after_stop": 158.0
+              },
+              "4+": {
+                "stop_case_count": 3,
+                "post_stop_tp1_reached_count": 1,
+                "post_stop_tp1_not_reached_complete_horizon_count": 2,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7714,
+                "median_stop_wick_penetration_r": 0.0712,
+                "median_time_to_stop_minutes": 117.0,
+                "median_minutes_to_tp1_after_stop": 395.0
+              }
+            },
+            "by_diagnosis": {
+              "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 21,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 21,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.1562,
+                "median_stop_wick_penetration_r": 0.1049,
+                "median_time_to_stop_minutes": 57.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "NEAR_TP1_THEN_STOP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 2,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 1.9885,
+                "median_stop_wick_penetration_r": 0.0384,
+                "median_time_to_stop_minutes": 211.5,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 11,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 10,
+                "post_stop_tp1_unknown_or_incomplete_count": 1,
+                "median_mfe_before_stop_r": 0.7714,
+                "median_stop_wick_penetration_r": 0.1334,
+                "median_time_to_stop_minutes": 189.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 7,
+                "post_stop_tp1_reached_count": 7,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.5419,
+                "median_stop_wick_penetration_r": 0.061,
+                "median_time_to_stop_minutes": 64.0,
+                "median_minutes_to_tp1_after_stop": 184.0
+              }
+            },
+            "by_event_age_and_diagnosis": {
+              "1|LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 11,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 11,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.1332,
+                "median_stop_wick_penetration_r": 0.1112,
+                "median_time_to_stop_minutes": 79.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "1|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 4,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 3,
+                "post_stop_tp1_unknown_or_incomplete_count": 1,
+                "median_mfe_before_stop_r": 0.7343,
+                "median_stop_wick_penetration_r": 0.3679,
+                "median_time_to_stop_minutes": 118.5,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "1|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.0824,
+                "median_stop_wick_penetration_r": 0.0827,
+                "median_time_to_stop_minutes": 38.0,
+                "median_minutes_to_tp1_after_stop": 277.0
+              },
+              "2|LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 9,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 9,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.1562,
+                "median_stop_wick_penetration_r": 0.1049,
+                "median_time_to_stop_minutes": 50.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "2|NEAR_TP1_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 1.5244,
+                "median_stop_wick_penetration_r": 0.0056,
+                "median_time_to_stop_minutes": 306.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "2|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7427,
+                "median_stop_wick_penetration_r": 0.1334,
+                "median_time_to_stop_minutes": 141.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "2|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.6087,
+                "median_stop_wick_penetration_r": 0.3407,
+                "median_time_to_stop_minutes": 176.5,
+                "median_minutes_to_tp1_after_stop": 263.0
+              },
+              "3|LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.2114,
+                "median_stop_wick_penetration_r": 0.0297,
+                "median_time_to_stop_minutes": 107.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "3|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 5,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 5,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 1.3256,
+                "median_stop_wick_penetration_r": 0.0683,
+                "median_time_to_stop_minutes": 260.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "3|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 2,
+                "post_stop_tp1_reached_count": 2,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7307,
+                "median_stop_wick_penetration_r": 0.0426,
+                "median_time_to_stop_minutes": 159.5,
+                "median_minutes_to_tp1_after_stop": 158.0
+              },
+              "4+|NEAR_TP1_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 2.4526,
+                "median_stop_wick_penetration_r": 0.0712,
+                "median_time_to_stop_minutes": 117.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "4+|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 0,
+                "post_stop_tp1_not_reached_complete_horizon_count": 1,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.7714,
+                "median_stop_wick_penetration_r": 0.9792,
+                "median_time_to_stop_minutes": 250.0,
+                "median_minutes_to_tp1_after_stop": null
+              },
+              "4+|STOP_TOO_TIGHT_OR_SWEEP": {
+                "stop_case_count": 1,
+                "post_stop_tp1_reached_count": 1,
+                "post_stop_tp1_not_reached_complete_horizon_count": 0,
+                "post_stop_tp1_unknown_or_incomplete_count": 0,
+                "median_mfe_before_stop_r": 0.0,
+                "median_stop_wick_penetration_r": 0.0107,
+                "median_time_to_stop_minutes": 18.0,
+                "median_minutes_to_tp1_after_stop": 395.0
+              }
+            },
+            "interpretation_policy": "Age is read only from a candidate_context snapshot whose timestamp is present and does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are retrospective execution diagnostics, never candidate-time gate inputs. A complete post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table separates low-progress directional failures from Stop-touch recoveries; it does not authorize widening Stop Loss or changing V2 Entry/SL/TP."
           },
           "use_policy": "POST_ENTRY_DIAGNOSTIC_ONLY_NEVER_USED_AS_CANDIDATE_FILTER"
         },
