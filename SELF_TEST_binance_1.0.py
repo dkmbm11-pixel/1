@@ -13812,13 +13812,23 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
             1,
         )
         self.assertEqual(
+            stop_audit["diagnosis_semantics"]["STOP_TOO_TIGHT_OR_SWEEP"],
+            "OUTCOME_DEFINED_POST_STOP_TP1_RECOVERY",
+        )
+        self.assertIn(
+            "not independent evidence",
+            stop_audit["diagnosis_semantics_note"],
+        )
+        self.assertEqual(
             stop_audit["by_event_age_and_diagnosis"]["1|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP"][
                 "post_stop_tp1_unknown_or_incomplete_count"
             ],
             1,
         )
         panel = REPLAY_RENDERER.build_reversal_quality_gate_panel(audit)
-        self.assertIn("Early Reversal Stop Cause × Candidate Freshness", panel)
+        self.assertIn("Early Reversal Stop Outcome Attribution × Candidate Freshness", panel)
+        self.assertIn("POST_STOP_TP1_RECOVERY (OUTCOME-DEFINED)", panel)
+        self.assertIn("STOP_TOO_TIGHT_OR_SWEEP is assigned only when TP1 is reached after the original Stop", panel)
         self.assertIn("Median wick beyond Stop (R)", panel)
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertFalse(audit["entry_stop_logic_changed"])
