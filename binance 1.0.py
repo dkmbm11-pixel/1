@@ -15811,6 +15811,65 @@ class HistoricalReplayProvider:
         else:
             source_mode = "INCOMPLETE_DATABASE_AND_API_AND_VISION"
 
+        def _source_row_fingerprint(rows_by_open):
+            ordered = [rows_by_open[key] for key in sorted(rows_by_open)]
+            timestamps = [int(item["open_time_ms"]) for item in ordered]
+            content_rows = [
+                [
+                    int(item["open_time_ms"]),
+                    int(item["close_time_ms"]),
+                    *[
+                        format(float(item[field]), ".17g")
+                        for field in (
+                            "open", "high", "low", "close", "volume", "quote_volume",
+                            "taker_buy_volume", "taker_buy_quote_volume",
+                        )
+                    ],
+                ]
+                for item in ordered
+            ]
+            timestamp_payload = json.dumps(
+                timestamps, ensure_ascii=True, separators=(",", ":"),
+            ).encode("utf-8")
+            content_payload = json.dumps(
+                content_rows, ensure_ascii=True, separators=(",", ":"),
+            ).encode("utf-8")
+            return {
+                "row_count": len(ordered),
+                "first_open_time_ms": timestamps[0] if timestamps else None,
+                "last_open_time_ms": timestamps[-1] if timestamps else None,
+                "timestamp_sha256": hashlib.sha256(timestamp_payload).hexdigest(),
+                "ohlcv_sha256": hashlib.sha256(content_payload).hexdigest(),
+            }
+
+        row_lineage = {
+            "version": "OHLCV_ROW_LINEAGE_1.0",
+            "hash_method": "SHA256_CANONICAL_SORTED_OPEN_TIME_AND_NORMALIZED_OHLCV",
+            "database": _source_row_fingerprint(database_by_open),
+            "api_fill": _source_row_fingerprint(api_by_open),
+            "vision_local": _source_row_fingerprint(vision_by_open),
+            "merged_replay_input": _source_row_fingerprint(merged_by_open),
+            "row_count_reconciliation": {
+                "expected_rows": len(expected_opens),
+                "database_rows": len(database_by_open),
+                "api_fill_rows": len(api_by_open),
+                "vision_local_rows": len(vision_by_open),
+                "merged_rows": len(merged_by_open),
+                "missing_rows": len(missing_after_fallback),
+                "passed": (
+                    len(database_by_open) + len(api_by_open) + len(vision_by_open)
+                    == len(merged_by_open)
+                    == len(expected_opens)
+                    and not missing_after_fallback
+                ),
+            },
+            "scope_note": (
+                "Fingerprints are computed from the exact normalized timestamp/OHLCV rows "
+                "selected from each source before Replay consumes the merged series. "
+                "They prove source-row content consistency for this Replay input, not exchange fills."
+            ),
+        }
+
         if source_audit is not None:
             source_audit[f"{market}:{interval}"] = {
                 "market": market,
@@ -15851,6 +15910,7 @@ class HistoricalReplayProvider:
                 "missing_rows_after_fallback": len(missing_after_fallback),
                 "missing_timestamp_samples": sorted(missing_after_fallback)[:5],
                 "conflicting_timestamp_count": 0,
+                "row_lineage": row_lineage,
                 "database_fallback_attempted": False,
             }
 
