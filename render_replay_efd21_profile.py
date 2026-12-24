@@ -4387,6 +4387,349 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
     ])
 
 
+def recover_candidate_contexts_from_replay_csv(report: dict, csv_text: str) -> dict:
+    """Rehydrate missing contexts only from a unique exact candidate row in saved Replay CSV."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cases = execution.get("cases") or []
+    if not isinstance(cases, list):
+        raise ValueError("Replay execution cases must be a list.")
+
+    reader = csv.DictReader(io.StringIO(str(csv_text or "").lstrip("\ufeff")))
+    if not reader.fieldnames:
+        return {
+            "version": "REPLAY_CSV_EXACT_CANDIDATE_CONTEXT_RECOVERY_1.0",
+            "status": "UNAVAILABLE_NO_CSV_HEADER",
+            "replay_engine_rerun": False,
+            "restored_context_count": 0,
+        }
+
+    required_columns = {
+        "close_time_ms", "time_utc", "entry_decision_candidate_setup_id",
+        "entry_decision_source", "entry_decision_selected_plan_json",
+    }
+    missing_columns = sorted(required_columns - set(reader.fieldnames or []))
+    if missing_columns:
+        return {
+            "version": "REPLAY_CSV_EXACT_CANDIDATE_CONTEXT_RECOVERY_1.0",
+            "status": "UNAVAILABLE_REQUIRED_CSV_COLUMNS_MISSING",
+            "missing_columns": missing_columns,
+            "replay_engine_rerun": False,
+            "restored_context_count": 0,
+        }
+
+    rows_by_key: dict[tuple[int, str], list[dict]] = {}
+    csv_row_count = 0
+    for row in reader:
+        csv_row_count += 1
+        setup_id = str(row.get("entry_decision_candidate_setup_id") or "").strip()
+        close_ms = _execution_timestamp_ms(row.get("close_time_ms"))
+        if not setup_id or setup_id in {"—", "-"} or close_ms is None:
+            continue
+        rows_by_key.setdefault((close_ms, setup_id), []).append(row)
+
+    def numeric(value):
+        try:
+            result = float(value)
+            return result if math.isfinite(result) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def timestamp(value):
+        return _execution_timestamp_ms(value)
+
+    def boolean(value):
+        if isinstance(value, bool):
+            return value
+        text_value = str(value or "").strip().upper()
+        if text_value in {"TRUE", "1", "YES"}:
+            return True
+        if text_value in {"FALSE", "0", "NO"}:
+            return False
+        return None
+
+    def label(value):
+        text_value = str(value or "").strip()
+        return text_value.upper() if text_value and text_value not in {"—", "-"} else "UNKNOWN"
+
+    def direction(value):
+        text_value = label(value)
+        return text_value if text_value in {"BULLISH", "BEARISH"} else "UNKNOWN"
+
+    plan_fields = (
+        "source_code", "side", "status", "reason", "entry_authority",
+        "eligible", "selected", "structural_ready", "entry", "entry_min",
+        "entry_max", "stop_loss", "take_profit_1", "take_profit_2",
+        "risk_reward_1", "risk_pct", "score", "priority_score",
+        "target_source", "target_quality_state", "flow_state",
+        "daily_context", "daily_alignment", "setup_id", "setup_event_time_ms",
+        "setup_anchor_timeframe", "setup_anchor_type", "setup_anchor_price",
+    )
+    breakout_fields = (
+        "radar_status", "radar_direction", "radar_score",
+        "radar_lookback_bars", "compression_valid", "range_high", "range_low",
+        "trigger_up", "trigger_down", "breakout_state", "breakout_direction",
+        "breakout_timeframe", "breakout_time_ms", "breakout_age_bars",
+        "breakout_level", "breakout_trigger", "breakout_invalidation",
+        "breakout_entry_early_status", "breakout_entry_retest_status",
+        "breakout_entry_no_retest_status", "breakout_15m_state",
+        "breakout_15m_direction", "breakout_15m_time_ms", "breakout_15m_level",
+        "breakout_1h_state", "breakout_1h_direction", "breakout_1h_time_ms",
+        "breakout_1h_level", "breakout_4h_state", "breakout_4h_direction",
+        "breakout_4h_time_ms", "breakout_4h_level", "breakout_1d_state",
+        "breakout_1d_direction", "breakout_1d_time_ms", "breakout_1d_level",
+        "decision_engine_v2_breakout_state", "decision_engine_v2_breakout_direction",
+        "decision_engine_v2_breakout_compression_valid",
+        "decision_engine_v2_breakout_range_high", "decision_engine_v2_breakout_range_low",
+        "decision_engine_v2_breakout_setup_event_time_ms", "decision_engine_v2_breakout_level",
+        "decision_engine_v2_breakout_watch_score", "decision_engine_v2_breakout_watch_direction",
+        "decision_engine_v2_pre_breakout_watch_state", "decision_engine_v2_pre_breakout_watch_id",
+        "decision_engine_v2_pre_breakout_watch_tier",
+        "decision_engine_v2_breakout_watch_edge_touches",
+        "decision_engine_v2_breakout_watch_top_touches",
+        "decision_engine_v2_breakout_watch_bottom_touches",
+        "decision_engine_v2_pre_breakout_rearm_state",
+        "decision_engine_v2_pre_breakout_rearm_mode",
+        "decision_engine_v2_post_watch_continuation_state",
+        "decision_engine_v2_core_watch_outcome", "decision_engine_v2_core_watch_id",
+        "decision_engine_v2_core_watch_handoff_class",
+    )
+    trend_fields = (
+        "trend_trade_status", "trend_trade_direction",
+        "trend_trade_daily_alignment_status", "trend_trade_reason",
+        "trend_trade_daily_bias", "decision_engine_v2_trend_state",
+        "decision_engine_v2_trend_regime", "decision_engine_v2_trend_plan_entry",
+        "decision_engine_v2_trend_plan_stop_loss",
+        "decision_engine_v2_trend_plan_take_profit_1",
+        "decision_engine_v2_trend_plan_risk_reward_1",
+        "decision_engine_v2_trend_plan_structural_ready",
+        "decision_engine_v2_trend_base_stop_loss",
+        "decision_engine_v2_trend_base_risk_reward_1",
+        "decision_engine_v2_trend_stop_risk_expansion",
+        "decision_engine_v2_trend_risk_reward_delta",
+    )
+    intermediate_fields = (
+        "intermediate_replay_candidate_id", "intermediate_replay_zone_low",
+        "intermediate_replay_zone_high", "intermediate_replay_zone_tolerance",
+        "intermediate_replay_zone_state", "intermediate_replay_retest_confirmed_this_bar",
+        "intermediate_replay_zone_broken_this_bar", "intermediate_replay_v2_blocker",
+        "structure_4h_swing_map_status", "structure_4h_active_major_swing_id",
+        "structure_4h_active_major_direction", "structure_4h_active_major_leg_direction",
+        "structure_4h_latest_intermediate_entry_candidate_id",
+        "structure_4h_latest_intermediate_entry_candidate_side",
+        "structure_4h_latest_intermediate_entry_candidate_price",
+        "structure_4h_latest_intermediate_entry_candidate_pivot_time_ms",
+        "structure_4h_latest_intermediate_entry_candidate_confirmed_at_ms",
+        "decision_engine_v2_major_wave_context_status",
+        "decision_engine_v2_major_wave_context_applied",
+        "decision_engine_v2_major_wave_intermediate_swing_id",
+        "decision_engine_v2_major_wave_stop_reference_price",
+    )
+
+    def source_fields(row, fields):
+        return {field: row[field] for field in fields if field in row and row[field] != ""}
+
+    def make_context(case: dict, row: dict, plan: dict) -> dict:
+        side = str(case.get("side") or plan.get("side") or "").strip().upper()
+        expected = "BULLISH" if side == "LONG" else "BEARISH" if side == "SHORT" else None
+        opposed = "BEARISH" if expected == "BULLISH" else "BULLISH" if expected == "BEARISH" else None
+        structures = [direction(row.get(key)) for key in ("structure_15m", "structure_1h", "structure_4h")]
+        known_structures = [value for value in structures if value in {"BULLISH", "BEARISH"}]
+        structure_support = sum(value == expected for value in known_structures) if expected else 0
+        structure_opposed = sum(value == opposed for value in known_structures) if expected else 0
+        if len(known_structures) < 2:
+            structure_state = "INSUFFICIENT_DATA"
+        elif structure_support == len(known_structures):
+            structure_state = "ALL_KNOWN_TFS_SUPPORT"
+        elif structure_support > structure_opposed:
+            structure_state = "SUPPORT_MAJORITY"
+        elif structure_opposed > structure_support:
+            structure_state = "OPPOSITION_MAJORITY"
+        else:
+            structure_state = "MIXED"
+
+        flow_values = [
+            direction(row.get(key))
+            for key in ("flow_spot_15m", "flow_spot_1h", "flow_futures_15m", "flow_futures_1h")
+        ]
+        known_flow = [value for value in flow_values if value in {"BULLISH", "BEARISH"}]
+        flow_support = sum(value == expected for value in known_flow) if expected else 0
+        flow_opposed = sum(value == opposed for value in known_flow) if expected else 0
+        if len(known_flow) < 3:
+            flow_state = "INSUFFICIENT_DATA"
+        elif flow_support == len(known_flow):
+            flow_state = "ALL_KNOWN_LANES_SUPPORT"
+        elif flow_support > flow_opposed:
+            flow_state = "SUPPORT_MAJORITY"
+        elif flow_opposed > flow_support:
+            flow_state = "OPPOSITION_MAJORITY"
+        else:
+            flow_state = "MIXED"
+
+        plan_snapshot = {field: plan[field] for field in plan_fields if field in plan}
+        context = {
+            "version": "V2_NON_REVERSAL_CANDIDATE_CONTEXT_1.0",
+            "snapshot_policy": "EXACT_CLOSED_15M_CSV_CANDIDATE_ROW_ONLY",
+            "snapshot_time_utc": row.get("time_utc"),
+            "candidate_time_ms": timestamp(row.get("close_time_ms")),
+            "source_code": str(case.get("source") or "").strip().upper(),
+            "side": label(side),
+            "candidate_setup_id": str(row.get("entry_decision_candidate_setup_id") or ""),
+            "candidate_setup_is_new": boolean(row.get("entry_decision_candidate_setup_is_new")),
+            "candidate_setup_bars_seen": numeric(row.get("entry_decision_candidate_setup_bars_seen")),
+            "candidate_price": numeric(row.get("price")),
+            "candidate_candle_high": numeric(row.get("replay_high")),
+            "candidate_candle_low": numeric(row.get("replay_low")),
+            "candidate_candle_close": numeric(row.get("replay_close")),
+            "entry_decision_state": label(row.get("entry_decision_state")),
+            "decision_engine_v2_state": label(row.get("decision_engine_v2_state")),
+            "decision_engine_v2_entry_state": label(row.get("decision_engine_v2_entry_state")),
+            "decision_engine_v2_entry_side": label(row.get("decision_engine_v2_entry_side")),
+            "decision_engine_v2_entry_source": label(row.get("decision_engine_v2_entry_source")),
+            "structure_15m": label(row.get("structure_15m")),
+            "structure_1h": label(row.get("structure_1h")),
+            "structure_4h": label(row.get("structure_4h")),
+            "structure_1d": label(row.get("structure_1d")),
+            "daily_bias": label(row.get("daily_bias")),
+            "v2_daily_bias": label(row.get("decision_engine_v2_daily_bias")),
+            "v2_trend_regime": label(row.get("decision_engine_v2_trend_regime")),
+            "intraday_structure_alignment_state": structure_state,
+            "intraday_structure_support_count": structure_support,
+            "intraday_structure_opposed_count": structure_opposed,
+            "intraday_structure_known_count": len(known_structures),
+            "flow_alignment_state": flow_state,
+            "flow_alignment_support_count": flow_support,
+            "flow_alignment_opposed_count": flow_opposed,
+            "flow_alignment_known_count": len(known_flow),
+            "flow_spot_15m": label(row.get("flow_spot_15m")),
+            "flow_spot_1h": label(row.get("flow_spot_1h")),
+            "flow_spot_4h": label(row.get("flow_spot_4h")),
+            "flow_futures_15m": label(row.get("flow_futures_15m")),
+            "flow_futures_1h": label(row.get("flow_futures_1h")),
+            "open_interest_delta_15m": numeric(row.get("decision_engine_v2_open_interest_delta_15m")),
+            "open_interest_delta_1h": numeric(row.get("decision_engine_v2_open_interest_delta_1h")),
+            "open_interest_delta_4h": numeric(row.get("decision_engine_v2_open_interest_delta_4h")),
+            "oi_15m_status": label(row.get("decision_engine_v2_oi_15m_status")),
+            "oi_1h_status": label(row.get("decision_engine_v2_oi_1h_status")),
+            "oi_4h_status": label(row.get("decision_engine_v2_oi_4h_status")),
+            "funding_rate_percent": numeric(row.get("decision_engine_v2_funding_rate_percent")),
+            "funding_direction": label(row.get("decision_engine_v2_funding_direction")),
+            "funding_status": label(row.get("decision_engine_v2_funding_status")),
+            "top_trader_positions_ratio": numeric(row.get("decision_engine_v2_top_trader_positions_ratio")),
+            "top_trader_accounts_ratio": numeric(row.get("decision_engine_v2_top_trader_accounts_ratio")),
+            "top_trader_ratio_agreement": label(row.get("decision_engine_v2_top_trader_ratio_agreement")),
+            "top_trader_positions_status": label(row.get("decision_engine_v2_top_trader_positions_status")),
+            "top_trader_accounts_status": label(row.get("decision_engine_v2_top_trader_accounts_status")),
+            "crowding_risk": label(row.get("decision_engine_v2_crowding_risk")),
+            "atr_15m": numeric(row.get("decision_engine_v2_atr_15m")),
+            "atr_4h": numeric(row.get("decision_engine_v2_atr_4h")),
+            "risk_reward_1": numeric(plan.get("risk_reward_1")),
+            "risk_pct": numeric(plan.get("risk_pct")),
+            "score": numeric(plan.get("score", plan.get("priority_score"))),
+            "target_source": label(plan.get("target_source")),
+            "target_quality_state": label(plan.get("target_quality_state")),
+            "plan_flow_state": label(plan.get("flow_state")),
+            "plan_daily_context": label(plan.get("daily_context")),
+            "plan_daily_alignment": label(plan.get("daily_alignment")),
+            "plan_snapshot": plan_snapshot,
+            "breakout_context": source_fields(row, breakout_fields),
+            "trend_context": source_fields(row, trend_fields),
+            "intermediate_swing_context": source_fields(row, intermediate_fields),
+        }
+        return context
+
+    recovery_counts = {
+        "restored": 0,
+        "already_present": 0,
+        "missing_case_time_or_setup": 0,
+        "no_exact_row": 0,
+        "duplicate_exact_rows": 0,
+        "row_timestamp_mismatch": 0,
+        "source_mismatch": 0,
+        "plan_json_invalid": 0,
+        "plan_source_or_side_mismatch": 0,
+    }
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        existing = case.get("candidate_context")
+        if isinstance(existing, dict) and existing:
+            recovery_counts["already_present"] += 1
+            continue
+        source = str(case.get("source") or "").strip().upper()
+        if source in {"REVERSAL_EARLY", "REVERSAL_CONFIRMED"}:
+            continue
+        candidate_ms = _execution_timestamp_ms(case.get("candidate_time_ms"))
+        setup_id = str(case.get("setup_id") or "").strip()
+        if candidate_ms is None or not setup_id:
+            recovery_counts["missing_case_time_or_setup"] += 1
+            continue
+        matches = rows_by_key.get((candidate_ms, setup_id), [])
+        if not matches:
+            recovery_counts["no_exact_row"] += 1
+            continue
+        if len(matches) != 1:
+            recovery_counts["duplicate_exact_rows"] += 1
+            continue
+        row = matches[0]
+        row_time_ms = _execution_timestamp_ms(row.get("time_utc"))
+        if row_time_ms != candidate_ms or _execution_timestamp_ms(row.get("close_time_ms")) != candidate_ms:
+            recovery_counts["row_timestamp_mismatch"] += 1
+            continue
+        if str(row.get("entry_decision_source") or "").strip().upper() != source:
+            recovery_counts["source_mismatch"] += 1
+            continue
+        try:
+            plan = json.loads(row.get("entry_decision_selected_plan_json") or "{}")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            recovery_counts["plan_json_invalid"] += 1
+            continue
+        if not isinstance(plan, dict):
+            recovery_counts["plan_json_invalid"] += 1
+            continue
+        plan_source = str(plan.get("source_code") or "").strip().upper()
+        plan_side = str(plan.get("side") or "").strip().upper()
+        if plan_source != source or (case.get("side") and plan_side != str(case.get("side")).strip().upper()):
+            recovery_counts["plan_source_or_side_mismatch"] += 1
+            continue
+        case["candidate_context"] = make_context(case, row, plan)
+        recovery_counts["restored"] += 1
+
+    attempted = (
+        recovery_counts["restored"]
+        + recovery_counts["no_exact_row"]
+        + recovery_counts["duplicate_exact_rows"]
+        + recovery_counts["row_timestamp_mismatch"]
+        + recovery_counts["source_mismatch"]
+        + recovery_counts["plan_json_invalid"]
+        + recovery_counts["plan_source_or_side_mismatch"]
+        + recovery_counts["missing_case_time_or_setup"]
+    )
+    return {
+        "version": "REPLAY_CSV_EXACT_CANDIDATE_CONTEXT_RECOVERY_1.0",
+        "status": "READY" if recovery_counts["restored"] or recovery_counts["already_present"] else "NO_RECOVERABLE_CONTEXTS",
+        "method": "UNIQUE_SETUP_ID_AND_EXACT_CANDIDATE_CLOSE_TIMESTAMP_JOIN",
+        "csv_timeline_row_count": csv_row_count,
+        "execution_case_count": len(cases),
+        "recovery_counts": recovery_counts,
+        "attempted_missing_context_count": attempted - recovery_counts["already_present"],
+        "restored_context_count": recovery_counts["restored"],
+        "all_restored_rows_match_source_setup_and_candidate_timestamp": True,
+        "future_rows_used": False,
+        "post_entry_or_outcome_fields_used": False,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "interpretation": (
+            "Missing non-reversal candidate contexts were recovered only by a unique exact join on "
+            "setup_id and candidate close timestamp to the already-saved Replay CSV timeline row. "
+            "The row timestamp and selected-plan source/side are verified before copying fields. "
+            "No later candle, entry outcome, Stop diagnosis, or post-entry field is used. "
+            "This restores the saved report's candidate-time evidence; it does not rerun the Replay engine."
+        ),
+    }
+
+
 def build_candidate_snapshot_coverage_audit(report: dict) -> dict:
     """Audit frozen candidate-time context availability across every execution module."""
     summary = report.get("summary") or {}
@@ -5367,6 +5710,7 @@ def main() -> None:
     csv_text = REPORT_CSV.read_text(encoding="utf-8-sig")
     manifest = json.loads(DATABASE_MANIFEST.read_text(encoding="utf-8-sig")) if DATABASE_MANIFEST.exists() else {}
 
+    candidate_snapshot_recovery_audit = recover_candidate_contexts_from_replay_csv(report, csv_text)
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
@@ -5379,6 +5723,7 @@ def main() -> None:
     reversal_quality_gate_audit = build_reversal_quality_gate_shadow(report)
     candidate_snapshot_coverage_audit = build_candidate_snapshot_coverage_audit(report)
     reversal_quality_gate_audit["candidate_snapshot_coverage_audit"] = candidate_snapshot_coverage_audit
+    reversal_quality_gate_audit["candidate_snapshot_recovery_audit"] = candidate_snapshot_recovery_audit
     entry_stage_research_audit = build_reversal_entry_stage_audit(report)
     reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
@@ -5410,6 +5755,7 @@ def main() -> None:
     report.setdefault("research_audits", {})["reversal_entry_stage_research_audit"] = entry_stage_research_audit
     report.setdefault("research_audits", {})["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit
     report.setdefault("research_audits", {})["candidate_snapshot_coverage_audit"] = candidate_snapshot_coverage_audit
+    report.setdefault("research_audits", {})["candidate_snapshot_recovery_audit"] = candidate_snapshot_recovery_audit
     metadata["collector_freshness_audit"] = collector_audit
     metadata["replay_required_input_coverage_audit"] = required_input_audit
     metadata["database_manifest_freshness_audit"] = manifest_audit
@@ -5495,6 +5841,14 @@ def main() -> None:
         "decision_engine_v2_changed": False,
         "status": entry_stage_research_audit.get("status"),
         "depth_count": len(entry_stage_research_audit.get("depths") or {}),
+    }
+    derived["candidate_snapshot_recovery_audit"] = {
+        "version": candidate_snapshot_recovery_audit["version"],
+        "method": candidate_snapshot_recovery_audit["method"],
+        "replay_engine_rerun": False,
+        "status": candidate_snapshot_recovery_audit["status"],
+        "restored_context_count": candidate_snapshot_recovery_audit["restored_context_count"],
+        "future_rows_used": False,
     }
     derived["candidate_snapshot_coverage_audit"] = {
         "version": candidate_snapshot_coverage_audit["version"],
