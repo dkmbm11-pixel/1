@@ -4003,7 +4003,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:13:15.019000+00:00",
-      "age_minutes": 30.8,
+      "age_minutes": 31.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -4178,7 +4178,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T14:44:02.359000+00:00",
+      "as_of_utc": "2026-12-24T14:45:06.453000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -5027,7 +5027,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T14:44:02.359000+00:00"
+        "as_of_utc": "2026-12-24T14:45:06.453000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -395658,15 +395658,15 @@
             "WAIT": {
               "case_count": 46,
               "stop_before_tp1_count": 23,
-              "tp1_reached_count": 14,
-              "unresolved_or_ambiguous_count": 9,
-              "resolved_count": 37,
-              "stop_rate_pct_of_resolved": 62.2,
+              "tp1_reached_count": 15,
+              "unresolved_or_ambiguous_count": 8,
+              "resolved_count": 38,
+              "stop_rate_pct_of_resolved": 60.5,
               "stop_rate_wilson_95_ci_pct": [
-                46.1,
-                75.9
+                44.7,
+                74.4
               ],
-              "tp1_rate_pct_of_resolved": 37.8,
+              "tp1_rate_pct_of_resolved": 39.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
@@ -395690,15 +395690,15 @@
             "PASS": {
               "case_count": 19,
               "stop_before_tp1_count": 8,
-              "tp1_reached_count": 7,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 15,
-              "stop_rate_pct_of_resolved": 53.3,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 16,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                30.1,
-                75.2
+                28.0,
+                72.0
               ],
-              "tp1_rate_pct_of_resolved": 46.7,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -395722,15 +395722,15 @@
             "PASS": {
               "case_count": 81,
               "stop_before_tp1_count": 44,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 64,
-              "stop_rate_pct_of_resolved": 68.8,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 65,
+              "stop_rate_pct_of_resolved": 67.7,
               "stop_rate_wilson_95_ci_pct": [
-                56.6,
-                78.8
+                55.6,
+                77.8
               ],
-              "tp1_rate_pct_of_resolved": 31.2,
+              "tp1_rate_pct_of_resolved": 32.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
@@ -395739,15 +395739,15 @@
             "PASS": {
               "case_count": 81,
               "stop_before_tp1_count": 44,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 64,
-              "stop_rate_pct_of_resolved": 68.8,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 65,
+              "stop_rate_pct_of_resolved": 67.7,
               "stop_rate_wilson_95_ci_pct": [
-                56.6,
-                78.8
+                55.6,
+                77.8
               ],
-              "tp1_rate_pct_of_resolved": 31.2,
+              "tp1_rate_pct_of_resolved": 32.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
@@ -395801,15 +395801,15 @@
             "SUPPORT_MAJORITY": {
               "case_count": 21,
               "stop_before_tp1_count": 9,
-              "tp1_reached_count": 8,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 17,
-              "stop_rate_pct_of_resolved": 52.9,
+              "tp1_reached_count": 9,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 18,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                31.0,
-                73.8
+                29.0,
+                71.0
               ],
-              "tp1_rate_pct_of_resolved": 47.1,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -395833,15 +395833,15 @@
             "BULLISH_HH_HL": {
               "case_count": 20,
               "stop_before_tp1_count": 10,
-              "tp1_reached_count": 6,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 16,
-              "stop_rate_pct_of_resolved": 62.5,
+              "tp1_reached_count": 7,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 17,
+              "stop_rate_pct_of_resolved": 58.8,
               "stop_rate_wilson_95_ci_pct": [
-                38.6,
-                81.5
+                36.0,
+                78.4
               ],
-              "tp1_rate_pct_of_resolved": 37.5,
+              "tp1_rate_pct_of_resolved": 41.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -395880,15 +395880,15 @@
             "BULLISH_HH_HL": {
               "case_count": 23,
               "stop_before_tp1_count": 13,
-              "tp1_reached_count": 4,
-              "unresolved_or_ambiguous_count": 6,
-              "resolved_count": 17,
-              "stop_rate_pct_of_resolved": 76.5,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 18,
+              "stop_rate_pct_of_resolved": 72.2,
               "stop_rate_wilson_95_ci_pct": [
-                52.7,
-                90.4
+                49.1,
+                87.5
               ],
-              "tp1_rate_pct_of_resolved": 23.5,
+              "tp1_rate_pct_of_resolved": 27.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -395912,15 +395912,15 @@
             "1_5_TO_1_99": {
               "case_count": 34,
               "stop_before_tp1_count": 19,
-              "tp1_reached_count": 11,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 30,
-              "stop_rate_pct_of_resolved": 63.3,
+              "tp1_reached_count": 12,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 31,
+              "stop_rate_pct_of_resolved": 61.3,
               "stop_rate_wilson_95_ci_pct": [
-                45.5,
-                78.1
+                43.8,
+                76.3
               ],
-              "tp1_rate_pct_of_resolved": 36.7,
+              "tp1_rate_pct_of_resolved": 38.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -395989,15 +395989,15 @@
             "80_OR_MORE": {
               "case_count": 19,
               "stop_before_tp1_count": 9,
-              "tp1_reached_count": 7,
-              "unresolved_or_ambiguous_count": 3,
-              "resolved_count": 16,
-              "stop_rate_pct_of_resolved": 56.2,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 17,
+              "stop_rate_pct_of_resolved": 52.9,
               "stop_rate_wilson_95_ci_pct": [
-                33.2,
-                76.9
+                31.0,
+                73.8
               ],
-              "tp1_rate_pct_of_resolved": 43.8,
+              "tp1_rate_pct_of_resolved": 47.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -396051,15 +396051,15 @@
             "4": {
               "case_count": 6,
               "stop_before_tp1_count": 3,
-              "tp1_reached_count": 1,
-              "unresolved_or_ambiguous_count": 2,
-              "resolved_count": 4,
-              "stop_rate_pct_of_resolved": 75.0,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 60.0,
               "stop_rate_wilson_95_ci_pct": [
-                30.1,
-                95.4
+                23.1,
+                88.2
               ],
-              "tp1_rate_pct_of_resolved": 25.0,
+              "tp1_rate_pct_of_resolved": 40.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -396233,13 +396233,13 @@
             "AGE_4|SCORE_80_OR_MORE": {
               "case_count": 2,
               "stop_before_tp1_count": 0,
-              "tp1_reached_count": 1,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 1,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
               "stop_rate_pct_of_resolved": 0.0,
               "stop_rate_wilson_95_ci_pct": [
                 0.0,
-                79.3
+                65.8
               ],
               "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
@@ -396340,15 +396340,15 @@
             "AGE_4|SIDE_LONG": {
               "case_count": 2,
               "stop_before_tp1_count": 1,
-              "tp1_reached_count": 0,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 1,
-              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                20.7,
-                100.0
+                9.5,
+                90.5
               ],
-              "tp1_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -396582,12 +396582,15 @@
             "AGE_4|FLOW_SUPPORT_MAJORITY": {
               "case_count": 1,
               "stop_before_tp1_count": 0,
-              "tp1_reached_count": 0,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 0,
-              "stop_rate_pct_of_resolved": null,
-              "stop_rate_wilson_95_ci_pct": null,
-              "tp1_rate_pct_of_resolved": null,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
+              "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -396776,12 +396779,15 @@
             "AGE_4|INTRADAY_ALL_KNOWN_TFS_SUPPORT": {
               "case_count": 1,
               "stop_before_tp1_count": 0,
-              "tp1_reached_count": 0,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 0,
-              "stop_rate_pct_of_resolved": null,
-              "stop_rate_wilson_95_ci_pct": null,
-              "tp1_rate_pct_of_resolved": null,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
+              "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -396850,15 +396856,15 @@
             "retained": {
               "case_count": 81,
               "stop_before_tp1_count": 44,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 64,
-              "stop_rate_pct_of_resolved": 68.8,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 65,
+              "stop_rate_pct_of_resolved": 67.7,
               "stop_rate_wilson_95_ci_pct": [
-                56.6,
-                78.8
+                55.6,
+                77.8
               ],
-              "tp1_rate_pct_of_resolved": 31.2,
+              "tp1_rate_pct_of_resolved": 32.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -396880,8 +396886,8 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 0,
               "stop_exclusion_pct": 0.0,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 20,
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 21,
               "tp1_retention_pct": 100.0
             }
           },
@@ -396890,15 +396896,15 @@
             "retained": {
               "case_count": 19,
               "stop_before_tp1_count": 8,
-              "tp1_reached_count": 7,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 15,
-              "stop_rate_pct_of_resolved": 53.3,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 16,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                30.1,
-                75.2
+                28.0,
+                72.0
               ],
-              "tp1_rate_pct_of_resolved": 46.7,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -396923,9 +396929,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 36,
               "stop_exclusion_pct": 81.8,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 7,
-              "tp1_retention_pct": 35.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 8,
+              "tp1_retention_pct": 38.1
             }
           },
           "FLOW_SUPPORT_MAJORITY_ONLY": {
@@ -396933,15 +396939,15 @@
             "retained": {
               "case_count": 21,
               "stop_before_tp1_count": 9,
-              "tp1_reached_count": 8,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 17,
-              "stop_rate_pct_of_resolved": 52.9,
+              "tp1_reached_count": 9,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 18,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                31.0,
-                73.8
+                29.0,
+                71.0
               ],
-              "tp1_rate_pct_of_resolved": 47.1,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -396966,9 +396972,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 35,
               "stop_exclusion_pct": 79.5,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 8,
-              "tp1_retention_pct": 40.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 9,
+              "tp1_retention_pct": 42.9
             }
           },
           "HTF_PASS_AND_FLOW_SUPPORT_MAJORITY": {
@@ -396976,15 +396982,15 @@
             "retained": {
               "case_count": 6,
               "stop_before_tp1_count": 3,
-              "tp1_reached_count": 2,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 5,
-              "stop_rate_pct_of_resolved": 60.0,
+              "tp1_reached_count": 3,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                23.1,
-                88.2
+                18.8,
+                81.2
               ],
-              "tp1_rate_pct_of_resolved": 40.0,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -397009,9 +397015,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 41,
               "stop_exclusion_pct": 93.2,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 2,
-              "tp1_retention_pct": 10.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 3,
+              "tp1_retention_pct": 14.3
             }
           },
           "SHADOW_GATE_PASS_ONLY": {
@@ -397034,15 +397040,15 @@
             "excluded": {
               "case_count": 76,
               "stop_before_tp1_count": 43,
-              "tp1_reached_count": 19,
-              "unresolved_or_ambiguous_count": 14,
-              "resolved_count": 62,
-              "stop_rate_pct_of_resolved": 69.4,
+              "tp1_reached_count": 20,
+              "unresolved_or_ambiguous_count": 13,
+              "resolved_count": 63,
+              "stop_rate_pct_of_resolved": 68.3,
               "stop_rate_wilson_95_ci_pct": [
-                57.0,
-                79.4
+                56.0,
+                78.4
               ],
-              "tp1_rate_pct_of_resolved": 30.6,
+              "tp1_rate_pct_of_resolved": 31.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397052,9 +397058,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 43,
               "stop_exclusion_pct": 97.7,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 1,
-              "tp1_retention_pct": 5.0
+              "tp1_retention_pct": 4.8
             }
           },
           "FLOW_NOT_OPPOSED_ONLY": {
@@ -397062,15 +397068,15 @@
             "retained": {
               "case_count": 70,
               "stop_before_tp1_count": 37,
-              "tp1_reached_count": 18,
-              "unresolved_or_ambiguous_count": 15,
-              "resolved_count": 55,
-              "stop_rate_pct_of_resolved": 67.3,
+              "tp1_reached_count": 19,
+              "unresolved_or_ambiguous_count": 14,
+              "resolved_count": 56,
+              "stop_rate_pct_of_resolved": 66.1,
               "stop_rate_wilson_95_ci_pct": [
-                54.1,
-                78.2
+                53.0,
+                77.1
               ],
-              "tp1_rate_pct_of_resolved": 32.7,
+              "tp1_rate_pct_of_resolved": 33.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397095,9 +397101,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 7,
               "stop_exclusion_pct": 15.9,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 18,
-              "tp1_retention_pct": 90.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 19,
+              "tp1_retention_pct": 90.5
             }
           },
           "CONJUNCTIVE_OPPOSITION_VETO_ONLY": {
@@ -397105,15 +397111,15 @@
             "retained": {
               "case_count": 79,
               "stop_before_tp1_count": 43,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 16,
-              "resolved_count": 63,
-              "stop_rate_pct_of_resolved": 68.3,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 64,
+              "stop_rate_pct_of_resolved": 67.2,
               "stop_rate_wilson_95_ci_pct": [
-                56.0,
-                78.4
+                55.0,
+                77.4
               ],
-              "tp1_rate_pct_of_resolved": 31.7,
+              "tp1_rate_pct_of_resolved": 32.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397138,8 +397144,8 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 1,
               "stop_exclusion_pct": 2.3,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 20,
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 21,
               "tp1_retention_pct": 100.0
             }
           },
@@ -397163,15 +397169,15 @@
             "excluded": {
               "case_count": 45,
               "stop_before_tp1_count": 27,
-              "tp1_reached_count": 5,
-              "unresolved_or_ambiguous_count": 13,
-              "resolved_count": 32,
-              "stop_rate_pct_of_resolved": 84.4,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 12,
+              "resolved_count": 33,
+              "stop_rate_pct_of_resolved": 81.8,
               "stop_rate_wilson_95_ci_pct": [
-                68.2,
-                93.1
+                65.6,
+                91.4
               ],
-              "tp1_rate_pct_of_resolved": 15.6,
+              "tp1_rate_pct_of_resolved": 18.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397181,9 +397187,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 27,
               "stop_exclusion_pct": 61.4,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 15,
-              "tp1_retention_pct": 75.0
+              "tp1_retention_pct": 71.4
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_1_ONLY": {
@@ -397206,15 +397212,15 @@
             "excluded": {
               "case_count": 45,
               "stop_before_tp1_count": 27,
-              "tp1_reached_count": 5,
-              "unresolved_or_ambiguous_count": 13,
-              "resolved_count": 32,
-              "stop_rate_pct_of_resolved": 84.4,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 12,
+              "resolved_count": 33,
+              "stop_rate_pct_of_resolved": 81.8,
               "stop_rate_wilson_95_ci_pct": [
-                68.2,
-                93.1
+                65.6,
+                91.4
               ],
-              "tp1_rate_pct_of_resolved": 15.6,
+              "tp1_rate_pct_of_resolved": 18.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397224,9 +397230,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 27,
               "stop_exclusion_pct": 61.4,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 15,
-              "tp1_retention_pct": 75.0
+              "tp1_retention_pct": 71.4
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY": {
@@ -397234,15 +397240,15 @@
             "retained": {
               "case_count": 38,
               "stop_before_tp1_count": 24,
-              "tp1_reached_count": 3,
-              "unresolved_or_ambiguous_count": 11,
-              "resolved_count": 27,
-              "stop_rate_pct_of_resolved": 88.9,
+              "tp1_reached_count": 4,
+              "unresolved_or_ambiguous_count": 10,
+              "resolved_count": 28,
+              "stop_rate_pct_of_resolved": 85.7,
               "stop_rate_wilson_95_ci_pct": [
-                71.9,
-                96.1
+                68.5,
+                94.3
               ],
-              "tp1_rate_pct_of_resolved": 11.1,
+              "tp1_rate_pct_of_resolved": 14.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397267,9 +397273,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 20,
               "stop_exclusion_pct": 45.5,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 3,
-              "tp1_retention_pct": 15.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 4,
+              "tp1_retention_pct": 19.0
             }
           },
           "REVERSAL_EVENT_AGE_2_PLUS_ONLY": {
@@ -397277,15 +397283,15 @@
             "retained": {
               "case_count": 45,
               "stop_before_tp1_count": 27,
-              "tp1_reached_count": 5,
-              "unresolved_or_ambiguous_count": 13,
-              "resolved_count": 32,
-              "stop_rate_pct_of_resolved": 84.4,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 12,
+              "resolved_count": 33,
+              "stop_rate_pct_of_resolved": 81.8,
               "stop_rate_wilson_95_ci_pct": [
-                68.2,
-                93.1
+                65.6,
+                91.4
               ],
-              "tp1_rate_pct_of_resolved": 15.6,
+              "tp1_rate_pct_of_resolved": 18.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397310,9 +397316,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 17,
               "stop_exclusion_pct": 38.6,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 6,
+              "tp1_retention_pct": 28.6
             }
           },
           "FRESH_AGE_1_AND_SCORE_80_PLUS": {
@@ -397335,15 +397341,15 @@
             "excluded": {
               "case_count": 74,
               "stop_before_tp1_count": 42,
-              "tp1_reached_count": 15,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 57,
-              "stop_rate_pct_of_resolved": 73.7,
+              "tp1_reached_count": 16,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 58,
+              "stop_rate_pct_of_resolved": 72.4,
               "stop_rate_wilson_95_ci_pct": [
-                61.0,
-                83.4
+                59.8,
+                82.2
               ],
-              "tp1_rate_pct_of_resolved": 26.3,
+              "tp1_rate_pct_of_resolved": 27.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397353,9 +397359,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 42,
               "stop_exclusion_pct": 95.5,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "tp1_retention_pct": 23.8
             }
           },
           "FRESH_AGE_1_AND_INTRADAY_MIXED": {
@@ -397378,15 +397384,15 @@
             "excluded": {
               "case_count": 73,
               "stop_before_tp1_count": 42,
-              "tp1_reached_count": 15,
-              "unresolved_or_ambiguous_count": 16,
-              "resolved_count": 57,
-              "stop_rate_pct_of_resolved": 73.7,
+              "tp1_reached_count": 16,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 58,
+              "stop_rate_pct_of_resolved": 72.4,
               "stop_rate_wilson_95_ci_pct": [
-                61.0,
-                83.4
+                59.8,
+                82.2
               ],
-              "tp1_rate_pct_of_resolved": 26.3,
+              "tp1_rate_pct_of_resolved": 27.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397396,9 +397402,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 42,
               "stop_exclusion_pct": 95.5,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "tp1_retention_pct": 23.8
             }
           },
           "FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT": {
@@ -397421,15 +397427,15 @@
             "excluded": {
               "case_count": 74,
               "stop_before_tp1_count": 42,
-              "tp1_reached_count": 15,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 57,
-              "stop_rate_pct_of_resolved": 73.7,
+              "tp1_reached_count": 16,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 58,
+              "stop_rate_pct_of_resolved": 72.4,
               "stop_rate_wilson_95_ci_pct": [
-                61.0,
-                83.4
+                59.8,
+                82.2
               ],
-              "tp1_rate_pct_of_resolved": 26.3,
+              "tp1_rate_pct_of_resolved": 27.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -397439,9 +397445,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 42,
               "stop_exclusion_pct": 95.5,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "tp1_retention_pct": 23.8
             }
           }
         },
@@ -397711,21 +397717,21 @@
               "early_outcome_counts": {
                 "LOW_PROGRESS_STOP": 21,
                 "OTHER_STOP": 20,
-                "TP1_WINNER": 18,
-                "UNRESOLVED": 15
+                "TP1_WINNER": 19,
+                "UNRESOLVED": 14
               },
               "comparison_cohort_counts": {
                 "low_progress_stop_count": 21,
-                "tp1_winner_count": 18,
+                "tp1_winner_count": 19,
                 "other_stop_diagnosis_excluded_count": 20,
-                "unresolved_or_ambiguous_excluded_count": 15
+                "unresolved_or_ambiguous_excluded_count": 14
               },
               "candidate_snapshot_status_counts": {
                 "VALID_AS_OF": 74,
                 "MISSING_TIME": 0,
                 "AFTER_CANDIDATE": 0
               },
-              "valid_comparison_case_count": 39,
+              "valid_comparison_case_count": 40,
               "feature_distributions": {
                 "EVENT_AGE_15M_BARS": {
                   "1": {
@@ -397739,6 +397745,10 @@
                   "3": {
                     "low_progress_stop_count": 1,
                     "tp1_winner_count": 2
+                  },
+                  "4+": {
+                    "low_progress_stop_count": 0,
+                    "tp1_winner_count": 1
                   }
                 },
                 "FLOW_ALIGNMENT_STATE": {
@@ -397756,13 +397766,13 @@
                   },
                   "SUPPORT_MAJORITY": {
                     "low_progress_stop_count": 4,
-                    "tp1_winner_count": 7
+                    "tp1_winner_count": 8
                   }
                 },
                 "INTRADAY_STRUCTURE_ALIGNMENT_STATE": {
                   "ALL_KNOWN_TFS_SUPPORT": {
                     "low_progress_stop_count": 0,
-                    "tp1_winner_count": 1
+                    "tp1_winner_count": 2
                   },
                   "INSUFFICIENT_DATA": {
                     "low_progress_stop_count": 6,
@@ -397784,7 +397794,7 @@
                 "STRUCTURE_1H_SIDE_ALIGNMENT": {
                   "ALIGNED": {
                     "low_progress_stop_count": 5,
-                    "tp1_winner_count": 5
+                    "tp1_winner_count": 6
                   },
                   "MIXED_OR_UNKNOWN": {
                     "low_progress_stop_count": 9,
@@ -397798,7 +397808,7 @@
                 "STRUCTURE_4H_SIDE_ALIGNMENT": {
                   "ALIGNED": {
                     "low_progress_stop_count": 8,
-                    "tp1_winner_count": 7
+                    "tp1_winner_count": 8
                   },
                   "MIXED_OR_UNKNOWN": {
                     "low_progress_stop_count": 9,
@@ -397816,7 +397826,7 @@
                   },
                   "MIXED_OR_UNKNOWN": {
                     "low_progress_stop_count": 7,
-                    "tp1_winner_count": 5
+                    "tp1_winner_count": 6
                   },
                   "OPPOSED": {
                     "low_progress_stop_count": 6,
@@ -397834,7 +397844,7 @@
                   },
                   "SPOT_FUTURES_SPLIT": {
                     "low_progress_stop_count": 9,
-                    "tp1_winner_count": 4
+                    "tp1_winner_count": 5
                   }
                 },
                 "CHOCH_15M_STATE": {
@@ -397844,7 +397854,7 @@
                   },
                   "PRE_EVENT_STRUCTURE_NOT_OPPOSITE": {
                     "low_progress_stop_count": 11,
-                    "tp1_winner_count": 12
+                    "tp1_winner_count": 13
                   },
                   "WAITING_FOR_CLOSED_15M_SWING_BREAK": {
                     "low_progress_stop_count": 8,
@@ -397862,7 +397872,7 @@
                   },
                   "80_OR_MORE": {
                     "low_progress_stop_count": 3,
-                    "tp1_winner_count": 5
+                    "tp1_winner_count": 6
                   }
                 }
               },
@@ -397873,9 +397883,9 @@
                   "low_progress_stop_retained": 11,
                   "low_progress_stop_rejected": 10,
                   "low_progress_stop_rejection_pct": 47.6,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 15,
-                  "tp1_winner_retention_pct": 83.3
+                  "tp1_winner_retention_pct": 78.9
                 },
                 "AGE_1_AND_FLOW_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -397883,9 +397893,9 @@
                   "low_progress_stop_retained": 7,
                   "low_progress_stop_rejected": 14,
                   "low_progress_stop_rejection_pct": 66.7,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 13,
-                  "tp1_winner_retention_pct": 72.2
+                  "tp1_winner_retention_pct": 68.4
                 },
                 "AGE_1_AND_INTRADAY_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -397893,9 +397903,9 @@
                   "low_progress_stop_retained": 7,
                   "low_progress_stop_rejected": 14,
                   "low_progress_stop_rejection_pct": 66.7,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 11,
-                  "tp1_winner_retention_pct": 61.1
+                  "tp1_winner_retention_pct": 57.9
                 },
                 "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -397903,9 +397913,9 @@
                   "low_progress_stop_retained": 4,
                   "low_progress_stop_rejected": 17,
                   "low_progress_stop_rejection_pct": 81.0,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 9,
-                  "tp1_winner_retention_pct": 50.0
+                  "tp1_winner_retention_pct": 47.4
                 },
                 "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -397913,9 +397923,9 @@
                   "low_progress_stop_retained": 6,
                   "low_progress_stop_rejected": 15,
                   "low_progress_stop_rejection_pct": 71.4,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 11,
-                  "tp1_winner_retention_pct": 61.1
+                  "tp1_winner_retention_pct": 57.9
                 }
               },
               "base_filter_hard_case_audit": {
@@ -397923,7 +397933,7 @@
                 "diagnostic_only": true,
                 "base_filter": "AGE_1_AND_FLOW_NOT_OPPOSED",
                 "low_progress_stop_retained_count": 7,
-                "tp1_winner_rejected_count": 5,
+                "tp1_winner_rejected_count": 6,
                 "candidate_snapshot_policy": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
                 "cases": [
                   {
@@ -398164,6 +398174,26 @@
                     "candidate_score_band": "70_TO_79",
                     "risk_reward_1": 3.989,
                     "risk_pct": 0.391,
+                    "reversal_event_type": "BULLISH_SPRING_RECLAIM"
+                  },
+                  {
+                    "setup_id": "REVERSAL:LONG:1798110899999",
+                    "disposition": "TP1_WINNER_REJECTED_BY_BASE_FILTER",
+                    "side": "LONG",
+                    "candidate_time_utc": "2026-12-24T12:14:59.999000+00:00",
+                    "snapshot_time_utc": "2026-12-24T12:14:59.999000+00:00",
+                    "event_age_15m_bars": "4+",
+                    "flow_alignment_state": "SUPPORT_MAJORITY",
+                    "intraday_structure_alignment_state": "ALL_KNOWN_TFS_SUPPORT",
+                    "structure_1h_side_alignment": "ALIGNED",
+                    "structure_4h_side_alignment": "ALIGNED",
+                    "daily_bias_side_alignment": "MIXED_OR_UNKNOWN",
+                    "spot_futures_15m_flow_alignment": "SPOT_FUTURES_SPLIT",
+                    "choch_15m_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                    "choch_1h_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                    "candidate_score_band": "80_OR_MORE",
+                    "risk_reward_1": 1.507,
+                    "risk_pct": 0.495,
                     "reversal_event_type": "BULLISH_SPRING_RECLAIM"
                   }
                 ],
@@ -570359,7 +570389,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:13:15.019000+00:00",
-      "age_minutes": 30.8,
+      "age_minutes": 31.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -570534,7 +570564,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T14:44:02.359000+00:00",
+      "as_of_utc": "2026-12-24T14:45:06.453000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -572071,15 +572101,15 @@
             "WAIT": {
               "case_count": 46,
               "stop_before_tp1_count": 23,
-              "tp1_reached_count": 14,
-              "unresolved_or_ambiguous_count": 9,
-              "resolved_count": 37,
-              "stop_rate_pct_of_resolved": 62.2,
+              "tp1_reached_count": 15,
+              "unresolved_or_ambiguous_count": 8,
+              "resolved_count": 38,
+              "stop_rate_pct_of_resolved": 60.5,
               "stop_rate_wilson_95_ci_pct": [
-                46.1,
-                75.9
+                44.7,
+                74.4
               ],
-              "tp1_rate_pct_of_resolved": 37.8,
+              "tp1_rate_pct_of_resolved": 39.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
@@ -572103,15 +572133,15 @@
             "PASS": {
               "case_count": 19,
               "stop_before_tp1_count": 8,
-              "tp1_reached_count": 7,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 15,
-              "stop_rate_pct_of_resolved": 53.3,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 16,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                30.1,
-                75.2
+                28.0,
+                72.0
               ],
-              "tp1_rate_pct_of_resolved": 46.7,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -572135,15 +572165,15 @@
             "PASS": {
               "case_count": 81,
               "stop_before_tp1_count": 44,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 64,
-              "stop_rate_pct_of_resolved": 68.8,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 65,
+              "stop_rate_pct_of_resolved": 67.7,
               "stop_rate_wilson_95_ci_pct": [
-                56.6,
-                78.8
+                55.6,
+                77.8
               ],
-              "tp1_rate_pct_of_resolved": 31.2,
+              "tp1_rate_pct_of_resolved": 32.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
@@ -572152,15 +572182,15 @@
             "PASS": {
               "case_count": 81,
               "stop_before_tp1_count": 44,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 64,
-              "stop_rate_pct_of_resolved": 68.8,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 65,
+              "stop_rate_pct_of_resolved": 67.7,
               "stop_rate_wilson_95_ci_pct": [
-                56.6,
-                78.8
+                55.6,
+                77.8
               ],
-              "tp1_rate_pct_of_resolved": 31.2,
+              "tp1_rate_pct_of_resolved": 32.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
@@ -572214,15 +572244,15 @@
             "SUPPORT_MAJORITY": {
               "case_count": 21,
               "stop_before_tp1_count": 9,
-              "tp1_reached_count": 8,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 17,
-              "stop_rate_pct_of_resolved": 52.9,
+              "tp1_reached_count": 9,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 18,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                31.0,
-                73.8
+                29.0,
+                71.0
               ],
-              "tp1_rate_pct_of_resolved": 47.1,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -572246,15 +572276,15 @@
             "BULLISH_HH_HL": {
               "case_count": 20,
               "stop_before_tp1_count": 10,
-              "tp1_reached_count": 6,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 16,
-              "stop_rate_pct_of_resolved": 62.5,
+              "tp1_reached_count": 7,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 17,
+              "stop_rate_pct_of_resolved": 58.8,
               "stop_rate_wilson_95_ci_pct": [
-                38.6,
-                81.5
+                36.0,
+                78.4
               ],
-              "tp1_rate_pct_of_resolved": 37.5,
+              "tp1_rate_pct_of_resolved": 41.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -572293,15 +572323,15 @@
             "BULLISH_HH_HL": {
               "case_count": 23,
               "stop_before_tp1_count": 13,
-              "tp1_reached_count": 4,
-              "unresolved_or_ambiguous_count": 6,
-              "resolved_count": 17,
-              "stop_rate_pct_of_resolved": 76.5,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 18,
+              "stop_rate_pct_of_resolved": 72.2,
               "stop_rate_wilson_95_ci_pct": [
-                52.7,
-                90.4
+                49.1,
+                87.5
               ],
-              "tp1_rate_pct_of_resolved": 23.5,
+              "tp1_rate_pct_of_resolved": 27.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -572325,15 +572355,15 @@
             "1_5_TO_1_99": {
               "case_count": 34,
               "stop_before_tp1_count": 19,
-              "tp1_reached_count": 11,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 30,
-              "stop_rate_pct_of_resolved": 63.3,
+              "tp1_reached_count": 12,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 31,
+              "stop_rate_pct_of_resolved": 61.3,
               "stop_rate_wilson_95_ci_pct": [
-                45.5,
-                78.1
+                43.8,
+                76.3
               ],
-              "tp1_rate_pct_of_resolved": 36.7,
+              "tp1_rate_pct_of_resolved": 38.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -572402,15 +572432,15 @@
             "80_OR_MORE": {
               "case_count": 19,
               "stop_before_tp1_count": 9,
-              "tp1_reached_count": 7,
-              "unresolved_or_ambiguous_count": 3,
-              "resolved_count": 16,
-              "stop_rate_pct_of_resolved": 56.2,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 17,
+              "stop_rate_pct_of_resolved": 52.9,
               "stop_rate_wilson_95_ci_pct": [
-                33.2,
-                76.9
+                31.0,
+                73.8
               ],
-              "tp1_rate_pct_of_resolved": 43.8,
+              "tp1_rate_pct_of_resolved": 47.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -572464,15 +572494,15 @@
             "4": {
               "case_count": 6,
               "stop_before_tp1_count": 3,
-              "tp1_reached_count": 1,
-              "unresolved_or_ambiguous_count": 2,
-              "resolved_count": 4,
-              "stop_rate_pct_of_resolved": 75.0,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 5,
+              "stop_rate_pct_of_resolved": 60.0,
               "stop_rate_wilson_95_ci_pct": [
-                30.1,
-                95.4
+                23.1,
+                88.2
               ],
-              "tp1_rate_pct_of_resolved": 25.0,
+              "tp1_rate_pct_of_resolved": 40.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -572646,13 +572676,13 @@
             "AGE_4|SCORE_80_OR_MORE": {
               "case_count": 2,
               "stop_before_tp1_count": 0,
-              "tp1_reached_count": 1,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 1,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
               "stop_rate_pct_of_resolved": 0.0,
               "stop_rate_wilson_95_ci_pct": [
                 0.0,
-                79.3
+                65.8
               ],
               "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
@@ -572753,15 +572783,15 @@
             "AGE_4|SIDE_LONG": {
               "case_count": 2,
               "stop_before_tp1_count": 1,
-              "tp1_reached_count": 0,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 1,
-              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 2,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                20.7,
-                100.0
+                9.5,
+                90.5
               ],
-              "tp1_rate_pct_of_resolved": 0.0,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -572995,12 +573025,15 @@
             "AGE_4|FLOW_SUPPORT_MAJORITY": {
               "case_count": 1,
               "stop_before_tp1_count": 0,
-              "tp1_reached_count": 0,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 0,
-              "stop_rate_pct_of_resolved": null,
-              "stop_rate_wilson_95_ci_pct": null,
-              "tp1_rate_pct_of_resolved": null,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
+              "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -573189,12 +573222,15 @@
             "AGE_4|INTRADAY_ALL_KNOWN_TFS_SUPPORT": {
               "case_count": 1,
               "stop_before_tp1_count": 0,
-              "tp1_reached_count": 0,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 0,
-              "stop_rate_pct_of_resolved": null,
-              "stop_rate_wilson_95_ci_pct": null,
-              "tp1_rate_pct_of_resolved": null,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
+              "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -573263,15 +573299,15 @@
             "retained": {
               "case_count": 81,
               "stop_before_tp1_count": 44,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 64,
-              "stop_rate_pct_of_resolved": 68.8,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 65,
+              "stop_rate_pct_of_resolved": 67.7,
               "stop_rate_wilson_95_ci_pct": [
-                56.6,
-                78.8
+                55.6,
+                77.8
               ],
-              "tp1_rate_pct_of_resolved": 31.2,
+              "tp1_rate_pct_of_resolved": 32.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573293,8 +573329,8 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 0,
               "stop_exclusion_pct": 0.0,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 20,
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 21,
               "tp1_retention_pct": 100.0
             }
           },
@@ -573303,15 +573339,15 @@
             "retained": {
               "case_count": 19,
               "stop_before_tp1_count": 8,
-              "tp1_reached_count": 7,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 15,
-              "stop_rate_pct_of_resolved": 53.3,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 16,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                30.1,
-                75.2
+                28.0,
+                72.0
               ],
-              "tp1_rate_pct_of_resolved": 46.7,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -573336,9 +573372,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 36,
               "stop_exclusion_pct": 81.8,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 7,
-              "tp1_retention_pct": 35.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 8,
+              "tp1_retention_pct": 38.1
             }
           },
           "FLOW_SUPPORT_MAJORITY_ONLY": {
@@ -573346,15 +573382,15 @@
             "retained": {
               "case_count": 21,
               "stop_before_tp1_count": 9,
-              "tp1_reached_count": 8,
-              "unresolved_or_ambiguous_count": 4,
-              "resolved_count": 17,
-              "stop_rate_pct_of_resolved": 52.9,
+              "tp1_reached_count": 9,
+              "unresolved_or_ambiguous_count": 3,
+              "resolved_count": 18,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                31.0,
-                73.8
+                29.0,
+                71.0
               ],
-              "tp1_rate_pct_of_resolved": 47.1,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -573379,9 +573415,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 35,
               "stop_exclusion_pct": 79.5,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 8,
-              "tp1_retention_pct": 40.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 9,
+              "tp1_retention_pct": 42.9
             }
           },
           "HTF_PASS_AND_FLOW_SUPPORT_MAJORITY": {
@@ -573389,15 +573425,15 @@
             "retained": {
               "case_count": 6,
               "stop_before_tp1_count": 3,
-              "tp1_reached_count": 2,
-              "unresolved_or_ambiguous_count": 1,
-              "resolved_count": 5,
-              "stop_rate_pct_of_resolved": 60.0,
+              "tp1_reached_count": 3,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 50.0,
               "stop_rate_wilson_95_ci_pct": [
-                23.1,
-                88.2
+                18.8,
+                81.2
               ],
-              "tp1_rate_pct_of_resolved": 40.0,
+              "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             },
@@ -573422,9 +573458,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 41,
               "stop_exclusion_pct": 93.2,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 2,
-              "tp1_retention_pct": 10.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 3,
+              "tp1_retention_pct": 14.3
             }
           },
           "SHADOW_GATE_PASS_ONLY": {
@@ -573447,15 +573483,15 @@
             "excluded": {
               "case_count": 76,
               "stop_before_tp1_count": 43,
-              "tp1_reached_count": 19,
-              "unresolved_or_ambiguous_count": 14,
-              "resolved_count": 62,
-              "stop_rate_pct_of_resolved": 69.4,
+              "tp1_reached_count": 20,
+              "unresolved_or_ambiguous_count": 13,
+              "resolved_count": 63,
+              "stop_rate_pct_of_resolved": 68.3,
               "stop_rate_wilson_95_ci_pct": [
-                57.0,
-                79.4
+                56.0,
+                78.4
               ],
-              "tp1_rate_pct_of_resolved": 30.6,
+              "tp1_rate_pct_of_resolved": 31.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573465,9 +573501,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 43,
               "stop_exclusion_pct": 97.7,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 1,
-              "tp1_retention_pct": 5.0
+              "tp1_retention_pct": 4.8
             }
           },
           "FLOW_NOT_OPPOSED_ONLY": {
@@ -573475,15 +573511,15 @@
             "retained": {
               "case_count": 70,
               "stop_before_tp1_count": 37,
-              "tp1_reached_count": 18,
-              "unresolved_or_ambiguous_count": 15,
-              "resolved_count": 55,
-              "stop_rate_pct_of_resolved": 67.3,
+              "tp1_reached_count": 19,
+              "unresolved_or_ambiguous_count": 14,
+              "resolved_count": 56,
+              "stop_rate_pct_of_resolved": 66.1,
               "stop_rate_wilson_95_ci_pct": [
-                54.1,
-                78.2
+                53.0,
+                77.1
               ],
-              "tp1_rate_pct_of_resolved": 32.7,
+              "tp1_rate_pct_of_resolved": 33.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573508,9 +573544,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 7,
               "stop_exclusion_pct": 15.9,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 18,
-              "tp1_retention_pct": 90.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 19,
+              "tp1_retention_pct": 90.5
             }
           },
           "CONJUNCTIVE_OPPOSITION_VETO_ONLY": {
@@ -573518,15 +573554,15 @@
             "retained": {
               "case_count": 79,
               "stop_before_tp1_count": 43,
-              "tp1_reached_count": 20,
-              "unresolved_or_ambiguous_count": 16,
-              "resolved_count": 63,
-              "stop_rate_pct_of_resolved": 68.3,
+              "tp1_reached_count": 21,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 64,
+              "stop_rate_pct_of_resolved": 67.2,
               "stop_rate_wilson_95_ci_pct": [
-                56.0,
-                78.4
+                55.0,
+                77.4
               ],
-              "tp1_rate_pct_of_resolved": 31.7,
+              "tp1_rate_pct_of_resolved": 32.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573551,8 +573587,8 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 1,
               "stop_exclusion_pct": 2.3,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 20,
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 21,
               "tp1_retention_pct": 100.0
             }
           },
@@ -573576,15 +573612,15 @@
             "excluded": {
               "case_count": 45,
               "stop_before_tp1_count": 27,
-              "tp1_reached_count": 5,
-              "unresolved_or_ambiguous_count": 13,
-              "resolved_count": 32,
-              "stop_rate_pct_of_resolved": 84.4,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 12,
+              "resolved_count": 33,
+              "stop_rate_pct_of_resolved": 81.8,
               "stop_rate_wilson_95_ci_pct": [
-                68.2,
-                93.1
+                65.6,
+                91.4
               ],
-              "tp1_rate_pct_of_resolved": 15.6,
+              "tp1_rate_pct_of_resolved": 18.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573594,9 +573630,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 27,
               "stop_exclusion_pct": 61.4,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 15,
-              "tp1_retention_pct": 75.0
+              "tp1_retention_pct": 71.4
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_1_ONLY": {
@@ -573619,15 +573655,15 @@
             "excluded": {
               "case_count": 45,
               "stop_before_tp1_count": 27,
-              "tp1_reached_count": 5,
-              "unresolved_or_ambiguous_count": 13,
-              "resolved_count": 32,
-              "stop_rate_pct_of_resolved": 84.4,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 12,
+              "resolved_count": 33,
+              "stop_rate_pct_of_resolved": 81.8,
               "stop_rate_wilson_95_ci_pct": [
-                68.2,
-                93.1
+                65.6,
+                91.4
               ],
-              "tp1_rate_pct_of_resolved": 15.6,
+              "tp1_rate_pct_of_resolved": 18.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573637,9 +573673,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 27,
               "stop_exclusion_pct": 61.4,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 15,
-              "tp1_retention_pct": 75.0
+              "tp1_retention_pct": 71.4
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY": {
@@ -573647,15 +573683,15 @@
             "retained": {
               "case_count": 38,
               "stop_before_tp1_count": 24,
-              "tp1_reached_count": 3,
-              "unresolved_or_ambiguous_count": 11,
-              "resolved_count": 27,
-              "stop_rate_pct_of_resolved": 88.9,
+              "tp1_reached_count": 4,
+              "unresolved_or_ambiguous_count": 10,
+              "resolved_count": 28,
+              "stop_rate_pct_of_resolved": 85.7,
               "stop_rate_wilson_95_ci_pct": [
-                71.9,
-                96.1
+                68.5,
+                94.3
               ],
-              "tp1_rate_pct_of_resolved": 11.1,
+              "tp1_rate_pct_of_resolved": 14.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573680,9 +573716,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 20,
               "stop_exclusion_pct": 45.5,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 3,
-              "tp1_retention_pct": 15.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 4,
+              "tp1_retention_pct": 19.0
             }
           },
           "REVERSAL_EVENT_AGE_2_PLUS_ONLY": {
@@ -573690,15 +573726,15 @@
             "retained": {
               "case_count": 45,
               "stop_before_tp1_count": 27,
-              "tp1_reached_count": 5,
-              "unresolved_or_ambiguous_count": 13,
-              "resolved_count": 32,
-              "stop_rate_pct_of_resolved": 84.4,
+              "tp1_reached_count": 6,
+              "unresolved_or_ambiguous_count": 12,
+              "resolved_count": 33,
+              "stop_rate_pct_of_resolved": 81.8,
               "stop_rate_wilson_95_ci_pct": [
-                68.2,
-                93.1
+                65.6,
+                91.4
               ],
-              "tp1_rate_pct_of_resolved": 15.6,
+              "tp1_rate_pct_of_resolved": 18.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573723,9 +573759,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 17,
               "stop_exclusion_pct": 38.6,
-              "baseline_tp1_count": 20,
-              "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "baseline_tp1_count": 21,
+              "retained_tp1_count": 6,
+              "tp1_retention_pct": 28.6
             }
           },
           "FRESH_AGE_1_AND_SCORE_80_PLUS": {
@@ -573748,15 +573784,15 @@
             "excluded": {
               "case_count": 74,
               "stop_before_tp1_count": 42,
-              "tp1_reached_count": 15,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 57,
-              "stop_rate_pct_of_resolved": 73.7,
+              "tp1_reached_count": 16,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 58,
+              "stop_rate_pct_of_resolved": 72.4,
               "stop_rate_wilson_95_ci_pct": [
-                61.0,
-                83.4
+                59.8,
+                82.2
               ],
-              "tp1_rate_pct_of_resolved": 26.3,
+              "tp1_rate_pct_of_resolved": 27.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573766,9 +573802,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 42,
               "stop_exclusion_pct": 95.5,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "tp1_retention_pct": 23.8
             }
           },
           "FRESH_AGE_1_AND_INTRADAY_MIXED": {
@@ -573791,15 +573827,15 @@
             "excluded": {
               "case_count": 73,
               "stop_before_tp1_count": 42,
-              "tp1_reached_count": 15,
-              "unresolved_or_ambiguous_count": 16,
-              "resolved_count": 57,
-              "stop_rate_pct_of_resolved": 73.7,
+              "tp1_reached_count": 16,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 58,
+              "stop_rate_pct_of_resolved": 72.4,
               "stop_rate_wilson_95_ci_pct": [
-                61.0,
-                83.4
+                59.8,
+                82.2
               ],
-              "tp1_rate_pct_of_resolved": 26.3,
+              "tp1_rate_pct_of_resolved": 27.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573809,9 +573845,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 42,
               "stop_exclusion_pct": 95.5,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "tp1_retention_pct": 23.8
             }
           },
           "FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT": {
@@ -573834,15 +573870,15 @@
             "excluded": {
               "case_count": 74,
               "stop_before_tp1_count": 42,
-              "tp1_reached_count": 15,
-              "unresolved_or_ambiguous_count": 17,
-              "resolved_count": 57,
-              "stop_rate_pct_of_resolved": 73.7,
+              "tp1_reached_count": 16,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 58,
+              "stop_rate_pct_of_resolved": 72.4,
               "stop_rate_wilson_95_ci_pct": [
-                61.0,
-                83.4
+                59.8,
+                82.2
               ],
-              "tp1_rate_pct_of_resolved": 26.3,
+              "tp1_rate_pct_of_resolved": 27.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             },
@@ -573852,9 +573888,9 @@
               "baseline_stop_count": 44,
               "excluded_stop_count": 42,
               "stop_exclusion_pct": 95.5,
-              "baseline_tp1_count": 20,
+              "baseline_tp1_count": 21,
               "retained_tp1_count": 5,
-              "tp1_retention_pct": 25.0
+              "tp1_retention_pct": 23.8
             }
           }
         },
@@ -574124,21 +574160,21 @@
               "early_outcome_counts": {
                 "LOW_PROGRESS_STOP": 21,
                 "OTHER_STOP": 20,
-                "TP1_WINNER": 18,
-                "UNRESOLVED": 15
+                "TP1_WINNER": 19,
+                "UNRESOLVED": 14
               },
               "comparison_cohort_counts": {
                 "low_progress_stop_count": 21,
-                "tp1_winner_count": 18,
+                "tp1_winner_count": 19,
                 "other_stop_diagnosis_excluded_count": 20,
-                "unresolved_or_ambiguous_excluded_count": 15
+                "unresolved_or_ambiguous_excluded_count": 14
               },
               "candidate_snapshot_status_counts": {
                 "VALID_AS_OF": 74,
                 "MISSING_TIME": 0,
                 "AFTER_CANDIDATE": 0
               },
-              "valid_comparison_case_count": 39,
+              "valid_comparison_case_count": 40,
               "feature_distributions": {
                 "EVENT_AGE_15M_BARS": {
                   "1": {
@@ -574152,6 +574188,10 @@
                   "3": {
                     "low_progress_stop_count": 1,
                     "tp1_winner_count": 2
+                  },
+                  "4+": {
+                    "low_progress_stop_count": 0,
+                    "tp1_winner_count": 1
                   }
                 },
                 "FLOW_ALIGNMENT_STATE": {
@@ -574169,13 +574209,13 @@
                   },
                   "SUPPORT_MAJORITY": {
                     "low_progress_stop_count": 4,
-                    "tp1_winner_count": 7
+                    "tp1_winner_count": 8
                   }
                 },
                 "INTRADAY_STRUCTURE_ALIGNMENT_STATE": {
                   "ALL_KNOWN_TFS_SUPPORT": {
                     "low_progress_stop_count": 0,
-                    "tp1_winner_count": 1
+                    "tp1_winner_count": 2
                   },
                   "INSUFFICIENT_DATA": {
                     "low_progress_stop_count": 6,
@@ -574197,7 +574237,7 @@
                 "STRUCTURE_1H_SIDE_ALIGNMENT": {
                   "ALIGNED": {
                     "low_progress_stop_count": 5,
-                    "tp1_winner_count": 5
+                    "tp1_winner_count": 6
                   },
                   "MIXED_OR_UNKNOWN": {
                     "low_progress_stop_count": 9,
@@ -574211,7 +574251,7 @@
                 "STRUCTURE_4H_SIDE_ALIGNMENT": {
                   "ALIGNED": {
                     "low_progress_stop_count": 8,
-                    "tp1_winner_count": 7
+                    "tp1_winner_count": 8
                   },
                   "MIXED_OR_UNKNOWN": {
                     "low_progress_stop_count": 9,
@@ -574229,7 +574269,7 @@
                   },
                   "MIXED_OR_UNKNOWN": {
                     "low_progress_stop_count": 7,
-                    "tp1_winner_count": 5
+                    "tp1_winner_count": 6
                   },
                   "OPPOSED": {
                     "low_progress_stop_count": 6,
@@ -574247,7 +574287,7 @@
                   },
                   "SPOT_FUTURES_SPLIT": {
                     "low_progress_stop_count": 9,
-                    "tp1_winner_count": 4
+                    "tp1_winner_count": 5
                   }
                 },
                 "CHOCH_15M_STATE": {
@@ -574257,7 +574297,7 @@
                   },
                   "PRE_EVENT_STRUCTURE_NOT_OPPOSITE": {
                     "low_progress_stop_count": 11,
-                    "tp1_winner_count": 12
+                    "tp1_winner_count": 13
                   },
                   "WAITING_FOR_CLOSED_15M_SWING_BREAK": {
                     "low_progress_stop_count": 8,
@@ -574275,7 +574315,7 @@
                   },
                   "80_OR_MORE": {
                     "low_progress_stop_count": 3,
-                    "tp1_winner_count": 5
+                    "tp1_winner_count": 6
                   }
                 }
               },
@@ -574286,9 +574326,9 @@
                   "low_progress_stop_retained": 11,
                   "low_progress_stop_rejected": 10,
                   "low_progress_stop_rejection_pct": 47.6,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 15,
-                  "tp1_winner_retention_pct": 83.3
+                  "tp1_winner_retention_pct": 78.9
                 },
                 "AGE_1_AND_FLOW_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -574296,9 +574336,9 @@
                   "low_progress_stop_retained": 7,
                   "low_progress_stop_rejected": 14,
                   "low_progress_stop_rejection_pct": 66.7,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 13,
-                  "tp1_winner_retention_pct": 72.2
+                  "tp1_winner_retention_pct": 68.4
                 },
                 "AGE_1_AND_INTRADAY_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -574306,9 +574346,9 @@
                   "low_progress_stop_retained": 7,
                   "low_progress_stop_rejected": 14,
                   "low_progress_stop_rejection_pct": 66.7,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 11,
-                  "tp1_winner_retention_pct": 61.1
+                  "tp1_winner_retention_pct": 57.9
                 },
                 "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -574316,9 +574356,9 @@
                   "low_progress_stop_retained": 4,
                   "low_progress_stop_rejected": 17,
                   "low_progress_stop_rejection_pct": 81.0,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 9,
-                  "tp1_winner_retention_pct": 50.0
+                  "tp1_winner_retention_pct": 47.4
                 },
                 "AGE_1_AND_FLOW_NOT_OPPOSED_AND_H4_NOT_OPPOSED": {
                   "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
@@ -574326,9 +574366,9 @@
                   "low_progress_stop_retained": 6,
                   "low_progress_stop_rejected": 15,
                   "low_progress_stop_rejection_pct": 71.4,
-                  "tp1_winner_total": 18,
+                  "tp1_winner_total": 19,
                   "tp1_winner_retained": 11,
-                  "tp1_winner_retention_pct": 61.1
+                  "tp1_winner_retention_pct": 57.9
                 }
               },
               "base_filter_hard_case_audit": {
@@ -574336,7 +574376,7 @@
                 "diagnostic_only": true,
                 "base_filter": "AGE_1_AND_FLOW_NOT_OPPOSED",
                 "low_progress_stop_retained_count": 7,
-                "tp1_winner_rejected_count": 5,
+                "tp1_winner_rejected_count": 6,
                 "candidate_snapshot_policy": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
                 "cases": [
                   {
@@ -574577,6 +574617,26 @@
                     "candidate_score_band": "70_TO_79",
                     "risk_reward_1": 3.989,
                     "risk_pct": 0.391,
+                    "reversal_event_type": "BULLISH_SPRING_RECLAIM"
+                  },
+                  {
+                    "setup_id": "REVERSAL:LONG:1798110899999",
+                    "disposition": "TP1_WINNER_REJECTED_BY_BASE_FILTER",
+                    "side": "LONG",
+                    "candidate_time_utc": "2026-12-24T12:14:59.999000+00:00",
+                    "snapshot_time_utc": "2026-12-24T12:14:59.999000+00:00",
+                    "event_age_15m_bars": "4+",
+                    "flow_alignment_state": "SUPPORT_MAJORITY",
+                    "intraday_structure_alignment_state": "ALL_KNOWN_TFS_SUPPORT",
+                    "structure_1h_side_alignment": "ALIGNED",
+                    "structure_4h_side_alignment": "ALIGNED",
+                    "daily_bias_side_alignment": "MIXED_OR_UNKNOWN",
+                    "spot_futures_15m_flow_alignment": "SPOT_FUTURES_SPLIT",
+                    "choch_15m_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                    "choch_1h_state": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                    "candidate_score_band": "80_OR_MORE",
+                    "risk_reward_1": 1.507,
+                    "risk_pct": 0.495,
                     "reversal_event_type": "BULLISH_SPRING_RECLAIM"
                   }
                 ],
