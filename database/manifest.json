@@ -201,23 +201,23 @@
       "month": "2026-12",
       "release_tag": "binance-market-db-2026-12",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-      "asset_id": 935463628,
-      "asset_size_bytes": 4512536,
-      "compressed_sha256": "896ec6cf8ed0a4f4eb96d3e1cba33e7a937528af2e7f880a8f8301d39310c0af",
-      "local_db_size_bytes": 21221376,
+      "asset_id": 935548978,
+      "asset_size_bytes": 4515846,
+      "compressed_sha256": "c203559cec548099e228dd96ca18546265f13109826479ade68b65d2526af6c0",
+      "local_db_size_bytes": 21229568,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-24T16:12:42.819374+00:00",
+      "synced_at_utc": "2026-12-24T16:30:08.492671+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-        "size_bytes": 4487984
+        "size_bytes": 4512536
       }
     }
   },
-  "updated_at_utc": "2026-12-24T16:12:43.318121+00:00",
+  "updated_at_utc": "2026-12-24T16:30:09.220521+00:00",
   "latest_collector_run": {
-    "run_id": "405023ec915747df9db37b7ccf706963",
-    "captured_at_ms": 1798128733153,
+    "run_id": "cf9a077de062431181b36dc8a9f65107",
+    "captured_at_ms": 1798129781202,
     "status": "COLLECTOR_SUCCESS",
     "details": {
       "collector": "LOCAL_WINDOWS",
@@ -234,7 +234,7 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 81,
+          "inserted": 17,
           "months": [
             "2026-12"
           ]
@@ -242,7 +242,7 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 16,
+          "inserted": 3,
           "months": [
             "2026-12"
           ]
@@ -250,7 +250,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
           "status": "READY",
-          "inserted": 81,
+          "inserted": 17,
           "months": [
             "2026-12"
           ]
@@ -258,7 +258,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:5m",
           "status": "READY",
-          "inserted": 16,
+          "inserted": 3,
           "months": [
             "2026-12"
           ]
@@ -266,16 +266,19 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:15m",
           "status": "READY",
-          "inserted": 0
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1h",
-          "status": "READY",
+          "status": "NO_NEW_ROWS",
           "inserted": 0
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:4h",
-          "status": "READY",
+          "status": "NO_NEW_ROWS",
           "inserted": 0
         },
         {
@@ -285,35 +288,26 @@
         },
         {
           "dataset": "funding_rate",
-          "status": "READY",
-          "inserted": 1,
-          "months": [
-            "2026-12"
-          ]
+          "status": "NO_NEW_ROWS",
+          "inserted": 0
         },
         {
           "dataset": "open_interest",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 6,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "top_trader_positions",
-          "status": "READY",
-          "inserted": 2,
-          "months": [
-            "2026-12"
-          ]
+          "status": "NO_NEW_ROWS",
+          "inserted": 0
         },
         {
           "dataset": "top_trader_accounts",
-          "status": "READY",
-          "inserted": 2,
-          "months": [
-            "2026-12"
-          ]
+          "status": "NO_NEW_ROWS",
+          "inserted": 0
         }
       ],
       "restored_months": [
