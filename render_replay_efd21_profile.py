@@ -1501,6 +1501,7 @@ REVERSAL_QUALITY_GATE_SCHEMA = "REVERSAL_QUALITY_GATE_SHADOW_1.0"
 REVERSAL_ENTRY_STAGE_RESEARCH_SCHEMA = "REVERSAL_ENTRY_STAGE_RESEARCH_1.0"
 REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA = "REVERSAL_GATE_OUTCOME_SEPARATION_1.0"
 EARLY_REVERSAL_STOP_CAUSE_SCHEMA = "EARLY_REVERSAL_STOP_CAUSE_1.0"
+EARLY_REVERSAL_CANDIDATE_DISCRIMINATOR_SCHEMA = "EARLY_REVERSAL_LOW_PROGRESS_VS_TP1_1.0"
 REVERSAL_QUALITY_GATE_PANEL_START = '<div class="panel" id="reversalQualityGatePanel">'
 REVERSAL_QUALITY_GATE_PANEL_END = "<!-- END REVERSAL QUALITY GATE SHADOW -->"
 
@@ -2149,6 +2150,207 @@ def _build_reversal_gate_outcome_separation(
             "not authorize widening Stop Loss or changing V2 Entry/SL/TP."
         ),
     }
+
+    early_pairs = [
+        (case, decision) for case, decision in pairs
+        if str(case.get("source") or "").upper() == "REVERSAL_EARLY"
+    ]
+    discriminator_records = []
+    discriminator_snapshot_status_counts = {
+        "VALID_AS_OF": 0, "MISSING_TIME": 0, "AFTER_CANDIDATE": 0,
+    }
+    early_outcome_counts = {"LOW_PROGRESS_STOP": 0, "OTHER_STOP": 0, "TP1_WINNER": 0, "UNRESOLVED": 0}
+    for case, _decision in early_pairs:
+        outcome = _outcome_bucket(case)
+        diagnosis = case.get("entry_failure_diagnosis")
+        if not isinstance(diagnosis, dict):
+            diagnosis = {}
+        diagnosis_label = str(diagnosis.get("diagnosis") or "UNKNOWN").upper()
+        if outcome == "TP1":
+            label = "TP1_WINNER"
+        elif outcome == "STOP" and diagnosis_label == "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE":
+            label = "LOW_PROGRESS_STOP"
+        elif outcome == "STOP":
+            label = "OTHER_STOP"
+        else:
+            label = "UNRESOLVED"
+        early_outcome_counts[label] += 1
+
+        context = case.get("candidate_context")
+        if not isinstance(context, dict):
+            context = {}
+        candidate_ms = case.get("candidate_time_ms")
+        try:
+            candidate_ms = int(candidate_ms)
+        except (TypeError, ValueError, OverflowError):
+            candidate_ms = _reversal_gate_parse_datetime_ms(case.get("candidate_time_utc"))
+        snapshot_ms = _reversal_gate_parse_datetime_ms(context.get("snapshot_time_utc"))
+        if candidate_ms is None or snapshot_ms is None:
+            snapshot_status = "MISSING_TIME"
+        elif snapshot_ms > candidate_ms:
+            snapshot_status = "AFTER_CANDIDATE"
+        else:
+            snapshot_status = "VALID_AS_OF"
+        discriminator_snapshot_status_counts[snapshot_status] += 1
+        if label not in {"LOW_PROGRESS_STOP", "TP1_WINNER"} or snapshot_status != "VALID_AS_OF":
+            continue
+        discriminator_records.append({
+            "label": label,
+            "case": case,
+            "context": context,
+        })
+
+    def _candidate_age_bucket(context: dict) -> str:
+        age = _reversal_gate_number(context.get("reversal_event_age_15m_bars"))
+        if age is None or age < 1 or not age.is_integer():
+            return "UNKNOWN"
+        return "4+" if age >= 4 else str(int(age))
+
+    def _side_alignment(side: str, value: str) -> str:
+        side = str(side or "").upper()
+        value = str(value or "").upper()
+        if side not in {"LONG", "SHORT"}:
+            return "UNKNOWN"
+        aligned = "BULLISH" if side == "LONG" else "BEARISH"
+        opposed = "BEARISH" if side == "LONG" else "BULLISH"
+        if value.startswith(aligned):
+            return "ALIGNED"
+        if value.startswith(opposed):
+            return "OPPOSED"
+        return "MIXED_OR_UNKNOWN"
+
+    def _daily_alignment(case: dict, context: dict) -> str:
+        side = str(case.get("side") or context.get("side") or "").upper()
+        bias = str(context.get("v2_daily_bias") or "").upper()
+        if bias in {"", "MIXED_OR_UNAVAILABLE", "UNKNOWN", "UNAVAILABLE"}:
+            return "MIXED_OR_UNKNOWN"
+        if (side == "LONG" and bias == "BULLISH") or (side == "SHORT" and bias == "BEARISH"):
+            return "ALIGNED"
+        if (side == "LONG" and bias == "BEARISH") or (side == "SHORT" and bias == "BULLISH"):
+            return "OPPOSED"
+        return "MIXED_OR_UNKNOWN"
+
+    def _spot_futures_15m_alignment(case: dict, context: dict) -> str:
+        side = str(case.get("side") or context.get("side") or "").upper()
+        aligned = "BULLISH" if side == "LONG" else "BEARISH"
+        opposed = "BEARISH" if side == "LONG" else "BULLISH"
+        spot = str(context.get("flow_spot_15m") or "").upper()
+        futures = str(context.get("flow_futures_15m") or "").upper()
+        if side not in {"LONG", "SHORT"} or spot not in {"BULLISH", "BEARISH"} or futures not in {"BULLISH", "BEARISH"}:
+            return "PARTIAL_OR_UNKNOWN"
+        if spot == aligned and futures == aligned:
+            return "BOTH_SUPPORT"
+        if spot == opposed and futures == opposed:
+            return "BOTH_OPPOSE"
+        return "SPOT_FUTURES_SPLIT"
+
+    discriminator_features = {
+        "EVENT_AGE_15M_BARS": lambda case, context: _candidate_age_bucket(context),
+        "FLOW_ALIGNMENT_STATE": lambda case, context: str(context.get("flow_alignment_state") or "UNKNOWN").upper(),
+        "INTRADAY_STRUCTURE_ALIGNMENT_STATE": lambda case, context: str(
+            context.get("intraday_structure_alignment_state") or "UNKNOWN"
+        ).upper(),
+        "STRUCTURE_1H_SIDE_ALIGNMENT": lambda case, context: _side_alignment(
+            case.get("side") or context.get("side"), context.get("structure_1h")
+        ),
+        "STRUCTURE_4H_SIDE_ALIGNMENT": lambda case, context: _side_alignment(
+            case.get("side") or context.get("side"), context.get("structure_4h")
+        ),
+        "DAILY_BIAS_SIDE_ALIGNMENT": lambda case, context: _daily_alignment(case, context),
+        "SPOT_FUTURES_15M_FLOW_ALIGNMENT": lambda case, context: _spot_futures_15m_alignment(case, context),
+        "CHOCH_15M_STATE": lambda case, context: str(
+            context.get("choch_evaluation_state") or "UNKNOWN"
+        ).upper(),
+        "CANDIDATE_SCORE_BAND": lambda case, context: _score_band(
+            context.get("score", case.get("score"))
+        ),
+    }
+    discriminator_feature_distributions = {}
+    for feature_name, extractor in discriminator_features.items():
+        grouped: dict[str, dict[str, int]] = {}
+        for record in discriminator_records:
+            category = str(extractor(record["case"], record["context"]) or "UNKNOWN").upper()
+            item = grouped.setdefault(category, {"low_progress_stop_count": 0, "tp1_winner_count": 0})
+            item["low_progress_stop_count" if record["label"] == "LOW_PROGRESS_STOP" else "tp1_winner_count"] += 1
+        discriminator_feature_distributions[feature_name] = {
+            key: grouped[key] for key in sorted(grouped)
+        }
+
+    discriminator_predicates = {
+        "AGE_1_ONLY": lambda case, context: _candidate_age_bucket(context) == "1",
+        "AGE_1_AND_FLOW_NOT_OPPOSED": lambda case, context: (
+            _candidate_age_bucket(context) == "1"
+            and str(context.get("flow_alignment_state") or "UNKNOWN").upper() != "OPPOSITION_MAJORITY"
+        ),
+        "AGE_1_AND_INTRADAY_NOT_OPPOSED": lambda case, context: (
+            _candidate_age_bucket(context) == "1"
+            and str(context.get("intraday_structure_alignment_state") or "UNKNOWN").upper()
+            != "OPPOSITION_MAJORITY"
+        ),
+        "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": lambda case, context: (
+            _candidate_age_bucket(context) == "1"
+            and str(context.get("flow_alignment_state") or "UNKNOWN").upper() != "OPPOSITION_MAJORITY"
+            and str(context.get("intraday_structure_alignment_state") or "UNKNOWN").upper()
+            != "OPPOSITION_MAJORITY"
+        ),
+    }
+    low_total = sum(1 for record in discriminator_records if record["label"] == "LOW_PROGRESS_STOP")
+    winner_total = sum(1 for record in discriminator_records if record["label"] == "TP1_WINNER")
+    discriminator_scenarios = {}
+    for scenario_name, predicate in discriminator_predicates.items():
+        retained_low = sum(
+            1 for record in discriminator_records
+            if record["label"] == "LOW_PROGRESS_STOP"
+            and predicate(record["case"], record["context"])
+        )
+        retained_winners = sum(
+            1 for record in discriminator_records
+            if record["label"] == "TP1_WINNER"
+            and predicate(record["case"], record["context"])
+        )
+        rejected_low = low_total - retained_low
+        discriminator_scenarios[scenario_name] = {
+            "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "low_progress_stop_total": low_total,
+            "low_progress_stop_retained": retained_low,
+            "low_progress_stop_rejected": rejected_low,
+            "low_progress_stop_rejection_pct": (
+                round(100.0 * rejected_low / low_total, 1) if low_total else None
+            ),
+            "tp1_winner_total": winner_total,
+            "tp1_winner_retained": retained_winners,
+            "tp1_winner_retention_pct": (
+                round(100.0 * retained_winners / winner_total, 1) if winner_total else None
+            ),
+        }
+    early_reversal_discriminator_audit = {
+        "version": EARLY_REVERSAL_CANDIDATE_DISCRIMINATOR_SCHEMA,
+        "status": "READY_DIAGNOSTIC_ONLY" if discriminator_records else "UNAVAILABLE",
+        "diagnostic_only": True,
+        "early_setup_count": len(early_pairs),
+        "early_outcome_counts": early_outcome_counts,
+        "comparison_cohort_counts": {
+            "low_progress_stop_count": low_total,
+            "tp1_winner_count": winner_total,
+            "other_stop_diagnosis_excluded_count": early_outcome_counts["OTHER_STOP"],
+            "unresolved_or_ambiguous_excluded_count": early_outcome_counts["UNRESOLVED"],
+        },
+        "candidate_snapshot_status_counts": discriminator_snapshot_status_counts,
+        "valid_comparison_case_count": len(discriminator_records),
+        "feature_distributions": discriminator_feature_distributions,
+        "candidate_only_filter_scenarios": discriminator_scenarios,
+        "interpretation_policy": (
+            "The contrast compares only REVERSAL_EARLY STOP cases diagnosed as "
+            "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE against TP1-reaching "
+            "REVERSAL_EARLY cases. Other Stop diagnoses and unresolved outcomes are excluded "
+            "and counted separately. Feature values come only from candidate_context snapshots "
+            "whose snapshot_time_utc is present and no later than candidate_time. Outcomes and "
+            "Stop diagnosis define the retrospective comparison labels only; they are never "
+            "used as candidate-time predictors or V2 gate inputs. This is one Replay window, "
+            "not independent OOS validation and not a production filter."
+        ),
+    }
+    early_stop_cause_audit["candidate_vs_tp1_discriminator_audit"] = early_reversal_discriminator_audit
 
     return {
         "version": REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA,
@@ -3010,6 +3212,43 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
             + _cell(item.get("median_mfe_before_stop_r")) + "</td><td>"
             + _cell(item.get("median_stop_wick_penetration_r")) + "</td></tr>"
         )
+    early_discriminator = early_stop_audit.get("candidate_vs_tp1_discriminator_audit") or {}
+    discriminator_feature_rows = []
+    for feature_name, categories in (early_discriminator.get("feature_distributions") or {}).items():
+        for category, item in categories.items():
+            discriminator_feature_rows.append(
+                "<tr><td>" + _cell(feature_name) + "</td><td>" + _cell(category) + "</td><td>"
+                + _cell(item.get("low_progress_stop_count", 0)) + "</td><td>"
+                + _cell(item.get("tp1_winner_count", 0)) + "</td></tr>"
+            )
+    discriminator_scenario_rows = []
+    scenario_labels = {
+        "AGE_1_ONLY": "Keep event age = 1",
+        "AGE_1_AND_FLOW_NOT_OPPOSED": "Keep age = 1 + Flow not opposed",
+        "AGE_1_AND_INTRADAY_NOT_OPPOSED": "Keep age = 1 + intraday not opposed",
+        "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": "Keep age = 1 + Flow and intraday not opposed",
+    }
+    for scenario_name, item in (early_discriminator.get("candidate_only_filter_scenarios") or {}).items():
+        discriminator_scenario_rows.append(
+            "<tr><td>" + _cell(scenario_labels.get(scenario_name, scenario_name)) + "</td><td>"
+            + _cell(item.get("low_progress_stop_rejected", 0)) + " / "
+            + _cell(item.get("low_progress_stop_total", 0)) + " ("
+            + _cell(item.get("low_progress_stop_rejection_pct")) + "%)</td><td>"
+            + _cell(item.get("tp1_winner_retained", 0)) + " / "
+            + _cell(item.get("tp1_winner_total", 0)) + " ("
+            + _cell(item.get("tp1_winner_retention_pct")) + "%)</td></tr>"
+        )
+    discriminator_summary = (
+        "Comparison: " + str((early_discriminator.get("comparison_cohort_counts") or {}).get("low_progress_stop_count", 0))
+        + " low-progress Stop cases vs "
+        + str((early_discriminator.get("comparison_cohort_counts") or {}).get("tp1_winner_count", 0))
+        + " TP1 winners · other Stop diagnoses excluded: "
+        + str((early_discriminator.get("comparison_cohort_counts") or {}).get("other_stop_diagnosis_excluded_count", 0))
+        + " · unresolved excluded: "
+        + str((early_discriminator.get("comparison_cohort_counts") or {}).get("unresolved_or_ambiguous_excluded_count", 0))
+        + " · valid candidate snapshots: " + str(early_discriminator.get("valid_comparison_case_count", 0))
+        + ". " + str(early_discriminator.get("interpretation_policy") or "")
+    )
     early_stop_summary = (
         "REVERSAL_EARLY Stop cases: " + str(early_stop_audit.get("stop_case_count", 0))
         + " · candidate snapshots as-of: "
@@ -3064,6 +3303,15 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "<table style=\"" + style + "\"><thead><tr><th>Event age · 15M bars</th><th>Stop diagnosis</th><th>Stop cases</th><th>TP1 after Stop</th><th>No TP1 · complete horizon</th><th>Unknown / incomplete</th><th>Median MFE before Stop (R)</th><th>Median wick beyond Stop (R)</th></tr></thead><tbody>",
         "".join(early_stop_rows),
         "</tbody></table>",
+        "<h3>Low-Progress Stop vs TP1 Winner · Candidate Feature Comparison</h3>",
+        "<p>" + _cell(discriminator_summary) + "</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Candidate-only selection test</th><th>Low-progress Stops rejected</th><th>TP1 winners retained</th></tr></thead><tbody>",
+        "".join(discriminator_scenario_rows),
+        "</tbody></table>",
+        "<table style=\"" + style + "\"><thead><tr><th>Candidate feature</th><th>Value</th><th>Low-progress Stops</th><th>TP1 winners</th></tr></thead><tbody>",
+        "".join(discriminator_feature_rows),
+        "</tbody></table>",
+        "<p>Counts compare retrospective labels but all feature values are frozen candidate-time values. The cohort excludes other Stop diagnoses and unresolved outcomes; small sample and single-window limitations apply. Do not promote these filters to V2 without independent OOS replay.</p>",
         "<h3>Freshness × Candidate Context Cross-tabs · Diagnostic</h3>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate cohort</th><th>Cases</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Stop 95% Wilson CI</th><th>Sample</th></tr></thead><tbody>",
         "".join(joint_feature_rows),

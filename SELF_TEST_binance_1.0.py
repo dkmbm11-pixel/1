@@ -13333,6 +13333,97 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["entry_stop_logic_changed"])
         self.assertFalse(audit["replay_engine_rerun"])
 
+    def test_early_low_progress_stop_discriminator_uses_candidate_time_features_only(self):
+        def make_case(setup_id, age, flow_state, intraday_state, outcome, diagnosis=None, snapshot_offset_ms=0):
+            case = self._valid_case()
+            case["setup_id"] = setup_id
+            case["outcome"] = outcome
+            case["candidate_context"]["reversal_event_age_15m_bars"] = age
+            case["candidate_context"]["flow_alignment_state"] = flow_state
+            case["candidate_context"]["intraday_structure_alignment_state"] = intraday_state
+            candidate_ms = case["candidate_time_ms"]
+            case["candidate_context"]["snapshot_time_utc"] = datetime.fromtimestamp(
+                (candidate_ms + snapshot_offset_ms) / 1000, tz=timezone.utc,
+            ).isoformat()
+            if diagnosis is not None:
+                case["entry_failure_diagnosis"] = {"diagnosis": diagnosis}
+            return case
+
+        low_age1_opposed = make_case(
+            "REVERSAL:LONG:LOW_AGE1_OPPOSED", 1, "OPPOSITION_MAJORITY",
+            "MIXED", "STOP_BEFORE_TP1",
+            "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+        )
+        low_age2_mixed = make_case(
+            "REVERSAL:LONG:LOW_AGE2_MIXED", 2, "MIXED",
+            "OPPOSITION_MAJORITY", "STOP_BEFORE_TP1",
+            "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+        )
+        win_age1_support = make_case(
+            "REVERSAL:LONG:WIN_AGE1_SUPPORT", 1, "SUPPORT_MAJORITY",
+            "MIXED", "TP2_REACHED_AFTER_TP1",
+        )
+        win_age2_support = make_case(
+            "REVERSAL:LONG:WIN_AGE2_SUPPORT", 2, "SUPPORT_MAJORITY",
+            "MIXED", "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        )
+        win_age1_opposed = make_case(
+            "REVERSAL:SHORT:WIN_AGE1_OPPOSED", 1, "OPPOSITION_MAJORITY",
+            "OPPOSITION_MAJORITY", "TP1_THEN_STOP_BEFORE_TP2",
+        )
+        future_snapshot_low = make_case(
+            "REVERSAL:LONG:FUTURE_SNAPSHOT_LOW", 1, "MIXED",
+            "MIXED", "STOP_BEFORE_TP1",
+            "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+            snapshot_offset_ms=60_000,
+        )
+        other_stop = make_case(
+            "REVERSAL:LONG:OTHER_STOP", 1, "MIXED",
+            "MIXED", "STOP_BEFORE_TP1",
+            "STOP_TOO_TIGHT_OR_SWEEP",
+        )
+        unresolved = make_case(
+            "REVERSAL:LONG:UNRESOLVED", 1, "MIXED",
+            "MIXED", "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+        )
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(self._report([
+            low_age1_opposed, low_age2_mixed, win_age1_support, win_age2_support,
+            win_age1_opposed, future_snapshot_low, other_stop, unresolved,
+        ]))
+        discriminator = audit["outcome_separation_audit"]["post_entry_stop_diagnosis"][
+            "early_reversal_stop_cause_audit"
+        ]["candidate_vs_tp1_discriminator_audit"]
+        self.assertEqual(discriminator["comparison_cohort_counts"], {
+            "low_progress_stop_count": 2,
+            "tp1_winner_count": 3,
+            "other_stop_diagnosis_excluded_count": 1,
+            "unresolved_or_ambiguous_excluded_count": 1,
+        })
+        self.assertEqual(discriminator["candidate_snapshot_status_counts"]["AFTER_CANDIDATE"], 1)
+        self.assertEqual(discriminator["valid_comparison_case_count"], 5)
+        age1 = discriminator["candidate_only_filter_scenarios"]["AGE_1_ONLY"]
+        self.assertEqual(age1["low_progress_stop_rejected"], 1)
+        self.assertEqual(age1["low_progress_stop_rejection_pct"], 50.0)
+        self.assertEqual(age1["tp1_winner_retained"], 2)
+        self.assertEqual(age1["tp1_winner_retention_pct"], 66.7)
+        age1_flow = discriminator["candidate_only_filter_scenarios"]["AGE_1_AND_FLOW_NOT_OPPOSED"]
+        self.assertEqual(age1_flow["low_progress_stop_rejected"], 2)
+        self.assertEqual(age1_flow["tp1_winner_retained"], 1)
+        self.assertEqual(age1_flow["tp1_winner_retention_pct"], 33.3)
+        self.assertEqual(
+            discriminator["feature_distributions"]["FLOW_ALIGNMENT_STATE"]["OPPOSITION_MAJORITY"][
+                "low_progress_stop_count"
+            ],
+            1,
+        )
+        panel = REPLAY_RENDERER.build_reversal_quality_gate_panel(audit)
+        self.assertIn("Low-Progress Stop vs TP1 Winner", panel)
+        self.assertIn("TP1 winners retained", panel)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+        self.assertFalse(audit["replay_engine_rerun"])
+
     def test_both_higher_timeframes_opposing_produces_no_trade(self):
         case = self._valid_case()
         case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
