@@ -15607,7 +15607,7 @@ class HistoricalReplayProvider:
         cls, market, interval, start_ms, end_ms, cancel_event=None,
         database_fallback_callback=None, source_audit=None,
     ):
-        """Fetch API first, monthly SQLite second, and private Vision cache only for remaining gaps."""
+        """Read monthly SQLite first, then request Binance only for missing candles."""
         interval_ms = cls.INTERVAL_MS[interval]
         now_ms = int(time.time() * 1000)
         first_expected = ((int(start_ms) + interval_ms - 1) // interval_ms) * interval_ms
@@ -15619,102 +15619,18 @@ class HistoricalReplayProvider:
             set(range(first_expected, last_expected + 1, interval_ms))
             if last_expected >= first_expected else set()
         )
-        api_rows = []
-        api_error = None
-        try:
-            api_rows = cls._fetch_series(
-                market, interval, start_ms, end_ms, cancel_event, allow_gaps=True,
-            )
-        except Exception as exc:
-            if isinstance(exc, ReplayCancelled):
-                raise
-            api_error = f"{type(exc).__name__}: {exc}"
+        if not expected_opens:
+            raise ValueError(f"{market} {interval}: không có timestamp nến đã đóng trong khoảng Replay.")
 
-        api_by_open = {
-            int(item["open_time_ms"]): dict(item)
-            for item in api_rows
-            if int(item.get("open_time_ms", -1)) in expected_opens
-        }
-        api_stamps = set(api_by_open)
-        missing_from_api = expected_opens - api_stamps
-        if expected_opens and not missing_from_api:
-            if source_audit is not None:
-                source_audit[f"{market}:{interval}"] = {
-                    "market": market,
-                    "interval": interval,
-                    "source_mode": "API_ONLY",
-                    "api_request_status": "SUCCESS",
-                    "api_rows_returned": len(api_stamps),
-                    "expected_rows": len(expected_opens),
-                    "api_missing_rows": 0,
-                    "database_fallback_attempted": False,
-                    "database_rows_available": 0,
-                    "database_rows_added_to_api": 0,
-                    "merged_rows": len(api_stamps),
-                    "missing_rows_after_fallback": 0,
-                    "api_records_used": True,
-                    "database_records_used": False,
-                }
-            return [api_by_open[key] for key in sorted(api_by_open)]
-
-        restore_error = None
-        if database_fallback_callback is not None:
-            try:
-                database_fallback_callback(f"OHLCV:{market}:{interval}")
-            except Exception as exc:
-                restore_error = f"{type(exc).__name__}: {exc}"
-
-        cached = []
-        database_error = None
-        try:
-            cached = read_ohlcv_range(ROOT_DIR, market, interval, start_ms, end_ms)
-        except Exception as exc:
-            database_error = f"{type(exc).__name__}: {exc}"
-
-        database_by_open = {
-            int(item["open_time_ms"]): dict(item)
-            for item in cached
-            if int(item.get("open_time_ms", -1)) in expected_opens
-        }
-        merged_by_open = dict(database_by_open)
-        # Binance API is authoritative for duplicate timestamps; monthly SQLite
-        # is the first fallback. Binance Vision is a third source, strictly local.
-        merged_by_open.update(api_by_open)
-        merged_stamps = set(merged_by_open)
-        missing_after_database = expected_opens - merged_stamps
-        database_only = set(database_by_open) - api_stamps
-
-        vision_rows = []
-        vision_read_error = None
-        vision_cache_present = False
-        vision_cache_path = None
-        if missing_after_database and BINANCE_VISION_ARCHIVE is not None:
-            try:
-                vision_directory = BINANCE_VISION_ARCHIVE.default_cache_directory()
-                vision_cache_path = Path(vision_directory) / "binance_vision_archive.sqlite3"
-                if vision_cache_path.is_file():
-                    vision_cache_present = True
-                    vision_cache = BINANCE_VISION_ARCHIVE.BinanceVisionLocalCache(vision_directory)
-                    vision_rows = vision_cache.read_ohlcv_range(
-                        market, interval, min(missing_after_database),
-                        max(missing_after_database), symbol=cls.SYMBOL,
-                    )
-            except Exception as exc:
-                vision_read_error = f"{type(exc).__name__}: {exc}"
-                vision_rows = []
-
-        vision_by_open = {}
-        for item in vision_rows or []:
+        def normalize_candle(item):
+            if not isinstance(item, dict):
+                return None
             try:
                 stamp = int(item.get("open_time_ms"))
-            except (TypeError, ValueError, OverflowError, AttributeError):
-                continue
-            if stamp not in missing_after_database:
-                continue
-            try:
+                close_ms = int(item.get("close_time_ms"))
                 candle = {
                     "open_time_ms": stamp,
-                    "close_time_ms": int(item.get("close_time_ms")),
+                    "close_time_ms": close_ms,
                     "open": float(item.get("open")),
                     "high": float(item.get("high")),
                     "low": float(item.get("low")),
@@ -15725,88 +15641,234 @@ class HistoricalReplayProvider:
                     "taker_buy_quote_volume": float(item.get("taker_buy_quote_volume")),
                 }
             except (TypeError, ValueError, OverflowError):
-                continue
-            numeric_values = [
+                return None
+            numeric = [
                 candle[key] for key in (
                     "open", "high", "low", "close", "volume", "quote_volume",
                     "taker_buy_volume", "taker_buy_quote_volume",
                 )
             ]
             if (
-                not all(math.isfinite(value) for value in numeric_values)
+                stamp not in expected_opens
+                or close_ms + 1 != stamp + interval_ms
+                or not all(math.isfinite(value) for value in numeric)
                 or min(candle["open"], candle["high"], candle["low"], candle["close"]) <= 0
                 or candle["high"] < max(candle["open"], candle["close"], candle["low"])
                 or candle["low"] > min(candle["open"], candle["close"])
-                or candle["close_time_ms"] + 1 != stamp + interval_ms
+                or min(candle["volume"], candle["quote_volume"],
+                       candle["taker_buy_volume"], candle["taker_buy_quote_volume"]) < 0
             ):
+                return None
+            return candle
+
+        database_error = None
+        try:
+            cached = read_ohlcv_range(ROOT_DIR, market, interval, start_ms, end_ms)
+        except Exception as exc:
+            cached = []
+            database_error = f"{type(exc).__name__}: {exc}"
+
+        database_by_open = {}
+        invalid_database_rows = 0
+        for item in cached or []:
+            candle = normalize_candle(item)
+            if candle is None:
+                invalid_database_rows += 1
                 continue
+            stamp = candle["open_time_ms"]
+            previous = database_by_open.get(stamp)
+            if previous is not None and previous != candle:
+                raise ValueError(
+                    f"{market} {interval}: SQLite có OHLCV trùng timestamp nhưng không nhất quán ({stamp})."
+                )
+            database_by_open[stamp] = candle
+
+        database_stamps = set(database_by_open)
+        missing_from_database = expected_opens - database_stamps
+        api_by_open = {}
+        api_errors = []
+        api_requested_ranges = 0
+        api_rows_rejected = 0
+        database_restore_error = None
+
+        if missing_from_database:
+            if database_fallback_callback is not None:
+                try:
+                    database_fallback_callback(f"OHLCV:{market}:{interval}")
+                except Exception as exc:
+                    database_restore_error = f"{type(exc).__name__}: {exc}"
+
+            # Query only contiguous missing timestamp ranges. Existing SQLite rows
+            # remain authoritative and are never silently overwritten by API data.
+            missing_sorted = sorted(missing_from_database)
+            gap_ranges = []
+            gap_start = gap_previous = missing_sorted[0]
+            for stamp in missing_sorted[1:]:
+                if stamp != gap_previous + interval_ms:
+                    gap_ranges.append((gap_start, gap_previous))
+                    gap_start = stamp
+                gap_previous = stamp
+            gap_ranges.append((gap_start, gap_previous))
+
+            for gap_start, gap_end in gap_ranges:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ReplayCancelled("Người dùng đã dừng Replay.")
+                api_requested_ranges += 1
+                try:
+                    api_rows = cls._fetch_series(
+                        market, interval, gap_start, gap_end, cancel_event, allow_gaps=True,
+                    )
+                except Exception as exc:
+                    if isinstance(exc, ReplayCancelled):
+                        raise
+                    api_errors.append(f"{type(exc).__name__}: {exc}")
+                    break
+
+                for item in api_rows or []:
+                    candle = normalize_candle(item)
+                    if candle is None:
+                        api_rows_rejected += 1
+                        continue
+                    stamp = candle["open_time_ms"]
+                    if stamp in database_by_open:
+                        if database_by_open[stamp] != candle:
+                            raise ValueError(
+                                f"{market} {interval}: Binance API và SQLite khác OHLCV "
+                                f"tại timestamp {stamp}; Replay dừng để tránh chọn nguồn âm thầm."
+                            )
+                        continue
+                    if stamp not in missing_from_database:
+                        api_rows_rejected += 1
+                        continue
+                    previous = api_by_open.get(stamp)
+                    if previous is not None and previous != candle:
+                        raise ValueError(
+                            f"{market} {interval}: Binance API trả OHLCV trùng timestamp "
+                            f"nhưng không nhất quán ({stamp})."
+                        )
+                    api_by_open[stamp] = candle
+
+        merged_by_open = dict(database_by_open)
+        merged_by_open.update(api_by_open)
+        missing_after_api = expected_opens - set(merged_by_open)
+
+        vision_rows = []
+        vision_by_open = {}
+        vision_read_error = None
+        vision_cache_present = False
+        vision_cache_path = None
+        if missing_after_api and BINANCE_VISION_ARCHIVE is not None:
+            try:
+                vision_directory = BINANCE_VISION_ARCHIVE.default_cache_directory()
+                vision_cache_path = Path(vision_directory) / "binance_vision_archive.sqlite3"
+                if vision_cache_path.is_file():
+                    vision_cache_present = True
+                    vision_cache = BINANCE_VISION_ARCHIVE.BinanceVisionLocalCache(vision_directory)
+                    vision_rows = vision_cache.read_ohlcv_range(
+                        market, interval, min(missing_after_api),
+                        max(missing_after_api), symbol=cls.SYMBOL,
+                    )
+            except Exception as exc:
+                vision_read_error = f"{type(exc).__name__}: {exc}"
+                vision_rows = []
+
+        invalid_vision_rows = 0
+        for item in vision_rows or []:
+            candle = normalize_candle(item)
+            if candle is None:
+                invalid_vision_rows += 1
+                continue
+            stamp = candle["open_time_ms"]
+            if stamp not in missing_after_api:
+                continue
+            previous = vision_by_open.get(stamp)
+            if previous is not None and previous != candle:
+                raise ValueError(
+                    f"{market} {interval}: Binance Vision cache trùng timestamp "
+                    f"nhưng OHLCV không nhất quán ({stamp})."
+                )
             vision_by_open[stamp] = candle
 
         merged_by_open.update(vision_by_open)
         merged_stamps = set(merged_by_open)
         missing_after_fallback = expected_opens - merged_stamps
-        vision_only = set(vision_by_open) - set(database_by_open) - api_stamps
-        source_mode = (
-            "API_PLUS_DATABASE_PLUS_VISION_LOCAL"
-            if api_stamps and database_only and vision_only
-            else "API_PLUS_VISION_LOCAL"
-            if api_stamps and vision_only and not database_only
-            else "DATABASE_PLUS_VISION_LOCAL"
-            if database_only and vision_only and not api_stamps
-            else "VISION_LOCAL_CACHE_FALLBACK"
-            if vision_only and not api_stamps and not database_only
-            else "API_PLUS_DATABASE_FALLBACK"
-            if api_stamps and database_only
-            else "DATABASE_FALLBACK"
-            if database_only
-            else "INCOMPLETE_API_AND_DATABASE_AND_VISION"
-        )
+        vision_only = set(vision_by_open)
+        api_only = set(api_by_open)
+        if database_stamps and api_only and vision_only:
+            source_mode = "DATABASE_PLUS_API_FILL_PLUS_VISION_LOCAL"
+        elif database_stamps and api_only:
+            source_mode = "DATABASE_PLUS_API_FILL"
+        elif database_stamps and vision_only:
+            source_mode = "DATABASE_PLUS_VISION_LOCAL"
+        elif database_stamps:
+            source_mode = "DATABASE_ONLY"
+        elif api_only and vision_only:
+            source_mode = "API_PLUS_VISION_LOCAL"
+        elif api_only:
+            source_mode = "API_ONLY"
+        elif vision_only:
+            source_mode = "VISION_LOCAL_CACHE_FALLBACK"
+        else:
+            source_mode = "INCOMPLETE_DATABASE_AND_API_AND_VISION"
+
         if source_audit is not None:
             source_audit[f"{market}:{interval}"] = {
                 "market": market,
                 "interval": interval,
                 "source_mode": source_mode,
-                "api_request_status": (
-                    "ERROR" if api_error else "PARTIAL" if missing_from_api else "SUCCESS"
-                ),
-                "api_rows_returned": len(api_stamps),
-                "expected_rows": len(expected_opens),
-                "api_missing_rows": len(missing_from_api),
-                "database_fallback_attempted": True,
+                "database_read_attempted": True,
                 "database_rows_available": len(database_by_open),
-                "database_rows_added_to_api": len(database_only),
+                "database_rows_used_count": len(database_by_open),
+                "database_rows_rejected": invalid_database_rows,
+                "database_records_used": bool(database_stamps),
+                "database_error": database_error,
+                "api_fill_attempted": bool(missing_from_database),
+                "api_request_status": (
+                    "NOT_REQUESTED_DATABASE_COMPLETE" if not missing_from_database
+                    else "ERROR" if api_errors
+                    else "SUCCESS" if not (expected_opens - set(merged_by_open))
+                    else "PARTIAL"
+                ),
+                "api_requested_range_count": api_requested_ranges,
+                "api_rows_returned": len(api_by_open),
+                "api_rows_added_to_replay": len(api_by_open),
+                "api_rows_rejected": api_rows_rejected,
+                "api_records_used": bool(api_only),
+                "api_errors": api_errors,
+                "database_restore_error": database_restore_error,
                 "vision_local_cache_present": bool(vision_cache_present),
                 "vision_local_cache_path": (
                     vision_cache_path.name if vision_cache_present and vision_cache_path else None
                 ),
                 "vision_local_rows_available": len(vision_by_open),
                 "vision_local_rows_added": len(vision_only),
+                "vision_local_rows_rejected": invalid_vision_rows,
                 "vision_local_cache_read_error": vision_read_error,
-                "merged_rows": len(merged_stamps),
-                "missing_rows_after_fallback": len(missing_after_fallback),
-                "api_records_used": bool(api_stamps),
-                "database_records_used": bool(database_only),
                 "vision_local_archive_records_used": bool(vision_only),
                 "vision_local_archive_distribution": "LOCAL_ONLY" if vision_only else "NOT_USED",
-                "api_error": api_error,
-                "database_error": database_error,
-                "database_restore_error": restore_error,
+                "expected_rows": len(expected_opens),
+                "merged_rows": len(merged_stamps),
+                "missing_rows_after_fallback": len(missing_after_fallback),
+                "missing_timestamp_samples": sorted(missing_after_fallback)[:5],
+                "conflicting_timestamp_count": 0,
+                "database_fallback_attempted": False,
             }
+
         if not expected_opens or missing_after_fallback:
             missing_sample = sorted(missing_after_fallback)[:3]
             details = []
-            if api_error:
-                details.append("API: " + api_error)
             if database_error:
-                details.append("DB: " + database_error)
-            if restore_error:
-                details.append("DB restore: " + restore_error)
+                details.append("SQLite: " + database_error)
+            if api_errors:
+                details.append("API: " + " | ".join(api_errors))
+            if database_restore_error:
+                details.append("Local DB policy callback: " + database_restore_error)
             if vision_read_error:
                 details.append("Binance Vision local cache: " + vision_read_error)
             raise ValueError(
-                f"{market} {interval}: API + database chưa đủ {len(expected_opens)} nến; "
-                f"thiếu {len(missing_after_fallback)} timestamp, mẫu {missing_sample}. "
-                + " | ".join(details)
+                f"{market} {interval}: SQLite + API + Vision local chưa đủ "
+                f"{len(expected_opens)} nến; thiếu {len(missing_after_fallback)} timestamp, "
+                f"mẫu {missing_sample}. " + " | ".join(details)
             )
         return [merged_by_open[key] for key in sorted(merged_by_open)]
 
@@ -16000,10 +16062,12 @@ class HistoricalReplayProvider:
             ),
             "ohlcv_source_audit": ohlcv_source_audit,
             "binance_source_policy": {
-                "priority": "API_FIRST",
-                "database_role": "SECONDARY_FALLBACK_ONLY_FOR_INCOMPLETE_BINANCE_DATA",
-                "vision_archive_role": "THIRD_FALLBACK_FOR_REMAINING_OHLC_GAPS_LOCAL_ONLY",
-                "api_complete_dataset_uses_database": False,
+                "priority": "LOCAL_DATABASE_FIRST",
+                "database_role": "PRIMARY_LOCAL_SOURCE",
+                "api_role": "SECONDARY_FILL_ONLY_FOR_MISSING_TIMESTAMPS",
+                "vision_archive_role": "THIRD_LOCAL_FILL_FOR_REMAINING_OHLC_GAPS",
+                "api_complete_dataset_uses_database": True,
+                "database_api_overlap_policy": "QUERY_API_ONLY_FOR_DB_MISSING_TIMESTAMPS; RETAIN_DB_ROWS; FAIL_ON_UNEXPECTED_CONFLICT",
                 "api_and_database_complete_dataset_uses_vision": False,
                 "coinglass_key_levels_role": "DATABASE_ARCHIVE_NON_API_SOURCE",
             },
@@ -30873,7 +30937,7 @@ renderEventHistory();
                 },
                 "key_liquidation_history": dataset.get("historical_key_liquidation_coverage") or {},
                 "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
-                "ohlc_source": "BINANCE_API_FIRST_WITH_MONTHLY_SQLITE_THEN_PRIVATE_VISION_LOCAL_FALLBACK",
+                "ohlc_source": "BINANCE_MONTHLY_SQLITE_FIRST_WITH_API_FILL_THEN_PRIVATE_VISION_LOCAL_FILL",
                 "ohlcv_source_audit": dataset.get("ohlcv_source_audit") or {},
                 "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
                 "binance_source_policy": dataset.get("binance_source_policy") or {
