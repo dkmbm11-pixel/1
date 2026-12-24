@@ -19530,7 +19530,7 @@ renderEfdStopTouchProfile();
 const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
 const categoryEnabled=category=>{const el=document.querySelector('[data-event-category="'+category+'"]');return !!(el&&el.checked);};
 const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",entry:"#f97316",stop:"#fb7185",reclaim:"#facc15",tp1_hit:"#34d399"}[x.kind]||"#94a3b8");
-function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="system"||categoryEnabled(x.category));}
+function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="entry"&&(x.kind!=="system"||categoryEnabled(x.category)));}
 function config(){
  const mode=$("view").value;
  if(mode==="4h"){
@@ -19546,7 +19546,7 @@ function config(){
  const shared=mode==="15m"?(D.candles_15m||[]):(D.candles_1m||[]);
  const bars=shared.filter(x=>x.time_ms>=selected.candle_start_ms&&x.time_ms<=selected.candle_end_ms);
  const eventMarkers=(D.system_events||[]).filter(x=>x.time_ms>=selected.event_start_ms&&x.time_ms<=selected.event_end_ms);
- return {candles:bars,markers:visibleMarkers([...(selected.markers||[]),...eventMarkers]),lines:selected.price_lines||[],
+ return {candles:bars,markers:visibleMarkers([...(selected.markers||[]),...eventMarkers]),lines:(selected.price_lines||[]).filter(x=>x.kind!=="entry"),
  caption:selected.title+" · "+(selected.path_status||"")+" · Major "+(selected.major_extreme_role||"—")+" · Intermediate "+(selected.intermediate_context_status||"—")+" · MFE "+(selected.mfe_r??"—")+"R · MAE "+(selected.mae_r??"—")+"R · "+(selected.first_event||"")};
 }
 function draw(){
