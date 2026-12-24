@@ -5076,7 +5076,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 42.6,
+      "age_minutes": 54.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5262,7 +5262,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T19:07:15.939000+00:00",
+      "as_of_utc": "2026-12-24T19:18:40.947000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6219,7 +6219,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T19:07:15.939000+00:00"
+        "as_of_utc": "2026-12-24T19:18:40.947000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6344,8 +6344,53 @@
         "method": "UNIQUE_SETUP_ID_AND_EXACT_CANDIDATE_CLOSE_TIMESTAMP_JOIN",
         "replay_engine_rerun": false,
         "status": "READY",
-        "restored_context_count": 49,
+        "restored_context_count": 0,
         "future_rows_used": false
+      },
+      "candidate_time_feature_comparison_audit": {
+        "version": "CANDIDATE_TIME_FEATURE_COHORT_COMPARISON_1.0",
+        "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_WITH_RETROSPECTIVE_LABELS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "decision_engine_v2_changed": false,
+        "status": "READY",
+        "by_source": {
+          "REVERSAL_EARLY": {
+            "execution_case_count": 75,
+            "valid_snapshot_count": 75,
+            "low_progress_stop_count": 21,
+            "tp1_winner_count": 20,
+            "feature_comparison_count": 11
+          },
+          "BREAKOUT_EARLY": {
+            "execution_case_count": 33,
+            "valid_snapshot_count": 33,
+            "low_progress_stop_count": 13,
+            "tp1_winner_count": 6,
+            "feature_comparison_count": 12
+          },
+          "REVERSAL_CONFIRMED": {
+            "execution_case_count": 7,
+            "valid_snapshot_count": 7,
+            "low_progress_stop_count": 2,
+            "tp1_winner_count": 2,
+            "feature_comparison_count": 3
+          },
+          "TREND": {
+            "execution_case_count": 14,
+            "valid_snapshot_count": 14,
+            "low_progress_stop_count": 7,
+            "tp1_winner_count": 2,
+            "feature_comparison_count": 10
+          },
+          "BREAKOUT_RETEST": {
+            "execution_case_count": 2,
+            "valid_snapshot_count": 2,
+            "low_progress_stop_count": 1,
+            "tp1_winner_count": 1,
+            "feature_comparison_count": 0
+          }
+        }
       }
     }
   },
@@ -414078,8 +414123,8 @@
         "csv_timeline_row_count": 2953,
         "execution_case_count": 131,
         "recovery_counts": {
-          "restored": 49,
-          "already_present": 82,
+          "restored": 0,
+          "already_present": 131,
           "missing_case_time_or_setup": 0,
           "no_exact_row": 0,
           "duplicate_exact_rows": 0,
@@ -414088,8 +414133,8 @@
           "plan_json_invalid": 0,
           "plan_source_or_side_mismatch": 0
         },
-        "attempted_missing_context_count": 49,
-        "restored_context_count": 49,
+        "attempted_missing_context_count": 0,
+        "restored_context_count": 0,
         "all_restored_rows_match_source_setup_and_candidate_timestamp": true,
         "future_rows_used": false,
         "post_entry_or_outcome_fields_used": false,
@@ -416094,6 +416139,643 @@
       },
       "verified_fill_count": 0,
       "interpretation": "This is an apples-to-apples retrospective diagnostic on the same OOS setup IDs. The adaptive selector itself remains chronological and uses prior outcomes only; this matched-cohort restriction is applied after decisions solely to compare observed results."
+    },
+    "candidate_time_feature_comparison_audit": {
+      "version": "CANDIDATE_TIME_FEATURE_COHORT_COMPARISON_1.0",
+      "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_WITH_RETROSPECTIVE_LABELS",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "minimum_each_outcome_per_feature_value": 2,
+      "outcome_label_policy": "LOW_PROGRESS_STOP is STOP_BEFORE_TP1 with the persisted low-favorable-progress diagnosis; TP1_WINNER includes persisted TP1/TP2 reached outcomes. Other, ambiguous, unresolved, and noncausal snapshots are excluded from feature comparisons.",
+      "feature_policy": "Only scalar fields from candidate_context snapshots at or before candidate_time are used. Outcome labels are cohort labels only and are never predictors. Comparisons are descriptive, module-specific, and not evidence of predictive performance or out-of-sample validity.",
+      "by_source": {
+        "REVERSAL_EARLY": {
+          "execution_case_count": 75,
+          "valid_snapshot_count": 75,
+          "low_progress_stop_count": 21,
+          "tp1_winner_count": 20,
+          "excluded_other_outcome_count": 34,
+          "feature_comparisons": {
+            "reversal_event_age_15m_bars": [
+              {
+                "value": "2",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 2,
+                "comparison_count": 11,
+                "low_progress_stop_rate_pct": 81.8
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 11,
+                "tp1_winner_count": 15,
+                "comparison_count": 26,
+                "low_progress_stop_rate_pct": 42.3
+              }
+            ],
+            "intraday_structure_support_count": [
+              {
+                "value": "1",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 13,
+                "comparison_count": 20,
+                "low_progress_stop_rate_pct": 35.0
+              },
+              {
+                "value": "0",
+                "low_progress_stop_count": 11,
+                "tp1_winner_count": 5,
+                "comparison_count": 16,
+                "low_progress_stop_rate_pct": 68.8
+              }
+            ],
+            "intraday_structure_opposed_count": [
+              {
+                "value": "0",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 8,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 33.3
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 5,
+                "comparison_count": 14,
+                "low_progress_stop_rate_pct": 64.3
+              },
+              {
+                "value": "2",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 5,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 58.3
+              }
+            ],
+            "flow_alignment_state": [
+              {
+                "value": "ALL_KNOWN_LANES_SUPPORT",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 3,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 62.5
+              },
+              {
+                "value": "SUPPORT_MAJORITY",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 9,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 30.8
+              },
+              {
+                "value": "MIXED",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              },
+              {
+                "value": "OPPOSITION_MAJORITY",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_alignment_support_count": [
+              {
+                "value": "4",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 3,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 62.5
+              },
+              {
+                "value": "3",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 9,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 30.8
+              },
+              {
+                "value": "2",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_alignment_opposed_count": [
+              {
+                "value": "0",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 3,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 62.5
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 9,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 30.8
+              },
+              {
+                "value": "2",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              },
+              {
+                "value": "3",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "structure_1h": [
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 4,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 69.2
+              },
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 8,
+                "comparison_count": 15,
+                "low_progress_stop_rate_pct": 46.7
+              },
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 8,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 38.5
+              }
+            ],
+            "structure_4h": [
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 6,
+                "comparison_count": 10,
+                "low_progress_stop_rate_pct": 40.0
+              },
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 8,
+                "comparison_count": 17,
+                "low_progress_stop_rate_pct": 52.9
+              },
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 8,
+                "tp1_winner_count": 6,
+                "comparison_count": 14,
+                "low_progress_stop_rate_pct": 57.1
+              }
+            ],
+            "v2_daily_bias": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 14,
+                "tp1_winner_count": 13,
+                "comparison_count": 27,
+                "low_progress_stop_rate_pct": 51.9
+              },
+              {
+                "value": "MIXED_OR_UNAVAILABLE",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 7,
+                "comparison_count": 14,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "choch_1h_evaluation_state": [
+              {
+                "value": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                "low_progress_stop_count": 14,
+                "tp1_winner_count": 10,
+                "comparison_count": 24,
+                "low_progress_stop_rate_pct": 58.3
+              },
+              {
+                "value": "WAITING_FOR_CLOSED_1H_SWING_BREAK",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 10,
+                "comparison_count": 17,
+                "low_progress_stop_rate_pct": 41.2
+              }
+            ],
+            "score": [
+              {
+                "value": "68",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 6,
+                "comparison_count": 15,
+                "low_progress_stop_rate_pct": 60.0
+              },
+              {
+                "value": "60",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 5,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 37.5
+              },
+              {
+                "value": "83",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 6,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 33.3
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "reversal_event_age_15m_bars",
+            "intraday_structure_support_count",
+            "intraday_structure_opposed_count",
+            "flow_alignment_state",
+            "flow_alignment_support_count",
+            "flow_alignment_opposed_count",
+            "structure_1h",
+            "structure_4h",
+            "v2_daily_bias",
+            "choch_1h_evaluation_state",
+            "score"
+          ]
+        },
+        "BREAKOUT_EARLY": {
+          "execution_case_count": 33,
+          "valid_snapshot_count": 33,
+          "low_progress_stop_count": 13,
+          "tp1_winner_count": 6,
+          "excluded_other_outcome_count": 14,
+          "feature_comparisons": {
+            "decision_engine_v2_entry_side": [
+              {
+                "value": "SHORT",
+                "low_progress_stop_count": 11,
+                "tp1_winner_count": 2,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 84.6
+              },
+              {
+                "value": "LONG",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 4,
+                "comparison_count": 6,
+                "low_progress_stop_rate_pct": 33.3
+              }
+            ],
+            "v2_daily_bias": [
+              {
+                "value": "MIXED_OR_UNAVAILABLE",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 5,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 44.4
+              }
+            ],
+            "v2_trend_regime": [
+              {
+                "value": "MIXED_OR_TRANSITION",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              }
+            ],
+            "structure_1h": [
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              },
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 2,
+                "comparison_count": 5,
+                "low_progress_stop_rate_pct": 60.0
+              },
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 2,
+                "comparison_count": 6,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "structure_4h": [
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 8,
+                "tp1_winner_count": 4,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 66.7
+              },
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 2,
+                "comparison_count": 6,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "flow_alignment_state": [
+              {
+                "value": "SUPPORT_MAJORITY",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 4,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 42.9
+              }
+            ],
+            "flow_spot_15m": [
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 5,
+                "comparison_count": 10,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "flow_spot_1h": [
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 3,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 57.1
+              },
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 3,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "flow_futures_15m": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 3,
+                "comparison_count": 10,
+                "low_progress_stop_rate_pct": 70.0
+              },
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 3,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "flow_futures_1h": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 3,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 75.0
+              },
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 3,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 57.1
+              }
+            ],
+            "crowding_risk": [
+              {
+                "value": "LONG_CROWDING_RISK",
+                "low_progress_stop_count": 12,
+                "tp1_winner_count": 6,
+                "comparison_count": 18,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "top_trader_ratio_agreement": [
+              {
+                "value": "TRUE",
+                "low_progress_stop_count": 13,
+                "tp1_winner_count": 6,
+                "comparison_count": 19,
+                "low_progress_stop_rate_pct": 68.4
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "decision_engine_v2_entry_side",
+            "v2_daily_bias",
+            "v2_trend_regime",
+            "structure_1h",
+            "structure_4h",
+            "flow_alignment_state",
+            "flow_spot_15m",
+            "flow_spot_1h",
+            "flow_futures_15m",
+            "flow_futures_1h",
+            "crowding_risk",
+            "top_trader_ratio_agreement"
+          ]
+        },
+        "REVERSAL_CONFIRMED": {
+          "execution_case_count": 7,
+          "valid_snapshot_count": 7,
+          "low_progress_stop_count": 2,
+          "tp1_winner_count": 2,
+          "excluded_other_outcome_count": 3,
+          "feature_comparisons": {
+            "intraday_structure_support_count": [
+              {
+                "value": "1",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 2,
+                "comparison_count": 4,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "choch_1h_evaluation_state": [
+              {
+                "value": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 2,
+                "comparison_count": 4,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "score": [
+              {
+                "value": "100",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 2,
+                "comparison_count": 4,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "reversal_event_age_15m_bars",
+            "intraday_structure_support_count",
+            "flow_alignment_state",
+            "structure_1h",
+            "structure_4h",
+            "v2_daily_bias",
+            "choch_1h_evaluation_state",
+            "score"
+          ]
+        },
+        "TREND": {
+          "execution_case_count": 14,
+          "valid_snapshot_count": 14,
+          "low_progress_stop_count": 7,
+          "tp1_winner_count": 2,
+          "excluded_other_outcome_count": 5,
+          "feature_comparisons": {
+            "decision_engine_v2_entry_side": [
+              {
+                "value": "SHORT",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "v2_daily_bias": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "v2_trend_regime": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "structure_1h": [
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "flow_alignment_state": [
+              {
+                "value": "ALL_KNOWN_LANES_SUPPORT",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_spot_15m": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_spot_1h": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_futures_15m": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "flow_futures_1h": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "top_trader_ratio_agreement": [
+              {
+                "value": "TRUE",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 2,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 77.8
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "decision_engine_v2_entry_side",
+            "v2_daily_bias",
+            "v2_trend_regime",
+            "structure_1h",
+            "structure_4h",
+            "flow_alignment_state",
+            "flow_spot_15m",
+            "flow_spot_1h",
+            "flow_futures_15m",
+            "flow_futures_1h",
+            "crowding_risk",
+            "top_trader_ratio_agreement"
+          ]
+        },
+        "BREAKOUT_RETEST": {
+          "execution_case_count": 2,
+          "valid_snapshot_count": 2,
+          "low_progress_stop_count": 1,
+          "tp1_winner_count": 1,
+          "excluded_other_outcome_count": 0,
+          "feature_comparisons": {},
+          "feature_fields_requested": [
+            "decision_engine_v2_entry_side",
+            "v2_daily_bias",
+            "v2_trend_regime",
+            "structure_1h",
+            "structure_4h",
+            "flow_alignment_state"
+          ]
+        }
+      }
     }
   },
   "research_audits": {
@@ -584498,7 +585180,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 42.6,
+      "age_minutes": 54.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -584684,7 +585366,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T19:07:15.939000+00:00",
+      "as_of_utc": "2026-12-24T19:18:40.947000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -593761,8 +594443,8 @@
         "csv_timeline_row_count": 2953,
         "execution_case_count": 131,
         "recovery_counts": {
-          "restored": 49,
-          "already_present": 82,
+          "restored": 0,
+          "already_present": 131,
           "missing_case_time_or_setup": 0,
           "no_exact_row": 0,
           "duplicate_exact_rows": 0,
@@ -593771,8 +594453,8 @@
           "plan_json_invalid": 0,
           "plan_source_or_side_mismatch": 0
         },
-        "attempted_missing_context_count": 49,
-        "restored_context_count": 49,
+        "attempted_missing_context_count": 0,
+        "restored_context_count": 0,
         "all_restored_rows_match_source_setup_and_candidate_timestamp": true,
         "future_rows_used": false,
         "post_entry_or_outcome_fields_used": false,
@@ -595528,8 +596210,8 @@
       "csv_timeline_row_count": 2953,
       "execution_case_count": 131,
       "recovery_counts": {
-        "restored": 49,
-        "already_present": 82,
+        "restored": 0,
+        "already_present": 131,
         "missing_case_time_or_setup": 0,
         "no_exact_row": 0,
         "duplicate_exact_rows": 0,
@@ -595538,8 +596220,8 @@
         "plan_json_invalid": 0,
         "plan_source_or_side_mismatch": 0
       },
-      "attempted_missing_context_count": 49,
-      "restored_context_count": 49,
+      "attempted_missing_context_count": 0,
+      "restored_context_count": 0,
       "all_restored_rows_match_source_setup_and_candidate_timestamp": true,
       "future_rows_used": false,
       "post_entry_or_outcome_fields_used": false,
@@ -595547,6 +596229,643 @@
       "decision_engine_v2_changed": false,
       "entry_stop_logic_changed": false,
       "interpretation": "Missing non-reversal candidate contexts were recovered only by a unique exact join on setup_id and candidate close timestamp to the already-saved Replay CSV timeline row. The row timestamp and selected-plan source/side are verified before copying fields. No later candle, entry outcome, Stop diagnosis, or post-entry field is used. This restores the saved report's candidate-time evidence; it does not rerun the Replay engine."
+    },
+    "candidate_time_feature_comparison_audit": {
+      "version": "CANDIDATE_TIME_FEATURE_COHORT_COMPARISON_1.0",
+      "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_WITH_RETROSPECTIVE_LABELS",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "minimum_each_outcome_per_feature_value": 2,
+      "outcome_label_policy": "LOW_PROGRESS_STOP is STOP_BEFORE_TP1 with the persisted low-favorable-progress diagnosis; TP1_WINNER includes persisted TP1/TP2 reached outcomes. Other, ambiguous, unresolved, and noncausal snapshots are excluded from feature comparisons.",
+      "feature_policy": "Only scalar fields from candidate_context snapshots at or before candidate_time are used. Outcome labels are cohort labels only and are never predictors. Comparisons are descriptive, module-specific, and not evidence of predictive performance or out-of-sample validity.",
+      "by_source": {
+        "REVERSAL_EARLY": {
+          "execution_case_count": 75,
+          "valid_snapshot_count": 75,
+          "low_progress_stop_count": 21,
+          "tp1_winner_count": 20,
+          "excluded_other_outcome_count": 34,
+          "feature_comparisons": {
+            "reversal_event_age_15m_bars": [
+              {
+                "value": "2",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 2,
+                "comparison_count": 11,
+                "low_progress_stop_rate_pct": 81.8
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 11,
+                "tp1_winner_count": 15,
+                "comparison_count": 26,
+                "low_progress_stop_rate_pct": 42.3
+              }
+            ],
+            "intraday_structure_support_count": [
+              {
+                "value": "1",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 13,
+                "comparison_count": 20,
+                "low_progress_stop_rate_pct": 35.0
+              },
+              {
+                "value": "0",
+                "low_progress_stop_count": 11,
+                "tp1_winner_count": 5,
+                "comparison_count": 16,
+                "low_progress_stop_rate_pct": 68.8
+              }
+            ],
+            "intraday_structure_opposed_count": [
+              {
+                "value": "0",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 8,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 33.3
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 5,
+                "comparison_count": 14,
+                "low_progress_stop_rate_pct": 64.3
+              },
+              {
+                "value": "2",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 5,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 58.3
+              }
+            ],
+            "flow_alignment_state": [
+              {
+                "value": "ALL_KNOWN_LANES_SUPPORT",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 3,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 62.5
+              },
+              {
+                "value": "SUPPORT_MAJORITY",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 9,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 30.8
+              },
+              {
+                "value": "MIXED",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              },
+              {
+                "value": "OPPOSITION_MAJORITY",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_alignment_support_count": [
+              {
+                "value": "4",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 3,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 62.5
+              },
+              {
+                "value": "3",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 9,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 30.8
+              },
+              {
+                "value": "2",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_alignment_opposed_count": [
+              {
+                "value": "0",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 3,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 62.5
+              },
+              {
+                "value": "1",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 9,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 30.8
+              },
+              {
+                "value": "2",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              },
+              {
+                "value": "3",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "structure_1h": [
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 4,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 69.2
+              },
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 8,
+                "comparison_count": 15,
+                "low_progress_stop_rate_pct": 46.7
+              },
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 8,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 38.5
+              }
+            ],
+            "structure_4h": [
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 6,
+                "comparison_count": 10,
+                "low_progress_stop_rate_pct": 40.0
+              },
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 8,
+                "comparison_count": 17,
+                "low_progress_stop_rate_pct": 52.9
+              },
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 8,
+                "tp1_winner_count": 6,
+                "comparison_count": 14,
+                "low_progress_stop_rate_pct": 57.1
+              }
+            ],
+            "v2_daily_bias": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 14,
+                "tp1_winner_count": 13,
+                "comparison_count": 27,
+                "low_progress_stop_rate_pct": 51.9
+              },
+              {
+                "value": "MIXED_OR_UNAVAILABLE",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 7,
+                "comparison_count": 14,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "choch_1h_evaluation_state": [
+              {
+                "value": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                "low_progress_stop_count": 14,
+                "tp1_winner_count": 10,
+                "comparison_count": 24,
+                "low_progress_stop_rate_pct": 58.3
+              },
+              {
+                "value": "WAITING_FOR_CLOSED_1H_SWING_BREAK",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 10,
+                "comparison_count": 17,
+                "low_progress_stop_rate_pct": 41.2
+              }
+            ],
+            "score": [
+              {
+                "value": "68",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 6,
+                "comparison_count": 15,
+                "low_progress_stop_rate_pct": 60.0
+              },
+              {
+                "value": "60",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 5,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 37.5
+              },
+              {
+                "value": "83",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 6,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 33.3
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "reversal_event_age_15m_bars",
+            "intraday_structure_support_count",
+            "intraday_structure_opposed_count",
+            "flow_alignment_state",
+            "flow_alignment_support_count",
+            "flow_alignment_opposed_count",
+            "structure_1h",
+            "structure_4h",
+            "v2_daily_bias",
+            "choch_1h_evaluation_state",
+            "score"
+          ]
+        },
+        "BREAKOUT_EARLY": {
+          "execution_case_count": 33,
+          "valid_snapshot_count": 33,
+          "low_progress_stop_count": 13,
+          "tp1_winner_count": 6,
+          "excluded_other_outcome_count": 14,
+          "feature_comparisons": {
+            "decision_engine_v2_entry_side": [
+              {
+                "value": "SHORT",
+                "low_progress_stop_count": 11,
+                "tp1_winner_count": 2,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 84.6
+              },
+              {
+                "value": "LONG",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 4,
+                "comparison_count": 6,
+                "low_progress_stop_rate_pct": 33.3
+              }
+            ],
+            "v2_daily_bias": [
+              {
+                "value": "MIXED_OR_UNAVAILABLE",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 5,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 44.4
+              }
+            ],
+            "v2_trend_regime": [
+              {
+                "value": "MIXED_OR_TRANSITION",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 6,
+                "comparison_count": 13,
+                "low_progress_stop_rate_pct": 53.8
+              }
+            ],
+            "structure_1h": [
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              },
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 2,
+                "comparison_count": 5,
+                "low_progress_stop_rate_pct": 60.0
+              },
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 2,
+                "comparison_count": 6,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "structure_4h": [
+              {
+                "value": "BULLISH_HH_HL",
+                "low_progress_stop_count": 8,
+                "tp1_winner_count": 4,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 66.7
+              },
+              {
+                "value": "RANGE_OR_MIXED",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 2,
+                "comparison_count": 6,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "flow_alignment_state": [
+              {
+                "value": "SUPPORT_MAJORITY",
+                "low_progress_stop_count": 3,
+                "tp1_winner_count": 4,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 42.9
+              }
+            ],
+            "flow_spot_15m": [
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 5,
+                "comparison_count": 10,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "flow_spot_1h": [
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 3,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 57.1
+              },
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 3,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "flow_futures_15m": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 3,
+                "comparison_count": 10,
+                "low_progress_stop_rate_pct": 70.0
+              },
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 3,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "flow_futures_1h": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 9,
+                "tp1_winner_count": 3,
+                "comparison_count": 12,
+                "low_progress_stop_rate_pct": 75.0
+              },
+              {
+                "value": "BULLISH",
+                "low_progress_stop_count": 4,
+                "tp1_winner_count": 3,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 57.1
+              }
+            ],
+            "crowding_risk": [
+              {
+                "value": "LONG_CROWDING_RISK",
+                "low_progress_stop_count": 12,
+                "tp1_winner_count": 6,
+                "comparison_count": 18,
+                "low_progress_stop_rate_pct": 66.7
+              }
+            ],
+            "top_trader_ratio_agreement": [
+              {
+                "value": "TRUE",
+                "low_progress_stop_count": 13,
+                "tp1_winner_count": 6,
+                "comparison_count": 19,
+                "low_progress_stop_rate_pct": 68.4
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "decision_engine_v2_entry_side",
+            "v2_daily_bias",
+            "v2_trend_regime",
+            "structure_1h",
+            "structure_4h",
+            "flow_alignment_state",
+            "flow_spot_15m",
+            "flow_spot_1h",
+            "flow_futures_15m",
+            "flow_futures_1h",
+            "crowding_risk",
+            "top_trader_ratio_agreement"
+          ]
+        },
+        "REVERSAL_CONFIRMED": {
+          "execution_case_count": 7,
+          "valid_snapshot_count": 7,
+          "low_progress_stop_count": 2,
+          "tp1_winner_count": 2,
+          "excluded_other_outcome_count": 3,
+          "feature_comparisons": {
+            "intraday_structure_support_count": [
+              {
+                "value": "1",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 2,
+                "comparison_count": 4,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "choch_1h_evaluation_state": [
+              {
+                "value": "PRE_EVENT_STRUCTURE_NOT_OPPOSITE",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 2,
+                "comparison_count": 4,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ],
+            "score": [
+              {
+                "value": "100",
+                "low_progress_stop_count": 2,
+                "tp1_winner_count": 2,
+                "comparison_count": 4,
+                "low_progress_stop_rate_pct": 50.0
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "reversal_event_age_15m_bars",
+            "intraday_structure_support_count",
+            "flow_alignment_state",
+            "structure_1h",
+            "structure_4h",
+            "v2_daily_bias",
+            "choch_1h_evaluation_state",
+            "score"
+          ]
+        },
+        "TREND": {
+          "execution_case_count": 14,
+          "valid_snapshot_count": 14,
+          "low_progress_stop_count": 7,
+          "tp1_winner_count": 2,
+          "excluded_other_outcome_count": 5,
+          "feature_comparisons": {
+            "decision_engine_v2_entry_side": [
+              {
+                "value": "SHORT",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "v2_daily_bias": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "v2_trend_regime": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "structure_1h": [
+              {
+                "value": "BEARISH_LH_LL",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "flow_alignment_state": [
+              {
+                "value": "ALL_KNOWN_LANES_SUPPORT",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_spot_15m": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_spot_1h": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 5,
+                "tp1_winner_count": 2,
+                "comparison_count": 7,
+                "low_progress_stop_rate_pct": 71.4
+              }
+            ],
+            "flow_futures_15m": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "flow_futures_1h": [
+              {
+                "value": "BEARISH",
+                "low_progress_stop_count": 6,
+                "tp1_winner_count": 2,
+                "comparison_count": 8,
+                "low_progress_stop_rate_pct": 75.0
+              }
+            ],
+            "top_trader_ratio_agreement": [
+              {
+                "value": "TRUE",
+                "low_progress_stop_count": 7,
+                "tp1_winner_count": 2,
+                "comparison_count": 9,
+                "low_progress_stop_rate_pct": 77.8
+              }
+            ]
+          },
+          "feature_fields_requested": [
+            "decision_engine_v2_entry_side",
+            "v2_daily_bias",
+            "v2_trend_regime",
+            "structure_1h",
+            "structure_4h",
+            "flow_alignment_state",
+            "flow_spot_15m",
+            "flow_spot_1h",
+            "flow_futures_15m",
+            "flow_futures_1h",
+            "crowding_risk",
+            "top_trader_ratio_agreement"
+          ]
+        },
+        "BREAKOUT_RETEST": {
+          "execution_case_count": 2,
+          "valid_snapshot_count": 2,
+          "low_progress_stop_count": 1,
+          "tp1_winner_count": 1,
+          "excluded_other_outcome_count": 0,
+          "feature_comparisons": {},
+          "feature_fields_requested": [
+            "decision_engine_v2_entry_side",
+            "v2_daily_bias",
+            "v2_trend_regime",
+            "structure_1h",
+            "structure_4h",
+            "flow_alignment_state"
+          ]
+        }
+      }
     }
   },
   "events": [
