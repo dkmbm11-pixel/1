@@ -12990,6 +12990,7 @@ class ReplayOHLCVRowLineageTests(unittest.TestCase):
                 "source": "BINANCE_USDM_PUBLIC_KLINES",
                 "capture_run_id": run_id,
                 "capture_run_status": "COLLECTOR_SUCCESS",
+                "capture_run_link_status": "EXACT_CAPTURED_AT_MATCH",
                 "collector": "LOCAL_WINDOWS",
                 "dataset": "BINANCE_USDM_FUTURES:1m",
                 "dataset_result_status": "READY",
