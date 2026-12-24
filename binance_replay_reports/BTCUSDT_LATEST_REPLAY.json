@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1036.3,
+      "age_minutes": 1042.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:24:08.750000+00:00",
+      "as_of_utc": "2026-12-24T11:30:27.221000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T11:24:08.750000+00:00"
+        "as_of_utc": "2026-12-24T11:30:27.221000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -390699,6 +390699,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 9,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                45.3,
+                93.7
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390710,6 +390714,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 18,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                54.8,
+                91.0
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390721,6 +390729,10 @@
               "unresolved_or_ambiguous_count": 8,
               "resolved_count": 37,
               "stop_rate_pct_of_resolved": 62.2,
+              "stop_rate_wilson_95_ci_pct": [
+                46.1,
+                75.9
+              ],
               "tp1_rate_pct_of_resolved": 37.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390734,6 +390746,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 57.1,
+              "stop_rate_wilson_95_ci_pct": [
+                25.0,
+                84.2
+              ],
               "tp1_rate_pct_of_resolved": 42.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390745,6 +390761,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 53.3,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                75.2
+              ],
               "tp1_rate_pct_of_resolved": 46.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390756,6 +390776,10 @@
               "unresolved_or_ambiguous_count": 10,
               "resolved_count": 42,
               "stop_rate_pct_of_resolved": 76.2,
+              "stop_rate_wilson_95_ci_pct": [
+                61.5,
+                86.5
+              ],
               "tp1_rate_pct_of_resolved": 23.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390769,6 +390793,10 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 64,
               "stop_rate_pct_of_resolved": 68.8,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                78.8
+              ],
               "tp1_rate_pct_of_resolved": 31.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390782,6 +390810,10 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 64,
               "stop_rate_pct_of_resolved": 68.8,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                78.8
+              ],
               "tp1_rate_pct_of_resolved": 31.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390795,6 +390827,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 18,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                54.8,
+                91.0
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390806,6 +390842,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 20,
               "stop_rate_pct_of_resolved": 70.0,
+              "stop_rate_wilson_95_ci_pct": [
+                48.1,
+                85.5
+              ],
               "tp1_rate_pct_of_resolved": 30.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390817,6 +390857,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 9,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                45.3,
+                93.7
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390828,6 +390872,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 17,
               "stop_rate_pct_of_resolved": 52.9,
+              "stop_rate_wilson_95_ci_pct": [
+                31.0,
+                73.8
+              ],
               "tp1_rate_pct_of_resolved": 47.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390841,6 +390889,10 @@
               "unresolved_or_ambiguous_count": 8,
               "resolved_count": 27,
               "stop_rate_pct_of_resolved": 63.0,
+              "stop_rate_wilson_95_ci_pct": [
+                44.2,
+                78.5
+              ],
               "tp1_rate_pct_of_resolved": 37.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390852,6 +390904,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 16,
               "stop_rate_pct_of_resolved": 62.5,
+              "stop_rate_wilson_95_ci_pct": [
+                38.6,
+                81.5
+              ],
               "tp1_rate_pct_of_resolved": 37.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390863,6 +390919,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 21,
               "stop_rate_pct_of_resolved": 81.0,
+              "stop_rate_wilson_95_ci_pct": [
+                60.0,
+                92.3
+              ],
               "tp1_rate_pct_of_resolved": 19.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390876,6 +390936,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 20,
               "stop_rate_pct_of_resolved": 70.0,
+              "stop_rate_wilson_95_ci_pct": [
+                48.1,
+                85.5
+              ],
               "tp1_rate_pct_of_resolved": 30.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390887,6 +390951,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 17,
               "stop_rate_pct_of_resolved": 76.5,
+              "stop_rate_wilson_95_ci_pct": [
+                52.7,
+                90.4
+              ],
               "tp1_rate_pct_of_resolved": 23.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390898,6 +390966,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 27,
               "stop_rate_pct_of_resolved": 63.0,
+              "stop_rate_wilson_95_ci_pct": [
+                44.2,
+                78.5
+              ],
               "tp1_rate_pct_of_resolved": 37.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390911,6 +390983,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 30,
               "stop_rate_pct_of_resolved": 63.3,
+              "stop_rate_wilson_95_ci_pct": [
+                45.5,
+                78.1
+              ],
               "tp1_rate_pct_of_resolved": 36.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390922,6 +390998,10 @@
               "unresolved_or_ambiguous_count": 7,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 73.3,
+              "stop_rate_wilson_95_ci_pct": [
+                48.0,
+                89.1
+              ],
               "tp1_rate_pct_of_resolved": 26.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390933,6 +391013,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 19,
               "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                51.2,
+                88.2
+              ],
               "tp1_rate_pct_of_resolved": 26.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390946,6 +391030,10 @@
               "unresolved_or_ambiguous_count": 7,
               "resolved_count": 33,
               "stop_rate_pct_of_resolved": 69.7,
+              "stop_rate_wilson_95_ci_pct": [
+                52.7,
+                82.6
+              ],
               "tp1_rate_pct_of_resolved": 30.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390957,6 +391045,10 @@
               "unresolved_or_ambiguous_count": 7,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 80.0,
+              "stop_rate_wilson_95_ci_pct": [
+                54.8,
+                93.0
+              ],
               "tp1_rate_pct_of_resolved": 20.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390968,6 +391060,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 16,
               "stop_rate_pct_of_resolved": 56.2,
+              "stop_rate_wilson_95_ci_pct": [
+                33.2,
+                76.9
+              ],
               "tp1_rate_pct_of_resolved": 43.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -390981,6 +391077,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -390992,6 +391092,10 @@
               "unresolved_or_ambiguous_count": 10,
               "resolved_count": 16,
               "stop_rate_pct_of_resolved": 93.8,
+              "stop_rate_wilson_95_ci_pct": [
+                71.7,
+                98.9
+              ],
               "tp1_rate_pct_of_resolved": 6.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391003,6 +391107,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 12,
               "stop_rate_pct_of_resolved": 75.0,
+              "stop_rate_wilson_95_ci_pct": [
+                46.8,
+                91.1
+              ],
               "tp1_rate_pct_of_resolved": 25.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391014,6 +391122,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 75.0,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                95.4
+              ],
               "tp1_rate_pct_of_resolved": 25.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391027,6 +391139,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 19,
               "stop_rate_pct_of_resolved": 57.9,
+              "stop_rate_wilson_95_ci_pct": [
+                36.3,
+                76.9
+              ],
               "tp1_rate_pct_of_resolved": 42.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391038,6 +391154,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                30.0,
+                90.3
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391049,6 +391169,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
               "tp1_rate_pct_of_resolved": 71.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391060,6 +391184,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
               "tp1_rate_pct_of_resolved": 16.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391071,6 +391199,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391082,6 +391214,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391093,6 +391229,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
               "tp1_rate_pct_of_resolved": 16.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391104,6 +391244,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391115,6 +391259,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391126,6 +391274,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                34.2,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391137,6 +391289,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391148,7 +391304,133 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
               "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_SIDE": {
+            "AGE_1|SIDE_LONG": {
+              "case_count": 15,
+              "stop_before_tp1_count": 6,
+              "tp1_reached_count": 7,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 13,
+              "stop_rate_pct_of_resolved": 46.2,
+              "stop_rate_wilson_95_ci_pct": [
+                23.2,
+                70.9
+              ],
+              "tp1_rate_pct_of_resolved": 53.8,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|SIDE_SHORT": {
+              "case_count": 21,
+              "stop_before_tp1_count": 11,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 19,
+              "stop_rate_pct_of_resolved": 57.9,
+              "stop_rate_wilson_95_ci_pct": [
+                36.3,
+                76.9
+              ],
+              "tp1_rate_pct_of_resolved": 42.1,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SIDE_LONG": {
+              "case_count": 15,
+              "stop_before_tp1_count": 10,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 10,
+              "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                72.2,
+                100.0
+              ],
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SIDE_SHORT": {
+              "case_count": 11,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SIDE_LONG": {
+              "case_count": 8,
+              "stop_before_tp1_count": 7,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 8,
+              "stop_rate_pct_of_resolved": 87.5,
+              "stop_rate_wilson_95_ci_pct": [
+                52.9,
+                97.8
+              ],
+              "tp1_rate_pct_of_resolved": 12.5,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SIDE_SHORT": {
+              "case_count": 5,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                15.0,
+                85.0
+              ],
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SIDE_LONG": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SIDE_SHORT": {
+              "case_count": 4,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
+              "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -391161,6 +391443,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 60.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.1,
+                88.2
+              ],
               "tp1_rate_pct_of_resolved": 40.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391172,6 +391458,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 10,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.7,
+                76.3
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391183,6 +391473,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                30.0,
+                90.3
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391194,6 +391488,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 11,
               "stop_rate_pct_of_resolved": 45.5,
+              "stop_rate_wilson_95_ci_pct": [
+                21.3,
+                72.0
+              ],
               "tp1_rate_pct_of_resolved": 54.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391205,6 +391503,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391216,6 +391518,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                51.0,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391227,6 +391533,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                34.2,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391238,6 +391548,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 75.0,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                95.4
+              ],
               "tp1_rate_pct_of_resolved": 25.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391249,6 +391563,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 80.0,
+              "stop_rate_wilson_95_ci_pct": [
+                37.6,
+                96.4
+              ],
               "tp1_rate_pct_of_resolved": 20.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391260,6 +391578,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 80.0,
+              "stop_rate_wilson_95_ci_pct": [
+                37.6,
+                96.4
+              ],
               "tp1_rate_pct_of_resolved": 20.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391271,6 +391593,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391282,6 +391608,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391293,6 +391623,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391304,6 +391638,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391317,6 +391655,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
               "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391328,6 +391670,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 10,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.7,
+                76.3
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391339,6 +391685,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
               "tp1_rate_pct_of_resolved": 71.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391350,6 +391700,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 11,
               "stop_rate_pct_of_resolved": 63.6,
+              "stop_rate_wilson_95_ci_pct": [
+                35.4,
+                84.8
+              ],
               "tp1_rate_pct_of_resolved": 36.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391361,6 +391715,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                43.9,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391372,6 +391730,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391383,6 +391745,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                51.0,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391394,6 +391760,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
               "tp1_rate_pct_of_resolved": 16.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391405,6 +391775,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391416,6 +391790,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391427,6 +391805,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391438,6 +391820,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 85.7,
+              "stop_rate_wilson_95_ci_pct": [
+                48.7,
+                97.4
+              ],
               "tp1_rate_pct_of_resolved": 14.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391449,6 +391835,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391460,6 +391850,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
               "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391471,6 +391865,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                34.2,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391482,6 +391880,7 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 0,
               "stop_rate_pct_of_resolved": null,
+              "stop_rate_wilson_95_ci_pct": null,
               "tp1_rate_pct_of_resolved": null,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391498,6 +391897,10 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 64,
               "stop_rate_pct_of_resolved": 68.8,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                78.8
+              ],
               "tp1_rate_pct_of_resolved": 31.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391509,9 +391912,20 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 0,
               "stop_rate_pct_of_resolved": null,
+              "stop_rate_wilson_95_ci_pct": null,
               "tp1_rate_pct_of_resolved": null,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 100.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 0,
+              "stop_exclusion_pct": 0.0,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 20,
+              "tp1_retention_pct": 100.0
             }
           },
           "HIGHER_TIMEFRAME_PASS_ONLY": {
@@ -391523,6 +391937,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 53.3,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                75.2
+              ],
               "tp1_rate_pct_of_resolved": 46.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391534,9 +391952,23 @@
               "unresolved_or_ambiguous_count": 13,
               "resolved_count": 49,
               "stop_rate_pct_of_resolved": 73.5,
+              "stop_rate_wilson_95_ci_pct": [
+                59.7,
+                83.8
+              ],
               "tp1_rate_pct_of_resolved": 26.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 22.5,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 36,
+              "stop_exclusion_pct": 81.8,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 7,
+              "tp1_retention_pct": 35.0
             }
           },
           "FLOW_SUPPORT_MAJORITY_ONLY": {
@@ -391548,6 +391980,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 17,
               "stop_rate_pct_of_resolved": 52.9,
+              "stop_rate_wilson_95_ci_pct": [
+                31.0,
+                73.8
+              ],
               "tp1_rate_pct_of_resolved": 47.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391559,9 +391995,23 @@
               "unresolved_or_ambiguous_count": 13,
               "resolved_count": 47,
               "stop_rate_pct_of_resolved": 74.5,
+              "stop_rate_wilson_95_ci_pct": [
+                60.5,
+                84.7
+              ],
               "tp1_rate_pct_of_resolved": 25.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 25.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 35,
+              "stop_exclusion_pct": 79.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 8,
+              "tp1_retention_pct": 40.0
             }
           },
           "HTF_PASS_AND_FLOW_SUPPORT_MAJORITY": {
@@ -391573,6 +392023,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 60.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.1,
+                88.2
+              ],
               "tp1_rate_pct_of_resolved": 40.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391584,9 +392038,23 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 59,
               "stop_rate_pct_of_resolved": 69.5,
+              "stop_rate_wilson_95_ci_pct": [
+                56.9,
+                79.7
+              ],
               "tp1_rate_pct_of_resolved": 30.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 6.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 41,
+              "stop_exclusion_pct": 93.2,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 2,
+              "tp1_retention_pct": 10.0
             }
           },
           "SHADOW_GATE_PASS_ONLY": {
@@ -391598,6 +392066,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391609,9 +392081,23 @@
               "unresolved_or_ambiguous_count": 13,
               "resolved_count": 62,
               "stop_rate_pct_of_resolved": 69.4,
+              "stop_rate_wilson_95_ci_pct": [
+                57.0,
+                79.4
+              ],
               "tp1_rate_pct_of_resolved": 30.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 6.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 43,
+              "stop_exclusion_pct": 97.7,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 1,
+              "tp1_retention_pct": 5.0
             }
           },
           "FLOW_NOT_OPPOSED_ONLY": {
@@ -391623,6 +392109,10 @@
               "unresolved_or_ambiguous_count": 14,
               "resolved_count": 55,
               "stop_rate_pct_of_resolved": 67.3,
+              "stop_rate_wilson_95_ci_pct": [
+                54.1,
+                78.2
+              ],
               "tp1_rate_pct_of_resolved": 32.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391634,9 +392124,23 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 9,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                45.3,
+                93.7
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 86.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 7,
+              "stop_exclusion_pct": 15.9,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 18,
+              "tp1_retention_pct": 90.0
             }
           },
           "CONJUNCTIVE_OPPOSITION_VETO_ONLY": {
@@ -391648,6 +392152,10 @@
               "unresolved_or_ambiguous_count": 15,
               "resolved_count": 63,
               "stop_rate_pct_of_resolved": 68.3,
+              "stop_rate_wilson_95_ci_pct": [
+                56.0,
+                78.4
+              ],
               "tp1_rate_pct_of_resolved": 31.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391659,9 +392167,23 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 97.5,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 1,
+              "stop_exclusion_pct": 2.3,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 20,
+              "tp1_retention_pct": 100.0
             }
           },
           "FRESH_REVERSAL_EVENT_AGE_1_ONLY": {
@@ -391673,6 +392195,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391684,9 +392210,23 @@
               "unresolved_or_ambiguous_count": 12,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 84.4,
+              "stop_rate_wilson_95_ci_pct": [
+                68.2,
+                93.1
+              ],
               "tp1_rate_pct_of_resolved": 15.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 45.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 27,
+              "stop_exclusion_pct": 61.4,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 15,
+              "tp1_retention_pct": 75.0
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_1_ONLY": {
@@ -391698,6 +392238,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391709,9 +392253,23 @@
               "unresolved_or_ambiguous_count": 12,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 84.4,
+              "stop_rate_wilson_95_ci_pct": [
+                68.2,
+                93.1
+              ],
               "tp1_rate_pct_of_resolved": 15.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 45.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 27,
+              "stop_exclusion_pct": 61.4,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 15,
+              "tp1_retention_pct": 75.0
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY": {
@@ -391723,6 +392281,10 @@
               "unresolved_or_ambiguous_count": 10,
               "resolved_count": 27,
               "stop_rate_pct_of_resolved": 88.9,
+              "stop_rate_wilson_95_ci_pct": [
+                71.9,
+                96.1
+              ],
               "tp1_rate_pct_of_resolved": 11.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391734,9 +392296,23 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 37,
               "stop_rate_pct_of_resolved": 54.1,
+              "stop_rate_wilson_95_ci_pct": [
+                38.4,
+                69.0
+              ],
               "tp1_rate_pct_of_resolved": 45.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 46.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 20,
+              "stop_exclusion_pct": 45.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 3,
+              "tp1_retention_pct": 15.0
             }
           },
           "REVERSAL_EVENT_AGE_2_PLUS_ONLY": {
@@ -391748,6 +392324,10 @@
               "unresolved_or_ambiguous_count": 12,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 84.4,
+              "stop_rate_wilson_95_ci_pct": [
+                68.2,
+                93.1
+              ],
               "tp1_rate_pct_of_resolved": 15.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -391759,9 +392339,23 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 55.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 17,
+              "stop_exclusion_pct": 38.6,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
             }
           },
           "FRESH_AGE_1_AND_SCORE_80_PLUS": {
@@ -391773,6 +392367,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
               "tp1_rate_pct_of_resolved": 71.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -391784,9 +392382,109 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 57,
               "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                83.4
+              ],
               "tp1_rate_pct_of_resolved": 26.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 8.8,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 42,
+              "stop_exclusion_pct": 95.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
+            }
+          },
+          "FRESH_AGE_1_AND_INTRADAY_MIXED": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 8,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "excluded": {
+              "case_count": 72,
+              "stop_before_tp1_count": 42,
+              "tp1_reached_count": 15,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 57,
+              "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                83.4
+              ],
+              "tp1_rate_pct_of_resolved": 26.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 10.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 42,
+              "stop_exclusion_pct": 95.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
+            }
+          },
+          "FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 7,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "excluded": {
+              "case_count": 73,
+              "stop_before_tp1_count": 42,
+              "tp1_reached_count": 15,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 57,
+              "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                83.4
+              ],
+              "tp1_rate_pct_of_resolved": 26.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 8.8,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 42,
+              "stop_exclusion_pct": 95.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
             }
           }
         },
@@ -563390,7 +564088,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1036.3,
+      "age_minutes": 1042.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -563595,7 +564293,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:24:08.750000+00:00",
+      "as_of_utc": "2026-12-24T11:30:27.221000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -564683,6 +565381,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 9,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                45.3,
+                93.7
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564694,6 +565396,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 18,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                54.8,
+                91.0
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564705,6 +565411,10 @@
               "unresolved_or_ambiguous_count": 8,
               "resolved_count": 37,
               "stop_rate_pct_of_resolved": 62.2,
+              "stop_rate_wilson_95_ci_pct": [
+                46.1,
+                75.9
+              ],
               "tp1_rate_pct_of_resolved": 37.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564718,6 +565428,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 57.1,
+              "stop_rate_wilson_95_ci_pct": [
+                25.0,
+                84.2
+              ],
               "tp1_rate_pct_of_resolved": 42.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564729,6 +565443,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 53.3,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                75.2
+              ],
               "tp1_rate_pct_of_resolved": 46.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564740,6 +565458,10 @@
               "unresolved_or_ambiguous_count": 10,
               "resolved_count": 42,
               "stop_rate_pct_of_resolved": 76.2,
+              "stop_rate_wilson_95_ci_pct": [
+                61.5,
+                86.5
+              ],
               "tp1_rate_pct_of_resolved": 23.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564753,6 +565475,10 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 64,
               "stop_rate_pct_of_resolved": 68.8,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                78.8
+              ],
               "tp1_rate_pct_of_resolved": 31.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564766,6 +565492,10 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 64,
               "stop_rate_pct_of_resolved": 68.8,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                78.8
+              ],
               "tp1_rate_pct_of_resolved": 31.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564779,6 +565509,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 18,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                54.8,
+                91.0
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564790,6 +565524,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 20,
               "stop_rate_pct_of_resolved": 70.0,
+              "stop_rate_wilson_95_ci_pct": [
+                48.1,
+                85.5
+              ],
               "tp1_rate_pct_of_resolved": 30.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564801,6 +565539,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 9,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                45.3,
+                93.7
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564812,6 +565554,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 17,
               "stop_rate_pct_of_resolved": 52.9,
+              "stop_rate_wilson_95_ci_pct": [
+                31.0,
+                73.8
+              ],
               "tp1_rate_pct_of_resolved": 47.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564825,6 +565571,10 @@
               "unresolved_or_ambiguous_count": 8,
               "resolved_count": 27,
               "stop_rate_pct_of_resolved": 63.0,
+              "stop_rate_wilson_95_ci_pct": [
+                44.2,
+                78.5
+              ],
               "tp1_rate_pct_of_resolved": 37.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564836,6 +565586,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 16,
               "stop_rate_pct_of_resolved": 62.5,
+              "stop_rate_wilson_95_ci_pct": [
+                38.6,
+                81.5
+              ],
               "tp1_rate_pct_of_resolved": 37.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564847,6 +565601,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 21,
               "stop_rate_pct_of_resolved": 81.0,
+              "stop_rate_wilson_95_ci_pct": [
+                60.0,
+                92.3
+              ],
               "tp1_rate_pct_of_resolved": 19.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564860,6 +565618,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 20,
               "stop_rate_pct_of_resolved": 70.0,
+              "stop_rate_wilson_95_ci_pct": [
+                48.1,
+                85.5
+              ],
               "tp1_rate_pct_of_resolved": 30.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564871,6 +565633,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 17,
               "stop_rate_pct_of_resolved": 76.5,
+              "stop_rate_wilson_95_ci_pct": [
+                52.7,
+                90.4
+              ],
               "tp1_rate_pct_of_resolved": 23.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564882,6 +565648,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 27,
               "stop_rate_pct_of_resolved": 63.0,
+              "stop_rate_wilson_95_ci_pct": [
+                44.2,
+                78.5
+              ],
               "tp1_rate_pct_of_resolved": 37.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564895,6 +565665,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 30,
               "stop_rate_pct_of_resolved": 63.3,
+              "stop_rate_wilson_95_ci_pct": [
+                45.5,
+                78.1
+              ],
               "tp1_rate_pct_of_resolved": 36.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564906,6 +565680,10 @@
               "unresolved_or_ambiguous_count": 7,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 73.3,
+              "stop_rate_wilson_95_ci_pct": [
+                48.0,
+                89.1
+              ],
               "tp1_rate_pct_of_resolved": 26.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564917,6 +565695,10 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 19,
               "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                51.2,
+                88.2
+              ],
               "tp1_rate_pct_of_resolved": 26.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564930,6 +565712,10 @@
               "unresolved_or_ambiguous_count": 7,
               "resolved_count": 33,
               "stop_rate_pct_of_resolved": 69.7,
+              "stop_rate_wilson_95_ci_pct": [
+                52.7,
+                82.6
+              ],
               "tp1_rate_pct_of_resolved": 30.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564941,6 +565727,10 @@
               "unresolved_or_ambiguous_count": 7,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 80.0,
+              "stop_rate_wilson_95_ci_pct": [
+                54.8,
+                93.0
+              ],
               "tp1_rate_pct_of_resolved": 20.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564952,6 +565742,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 16,
               "stop_rate_pct_of_resolved": 56.2,
+              "stop_rate_wilson_95_ci_pct": [
+                33.2,
+                76.9
+              ],
               "tp1_rate_pct_of_resolved": 43.8,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564965,6 +565759,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -564976,6 +565774,10 @@
               "unresolved_or_ambiguous_count": 10,
               "resolved_count": 16,
               "stop_rate_pct_of_resolved": 93.8,
+              "stop_rate_wilson_95_ci_pct": [
+                71.7,
+                98.9
+              ],
               "tp1_rate_pct_of_resolved": 6.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564987,6 +565789,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 12,
               "stop_rate_pct_of_resolved": 75.0,
+              "stop_rate_wilson_95_ci_pct": [
+                46.8,
+                91.1
+              ],
               "tp1_rate_pct_of_resolved": 25.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -564998,6 +565804,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 75.0,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                95.4
+              ],
               "tp1_rate_pct_of_resolved": 25.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565011,6 +565821,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 19,
               "stop_rate_pct_of_resolved": 57.9,
+              "stop_rate_wilson_95_ci_pct": [
+                36.3,
+                76.9
+              ],
               "tp1_rate_pct_of_resolved": 42.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565022,6 +565836,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                30.0,
+                90.3
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565033,6 +565851,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
               "tp1_rate_pct_of_resolved": 71.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565044,6 +565866,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
               "tp1_rate_pct_of_resolved": 16.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565055,6 +565881,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565066,6 +565896,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565077,6 +565911,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
               "tp1_rate_pct_of_resolved": 16.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565088,6 +565926,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565099,6 +565941,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565110,6 +565956,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                34.2,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565121,6 +565971,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565132,7 +565986,133 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
               "tp1_rate_pct_of_resolved": 100.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "REVERSAL_EVENT_AGE_X_SIDE": {
+            "AGE_1|SIDE_LONG": {
+              "case_count": 15,
+              "stop_before_tp1_count": 6,
+              "tp1_reached_count": 7,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 13,
+              "stop_rate_pct_of_resolved": 46.2,
+              "stop_rate_wilson_95_ci_pct": [
+                23.2,
+                70.9
+              ],
+              "tp1_rate_pct_of_resolved": 53.8,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_1|SIDE_SHORT": {
+              "case_count": 21,
+              "stop_before_tp1_count": 11,
+              "tp1_reached_count": 8,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 19,
+              "stop_rate_pct_of_resolved": 57.9,
+              "stop_rate_wilson_95_ci_pct": [
+                36.3,
+                76.9
+              ],
+              "tp1_rate_pct_of_resolved": 42.1,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SIDE_LONG": {
+              "case_count": 15,
+              "stop_before_tp1_count": 10,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 10,
+              "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                72.2,
+                100.0
+              ],
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_2|SIDE_SHORT": {
+              "case_count": 11,
+              "stop_before_tp1_count": 5,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 5,
+              "resolved_count": 6,
+              "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
+              "tp1_rate_pct_of_resolved": 16.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SIDE_LONG": {
+              "case_count": 8,
+              "stop_before_tp1_count": 7,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 8,
+              "stop_rate_pct_of_resolved": 87.5,
+              "stop_rate_wilson_95_ci_pct": [
+                52.9,
+                97.8
+              ],
+              "tp1_rate_pct_of_resolved": 12.5,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_3|SIDE_SHORT": {
+              "case_count": 5,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 4,
+              "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                15.0,
+                85.0
+              ],
+              "tp1_rate_pct_of_resolved": 50.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SIDE_LONG": {
+              "case_count": 1,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "AGE_4|SIDE_SHORT": {
+              "case_count": 4,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 1,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 3,
+              "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
+              "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
             }
@@ -565145,6 +566125,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 60.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.1,
+                88.2
+              ],
               "tp1_rate_pct_of_resolved": 40.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565156,6 +566140,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 10,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.7,
+                76.3
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565167,6 +566155,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                30.0,
+                90.3
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565178,6 +566170,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 11,
               "stop_rate_pct_of_resolved": 45.5,
+              "stop_rate_wilson_95_ci_pct": [
+                21.3,
+                72.0
+              ],
               "tp1_rate_pct_of_resolved": 54.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565189,6 +566185,10 @@
               "unresolved_or_ambiguous_count": 5,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565200,6 +566200,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                51.0,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565211,6 +566215,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                34.2,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565222,6 +566230,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 75.0,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                95.4
+              ],
               "tp1_rate_pct_of_resolved": 25.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565233,6 +566245,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 80.0,
+              "stop_rate_wilson_95_ci_pct": [
+                37.6,
+                96.4
+              ],
               "tp1_rate_pct_of_resolved": 20.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565244,6 +566260,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 80.0,
+              "stop_rate_wilson_95_ci_pct": [
+                37.6,
+                96.4
+              ],
               "tp1_rate_pct_of_resolved": 20.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565255,6 +566275,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565266,6 +566290,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565277,6 +566305,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565288,6 +566320,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565301,6 +566337,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
               "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565312,6 +566352,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 10,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.7,
+                76.3
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565323,6 +566367,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
               "tp1_rate_pct_of_resolved": 71.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565334,6 +566382,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 11,
               "stop_rate_pct_of_resolved": 63.6,
+              "stop_rate_wilson_95_ci_pct": [
+                35.4,
+                84.8
+              ],
               "tp1_rate_pct_of_resolved": 36.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565345,6 +566397,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                43.9,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565356,6 +566412,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565367,6 +566427,10 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 4,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                51.0,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565378,6 +566442,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 6,
               "stop_rate_pct_of_resolved": 83.3,
+              "stop_rate_wilson_95_ci_pct": [
+                43.6,
+                97.0
+              ],
               "tp1_rate_pct_of_resolved": 16.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565389,6 +566457,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565400,6 +566472,10 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 3,
               "stop_rate_pct_of_resolved": 66.7,
+              "stop_rate_wilson_95_ci_pct": [
+                20.8,
+                93.9
+              ],
               "tp1_rate_pct_of_resolved": 33.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565411,6 +566487,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565422,6 +566502,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 85.7,
+              "stop_rate_wilson_95_ci_pct": [
+                48.7,
+                97.4
+              ],
               "tp1_rate_pct_of_resolved": 14.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565433,6 +566517,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565444,6 +566532,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 0.0,
+              "stop_rate_wilson_95_ci_pct": [
+                0.0,
+                79.3
+              ],
               "tp1_rate_pct_of_resolved": 100.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565455,6 +566547,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                34.2,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565466,6 +566562,7 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 0,
               "stop_rate_pct_of_resolved": null,
+              "stop_rate_wilson_95_ci_pct": null,
               "tp1_rate_pct_of_resolved": null,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565482,6 +566579,10 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 64,
               "stop_rate_pct_of_resolved": 68.8,
+              "stop_rate_wilson_95_ci_pct": [
+                56.6,
+                78.8
+              ],
               "tp1_rate_pct_of_resolved": 31.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565493,9 +566594,20 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 0,
               "stop_rate_pct_of_resolved": null,
+              "stop_rate_wilson_95_ci_pct": null,
               "tp1_rate_pct_of_resolved": null,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 100.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 0,
+              "stop_exclusion_pct": 0.0,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 20,
+              "tp1_retention_pct": 100.0
             }
           },
           "HIGHER_TIMEFRAME_PASS_ONLY": {
@@ -565507,6 +566619,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 15,
               "stop_rate_pct_of_resolved": 53.3,
+              "stop_rate_wilson_95_ci_pct": [
+                30.1,
+                75.2
+              ],
               "tp1_rate_pct_of_resolved": 46.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565518,9 +566634,23 @@
               "unresolved_or_ambiguous_count": 13,
               "resolved_count": 49,
               "stop_rate_pct_of_resolved": 73.5,
+              "stop_rate_wilson_95_ci_pct": [
+                59.7,
+                83.8
+              ],
               "tp1_rate_pct_of_resolved": 26.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 22.5,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 36,
+              "stop_exclusion_pct": 81.8,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 7,
+              "tp1_retention_pct": 35.0
             }
           },
           "FLOW_SUPPORT_MAJORITY_ONLY": {
@@ -565532,6 +566662,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 17,
               "stop_rate_pct_of_resolved": 52.9,
+              "stop_rate_wilson_95_ci_pct": [
+                31.0,
+                73.8
+              ],
               "tp1_rate_pct_of_resolved": 47.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565543,9 +566677,23 @@
               "unresolved_or_ambiguous_count": 13,
               "resolved_count": 47,
               "stop_rate_pct_of_resolved": 74.5,
+              "stop_rate_wilson_95_ci_pct": [
+                60.5,
+                84.7
+              ],
               "tp1_rate_pct_of_resolved": 25.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 25.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 35,
+              "stop_exclusion_pct": 79.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 8,
+              "tp1_retention_pct": 40.0
             }
           },
           "HTF_PASS_AND_FLOW_SUPPORT_MAJORITY": {
@@ -565557,6 +566705,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 5,
               "stop_rate_pct_of_resolved": 60.0,
+              "stop_rate_wilson_95_ci_pct": [
+                23.1,
+                88.2
+              ],
               "tp1_rate_pct_of_resolved": 40.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565568,9 +566720,23 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 59,
               "stop_rate_pct_of_resolved": 69.5,
+              "stop_rate_wilson_95_ci_pct": [
+                56.9,
+                79.7
+              ],
               "tp1_rate_pct_of_resolved": 30.5,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 6.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 41,
+              "stop_exclusion_pct": 93.2,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 2,
+              "tp1_retention_pct": 10.0
             }
           },
           "SHADOW_GATE_PASS_ONLY": {
@@ -565582,6 +566748,10 @@
               "unresolved_or_ambiguous_count": 3,
               "resolved_count": 2,
               "stop_rate_pct_of_resolved": 50.0,
+              "stop_rate_wilson_95_ci_pct": [
+                9.5,
+                90.5
+              ],
               "tp1_rate_pct_of_resolved": 50.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565593,9 +566763,23 @@
               "unresolved_or_ambiguous_count": 13,
               "resolved_count": 62,
               "stop_rate_pct_of_resolved": 69.4,
+              "stop_rate_wilson_95_ci_pct": [
+                57.0,
+                79.4
+              ],
               "tp1_rate_pct_of_resolved": 30.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 6.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 43,
+              "stop_exclusion_pct": 97.7,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 1,
+              "tp1_retention_pct": 5.0
             }
           },
           "FLOW_NOT_OPPOSED_ONLY": {
@@ -565607,6 +566791,10 @@
               "unresolved_or_ambiguous_count": 14,
               "resolved_count": 55,
               "stop_rate_pct_of_resolved": 67.3,
+              "stop_rate_wilson_95_ci_pct": [
+                54.1,
+                78.2
+              ],
               "tp1_rate_pct_of_resolved": 32.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565618,9 +566806,23 @@
               "unresolved_or_ambiguous_count": 2,
               "resolved_count": 9,
               "stop_rate_pct_of_resolved": 77.8,
+              "stop_rate_wilson_95_ci_pct": [
+                45.3,
+                93.7
+              ],
               "tp1_rate_pct_of_resolved": 22.2,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 86.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 7,
+              "stop_exclusion_pct": 15.9,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 18,
+              "tp1_retention_pct": 90.0
             }
           },
           "CONJUNCTIVE_OPPOSITION_VETO_ONLY": {
@@ -565632,6 +566834,10 @@
               "unresolved_or_ambiguous_count": 15,
               "resolved_count": 63,
               "stop_rate_pct_of_resolved": 68.3,
+              "stop_rate_wilson_95_ci_pct": [
+                56.0,
+                78.4
+              ],
               "tp1_rate_pct_of_resolved": 31.7,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565643,9 +566849,23 @@
               "unresolved_or_ambiguous_count": 1,
               "resolved_count": 1,
               "stop_rate_pct_of_resolved": 100.0,
+              "stop_rate_wilson_95_ci_pct": [
+                20.7,
+                100.0
+              ],
               "tp1_rate_pct_of_resolved": 0.0,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 97.5,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 1,
+              "stop_exclusion_pct": 2.3,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 20,
+              "tp1_retention_pct": 100.0
             }
           },
           "FRESH_REVERSAL_EVENT_AGE_1_ONLY": {
@@ -565657,6 +566877,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565668,9 +566892,23 @@
               "unresolved_or_ambiguous_count": 12,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 84.4,
+              "stop_rate_wilson_95_ci_pct": [
+                68.2,
+                93.1
+              ],
               "tp1_rate_pct_of_resolved": 15.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 45.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 27,
+              "stop_exclusion_pct": 61.4,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 15,
+              "tp1_retention_pct": 75.0
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_1_ONLY": {
@@ -565682,6 +566920,10 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565693,9 +566935,23 @@
               "unresolved_or_ambiguous_count": 12,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 84.4,
+              "stop_rate_wilson_95_ci_pct": [
+                68.2,
+                93.1
+              ],
               "tp1_rate_pct_of_resolved": 15.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 45.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 27,
+              "stop_exclusion_pct": 61.4,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 15,
+              "tp1_retention_pct": 75.0
             }
           },
           "REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY": {
@@ -565707,6 +566963,10 @@
               "unresolved_or_ambiguous_count": 10,
               "resolved_count": 27,
               "stop_rate_pct_of_resolved": 88.9,
+              "stop_rate_wilson_95_ci_pct": [
+                71.9,
+                96.1
+              ],
               "tp1_rate_pct_of_resolved": 11.1,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565718,9 +566978,23 @@
               "unresolved_or_ambiguous_count": 6,
               "resolved_count": 37,
               "stop_rate_pct_of_resolved": 54.1,
+              "stop_rate_wilson_95_ci_pct": [
+                38.4,
+                69.0
+              ],
               "tp1_rate_pct_of_resolved": 45.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 46.2,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 20,
+              "stop_exclusion_pct": 45.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 3,
+              "tp1_retention_pct": 15.0
             }
           },
           "REVERSAL_EVENT_AGE_2_PLUS_ONLY": {
@@ -565732,6 +567006,10 @@
               "unresolved_or_ambiguous_count": 12,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 84.4,
+              "stop_rate_wilson_95_ci_pct": [
+                68.2,
+                93.1
+              ],
               "tp1_rate_pct_of_resolved": 15.6,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
@@ -565743,9 +567021,23 @@
               "unresolved_or_ambiguous_count": 4,
               "resolved_count": 32,
               "stop_rate_pct_of_resolved": 53.1,
+              "stop_rate_wilson_95_ci_pct": [
+                36.4,
+                69.1
+              ],
               "tp1_rate_pct_of_resolved": 46.9,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 55.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 17,
+              "stop_exclusion_pct": 38.6,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
             }
           },
           "FRESH_AGE_1_AND_SCORE_80_PLUS": {
@@ -565757,6 +567049,10 @@
               "unresolved_or_ambiguous_count": 0,
               "resolved_count": 7,
               "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
               "tp1_rate_pct_of_resolved": 71.4,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
@@ -565768,9 +567064,109 @@
               "unresolved_or_ambiguous_count": 16,
               "resolved_count": 57,
               "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                83.4
+              ],
               "tp1_rate_pct_of_resolved": 26.3,
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 8.8,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 42,
+              "stop_exclusion_pct": 95.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
+            }
+          },
+          "FRESH_AGE_1_AND_INTRADAY_MIXED": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 8,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "excluded": {
+              "case_count": 72,
+              "stop_before_tp1_count": 42,
+              "tp1_reached_count": 15,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 57,
+              "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                83.4
+              ],
+              "tp1_rate_pct_of_resolved": 26.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 10.0,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 42,
+              "stop_exclusion_pct": 95.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
+            }
+          },
+          "FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 7,
+              "stop_before_tp1_count": 2,
+              "tp1_reached_count": 5,
+              "unresolved_or_ambiguous_count": 0,
+              "resolved_count": 7,
+              "stop_rate_pct_of_resolved": 28.6,
+              "stop_rate_wilson_95_ci_pct": [
+                8.2,
+                64.1
+              ],
+              "tp1_rate_pct_of_resolved": 71.4,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            },
+            "excluded": {
+              "case_count": 73,
+              "stop_before_tp1_count": 42,
+              "tp1_reached_count": 15,
+              "unresolved_or_ambiguous_count": 16,
+              "resolved_count": 57,
+              "stop_rate_pct_of_resolved": 73.7,
+              "stop_rate_wilson_95_ci_pct": [
+                61.0,
+                83.4
+              ],
+              "tp1_rate_pct_of_resolved": 26.3,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "tradeoff_vs_baseline": {
+              "baseline_case_count": 80,
+              "retained_case_pct": 8.8,
+              "baseline_stop_count": 44,
+              "excluded_stop_count": 42,
+              "stop_exclusion_pct": 95.5,
+              "baseline_tp1_count": 20,
+              "retained_tp1_count": 5,
+              "tp1_retention_pct": 25.0
             }
           }
         },
