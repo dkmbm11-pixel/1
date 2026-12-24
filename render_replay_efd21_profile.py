@@ -513,7 +513,7 @@ def build_collector_freshness_audit(
 
 
 def build_database_manifest_freshness_audit(report: dict, manifest: dict | None) -> dict:
-    """Compare repository manifest with exact local SQLite provenance consumed by Replay."""
+    """Separate overall SQLite Replay-input lineage from post-manifest freshness proof."""
     metadata = report.get("metadata") or {}
     replay_cutoff = metadata.get("selected_end_utc")
     manifest = manifest if isinstance(manifest, dict) else {}
@@ -522,10 +522,96 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
     updated_ms = _timestamp_ms(manifest_updated)
     partitions = manifest.get("partitions") if isinstance(manifest.get("partitions"), dict) else {}
 
-    # The monthly SQLite archive is intentionally LOCAL_ONLY. Use exact linked
-    # Collector capture records to show which SQLite OHLCV rows entered Replay
-    # after the remote manifest's last sync but before the fixed Replay cutoff.
+    # First reconcile every SQLite OHLCV dataset actually used by Replay. This
+    # proves overall input lineage independently of whether its Collector run
+    # happened before or after the latest remote manifest sync.
     ohlcv_sources = ((metadata.get("market_database") or {}).get("ohlcv_source_audit") or {})
+    input_datasets = []
+    input_totals = {
+        "sqlite_rows_consumed": 0,
+        "exact_capture_linked_rows": 0,
+        "collector_linked_rows": 0,
+        "non_collector_linked_rows": 0,
+        "unlinked_or_unproven_rows": 0,
+    }
+    input_reconciliation_mismatch_count = 0
+    for input_key, source in sorted(ohlcv_sources.items()):
+        if not isinstance(source, dict):
+            continue
+        try:
+            database_rows = max(0, int(source.get("database_rows_used_count") or 0))
+        except (TypeError, ValueError, OverflowError):
+            database_rows = 0
+        if database_rows <= 0:
+            continue
+
+        lineage = source.get("row_lineage") if isinstance(source.get("row_lineage"), dict) else {}
+        provenance = (
+            lineage.get("database_capture_provenance")
+            if isinstance(lineage.get("database_capture_provenance"), dict) else {}
+        )
+        def _safe_count(value):
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
+        replay_sqlite_rows = _safe_count(provenance.get("replay_sqlite_row_count"))
+        exact_rows = _safe_count(provenance.get("rows_with_exact_single_capture_run_link"))
+        collector_rows = _safe_count(provenance.get("rows_with_collector_run_link"))
+        non_collector_rows = _safe_count(provenance.get("rows_with_non_collector_capture_run_link"))
+        unlinked_rows = max(0, database_rows - exact_rows)
+        row_count_matches = replay_sqlite_rows == database_rows
+        fully_exact = (
+            str(provenance.get("status") or "").upper() == "FULL_EXACT_CAPTURE_RUN_LINKAGE"
+            and row_count_matches
+            and exact_rows == database_rows
+            and unlinked_rows == 0
+            and collector_rows + non_collector_rows == exact_rows
+        )
+        if not row_count_matches or exact_rows > database_rows or collector_rows + non_collector_rows > exact_rows:
+            input_reconciliation_mismatch_count += 1
+            unlinked_rows = max(unlinked_rows, 1)
+
+        input_totals["sqlite_rows_consumed"] += database_rows
+        input_totals["exact_capture_linked_rows"] += min(exact_rows, database_rows)
+        input_totals["collector_linked_rows"] += min(collector_rows, database_rows)
+        input_totals["non_collector_linked_rows"] += min(non_collector_rows, database_rows)
+        input_totals["unlinked_or_unproven_rows"] += unlinked_rows
+        input_datasets.append({
+            "input": str(input_key),
+            "database_rows_consumed": database_rows,
+            "provenance_status": str(provenance.get("status") or "MISSING").upper(),
+            "provenance_replay_sqlite_rows": replay_sqlite_rows,
+            "exact_capture_linked_rows": min(exact_rows, database_rows),
+            "collector_linked_rows": min(collector_rows, database_rows),
+            "non_collector_linked_rows": min(non_collector_rows, database_rows),
+            "unlinked_or_unproven_rows": unlinked_rows,
+            "row_count_reconciliation": "PASS" if row_count_matches else "FAIL",
+            "lineage_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE" if fully_exact else "PARTIAL_OR_UNKNOWN",
+            "capture_run_count": _safe_count(provenance.get("capture_run_count")),
+        })
+
+    if not input_datasets:
+        input_lineage_status = "NOT_APPLICABLE_NO_SQLITE_ROWS"
+    elif (
+        input_totals["unlinked_or_unproven_rows"] == 0
+        and input_reconciliation_mismatch_count == 0
+        and input_totals["exact_capture_linked_rows"] == input_totals["sqlite_rows_consumed"]
+    ):
+        input_lineage_status = "FULL_EXACT_CAPTURE_RUN_LINKAGE"
+    else:
+        input_lineage_status = "PARTIAL_OR_UNKNOWN_CAPTURE_RUN_LINKAGE"
+
+    input_row_reconciliation_status = (
+        "PASS" if input_reconciliation_mismatch_count == 0
+        and input_totals["unlinked_or_unproven_rows"] == 0
+        else "FAIL"
+    )
+
+    # Separately identify Collector OHLCV rows captured after the last manifest
+    # sync and no later than this Replay's cutoff. This is a freshness question,
+    # not the definition of overall SQLite row lineage.
     consumed_after_manifest = []
     for input_key, source in sorted(ohlcv_sources.items()):
         if not isinstance(source, dict) or int(source.get("database_rows_used_count") or 0) <= 0:
@@ -542,7 +628,8 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
             except (TypeError, ValueError, OverflowError):
                 continue
             if (
-                linked_rows > 0 and updated_ms is not None and cutoff_ms is not None
+                linked_rows > 0 and str(run.get("capture_run_id") or "").strip()
+                and updated_ms is not None and cutoff_ms is not None
                 and captured_ms > updated_ms and captured_ms <= cutoff_ms
             ):
                 consumed_after_manifest.append({
@@ -613,7 +700,16 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
         "manifest_updated_after_replay_cutoff": updated_after,
         "latest_partition_sync_at_utc": latest_partition[2] if latest_partition else None,
         "partitions_synced_after_replay_cutoff": later_partitions,
-        "data_available_after_replay_cutoff": "UNKNOWN",
+        "database_input_lineage_status": input_lineage_status,
+        "database_input_row_reconciliation_status": input_row_reconciliation_status,
+        "database_input_dataset_count": len(input_datasets),
+        "database_input_sqlite_rows_consumed_count": input_totals["sqlite_rows_consumed"],
+        "database_input_exact_capture_linked_rows_count": input_totals["exact_capture_linked_rows"],
+        "database_input_collector_linked_rows_count": input_totals["collector_linked_rows"],
+        "database_input_non_collector_linked_rows_count": input_totals["non_collector_linked_rows"],
+        "database_input_unlinked_or_unproven_rows_count": input_totals["unlinked_or_unproven_rows"],
+        "database_input_reconciliation_mismatch_count": input_reconciliation_mismatch_count,
+        "database_input_datasets": input_datasets,
         "local_sqlite_capture_lineage_status": (
             "PROVEN_LOCAL_SQLITE_ROWS_AFTER_MANIFEST_SYNC_CONSUMED"
             if consumed_row_count > 0 else "NOT_PROVEN"
@@ -632,15 +728,14 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
         "entry_stop_logic_changed": False,
         "diagnostic_only": True,
         "scope_note": (
-            "Repository manifest timestamps are not a complete view of the LOCAL_ONLY SQLite archive. "
-            "This audit joins exact OHLCV database_capture_provenance capture_run_id records against the "
-            "Replay cutoff. A Collector run captured after manifest sync and at or before the Replay "
-            "cutoff proves that its linked SQLite OHLCV rows were consumed as database-primary inputs. "
-            "ANALYZE_SUCCESS snapshots, post-cutoff captures, and historical metric rows with unresolved "
-            "API precedence are excluded from this consumed-row proof. No database file is uploaded."
+            "Overall SQLite Replay-input lineage is audited per OHLCV dataset using the exact "
+            "capture_run_id links attached to rows actually selected from SQLite. This is separate "
+            "from the narrower post-manifest-sync check below. Rows linked to ANALYZE_SUCCESS runs "
+            "are exact SQLite capture lineage but are not classified as Collector rows. The "
+            "post-manifest check counts only exact Collector-linked rows captured after the remote "
+            "manifest update and at or before the Replay cutoff. No database file is uploaded."
         ),
     }
-
 
 def build_database_manifest_freshness_panel(audit: dict) -> str:
     status = escape(str(audit.get("status") or "UNAVAILABLE"))
@@ -658,6 +753,22 @@ def build_database_manifest_freshness_panel(audit: dict) -> str:
     consumed = escape(str(audit.get("newer_database_data_consumed_by_replay") or "NOT_PROVEN"))
     lineage_status = escape(str(audit.get("local_sqlite_capture_lineage_status") or "NOT_PROVEN"))
     linked_rows = int(audit.get("local_sqlite_rows_after_manifest_sync_consumed_count") or 0)
+
+    input_status = escape(str(audit.get("database_input_lineage_status") or "UNKNOWN"))
+    input_reconciliation = escape(str(audit.get("database_input_row_reconciliation_status") or "UNKNOWN"))
+    input_rows = int(audit.get("database_input_sqlite_rows_consumed_count") or 0)
+    exact_rows = int(audit.get("database_input_exact_capture_linked_rows_count") or 0)
+    collector_rows = int(audit.get("database_input_collector_linked_rows_count") or 0)
+    non_collector_rows = int(audit.get("database_input_non_collector_linked_rows_count") or 0)
+    unknown_rows = int(audit.get("database_input_unlinked_or_unproven_rows_count") or 0)
+    dataset_count = int(audit.get("database_input_dataset_count") or 0)
+    datasets = audit.get("database_input_datasets") or []
+    dataset_text = " · ".join(
+        escape(str(item.get("input") or "UNKNOWN"))
+        + ": " + str(int(item.get("exact_capture_linked_rows") or 0))
+        + "/" + str(int(item.get("database_rows_consumed") or 0)) + " exact"
+        for item in datasets if isinstance(item, dict)
+    ) if datasets else "none"
     evidence = audit.get("local_sqlite_capture_evidence") or []
     evidence_text = " · ".join(
         escape(str(item.get("dataset") or "UNKNOWN"))
@@ -671,15 +782,22 @@ def build_database_manifest_freshness_panel(audit: dict) -> str:
         + ' · Manifest updated: ' + manifest_updated
         + ' · Replay cutoff: ' + replay_cutoff
         + ' · Sync minus cutoff: ' + delta_text + '</p>'
-        + '<p>Partition syncs after Replay cutoff: ' + later_text + '</p>'
-        + '<p>Local SQLite row lineage: ' + lineage_status
+        + '<p>SQLite Replay input lineage: <strong>' + input_status + '</strong>'
+        + ' · Exact linked rows: ' + str(exact_rows) + '/' + str(input_rows)
+        + ' · Datasets: ' + str(dataset_count)
+        + ' · Collector-linked: ' + str(collector_rows)
+        + ' · Analysis-capture-linked: ' + str(non_collector_rows)
+        + ' · Unlinked/unknown: ' + str(unknown_rows)
+        + ' · Row reconciliation: ' + input_reconciliation + '</p>'
+        + '<p>SQLite input by dataset: ' + dataset_text + '</p>'
+        + '<p>Partitions synced after Replay cutoff: ' + later_text + '</p>'
+        + '<p>Local SQLite row lineage after manifest sync: ' + lineage_status
         + ' · Exact linked OHLCV rows consumed after manifest sync: ' + str(linked_rows) + '</p>'
-        + '<p>Capture evidence: ' + evidence_text + '</p>'
+        + '<p>Capture evidence after manifest sync: ' + evidence_text + '</p>'
         + '<p>Newer database data consumed by Replay: ' + consumed + '</p>'
         + '<p>' + scope_note + '</p>'
         + DATABASE_MANIFEST_PANEL_END
     )
-
 
 def build_replay_source_fingerprint_audit(
     report: dict, project_root: Path | str | None = None,
