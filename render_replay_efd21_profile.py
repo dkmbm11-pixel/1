@@ -1811,6 +1811,16 @@ def render_existing_html(
         raise ValueError("Expected exactly one Stop recovery interaction table.")
     if html.count('id="stopTouchSummary"') != 1:
         raise ValueError("Expected exactly one EFD 2.1 summary panel.")
+    # Keep the Replay chart readable: Estimated Entry markers and Entry price lines
+    # remain in the underlying audit data but are hidden from the visual chart.
+    old_markers = 'function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="system"||categoryEnabled(x.category));}'
+    new_markers = 'function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="entry"&&(x.kind!=="system"||categoryEnabled(x.category)));}'
+    if old_markers in html:
+        html = html.replace(old_markers, new_markers, 1)
+    old_lines = 'lines:selected.price_lines||[]'
+    new_lines = 'lines:(selected.price_lines||[]).filter(x=>x.kind!=="entry")'
+    if old_lines in html:
+        html = html.replace(old_lines, new_lines, 1)
     return html
 
 
