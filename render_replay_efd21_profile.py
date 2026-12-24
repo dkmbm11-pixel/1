@@ -6144,12 +6144,15 @@ def main() -> None:
     reversal_quality_gate_audit = build_reversal_quality_gate_shadow(report)
     candidate_snapshot_coverage_audit = build_candidate_snapshot_coverage_audit(report)
     candidate_time_feature_comparison_audit = build_candidate_time_feature_comparison_audit(report)
+    candidate_time_feature_walk_forward_audit = build_candidate_time_feature_walk_forward_audit(report)
     reversal_quality_gate_audit["candidate_snapshot_coverage_audit"] = candidate_snapshot_coverage_audit
     reversal_quality_gate_audit["candidate_snapshot_recovery_audit"] = candidate_snapshot_recovery_audit
     entry_stage_research_audit = build_reversal_entry_stage_audit(report)
     reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
     summary["candidate_time_feature_comparison_audit"] = candidate_time_feature_comparison_audit
+    summary["candidate_time_feature_walk_forward_audit"] = candidate_time_feature_walk_forward_audit
+    report.setdefault("research_audits", {})["candidate_time_feature_walk_forward_audit"] = candidate_time_feature_walk_forward_audit
     report.setdefault("research_audits", {})["candidate_time_feature_comparison_audit"] = candidate_time_feature_comparison_audit
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -6290,6 +6293,33 @@ def main() -> None:
                 "feature_comparison_count": len(values.get("feature_comparisons") or {}),
             }
             for source, values in candidate_time_feature_comparison_audit["by_source"].items()
+        },
+    }
+    derived["candidate_time_feature_walk_forward_audit"] = {
+        "version": candidate_time_feature_walk_forward_audit["version"],
+        "method": candidate_time_feature_walk_forward_audit["method"],
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "status": candidate_time_feature_walk_forward_audit["status"],
+        "parameters": {
+            "minimum_history_total": candidate_time_feature_walk_forward_audit["minimum_history_total"],
+            "minimum_history_per_outcome": candidate_time_feature_walk_forward_audit["minimum_history_per_outcome"],
+            "high_risk_stop_rate_threshold_pct": candidate_time_feature_walk_forward_audit["high_risk_stop_rate_threshold_pct"],
+        },
+        "by_source": {
+            source: {
+                "execution_case_count": values["execution_case_count"],
+                "valid_as_of_candidate_snapshot_count": values["valid_as_of_candidate_snapshot_count"],
+                "low_progress_stop_count": values["low_progress_stop_count"],
+                "tp1_winner_count": values["tp1_winner_count"],
+                "feature_walk_forward_count": len(values.get("feature_walk_forward") or {}),
+                "features_with_oos_flags": sum(
+                    1 for feature in (values.get("feature_walk_forward") or {}).values()
+                    if feature.get("high_risk_gate_flagged_count", 0) > 0
+                ),
+            }
+            for source, values in candidate_time_feature_walk_forward_audit["by_source"].items()
         },
     }
     derived["candidate_snapshot_coverage_audit"] = {
