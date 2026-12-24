@@ -2858,6 +2858,8 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         _outcome_row("Early lane · event age 2+ × 15M", scenarios.get("REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY") or {}),
         _outcome_row("Reversal event age 2+ × 15M", scenarios.get("REVERSAL_EVENT_AGE_2_PLUS_ONLY") or {}),
         _outcome_row("Fresh age 1 + candidate score ≥80", scenarios.get("FRESH_AGE_1_AND_SCORE_80_PLUS") or {}),
+        _outcome_row("Fresh age 1 + intraday mixed", scenarios.get("FRESH_AGE_1_AND_INTRADAY_MIXED") or {}),
+        _outcome_row("Fresh age 1 + intraday mixed + flow support", scenarios.get("FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT") or {}),
     ]
     post_stop = separation.get("post_entry_stop_diagnosis") or {}
     separation_note = (
