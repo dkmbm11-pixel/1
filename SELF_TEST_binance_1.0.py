@@ -141,9 +141,11 @@ class UpdaterIntegrityTests(unittest.TestCase):
             updater,
         )
         self.assertIn(
-            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Local Market Collector','binance_market_collector.py','--bootstrap-days-1m')",
+            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('binance_market_collector.py','This runs Binance API collection from this Windows network.','--bootstrap-days-1m 7 --bootstrap-days-ohlc 30')",
             updater,
         )
+        # The window title is cosmetic and must not block an update.
+        self.assertNotIn("File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Local Market Collector'", updater)
         main_source = SOURCE.read_text(encoding="utf-8")
         self.assertIn("except (ModuleNotFoundError, ImportError) as import_error:", main_source)
         self.assertIn("missing_new_database_api", main_source)
