@@ -871,8 +871,16 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
                     source_info.get("api_records_used") is True
                     or str(source_info.get("source_mode") or "").upper() == "API_ONLY"
                 )
-                if database_used:
+                source_mode = str(source_info.get("source_mode") or "").upper()
+                if database_used and source_kind == "OHLCV":
+                    entry["replay_relevance"] = (
+                        "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
+                        if api_used else "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
+                    )
+                elif database_used and api_used:
                     entry["replay_relevance"] = "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+                elif database_used:
+                    entry["replay_relevance"] = "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
                 elif api_used:
                     entry["replay_relevance"] = "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
                 else:
@@ -899,10 +907,11 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         "datasets": datasets,
         "scope_note": (
             "This maps collector dataset names to the Replay's declared OHLCV and historical-metric "
-            "input families. API_ONLY means the Replay used a direct API source rather than database "
-            "inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted "
-            "rows themselves were selected; exact row-level linkage is not available in the manifest. "
-            "No inserted row is claimed as consumed without that linkage."
+            "input families. For OHLCV, LOCAL_DATABASE_PRIMARY means Replay consumed local SQLite "
+            "rows first; API_FILL means API rows were requested only for timestamps missing from SQLite. "
+            "For historical metrics, the existing API-first fallback policy remains. These labels do not "
+            "prove the newly inserted Collector rows themselves were selected; exact row-level linkage is "
+            "not available in the manifest. No inserted row is claimed as consumed without that linkage."
         ),
     }
 
