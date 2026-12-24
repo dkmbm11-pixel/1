@@ -12105,6 +12105,120 @@ class ReplayRequiredInputCoverageAuditTests(unittest.TestCase):
 
 
 class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
+    def test_manifest_audit_separates_full_sqlite_input_lineage_from_post_sync_freshness(self):
+        def captured_at(value):
+            return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
+
+        report = {
+            "metadata": {
+                "selected_end_utc": "2026-12-24T13:00:00+00:00",
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:5m": {
+                            "database_rows_used_count": 10,
+                            "row_lineage": {
+                                "database_capture_provenance": {
+                                    "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+                                    "replay_sqlite_row_count": 10,
+                                    "rows_with_exact_single_capture_run_link": 10,
+                                    "rows_with_collector_run_link": 8,
+                                    "rows_with_non_collector_capture_run_link": 2,
+                                    "capture_run_count": 2,
+                                    "capture_runs": [
+                                        {
+                                            "capture_run_id": "collector-run",
+                                            "capture_run_status": "COLLECTOR_SUCCESS",
+                                            "captured_at_ms": captured_at("2026-12-24T10:00:00Z"),
+                                            "source_record_count": 8,
+                                        },
+                                        {
+                                            "capture_run_id": "analysis-run",
+                                            "capture_run_status": "ANALYZE_SUCCESS",
+                                            "captured_at_ms": captured_at("2026-12-24T11:00:00Z"),
+                                            "source_record_count": 2,
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        "FUTURES:1m": {
+                            "database_rows_used_count": 5,
+                            "row_lineage": {
+                                "database_capture_provenance": {
+                                    "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+                                    "replay_sqlite_row_count": 5,
+                                    "rows_with_exact_single_capture_run_link": 5,
+                                    "rows_with_collector_run_link": 5,
+                                    "rows_with_non_collector_capture_run_link": 0,
+                                    "capture_run_count": 1,
+                                    "capture_runs": [{
+                                        "capture_run_id": "collector-run-2",
+                                        "capture_run_status": "COLLECTOR_SUCCESS",
+                                        "captured_at_ms": captured_at("2026-12-24T11:30:00Z"),
+                                        "source_record_count": 5,
+                                    }],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        manifest = {
+            "updated_at_utc": "2026-12-24T12:00:00+00:00",
+            "partitions": {"2026-12": {"synced_at_utc": "2026-12-24T12:00:00+00:00"}},
+        }
+
+        audit = REPLAY_RENDERER.build_database_manifest_freshness_audit(report, manifest)
+        self.assertEqual(audit["database_input_lineage_status"], "FULL_EXACT_CAPTURE_RUN_LINKAGE")
+        self.assertEqual(audit["database_input_row_reconciliation_status"], "PASS")
+        self.assertEqual(audit["database_input_dataset_count"], 2)
+        self.assertEqual(audit["database_input_sqlite_rows_consumed_count"], 15)
+        self.assertEqual(audit["database_input_exact_capture_linked_rows_count"], 15)
+        self.assertEqual(audit["database_input_collector_linked_rows_count"], 13)
+        self.assertEqual(audit["database_input_non_collector_linked_rows_count"], 2)
+        self.assertEqual(audit["database_input_unlinked_or_unproven_rows_count"], 0)
+        self.assertEqual(audit["local_sqlite_capture_lineage_status"], "NOT_PROVEN")
+        self.assertEqual(audit["local_sqlite_rows_after_manifest_sync_consumed_count"], 0)
+
+        panel = REPLAY_RENDERER.build_database_manifest_freshness_panel(audit)
+        self.assertIn("SQLite Replay input lineage: <strong>FULL_EXACT_CAPTURE_RUN_LINKAGE</strong>", panel)
+        self.assertIn("Exact linked rows: 15/15", panel)
+        self.assertIn("Collector-linked: 13", panel)
+        self.assertIn("Analysis-capture-linked: 2", panel)
+        self.assertIn("Local SQLite row lineage after manifest sync: NOT_PROVEN", panel)
+
+    def test_manifest_audit_marks_sqlite_input_partial_when_provenance_row_count_mismatches(self):
+        report = {
+            "metadata": {
+                "selected_end_utc": "2026-12-24T13:00:00+00:00",
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:5m": {
+                            "database_rows_used_count": 3,
+                            "row_lineage": {
+                                "database_capture_provenance": {
+                                    "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+                                    "replay_sqlite_row_count": 2,
+                                    "rows_with_exact_single_capture_run_link": 2,
+                                    "rows_with_collector_run_link": 2,
+                                    "rows_with_non_collector_capture_run_link": 0,
+                                    "capture_run_count": 1,
+                                    "capture_runs": [],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        audit = REPLAY_RENDERER.build_database_manifest_freshness_audit(
+            report, {"updated_at_utc": "2026-12-24T12:00:00+00:00", "partitions": {}}
+        )
+        self.assertEqual(audit["database_input_lineage_status"], "PARTIAL_OR_UNKNOWN_CAPTURE_RUN_LINKAGE")
+        self.assertEqual(audit["database_input_row_reconciliation_status"], "FAIL")
+        self.assertEqual(audit["database_input_reconciliation_mismatch_count"], 1)
+        self.assertEqual(audit["database_input_unlinked_or_unproven_rows_count"], 1)
     def test_manifest_synced_after_replay_cutoff_is_flagged_without_claiming_consumption(self):
         report = {
             "metadata": {
