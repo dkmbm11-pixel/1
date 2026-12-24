@@ -106,6 +106,19 @@ class ReportUploadLocalDatabaseTests(unittest.TestCase):
             self.assertEqual(result["status"], "NO_LOCAL_DATABASE")
             upload_database.assert_not_called()
 
+    def test_app_exposes_local_collector_sync_control_and_guards(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn('text="SYNC DATA", command=self.sync_market_data_from_tool', source)
+        self.assertIn("def sync_market_data_from_tool(self):", source)
+        self.assertIn("def _local_market_collector_sync_worker(", source)
+        self.assertIn("save_github_token_to_file(token)", source)
+        self.assertIn('"--bootstrap-days-1m",\n            "7"', source)
+        self.assertIn('"--bootstrap-days-ohlc",\n            "30"', source)
+        self.assertIn('kind == "local_collector_sync_done"', source)
+        self.assertIn('kind == "local_collector_sync_error"', source)
+        self.assertIn("Hãy đợi Collector hoàn tất trước khi ANALYZE", source)
+        self.assertIn("Hãy chạy Replay sau khi Collector hoàn tất", source)
+
     def test_app_exposes_report_and_database_upload_plus_replay_restore(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('text="UPLOAD REPORT + DB"', source)
