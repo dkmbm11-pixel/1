@@ -700,6 +700,7 @@ def build_database_manifest_freshness_audit(report: dict, manifest: dict | None)
         "manifest_updated_after_replay_cutoff": updated_after,
         "latest_partition_sync_at_utc": latest_partition[2] if latest_partition else None,
         "partitions_synced_after_replay_cutoff": later_partitions,
+        "data_available_after_replay_cutoff": "UNKNOWN",
         "database_input_lineage_status": input_lineage_status,
         "database_input_row_reconciliation_status": input_row_reconciliation_status,
         "database_input_dataset_count": len(input_datasets),
