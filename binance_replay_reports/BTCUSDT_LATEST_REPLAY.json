@@ -3736,7 +3736,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 43.4,
+      "age_minutes": 53.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3878,7 +3878,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:35:11.444000+00:00",
+      "as_of_utc": "2026-12-24T15:45:23.984000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4706,7 +4706,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 6,
           "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 1
         },
-        "as_of_utc": "2026-12-24T15:35:11.444000+00:00"
+        "as_of_utc": "2026-12-24T15:45:23.984000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -4773,7 +4773,9 @@
         "replay_source_revision_preserved": true,
         "status": "PASS",
         "csv_row_count": 2939,
-        "html_detail_window_missing_count": 0
+        "html_detail_window_missing_count": 0,
+        "html_ohlc_compared_candle_count": 2728,
+        "html_ohlc_mismatched_candle_count": 0
       },
       "entry_execution_diagnostics_audit": {
         "version": "ENTRY_EXECUTION_DIAGNOSTICS_1.0",
@@ -163578,6 +163580,32 @@
           "csv_candles_outside_detail_windows_not_embedded_count": 211,
           "html_context_candles_not_in_full_csv_count": 11
         },
+        "html_15m_ohlc_equivalence": {
+          "version": "CHART_HTML_CSV_OHLC_EQUIVALENCE_1.0",
+          "status": "PASS",
+          "compared_shared_candle_count": 2728,
+          "csv_candles_inside_detail_windows_count": 2728,
+          "csv_candles_missing_from_html_count": 0,
+          "ohlc_mismatched_candle_count": 0,
+          "ohlc_invalid_value_count": 0,
+          "field_mismatch_counts": {
+            "open": 0,
+            "high": 0,
+            "low": 0,
+            "close": 0
+          },
+          "html_context_only_candle_count": 11,
+          "csv_candles_outside_detail_windows_not_compared_count": 211,
+          "absolute_tolerance": 1e-08,
+          "fields_compared": [
+            "open",
+            "high",
+            "low",
+            "close"
+          ],
+          "mismatch_samples": [],
+          "scope_note": "Exact row-level OHLC comparison is performed for every CSV candle inside a selected HTML 15M detail window. HTML-only context candles and CSV candles outside all detail windows are reported separately and are not treated as value mismatches."
+        },
         "checks": {
           "csv_timestamps_valid": true,
           "csv_timestamps_unique": true,
@@ -163585,7 +163613,8 @@
           "json_replay_bar_count_matches_csv": true,
           "html_15m_timestamps_unique": true,
           "detail_panel_bounds_valid": true,
-          "all_csv_candles_inside_detail_windows_present_in_html": true
+          "all_csv_candles_inside_detail_windows_present_in_html": true,
+          "all_csv_candles_inside_detail_windows_match_html_ohlc": true
         },
         "failed_checks": [],
         "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
@@ -395037,6 +395066,32 @@
         "csv_candles_outside_detail_windows_not_embedded_count": 211,
         "html_context_candles_not_in_full_csv_count": 11
       },
+      "html_15m_ohlc_equivalence": {
+        "version": "CHART_HTML_CSV_OHLC_EQUIVALENCE_1.0",
+        "status": "PASS",
+        "compared_shared_candle_count": 2728,
+        "csv_candles_inside_detail_windows_count": 2728,
+        "csv_candles_missing_from_html_count": 0,
+        "ohlc_mismatched_candle_count": 0,
+        "ohlc_invalid_value_count": 0,
+        "field_mismatch_counts": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0
+        },
+        "html_context_only_candle_count": 11,
+        "csv_candles_outside_detail_windows_not_compared_count": 211,
+        "absolute_tolerance": 1e-08,
+        "fields_compared": [
+          "open",
+          "high",
+          "low",
+          "close"
+        ],
+        "mismatch_samples": [],
+        "scope_note": "Exact row-level OHLC comparison is performed for every CSV candle inside a selected HTML 15M detail window. HTML-only context candles and CSV candles outside all detail windows are reported separately and are not treated as value mismatches."
+      },
       "checks": {
         "csv_timestamps_valid": true,
         "csv_timestamps_unique": true,
@@ -395044,7 +395099,8 @@
         "json_replay_bar_count_matches_csv": true,
         "html_15m_timestamps_unique": true,
         "detail_panel_bounds_valid": true,
-        "all_csv_candles_inside_detail_windows_present_in_html": true
+        "all_csv_candles_inside_detail_windows_present_in_html": true,
+        "all_csv_candles_inside_detail_windows_match_html_ohlc": true
       },
       "failed_checks": [],
       "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
@@ -571082,6 +571138,32 @@
         "csv_candles_outside_detail_windows_not_embedded_count": 211,
         "html_context_candles_not_in_full_csv_count": 11
       },
+      "html_15m_ohlc_equivalence": {
+        "version": "CHART_HTML_CSV_OHLC_EQUIVALENCE_1.0",
+        "status": "PASS",
+        "compared_shared_candle_count": 2728,
+        "csv_candles_inside_detail_windows_count": 2728,
+        "csv_candles_missing_from_html_count": 0,
+        "ohlc_mismatched_candle_count": 0,
+        "ohlc_invalid_value_count": 0,
+        "field_mismatch_counts": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0
+        },
+        "html_context_only_candle_count": 11,
+        "csv_candles_outside_detail_windows_not_compared_count": 211,
+        "absolute_tolerance": 1e-08,
+        "fields_compared": [
+          "open",
+          "high",
+          "low",
+          "close"
+        ],
+        "mismatch_samples": [],
+        "scope_note": "Exact row-level OHLC comparison is performed for every CSV candle inside a selected HTML 15M detail window. HTML-only context candles and CSV candles outside all detail windows are reported separately and are not treated as value mismatches."
+      },
       "checks": {
         "csv_timestamps_valid": true,
         "csv_timestamps_unique": true,
@@ -571089,7 +571171,8 @@
         "json_replay_bar_count_matches_csv": true,
         "html_15m_timestamps_unique": true,
         "detail_panel_bounds_valid": true,
-        "all_csv_candles_inside_detail_windows_present_in_html": true
+        "all_csv_candles_inside_detail_windows_present_in_html": true,
+        "all_csv_candles_inside_detail_windows_match_html_ohlc": true
       },
       "failed_checks": [],
       "scope_note": "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, not the full Replay timeline. CSV rows outside every selected detail window are intentionally not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain context candles outside the Replay CSV range. Every CSV candle inside a selected detail window must still be present in the HTML shared array."
@@ -571100,7 +571183,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 43.4,
+      "age_minutes": 53.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -571242,7 +571325,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:35:11.444000+00:00",
+      "as_of_utc": "2026-12-24T15:45:23.984000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
