@@ -1500,6 +1500,7 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
 REVERSAL_QUALITY_GATE_SCHEMA = "REVERSAL_QUALITY_GATE_SHADOW_1.0"
 REVERSAL_ENTRY_STAGE_RESEARCH_SCHEMA = "REVERSAL_ENTRY_STAGE_RESEARCH_1.0"
 REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA = "REVERSAL_GATE_OUTCOME_SEPARATION_1.0"
+EARLY_REVERSAL_STOP_CAUSE_SCHEMA = "EARLY_REVERSAL_STOP_CAUSE_1.0"
 REVERSAL_QUALITY_GATE_PANEL_START = '<div class="panel" id="reversalQualityGatePanel">'
 REVERSAL_QUALITY_GATE_PANEL_END = "<!-- END REVERSAL QUALITY GATE SHADOW -->"
 
@@ -2024,6 +2025,131 @@ def _build_reversal_gate_outcome_separation(
             value = str(findings.get(axis) or "UNKNOWN").upper()
             axis_counts[axis][value] = axis_counts[axis].get(value, 0) + 1
 
+    early_stop_records = []
+    snapshot_status_counts = {"VALID_AS_OF": 0, "MISSING_TIME": 0, "AFTER_CANDIDATE": 0}
+    for case, _decision in stop_pairs:
+        if str(case.get("source") or "").upper() != "REVERSAL_EARLY":
+            continue
+        context = case.get("candidate_context")
+        if not isinstance(context, dict):
+            context = {}
+        candidate_ms = case.get("candidate_time_ms")
+        try:
+            candidate_ms = int(candidate_ms)
+        except (TypeError, ValueError, OverflowError):
+            candidate_ms = _reversal_gate_parse_datetime_ms(case.get("candidate_time_utc"))
+        snapshot_ms = _reversal_gate_parse_datetime_ms(context.get("snapshot_time_utc"))
+        if candidate_ms is None or snapshot_ms is None:
+            snapshot_status = "MISSING_TIME"
+        elif snapshot_ms > candidate_ms:
+            snapshot_status = "AFTER_CANDIDATE"
+        else:
+            snapshot_status = "VALID_AS_OF"
+        snapshot_status_counts[snapshot_status] += 1
+
+        age_value = _reversal_gate_number(context.get("reversal_event_age_15m_bars"))
+        if snapshot_status != "VALID_AS_OF" or age_value is None or age_value < 1 or not age_value.is_integer():
+            age_bucket = "UNKNOWN"
+        elif age_value >= 4:
+            age_bucket = "4+"
+        else:
+            age_bucket = str(int(age_value))
+        diagnosis = case.get("entry_failure_diagnosis")
+        if not isinstance(diagnosis, dict):
+            diagnosis = {}
+        label = str(diagnosis.get("diagnosis") or "UNKNOWN").upper()
+        early_stop_records.append({
+            "age_bucket": age_bucket,
+            "diagnosis_label": label,
+            "diagnosis": diagnosis,
+        })
+
+    def _median_stop_field(records: list[dict], field: str, recovered_only: bool = False):
+        values = []
+        for record in records:
+            diagnosis = record["diagnosis"]
+            if recovered_only and diagnosis.get("post_stop_tp1_reached") is not True:
+                continue
+            value = _reversal_gate_number(diagnosis.get(field))
+            if value is not None:
+                values.append(value)
+        if not values:
+            return None
+        values.sort()
+        middle = len(values) // 2
+        if len(values) % 2:
+            return round(values[middle], 4)
+        return round((values[middle - 1] + values[middle]) / 2.0, 4)
+
+    def _early_stop_metrics(records: list[dict]) -> dict:
+        recovered = sum(
+            1 for record in records
+            if record["diagnosis"].get("post_stop_tp1_reached") is True
+        )
+        not_recovered = sum(
+            1 for record in records
+            if record["diagnosis"].get("post_stop_tp1_reached") is False
+        )
+        unknown = len(records) - recovered - not_recovered
+        return {
+            "stop_case_count": len(records),
+            "post_stop_tp1_reached_count": recovered,
+            "post_stop_tp1_not_reached_complete_horizon_count": not_recovered,
+            "post_stop_tp1_unknown_or_incomplete_count": unknown,
+            "median_mfe_before_stop_r": _median_stop_field(records, "mfe_before_stop_r"),
+            "median_stop_wick_penetration_r": _median_stop_field(records, "stop_wick_penetration_r"),
+            "median_time_to_stop_minutes": _median_stop_field(records, "time_to_stop_minutes"),
+            "median_minutes_to_tp1_after_stop": _median_stop_field(
+                records, "post_stop_minutes_to_tp1_from_stop", recovered_only=True,
+            ),
+        }
+
+    by_age_records: dict[str, list[dict]] = {}
+    by_diagnosis_records: dict[str, list[dict]] = {}
+    by_age_diagnosis_records: dict[str, list[dict]] = {}
+    for record in early_stop_records:
+        age = record["age_bucket"]
+        diagnosis = record["diagnosis_label"]
+        by_age_records.setdefault(age, []).append(record)
+        by_diagnosis_records.setdefault(diagnosis, []).append(record)
+        by_age_diagnosis_records.setdefault(age + "|" + diagnosis, []).append(record)
+
+    age_order = {"1": 0, "2": 1, "3": 2, "4+": 3, "UNKNOWN": 4}
+    early_stop_cause_audit = {
+        "version": EARLY_REVERSAL_STOP_CAUSE_SCHEMA,
+        "status": "READY_DIAGNOSTIC_ONLY" if early_stop_records else "UNAVAILABLE",
+        "diagnostic_only": True,
+        "source": "REVERSAL_EARLY",
+        "stop_case_count": len(early_stop_records),
+        "candidate_snapshot_status_counts": snapshot_status_counts,
+        "by_event_age": {
+            key: _early_stop_metrics(by_age_records[key])
+            for key in sorted(by_age_records, key=lambda value: age_order.get(value, 99))
+        },
+        "by_diagnosis": {
+            key: _early_stop_metrics(by_diagnosis_records[key])
+            for key in sorted(by_diagnosis_records)
+        },
+        "by_event_age_and_diagnosis": {
+            key: _early_stop_metrics(by_age_diagnosis_records[key])
+            for key in sorted(
+                by_age_diagnosis_records,
+                key=lambda value: (
+                    age_order.get(value.split("|", 1)[0], 99),
+                    value.split("|", 1)[1],
+                ),
+            )
+        },
+        "interpretation_policy": (
+            "Age is read only from a candidate_context snapshot whose timestamp is present and "
+            "does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are "
+            "retrospective execution diagnostics, never candidate-time gate inputs. A complete "
+            "post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table "
+            "separates low-progress directional failures from Stop-touch recoveries; it does "
+            "not authorize widening Stop Loss or changing V2 Entry/SL/TP."
+        ),
+    }
+
     return {
         "version": REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA,
         "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
@@ -2035,6 +2161,7 @@ def _build_reversal_gate_outcome_separation(
             "diagnosis_missing_count": len(stop_pairs) - diagnosed_count,
             "diagnosis_counts": diagnosis_counts,
             "axis_finding_counts": axis_counts,
+            "early_reversal_stop_cause_audit": early_stop_cause_audit,
             "use_policy": "POST_ENTRY_DIAGNOSTIC_ONLY_NEVER_USED_AS_CANDIDATE_FILTER",
         },
         "interpretation_limits": [
@@ -2861,6 +2988,37 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         _outcome_row("Fresh age 1 + intraday mixed", scenarios.get("FRESH_AGE_1_AND_INTRADAY_MIXED") or {}),
         _outcome_row("Fresh age 1 + intraday mixed + flow support", scenarios.get("FRESH_AGE_1_INTRADAY_MIXED_AND_FLOW_SUPPORT") or {}),
     ]
+    early_stop_audit = post_stop.get("early_reversal_stop_cause_audit") or {}
+    early_stop_rows = []
+    early_age_order = {"1": 0, "2": 1, "3": 2, "4+": 3, "UNKNOWN": 4}
+    early_age_diagnosis = early_stop_audit.get("by_event_age_and_diagnosis") or {}
+    for key, item in sorted(
+        early_age_diagnosis.items(),
+        key=lambda pair: (
+            early_age_order.get(pair[0].split("|", 1)[0], 99),
+            pair[0].split("|", 1)[1] if "|" in pair[0] else pair[0],
+        ),
+    ):
+        age, diagnosis = key.split("|", 1) if "|" in key else ("UNKNOWN", key)
+        early_stop_rows.append(
+            "<tr><td>" + _cell(age) + "</td><td>" + _cell(diagnosis) + "</td><td>"
+            + _cell(item.get("stop_case_count", 0)) + "</td><td>"
+            + _cell(item.get("post_stop_tp1_reached_count", 0)) + "</td><td>"
+            + _cell(item.get("post_stop_tp1_not_reached_complete_horizon_count", 0)) + "</td><td>"
+            + _cell(item.get("post_stop_tp1_unknown_or_incomplete_count", 0)) + "</td><td>"
+            + _cell(item.get("median_mfe_before_stop_r")) + "</td><td>"
+            + _cell(item.get("median_stop_wick_penetration_r")) + "</td></tr>"
+        )
+    early_stop_summary = (
+        "REVERSAL_EARLY Stop cases: " + str(early_stop_audit.get("stop_case_count", 0))
+        + " · candidate snapshots as-of: "
+        + str((early_stop_audit.get("candidate_snapshot_status_counts") or {}).get("VALID_AS_OF", 0))
+        + " · missing timestamps: "
+        + str((early_stop_audit.get("candidate_snapshot_status_counts") or {}).get("MISSING_TIME", 0))
+        + " · future snapshots rejected: "
+        + str((early_stop_audit.get("candidate_snapshot_status_counts") or {}).get("AFTER_CANDIDATE", 0))
+        + ". " + str(early_stop_audit.get("interpretation_policy") or "")
+    )
     post_stop = separation.get("post_entry_stop_diagnosis") or {}
     separation_note = (
         "Outcome separation is descriptive only. Resolved-only stop rate excludes "
@@ -2901,6 +3059,11 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "".join(outcome_rows),
         "</tbody></table>",
         "<p>" + _cell(separation_note) + "</p>",
+        "<h3>Early Reversal Stop Cause × Candidate Freshness · Diagnostic</h3>",
+        "<p>" + _cell(early_stop_summary) + "</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Event age · 15M bars</th><th>Stop diagnosis</th><th>Stop cases</th><th>TP1 after Stop</th><th>No TP1 · complete horizon</th><th>Unknown / incomplete</th><th>Median MFE before Stop (R)</th><th>Median wick beyond Stop (R)</th></tr></thead><tbody>",
+        "".join(early_stop_rows),
+        "</tbody></table>",
         "<h3>Freshness × Candidate Context Cross-tabs · Diagnostic</h3>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate cohort</th><th>Cases</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Stop 95% Wilson CI</th><th>Sample</th></tr></thead><tbody>",
         "".join(joint_feature_rows),

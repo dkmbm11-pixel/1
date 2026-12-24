@@ -13263,6 +13263,76 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertFalse(audit["entry_stop_logic_changed"])
 
+    def test_early_stop_cause_audit_separates_directional_failure_from_stop_recovery(self):
+        def stopped(setup_id, age, diagnosis, recovered, mfe, wick):
+            case = self._valid_case()
+            case["setup_id"] = setup_id
+            case["candidate_context"]["reversal_event_age_15m_bars"] = age
+            case["outcome"] = "STOP_BEFORE_TP1"
+            case["entry_failure_diagnosis"] = {
+                "diagnosis": diagnosis,
+                "post_stop_tp1_reached": recovered,
+                "mfe_before_stop_r": mfe,
+                "stop_wick_penetration_r": wick,
+                "time_to_stop_minutes": 30,
+                "post_stop_minutes_to_tp1_from_stop": 120 if recovered is True else None,
+            }
+            return case
+
+        low_progress = stopped(
+            "REVERSAL:LONG:LOW_PROGRESS", 1,
+            "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+            False, 0.10, 0.02,
+        )
+        partial = stopped(
+            "REVERSAL:LONG:PARTIAL", 1,
+            "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP",
+            None, 0.80, 0.10,
+        )
+        recovered = stopped(
+            "REVERSAL:SHORT:RECOVERED", 2,
+            "STOP_TOO_TIGHT_OR_SWEEP",
+            True, 0.20, 0.08,
+        )
+        unrelated = stopped(
+            "TREND:SHORT:NOT_EARLY", 3,
+            "STOP_TOO_TIGHT_OR_SWEEP",
+            True, 0.30, 0.05,
+        )
+        unrelated["source"] = "TREND"
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([low_progress, partial, recovered, unrelated])
+        )
+        stop_audit = audit["outcome_separation_audit"]["post_entry_stop_diagnosis"][
+            "early_reversal_stop_cause_audit"
+        ]
+        self.assertEqual(stop_audit["status"], "READY_DIAGNOSTIC_ONLY")
+        self.assertEqual(stop_audit["stop_case_count"], 3)
+        self.assertEqual(stop_audit["candidate_snapshot_status_counts"]["VALID_AS_OF"], 3)
+        self.assertEqual(
+            stop_audit["by_diagnosis"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"][
+                "post_stop_tp1_not_reached_complete_horizon_count"
+            ],
+            1,
+        )
+        self.assertEqual(
+            stop_audit["by_diagnosis"]["STOP_TOO_TIGHT_OR_SWEEP"]["post_stop_tp1_reached_count"],
+            1,
+        )
+        self.assertEqual(
+            stop_audit["by_event_age_and_diagnosis"]["1|PARTIAL_FAVORABLE_PROGRESS_THEN_STOP"][
+                "post_stop_tp1_unknown_or_incomplete_count"
+            ],
+            1,
+        )
+        panel = REPLAY_RENDERER.build_reversal_quality_gate_panel(audit)
+        self.assertIn("Early Reversal Stop Cause × Candidate Freshness", panel)
+        self.assertIn("Median wick beyond Stop (R)", panel)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+        self.assertFalse(audit["replay_engine_rerun"])
+
     def test_both_higher_timeframes_opposing_produces_no_trade(self):
         case = self._valid_case()
         case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
