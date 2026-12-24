@@ -476,7 +476,173 @@ def build_post_stop_recovery_profile(report: dict) -> dict:
         "scope_note": "Derived from persisted 1M OHLC post-Stop case diagnostics. No historical Replay is run here; original Decision Engine V2 Entry/SL/TP authority is unchanged.",
     }
 
-def build_panel(audit: dict, recovery: dict) -> str:
+
+def build_adaptive_selection_fairness_audit(report: dict) -> dict:
+    """Recompute fixed-vs-adaptive rewards on one identical, fully known OOS setup cohort."""
+    summary = (report or {}).get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    delayed = execution.get("delayed_entry_research") or {}
+    hybrid = delayed.get("hybrid_entry_audit") or {}
+    fixed_cases = hybrid.get("cases_by_setup") or {}
+    adaptive_cases = hybrid.get("adaptive_cases_by_setup") or {}
+    adaptive_summary = hybrid.get("adaptive_walk_forward") or {}
+    methods = ("EARLY", "PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+    known_no_entry = {
+        "INVALIDATED_BEFORE_CONFIRMATION",
+        "INVALIDATED_BEFORE_PULLBACK_ENTRY",
+        "TP1_REACHED_BEFORE_CONFIRMATION",
+        "TP1_REACHED_BEFORE_PULLBACK_ENTRY",
+        "NO_15M_CONFIRMATION_WITHIN_HORIZON",
+        "NO_SHALLOW_PULLBACK_WITHIN_HORIZON",
+        "EXTENDED_NO_VALID_PULLBACK_ENTRY_GEOMETRY",
+    }
+
+    def finite(value):
+        if isinstance(value, bool) or value is None:
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    def delayed_result(item):
+        if not isinstance(item, dict):
+            return None, False
+        price = finite(item.get("delayed_entry_price"))
+        outcome = str(item.get("delayed_outcome") or "").strip().upper()
+        outcome_class = str(item.get("delayed_outcome_class") or "").strip().upper()
+        if price is not None:
+            if outcome_class == "STOP":
+                return -1.0, False
+            if outcome_class == "TP1":
+                rr = finite(item.get("delayed_risk_reward_1"))
+                return (rr, False) if rr is not None and rr > 0 else (None, False)
+            return None, False
+        if outcome in known_no_entry:
+            return 0.0, outcome.startswith("TP1_REACHED_BEFORE_")
+        return None, False
+
+    def early_result(item):
+        if not isinstance(item, dict):
+            return None
+        if not item.get("early_entry_touch"):
+            raw = str(item.get("early_outcome") or "").strip().upper()
+            return 0.0 if raw in known_no_entry else None
+        outcome_class = str(item.get("early_outcome_class") or "").strip().upper()
+        if outcome_class == "STOP":
+            return -1.0
+        if outcome_class == "TP1":
+            rr = finite(item.get("early_risk_reward_1"))
+            return rr if rr is not None and rr > 0 else None
+        return None
+
+    matched = []
+    eligible_count = 0
+    missing_fixed_case_count = 0
+    unresolved_excluded_count = 0
+    not_eligible_count = 0
+    for setup_id, adaptive in adaptive_cases.items():
+        if not isinstance(adaptive, dict) or not adaptive.get("walk_forward_evaluation_eligible"):
+            not_eligible_count += 1
+            continue
+        eligible_count += 1
+        fixed = fixed_cases.get(setup_id)
+        if not isinstance(fixed, dict):
+            missing_fixed_case_count += 1
+            unresolved_excluded_count += 1
+            continue
+        early_source = fixed.get("PULLBACK_25") or fixed.get("PULLBACK_38P2") or fixed.get("PULLBACK_50")
+        rewards = {"EARLY": early_result(early_source)}
+        missed = {"EARLY": False}
+        for method in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50"):
+            rewards[method], missed[method] = delayed_result(fixed.get(method))
+        adaptive_reward = finite(adaptive.get("selected_reward_r_proxy"))
+        adaptive_known = bool(adaptive.get("selected_result_known")) and adaptive_reward is not None
+        if any(rewards.get(method) is None for method in methods) or not adaptive_known:
+            unresolved_excluded_count += 1
+            continue
+        rewards["ADAPTIVE"] = adaptive_reward
+        missed["ADAPTIVE"] = bool(adaptive.get("selected_missed_tp1_before_entry"))
+        matched.append({
+            "setup_id": str(setup_id),
+            "rewards": rewards,
+            "missed": missed,
+            "adaptive_trade_entered": bool(adaptive.get("selected_trade_entered")),
+            "adaptive_outcome_class": str(adaptive.get("selected_outcome_class") or "").upper(),
+        })
+
+    def summarize(method):
+        values = [float(item["rewards"][method]) for item in matched]
+        if method == "ADAPTIVE":
+            trades = sum(item["adaptive_trade_entered"] for item in matched)
+            stops = sum(item["adaptive_outcome_class"] == "STOP" for item in matched)
+            tp1 = sum(item["adaptive_outcome_class"] == "TP1" for item in matched)
+        else:
+            trades = sum(value != 0.0 for value in values)
+            stops = sum(value == -1.0 for value in values)
+            tp1 = sum(value > 0.0 for value in values)
+        total = math.fsum(values)
+        resolved = stops + tp1
+        return {
+            "candidate_count": len(matched),
+            "trade_count": trades,
+            "no_trade_count": len(matched) - trades,
+            "stop_count": stops,
+            "tp1_count": tp1,
+            "missed_tp1_before_entry_count": sum(item["missed"].get(method, False) for item in matched),
+            "resolved_trade_count": resolved,
+            "stop_rate_pct_of_resolved_trades": round(stops / resolved * 100.0, 2) if resolved else None,
+            "cumulative_reward_r_proxy": round(total, 4),
+            "mean_reward_r_proxy_per_candidate": round(total / len(matched), 4) if matched else None,
+            "mean_reward_r_proxy_per_trade": round(total / trades, 4) if trades else None,
+        }
+
+    original_benchmarks = adaptive_summary.get("fixed_method_benchmarks_same_out_of_sample_cohort") or {}
+    original_counts = {
+        method: (original_benchmarks.get(method) or {}).get("known_candidate_count")
+        for method in methods
+    }
+    distinct_original_counts = {value for value in original_counts.values() if value is not None}
+    sample_count = len(matched)
+    return {
+        "version": "ADAPTIVE_ENTRY_FAIR_COHORT_AUDIT_1.0",
+        "status": "READY" if sample_count else "UNAVAILABLE_NO_MATCHED_COHORT",
+        "method": "RECOMPUTED_FROM_PERSISTED_SAME_SETUP_EARLY_DELAYED_AND_ADAPTIVE_CASES",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "candidate_count": len(adaptive_cases),
+        "walk_forward_decision_count": eligible_count,
+        "warmup_or_ineligible_count": not_eligible_count,
+        "missing_fixed_case_count": missing_fixed_case_count,
+        "unresolved_excluded_count": unresolved_excluded_count,
+        "matched_oos_candidate_count": sample_count,
+        "matched_cohort_policy": (
+            "Include only candidates with a walk-forward adaptive decision and a known result for "
+            "Early, Pullback 25%, Pullback 38.2%, Pullback 50%, and the adaptive selected method. "
+            "Resolved STOP=-1R, resolved TP1=the method's RR1, and explicitly known no-entry=0R. "
+            "Unresolved, open, ambiguous, truncated and data-gap outcomes are excluded."
+        ),
+        "reward_proxy_policy": (
+            "TP1-only diagnostic R proxy; no realized PnL, partial exits, TP2 management, fees, spread, "
+            "slippage, queue position or verified exchange fills."
+        ),
+        "original_method_specific_known_candidate_counts": original_counts,
+        "original_method_specific_denominators_differ": len(distinct_original_counts) > 1,
+        "methods": {
+            method: summarize(method)
+            for method in (*methods, "ADAPTIVE")
+        },
+        "verified_fill_count": 0,
+        "interpretation": (
+            "This is an apples-to-apples retrospective diagnostic on the same OOS setup IDs. "
+            "The adaptive selector itself remains chronological and uses prior outcomes only; this "
+            "matched-cohort restriction is applied after decisions solely to compare observed results."
+        ),
+    }
+
+
+def build_panel(audit: dict, recovery: dict, fairness: dict) -> str:
     edge = audit.get("outcomes_by_far_edge") or {}
     diagnosis = audit.get("stop_diagnosis_detail") or {}
     outcomes = recovery.get("pre_stop_metrics_by_outcome") or {}
@@ -489,6 +655,28 @@ def build_panel(audit: dict, recovery: dict) -> str:
         if isinstance(value, float):
             return f"{value:.2f}"
         return html.escape(str(value))
+
+    fairness_methods = fairness.get("methods") or {}
+    fairness_rows = []
+    for method, label in (
+        ("EARLY", "Early"),
+        ("PULLBACK_25", "Pullback 25%"),
+        ("PULLBACK_38P2", "Pullback 38.2%"),
+        ("PULLBACK_50", "Pullback 50%"),
+        ("ADAPTIVE", "Adaptive walk-forward"),
+    ):
+        item = fairness_methods.get(method) or {}
+        fairness_rows.append(
+            "<tr><td>" + label + "</td><td>" + cell(item.get("candidate_count"))
+            + "</td><td>" + cell(item.get("trade_count"))
+            + "</td><td>" + cell(item.get("no_trade_count"))
+            + "</td><td>" + cell(item.get("stop_count"))
+            + "</td><td>" + cell(item.get("tp1_count"))
+            + "</td><td>" + cell(item.get("missed_tp1_before_entry_count"))
+            + "</td><td>" + cell(item.get("cumulative_reward_r_proxy")) + "R</td><td>"
+            + cell(item.get("mean_reward_r_proxy_per_candidate")) + "R</td><td>"
+            + cell(item.get("stop_rate_pct_of_resolved_trades")) + "%</td></tr>"
+        )
 
     rows = []
     for key, label in (
@@ -593,6 +781,17 @@ def build_panel(audit: dict, recovery: dict) -> str:
         '<div class="tablewrap"><table><thead><tr><th>Entry cohort</th><th>Cases</th><th>Stop</th><th>TP1 reached</th><th>Unresolved</th><th>Stop % of resolved</th><th>Median adverse price vs open</th><th>Median RR1 · saved fill</th><th>Median RR1 · open proxy</th><th>Median ΔRR1</th></tr></thead><tbody>',
         "".join(rows),
         "</tbody></table></div>",
+        "<h3>Adaptive Entry fairness check · " + cell(fairness.get("matched_oos_candidate_count")) + " identical OOS setups</h3>",
+        "<p>Matched cohort: " + cell(fairness.get("walk_forward_decision_count")) + " adaptive-eligible decisions, minus "
+        + cell(fairness.get("unresolved_excluded_count")) + " setups with at least one unresolved method; "
+        + cell(fairness.get("warmup_or_ineligible_count")) + " warm-up/ineligible cases are excluded. "
+        + "Every row below uses the same setup IDs and the same STOP=-1R / TP1=RR1 / known no-entry=0R policy.</p>",
+        '<div class="tablewrap"><table><thead><tr><th>Method</th><th>Same setups</th><th>Trades</th><th>No trade</th><th>Stop</th><th>TP1</th><th>TP1 missed</th><th>Cumulative R proxy</th><th>Mean R / setup</th><th>Stop % of resolved</th></tr></thead><tbody>',
+        "".join(fairness_rows),
+        "</tbody></table></div>",
+        "<p>Original method-specific known counts: " + html.escape(str(fairness.get("original_method_specific_known_candidate_counts") or {}))
+        + ". These denominators differ by method; the table above corrects that by restricting all methods to the identical matched cohort. "
+        + "Diagnostic only: 0 verified fills and no Decision Engine V2 changes.</p>",
         "<h3>Legacy Stop labels · retrospective, not independent causes · " + cell(audit.get("stop_case_count")) + " cases</h3>",
         '<div class="tablewrap"><table><thead><tr><th>Diagnosis</th><th>Cases</th><th>Far edge touched</th><th>Not touched</th><th>Median MFE before Stop (R)</th><th>Median TP1 progress before Stop</th><th>TP1 after Stop</th></tr></thead><tbody>',
         "".join(diagnosis_rows),
@@ -650,9 +849,9 @@ def build_panel(audit: dict, recovery: dict) -> str:
     ])
 
 
-def enrich_html(path: Path, audit: dict, recovery: dict) -> None:
+def enrich_html(path: Path, audit: dict, recovery: dict, fairness: dict) -> None:
     content = path.read_text(encoding="utf-8-sig")
-    panel = build_panel(audit, recovery)
+    panel = build_panel(audit, recovery, fairness)
     start = content.find(PANEL_START)
     end = content.find(PANEL_END, start) if start >= 0 else -1
     if start >= 0 and end >= 0:
@@ -755,7 +954,43 @@ def run_self_test() -> None:
     assert recovery["as_of_stop_factor_breakdowns"]["1h_structure_state"]["MIXED_SEQUENCE"]["recovered_tp1_after_stop_count"] == 1
     assert recovery["post_stop_entry_level_reclaim_watch"]["entry_level_reclaimed"]["recovered_tp1_after_stop_count"] == 1
     assert "future post_stop_tp1_reached outcome itself" in recovery["legacy_stop_diagnosis_semantics"]["critical_note"]
-    assert "does not independently prove" in build_panel(audit, recovery)
+    fairness_sample = {
+        "summary": {"entry_decision_ohlc_execution_audit": {"delayed_entry_research": {
+            "hybrid_entry_audit": {
+                "adaptive_walk_forward": {"candidate_count": 3, "walk_forward_decision_count": 2,
+                    "fixed_method_benchmarks_same_out_of_sample_cohort": {
+                        "EARLY": {"known_candidate_count": 2}, "PULLBACK_25": {"known_candidate_count": 2},
+                        "PULLBACK_38P2": {"known_candidate_count": 2}, "PULLBACK_50": {"known_candidate_count": 3}}},
+                "cases_by_setup": {
+                    "a": {key: {"early_entry_touch": True, "early_outcome_class": "STOP", "early_risk_reward_1": 2.0,
+                        "delayed_entry_price": (100.0 if key == "PULLBACK_25" else 101.0),
+                        "delayed_outcome_class": ("TP1" if key == "PULLBACK_38P2" else "STOP"),
+                        "delayed_risk_reward_1": 2.0, "delayed_outcome": "TP1_REACHED"} for key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")},
+                    "b": {key: {"early_entry_touch": True, "early_outcome_class": "TP1", "early_risk_reward_1": 1.5,
+                        "delayed_entry_price": None, "delayed_outcome_class": "UNRESOLVED",
+                        "delayed_risk_reward_1": None, "delayed_outcome": ("TP1_REACHED_BEFORE_PULLBACK_ENTRY" if key != "PULLBACK_25" else "NO_15M_CONFIRMATION_WITHIN_HORIZON")}
+                        for key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")}},
+                "adaptive_cases_by_setup": {
+                    "a": {"walk_forward_evaluation_eligible": True, "selected_result_known": True,
+                        "selected_reward_r_proxy": 2.0, "selected_trade_entered": True,
+                        "selected_outcome_class": "TP1", "selected_missed_tp1_before_entry": False},
+                    "b": {"walk_forward_evaluation_eligible": True, "selected_result_known": True,
+                        "selected_reward_r_proxy": 0.0, "selected_trade_entered": False,
+                        "selected_outcome_class": "NO_TRADE_NON_POSITIVE_EXPECTANCY", "selected_missed_tp1_before_entry": False},
+                    "c": {"walk_forward_evaluation_eligible": False, "selected_result_known": False,
+                        "selected_reward_r_proxy": None, "selected_trade_entered": False,
+                        "selected_outcome_class": "NO_TRADE_WARMUP"}}}
+        }}
+    }
+    fairness = build_adaptive_selection_fairness_audit(fairness_sample)
+    assert fairness["candidate_count"] == 3
+    assert fairness["walk_forward_decision_count"] == 2
+    assert fairness["warmup_or_ineligible_count"] == 1
+    assert fairness["matched_oos_candidate_count"] == 2
+    assert fairness["methods"]["PULLBACK_38P2"]["cumulative_reward_r_proxy"] == 2.0
+    assert fairness["methods"]["ADAPTIVE"]["cumulative_reward_r_proxy"] == 2.0
+    assert fairness["original_method_specific_denominators_differ"] is True
+    assert "does not independently prove" in build_panel(audit, recovery, fairness)
 
 
 def main() -> None:
@@ -770,10 +1005,13 @@ def main() -> None:
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
     audit = build_audit(report)
     recovery = build_post_stop_recovery_profile(report)
+    fairness = build_adaptive_selection_fairness_audit(report)
     report.setdefault("summary", {})["entry_execution_diagnostics_audit"] = audit
     report.setdefault("research_audits", {})["entry_execution_diagnostics_audit"] = audit
     report.setdefault("summary", {})["post_stop_recovery_research_audit"] = recovery
     report.setdefault("research_audits", {})["post_stop_recovery_research_audit"] = recovery
+    report.setdefault("summary", {})["adaptive_entry_fair_cohort_audit"] = fairness
+    report.setdefault("research_audits", {})["adaptive_entry_fair_cohort_audit"] = fairness
     metadata = report.setdefault("metadata", {})
     derived = metadata.setdefault("derived_replay_audits", {})
     derived["entry_execution_diagnostics_audit"] = {
@@ -796,8 +1034,18 @@ def main() -> None:
         "complete_recovered_count": recovery["complete_recovered_count"],
         "complete_no_tp1_count": recovery["complete_no_tp1_count"],
     }
+    derived["adaptive_entry_fair_cohort_audit"] = {
+        "version": fairness["version"],
+        "method": fairness["method"],
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": fairness["status"],
+        "matched_oos_candidate_count": fairness["matched_oos_candidate_count"],
+        "walk_forward_decision_count": fairness["walk_forward_decision_count"],
+        "unresolved_excluded_count": fairness["unresolved_excluded_count"],
+    }
     REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    enrich_html(REPORT_HTML, audit, recovery)
+    enrich_html(REPORT_HTML, audit, recovery, fairness)
     print(
         "Entry execution diagnostics: "
         + f"{audit['case_count']} cases, {audit['stop_case_count']} Stop cases, "
