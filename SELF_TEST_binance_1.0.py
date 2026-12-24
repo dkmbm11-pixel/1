@@ -141,7 +141,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
             updater,
         )
         self.assertIn(
-            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Market Collector + GitHub DB Backup','binance_market_collector.py','--bootstrap-days-1m')",
+            "File='RUN_LOCAL_COLLECTOR_Binance_1.0.bat';Markers=@('Binance 1.0 - Local Market Collector','binance_market_collector.py','--bootstrap-days-1m')",
             updater,
         )
         main_source = SOURCE.read_text(encoding="utf-8")
@@ -162,6 +162,12 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertIn("$installed=[System.IO.File]::ReadAllText($x.Target)", updater)
         self.assertIn("pre_update.bak", updater)
         self.assertIn("UPDATE COMPLETED SUCCESSFULLY", updater)
+        collector_launcher = Path(__file__).with_name("RUN_LOCAL_COLLECTOR_Binance_1.0.bat").read_text(
+            encoding="utf-8-sig"
+        )
+        self.assertIn("title Binance 1.0 - Local Market Collector", collector_launcher)
+        self.assertIn("binance_market_collector.py\" --bootstrap-days-1m 7 --bootstrap-days-ohlc 30", collector_launcher)
+        self.assertNotIn("binance_market_collector.py\" --local", collector_launcher)
 
     def test_v2_tp1_quality_summary_reports_watch_only_fallback_and_verified_target(self):
         fallback_summary = APP.summarize_v2_tp1_quality({

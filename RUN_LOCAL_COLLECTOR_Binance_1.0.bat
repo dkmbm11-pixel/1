@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 pushd "%~dp0"
-title Binance 1.0 - Market Collector + GitHub DB Backup
+title Binance 1.0 - Local Market Collector
 
 echo ============================================================
 echo             BINANCE 1.0 - LOCAL MARKET COLLECTOR
