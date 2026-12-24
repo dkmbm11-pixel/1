@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1021.3,
+      "age_minutes": 1026.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:09:04.826000+00:00",
+      "as_of_utc": "2026-12-24T11:14:31.176000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T11:09:04.826000+00:00"
+        "as_of_utc": "2026-12-24T11:14:31.176000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -391099,6 +391099,56 @@
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
+          },
+          "FLOW_NOT_OPPOSED_ONLY": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 69,
+              "stop_before_tp1_count": 37,
+              "tp1_reached_count": 18,
+              "unresolved_or_ambiguous_count": 14,
+              "resolved_count": 55,
+              "stop_rate_pct_of_resolved": 67.3,
+              "tp1_rate_pct_of_resolved": 32.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "excluded": {
+              "case_count": 11,
+              "stop_before_tp1_count": 7,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 9,
+              "stop_rate_pct_of_resolved": 77.8,
+              "tp1_rate_pct_of_resolved": 22.2,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "CONJUNCTIVE_OPPOSITION_VETO_ONLY": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 78,
+              "stop_before_tp1_count": 43,
+              "tp1_reached_count": 20,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 63,
+              "stop_rate_pct_of_resolved": 68.3,
+              "tp1_rate_pct_of_resolved": 31.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "excluded": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
           }
         },
         "post_entry_stop_diagnosis": {
@@ -391138,6 +391188,7 @@
           "Candidate features are frozen as-of candidate time; outcomes are joined only after each gate decision is computed.",
           "Stop rate uses only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, ambiguous and right-censored cases are shown separately and excluded from that denominator.",
           "Filter scenarios are counterfactual cohort descriptions, not promoted entry rules or evidence of causality.",
+          "Single-factor and conjunctive opposition rows are stress tests only; no candidate filter is promoted to live use.",
           "The sample is a single Replay window and is not independent out-of-sample validation.",
           "OHLC touch outcomes are not verified fills; fees, spread and slippage are not modeled."
         ],
@@ -562699,7 +562750,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1021.3,
+      "age_minutes": 1026.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -562904,7 +562955,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:09:04.826000+00:00",
+      "as_of_utc": "2026-12-24T11:14:31.176000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -564392,6 +564443,56 @@
               "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
               "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
             }
+          },
+          "FLOW_NOT_OPPOSED_ONLY": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 69,
+              "stop_before_tp1_count": 37,
+              "tp1_reached_count": 18,
+              "unresolved_or_ambiguous_count": 14,
+              "resolved_count": 55,
+              "stop_rate_pct_of_resolved": 67.3,
+              "tp1_rate_pct_of_resolved": 32.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "excluded": {
+              "case_count": 11,
+              "stop_before_tp1_count": 7,
+              "tp1_reached_count": 2,
+              "unresolved_or_ambiguous_count": 2,
+              "resolved_count": 9,
+              "stop_rate_pct_of_resolved": 77.8,
+              "tp1_rate_pct_of_resolved": 22.2,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
+          },
+          "CONJUNCTIVE_OPPOSITION_VETO_ONLY": {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": {
+              "case_count": 78,
+              "stop_before_tp1_count": 43,
+              "tp1_reached_count": 20,
+              "unresolved_or_ambiguous_count": 15,
+              "resolved_count": 63,
+              "stop_rate_pct_of_resolved": 68.3,
+              "tp1_rate_pct_of_resolved": 31.7,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "DESCRIPTIVE_SAMPLE_ONLY"
+            },
+            "excluded": {
+              "case_count": 2,
+              "stop_before_tp1_count": 1,
+              "tp1_reached_count": 0,
+              "unresolved_or_ambiguous_count": 1,
+              "resolved_count": 1,
+              "stop_rate_pct_of_resolved": 100.0,
+              "tp1_rate_pct_of_resolved": 0.0,
+              "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+              "sample_flag": "INSUFFICIENT_RESOLVED_SAMPLE"
+            }
           }
         },
         "post_entry_stop_diagnosis": {
@@ -564431,6 +564532,7 @@
           "Candidate features are frozen as-of candidate time; outcomes are joined only after each gate decision is computed.",
           "Stop rate uses only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, ambiguous and right-censored cases are shown separately and excluded from that denominator.",
           "Filter scenarios are counterfactual cohort descriptions, not promoted entry rules or evidence of causality.",
+          "Single-factor and conjunctive opposition rows are stress tests only; no candidate filter is promoted to live use.",
           "The sample is a single Replay window and is not independent out-of-sample validation.",
           "OHLC touch outcomes are not verified fills; fees, spread and slippage are not modeled."
         ],
