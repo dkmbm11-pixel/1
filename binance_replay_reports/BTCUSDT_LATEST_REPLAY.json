@@ -3736,7 +3736,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 11.9,
+      "age_minutes": 12.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3878,7 +3878,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:03:44.718000+00:00",
+      "as_of_utc": "2026-12-24T15:04:44.299000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4706,7 +4706,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 6,
           "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 1
         },
-        "as_of_utc": "2026-12-24T15:03:44.718000+00:00"
+        "as_of_utc": "2026-12-24T15:04:44.299000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -401779,7 +401779,11 @@
           "tp1_rate_pct_of_resolved": 19.51,
           "median_adverse_fill_vs_open_price": 26.525,
           "median_adverse_fill_vs_open_bps": 4.879959,
-          "max_adverse_fill_vs_open_bps": 36.7719
+          "max_adverse_fill_vs_open_bps": 36.7719,
+          "valid_rr_sensitivity_pair_count": 52,
+          "median_rr1_at_estimated_fill": 2.18798,
+          "median_rr1_at_touch_candle_open_proxy": 2.445729,
+          "median_rr1_delta_open_proxy_minus_estimated_fill": 0.285066
         },
         "FAR_EDGE_NOT_TOUCHED": {
           "case_count": 78,
@@ -401792,7 +401796,11 @@
           "tp1_rate_pct_of_resolved": 31.88,
           "median_adverse_fill_vs_open_price": 27.055,
           "median_adverse_fill_vs_open_bps": 5.28222,
-          "max_adverse_fill_vs_open_bps": 33.9586
+          "max_adverse_fill_vs_open_bps": 33.9586,
+          "valid_rr_sensitivity_pair_count": 78,
+          "median_rr1_at_estimated_fill": 2.461585,
+          "median_rr1_at_touch_candle_open_proxy": 2.788212,
+          "median_rr1_delta_open_proxy_minus_estimated_fill": 0.308275
         }
       },
       "outcomes_by_source": {
@@ -401860,7 +401868,11 @@
             "tp1_rate_pct_of_resolved": 11.76,
             "median_adverse_fill_vs_open_price": 27.515,
             "median_adverse_fill_vs_open_bps": 5.068489,
-            "max_adverse_fill_vs_open_bps": 8.7272
+            "max_adverse_fill_vs_open_bps": 8.7272,
+            "valid_rr_sensitivity_pair_count": 18,
+            "median_rr1_at_estimated_fill": 2.590407,
+            "median_rr1_at_touch_candle_open_proxy": 2.978167,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.417994
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 15,
@@ -401873,7 +401885,11 @@
             "tp1_rate_pct_of_resolved": 30.77,
             "median_adverse_fill_vs_open_price": 26.82,
             "median_adverse_fill_vs_open_bps": 5.018452,
-            "max_adverse_fill_vs_open_bps": 7.4502
+            "max_adverse_fill_vs_open_bps": 7.4502,
+            "valid_rr_sensitivity_pair_count": 15,
+            "median_rr1_at_estimated_fill": 3.257672,
+            "median_rr1_at_touch_candle_open_proxy": 3.762414,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.482117
           }
         },
         "BREAKOUT_RETEST": {
@@ -401888,7 +401904,11 @@
             "tp1_rate_pct_of_resolved": null,
             "median_adverse_fill_vs_open_price": null,
             "median_adverse_fill_vs_open_bps": null,
-            "max_adverse_fill_vs_open_bps": null
+            "max_adverse_fill_vs_open_bps": null,
+            "valid_rr_sensitivity_pair_count": 0,
+            "median_rr1_at_estimated_fill": null,
+            "median_rr1_at_touch_candle_open_proxy": null,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": null
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 2,
@@ -401901,7 +401921,11 @@
             "tp1_rate_pct_of_resolved": 50.0,
             "median_adverse_fill_vs_open_price": 33.93,
             "median_adverse_fill_vs_open_bps": 6.358509,
-            "max_adverse_fill_vs_open_bps": 6.8813
+            "max_adverse_fill_vs_open_bps": 6.8813,
+            "valid_rr_sensitivity_pair_count": 2,
+            "median_rr1_at_estimated_fill": 3.924621,
+            "median_rr1_at_touch_candle_open_proxy": 4.392037,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.467417
           }
         },
         "REVERSAL_CONFIRMED": {
@@ -401916,7 +401940,11 @@
             "tp1_rate_pct_of_resolved": 33.33,
             "median_adverse_fill_vs_open_price": 31.125,
             "median_adverse_fill_vs_open_bps": 6.188039,
-            "max_adverse_fill_vs_open_bps": 7.3215
+            "max_adverse_fill_vs_open_bps": 7.3215,
+            "valid_rr_sensitivity_pair_count": 4,
+            "median_rr1_at_estimated_fill": 3.201984,
+            "median_rr1_at_touch_candle_open_proxy": 3.485021,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.283037
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 3,
@@ -401929,7 +401957,11 @@
             "tp1_rate_pct_of_resolved": 50.0,
             "median_adverse_fill_vs_open_price": 22.19,
             "median_adverse_fill_vs_open_bps": 4.741666,
-            "max_adverse_fill_vs_open_bps": 7.8569
+            "max_adverse_fill_vs_open_bps": 7.8569,
+            "valid_rr_sensitivity_pair_count": 3,
+            "median_rr1_at_estimated_fill": 2.404965,
+            "median_rr1_at_touch_candle_open_proxy": 2.661574,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.256609
           }
         },
         "REVERSAL_EARLY": {
@@ -401944,7 +401976,11 @@
             "tp1_rate_pct_of_resolved": 25.0,
             "median_adverse_fill_vs_open_price": 25.695,
             "median_adverse_fill_vs_open_bps": 4.533728,
-            "max_adverse_fill_vs_open_bps": 36.7719
+            "max_adverse_fill_vs_open_bps": 36.7719,
+            "valid_rr_sensitivity_pair_count": 28,
+            "median_rr1_at_estimated_fill": 2.18798,
+            "median_rr1_at_touch_candle_open_proxy": 2.42958,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.241458
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 46,
@@ -401957,7 +401993,11 @@
             "tp1_rate_pct_of_resolved": 35.0,
             "median_adverse_fill_vs_open_price": 27.055,
             "median_adverse_fill_vs_open_bps": 5.030921,
-            "max_adverse_fill_vs_open_bps": 33.9586
+            "max_adverse_fill_vs_open_bps": 33.9586,
+            "valid_rr_sensitivity_pair_count": 46,
+            "median_rr1_at_estimated_fill": 2.387704,
+            "median_rr1_at_touch_candle_open_proxy": 2.639798,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.2661
           }
         },
         "TREND": {
@@ -401972,7 +402012,11 @@
             "tp1_rate_pct_of_resolved": 0.0,
             "median_adverse_fill_vs_open_price": 21.79,
             "median_adverse_fill_vs_open_bps": 4.847084,
-            "max_adverse_fill_vs_open_bps": 5.2079
+            "max_adverse_fill_vs_open_bps": 5.2079,
+            "valid_rr_sensitivity_pair_count": 2,
+            "median_rr1_at_estimated_fill": 1.92239,
+            "median_rr1_at_touch_candle_open_proxy": 2.05889,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.1365
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 12,
@@ -401985,7 +402029,11 @@
             "tp1_rate_pct_of_resolved": 16.67,
             "median_adverse_fill_vs_open_price": 31.005,
             "median_adverse_fill_vs_open_bps": 5.756405,
-            "max_adverse_fill_vs_open_bps": 22.3218
+            "max_adverse_fill_vs_open_bps": 22.3218,
+            "valid_rr_sensitivity_pair_count": 12,
+            "median_rr1_at_estimated_fill": 2.409331,
+            "median_rr1_at_touch_candle_open_proxy": 2.727129,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.384399
           }
         }
       },
@@ -570420,7 +570468,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 11.9,
+      "age_minutes": 12.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -570562,7 +570610,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:03:44.718000+00:00",
+      "as_of_utc": "2026-12-24T15:04:44.299000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -577995,7 +578043,11 @@
           "tp1_rate_pct_of_resolved": 19.51,
           "median_adverse_fill_vs_open_price": 26.525,
           "median_adverse_fill_vs_open_bps": 4.879959,
-          "max_adverse_fill_vs_open_bps": 36.7719
+          "max_adverse_fill_vs_open_bps": 36.7719,
+          "valid_rr_sensitivity_pair_count": 52,
+          "median_rr1_at_estimated_fill": 2.18798,
+          "median_rr1_at_touch_candle_open_proxy": 2.445729,
+          "median_rr1_delta_open_proxy_minus_estimated_fill": 0.285066
         },
         "FAR_EDGE_NOT_TOUCHED": {
           "case_count": 78,
@@ -578008,7 +578060,11 @@
           "tp1_rate_pct_of_resolved": 31.88,
           "median_adverse_fill_vs_open_price": 27.055,
           "median_adverse_fill_vs_open_bps": 5.28222,
-          "max_adverse_fill_vs_open_bps": 33.9586
+          "max_adverse_fill_vs_open_bps": 33.9586,
+          "valid_rr_sensitivity_pair_count": 78,
+          "median_rr1_at_estimated_fill": 2.461585,
+          "median_rr1_at_touch_candle_open_proxy": 2.788212,
+          "median_rr1_delta_open_proxy_minus_estimated_fill": 0.308275
         }
       },
       "outcomes_by_source": {
@@ -578076,7 +578132,11 @@
             "tp1_rate_pct_of_resolved": 11.76,
             "median_adverse_fill_vs_open_price": 27.515,
             "median_adverse_fill_vs_open_bps": 5.068489,
-            "max_adverse_fill_vs_open_bps": 8.7272
+            "max_adverse_fill_vs_open_bps": 8.7272,
+            "valid_rr_sensitivity_pair_count": 18,
+            "median_rr1_at_estimated_fill": 2.590407,
+            "median_rr1_at_touch_candle_open_proxy": 2.978167,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.417994
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 15,
@@ -578089,7 +578149,11 @@
             "tp1_rate_pct_of_resolved": 30.77,
             "median_adverse_fill_vs_open_price": 26.82,
             "median_adverse_fill_vs_open_bps": 5.018452,
-            "max_adverse_fill_vs_open_bps": 7.4502
+            "max_adverse_fill_vs_open_bps": 7.4502,
+            "valid_rr_sensitivity_pair_count": 15,
+            "median_rr1_at_estimated_fill": 3.257672,
+            "median_rr1_at_touch_candle_open_proxy": 3.762414,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.482117
           }
         },
         "BREAKOUT_RETEST": {
@@ -578104,7 +578168,11 @@
             "tp1_rate_pct_of_resolved": null,
             "median_adverse_fill_vs_open_price": null,
             "median_adverse_fill_vs_open_bps": null,
-            "max_adverse_fill_vs_open_bps": null
+            "max_adverse_fill_vs_open_bps": null,
+            "valid_rr_sensitivity_pair_count": 0,
+            "median_rr1_at_estimated_fill": null,
+            "median_rr1_at_touch_candle_open_proxy": null,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": null
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 2,
@@ -578117,7 +578185,11 @@
             "tp1_rate_pct_of_resolved": 50.0,
             "median_adverse_fill_vs_open_price": 33.93,
             "median_adverse_fill_vs_open_bps": 6.358509,
-            "max_adverse_fill_vs_open_bps": 6.8813
+            "max_adverse_fill_vs_open_bps": 6.8813,
+            "valid_rr_sensitivity_pair_count": 2,
+            "median_rr1_at_estimated_fill": 3.924621,
+            "median_rr1_at_touch_candle_open_proxy": 4.392037,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.467417
           }
         },
         "REVERSAL_CONFIRMED": {
@@ -578132,7 +578204,11 @@
             "tp1_rate_pct_of_resolved": 33.33,
             "median_adverse_fill_vs_open_price": 31.125,
             "median_adverse_fill_vs_open_bps": 6.188039,
-            "max_adverse_fill_vs_open_bps": 7.3215
+            "max_adverse_fill_vs_open_bps": 7.3215,
+            "valid_rr_sensitivity_pair_count": 4,
+            "median_rr1_at_estimated_fill": 3.201984,
+            "median_rr1_at_touch_candle_open_proxy": 3.485021,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.283037
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 3,
@@ -578145,7 +578221,11 @@
             "tp1_rate_pct_of_resolved": 50.0,
             "median_adverse_fill_vs_open_price": 22.19,
             "median_adverse_fill_vs_open_bps": 4.741666,
-            "max_adverse_fill_vs_open_bps": 7.8569
+            "max_adverse_fill_vs_open_bps": 7.8569,
+            "valid_rr_sensitivity_pair_count": 3,
+            "median_rr1_at_estimated_fill": 2.404965,
+            "median_rr1_at_touch_candle_open_proxy": 2.661574,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.256609
           }
         },
         "REVERSAL_EARLY": {
@@ -578160,7 +578240,11 @@
             "tp1_rate_pct_of_resolved": 25.0,
             "median_adverse_fill_vs_open_price": 25.695,
             "median_adverse_fill_vs_open_bps": 4.533728,
-            "max_adverse_fill_vs_open_bps": 36.7719
+            "max_adverse_fill_vs_open_bps": 36.7719,
+            "valid_rr_sensitivity_pair_count": 28,
+            "median_rr1_at_estimated_fill": 2.18798,
+            "median_rr1_at_touch_candle_open_proxy": 2.42958,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.241458
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 46,
@@ -578173,7 +578257,11 @@
             "tp1_rate_pct_of_resolved": 35.0,
             "median_adverse_fill_vs_open_price": 27.055,
             "median_adverse_fill_vs_open_bps": 5.030921,
-            "max_adverse_fill_vs_open_bps": 33.9586
+            "max_adverse_fill_vs_open_bps": 33.9586,
+            "valid_rr_sensitivity_pair_count": 46,
+            "median_rr1_at_estimated_fill": 2.387704,
+            "median_rr1_at_touch_candle_open_proxy": 2.639798,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.2661
           }
         },
         "TREND": {
@@ -578188,7 +578276,11 @@
             "tp1_rate_pct_of_resolved": 0.0,
             "median_adverse_fill_vs_open_price": 21.79,
             "median_adverse_fill_vs_open_bps": 4.847084,
-            "max_adverse_fill_vs_open_bps": 5.2079
+            "max_adverse_fill_vs_open_bps": 5.2079,
+            "valid_rr_sensitivity_pair_count": 2,
+            "median_rr1_at_estimated_fill": 1.92239,
+            "median_rr1_at_touch_candle_open_proxy": 2.05889,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.1365
           },
           "FAR_EDGE_NOT_TOUCHED": {
             "case_count": 12,
@@ -578201,7 +578293,11 @@
             "tp1_rate_pct_of_resolved": 16.67,
             "median_adverse_fill_vs_open_price": 31.005,
             "median_adverse_fill_vs_open_bps": 5.756405,
-            "max_adverse_fill_vs_open_bps": 22.3218
+            "max_adverse_fill_vs_open_bps": 22.3218,
+            "valid_rr_sensitivity_pair_count": 12,
+            "median_rr1_at_estimated_fill": 2.409331,
+            "median_rr1_at_touch_candle_open_proxy": 2.727129,
+            "median_rr1_delta_open_proxy_minus_estimated_fill": 0.384399
           }
         }
       },
