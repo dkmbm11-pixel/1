@@ -3036,6 +3036,92 @@ def _build_reversal_gate_outcome_separation(
             "which cases to inspect and are not predictors. No additional rule is promoted."
         ),
     }
+    def _candidate_numeric_stats(field: str, label: str) -> dict:
+        values = [
+            value for record in discriminator_records
+            if record["label"] == label
+            for value in [_reversal_gate_number(
+                record["context"].get(field, record["case"].get(field))
+            )]
+            if value is not None
+        ]
+        ordered = sorted(values)
+        if not ordered:
+            median_value = mean_value = None
+        else:
+            middle = len(ordered) // 2
+            median_value = (
+                ordered[middle] if len(ordered) % 2
+                else (ordered[middle - 1] + ordered[middle]) / 2.0
+            )
+            mean_value = math.fsum(ordered) / len(ordered)
+        return {
+            "available_count": len(ordered),
+            "missing_count": sum(1 for record in discriminator_records if record["label"] == label) - len(ordered),
+            "median": round(median_value, 3) if median_value is not None else None,
+            "mean": round(mean_value, 3) if mean_value is not None else None,
+        }
+
+    candidate_age_counts = {
+        "LOW_PROGRESS_STOP": {"AGE_1": 0, "AGE_2_PLUS": 0, "UNKNOWN": 0},
+        "TP1_WINNER": {"AGE_1": 0, "AGE_2_PLUS": 0, "UNKNOWN": 0},
+    }
+    candidate_choch_counts = {
+        timeframe: {
+            label: {"confirmed_count": 0, "not_confirmed_count": 0, "unknown_count": 0}
+            for label in ("LOW_PROGRESS_STOP", "TP1_WINNER")
+        }
+        for timeframe in ("15M", "1H")
+    }
+    for record in discriminator_records:
+        label = record["label"]
+        age_value = _reversal_gate_number(
+            record["context"].get("reversal_event_age_15m_bars")
+        )
+        age_bucket = (
+            "AGE_1" if age_value == 1
+            else "AGE_2_PLUS" if age_value is not None and age_value >= 2
+            else "UNKNOWN"
+        )
+        candidate_age_counts[label][age_bucket] += 1
+        for timeframe, field in (
+            ("15M", "choch_confirmed"),
+            ("1H", "choch_1h_confirmed"),
+        ):
+            flag = _reversal_gate_flag(record["context"].get(field))
+            key = (
+                "confirmed_count" if flag == "TRUE"
+                else "not_confirmed_count" if flag == "FALSE"
+                else "unknown_count"
+            )
+            candidate_choch_counts[timeframe][label][key] += 1
+
+    candidate_time_feature_review = {
+        "version": "REVERSAL_EARLY_CANDIDATE_TIME_FEATURE_REVIEW_1.0",
+        "diagnostic_only": True,
+        "candidate_snapshot_policy": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+        "cohort_counts": {
+            "LOW_PROGRESS_STOP": low_total,
+            "TP1_WINNER": winner_total,
+        },
+        "event_age_15m_bars": candidate_age_counts,
+        "candidate_score": {
+            label: _candidate_numeric_stats("score", label)
+            for label in ("LOW_PROGRESS_STOP", "TP1_WINNER")
+        },
+        "planned_risk_reward_1": {
+            label: _candidate_numeric_stats("risk_reward_1", label)
+            for label in ("LOW_PROGRESS_STOP", "TP1_WINNER")
+        },
+        "choch": candidate_choch_counts,
+        "research_conclusion": (
+            "NO_FILTER_PROMOTION: event age 2+ is enriched in low-progress Stops but also occurs "
+            "in TP1 winners; candidate score medians overlap; planned RR1 is not a quality proxy "
+            "because the Stop cohort has the higher median; and closed CHoCH confirmation is too "
+            "rare in this early-entry cohort to require as a hard gate. Continue collecting "
+            "independent Replay windows before changing V2 or Entry/SL/TP."
+        ),
+    }
     walk_forward_filter_audit = _build_early_reversal_filter_walk_forward(early_pairs)
     early_reversal_discriminator_audit = {
         "version": EARLY_REVERSAL_CANDIDATE_DISCRIMINATOR_SCHEMA,
@@ -3052,6 +3138,7 @@ def _build_reversal_gate_outcome_separation(
         "candidate_snapshot_status_counts": discriminator_snapshot_status_counts,
         "valid_comparison_case_count": len(discriminator_records),
         "feature_distributions": discriminator_feature_distributions,
+        "candidate_time_feature_review": candidate_time_feature_review,
         "candidate_only_filter_scenarios": discriminator_scenarios,
         "chronological_walk_forward_audit": walk_forward_filter_audit,
         "base_filter_hard_case_audit": base_filter_hard_case_audit,
@@ -4126,6 +4213,41 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + str(walk_filter_active.get("tp1_winner_retained", 0)) + "/"
         + str(walk_filter_active.get("tp1_winner_count", 0)) + " TP1 retained. Strictly earlier first-event timestamps only; this is within-window research, not external OOS."
     )
+    candidate_review = early_discriminator.get("candidate_time_feature_review") or {}
+    review_age = candidate_review.get("event_age_15m_bars") or {}
+    review_age_stop = review_age.get("LOW_PROGRESS_STOP") or {}
+    review_age_tp1 = review_age.get("TP1_WINNER") or {}
+    review_score = candidate_review.get("candidate_score") or {}
+    review_score_stop = review_score.get("LOW_PROGRESS_STOP") or {}
+    review_score_tp1 = review_score.get("TP1_WINNER") or {}
+    review_rr = candidate_review.get("planned_risk_reward_1") or {}
+    review_rr_stop = review_rr.get("LOW_PROGRESS_STOP") or {}
+    review_rr_tp1 = review_rr.get("TP1_WINNER") or {}
+    review_choch = candidate_review.get("choch") or {}
+    review_choch_15m = review_choch.get("15M") or {}
+    review_choch_1h = review_choch.get("1H") or {}
+    review_choch_15m_stop = review_choch_15m.get("LOW_PROGRESS_STOP") or {}
+    review_choch_15m_tp1 = review_choch_15m.get("TP1_WINNER") or {}
+    review_choch_1h_stop = review_choch_1h.get("LOW_PROGRESS_STOP") or {}
+    review_choch_1h_tp1 = review_choch_1h.get("TP1_WINNER") or {}
+    candidate_time_review_text = (
+        "Candidate-time review · low-progress Stop / TP1 cohorts: "
+        + str(review_age_stop.get("AGE_1", 0)) + "/" + str(review_age_stop.get("AGE_2_PLUS", 0))
+        + " Stop cases at age 1 / age 2+ vs "
+        + str(review_age_tp1.get("AGE_1", 0)) + "/" + str(review_age_tp1.get("AGE_2_PLUS", 0))
+        + " TP1 winners. Score median "
+        + str(review_score_stop.get("median", "UNKNOWN")) + " vs "
+        + str(review_score_tp1.get("median", "UNKNOWN"))
+        + "; planned RR1 median "
+        + str(review_rr_stop.get("median", "UNKNOWN")) + "R vs "
+        + str(review_rr_tp1.get("median", "UNKNOWN")) + "R. Confirmed CHoCH 15M "
+        + str(review_choch_15m_stop.get("confirmed_count", 0)) + " / "
+        + str(review_choch_15m_tp1.get("confirmed_count", 0))
+        + ", CHoCH 1H "
+        + str(review_choch_1h_stop.get("confirmed_count", 0)) + " / "
+        + str(review_choch_1h_tp1.get("confirmed_count", 0))
+        + ". " + str(candidate_review.get("research_conclusion") or "No candidate-only filter is promoted.")
+    )
     early_stop_summary = (
         "REVERSAL_EARLY Stop cases: " + str(early_stop_audit.get("stop_case_count", 0))
         + " · candidate snapshots as-of: "
@@ -4198,6 +4320,8 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "</tbody></table>",
         "<h4>Strict Event-Time Walk-Forward · Candidate Filter Shadow</h4>",
         "<p>" + _cell(walk_filter_summary) + "</p>",
+        "<h4>Candidate-Time Feature Review · Diagnostic Only</h4>",
+        "<p id=\"candidateTimeFeatureReview\">" + _cell(candidate_time_review_text) + "</p>",
         "<h4>Walk-Forward Target Audit · Shadow Only</h4>",
         "<p id=\"reversalWalkForwardTargetAuditSummary\">" + _cell(walk_validation_summary) + "</p>",
         "<table style=\""+style+"\"><thead><tr><th>Metric</th><th>Minimum</th><th>All decisions</th><th>Filter-active only</th><th>Filter-active check</th></tr></thead><tbody>",
