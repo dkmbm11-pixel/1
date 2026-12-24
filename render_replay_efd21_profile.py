@@ -2438,6 +2438,7 @@ def _build_execution_outcome_markers(report: dict) -> tuple[list[dict], dict]:
     markers = []
     tp1_count = 0
     tp2_count = 0
+    tp2_same_1m_candle_as_tp1_count = 0
     for case in cases:
         if not isinstance(case, dict):
             continue
@@ -2480,17 +2481,24 @@ def _build_execution_outcome_markers(report: dict) -> tuple[list[dict], dict]:
                 raise ValueError("TP2 outcome does not have a matching preceding TP1 record.")
             if outcome_ms is None:
                 raise ValueError("TP2 outcome is missing its terminal OHLC timestamp.")
-            if outcome_ms <= first_event_ms:
-                raise ValueError("TP2 timestamp must occur after the recorded TP1 timestamp.")
+            if outcome_ms < first_event_ms:
+                raise ValueError("TP2 timestamp cannot precede the recorded TP1 timestamp.")
             if entry_ms is not None and outcome_ms <= entry_ms:
                 raise ValueError("TP2 marker is not strictly after the estimated Entry candle.")
+            same_1m_candle = outcome_ms == first_event_ms
+            if same_1m_candle:
+                tp2_same_1m_candle_as_tp1_count += 1
             markers.append({
                 "time_ms": outcome_ms,
                 "price": target2,
-                "label": "TP2 reached (estimated OHLC touch)",
+                "label": (
+                    "TP2 same 1M candle as TP1 · order unknown"
+                    if same_1m_candle else "TP2 reached (estimated OHLC touch)"
+                ),
                 "kind": "tp2_reached",
                 "setup_id": setup_id,
                 "show_label": False,
+                "sequence_ambiguous_same_1m_candle": same_1m_candle,
                 "verified_fill": False,
             })
             tp2_count += 1
@@ -2504,6 +2512,7 @@ def _build_execution_outcome_markers(report: dict) -> tuple[list[dict], dict]:
         "case_count": len(cases),
         "tp1_marker_count": tp1_count,
         "tp2_marker_count": tp2_count,
+        "tp2_same_1m_candle_as_tp1_count": tp2_same_1m_candle_as_tp1_count,
         "total_marker_count": len(markers),
         "verified_fill_count": 0,
         "no_engine_rerun": True,
@@ -2596,7 +2605,15 @@ def _self_test_execution_outcome_markers() -> None:
                         "take_profit_1": 101, "take_profit_2": 102,
                     },
                     {
-                        "setup_id": "TP1_ONLY_CASE", "outcome": "TP1_THEN_STOP_BEFORE_TP2",
+                        {
+                        "setup_id": "SAME_1M_TP_CASE", "outcome": "TP2_REACHED_AFTER_TP1",
+                        "entry_time_utc": "2026-01-01T00:00:00+00:00",
+                        "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225780000,
+                        "outcome_time_utc": "2026-01-01T00:03:00+00:00",
+                        "take_profit_1": 103, "take_profit_2": 104,
+                    },
+                    {
+                    "setup_id": "TP1_ONLY_CASE", "outcome": "TP1_THEN_STOP_BEFORE_TP2",
                         "entry_time_utc": "2026-01-01T00:00:00+00:00",
                         "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225780000,
                         "outcome_time_utc": "2026-01-01T00:10:00+00:00",
@@ -2620,8 +2637,14 @@ def _self_test_execution_outcome_markers() -> None:
     }
     markers, audit = _build_execution_outcome_markers(sample)
     assert audit["tp1_marker_count"] == 2, audit
-    assert audit["tp2_marker_count"] == 1, audit
+    assert audit["tp2_marker_count"] == 2, audit
+    assert audit["tp2_same_1m_candle_as_tp1_count"] == 1, audit
     assert all(item["verified_fill"] is False for item in markers)
+    same_candle_tp2 = next(
+        item for item in markers
+        if item["kind"] == "tp2_reached" and item["sequence_ambiguous_same_1m_candle"]
+    )
+    assert "order unknown" in same_candle_tp2["label"]
     tp2 = next(item for item in markers if item["kind"] == "tp2_reached")
     tp1 = next(item for item in markers if item["setup_id"] == "TP2_CASE" and item["kind"] == "tp1_reached")
     assert tp2["time_ms"] > tp1["time_ms"]
