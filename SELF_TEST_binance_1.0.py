@@ -13226,6 +13226,14 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
             separation["candidate_feature_breakdowns"]["REVERSAL_EVENT_AGE_15M_BARS"]["1"]["case_count"],
             2,
         )
+        self.assertEqual(
+            separation["candidate_feature_breakdowns"]["REVERSAL_EVENT_AGE_X_SCORE"]["AGE_1|SCORE_80_OR_MORE"]["case_count"],
+            1,
+        )
+        self.assertEqual(
+            separation["candidate_feature_breakdowns"]["REVERSAL_EVENT_AGE_X_FLOW"]["AGE_1|FLOW_ALL_KNOWN_LANES_SUPPORT"]["case_count"],
+            1,
+        )
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertFalse(audit["entry_stop_logic_changed"])
 

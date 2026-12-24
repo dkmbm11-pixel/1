@@ -1821,6 +1821,33 @@ def _build_reversal_gate_outcome_separation(
         "REVERSAL_EVENT_AGE_15M_BARS": lambda case, decision: (
             (case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")
         ),
+        "REVERSAL_EVENT_AGE_X_SCORE": lambda case, decision: (
+            "AGE_" + (
+                str(int(_reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars"))))
+                if _reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")) is not None
+                else "UNKNOWN"
+            ) + "|SCORE_" + _score_band(
+                (case.get("candidate_context") or {}).get("score", case.get("score"))
+            )
+        ),
+        "REVERSAL_EVENT_AGE_X_FLOW": lambda case, decision: (
+            "AGE_" + (
+                str(int(_reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars"))))
+                if _reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")) is not None
+                else "UNKNOWN"
+            ) + "|FLOW_" + str(
+                (case.get("candidate_context") or {}).get("flow_alignment_state") or "UNKNOWN"
+            ).upper()
+        ),
+        "REVERSAL_EVENT_AGE_X_INTRADAY": lambda case, decision: (
+            "AGE_" + (
+                str(int(_reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars"))))
+                if _reversal_gate_number((case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")) is not None
+                else "UNKNOWN"
+            ) + "|INTRADAY_" + str(
+                (case.get("candidate_context") or {}).get("intraday_structure_alignment_state") or "UNKNOWN"
+            ).upper()
+        ),
     }
 
     feature_breakdowns = {}
@@ -2719,6 +2746,29 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
             + "</td></tr>"
         )
 
+    feature_breakdowns = separation.get("candidate_feature_breakdowns") or {}
+
+    def _feature_row(label: str, item: dict) -> str:
+        return (
+            "<tr><td>" + _cell(label) + "</td><td>" + _cell(item.get("case_count", 0))
+            + "</td><td>" + _cell(item.get("stop_before_tp1_count", 0))
+            + "</td><td>" + _cell(item.get("tp1_reached_count", 0))
+            + "</td><td>" + _cell(item.get("unresolved_or_ambiguous_count", 0))
+            + "</td><td>" + _cell(item.get("stop_rate_pct_of_resolved"))
+            + "</td><td>" + _cell(item.get("sample_flag", "UNKNOWN"))
+            + "</td></tr>"
+        )
+
+    joint_feature_rows = []
+    for feature_name in (
+        "REVERSAL_EVENT_AGE_X_SCORE",
+        "REVERSAL_EVENT_AGE_X_FLOW",
+        "REVERSAL_EVENT_AGE_X_INTRADAY",
+    ):
+        groups = feature_breakdowns.get(feature_name) or {}
+        for group_name, item in sorted(groups.items()):
+            joint_feature_rows.append(_feature_row(feature_name + " · " + group_name, item))
+
     outcome_rows = [
         _outcome_row("All reversal candidates", scenarios.get("BASELINE_ALL_REVERSALS") or {}),
         _outcome_row("1H/4H support only", scenarios.get("HIGHER_TIMEFRAME_PASS_ONLY") or {}),
@@ -2773,6 +2823,11 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "".join(outcome_rows),
         "</tbody></table>",
         "<p>" + _cell(separation_note) + "</p>",
+        "<h3>Freshness × Candidate Context Cross-tabs · Diagnostic</h3>",
+        "<table style=\"" + style + "\"><thead><tr><th>Candidate cohort</th><th>Cases</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Sample</th></tr></thead><tbody>",
+        "".join(joint_feature_rows),
+        "</tbody></table>",
+        "<p>Cross-tabs use frozen candidate-time context and are descriptive only; small groups are not entry rules.</p>",
         "<p>Flow uses the saved Binance 5M taker-buy quote-volume delta proxy, not anchored CoinGlass CVD. OI is contextual, not directionally gated from sign alone. CHoCH is not mandatory. No-chase must be checked at the later entry stage.</p>",
         "<p>OOS validation: NOT VALIDATED. Target 100-200 independent OOS setups; fees/spread/slippage and verified fills are not yet available.</p>",
         "<p>" + _cell(audit.get("scope_note") or "") + "</p>",
