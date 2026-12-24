@@ -954,33 +954,80 @@ def run_self_test() -> None:
     assert recovery["as_of_stop_factor_breakdowns"]["1h_structure_state"]["MIXED_SEQUENCE"]["recovered_tp1_after_stop_count"] == 1
     assert recovery["post_stop_entry_level_reclaim_watch"]["entry_level_reclaimed"]["recovered_tp1_after_stop_count"] == 1
     assert "future post_stop_tp1_reached outcome itself" in recovery["legacy_stop_diagnosis_semantics"]["critical_note"]
+    test_depths = ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+    fairness_case_a = {
+        key: {
+            "early_entry_touch": True,
+            "early_outcome_class": "STOP",
+            "early_risk_reward_1": 2.0,
+            "delayed_entry_price": 100.0,
+            "delayed_outcome_class": "TP1" if key == "PULLBACK_38P2" else "STOP",
+            "delayed_risk_reward_1": 2.0,
+            "delayed_outcome": "TP1_REACHED",
+        }
+        for key in test_depths
+    }
+    fairness_case_b = {
+        key: {
+            "early_entry_touch": True,
+            "early_outcome_class": "TP1",
+            "early_risk_reward_1": 1.5,
+            "delayed_entry_price": None,
+            "delayed_outcome_class": "UNRESOLVED",
+            "delayed_risk_reward_1": None,
+            "delayed_outcome": (
+                "NO_15M_CONFIRMATION_WITHIN_HORIZON"
+                if key == "PULLBACK_25"
+                else "TP1_REACHED_BEFORE_PULLBACK_ENTRY"
+            ),
+        }
+        for key in test_depths
+    }
     fairness_sample = {
-        "summary": {"entry_decision_ohlc_execution_audit": {"delayed_entry_research": {
-            "hybrid_entry_audit": {
-                "adaptive_walk_forward": {"candidate_count": 3, "walk_forward_decision_count": 2,
-                    "fixed_method_benchmarks_same_out_of_sample_cohort": {
-                        "EARLY": {"known_candidate_count": 2}, "PULLBACK_25": {"known_candidate_count": 2},
-                        "PULLBACK_38P2": {"known_candidate_count": 2}, "PULLBACK_50": {"known_candidate_count": 3}}},
-                "cases_by_setup": {
-                    "a": {key: {"early_entry_touch": True, "early_outcome_class": "STOP", "early_risk_reward_1": 2.0,
-                        "delayed_entry_price": (100.0 if key == "PULLBACK_25" else 101.0),
-                        "delayed_outcome_class": ("TP1" if key == "PULLBACK_38P2" else "STOP"),
-                        "delayed_risk_reward_1": 2.0, "delayed_outcome": "TP1_REACHED"} for key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")},
-                    "b": {key: {"early_entry_touch": True, "early_outcome_class": "TP1", "early_risk_reward_1": 1.5,
-                        "delayed_entry_price": None, "delayed_outcome_class": "UNRESOLVED",
-                        "delayed_risk_reward_1": None, "delayed_outcome": ("TP1_REACHED_BEFORE_PULLBACK_ENTRY" if key != "PULLBACK_25" else "NO_15M_CONFIRMATION_WITHIN_HORIZON")}
-                        for key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")}},
-                "adaptive_cases_by_setup": {
-                    "a": {"walk_forward_evaluation_eligible": True, "selected_result_known": True,
-                        "selected_reward_r_proxy": 2.0, "selected_trade_entered": True,
-                        "selected_outcome_class": "TP1", "selected_missed_tp1_before_entry": False},
-                    "b": {"walk_forward_evaluation_eligible": True, "selected_result_known": True,
-                        "selected_reward_r_proxy": 0.0, "selected_trade_entered": False,
-                        "selected_outcome_class": "NO_TRADE_NON_POSITIVE_EXPECTANCY", "selected_missed_tp1_before_entry": False},
-                    "c": {"walk_forward_evaluation_eligible": False, "selected_result_known": False,
-                        "selected_reward_r_proxy": None, "selected_trade_entered": False,
-                        "selected_outcome_class": "NO_TRADE_WARMUP"}}}
-        }}
+        "summary": {
+            "entry_decision_ohlc_execution_audit": {
+                "delayed_entry_research": {
+                    "hybrid_entry_audit": {
+                        "adaptive_walk_forward": {
+                            "candidate_count": 3,
+                            "walk_forward_decision_count": 2,
+                            "fixed_method_benchmarks_same_out_of_sample_cohort": {
+                                "EARLY": {"known_candidate_count": 2},
+                                "PULLBACK_25": {"known_candidate_count": 2},
+                                "PULLBACK_38P2": {"known_candidate_count": 2},
+                                "PULLBACK_50": {"known_candidate_count": 3},
+                            },
+                        },
+                        "cases_by_setup": {"a": fairness_case_a, "b": fairness_case_b},
+                        "adaptive_cases_by_setup": {
+                            "a": {
+                                "walk_forward_evaluation_eligible": True,
+                                "selected_result_known": True,
+                                "selected_reward_r_proxy": 2.0,
+                                "selected_trade_entered": True,
+                                "selected_outcome_class": "TP1",
+                                "selected_missed_tp1_before_entry": False,
+                            },
+                            "b": {
+                                "walk_forward_evaluation_eligible": True,
+                                "selected_result_known": True,
+                                "selected_reward_r_proxy": 0.0,
+                                "selected_trade_entered": False,
+                                "selected_outcome_class": "NO_TRADE_NON_POSITIVE_EXPECTANCY",
+                                "selected_missed_tp1_before_entry": False,
+                            },
+                            "c": {
+                                "walk_forward_evaluation_eligible": False,
+                                "selected_result_known": False,
+                                "selected_reward_r_proxy": None,
+                                "selected_trade_entered": False,
+                                "selected_outcome_class": "NO_TRADE_WARMUP",
+                            },
+                        },
+                    },
+                },
+            },
+        },
     }
     fairness = build_adaptive_selection_fairness_audit(fairness_sample)
     assert fairness["candidate_count"] == 3
