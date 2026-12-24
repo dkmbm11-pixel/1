@@ -1821,6 +1821,9 @@ def render_existing_html(
     new_lines = 'lines:(selected.price_lines||[]).filter(x=>x.kind!=="entry")'
     if old_lines in html:
         html = html.replace(old_lines, new_lines, 1)
+    entry_legend = '<span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>'
+    if entry_legend in html:
+        html = html.replace(entry_legend, '', 1)
     return html
 
 
