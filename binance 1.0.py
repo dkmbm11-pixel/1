@@ -25939,6 +25939,11 @@ renderEventHistory();
                     target_hit = target_touched(side, minute, target1)
                     entry_hit = entry_touched(side, minute, level)
 
+                    if stop_hit and target_hit and entry_hit:
+                        terminal_before_entry = "ENTRY_STOP_TP1_SAME_1M_CANDLE_AMBIGUOUS"
+                        entry_position = position
+                        selected_level = level
+                        break
                     if stop_hit and entry_hit:
                         terminal_before_entry = "ENTRY_AND_STOP_SAME_1M_CANDLE_AMBIGUOUS"
                         entry_position = position
