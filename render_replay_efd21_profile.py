@@ -1349,6 +1349,509 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
 
 
 
+
+
+REVERSAL_QUALITY_GATE_SCHEMA = "REVERSAL_QUALITY_GATE_SHADOW_1.0"
+REVERSAL_QUALITY_GATE_PANEL_START = '<div class="panel" id="reversalQualityGatePanel">'
+REVERSAL_QUALITY_GATE_PANEL_END = "<!-- END REVERSAL QUALITY GATE SHADOW -->"
+
+
+def _reversal_gate_parse_datetime_ms(value) -> int | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        text = value.strip().replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp() * 1000)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _reversal_gate_number(value) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _reversal_gate_flag(value) -> str:
+    if value is True:
+        return "TRUE"
+    if value is False:
+        return "FALSE"
+    text = str(value or "").strip().upper()
+    return text if text in {"TRUE", "FALSE"} else "UNKNOWN"
+
+
+def _reversal_gate_evaluate_case(case: dict) -> dict:
+    """Evaluate only frozen candidate-time fields; never inspect post-candidate path outcomes."""
+    context = case.get("candidate_context")
+    if not isinstance(context, dict):
+        context = {}
+
+    candidate_ms = case.get("candidate_time_ms")
+    try:
+        candidate_ms = int(candidate_ms)
+    except (TypeError, ValueError, OverflowError):
+        candidate_ms = _reversal_gate_parse_datetime_ms(case.get("candidate_time_utc"))
+
+    snapshot_ms = _reversal_gate_parse_datetime_ms(context.get("snapshot_time_utc"))
+    checks: dict[str, str] = {}
+    reasons: list[str] = []
+
+    if candidate_ms is None or snapshot_ms is None:
+        checks["AS_OF_SNAPSHOT"] = "WAIT"
+        reasons.append("MISSING_CANDIDATE_OR_SNAPSHOT_TIME")
+    elif snapshot_ms > candidate_ms:
+        checks["AS_OF_SNAPSHOT"] = "NO_TRADE"
+        reasons.append("SNAPSHOT_AFTER_CANDIDATE_LOOKAHEAD_RISK")
+    else:
+        checks["AS_OF_SNAPSHOT"] = "PASS"
+
+    sweep = _reversal_gate_flag(context.get("sweep_detected"))
+    liquidity_sweep = _reversal_gate_flag(context.get("liquidity_sweep_confirmed"))
+    if "FALSE" in {sweep, liquidity_sweep}:
+        checks["LIQUIDITY_SWEEP"] = "NO_TRADE"
+        reasons.append("SWEEP_NOT_CONFIRMED")
+    elif sweep == "TRUE" and liquidity_sweep == "TRUE":
+        checks["LIQUIDITY_SWEEP"] = "PASS"
+    else:
+        checks["LIQUIDITY_SWEEP"] = "WAIT"
+        reasons.append("SWEEP_EVIDENCE_MISSING")
+
+    event_closed = _reversal_gate_flag(context.get("event_candle_closed"))
+    reclaim = _reversal_gate_flag(context.get("reclaim_confirmed"))
+    rejection = _reversal_gate_flag(context.get("directional_rejection_confirmed"))
+    if "FALSE" in {event_closed, reclaim, rejection}:
+        checks["RECLAIM_REJECTION"] = "NO_TRADE"
+        reasons.append("CLOSED_RECLAIM_OR_REJECTION_FAILED")
+    elif event_closed == reclaim == rejection == "TRUE":
+        checks["RECLAIM_REJECTION"] = "PASS"
+    else:
+        checks["RECLAIM_REJECTION"] = "WAIT"
+        reasons.append("RECLAIM_REJECTION_EVIDENCE_MISSING")
+
+    event_ms = context.get("reversal_event_time_ms")
+    try:
+        event_ms = int(event_ms)
+    except (TypeError, ValueError, OverflowError):
+        event_ms = None
+    event_age = _reversal_gate_number(context.get("reversal_event_age_15m_bars"))
+    signal = str(context.get("v2_reversal_signal") or "").upper()
+    if candidate_ms is not None and event_ms is not None and event_ms > candidate_ms:
+        checks["FOLLOW_THROUGH"] = "NO_TRADE"
+        reasons.append("REVERSAL_EVENT_AFTER_CANDIDATE")
+    elif (
+        candidate_ms is not None
+        and event_ms is not None
+        and event_ms <= candidate_ms
+        and event_age is not None
+        and event_age >= 1
+        and "FOLLOWTHROUGH" in signal
+        and event_closed == "TRUE"
+    ):
+        checks["FOLLOW_THROUGH"] = "PASS"
+    else:
+        checks["FOLLOW_THROUGH"] = "WAIT"
+        reasons.append("FOLLOW_THROUGH_NOT_PROVEN")
+
+    flow_state = str(context.get("flow_alignment_state") or "UNKNOWN").upper()
+    try:
+        flow_known = int(context.get("flow_alignment_known_count"))
+    except (TypeError, ValueError, OverflowError):
+        flow_known = 0
+    if flow_state == "OPPOSITION_MAJORITY":
+        checks["FLOW"] = "NO_TRADE"
+        reasons.append("FLOW_OPPOSES_REVERSAL")
+    elif flow_state == "ALL_KNOWN_LANES_SUPPORT" and flow_known >= 4:
+        checks["FLOW"] = "PASS"
+    else:
+        checks["FLOW"] = "WAIT"
+        reasons.append("FLOW_NOT_FULLY_ALIGNED_OR_INCOMPLETE")
+
+    side = str(case.get("side") or context.get("side") or "").upper()
+    structure_1h = str(context.get("structure_1h") or "UNKNOWN").upper()
+    structure_4h = str(context.get("structure_4h") or "UNKNOWN").upper()
+    if side == "LONG":
+        aligned = "BULLISH_HH_HL"
+        opposite = "BEARISH_LH_LL"
+    elif side == "SHORT":
+        aligned = "BEARISH_LH_LL"
+        opposite = "BULLISH_HH_HL"
+    else:
+        aligned = opposite = "INVALID_SIDE"
+
+    h1_opposes = structure_1h == opposite
+    h4_opposes = structure_4h == opposite
+    if h1_opposes and h4_opposes:
+        checks["HIGHER_TIMEFRAME"] = "NO_TRADE"
+        reasons.append("1H_AND_4H_BOTH_STRONGLY_OPPOSE")
+    elif (
+        structure_1h == aligned
+        and structure_4h in {aligned, "RANGE_OR_MIXED"}
+    ):
+        checks["HIGHER_TIMEFRAME"] = "PASS"
+    else:
+        checks["HIGHER_TIMEFRAME"] = "WAIT"
+        reasons.append("1H_SUPPORT_OR_4H_NON_OPPOSITION_NOT_CONFIRMED")
+
+    rr = _reversal_gate_number(context.get("risk_reward_1"))
+    if rr is None:
+        checks["RISK_REWARD"] = "WAIT"
+        reasons.append("RISK_REWARD_UNKNOWN")
+    elif rr < 1.5:
+        checks["RISK_REWARD"] = "NO_TRADE"
+        reasons.append("RISK_REWARD_BELOW_1_5")
+    else:
+        checks["RISK_REWARD"] = "PASS"
+
+    stop = _reversal_gate_number(case.get("stop_loss"))
+    sweep_extreme = _reversal_gate_number(context.get("sweep_extreme"))
+    if stop is None or sweep_extreme is None or side not in {"LONG", "SHORT"}:
+        checks["STOP_INVALIDATION"] = "WAIT"
+        reasons.append("STOP_OR_SWEEP_EXTREME_UNKNOWN")
+    elif (side == "LONG" and stop < sweep_extreme) or (
+        side == "SHORT" and stop > sweep_extreme
+    ):
+        checks["STOP_INVALIDATION"] = "PASS"
+    else:
+        checks["STOP_INVALIDATION"] = "NO_TRADE"
+        reasons.append("STOP_NOT_OUTSIDE_SWEEP_INVALIDATION")
+
+    target_quality = str(context.get("target_quality_state") or "UNKNOWN").upper()
+    if target_quality == "VERIFIED_MARKET_TARGET":
+        checks["TARGET_QUALITY"] = "PASS"
+    elif target_quality in {"INVALID", "REJECTED", "NO_VALID_TARGET"}:
+        checks["TARGET_QUALITY"] = "NO_TRADE"
+        reasons.append("TARGET_QUALITY_INVALID")
+    else:
+        checks["TARGET_QUALITY"] = "WAIT"
+        reasons.append("TARGET_QUALITY_NOT_VERIFIED")
+
+    # The saved candidate snapshot cannot prove whether a later live price is being chased.
+    # This diagnostic is intentionally not included in the overall gate decision.
+    candidate_price = _reversal_gate_number(case.get("candidate_price"))
+    entry_min = _reversal_gate_number(case.get("entry_min"))
+    entry_max = _reversal_gate_number(case.get("entry_max"))
+    candidate_inside_zone = (
+        candidate_price is not None
+        and entry_min is not None
+        and entry_max is not None
+        and entry_min <= candidate_price <= entry_max
+    )
+    no_chase = {
+        "status": "NOT_PROVEN_AT_ENTRY_STAGE",
+        "candidate_inside_planned_zone": candidate_inside_zone,
+        "included_in_gate_decision": False,
+    }
+
+    required_states = list(checks.values())
+    if "NO_TRADE" in required_states:
+        decision = "NO_TRADE"
+    elif required_states and all(value == "PASS" for value in required_states):
+        decision = "PASS"
+    else:
+        decision = "WAIT"
+
+    oi_statuses = [
+        str(context.get(key) or "UNKNOWN").upper()
+        for key in ("oi_15m_status", "oi_1h_status", "oi_4h_status")
+    ]
+    oi_deltas = [
+        _reversal_gate_number(context.get(key))
+        for key in ("open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h")
+    ]
+    oi_context = (
+        "AVAILABLE_DIAGNOSTIC_ONLY"
+        if all(value == "PARSED" for value in oi_statuses) and all(value is not None for value in oi_deltas)
+        else "PARTIAL_OR_UNKNOWN"
+    )
+
+    return {
+        "decision": decision,
+        "checks": checks,
+        "reason_codes": sorted(set(reasons)),
+        "no_chase_entry_stage": no_chase,
+        "oi_context_status": oi_context,
+        "flow_alignment_state": flow_state,
+        "structure_1h": structure_1h,
+        "structure_4h": structure_4h,
+        "risk_reward_1": rr,
+        "snapshot_time_utc": context.get("snapshot_time_utc"),
+    }
+
+
+def build_reversal_quality_gate_shadow(report: dict) -> dict:
+    """Build a diagnostic shadow gate from frozen V2 reversal snapshots and persisted outcomes."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cases = execution.get("cases") or []
+    reversal_cases = [
+        case for case in cases
+        if isinstance(case, dict)
+        and str(case.get("source") or "").startswith("REVERSAL")
+    ]
+    decisions = []
+    gate_counts = {"PASS": 0, "WAIT": 0, "NO_TRADE": 0}
+    feature_counts: dict[str, dict[str, int]] = {}
+    outcomes_by_gate: dict[str, dict[str, object]] = {
+        key: {"case_count": 0, "outcome_counts": {}, "stop_before_tp1": 0,
+              "tp1_reached": 0, "tp2_reached": 0, "tp1_then_stop": 0,
+              "unresolved_or_ambiguous": 0}
+        for key in ("PASS", "WAIT", "NO_TRADE")
+    }
+
+    def _aggregate(group_cases: list[dict], group_decisions: list[dict]) -> dict:
+        statuses = {"PASS": 0, "WAIT": 0, "NO_TRADE": 0}
+        outcomes: dict[str, int] = {}
+        for case, decision in zip(group_cases, group_decisions):
+            status = decision["decision"]
+            statuses[status] = statuses.get(status, 0) + 1
+            outcome = str(case.get("outcome") or "UNKNOWN")
+            outcomes[outcome] = outcomes.get(outcome, 0) + 1
+        return {
+            "case_count": len(group_cases),
+            "gate_decisions": statuses,
+            "outcome_counts": outcomes,
+        }
+
+    for case in reversal_cases:
+        result = _reversal_gate_evaluate_case(case)
+        decision = {
+            "setup_id": case.get("setup_id"),
+            "side": str(case.get("side") or "").upper(),
+            "source": case.get("source"),
+            "candidate_time_utc": case.get("candidate_time_utc"),
+            "decision": result["decision"],
+            "checks": result["checks"],
+            "reason_codes": result["reason_codes"],
+            "no_chase_entry_stage": result["no_chase_entry_stage"],
+            "oi_context_status": result["oi_context_status"],
+            "flow_alignment_state": result["flow_alignment_state"],
+            "structure_1h": result["structure_1h"],
+            "structure_4h": result["structure_4h"],
+            "risk_reward_1": result["risk_reward_1"],
+            "snapshot_time_utc": result["snapshot_time_utc"],
+            # Outcome is diagnostic-only and is never passed to _reversal_gate_evaluate_case.
+            "outcome_diagnostic_only": case.get("outcome"),
+        }
+        decisions.append(decision)
+        gate_counts[result["decision"]] = gate_counts.get(result["decision"], 0) + 1
+        for feature, state in result["checks"].items():
+            bucket = feature_counts.setdefault(feature, {"PASS": 0, "WAIT": 0, "NO_TRADE": 0})
+            bucket[state] = bucket.get(state, 0) + 1
+
+        outcome = str(case.get("outcome") or "UNKNOWN")
+        group = outcomes_by_gate[result["decision"]]
+        group["case_count"] += 1
+        group["outcome_counts"][outcome] = group["outcome_counts"].get(outcome, 0) + 1
+        if outcome == "STOP_BEFORE_TP1":
+            group["stop_before_tp1"] += 1
+        elif outcome == "TP2_REACHED_AFTER_TP1":
+            group["tp1_reached"] += 1
+            group["tp2_reached"] += 1
+        elif outcome.startswith("TP1_"):
+            group["tp1_reached"] += 1
+            if outcome == "TP1_THEN_STOP_BEFORE_TP2":
+                group["tp1_then_stop"] += 1
+        else:
+            group["unresolved_or_ambiguous"] += 1
+
+    source_groups = {}
+    for source in ("REVERSAL_EARLY", "REVERSAL_CONFIRMED"):
+        selected = [
+            (case, decision)
+            for case, decision in zip(reversal_cases, decisions)
+            if case.get("source") == source
+        ]
+        source_groups[source] = _aggregate(
+            [item[0] for item in selected], [item[1] for item in selected]
+        )
+
+    side_groups = {}
+    for side in ("LONG", "SHORT"):
+        selected = [
+            (case, decision)
+            for case, decision in zip(reversal_cases, decisions)
+            if str(case.get("side") or "").upper() == side
+        ]
+        side_groups[side] = _aggregate(
+            [item[0] for item in selected], [item[1] for item in selected]
+        )
+
+    unique_ids = [case.get("setup_id") for case in reversal_cases if case.get("setup_id")]
+    duplicate_setup_ids = len(unique_ids) - len(set(unique_ids))
+    missing_context_count = sum(
+        1 for case in reversal_cases if not isinstance(case.get("candidate_context"), dict)
+    )
+
+    efd = execution.get("entry_failure_diagnosis") or {}
+    stop_diagnoses = efd.get("by_diagnosis") or {}
+    stop_cause_counts = {
+        key: value.get("stop_case_count")
+        for key, value in stop_diagnoses.items()
+        if isinstance(value, dict)
+    }
+
+    early = source_groups.get("REVERSAL_EARLY") or {}
+    confirmed = source_groups.get("REVERSAL_CONFIRMED") or {}
+    delayed = execution.get("delayed_entry_research") or {}
+    p50 = (delayed.get("pullback_depths") or {}).get("PULLBACK_50") or {}
+    p50_summary = {
+        key: p50.get(key)
+        for key in (
+            "candidate_count", "confirmation_count", "entry_touch_count",
+            "stop_before_tp1_count", "tp1_reached_count", "resolved_count",
+            "stop_rate_pct", "median_entry_delay_minutes", "median_risk_reward_1",
+            "paired_resolved_count", "paired_outcome_transitions",
+        )
+    } if p50 else {"status": "UNAVAILABLE"}
+
+    pass_validation = {
+        "status": "NOT_VALIDATED_OOS",
+        "gate_oos_case_count": 0,
+        "target_oos_case_count_min": 100,
+        "target_oos_case_count_max": 200,
+        "minimum_expectancy_r_after_costs": 0.20,
+        "minimum_profit_factor_after_costs": 1.30,
+        "verified_fill_count": execution.get("verified_fill_count", 0),
+        "cost_model_status": "MISSING_FEES_SPREAD_AND_SLIPPAGE",
+        "expectancy_r_after_costs": None,
+        "profit_factor_after_costs": None,
+    }
+
+    return {
+        "version": REVERSAL_QUALITY_GATE_SCHEMA,
+        "status": "PARTIAL_CONTEXT" if missing_context_count else "READY_DIAGNOSTIC_ONLY",
+        "diagnostic_only": True,
+        "shadow_only": True,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "replay_engine_rerun": False,
+        "source_revision_preserved": True,
+        "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+        "case_count": len(reversal_cases),
+        "unique_setup_id_count": len(set(unique_ids)),
+        "duplicate_setup_id_count": duplicate_setup_ids,
+        "candidate_snapshot_count": len(reversal_cases) - missing_context_count,
+        "missing_candidate_context_count": missing_context_count,
+        "gate_decisions": gate_counts,
+        "decision_counts_by_side": side_groups,
+        "decision_counts_by_source": source_groups,
+        "feature_state_counts": feature_counts,
+        "outcomes_by_gate_decision": outcomes_by_gate,
+        "stop_cause_counts_all_modules": stop_cause_counts,
+        "variant_comparison": {
+            "EARLY_BASELINE": early,
+            "CONFIRMED_BASELINE": confirmed,
+            "PULLBACK_50_DIAGNOSTIC": p50_summary,
+            "single_variant_per_setup_enforced_in_gate": True,
+            "note": (
+                "Gate decisions are one per persisted V2 reversal setup_id. Pullback 50 remains a "
+                "separate same-setup counterfactual audit; its touch counts are not added to Early "
+                "or Confirmed trade counts. Confirmed setups without their own frozen candidate "
+                "snapshot remain WAIT rather than inheriting a different setup's context."
+            ),
+        },
+        "oos_validation": pass_validation,
+        "input_semantics": {
+            "candidate_snapshot_policy": "FROZEN_CANDIDATE_CONTEXT_ONLY_SNAPSHOT_MUST_NOT_POSTDATE_CANDIDATE",
+            "flow_source": (report.get("metadata") or {}).get("flow_source"),
+            "flow_limit": (
+                "Saved flow is a Binance Spot + USD-M Futures 5M taker-buy quote-volume delta proxy; "
+                "it is not anchored CoinGlass CVD or a full independent Taker Delta archive."
+            ),
+            "oi_policy": (
+                "OI changes are retained as parsed context, not directionally gated from sign alone; "
+                "rising/falling OI without price/position context is not a directional confirmation."
+            ),
+            "choch_policy": "CHoCH is not a hard requirement in Shadow v1.",
+            "no_chase_policy": (
+                "Candidate-time price inside a planned zone is only a plan geometry check. "
+                "Actual post-candidate chase / pullback entry is not proven by this snapshot and "
+                "must be checked at the later entry stage."
+            ),
+            "outcome_policy": (
+                "STOP/TP outcomes are used only after gate decisions are frozen, for diagnostic "
+                "cohort reporting; they never feed PASS/WAIT/NO_TRADE."
+            ),
+        },
+        "limitations": [
+            "The 8 Confirmed reversal cases without a persisted candidate_context snapshot remain WAIT.",
+            "OHLC path outcomes are not verified exchange fills.",
+            "No fees, spread or slippage model is present, so expectancy and profit factor after costs are not computed.",
+            "Current Gate sample is not an independent 100-200 case OOS validation.",
+            "The saved flow source is a 5M quote-volume delta proxy, not CoinGlass-anchored CVD.",
+            "Pullback 50 remains a separate diagnostic counterfactual and is not promoted to production.",
+        ],
+        "cases": decisions,
+        "scope_note": (
+            "Diagnostic-only Shadow gate for REVERSAL_EARLY and REVERSAL_CONFIRMED setups. "
+            "The evaluator reads frozen candidate_context, candidate timestamp, planned SL and the "
+            "candidate-time risk/target fields only. The saved outcome is appended after evaluation "
+            "for cohort measurement. No Decision Engine V2 Entry/SL/TP logic is changed."
+        ),
+    }
+
+
+def build_reversal_quality_gate_panel(audit: dict) -> str:
+    counts = audit.get("gate_decisions") or {}
+    sides = audit.get("decision_counts_by_side") or {}
+    sources = audit.get("decision_counts_by_source") or {}
+    p50 = (audit.get("variant_comparison") or {}).get("PULLBACK_50_DIAGNOSTIC") or {}
+
+    def _cell(value) -> str:
+        return escape(str(value if value is not None else "UNKNOWN"))
+
+    def _summary_row(label: str, item: dict) -> str:
+        gate = item.get("gate_decisions") or {}
+        return (
+            "<tr><td>" + _cell(label) + "</td><td>" + _cell(item.get("case_count", 0))
+            + "</td><td>" + _cell(gate.get("PASS", 0)) + "</td><td>"
+            + _cell(gate.get("WAIT", 0)) + "</td><td>"
+            + _cell(gate.get("NO_TRADE", 0)) + "</td></tr>"
+        )
+
+    rows = [
+        _summary_row("LONG", sides.get("LONG") or {}),
+        _summary_row("SHORT", sides.get("SHORT") or {}),
+        _summary_row("REVERSAL_EARLY", sources.get("REVERSAL_EARLY") or {}),
+        _summary_row("REVERSAL_CONFIRMED", sources.get("REVERSAL_CONFIRMED") or {}),
+    ]
+    summary_text = (
+        "Cases: " + str(audit.get("case_count", 0))
+        + " · PASS: " + str(counts.get("PASS", 0))
+        + " · WAIT: " + str(counts.get("WAIT", 0))
+        + " · NO TRADE: " + str(counts.get("NO_TRADE", 0))
+        + " · Missing frozen snapshots: " + str(audit.get("missing_candidate_context_count", 0))
+    )
+    p50_text = (
+        "Pullback 50 diagnostic: touches " + str(p50.get("entry_touch_count", "UNKNOWN"))
+        + " · Stop " + str(p50.get("stop_before_tp1_count", "UNKNOWN"))
+        + " · TP1 " + str(p50.get("tp1_reached_count", "UNKNOWN"))
+        + " · median delay " + str(p50.get("median_entry_delay_minutes", "UNKNOWN")) + " min"
+        + " · median RR1 " + str(p50.get("median_risk_reward_1", "UNKNOWN"))
+    )
+    style = "width:100%;border-collapse:collapse;margin:8px 0"
+    return "".join([
+        REVERSAL_QUALITY_GATE_PANEL_START,
+        "<h2>Reversal Quality Gate · Shadow 1.0</h2>",
+        "<p id=\"reversalQualityGateSummary\">" + _cell(summary_text) + "</p>",
+        "<p>Shadow-only. V2 remains the sole Entry/SL/TP authority; PASS means eligible for a later entry-stage check, not a live order authorization.</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Group</th><th>Cases</th><th>PASS</th><th>WAIT</th><th>NO TRADE</th></tr></thead><tbody>",
+        "".join(rows),
+        "</tbody></table>",
+        "<p>" + _cell(p50_text) + "</p>",
+        "<p>Flow uses the saved Binance 5M taker-buy quote-volume delta proxy, not anchored CoinGlass CVD. OI is contextual, not directionally gated from sign alone. CHoCH is not mandatory. No-chase must be checked at the later entry stage.</p>",
+        "<p>OOS validation: NOT VALIDATED. Target 100-200 independent OOS setups; fees/spread/slippage and verified fills are not yet available.</p>",
+        "<p>" + _cell(audit.get("scope_note") or "") + "</p>",
+        REVERSAL_QUALITY_GATE_PANEL_END,
+    ])
+
+
 def _sum_nonnegative_counts(value) -> int | None:
     if not isinstance(value, dict):
         return None
@@ -1564,6 +2067,7 @@ def _embed_chart_data(
     html: str, audit: dict, candle_scope_audit: dict, collector_audit: dict,
     manifest_audit: dict | None = None, source_fingerprint_audit: dict | None = None,
     replay_accounting_audit: dict | None = None,
+    reversal_quality_gate_audit: dict | None = None,
 ) -> str:
     marker = "const D="
     start = html.find(marker)
@@ -1580,6 +2084,7 @@ def _embed_chart_data(
     chart_data["database_manifest_freshness_audit"] = manifest_audit or {}
     chart_data["replay_source_fingerprint_audit"] = source_fingerprint_audit or {}
     chart_data["replay_accounting_audit"] = replay_accounting_audit or {}
+    chart_data["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit or {}
     encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return html[:start] + encoded + html[end:]
 
@@ -1590,6 +2095,7 @@ def render_existing_html(
     manifest_audit: dict | None = None,
     source_fingerprint_audit: dict | None = None,
     replay_accounting_audit: dict | None = None,
+    reversal_quality_gate_audit: dict | None = None,
 ) -> str:
     collector_audit = collector_audit or {
         "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
@@ -1694,7 +2200,7 @@ def render_existing_html(
 
     html = _embed_chart_data(
         html, interaction_audit, candle_scope_audit, collector_audit, manifest_audit,
-        source_fingerprint_audit, accounting_audit,
+        source_fingerprint_audit, accounting_audit, reversal_quality_gate_audit,
     )
 
     source_fingerprint_panel = build_replay_source_fingerprint_panel(
@@ -1733,6 +2239,27 @@ def render_existing_html(
         if CHART_SCOPE_PANEL_START not in html:
             raise ValueError("Replay candle scope panel boundary is missing for accounting audit.")
         html = html.replace(CHART_SCOPE_PANEL_START, accounting_panel + CHART_SCOPE_PANEL_START, 1)
+
+
+    gate_audit = reversal_quality_gate_audit or {
+        "version": REVERSAL_QUALITY_GATE_SCHEMA,
+        "case_count": 0,
+        "gate_decisions": {"PASS": 0, "WAIT": 0, "NO_TRADE": 0},
+        "decision_counts_by_side": {},
+        "decision_counts_by_source": {},
+        "scope_note": "Reversal Quality Gate audit was not supplied.",
+    }
+    gate_panel = build_reversal_quality_gate_panel(gate_audit)
+    if REVERSAL_QUALITY_GATE_PANEL_START in html:
+        gate_start = html.find(REVERSAL_QUALITY_GATE_PANEL_START)
+        gate_end = html.find(REVERSAL_QUALITY_GATE_PANEL_END, gate_start)
+        if gate_end < 0:
+            raise ValueError("Existing Reversal Quality Gate panel has no end boundary.")
+        html = html[:gate_start] + gate_panel + html[gate_end + len(REVERSAL_QUALITY_GATE_PANEL_END):]
+    else:
+        if EFD_PANEL_START not in html:
+            raise ValueError("EFD panel boundary is missing for Reversal Quality Gate panel.")
+        html = html.replace(EFD_PANEL_START, gate_panel + EFD_PANEL_START, 1)
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -1803,6 +2330,8 @@ def render_existing_html(
         'id="stopRecoverySideStructureTable"',
         SOURCE_STRUCTURE_SCHEMA,
         EFD_SCHEMA,
+        REVERSAL_QUALITY_GATE_SCHEMA,
+        'id="reversalQualityGateSummary"',
     )
     for marker in required:
         if marker not in html:
@@ -1843,6 +2372,7 @@ def main() -> None:
     manifest_audit = build_database_manifest_freshness_audit(report, manifest)
     source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
     replay_accounting_audit = build_replay_accounting_audit(report)
+    reversal_quality_gate_audit = build_reversal_quality_gate_shadow(report)
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -1867,6 +2397,8 @@ def main() -> None:
     report.setdefault("research_audits", {})["replay_source_fingerprint_audit"] = source_fingerprint_audit
     report.setdefault("research_audits", {})["replay_accounting_audit"] = replay_accounting_audit
     summary["replay_accounting_audit"] = replay_accounting_audit
+    summary["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit
+    report.setdefault("research_audits", {})["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit
     metadata["collector_freshness_audit"] = collector_audit
     metadata["replay_required_input_coverage_audit"] = required_input_audit
     metadata["database_manifest_freshness_audit"] = manifest_audit
@@ -1937,6 +2469,19 @@ def main() -> None:
         "failed_check_count": replay_accounting_audit["failed_check_count"],
         "missing_check_count": replay_accounting_audit["missing_check_count"],
     }
+    derived["reversal_quality_gate_shadow_audit"] = {
+        "version": REVERSAL_QUALITY_GATE_SCHEMA,
+        "method": "FROZEN_CANDIDATE_CONTEXT_SHADOW_GATE_WITH_POST_DECISION_OUTCOME_COHORTS",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "status": reversal_quality_gate_audit["status"],
+        "case_count": reversal_quality_gate_audit["case_count"],
+        "candidate_snapshot_count": reversal_quality_gate_audit["candidate_snapshot_count"],
+        "missing_candidate_context_count": reversal_quality_gate_audit["missing_candidate_context_count"],
+        "gate_decisions": reversal_quality_gate_audit["gate_decisions"],
+        "oos_validation_status": (reversal_quality_gate_audit.get("oos_validation") or {}).get("status"),
+    }
     derived["chart_candle_scope_audit"] = {
         "version": candle_scope_audit["version"],
         "method": candle_scope_audit["method"],
@@ -1981,6 +2526,7 @@ def main() -> None:
         f"source_unused_mismatches={source_fingerprint_audit.get('unused_source_mismatch_count')}, "
         f"replay_accounting_status={replay_accounting_audit.get('status')}, "
         f"replay_accounting_failed={replay_accounting_audit.get('failed_check_count')}, "
+        f"reversal_gate={reversal_quality_gate_audit.get('gate_decisions')}, "
         f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
         "replay_engine_rerun=false"
     )
