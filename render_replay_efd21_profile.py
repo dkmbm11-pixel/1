@@ -4248,6 +4248,38 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + str(review_choch_1h_tp1.get("confirmed_count", 0))
         + ". " + str(candidate_review.get("research_conclusion") or "No candidate-only filter is promoted.")
     )
+    coverage_audit = audit.get("candidate_snapshot_coverage_audit") or {}
+    coverage_status = coverage_audit.get("snapshot_status_counts") or {}
+    coverage_by_source = coverage_audit.get("by_source") or {}
+    coverage_rows = []
+    for source_name, item in sorted(coverage_by_source.items()):
+        status_counts = item.get("snapshot_status_counts") or {}
+        valid_labels = item.get("valid_snapshot_label_counts") or {}
+        outcome_labels = item.get("outcome_label_counts") or {}
+        coverage_rows.append(
+            "<tr><td>" + _cell(source_name) + "</td><td>" + _cell(item.get("case_count", 0))
+            + "</td><td>" + _cell(outcome_labels.get("LOW_PROGRESS_STOP", 0))
+            + "</td><td>" + _cell(outcome_labels.get("TP1_WINNER", 0))
+            + "</td><td>" + _cell(status_counts.get("VALID_AS_OF", 0))
+            + "</td><td>" + _cell(status_counts.get("MISSING_CONTEXT", 0))
+            + "</td><td>" + _cell(status_counts.get("MISSING_TIME", 0))
+            + "</td><td>" + _cell(status_counts.get("AFTER_CANDIDATE", 0))
+            + "</td><td>" + _cell(valid_labels.get("LOW_PROGRESS_STOP", 0))
+            + "</td><td>" + _cell(valid_labels.get("TP1_WINNER", 0))
+            + "</td></tr>"
+        )
+    coverage_summary_text = (
+        str(coverage_audit.get("total_execution_case_count", 0)) + " execution cases: "
+        + str(coverage_status.get("VALID_AS_OF", 0)) + " valid frozen candidate snapshots · "
+        + str(coverage_status.get("MISSING_CONTEXT", 0)) + " missing context · "
+        + str(coverage_status.get("MISSING_TIME", 0)) + " missing timestamps · "
+        + str(coverage_status.get("AFTER_CANDIDATE", 0)) + " future-dated snapshots. "
+        + str((coverage_audit.get("valid_snapshot_comparison_counts") or {}).get("low_progress_stop_count", 0))
+        + " low-progress Stops and "
+        + str((coverage_audit.get("valid_snapshot_comparison_counts") or {}).get("tp1_winner_count", 0))
+        + " TP1 winners have valid snapshots for candidate-time comparison. "
+        + str(coverage_audit.get("interpretation") or "")
+    )
     early_stop_summary = (
         "REVERSAL_EARLY Stop cases: " + str(early_stop_audit.get("stop_case_count", 0))
         + " · candidate snapshots as-of: "
@@ -4307,6 +4339,11 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "".join(outcome_rows),
         "</tbody></table>",
         "<p>" + _cell(separation_note) + "</p>",
+        "<h3>Candidate-Time Snapshot Coverage · All Execution Modules</h3>",
+        "<p id=\"candidateSnapshotCoverageSummary\">" + _cell(coverage_summary_text) + "</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Source</th><th>Cases</th><th>Low-progress Stop</th><th>TP1 winner</th><th>Valid snapshot</th><th>Missing context</th><th>Missing time</th><th>Future snapshot</th><th>Valid low-progress</th><th>Valid TP1</th></tr></thead><tbody>",
+        "".join(coverage_rows),
+        "</tbody></table>",
         "<h3>Early Reversal Stop Outcome Attribution × Candidate Freshness · Diagnostic</h3>",
         "<p>" + _cell(early_stop_summary) + "</p>",
         "<table style=\"" + style + "\"><thead><tr><th>Event age · 15M bars</th><th>Retrospective outcome label</th><th>Stop cases</th><th>TP1 after Stop</th><th>No TP1 · complete horizon</th><th>Unknown / incomplete</th><th>Median MFE before Stop (R)</th><th>Median wick beyond Stop (R)</th></tr></thead><tbody>",
@@ -4348,6 +4385,169 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "<p>" + _cell(audit.get("scope_note") or "") + "</p>",
         REVERSAL_QUALITY_GATE_PANEL_END,
     ])
+
+
+def build_candidate_snapshot_coverage_audit(report: dict) -> dict:
+    """Audit frozen candidate-time context availability across every execution module."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cases = execution.get("cases") or []
+    if not isinstance(cases, list):
+        raise ValueError("Replay execution cases must be a list.")
+
+    tp1_outcomes = {
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+        "TP1_THEN_STOP_BEFORE_TP2",
+        "TP2_REACHED_AFTER_TP1",
+    }
+    feature_fields = (
+        "reversal_event_age_15m_bars",
+        "flow_alignment_state",
+        "intraday_structure_alignment_state",
+        "structure_1h",
+        "structure_4h",
+        "v2_daily_bias",
+        "flow_spot_15m",
+        "flow_futures_15m",
+        "choch_confirmed",
+        "choch_1h_confirmed",
+        "score",
+        "risk_reward_1",
+        "risk_pct",
+        "open_interest_delta_15m",
+        "funding_rate_percent",
+        "top_trader_positions_ratio",
+        "top_trader_accounts_ratio",
+    )
+    totals = {
+        "VALID_AS_OF": 0,
+        "MISSING_CONTEXT": 0,
+        "MISSING_TIME": 0,
+        "AFTER_CANDIDATE": 0,
+    }
+    global_labels: dict[str, int] = {}
+    by_source: dict[str, dict] = {}
+
+    def label_case(case: dict) -> str:
+        outcome = str(case.get("outcome") or "").strip().upper()
+        diagnosis = case.get("entry_failure_diagnosis")
+        diagnosis = diagnosis if isinstance(diagnosis, dict) else {}
+        diagnosis_label = str(diagnosis.get("diagnosis") or "").strip().upper()
+        if (
+            outcome == "STOP_BEFORE_TP1"
+            and diagnosis_label == "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"
+        ):
+            return "LOW_PROGRESS_STOP"
+        if outcome in tp1_outcomes:
+            return "TP1_WINNER"
+        if outcome == "STOP_BEFORE_TP1":
+            return "OTHER_STOP"
+        if outcome in {
+            "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS",
+            "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+        }:
+            return "UNRESOLVED_OR_AMBIGUOUS"
+        return "OTHER_OR_UNKNOWN"
+
+    def timestamp(value, fallback=None):
+        parsed = _execution_timestamp_ms(value)
+        if parsed is None and fallback is not None:
+            parsed = _execution_timestamp_ms(fallback)
+        return parsed
+
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        source = str(case.get("source") or "UNKNOWN").strip().upper() or "UNKNOWN"
+        outcome_label = label_case(case)
+        global_labels[outcome_label] = global_labels.get(outcome_label, 0) + 1
+        context = case.get("candidate_context")
+        if not isinstance(context, dict) or not context:
+            snapshot_status = "MISSING_CONTEXT"
+            context = {}
+        else:
+            candidate_ms = timestamp(case.get("candidate_time_ms"), case.get("candidate_time_utc"))
+            snapshot_ms = timestamp(context.get("snapshot_time_utc"))
+            if candidate_ms is None or snapshot_ms is None:
+                snapshot_status = "MISSING_TIME"
+            elif snapshot_ms > candidate_ms:
+                snapshot_status = "AFTER_CANDIDATE"
+            else:
+                snapshot_status = "VALID_AS_OF"
+        totals[snapshot_status] += 1
+
+        row = by_source.setdefault(source, {
+            "case_count": 0,
+            "outcome_label_counts": {},
+            "snapshot_status_counts": {
+                "VALID_AS_OF": 0,
+                "MISSING_CONTEXT": 0,
+                "MISSING_TIME": 0,
+                "AFTER_CANDIDATE": 0,
+            },
+            "valid_snapshot_label_counts": {},
+            "candidate_feature_nonempty_counts": {field: 0 for field in feature_fields},
+        })
+        row["case_count"] += 1
+        row["outcome_label_counts"][outcome_label] = (
+            row["outcome_label_counts"].get(outcome_label, 0) + 1
+        )
+        row["snapshot_status_counts"][snapshot_status] += 1
+        if snapshot_status == "VALID_AS_OF":
+            row["valid_snapshot_label_counts"][outcome_label] = (
+                row["valid_snapshot_label_counts"].get(outcome_label, 0) + 1
+            )
+            for field in feature_fields:
+                value = context.get(field)
+                if value is not None and str(value).strip() != "":
+                    row["candidate_feature_nonempty_counts"][field] += 1
+
+    valid_count = totals["VALID_AS_OF"]
+    missing_context_count = totals["MISSING_CONTEXT"]
+    missing_time_count = totals["MISSING_TIME"]
+    after_count = totals["AFTER_CANDIDATE"]
+    gap_count = len(cases) - valid_count
+    low_valid = sum(
+        row["valid_snapshot_label_counts"].get("LOW_PROGRESS_STOP", 0)
+        for row in by_source.values()
+    )
+    tp1_valid = sum(
+        row["valid_snapshot_label_counts"].get("TP1_WINNER", 0)
+        for row in by_source.values()
+    )
+    return {
+        "version": "CANDIDATE_TIME_SNAPSHOT_COVERAGE_1.0",
+        "status": "READY" if gap_count == 0 else "READY_WITH_COVERAGE_GAPS",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "total_execution_case_count": len(cases),
+        "snapshot_status_counts": totals,
+        "missing_or_noncausal_snapshot_count": gap_count,
+        "retrospective_outcome_label_counts": global_labels,
+        "valid_snapshot_comparison_counts": {
+            "low_progress_stop_count": low_valid,
+            "tp1_winner_count": tp1_valid,
+            "binary_comparison_case_count": low_valid + tp1_valid,
+        },
+        "by_source": by_source,
+        "feature_fields_audited": list(feature_fields),
+        "interpretation": (
+            "Candidate-time feature comparisons are permitted only for cases with a non-empty "
+            "candidate_context whose snapshot_time_utc is present and no later than candidate_time. "
+            "Outcome labels identify retrospective cohorts only and are never predictors. "
+            "Modules without frozen snapshots must not inherit filters learned from REVERSAL_EARLY. "
+            "Capture complete candidate-time snapshots for each module, then rerun Historical Replay "
+            "before evaluating cross-module filters or changing V2."
+        ),
+        "scope_note": (
+            "Coverage is measured from persisted Decision Engine V2 execution cases. This renderer "
+            "audit does not reconstruct missing historical snapshots, infer candidate-time fields "
+            "from later candles, or rerun HistoricalReplayEngine."
+        ),
+    }
 
 
 def _sum_nonnegative_counts(value) -> int | None:
@@ -4846,6 +5046,7 @@ def render_existing_html(
         EFD_SCHEMA,
         REVERSAL_QUALITY_GATE_SCHEMA,
         'id="reversalQualityGateSummary"',
+        'id="candidateSnapshotCoverageSummary"',
     )
     for marker in required:
         if marker not in html:
@@ -5176,6 +5377,8 @@ def main() -> None:
     source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
     replay_accounting_audit = build_replay_accounting_audit(report)
     reversal_quality_gate_audit = build_reversal_quality_gate_shadow(report)
+    candidate_snapshot_coverage_audit = build_candidate_snapshot_coverage_audit(report)
+    reversal_quality_gate_audit["candidate_snapshot_coverage_audit"] = candidate_snapshot_coverage_audit
     entry_stage_research_audit = build_reversal_entry_stage_audit(report)
     reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
@@ -5206,6 +5409,7 @@ def main() -> None:
     summary["reversal_entry_stage_research_audit"] = entry_stage_research_audit
     report.setdefault("research_audits", {})["reversal_entry_stage_research_audit"] = entry_stage_research_audit
     report.setdefault("research_audits", {})["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit
+    report.setdefault("research_audits", {})["candidate_snapshot_coverage_audit"] = candidate_snapshot_coverage_audit
     metadata["collector_freshness_audit"] = collector_audit
     metadata["replay_required_input_coverage_audit"] = required_input_audit
     metadata["database_manifest_freshness_audit"] = manifest_audit
@@ -5291,6 +5495,16 @@ def main() -> None:
         "decision_engine_v2_changed": False,
         "status": entry_stage_research_audit.get("status"),
         "depth_count": len(entry_stage_research_audit.get("depths") or {}),
+    }
+    derived["candidate_snapshot_coverage_audit"] = {
+        "version": candidate_snapshot_coverage_audit["version"],
+        "method": "VALIDATE_SAVED_CANDIDATE_CONTEXT_TIMESTAMP_AGAINST_CANDIDATE_TIME_BY_EXECUTION_SOURCE",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "status": candidate_snapshot_coverage_audit["status"],
+        "total_execution_case_count": candidate_snapshot_coverage_audit["total_execution_case_count"],
+        "snapshot_status_counts": candidate_snapshot_coverage_audit["snapshot_status_counts"],
+        "valid_snapshot_comparison_counts": candidate_snapshot_coverage_audit["valid_snapshot_comparison_counts"],
     }
     derived["reversal_quality_gate_shadow_audit"] = {
         "version": REVERSAL_QUALITY_GATE_SCHEMA,
