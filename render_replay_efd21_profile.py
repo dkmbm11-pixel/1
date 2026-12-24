@@ -4697,7 +4697,7 @@ def recover_candidate_contexts_from_replay_csv(report: dict, csv_text: str) -> d
             continue
         row = matches[0]
         row_time_ms = _execution_timestamp_ms(row.get("time_utc"))
-        if row_time_ms != candidate_ms or _execution_timestamp_ms(row.get("close_time_ms")) != candidate_ms:
+        if row_time_ms != candidate_ms or timestamp(row.get("close_time_ms")) != candidate_ms:
             recovery_counts["row_timestamp_mismatch"] += 1
             continue
         if str(row.get("entry_decision_source") or "").strip().upper() != source:
