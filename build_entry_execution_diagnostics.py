@@ -319,6 +319,7 @@ def run_self_test() -> None:
                     {
                         "source": "REVERSAL_EARLY", "side": "LONG",
                         "estimated_fill_price": 101.0, "entry_touch_candle_open": 100.5,
+                        "stop_loss": 95.0, "take_profit_1": 110.0,
                         "entry_open_inside_zone": True, "entry_far_edge_touched": False,
                         "outcome": STOP_OUTCOME,
                         "entry_failure_diagnosis": {"diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
@@ -329,6 +330,7 @@ def run_self_test() -> None:
                     {
                         "source": "REVERSAL_EARLY", "side": "SHORT",
                         "estimated_fill_price": 99.0, "entry_touch_candle_open": 99.5,
+                        "stop_loss": 105.0, "take_profit_1": 90.0,
                         "entry_open_inside_zone": True, "entry_far_edge_touched": True,
                         "outcome": "TP2_REACHED_AFTER_TP1", "entry_failure_diagnosis": {},
                     },
