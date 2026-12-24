@@ -22480,9 +22480,9 @@ renderEventHistory();
                 "estimated_fill_price": None,
                 "entry_touch_mode": "NO_ENTRY_ZONE_TOUCH",
                 "entry_open_inside_zone": False,
-                "entry_adverse_edge_touched": False,
+                "entry_far_edge_touched": False,
                 "entry_touch_candle_open": None,
-                "entry_adverse_edge_price": None,
+                "entry_far_edge_price": None,
                 "entry_time_utc": None,
                 "outcome_time_utc": None,
                 "bars_to_entry": None,
@@ -22580,19 +22580,19 @@ renderEventHistory();
                         continue
                     fill_position = position
                     open_inside_zone = entry_min <= candle["open"] <= entry_max
-                    adverse_edge = entry_max if side == "LONG" else entry_min
-                    adverse_edge_touched = (
-                        candle["low"] <= adverse_edge
-                        if side == "LONG" else candle["high"] >= adverse_edge
+                    far_edge = entry_min if side == "LONG" else entry_max
+                    far_edge_touched = (
+                        candle["low"] <= far_edge
+                        if side == "LONG" else candle["high"] >= far_edge
                     )
                     case["entry_touch_mode"] = (
                         "OPEN_INSIDE_ENTRY_ZONE" if open_inside_zone
                         else "INTRABAR_ZONE_TOUCH"
                     )
                     case["entry_open_inside_zone"] = bool(open_inside_zone)
-                    case["entry_adverse_edge_touched"] = bool(adverse_edge_touched)
+                    case["entry_far_edge_touched"] = bool(far_edge_touched)
                     case["entry_touch_candle_open"] = candle["open"]
-                    case["entry_adverse_edge_price"] = adverse_edge
+                    case["entry_far_edge_price"] = far_edge
                     stop_touch = touched(side, candle, stop, "STOP")
                     tp1_touch = touched(side, candle, target1, "TARGET")
                     tp2_touch = touched(side, candle, target2, "TARGET")
@@ -22699,8 +22699,8 @@ renderEventHistory();
                     "estimated_entry_zone_touched_count": 0,
                     "entry_open_inside_zone_count": 0,
                     "entry_intrabar_zone_touch_count": 0,
-                    "entry_adverse_edge_touched_count": 0,
-                    "entry_zone_touch_without_adverse_edge_count": 0,
+                    "entry_far_edge_touched_count": 0,
+                    "entry_zone_touch_without_far_edge_count": 0,
                     "outcome_counts": {},
                     "stop_before_tp1_count": 0,
                     "tp1_reached_count": 0,
@@ -22724,10 +22724,10 @@ renderEventHistory();
                         group["entry_open_inside_zone_count"] += 1
                     elif case.get("entry_touch_mode") == "INTRABAR_ZONE_TOUCH":
                         group["entry_intrabar_zone_touch_count"] += 1
-                    if case.get("entry_adverse_edge_touched"):
-                        group["entry_adverse_edge_touched_count"] += 1
+                    if case.get("entry_far_edge_touched"):
+                        group["entry_far_edge_touched_count"] += 1
                     else:
-                        group["entry_zone_touch_without_adverse_edge_count"] += 1
+                        group["entry_zone_touch_without_far_edge_count"] += 1
                 if outcome == "STOP_BEFORE_TP1":
                     group["stop_before_tp1_count"] += 1
                 if outcome in (
@@ -22768,8 +22768,8 @@ renderEventHistory();
                         round(100.0 * group["entry_open_inside_zone_count"] / group["estimated_entry_zone_touched_count"], 2)
                         if group["estimated_entry_zone_touched_count"] else None
                     ),
-                    "adverse_edge_touch_rate_of_entry_touches": (
-                        round(100.0 * group["entry_adverse_edge_touched_count"] / group["estimated_entry_zone_touched_count"], 2)
+                    "far_edge_touch_rate_of_entry_touches": (
+                        round(100.0 * group["entry_far_edge_touched_count"] / group["estimated_entry_zone_touched_count"], 2)
                         if group["estimated_entry_zone_touched_count"] else None
                     ),
                     "tp1_reached_rate_of_resolved_outcomes": (
@@ -22892,20 +22892,20 @@ renderEventHistory();
             "entry_intrabar_zone_touch_count": sum(
                 1 for item in cases if item.get("entry_touch_mode") == "INTRABAR_ZONE_TOUCH"
             ),
-            "entry_adverse_edge_touched_count": sum(
-                1 for item in cases if item.get("entry_adverse_edge_touched")
+            "entry_far_edge_touched_count": sum(
+                1 for item in cases if item.get("entry_far_edge_touched")
             ),
-            "entry_zone_touch_without_adverse_edge_count": sum(
+            "entry_zone_touch_without_far_edge_count": sum(
                 1 for item in cases
                 if item.get("estimated_fill_price") is not None
-                and not item.get("entry_adverse_edge_touched")
+                and not item.get("entry_far_edge_touched")
             ),
             "entry_touch_mode_counts": {
                 mode: sum(1 for item in cases if item.get("entry_touch_mode") == mode)
                 for mode in ("OPEN_INSIDE_ENTRY_ZONE", "INTRABAR_ZONE_TOUCH", "NO_ENTRY_ZONE_TOUCH")
             },
-            "entry_adverse_edge_touch_rate_pct": (
-                round(100.0 * sum(1 for item in cases if item.get("entry_adverse_edge_touched"))
+            "entry_far_edge_touch_rate_pct": (
+                round(100.0 * sum(1 for item in cases if item.get("entry_far_edge_touched"))
                       / sum(1 for item in cases if item.get("estimated_fill_price") is not None), 2)
                 if any(item.get("estimated_fill_price") is not None for item in cases) else None
             ),
@@ -22922,7 +22922,7 @@ renderEventHistory();
                     "The candidate signal candle is always excluded."
                 ),
                 "Entry touch is an estimated zone interaction, not a verified exchange fill or queue execution.",
-                "The adverse Entry-zone edge is used as the conservative reference price.",
+                "The conservative reference price uses the upper Entry-zone edge for LONG and lower Entry-zone edge for SHORT; far-edge contact is audited separately.",
                 "If Entry and SL/TP are touched in the same execution candle, their order is AMBIGUOUS.",
                 "A missing 1M interval truncates the audit at the first gap; later candles are not used across the gap.",
                 "No queue position, spread, slippage, fees, partial fills or PnL are simulated.",

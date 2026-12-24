@@ -1262,9 +1262,9 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertFalse(case["verified_fill"])
         self.assertEqual(case["entry_touch_mode"], "INTRABAR_ZONE_TOUCH")
         self.assertFalse(case["entry_open_inside_zone"])
-        self.assertTrue(case["entry_adverse_edge_touched"])
+        self.assertTrue(case["entry_far_edge_touched"])
         self.assertEqual(result["entry_intrabar_zone_touch_count"], 1)
-        self.assertEqual(result["entry_adverse_edge_touched_count"], 1)
+        self.assertEqual(result["entry_far_edge_touched_count"], 1)
         self.assertEqual(result["verified_fill_count"], 0)
 
     def test_1m_entry_touch_audit_distinguishes_open_inside_zone_from_adverse_edge_touch(self):
@@ -1287,10 +1287,10 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         case = result["cases"][0]
         self.assertEqual(case["entry_touch_mode"], "OPEN_INSIDE_ENTRY_ZONE")
         self.assertTrue(case["entry_open_inside_zone"])
-        self.assertFalse(case["entry_adverse_edge_touched"])
+        self.assertFalse(case["entry_far_edge_touched"])
         self.assertEqual(result["entry_open_inside_zone_count"], 1)
-        self.assertEqual(result["entry_adverse_edge_touched_count"], 0)
-        self.assertEqual(result["entry_zone_touch_without_adverse_edge_count"], 1)
+        self.assertEqual(result["entry_far_edge_touched_count"], 0)
+        self.assertEqual(result["entry_zone_touch_without_far_edge_count"], 1)
         self.assertEqual(result["entry_touch_mode_counts"]["OPEN_INSIDE_ENTRY_ZONE"], 1)
 
     def test_1m_execution_audit_stops_at_first_missing_minute_instead_of_using_later_prices(self):
