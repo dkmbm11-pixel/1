@@ -2027,7 +2027,7 @@ def _build_early_reversal_filter_walk_forward(early_pairs: list[tuple[dict, dict
         }
 
     decisions = []
-    selected_rule_counts = {"ALL_WARMUP": 0, "ALL_NO_FILTER_EVIDENCE": 0}
+    selected_rule_counts = {"ALL_WARMUP": 0, "ALL_NO_FILTER_EVIDENCE": 0, "ALL": 0}
     selected_rule_counts.update({name: 0 for name in predicates})
     history_ready_count = 0
     same_time_groups = {}
