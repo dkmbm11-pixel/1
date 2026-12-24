@@ -2787,6 +2787,10 @@ class HistoricalReplayTests(unittest.TestCase):
                     "v2_daily_bias": "BEARISH", "v2_trend_state": "ENTRY_CANDIDATE",
                     "v2_funding_rate_percent": 0.01,
                     "futures_flow_1h_sign": "BEARISH",
+                    "spot_flow_15m_alignment": "OPPOSED",
+                    "spot_flow_1h_alignment": "ALIGNED",
+                    "futures_flow_15m_alignment": "OPPOSED",
+                    "futures_flow_1h_alignment": "OPPOSED",
                 },
             },
             {
@@ -2798,6 +2802,10 @@ class HistoricalReplayTests(unittest.TestCase):
                     "v2_daily_bias": "BULLISH", "v2_trend_state": "ENTRY_CANDIDATE",
                     "v2_funding_rate_percent": 0.02,
                     "futures_flow_1h_sign": "BULLISH",
+                    "spot_flow_15m_alignment": "ALIGNED",
+                    "spot_flow_1h_alignment": "ALIGNED",
+                    "futures_flow_15m_alignment": "ALIGNED",
+                    "futures_flow_1h_alignment": "ALIGNED",
                 },
             },
             {
@@ -2829,6 +2837,22 @@ class HistoricalReplayTests(unittest.TestCase):
         )
         self.assertEqual(
             audit["by_module_and_factor"]["TREND"]["futures_flow_1h_sign"]["BULLISH"]["tp1_first_count"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["spot_flow_15m_alignment"]["OPPOSED"]["stop_first_count"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["spot_flow_1h_alignment"]["ALIGNED"]["tp1_first_count"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["futures_flow_15m_alignment"]["OPPOSED"]["stop_first_count"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_module_and_factor"]["TREND"]["futures_flow_1h_alignment"]["ALIGNED"]["tp1_first_count"],
             1,
         )
         self.assertFalse(audit["decision_engine_v2_changed"])
