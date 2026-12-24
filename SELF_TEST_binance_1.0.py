@@ -13175,6 +13175,56 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertFalse(audit["entry_stop_logic_changed"])
 
+    def test_reversal_freshness_cohorts_use_frozen_candidate_age_and_do_not_change_gate(self):
+        fresh_win = self._valid_case()
+        fresh_win["setup_id"] = "REVERSAL:LONG:FRESH_WIN"
+        fresh_win["candidate_context"]["reversal_event_age_15m_bars"] = 1
+        fresh_win["candidate_context"]["score"] = 85
+        fresh_win["outcome"] = "TP2_REACHED_AFTER_TP1"
+
+        fresh_stop = self._valid_case()
+        fresh_stop["setup_id"] = "REVERSAL:LONG:FRESH_STOP"
+        fresh_stop["candidate_context"]["reversal_event_age_15m_bars"] = 1
+        fresh_stop["candidate_context"]["score"] = 70
+        fresh_stop["outcome"] = "STOP_BEFORE_TP1"
+
+        stale_win = self._valid_case()
+        stale_win["setup_id"] = "REVERSAL:LONG:STALE_WIN"
+        stale_win["candidate_context"]["reversal_event_age_15m_bars"] = 2
+        stale_win["candidate_context"]["score"] = 85
+        stale_win["outcome"] = "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"
+
+        stale_stop = self._valid_case()
+        stale_stop["setup_id"] = "REVERSAL:LONG:STALE_STOP"
+        stale_stop["candidate_context"]["reversal_event_age_15m_bars"] = 2
+        stale_stop["candidate_context"]["score"] = 70
+        stale_stop["outcome"] = "STOP_BEFORE_TP1"
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([fresh_win, fresh_stop, stale_win, stale_stop])
+        )
+        separation = audit["outcome_separation_audit"]
+        scenarios = separation["candidate_filter_scenarios"]
+        fresh = scenarios["FRESH_REVERSAL_EVENT_AGE_1_ONLY"]
+        stale = scenarios["REVERSAL_EVENT_AGE_2_PLUS_ONLY"]
+        fresh_high_score = scenarios["FRESH_AGE_1_AND_SCORE_80_PLUS"]
+
+        self.assertEqual(audit["gate_decisions"], {"PASS": 4, "WAIT": 0, "NO_TRADE": 0})
+        self.assertEqual(fresh["retained"]["case_count"], 2)
+        self.assertEqual(fresh["retained"]["stop_before_tp1_count"], 1)
+        self.assertEqual(fresh["retained"]["tp1_reached_count"], 1)
+        self.assertEqual(stale["retained"]["case_count"], 2)
+        self.assertEqual(stale["retained"]["stop_before_tp1_count"], 1)
+        self.assertEqual(stale["retained"]["tp1_reached_count"], 1)
+        self.assertEqual(fresh_high_score["retained"]["case_count"], 1)
+        self.assertEqual(fresh_high_score["retained"]["tp1_reached_count"], 1)
+        self.assertEqual(
+            separation["candidate_feature_breakdowns"]["REVERSAL_EVENT_AGE_15M_BARS"]["1"]["case_count"],
+            2,
+        )
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
     def test_both_higher_timeframes_opposing_produces_no_trade(self):
         case = self._valid_case()
         case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
