@@ -1696,6 +1696,14 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
     missing_context_count = sum(
         1 for case in reversal_cases if not isinstance(case.get("candidate_context"), dict)
     )
+    missing_context_by_source = {
+        source: sum(
+            1 for case in reversal_cases
+            if case.get("source") == source
+            and not isinstance(case.get("candidate_context"), dict)
+        )
+        for source in ("REVERSAL_EARLY", "REVERSAL_CONFIRMED")
+    }
 
     efd = execution.get("entry_failure_diagnosis") or {}
     stop_diagnoses = efd.get("by_diagnosis") or {}
@@ -1759,6 +1767,7 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
         "duplicate_setup_id_count": duplicate_setup_ids,
         "candidate_snapshot_count": len(reversal_cases) - missing_context_count,
         "missing_candidate_context_count": missing_context_count,
+        "missing_candidate_context_by_source": missing_context_by_source,
         "gate_decisions": gate_counts,
         "decision_counts_by_side": side_groups,
         "decision_counts_by_source": source_groups,
@@ -1807,7 +1816,11 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
             ),
         },
         "limitations": [
-            "The 8 Confirmed reversal cases without a persisted candidate_context snapshot remain WAIT.",
+            *[
+                f"{count} {source} setups without a persisted candidate_context snapshot remain WAIT."
+                for source, count in missing_context_by_source.items()
+                if count
+            ],
             "OHLC path outcomes are not verified exchange fills.",
             "No fees, spread or slippage model is present, so expectancy and profit factor after costs are not computed.",
             "Current Gate sample is not an independent 100-200 case OOS validation.",
