@@ -1855,7 +1855,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 592.4,
+      "age_minutes": 594.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -2060,7 +2060,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T04:00:12.866000+00:00",
+      "as_of_utc": "2026-12-24T04:02:08.836000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -2876,7 +2876,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T04:00:12.866000+00:00"
+        "as_of_utc": "2026-12-24T04:02:08.836000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -383665,9 +383665,35 @@
           "paired_outcome_transitions": {
             "BASELINE_STOP_TO_DELAYED_STOP": 22,
             "BASELINE_TP1_TO_DELAYED_TP1": 10
+          },
+          "by_side": {
+            "LONG": {
+              "candidate_count": 37,
+              "confirmation_count": 30,
+              "entry_touch_count": 22,
+              "stop_before_tp1_count": 13,
+              "tp1_reached_count": 4,
+              "resolved_count": 17,
+              "stop_rate_pct": 76.47,
+              "median_entry_delay_minutes": 64.5,
+              "median_risk_reward_1": 2.359
+            },
+            "SHORT": {
+              "candidate_count": 36,
+              "confirmation_count": 29,
+              "entry_touch_count": 20,
+              "stop_before_tp1_count": 9,
+              "tp1_reached_count": 6,
+              "resolved_count": 15,
+              "stop_rate_pct": 60.0,
+              "median_entry_delay_minutes": 58.5,
+              "median_risk_reward_1": 2.3091
+            }
           }
         },
-        "single_variant_per_setup_enforced_in_gate": true,
+        "one_gate_decision_per_setup_id": true,
+        "variant_selection_status": "NOT_YET_ASSIGNED_ACROSS_EARLY_CONFIRMED_AND_P50",
+        "variant_selection_blocker": "Confirmed setups do not yet carry a stable parent reversal-event ID linked to the Early candidate. Do not pair by nearest timestamp or count Early and Confirmed as independent opportunities until identity linkage is proven.",
         "note": "Gate decisions are one per persisted V2 reversal setup_id. Pullback 50 remains a separate same-setup counterfactual audit; its touch counts are not added to Early or Confirmed trade counts. Confirmed setups without their own frozen candidate snapshot remain WAIT rather than inheriting a different setup's context."
       },
       "oos_validation": {
@@ -551050,7 +551076,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 592.4,
+      "age_minutes": 594.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -551255,7 +551281,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T04:00:12.866000+00:00",
+      "as_of_utc": "2026-12-24T04:02:08.836000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -552257,9 +552283,35 @@
           "paired_outcome_transitions": {
             "BASELINE_STOP_TO_DELAYED_STOP": 22,
             "BASELINE_TP1_TO_DELAYED_TP1": 10
+          },
+          "by_side": {
+            "LONG": {
+              "candidate_count": 37,
+              "confirmation_count": 30,
+              "entry_touch_count": 22,
+              "stop_before_tp1_count": 13,
+              "tp1_reached_count": 4,
+              "resolved_count": 17,
+              "stop_rate_pct": 76.47,
+              "median_entry_delay_minutes": 64.5,
+              "median_risk_reward_1": 2.359
+            },
+            "SHORT": {
+              "candidate_count": 36,
+              "confirmation_count": 29,
+              "entry_touch_count": 20,
+              "stop_before_tp1_count": 9,
+              "tp1_reached_count": 6,
+              "resolved_count": 15,
+              "stop_rate_pct": 60.0,
+              "median_entry_delay_minutes": 58.5,
+              "median_risk_reward_1": 2.3091
+            }
           }
         },
-        "single_variant_per_setup_enforced_in_gate": true,
+        "one_gate_decision_per_setup_id": true,
+        "variant_selection_status": "NOT_YET_ASSIGNED_ACROSS_EARLY_CONFIRMED_AND_P50",
+        "variant_selection_blocker": "Confirmed setups do not yet carry a stable parent reversal-event ID linked to the Early candidate. Do not pair by nearest timestamp or count Early and Confirmed as independent opportunities until identity linkage is proven.",
         "note": "Gate decisions are one per persisted V2 reversal setup_id. Pullback 50 remains a separate same-setup counterfactual audit; its touch counts are not added to Early or Confirmed trade counts. Confirmed setups without their own frozen candidate snapshot remain WAIT rather than inheriting a different setup's context."
       },
       "oos_validation": {
