@@ -10763,6 +10763,58 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         self.assertEqual([row["timestamp"] for row in merged], [1000, 2000])
         self.assertEqual(merged[0]["longShortRatio"], 1.2)
 
+    def test_metric_source_selection_audit_proves_api_precedence_and_latest_collector_usage(self):
+        captured_at = 1_800_000_000_000
+
+        def database_row(timestamp, value):
+            return {
+                "timestamp": timestamp,
+                "sumOpenInterestValue": str(value),
+                "_source_provenance": {
+                    "source_records": [{
+                        "capture_run_id": "latest-collector-run",
+                        "capture_run_status": "COLLECTOR_SUCCESS",
+                        "collector": "LOCAL_WINDOWS",
+                        "captured_at_ms": captured_at,
+                        "capture_run_link_status": "EXACT_CAPTURED_AT_MATCH",
+                    }],
+                },
+            }
+
+        database_rows = [database_row(1000, 100), database_row(2000, 200)]
+        api_rows = [
+            {"timestamp": 2000, "sumOpenInterestValue": "222"},
+            {"timestamp": 3000, "sumOpenInterestValue": "300"},
+        ]
+        merged_rows = APP.HistoricalReplayProvider._merge_historical_rows(
+            database_rows, api_rows, "timestamp",
+        )
+        audit = APP.HistoricalReplayProvider._historical_metric_source_selection_audit(
+            database_rows, api_rows, merged_rows, "timestamp",
+        )
+
+        self.assertEqual(audit["status"], "PASS")
+        self.assertEqual(audit["database_rows_selected"], 1)
+        self.assertEqual(audit["api_rows_selected"], 2)
+        self.assertEqual(audit["overlap_rows_api_preferred"], 1)
+        self.assertEqual(audit["latest_collector_capture_run_id"], "latest-collector-run")
+        self.assertEqual(audit["latest_collector_rows_in_database"], 2)
+        self.assertEqual(audit["latest_collector_rows_selected_from_database"], 1)
+        self.assertEqual(audit["latest_collector_rows_shadowed_by_api"], 1)
+        self.assertEqual(audit["merge_mismatch_count"], 0)
+        self.assertEqual(audit["failed_checks"], [])
+
+    def test_metric_source_selection_audit_fails_when_consumed_row_violates_api_precedence(self):
+        database_rows = [{"timestamp": 1000, "sumOpenInterestValue": "100"}]
+        api_rows = [{"timestamp": 1000, "sumOpenInterestValue": "110"}]
+        tampered_merged_rows = [{"timestamp": 1000, "sumOpenInterestValue": "100"}]
+        audit = APP.HistoricalReplayProvider._historical_metric_source_selection_audit(
+            database_rows, api_rows, tampered_merged_rows, "timestamp",
+        )
+        self.assertEqual(audit["status"], "FAIL")
+        self.assertEqual(audit["merge_mismatch_count"], 1)
+        self.assertIn("merged_rows_follow_api_first_precedence", audit["failed_checks"])
+
 
     def test_replay_series_uses_private_vision_cache_after_api_and_monthly_database(self):
         interval_ms = APP.HistoricalReplayProvider.INTERVAL_MS["5m"]
