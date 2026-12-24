@@ -1839,6 +1839,7 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
     return "".join([
         REVERSAL_QUALITY_GATE_PANEL_START,
         "<h2>Reversal Quality Gate · Shadow 1.0</h2>",
+        "<p>" + _cell(REVERSAL_QUALITY_GATE_SCHEMA) + "</p>",
         "<p id=\"reversalQualityGateSummary\">" + _cell(summary_text) + "</p>",
         "<p>Shadow-only. V2 remains the sole Entry/SL/TP authority; PASS means eligible for a later entry-stage check, not a live order authorization.</p>",
         "<table style=\"" + style + "\"><thead><tr><th>Group</th><th>Cases</th><th>PASS</th><th>WAIT</th><th>NO TRADE</th></tr></thead><tbody>",
