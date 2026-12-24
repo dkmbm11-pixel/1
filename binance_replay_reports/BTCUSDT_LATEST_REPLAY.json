@@ -2019,7 +2019,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 954.4,
+      "age_minutes": 959.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -2224,7 +2224,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T10:02:15.030000+00:00",
+      "as_of_utc": "2026-12-24T10:07:09.128000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -2829,23 +2829,26 @@
     "replay_source_fingerprint_audit": {
       "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
       "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
-      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "status": "FAIL",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "entry_stop_logic_changed": false,
       "source_revision": "LOCAL_SHA256:166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
       "source_revision_kind": "LOCAL_SOURCE_SHA256",
       "source_revision_check": {
-        "status": "MATCH",
+        "status": "MISMATCH",
         "recorded_local_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
-        "current_main_source_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab"
+        "current_main_source_sha256": "5643f2c7a6feedf4b318f125185467a0f95e2acd864d0e20addc44eafa1b5e10"
       },
       "source_count": 4,
-      "matched_source_count": 3,
-      "consumed_source_mismatch_count": 0,
+      "matched_source_count": 1,
+      "consumed_source_mismatch_count": 2,
       "unknown_use_mismatch_count": 0,
       "unused_source_mismatch_count": 1,
-      "consumed_source_mismatches": [],
+      "consumed_source_mismatches": [
+        "binance_1_0_py_sha256",
+        "binance_market_database_py_sha256"
+      ],
       "unknown_use_mismatches": [],
       "unused_source_mismatches": [
         "binance_vision_archive_py_sha256"
@@ -2856,9 +2859,9 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
-          "actual_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "5643f2c7a6feedf4b318f125185467a0f95e2acd864d0e20addc44eafa1b5e10",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_decision_engine_py_sha256": {
           "label": "Decision Engine V2",
@@ -2874,9 +2877,9 @@
           "path": "binance_market_database.py",
           "use_status": "USED",
           "expected_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
-          "actual_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "1b8714900f4a47e18ab9bd2cec56bcd709bafbcaa5bcfaaf6c865a00e1abc283",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_vision_archive_py_sha256": {
           "label": "Vision Archive helper",
@@ -2891,7 +2894,7 @@
       "embedded_replay_engine": {
         "expected_sha256": "21339590b6f4266fcf7660cb46b0eaf64ba5cc3c2ca8884f5ef6f81d24ad19ec",
         "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
-        "covered_by_main_source_match": true
+        "covered_by_main_source_match": false
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
     },
@@ -3040,7 +3043,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T10:02:15.030000+00:00"
+        "as_of_utc": "2026-12-24T10:07:09.128000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -3056,9 +3059,9 @@
         "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "PASS_WITH_UNUSED_MISMATCH",
-        "matched_source_count": 3,
-        "consumed_source_mismatch_count": 0,
+        "status": "FAIL",
+        "matched_source_count": 1,
+        "consumed_source_mismatch_count": 2,
         "unused_source_mismatch_count": 1
       },
       "replay_accounting_audit": {
@@ -559004,7 +559007,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 954.4,
+      "age_minutes": 959.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -559209,7 +559212,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T10:02:15.030000+00:00",
+      "as_of_utc": "2026-12-24T10:07:09.128000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -559814,23 +559817,26 @@
     "replay_source_fingerprint_audit": {
       "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
       "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
-      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "status": "FAIL",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "entry_stop_logic_changed": false,
       "source_revision": "LOCAL_SHA256:166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
       "source_revision_kind": "LOCAL_SOURCE_SHA256",
       "source_revision_check": {
-        "status": "MATCH",
+        "status": "MISMATCH",
         "recorded_local_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
-        "current_main_source_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab"
+        "current_main_source_sha256": "5643f2c7a6feedf4b318f125185467a0f95e2acd864d0e20addc44eafa1b5e10"
       },
       "source_count": 4,
-      "matched_source_count": 3,
-      "consumed_source_mismatch_count": 0,
+      "matched_source_count": 1,
+      "consumed_source_mismatch_count": 2,
       "unknown_use_mismatch_count": 0,
       "unused_source_mismatch_count": 1,
-      "consumed_source_mismatches": [],
+      "consumed_source_mismatches": [
+        "binance_1_0_py_sha256",
+        "binance_market_database_py_sha256"
+      ],
       "unknown_use_mismatches": [],
       "unused_source_mismatches": [
         "binance_vision_archive_py_sha256"
@@ -559841,9 +559847,9 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
-          "actual_sha256": "166eb1138aedb17091962cc890f04b245a3443445d6dbf65520c2d96876c91ab",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "5643f2c7a6feedf4b318f125185467a0f95e2acd864d0e20addc44eafa1b5e10",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_decision_engine_py_sha256": {
           "label": "Decision Engine V2",
@@ -559859,9 +559865,9 @@
           "path": "binance_market_database.py",
           "use_status": "USED",
           "expected_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
-          "actual_sha256": "ded513da9faa9d9de671553fc5ecd88f0a3023c8fa07eae1fb5db2dfd91c06ad",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "1b8714900f4a47e18ab9bd2cec56bcd709bafbcaa5bcfaaf6c865a00e1abc283",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_vision_archive_py_sha256": {
           "label": "Vision Archive helper",
@@ -559876,7 +559882,7 @@
       "embedded_replay_engine": {
         "expected_sha256": "21339590b6f4266fcf7660cb46b0eaf64ba5cc3c2ca8884f5ef6f81d24ad19ec",
         "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
-        "covered_by_main_source_match": true
+        "covered_by_main_source_match": false
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
     },
