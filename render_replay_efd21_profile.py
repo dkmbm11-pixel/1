@@ -2027,8 +2027,9 @@ def _build_early_reversal_filter_walk_forward(early_pairs: list[tuple[dict, dict
         }
 
     decisions = []
-    selected_rule_counts = {"ALL_WARMUP": 0, "ALL_NO_FILTER_EVIDENCE": 0, "ALL": 0}
+    selected_rule_counts = {"ALL": 0}
     selected_rule_counts.update({name: 0 for name in predicates})
+    default_reason_counts = {"WARMUP_KEEP_ALL": 0, "NO_FILTER_EVIDENCE_KEEP_ALL": 0}
     history_ready_count = 0
     same_time_groups = {}
     for item in prepared:
@@ -2085,9 +2086,9 @@ def _build_early_reversal_filter_walk_forward(early_pairs: list[tuple[dict, dict
                 )
                 selected_rule, selected_metrics = candidates[0]
             else:
-                selected_rule_counts["ALL_NO_FILTER_EVIDENCE"] += 1
+                default_reason_counts["NO_FILTER_EVIDENCE_KEEP_ALL"] += 1
         else:
-            selected_rule_counts["ALL_WARMUP"] += 1
+            default_reason_counts["WARMUP_KEEP_ALL"] += 1
 
         retained = predicates[selected_rule](item["features"]) if selected_rule != "ALL" else True
         selected_rule_counts[selected_rule] += 1
@@ -2184,8 +2185,9 @@ def _build_early_reversal_filter_walk_forward(early_pairs: list[tuple[dict, dict
         "minimum_tp1_retention_pct": minimum_tp1_retention_pct,
         "minimum_balanced_accuracy_pct": minimum_balanced_accuracy_pct,
         "history_ready_candidate_decision_count": history_ready_count,
-        "warmup_or_insufficient_history_decision_count": selected_rule_counts["ALL_WARMUP"],
-        "no_filter_evidence_decision_count": selected_rule_counts["ALL_NO_FILTER_EVIDENCE"],
+        "warmup_or_insufficient_history_decision_count": default_reason_counts["WARMUP_KEEP_ALL"],
+        "no_filter_evidence_decision_count": default_reason_counts["NO_FILTER_EVIDENCE_KEEP_ALL"],
+        "default_reason_counts": {key: value for key, value in default_reason_counts.items() if value},
         "selected_rule_counts": {
             key: value for key, value in selected_rule_counts.items() if value
         },
@@ -3418,6 +3420,22 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
         if isinstance(value, dict)
     }
     outcome_separation = _build_reversal_gate_outcome_separation(reversal_cases, decisions)
+    saved_research = report.get("research_audits") or {}
+    saved_fingerprint = saved_research.get("replay_source_fingerprint_audit") or {}
+    early_stop_payload = (
+        outcome_separation.get("post_entry_stop_diagnosis") or {}
+    ).get("early_reversal_stop_cause_audit") or {}
+    early_discriminator_payload = early_stop_payload.get("candidate_vs_tp1_discriminator_audit") or {}
+    walk_forward_payload = early_discriminator_payload.get("chronological_walk_forward_audit") or {}
+    if walk_forward_payload:
+        walk_forward_payload["source_fingerprint_status"] = saved_fingerprint.get("status", "UNKNOWN")
+        walk_forward_payload["consumed_source_mismatch_count"] = saved_fingerprint.get(
+            "consumed_source_mismatch_count", None,
+        )
+        walk_forward_payload["replay_engine_source_matches_saved_report"] = (
+            saved_fingerprint.get("status") == "PASS"
+            and saved_fingerprint.get("consumed_source_mismatch_count") == 0
+        )
 
     early = source_groups.get("REVERSAL_EARLY") or {}
     confirmed = source_groups.get("REVERSAL_CONFIRMED") or {}
@@ -3867,6 +3885,8 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + str(walk_filter.get("history_ready_candidate_decision_count", 0)) + " decisions with mature history · "
         + str(walk_filter.get("warmup_or_insufficient_history_decision_count", 0)) + " warm-up kept ALL · "
         + str(walk_filter.get("selected_rule_counts") or {})
+        + " · source fingerprint " + str(walk_filter.get("source_fingerprint_status", "UNKNOWN"))
+        + " (consumed mismatches " + str(walk_filter.get("consumed_source_mismatch_count", "UNKNOWN")) + ")"
         + ". All decisions: rejected low-progress Stops "
         + str(walk_filter_all.get("low_progress_stop_rejected", 0)) + "/"
         + str(walk_filter_all.get("low_progress_stop_count", 0)) + " ("
