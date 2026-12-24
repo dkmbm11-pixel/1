@@ -1,5 +1,7 @@
 """Focused regression tests for the standalone Binance 1.0 application."""
 import json
+import csv
+import io
 import asyncio
 import importlib.util
 import math
@@ -12585,6 +12587,175 @@ class ReplayDatabaseManifestFreshnessAuditTests(unittest.TestCase):
         self.assertEqual(missing["manifest_updated_after_replay_cutoff"], None)
         self.assertEqual(invalid_cutoff["status"], "INVALID_REPLAY_CUTOFF")
         self.assertEqual(invalid_cutoff["manifest_updated_after_replay_cutoff"], None)
+
+
+class CandidateSnapshotCsvRecoveryTests(unittest.TestCase):
+    def test_non_reversal_context_recovery_requires_unique_exact_candidate_row(self):
+        candidate_utc = "2026-12-20T10:00:00+00:00"
+        candidate_ms = int(datetime.fromisoformat(candidate_utc).timestamp() * 1000)
+        plan = {
+            "setup_id": "CSV:BREAKOUT:1",
+            "source_code": "BREAKOUT_EARLY",
+            "side": "LONG",
+            "entry_authority": "V2_ENTRY_CANDIDATE",
+            "structural_ready": True,
+            "entry_min": 99.0,
+            "entry_max": 101.0,
+            "stop_loss": 95.0,
+            "take_profit_1": 110.0,
+            "risk_reward_1": 2.25,
+            "risk_pct": 0.55,
+            "score": 76,
+        }
+        fieldnames = [
+            "time_utc", "close_time_ms", "entry_decision_candidate_setup_id",
+            "entry_decision_source", "entry_decision_candidate_setup_is_new",
+            "entry_decision_candidate_setup_bars_seen", "entry_decision_selected_plan_json",
+            "entry_decision_state", "decision_engine_v2_state",
+            "structure_15m", "structure_1h", "structure_4h", "structure_1d",
+            "daily_bias", "decision_engine_v2_daily_bias",
+            "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
+            "flow_futures_15m", "flow_futures_1h",
+            "decision_engine_v2_open_interest_delta_15m",
+            "decision_engine_v2_funding_rate_percent",
+            "decision_engine_v2_top_trader_positions_ratio",
+            "decision_engine_v2_atr_15m", "decision_engine_v2_atr_4h",
+            "price", "replay_high", "replay_low", "replay_close",
+            "decision_engine_v2_breakout_state", "decision_engine_v2_breakout_direction",
+            "decision_engine_v2_breakout_level", "radar_status", "range_high", "range_low",
+        ]
+        rows = [
+            {
+                "time_utc": candidate_utc,
+                "close_time_ms": str(candidate_ms),
+                "entry_decision_candidate_setup_id": "CSV:BREAKOUT:1",
+                "entry_decision_source": "BREAKOUT_EARLY",
+                "entry_decision_candidate_setup_is_new": "True",
+                "entry_decision_candidate_setup_bars_seen": "1",
+                "entry_decision_selected_plan_json": json.dumps(plan),
+                "entry_decision_state": "STRUCTURAL_CANDIDATE_REPLAY_ONLY",
+                "decision_engine_v2_state": "ENTRY_CANDIDATE",
+                "structure_15m": "BULLISH_HH_HL",
+                "structure_1h": "BULLISH_HH_HL",
+                "structure_4h": "BULLISH_HH_HL",
+                "structure_1d": "BULLISH_HH_HL",
+                "daily_bias": "BULLISH",
+                "decision_engine_v2_daily_bias": "BULLISH",
+                "flow_spot_15m": "BULLISH",
+                "flow_spot_1h": "BULLISH",
+                "flow_spot_4h": "BULLISH",
+                "flow_futures_15m": "BULLISH",
+                "flow_futures_1h": "BULLISH",
+                "decision_engine_v2_open_interest_delta_15m": "125.5",
+                "decision_engine_v2_funding_rate_percent": "0.001",
+                "decision_engine_v2_top_trader_positions_ratio": "1.25",
+                "decision_engine_v2_atr_15m": "2.4",
+                "decision_engine_v2_atr_4h": "12",
+                "price": "103",
+                "replay_high": "104",
+                "replay_low": "101.5",
+                "replay_close": "103",
+                "decision_engine_v2_breakout_state": "EARLY_BREAKOUT",
+                "decision_engine_v2_breakout_direction": "BULLISH",
+                "decision_engine_v2_breakout_level": "104",
+                "radar_status": "PRE_BREAKOUT_WATCH",
+                "range_high": "104",
+                "range_low": "96",
+            },
+            {
+                "time_utc": "2026-12-20T10:15:00+00:00",
+                "close_time_ms": str(candidate_ms + 900_000),
+                "entry_decision_candidate_setup_id": "CSV:BREAKOUT:1",
+                "entry_decision_source": "BREAKOUT_EARLY",
+                "entry_decision_candidate_setup_is_new": "False",
+                "entry_decision_candidate_setup_bars_seen": "2",
+                "entry_decision_selected_plan_json": json.dumps(plan),
+                "decision_engine_v2_breakout_state": "FAILED_BREAKOUT",
+                "structure_1h": "BEARISH_LH_LL",
+                "flow_spot_15m": "BEARISH",
+            },
+            {
+                "time_utc": candidate_utc,
+                "close_time_ms": str(candidate_ms),
+                "entry_decision_candidate_setup_id": "CSV:DUPLICATE:1",
+                "entry_decision_source": "TREND",
+                "entry_decision_candidate_setup_is_new": "True",
+                "entry_decision_selected_plan_json": json.dumps({
+                    **plan, "setup_id": "CSV:DUPLICATE:1", "source_code": "TREND",
+                }),
+            },
+            {
+                "time_utc": candidate_utc,
+                "close_time_ms": str(candidate_ms),
+                "entry_decision_candidate_setup_id": "CSV:DUPLICATE:1",
+                "entry_decision_source": "TREND",
+                "entry_decision_candidate_setup_is_new": "True",
+                "entry_decision_selected_plan_json": json.dumps({
+                    **plan, "setup_id": "CSV:DUPLICATE:1", "source_code": "TREND",
+                }),
+            },
+        ]
+        buffer = io.StringIO()
+        writer = csv.DictWriter(buffer, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+        report = {
+            "summary": {
+                "entry_decision_ohlc_execution_audit": {
+                    "cases": [
+                        {
+                            "setup_id": "CSV:BREAKOUT:1",
+                            "source": "BREAKOUT_EARLY",
+                            "side": "LONG",
+                            "candidate_time_ms": candidate_ms,
+                            "candidate_time_utc": candidate_utc,
+                            "outcome": "STOP_BEFORE_TP1",
+                        },
+                        {
+                            "setup_id": "CSV:MISSING:1",
+                            "source": "TREND",
+                            "side": "LONG",
+                            "candidate_time_ms": candidate_ms + 1_800_000,
+                            "candidate_time_utc": "2026-12-20T10:30:00+00:00",
+                            "outcome": "TP2_REACHED_AFTER_TP1",
+                        },
+                        {
+                            "setup_id": "CSV:DUPLICATE:1",
+                            "source": "TREND",
+                            "side": "LONG",
+                            "candidate_time_ms": candidate_ms,
+                            "candidate_time_utc": candidate_utc,
+                            "outcome": "STOP_BEFORE_TP1",
+                        },
+                    ],
+                },
+            },
+        }
+        audit = REPLAY_RENDERER.recover_candidate_contexts_from_replay_csv(
+            report, buffer.getvalue(),
+        )
+        cases = report["summary"]["entry_decision_ohlc_execution_audit"]["cases"]
+        recovered = cases[0]["candidate_context"]
+        self.assertEqual(audit["status"], "READY")
+        self.assertEqual(audit["restored_context_count"], 1)
+        self.assertEqual(audit["recovery_counts"]["no_exact_row"], 1)
+        self.assertEqual(audit["recovery_counts"]["duplicate_exact_rows"], 1)
+        self.assertEqual(recovered["snapshot_time_utc"], candidate_utc)
+        self.assertEqual(recovered["candidate_time_ms"], candidate_ms)
+        self.assertEqual(recovered["source_code"], "BREAKOUT_EARLY")
+        self.assertEqual(recovered["structure_1h"], "BULLISH_HH_HL")
+        self.assertEqual(recovered["flow_alignment_state"], "ALL_KNOWN_LANES_SUPPORT")
+        self.assertEqual(recovered["open_interest_delta_15m"], 125.5)
+        self.assertEqual(recovered["breakout_context"]["decision_engine_v2_breakout_state"], "EARLY_BREAKOUT")
+        self.assertNotIn("outcome", recovered)
+        self.assertNotIn("entry_time_utc", recovered)
+        self.assertFalse(audit["future_rows_used"])
+        self.assertFalse(audit["replay_engine_rerun"])
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+        self.assertNotIn("candidate_context", cases[1])
+        self.assertNotIn("candidate_context", cases[2])
 
 
 class ReplayAccountingAuditTests(unittest.TestCase):
