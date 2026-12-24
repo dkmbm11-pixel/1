@@ -6131,6 +6131,57 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(context["reversal_event_reference"], 99.5)
         self.assertEqual(context["sweep_extreme"], 98.8)
 
+    def test_replay_reversal_candidate_context_covers_early_and_confirmed_only(self):
+        candidate_dt = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
+        candidate_ms = int(candidate_dt.timestamp() * 1000)
+        origin = {
+            "time_utc": candidate_dt.isoformat(),
+            "price": 100.0,
+            "structure_15m": "BULLISH_HH_HL",
+            "structure_1h": "BULLISH_HH_HL",
+            "structure_4h": "RANGE_OR_MIXED",
+            "structure_1d": "BEARISH_LH_LL",
+            "decision_engine_v2_daily_bias": "BULLISH",
+            "decision_engine_v2_reversal_long_state": "CONFIRMED_REVERSAL",
+            "decision_engine_v2_reversal_long_signal": "BULLISH_SPRING_RECLAIM_FOLLOWTHROUGH",
+            "decision_engine_v2_reversal_long_event_type": "BULLISH_SPRING_RECLAIM",
+            "decision_engine_v2_reversal_long_sweep_detected": True,
+            "decision_engine_v2_reversal_long_reclaim_confirmed": True,
+            "decision_engine_v2_reversal_long_directional_rejection_confirmed": True,
+            "decision_engine_v2_reversal_long_event_candle_closed": True,
+            "decision_engine_v2_reversal_long_event_time_ms": candidate_ms - 900_000,
+            "decision_engine_v2_reversal_long_event_age_15m_bars": 1,
+            "decision_engine_v2_reversal_long_event_reference": 99.5,
+            "decision_engine_v2_reversal_long_sweep_extreme": 98.8,
+            "flow_spot_15m": "BULLISH",
+            "flow_spot_1h": "BULLISH",
+            "flow_futures_15m": "BULLISH",
+            "flow_futures_1h": "BULLISH",
+        }
+        plan = {
+            "side": "LONG",
+            "event_level": 99.5,
+            "risk_reward_1": 2.0,
+            "target_quality_state": "VERIFIED_MARKET_TARGET",
+        }
+        for source in ("REVERSAL_EARLY", "REVERSAL_CONFIRMED"):
+            with self.subTest(source=source):
+                context = APP.HistoricalReplayEngine._build_replay_reversal_candidate_context(
+                    source, origin, plan, "LONG", [],
+                )
+                self.assertIsInstance(context, dict)
+                self.assertEqual(context["snapshot_time_utc"], candidate_dt.isoformat())
+                self.assertEqual(context["side"], "LONG")
+                self.assertEqual(context["sweep_detected"], "TRUE")
+                self.assertEqual(context["flow_alignment_state"], "ALL_KNOWN_LANES_SUPPORT")
+                self.assertEqual(context["reversal_event_time_ms"], candidate_ms - 900_000)
+                self.assertEqual(context["risk_reward_1"], 2.0)
+        self.assertIsNone(
+            APP.HistoricalReplayEngine._build_replay_reversal_candidate_context(
+                "TREND", origin, plan, "LONG", [],
+            )
+        )
+
     def test_v2_reversal_lane_exports_detected_closed_sweep_reclaim_without_claiming_choch(self):
         candles = []
         for index in range(30):
