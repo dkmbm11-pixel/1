@@ -5076,7 +5076,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 38.4,
+      "age_minutes": 38.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5262,7 +5262,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T19:03:01.124000+00:00",
+      "as_of_utc": "2026-12-24T19:03:31.798000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6219,7 +6219,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T19:03:01.124000+00:00"
+        "as_of_utc": "2026-12-24T19:03:31.798000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -576490,7 +576490,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 38.4,
+      "age_minutes": 38.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -576676,7 +576676,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T19:03:01.124000+00:00",
+      "as_of_utc": "2026-12-24T19:03:31.798000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
