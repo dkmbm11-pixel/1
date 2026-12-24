@@ -1581,7 +1581,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 623.9,
+      "age_minutes": 625.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -1786,7 +1786,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T04:31:44.240000+00:00",
+      "as_of_utc": "2026-12-24T04:33:23.493000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -1803,7 +1803,7 @@
           "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 6,
           "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
-          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
+          "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
         },
         "datasets": [
           {
@@ -1890,7 +1890,7 @@
             "source_kind": "METRIC",
             "replay_source_key": "historical_open_interest",
             "source_status": "READY",
-            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_positions",
@@ -1899,7 +1899,7 @@
             "source_kind": "METRIC",
             "replay_source_key": "historical_top_trader_positioning.positions",
             "source_status": "READY",
-            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_accounts",
@@ -1908,10 +1908,10 @@
             "source_kind": "METRIC",
             "replay_source_key": "historical_top_trader_positioning.accounts",
             "source_status": "READY",
-            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
           }
         ],
-        "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. API_ONLY means the Replay used a direct API source rather than database inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
+        "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. For OHLCV, LOCAL_DATABASE_PRIMARY means Replay consumed local SQLite rows first; API_FILL means API rows were requested only for timestamps missing from SQLite. For historical metrics, the existing API-first fallback policy remains. These labels do not prove the newly inserted Collector rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
       },
       "replay_required_input_coverage_audit": {
         "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
@@ -2400,7 +2400,7 @@
       "source_revision_check": {
         "status": "MISMATCH",
         "recorded_local_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
-        "current_main_source_sha256": "92e566e41d5d040bf46fadf92e955393aa36bcd2f8fcacbb8aeaddd0a8b16b25"
+        "current_main_source_sha256": "42f416fb3594a18a0230d12afdf02c838cb80fa1311c0090359fccfea7653cd8"
       },
       "source_count": 4,
       "matched_source_count": 2,
@@ -2420,7 +2420,7 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
-          "actual_sha256": "92e566e41d5d040bf46fadf92e955393aa36bcd2f8fcacbb8aeaddd0a8b16b25",
+          "actual_sha256": "42f416fb3594a18a0230d12afdf02c838cb80fa1311c0090359fccfea7653cd8",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -2602,9 +2602,9 @@
           "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 6,
           "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
-          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
+          "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T04:31:44.240000+00:00"
+        "as_of_utc": "2026-12-24T04:33:23.493000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -542416,7 +542416,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 623.9,
+      "age_minutes": 625.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -542621,7 +542621,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T04:31:44.240000+00:00",
+      "as_of_utc": "2026-12-24T04:33:23.493000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Dataset result counts, when present, describe rows inserted by the collector, not rows consumed by Replay. A PARTIAL run may have successfully persisted some datasets, but failed datasets remain unavailable; it does not infer API recovery from an ANALYZE_SUCCESS snapshot.",
@@ -542638,7 +542638,7 @@
           "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 6,
           "ZERO_NEW_ROWS_REPORTED_HISTORY_UNVERIFIED": 1,
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
-          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
+          "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 3
         },
         "datasets": [
           {
@@ -542725,7 +542725,7 @@
             "source_kind": "METRIC",
             "replay_source_key": "historical_open_interest",
             "source_status": "READY",
-            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_positions",
@@ -542734,7 +542734,7 @@
             "source_kind": "METRIC",
             "replay_source_key": "historical_top_trader_positioning.positions",
             "source_status": "READY",
-            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_accounts",
@@ -542743,10 +542743,10 @@
             "source_kind": "METRIC",
             "replay_source_key": "historical_top_trader_positioning.accounts",
             "source_status": "READY",
-            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
+            "replay_relevance": "DATABASE_USED_ROW_LINKAGE_UNPROVEN"
           }
         ],
-        "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. API_ONLY means the Replay used a direct API source rather than database inserts for that input family. DATABASE_FALLBACK_USED does not prove the newly inserted rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
+        "scope_note": "This maps collector dataset names to the Replay's declared OHLCV and historical-metric input families. For OHLCV, LOCAL_DATABASE_PRIMARY means Replay consumed local SQLite rows first; API_FILL means API rows were requested only for timestamps missing from SQLite. For historical metrics, the existing API-first fallback policy remains. These labels do not prove the newly inserted Collector rows themselves were selected; exact row-level linkage is not available in the manifest. No inserted row is claimed as consumed without that linkage."
       },
       "replay_required_input_coverage_audit": {
         "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
@@ -543235,7 +543235,7 @@
       "source_revision_check": {
         "status": "MISMATCH",
         "recorded_local_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
-        "current_main_source_sha256": "92e566e41d5d040bf46fadf92e955393aa36bcd2f8fcacbb8aeaddd0a8b16b25"
+        "current_main_source_sha256": "42f416fb3594a18a0230d12afdf02c838cb80fa1311c0090359fccfea7653cd8"
       },
       "source_count": 4,
       "matched_source_count": 2,
@@ -543255,7 +543255,7 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "dc19b0b29411ffea6c9863d4bab0101df24a668bd101ae0c910fba145b21197b",
-          "actual_sha256": "92e566e41d5d040bf46fadf92e955393aa36bcd2f8fcacbb8aeaddd0a8b16b25",
+          "actual_sha256": "42f416fb3594a18a0230d12afdf02c838cb80fa1311c0090359fccfea7653cd8",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
