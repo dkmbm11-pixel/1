@@ -1435,6 +1435,71 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
     csv_missing_from_html_all = csv_times - html_times
     csv_missing_from_html_outside_windows = csv_missing_from_html_all - csv_window_times
     html_extra_context_times = html_times - csv_times
+
+    # Compare OHLC values, not only candle counts/timestamps. The HTML stores
+    # only the union of detail windows, so compare the exact shared window rows.
+    csv_rows_by_time = {time_ms: row for time_ms, row in parsed_rows}
+    html_candles_by_time = {
+        int(item["time_ms"]): item
+        for item in html_candles
+        if isinstance(item, dict) and isinstance(item.get("time_ms"), (int, float))
+    }
+    ohlc_field_pairs = (
+        ("open", "replay_open"),
+        ("high", "replay_high"),
+        ("low", "replay_low"),
+        ("close", "replay_close"),
+    )
+    ohlc_comparison_count = 0
+    ohlc_mismatched_candle_count = 0
+    ohlc_invalid_value_count = 0
+    ohlc_field_mismatch_counts = {chart_field: 0 for chart_field, _ in ohlc_field_pairs}
+    ohlc_mismatch_samples = []
+    for time_ms in sorted(csv_window_times & html_times):
+        csv_row = csv_rows_by_time.get(time_ms) or {}
+        html_candle = html_candles_by_time.get(time_ms) or {}
+        ohlc_comparison_count += 1
+        candle_mismatch = False
+        for chart_field, csv_field in ohlc_field_pairs:
+            try:
+                csv_value = float(csv_row[csv_field])
+                html_value = float(html_candle[chart_field])
+                values_valid = math.isfinite(csv_value) and math.isfinite(html_value)
+            except (KeyError, TypeError, ValueError, OverflowError):
+                values_valid = False
+                csv_value = html_value = None
+            if not values_valid:
+                ohlc_invalid_value_count += 1
+                candle_mismatch = True
+                if len(ohlc_mismatch_samples) < 5:
+                    ohlc_mismatch_samples.append({
+                        "time_ms": time_ms,
+                        "field": chart_field,
+                        "csv_value": csv_value,
+                        "html_value": html_value,
+                        "reason": "MISSING_OR_NONFINITE_VALUE",
+                    })
+                continue
+            if not math.isclose(csv_value, html_value, rel_tol=0.0, abs_tol=1e-8):
+                ohlc_field_mismatch_counts[chart_field] += 1
+                candle_mismatch = True
+                if len(ohlc_mismatch_samples) < 5:
+                    ohlc_mismatch_samples.append({
+                        "time_ms": time_ms,
+                        "field": chart_field,
+                        "csv_value": csv_value,
+                        "html_value": html_value,
+                        "reason": "VALUE_MISMATCH",
+                    })
+        if candle_mismatch:
+            ohlc_mismatched_candle_count += 1
+
+    ohlc_equivalence_pass = (
+        ohlc_comparison_count == len(csv_window_times & html_times)
+        and len(csv_missing_from_html_in_windows) == 0
+        and ohlc_mismatched_candle_count == 0
+        and ohlc_invalid_value_count == 0
+    )
     replay_bar_count = (report.get("summary") or {}).get("replay_bars_15m")
     try:
         replay_bar_count = int(replay_bar_count)
@@ -1449,6 +1514,7 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
         "html_15m_timestamps_unique": len(html_times) == len(html_time_list),
         "detail_panel_bounds_valid": invalid_panel_bounds == 0,
         "all_csv_candles_inside_detail_windows_present_in_html": len(csv_missing_from_html_in_windows) == 0,
+        "all_csv_candles_inside_detail_windows_match_html_ohlc": ohlc_equivalence_pass,
     }
     failed_checks = [name for name, passed in checks.items() if not passed]
     first_csv_ms = min(csv_times) if csv_times else None
@@ -1481,6 +1547,26 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
             "csv_candles_inside_detail_windows_missing_from_html_count": len(csv_missing_from_html_in_windows),
             "csv_candles_outside_detail_windows_not_embedded_count": len(csv_missing_from_html_outside_windows),
             "html_context_candles_not_in_full_csv_count": len(html_extra_context_times),
+        },
+        "html_15m_ohlc_equivalence": {
+            "version": "CHART_HTML_CSV_OHLC_EQUIVALENCE_1.0",
+            "status": "PASS" if ohlc_equivalence_pass else "FAIL",
+            "compared_shared_candle_count": ohlc_comparison_count,
+            "csv_candles_inside_detail_windows_count": len(csv_window_times),
+            "csv_candles_missing_from_html_count": len(csv_missing_from_html_in_windows),
+            "ohlc_mismatched_candle_count": ohlc_mismatched_candle_count,
+            "ohlc_invalid_value_count": ohlc_invalid_value_count,
+            "field_mismatch_counts": ohlc_field_mismatch_counts,
+            "html_context_only_candle_count": len(html_extra_context_times),
+            "csv_candles_outside_detail_windows_not_compared_count": len(csv_missing_from_html_outside_windows),
+            "absolute_tolerance": 1e-8,
+            "fields_compared": ["open", "high", "low", "close"],
+            "mismatch_samples": ohlc_mismatch_samples,
+            "scope_note": (
+                "Exact row-level OHLC comparison is performed for every CSV candle inside a selected "
+                "HTML 15M detail window. HTML-only context candles and CSV candles outside all detail "
+                "windows are reported separately and are not treated as value mismatches."
+            ),
         },
         "checks": checks,
         "failed_checks": failed_checks,
@@ -3726,6 +3812,8 @@ def render_existing_html(
         + " · Context candles outside CSV range: " + str(scope15.get("html_context_candles_not_in_full_csv_count", 0))
         + " · Missing candles inside detail windows: "
         + str(scope15.get("csv_candles_inside_detail_windows_missing_from_html_count", 0))
+        + " · OHLC compared: " + str((candle_scope_audit.get("html_15m_ohlc_equivalence") or {}).get("compared_shared_candle_count", 0))
+        + " · OHLC mismatched candles: " + str((candle_scope_audit.get("html_15m_ohlc_equivalence") or {}).get("ohlc_mismatched_candle_count", 0))
         + " · Invalid OHLC rows: " + str(timeline.get("invalid_ohlc_row_count", 0))
         + ". " + str(candle_scope_audit.get("scope_note") or "")
     )
@@ -4213,6 +4301,37 @@ def _self_test_execution_outcome_markers() -> None:
     )
     assert tp2["time_ms"] > tp1["time_ms"]
 
+def _self_test_chart_candle_scope_audit() -> None:
+    """Validate row-level CSV/HTML OHLC matching and mismatch detection."""
+    time_ms = 1795479299999
+    html_chart = {
+        "candles_15m": [{
+            "time_ms": time_ms, "open": 100.0, "high": 105.0, "low": 98.0, "close": 103.0,
+        }],
+        "detail_15m": [{
+            "candle_start_ms": time_ms, "candle_end_ms": time_ms,
+        }],
+    }
+    html = CHART_DATA_MARKER + json.dumps(html_chart) + EFD_INIT_MARKER
+    csv_header = "time_utc,replay_open,replay_high,replay_low,replay_close\\n"
+    csv_row = "2026-11-24T00:14:59.999+00:00,100,105,98,103\\n"
+    report = {"summary": {"replay_bars_15m": 1}}
+
+    matching = build_chart_candle_scope_audit(report, html, csv_header + csv_row)
+    equivalence = matching.get("html_15m_ohlc_equivalence") or {}
+    assert matching["status"] == "PASS", matching
+    assert equivalence.get("compared_shared_candle_count") == 1, equivalence
+    assert equivalence.get("ohlc_mismatched_candle_count") == 0, equivalence
+
+    mismatched = build_chart_candle_scope_audit(
+        report, html, csv_header + "2026-11-24T00:14:59.999+00:00,100,106,98,103\\n",
+    )
+    mismatch_equivalence = mismatched.get("html_15m_ohlc_equivalence") or {}
+    assert mismatched["status"] == "DEGRADED", mismatched
+    assert mismatch_equivalence.get("ohlc_mismatched_candle_count") == 1, mismatch_equivalence
+    assert mismatch_equivalence.get("field_mismatch_counts", {}).get("high") == 1, mismatch_equivalence
+
+
 def main() -> None:
     source = SOURCE.read_text(encoding="utf-8-sig")
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
@@ -4371,6 +4490,16 @@ def main() -> None:
                 "csv_candles_inside_detail_windows_missing_from_html_count", 0
             )
         ),
+        "html_ohlc_compared_candle_count": (
+            (candle_scope_audit.get("html_15m_ohlc_equivalence") or {}).get(
+                "compared_shared_candle_count", 0
+            )
+        ),
+        "html_ohlc_mismatched_candle_count": (
+            (candle_scope_audit.get("html_15m_ohlc_equivalence") or {}).get(
+                "ohlc_mismatched_candle_count", 0
+            )
+        ),
     }
 
     rendered = render_existing_html(
@@ -4379,6 +4508,7 @@ def main() -> None:
         reversal_quality_gate_audit,
     )
     _self_test_execution_outcome_markers()
+    _self_test_chart_candle_scope_audit()
     rendered = inject_execution_outcome_markers(rendered, report)
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
@@ -4397,7 +4527,9 @@ def main() -> None:
         f"chart_scope={candle_scope_audit['status']}, "
         f"csv_bars={(candle_scope_audit.get('full_replay_timeline') or {}).get('csv_row_count', 0)}, "
         f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
-        f"collector_status={collector_audit.get('status')}, "
+        f"html_ohlc_compared={(candle_scope_audit.get('html_15m_ohlc_equivalence') or {}).get('compared_shared_candle_count', 0)}, "
+        f"html_ohlc_mismatches={(candle_scope_audit.get('html_15m_ohlc_equivalence') or {}).get('ohlc_mismatched_candle_count', 0)}, "
+        f"collector_status={collector_audit.get('status')}, 
         f"collector_failed_datasets={collector_audit.get('failed_dataset_count')}, "
         f"replay_required_inputs={required_input_audit.get('replay_ready_input_count')}/{required_input_audit.get('applicable_input_count')}, "
         f"collector_inputs_not_configured={required_input_audit.get('collector_not_configured_input_count')}, "
