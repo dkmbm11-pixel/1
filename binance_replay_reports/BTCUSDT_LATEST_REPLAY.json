@@ -3684,7 +3684,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1063.2,
+      "age_minutes": 1077.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3889,7 +3889,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:51:02.022000+00:00",
+      "as_of_utc": "2026-12-24T12:05:05.265000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4821,7 +4821,7 @@
           "REPLAY_INPUT_CONSUMPTION_UNKNOWN": 1,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T11:51:02.022000+00:00"
+        "as_of_utc": "2026-12-24T12:05:05.265000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -392746,7 +392746,214 @@
                 "median_minutes_to_tp1_after_stop": 395.0
               }
             },
-            "interpretation_policy": "Age is read only from a candidate_context snapshot whose timestamp is present and does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are retrospective execution diagnostics, never candidate-time gate inputs. A complete post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table separates low-progress directional failures from Stop-touch recoveries; it does not authorize widening Stop Loss or changing V2 Entry/SL/TP."
+            "interpretation_policy": "Age is read only from a candidate_context snapshot whose timestamp is present and does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are retrospective execution diagnostics, never candidate-time gate inputs. A complete post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table separates low-progress directional failures from Stop-touch recoveries; it does not authorize widening Stop Loss or changing V2 Entry/SL/TP.",
+            "candidate_vs_tp1_discriminator_audit": {
+              "version": "EARLY_REVERSAL_LOW_PROGRESS_VS_TP1_1.0",
+              "status": "READY_DIAGNOSTIC_ONLY",
+              "diagnostic_only": true,
+              "early_setup_count": 73,
+              "early_outcome_counts": {
+                "LOW_PROGRESS_STOP": 21,
+                "OTHER_STOP": 20,
+                "TP1_WINNER": 18,
+                "UNRESOLVED": 14
+              },
+              "comparison_cohort_counts": {
+                "low_progress_stop_count": 21,
+                "tp1_winner_count": 18,
+                "other_stop_diagnosis_excluded_count": 20,
+                "unresolved_or_ambiguous_excluded_count": 14
+              },
+              "candidate_snapshot_status_counts": {
+                "VALID_AS_OF": 73,
+                "MISSING_TIME": 0,
+                "AFTER_CANDIDATE": 0
+              },
+              "valid_comparison_case_count": 39,
+              "feature_distributions": {
+                "EVENT_AGE_15M_BARS": {
+                  "1": {
+                    "low_progress_stop_count": 11,
+                    "tp1_winner_count": 15
+                  },
+                  "2": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 1
+                  },
+                  "3": {
+                    "low_progress_stop_count": 1,
+                    "tp1_winner_count": 2
+                  }
+                },
+                "FLOW_ALIGNMENT_STATE": {
+                  "ALL_KNOWN_LANES_SUPPORT": {
+                    "low_progress_stop_count": 5,
+                    "tp1_winner_count": 3
+                  },
+                  "MIXED": {
+                    "low_progress_stop_count": 7,
+                    "tp1_winner_count": 6
+                  },
+                  "OPPOSITION_MAJORITY": {
+                    "low_progress_stop_count": 5,
+                    "tp1_winner_count": 2
+                  },
+                  "SUPPORT_MAJORITY": {
+                    "low_progress_stop_count": 4,
+                    "tp1_winner_count": 7
+                  }
+                },
+                "INTRADAY_STRUCTURE_ALIGNMENT_STATE": {
+                  "ALL_KNOWN_TFS_SUPPORT": {
+                    "low_progress_stop_count": 0,
+                    "tp1_winner_count": 1
+                  },
+                  "INSUFFICIENT_DATA": {
+                    "low_progress_stop_count": 6,
+                    "tp1_winner_count": 6
+                  },
+                  "MIXED": {
+                    "low_progress_stop_count": 4,
+                    "tp1_winner_count": 5
+                  },
+                  "OPPOSITION_MAJORITY": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 6
+                  },
+                  "SUPPORT_MAJORITY": {
+                    "low_progress_stop_count": 3,
+                    "tp1_winner_count": 0
+                  }
+                },
+                "STRUCTURE_1H_SIDE_ALIGNMENT": {
+                  "ALIGNED": {
+                    "low_progress_stop_count": 5,
+                    "tp1_winner_count": 5
+                  },
+                  "MIXED_OR_UNKNOWN": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 4
+                  },
+                  "OPPOSED": {
+                    "low_progress_stop_count": 7,
+                    "tp1_winner_count": 9
+                  }
+                },
+                "STRUCTURE_4H_SIDE_ALIGNMENT": {
+                  "ALIGNED": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 7
+                  },
+                  "MIXED_OR_UNKNOWN": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 8
+                  },
+                  "OPPOSED": {
+                    "low_progress_stop_count": 4,
+                    "tp1_winner_count": 3
+                  }
+                },
+                "DAILY_BIAS_SIDE_ALIGNMENT": {
+                  "ALIGNED": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 7
+                  },
+                  "MIXED_OR_UNKNOWN": {
+                    "low_progress_stop_count": 7,
+                    "tp1_winner_count": 5
+                  },
+                  "OPPOSED": {
+                    "low_progress_stop_count": 6,
+                    "tp1_winner_count": 6
+                  }
+                },
+                "SPOT_FUTURES_15M_FLOW_ALIGNMENT": {
+                  "BOTH_OPPOSE": {
+                    "low_progress_stop_count": 0,
+                    "tp1_winner_count": 1
+                  },
+                  "BOTH_SUPPORT": {
+                    "low_progress_stop_count": 12,
+                    "tp1_winner_count": 13
+                  },
+                  "SPOT_FUTURES_SPLIT": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 4
+                  }
+                },
+                "CHOCH_15M_STATE": {
+                  "CONFIRMED_CLOSED_15M_SWING_BREAK": {
+                    "low_progress_stop_count": 2,
+                    "tp1_winner_count": 0
+                  },
+                  "PRE_EVENT_STRUCTURE_NOT_OPPOSITE": {
+                    "low_progress_stop_count": 11,
+                    "tp1_winner_count": 12
+                  },
+                  "WAITING_FOR_CLOSED_15M_SWING_BREAK": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 6
+                  }
+                },
+                "CANDIDATE_SCORE_BAND": {
+                  "60_TO_69": {
+                    "low_progress_stop_count": 12,
+                    "tp1_winner_count": 10
+                  },
+                  "70_TO_79": {
+                    "low_progress_stop_count": 6,
+                    "tp1_winner_count": 3
+                  },
+                  "80_OR_MORE": {
+                    "low_progress_stop_count": 3,
+                    "tp1_winner_count": 5
+                  }
+                }
+              },
+              "candidate_only_filter_scenarios": {
+                "AGE_1_ONLY": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 11,
+                  "low_progress_stop_rejected": 10,
+                  "low_progress_stop_rejection_pct": 47.6,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 15,
+                  "tp1_winner_retention_pct": 83.3
+                },
+                "AGE_1_AND_FLOW_NOT_OPPOSED": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 7,
+                  "low_progress_stop_rejected": 14,
+                  "low_progress_stop_rejection_pct": 66.7,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 13,
+                  "tp1_winner_retention_pct": 72.2
+                },
+                "AGE_1_AND_INTRADAY_NOT_OPPOSED": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 7,
+                  "low_progress_stop_rejected": 14,
+                  "low_progress_stop_rejection_pct": 66.7,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 11,
+                  "tp1_winner_retention_pct": 61.1
+                },
+                "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 4,
+                  "low_progress_stop_rejected": 17,
+                  "low_progress_stop_rejection_pct": 81.0,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 9,
+                  "tp1_winner_retention_pct": 50.0
+                }
+              },
+              "interpretation_policy": "The contrast compares only REVERSAL_EARLY STOP cases diagnosed as LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE against TP1-reaching REVERSAL_EARLY cases. Other Stop diagnoses and unresolved outcomes are excluded and counted separately. Feature values come only from candidate_context snapshots whose snapshot_time_utc is present and no later than candidate_time. Outcomes and Stop diagnosis define the retrospective comparison labels only; they are never used as candidate-time predictors or V2 gate inputs. This is one Replay window, not independent OOS validation and not a production filter."
+            }
           },
           "use_policy": "POST_ENTRY_DIAGNOSTIC_ONLY_NEVER_USED_AS_CANDIDATE_FILTER"
         },
@@ -564317,7 +564524,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-23T18:07:49.491000+00:00",
-      "age_minutes": 1063.2,
+      "age_minutes": 1077.3,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -564522,7 +564729,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T11:51:02.022000+00:00",
+      "as_of_utc": "2026-12-24T12:05:05.265000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -567657,7 +567864,214 @@
                 "median_minutes_to_tp1_after_stop": 395.0
               }
             },
-            "interpretation_policy": "Age is read only from a candidate_context snapshot whose timestamp is present and does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are retrospective execution diagnostics, never candidate-time gate inputs. A complete post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table separates low-progress directional failures from Stop-touch recoveries; it does not authorize widening Stop Loss or changing V2 Entry/SL/TP."
+            "interpretation_policy": "Age is read only from a candidate_context snapshot whose timestamp is present and does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are retrospective execution diagnostics, never candidate-time gate inputs. A complete post-Stop horizon with no TP1 is distinct from unknown/incomplete. This table separates low-progress directional failures from Stop-touch recoveries; it does not authorize widening Stop Loss or changing V2 Entry/SL/TP.",
+            "candidate_vs_tp1_discriminator_audit": {
+              "version": "EARLY_REVERSAL_LOW_PROGRESS_VS_TP1_1.0",
+              "status": "READY_DIAGNOSTIC_ONLY",
+              "diagnostic_only": true,
+              "early_setup_count": 73,
+              "early_outcome_counts": {
+                "LOW_PROGRESS_STOP": 21,
+                "OTHER_STOP": 20,
+                "TP1_WINNER": 18,
+                "UNRESOLVED": 14
+              },
+              "comparison_cohort_counts": {
+                "low_progress_stop_count": 21,
+                "tp1_winner_count": 18,
+                "other_stop_diagnosis_excluded_count": 20,
+                "unresolved_or_ambiguous_excluded_count": 14
+              },
+              "candidate_snapshot_status_counts": {
+                "VALID_AS_OF": 73,
+                "MISSING_TIME": 0,
+                "AFTER_CANDIDATE": 0
+              },
+              "valid_comparison_case_count": 39,
+              "feature_distributions": {
+                "EVENT_AGE_15M_BARS": {
+                  "1": {
+                    "low_progress_stop_count": 11,
+                    "tp1_winner_count": 15
+                  },
+                  "2": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 1
+                  },
+                  "3": {
+                    "low_progress_stop_count": 1,
+                    "tp1_winner_count": 2
+                  }
+                },
+                "FLOW_ALIGNMENT_STATE": {
+                  "ALL_KNOWN_LANES_SUPPORT": {
+                    "low_progress_stop_count": 5,
+                    "tp1_winner_count": 3
+                  },
+                  "MIXED": {
+                    "low_progress_stop_count": 7,
+                    "tp1_winner_count": 6
+                  },
+                  "OPPOSITION_MAJORITY": {
+                    "low_progress_stop_count": 5,
+                    "tp1_winner_count": 2
+                  },
+                  "SUPPORT_MAJORITY": {
+                    "low_progress_stop_count": 4,
+                    "tp1_winner_count": 7
+                  }
+                },
+                "INTRADAY_STRUCTURE_ALIGNMENT_STATE": {
+                  "ALL_KNOWN_TFS_SUPPORT": {
+                    "low_progress_stop_count": 0,
+                    "tp1_winner_count": 1
+                  },
+                  "INSUFFICIENT_DATA": {
+                    "low_progress_stop_count": 6,
+                    "tp1_winner_count": 6
+                  },
+                  "MIXED": {
+                    "low_progress_stop_count": 4,
+                    "tp1_winner_count": 5
+                  },
+                  "OPPOSITION_MAJORITY": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 6
+                  },
+                  "SUPPORT_MAJORITY": {
+                    "low_progress_stop_count": 3,
+                    "tp1_winner_count": 0
+                  }
+                },
+                "STRUCTURE_1H_SIDE_ALIGNMENT": {
+                  "ALIGNED": {
+                    "low_progress_stop_count": 5,
+                    "tp1_winner_count": 5
+                  },
+                  "MIXED_OR_UNKNOWN": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 4
+                  },
+                  "OPPOSED": {
+                    "low_progress_stop_count": 7,
+                    "tp1_winner_count": 9
+                  }
+                },
+                "STRUCTURE_4H_SIDE_ALIGNMENT": {
+                  "ALIGNED": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 7
+                  },
+                  "MIXED_OR_UNKNOWN": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 8
+                  },
+                  "OPPOSED": {
+                    "low_progress_stop_count": 4,
+                    "tp1_winner_count": 3
+                  }
+                },
+                "DAILY_BIAS_SIDE_ALIGNMENT": {
+                  "ALIGNED": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 7
+                  },
+                  "MIXED_OR_UNKNOWN": {
+                    "low_progress_stop_count": 7,
+                    "tp1_winner_count": 5
+                  },
+                  "OPPOSED": {
+                    "low_progress_stop_count": 6,
+                    "tp1_winner_count": 6
+                  }
+                },
+                "SPOT_FUTURES_15M_FLOW_ALIGNMENT": {
+                  "BOTH_OPPOSE": {
+                    "low_progress_stop_count": 0,
+                    "tp1_winner_count": 1
+                  },
+                  "BOTH_SUPPORT": {
+                    "low_progress_stop_count": 12,
+                    "tp1_winner_count": 13
+                  },
+                  "SPOT_FUTURES_SPLIT": {
+                    "low_progress_stop_count": 9,
+                    "tp1_winner_count": 4
+                  }
+                },
+                "CHOCH_15M_STATE": {
+                  "CONFIRMED_CLOSED_15M_SWING_BREAK": {
+                    "low_progress_stop_count": 2,
+                    "tp1_winner_count": 0
+                  },
+                  "PRE_EVENT_STRUCTURE_NOT_OPPOSITE": {
+                    "low_progress_stop_count": 11,
+                    "tp1_winner_count": 12
+                  },
+                  "WAITING_FOR_CLOSED_15M_SWING_BREAK": {
+                    "low_progress_stop_count": 8,
+                    "tp1_winner_count": 6
+                  }
+                },
+                "CANDIDATE_SCORE_BAND": {
+                  "60_TO_69": {
+                    "low_progress_stop_count": 12,
+                    "tp1_winner_count": 10
+                  },
+                  "70_TO_79": {
+                    "low_progress_stop_count": 6,
+                    "tp1_winner_count": 3
+                  },
+                  "80_OR_MORE": {
+                    "low_progress_stop_count": 3,
+                    "tp1_winner_count": 5
+                  }
+                }
+              },
+              "candidate_only_filter_scenarios": {
+                "AGE_1_ONLY": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 11,
+                  "low_progress_stop_rejected": 10,
+                  "low_progress_stop_rejection_pct": 47.6,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 15,
+                  "tp1_winner_retention_pct": 83.3
+                },
+                "AGE_1_AND_FLOW_NOT_OPPOSED": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 7,
+                  "low_progress_stop_rejected": 14,
+                  "low_progress_stop_rejection_pct": 66.7,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 13,
+                  "tp1_winner_retention_pct": 72.2
+                },
+                "AGE_1_AND_INTRADAY_NOT_OPPOSED": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 7,
+                  "low_progress_stop_rejected": 14,
+                  "low_progress_stop_rejection_pct": 66.7,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 11,
+                  "tp1_winner_retention_pct": 61.1
+                },
+                "AGE_1_AND_FLOW_AND_INTRADAY_NOT_OPPOSED": {
+                  "selection_basis": "VALID_FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+                  "low_progress_stop_total": 21,
+                  "low_progress_stop_retained": 4,
+                  "low_progress_stop_rejected": 17,
+                  "low_progress_stop_rejection_pct": 81.0,
+                  "tp1_winner_total": 18,
+                  "tp1_winner_retained": 9,
+                  "tp1_winner_retention_pct": 50.0
+                }
+              },
+              "interpretation_policy": "The contrast compares only REVERSAL_EARLY STOP cases diagnosed as LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE against TP1-reaching REVERSAL_EARLY cases. Other Stop diagnoses and unresolved outcomes are excluded and counted separately. Feature values come only from candidate_context snapshots whose snapshot_time_utc is present and no later than candidate_time. Outcomes and Stop diagnosis define the retrospective comparison labels only; they are never used as candidate-time predictors or V2 gate inputs. This is one Replay window, not independent OOS validation and not a production filter."
+            }
           },
           "use_policy": "POST_ENTRY_DIAGNOSTIC_ONLY_NEVER_USED_AS_CANDIDATE_FILTER"
         },
