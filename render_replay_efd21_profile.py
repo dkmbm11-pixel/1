@@ -1007,7 +1007,7 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
                             "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
                             if api_used else "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
                         )
-                elif database_used and api_used and linked_rows > 0:
+                elif database_used and linked_rows > 0 and source_kind == "METRIC":
                     entry["replay_relevance"] = (
                         "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
                     )
