@@ -12531,6 +12531,11 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertEqual(audit["cases"][0]["decision"], "PASS")
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertEqual(
+            audit["variant_comparison"]["variant_selection_status"],
+            "NOT_YET_ASSIGNED_ACROSS_EARLY_CONFIRMED_AND_P50",
+        )
+        self.assertTrue(audit["variant_comparison"]["one_gate_decision_per_setup_id"])
+        self.assertEqual(
             audit["cases"][0]["no_chase_entry_stage"]["status"],
             "NOT_PROVEN_AT_ENTRY_STAGE",
         )
