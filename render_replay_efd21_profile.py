@@ -2758,6 +2758,13 @@ def main() -> None:
         "entry_stop_logic_changed": False,
         "status": manifest_audit["status"],
         "manifest_updated_after_replay_cutoff": manifest_audit["manifest_updated_after_replay_cutoff"],
+        "local_sqlite_capture_lineage_status": manifest_audit.get("local_sqlite_capture_lineage_status"),
+        "local_sqlite_rows_after_manifest_sync_consumed_count": manifest_audit.get(
+            "local_sqlite_rows_after_manifest_sync_consumed_count", 0,
+        ),
+        "local_sqlite_capture_runs_after_manifest_sync_consumed_count": manifest_audit.get(
+            "local_sqlite_capture_runs_after_manifest_sync_consumed_count", 0,
+        ),
         "newer_database_data_consumed_by_replay": manifest_audit["newer_database_data_consumed_by_replay"],
     }
     derived["replay_source_fingerprint_audit"] = {
