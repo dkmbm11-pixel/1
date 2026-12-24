@@ -1749,6 +1749,8 @@ def _build_reversal_gate_outcome_separation(
             "TP2_REACHED_AFTER_TP1",
             "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
             "TP1_THEN_STOP_BEFORE_TP2",
+            "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+            "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
         }:
             return "TP1"
         return "UNRESOLVED"
