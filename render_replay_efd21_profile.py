@@ -3681,6 +3681,81 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
     }
 
 
+def build_reversal_walk_forward_oos_validation(audit: dict) -> dict:
+    """Compare realized within-window walk-forward metrics with the selector's stated targets."""
+    early = (
+        ((audit.get("outcome_separation_audit") or {}).get("post_entry_stop_diagnosis") or {})
+        .get("early_reversal_stop_cause_audit") or {}
+    )
+    discriminator = early.get("candidate_vs_tp1_discriminator_audit") or {}
+    walk = discriminator.get("chronological_walk_forward_audit") or {}
+    all_metrics = walk.get("oos_binary_metrics_all_decisions") or {}
+    active_metrics = walk.get("oos_binary_metrics_filter_active_only") or {}
+
+    def finite_number(value):
+        if isinstance(value, bool) or value is None:
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    minimum_retention = finite_number(walk.get("minimum_tp1_retention_pct"))
+    minimum_accuracy = finite_number(walk.get("minimum_balanced_accuracy_pct"))
+    metrics = {}
+    for key, label, threshold in (
+        ("tp1_winner_retention_pct", "TP1_WINNER_RETENTION", minimum_retention),
+        ("balanced_accuracy_pct", "BALANCED_ACCURACY", minimum_accuracy),
+    ):
+        all_value = finite_number(all_metrics.get(key))
+        active_value = finite_number(active_metrics.get(key))
+        active_status = (
+            "UNAVAILABLE" if threshold is None or active_value is None
+            else "MEETS_TARGET" if active_value >= threshold
+            else "BELOW_TARGET"
+        )
+        metrics[label] = {
+            "minimum_pct": threshold,
+            "all_decisions_pct": all_value,
+            "filter_active_only_pct": active_value,
+            "filter_active_status": active_status,
+        }
+
+    active_statuses = [item["filter_active_status"] for item in metrics.values()]
+    if not metrics or any(value == "UNAVAILABLE" for value in active_statuses):
+        status = "NOT_ASSESSABLE"
+    elif all(value == "MEETS_TARGET" for value in active_statuses):
+        status = "WITHIN_WINDOW_TARGETS_MET"
+    else:
+        status = "WITHIN_WINDOW_TARGETS_NOT_MET"
+
+    active = walk.get("oos_binary_metrics_filter_active_only") or {}
+    all_decisions = walk.get("oos_binary_metrics_all_decisions") or {}
+    return {
+        "version": "REVERSAL_FILTER_WALK_FORWARD_TARGET_AUDIT_1.0",
+        "status": status,
+        "diagnostic_only": True,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "replay_engine_rerun": False,
+        "validation_scope": walk.get(
+            "validation_scope",
+            "CHRONOLOGICAL_WALK_FORWARD_WITHIN_ONE_REPLAY_WINDOW_NOT_INDEPENDENT_EXTERNAL_OOS",
+        ),
+        "candidate_count": walk.get("candidate_count", 0),
+        "filter_active_binary_label_count": active.get("binary_label_case_count", 0),
+        "all_decisions_binary_label_count": all_decisions.get("binary_label_case_count", 0),
+        "metrics": metrics,
+        "interpretation": (
+            "The filter-active chronological walk-forward outcomes are compared with the "
+            "minimum thresholds that were used to select rules from prior history. This is "
+            "a within-window research check, not independent external OOS validation and "
+            "not a production Entry gate."
+        ),
+    }
+
+
 def build_reversal_quality_gate_panel(audit: dict) -> str:
     counts = audit.get("gate_decisions") or {}
     sides = audit.get("decision_counts_by_side") or {}
@@ -3997,6 +4072,22 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
     walk_filter = early_discriminator.get("chronological_walk_forward_audit") or {}
     walk_filter_all = walk_filter.get("oos_binary_metrics_all_decisions") or {}
     walk_filter_active = walk_filter.get("oos_binary_metrics_filter_active_only") or {}
+    walk_validation = build_reversal_walk_forward_oos_validation(audit)
+    walk_validation_rows = []
+    for metric_name, metric in walk_validation.get("metrics", {}).items():
+        walk_validation_rows.append(
+            "<tr><td>" + _cell(metric_name) + "</td><td>"
+            + _cell(metric.get("minimum_pct")) + "%</td><td>"
+            + _cell(metric.get("all_decisions_pct")) + "%</td><td>"
+            + _cell(metric.get("filter_active_only_pct")) + "%</td><td>"
+            + _cell(metric.get("filter_active_status")) + "</td></tr>"
+        )
+    walk_validation_summary = (
+        walk_validation.get("status", "NOT_ASSESSABLE")
+        + " · filter-active labelled cases: "
+        + str(walk_validation.get("filter_active_binary_label_count", 0))
+        + " · no V2 promotion from this within-window result."
+    )
     walk_filter_summary = (
         "Strict event-time walk-forward: "
         + str(walk_filter.get("candidate_count", 0)) + " Early setups · "
@@ -4079,6 +4170,12 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "</tbody></table>",
         "<h4>Strict Event-Time Walk-Forward · Candidate Filter Shadow</h4>",
         "<p>" + _cell(walk_filter_summary) + "</p>",
+        "<h4>Walk-Forward Target Audit · Shadow Only</h4>",
+        "<p id=\\"reversalWalkForwardTargetAuditSummary\\">" + _cell(walk_validation_summary) + "</p>",
+        "<table style=\\""+style+"\\"><thead><tr><th>Metric</th><th>Minimum</th><th>All decisions</th><th>Filter-active only</th><th>Filter-active check</th></tr></thead><tbody>",
+        "".join(walk_validation_rows),
+        "</tbody></table>",
+        "<p>"+_cell(walk_validation.get("interpretation") or "")+"</p>",
         "<p>The selector trains only after a prior setup's first 1M Stop/TP1 event is strictly earlier than the current candidate time. Same-time peers share the same history. Other Stop diagnoses and unresolved cases do not train the binary selector. The selector defaults to ALL during warm-up or when historical separation is weak.</p>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate feature</th><th>Value</th><th>Low-progress Stops</th><th>TP1 winners</th></tr></thead><tbody>",
         "".join(discriminator_feature_rows),
