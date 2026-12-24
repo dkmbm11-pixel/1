@@ -1709,6 +1709,18 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
             "paired_resolved_count", "paired_outcome_transitions",
         )
     } if p50 else {"status": "UNAVAILABLE"}
+    p50_summary["by_side"] = {
+        side: {
+            key: metrics.get(key)
+            for key in (
+                "candidate_count", "confirmation_count", "entry_touch_count",
+                "stop_before_tp1_count", "tp1_reached_count", "resolved_count",
+                "stop_rate_pct", "median_entry_delay_minutes", "median_risk_reward_1",
+            )
+        }
+        for side, metrics in (p50.get("by_side") or {}).items()
+        if isinstance(metrics, dict)
+    }
 
     pass_validation = {
         "status": "NOT_VALIDATED_OOS",
@@ -1748,7 +1760,13 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
             "EARLY_BASELINE": early,
             "CONFIRMED_BASELINE": confirmed,
             "PULLBACK_50_DIAGNOSTIC": p50_summary,
-            "single_variant_per_setup_enforced_in_gate": True,
+            "one_gate_decision_per_setup_id": True,
+            "variant_selection_status": "NOT_YET_ASSIGNED_ACROSS_EARLY_CONFIRMED_AND_P50",
+            "variant_selection_blocker": (
+                "Confirmed setups do not yet carry a stable parent reversal-event ID linked to the Early "
+                "candidate. Do not pair by nearest timestamp or count Early and Confirmed as independent "
+                "opportunities until identity linkage is proven."
+            ),
             "note": (
                 "Gate decisions are one per persisted V2 reversal setup_id. Pullback 50 remains a "
                 "separate same-setup counterfactual audit; its touch counts are not added to Early "
@@ -1828,12 +1846,19 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + " · NO TRADE: " + str(counts.get("NO_TRADE", 0))
         + " · Missing frozen snapshots: " + str(audit.get("missing_candidate_context_count", 0))
     )
+    p50_side = p50.get("by_side") or {}
+    long_p50 = p50_side.get("LONG") or {}
+    short_p50 = p50_side.get("SHORT") or {}
     p50_text = (
         "Pullback 50 diagnostic: touches " + str(p50.get("entry_touch_count", "UNKNOWN"))
         + " · Stop " + str(p50.get("stop_before_tp1_count", "UNKNOWN"))
         + " · TP1 " + str(p50.get("tp1_reached_count", "UNKNOWN"))
         + " · median delay " + str(p50.get("median_entry_delay_minutes", "UNKNOWN")) + " min"
         + " · median RR1 " + str(p50.get("median_risk_reward_1", "UNKNOWN"))
+        + " · LONG stop/TP1 " + str(long_p50.get("stop_before_tp1_count", "UNKNOWN"))
+        + "/" + str(long_p50.get("tp1_reached_count", "UNKNOWN"))
+        + " · SHORT stop/TP1 " + str(short_p50.get("stop_before_tp1_count", "UNKNOWN"))
+        + "/" + str(short_p50.get("tp1_reached_count", "UNKNOWN"))
     )
     style = "width:100%;border-collapse:collapse;margin:8px 0"
     return "".join([
