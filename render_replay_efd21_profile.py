@@ -2499,6 +2499,7 @@ def main() -> None:
     rendered = render_existing_html(
         source, html, profile, interaction_audit, candle_scope_audit,
         collector_audit, manifest_audit, source_fingerprint_audit, replay_accounting_audit,
+        reversal_quality_gate_audit,
     )
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
