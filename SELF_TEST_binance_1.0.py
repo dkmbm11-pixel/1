@@ -1291,6 +1291,25 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(cohorts["by_side"]["SHORT"]["ambiguous_count"], 1)
 
 
+    def test_tp1_reached_with_tp2_unresolved_at_replay_end_counts_as_tp1(self):
+        plan = {**self.long_plan(), "setup_id": "SETUP-TP1-UNRESOLVED"}
+        rows = [
+            self.row(
+                "2026-12-20T10:00:00+00:00", open_=100, high=103, low=99.5, close=101,
+                plan=plan, setup_id="SETUP-TP1-UNRESOLVED",
+            ),
+            self.row("2026-12-20T10:15:00+00:00", open_=100, high=105, low=99.5, close=103),
+            self.row("2026-12-20T10:30:00+00:00", open_=105, high=111, low=102, close=110),
+        ]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(rows, 4)
+        case = result["cases"][0]
+        self.assertEqual(case["outcome"], "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END")
+        early = result["cohort_breakdowns"]["by_source"]["REVERSAL_EARLY"]
+        self.assertEqual(early["tp1_reached_count"], 1)
+        self.assertEqual(early["resolved_directional_outcome_count"], 1)
+        self.assertEqual(early["rates_pct"]["tp1_reached_rate_of_resolved_outcomes"], 100.0)
+        self.assertEqual(early["unresolved_after_touch_count"], 1)
+
     def test_1m_execution_audit_uses_only_post_signal_minutes_and_refines_15m_ambiguity(self):
         plan = self.long_plan()
         origin_ms = int(APP.datetime.fromisoformat("2026-12-20T10:00:00+00:00").timestamp() * 1000)
@@ -6565,6 +6584,29 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(long_structure["tp1_reached"], 0)
         self.assertEqual(long_structure["stop_rate_pct"], 100.0)
         self.assertEqual(long_structure["small_sample_flag"], True)
+
+    def test_reversal_early_quality_counts_tp1_when_tp2_is_unresolved(self):
+        cases = [
+            {
+                "source": "REVERSAL_EARLY",
+                "side": "LONG",
+                "outcome": "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+                "candidate_context": {"side": "LONG"},
+            },
+            {
+                "source": "REVERSAL_EARLY",
+                "side": "SHORT",
+                "outcome": "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
+                "candidate_context": {"side": "SHORT"},
+            },
+        ]
+        diagnostic = APP.HistoricalReplayEngine._summarize_reversal_early_execution_quality(cases)
+        counts = diagnostic["cohort_counts"]
+        self.assertEqual(counts["reversal_early_total"], 2)
+        self.assertEqual(counts["stop_before_tp1"], 0)
+        self.assertEqual(counts["tp1_reached"], 2)
+        self.assertEqual(counts["unresolved_or_ambiguous_excluded"], 0)
+        self.assertEqual(counts["resolved_directional_denominator"], 2)
 
     def test_reversal_early_quality_adds_wilson_intervals_and_sample_size_tiers(self):
         cases = []
@@ -13288,30 +13330,33 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         tp1 = self._valid_case()
         tp1["setup_id"] = "REVERSAL:LONG:TP1"
         tp1["outcome"] = "TP2_REACHED_AFTER_TP1"
+        tp1_at_end = self._valid_case()
+        tp1_at_end["setup_id"] = "REVERSAL:LONG:TP1_AT_END"
+        tp1_at_end["outcome"] = "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END"
         unresolved = self._valid_case()
         unresolved["setup_id"] = "REVERSAL:LONG:UNRESOLVED"
         unresolved["outcome"] = "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
 
         audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
-            self._report([stopped, tp1, unresolved])
+            self._report([stopped, tp1, tp1_at_end, unresolved])
         )
         separation = audit["outcome_separation_audit"]
         baseline = separation["candidate_filter_scenarios"]["BASELINE_ALL_REVERSALS"]["retained"]
 
-        self.assertEqual(audit["gate_decisions"]["PASS"], 3)
-        self.assertEqual(baseline["case_count"], 3)
+        self.assertEqual(audit["gate_decisions"]["PASS"], 4)
+        self.assertEqual(baseline["case_count"], 4)
         self.assertEqual(baseline["stop_before_tp1_count"], 1)
-        self.assertEqual(baseline["tp1_reached_count"], 1)
+        self.assertEqual(baseline["tp1_reached_count"], 2)
         self.assertEqual(baseline["unresolved_or_ambiguous_count"], 1)
-        self.assertEqual(baseline["resolved_count"], 2)
-        self.assertEqual(baseline["stop_rate_pct_of_resolved"], 50.0)
+        self.assertEqual(baseline["resolved_count"], 3)
+        self.assertEqual(baseline["stop_rate_pct_of_resolved"], 33.3)
         self.assertEqual(
             baseline["rate_denominator"],
             "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
         )
         self.assertEqual(
             separation["candidate_feature_breakdowns"]["HIGHER_TIMEFRAME_CHECK"]["PASS"]["case_count"],
-            3,
+            4,
         )
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertFalse(audit["entry_stop_logic_changed"])
