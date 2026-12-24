@@ -1861,6 +1861,20 @@ def _build_reversal_gate_outcome_separation(
                 (case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")
             ) == 1
         ),
+        "REVERSAL_EARLY_EVENT_AGE_1_ONLY": lambda case, decision: (
+            str(case.get("source") or "").upper() == "REVERSAL_EARLY"
+            and _reversal_gate_number(
+                (case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")
+            ) == 1
+        ),
+        "REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY": lambda case, decision: (
+            str(case.get("source") or "").upper() == "REVERSAL_EARLY"
+            and (lambda age: age is not None and age >= 2)(
+                _reversal_gate_number(
+                    (case.get("candidate_context") or {}).get("reversal_event_age_15m_bars")
+                )
+            )
+        ),
         "REVERSAL_EVENT_AGE_2_PLUS_ONLY": lambda case, decision: (
             (lambda age: age is not None and age >= 2)(
                 _reversal_gate_number(
@@ -2714,6 +2728,8 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         _outcome_row("Flow not opposed", scenarios.get("FLOW_NOT_OPPOSED_ONLY") or {}),
         _outcome_row("Veto only when 1H/4H + flow oppose", scenarios.get("CONJUNCTIVE_OPPOSITION_VETO_ONLY") or {}),
         _outcome_row("Fresh reversal event · age 1 × 15M", scenarios.get("FRESH_REVERSAL_EVENT_AGE_1_ONLY") or {}),
+        _outcome_row("Early lane · event age 1 × 15M", scenarios.get("REVERSAL_EARLY_EVENT_AGE_1_ONLY") or {}),
+        _outcome_row("Early lane · event age 2+ × 15M", scenarios.get("REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY") or {}),
         _outcome_row("Reversal event age 2+ × 15M", scenarios.get("REVERSAL_EVENT_AGE_2_PLUS_ONLY") or {}),
         _outcome_row("Fresh age 1 + candidate score ≥80", scenarios.get("FRESH_AGE_1_AND_SCORE_80_PLUS") or {}),
     ]

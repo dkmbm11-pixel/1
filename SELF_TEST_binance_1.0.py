@@ -13216,6 +13216,10 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertEqual(stale["retained"]["case_count"], 2)
         self.assertEqual(stale["retained"]["stop_before_tp1_count"], 1)
         self.assertEqual(stale["retained"]["tp1_reached_count"], 1)
+        early_stale = scenarios["REVERSAL_EARLY_EVENT_AGE_2_PLUS_ONLY"]
+        self.assertEqual(early_stale["retained"]["case_count"], 2)
+        self.assertEqual(early_stale["retained"]["stop_before_tp1_count"], 1)
+        self.assertEqual(early_stale["retained"]["tp1_reached_count"], 1)
         self.assertEqual(fresh_high_score["retained"]["case_count"], 1)
         self.assertEqual(fresh_high_score["retained"]["tp1_reached_count"], 1)
         self.assertEqual(
