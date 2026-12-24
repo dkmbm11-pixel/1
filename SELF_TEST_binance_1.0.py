@@ -12734,5 +12734,90 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
 
 
 
+class ReplayOHLCVRowLineageTests(unittest.TestCase):
+    def test_sqlite_api_and_merged_row_fingerprints_reconcile_exact_replay_input(self):
+        step = 60_000
+        start_ms = 1_800_000_000_000
+        end_ms = start_ms + 2 * step
+        now_ms = end_ms + step + 1
+
+        def candle(open_ms, price):
+            return {
+                "open_time_ms": open_ms,
+                "close_time_ms": open_ms + step - 1,
+                "open": price,
+                "high": price + 2.0,
+                "low": price - 2.0,
+                "close": price + 1.0,
+                "volume": 10.0,
+                "quote_volume": 1000.0,
+                "taker_buy_volume": 6.0,
+                "taker_buy_quote_volume": 600.0,
+            }
+
+        database_rows = [candle(start_ms, 100.0)]
+        api_rows = [
+            candle(start_ms + step, 101.0),
+            candle(start_ms + 2 * step, 102.0),
+        ]
+        source_audit = {}
+
+        with patch.object(APP, "read_ohlcv_range", return_value=database_rows), \
+             patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=api_rows), \
+             patch.object(APP.time, "time", return_value=now_ms / 1000.0), \
+             patch.object(APP, "BINANCE_VISION_ARCHIVE", None):
+            replay_rows = APP.HistoricalReplayProvider._fetch_series_with_database(
+                "FUTURES", "1m", start_ms, end_ms, source_audit=source_audit,
+            )
+
+        self.assertEqual([row["open_time_ms"] for row in replay_rows], [
+            start_ms, start_ms + step, start_ms + 2 * step,
+        ])
+        lineage = source_audit["FUTURES:1m"]["row_lineage"]
+        self.assertEqual(lineage["version"], "OHLCV_ROW_LINEAGE_1.0")
+        self.assertEqual(lineage["database"]["row_count"], 1)
+        self.assertEqual(lineage["api_fill"]["row_count"], 2)
+        self.assertEqual(lineage["vision_local"]["row_count"], 0)
+        self.assertEqual(lineage["merged_replay_input"]["row_count"], 3)
+        self.assertTrue(lineage["row_count_reconciliation"]["passed"])
+        self.assertEqual(lineage["row_count_reconciliation"]["expected_rows"], 3)
+        self.assertEqual(lineage["row_count_reconciliation"]["merged_rows"], 3)
+        for source_name in ("database", "api_fill", "vision_local", "merged_replay_input"):
+            self.assertRegex(lineage[source_name]["timestamp_sha256"], r"^[0-9a-f]{64}$")
+            self.assertRegex(lineage[source_name]["ohlcv_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(
+            lineage["database"]["ohlcv_sha256"],
+            lineage["merged_replay_input"]["ohlcv_sha256"],
+        )
+
+    def test_identical_source_rows_produce_stable_fingerprints_independent_of_input_order(self):
+        step = 60_000
+        start_ms = 1_800_000_000_000
+        end_ms = start_ms + step
+        now_ms = end_ms + step + 1
+
+        def candle(open_ms, price):
+            return {
+                "open_time_ms": open_ms, "close_time_ms": open_ms + step - 1,
+                "open": price, "high": price + 1, "low": price - 1,
+                "close": price, "volume": 1, "quote_volume": 10,
+                "taker_buy_volume": 0.5, "taker_buy_quote_volume": 5,
+            }
+
+        rows = [candle(start_ms, 100.0), candle(start_ms + step, 101.0)]
+        fingerprints = []
+        for ordered_rows in (rows, list(reversed(rows))):
+            audit = {}
+            with patch.object(APP, "read_ohlcv_range", return_value=[]), \
+                 patch.object(APP.HistoricalReplayProvider, "_fetch_series", return_value=ordered_rows), \
+                 patch.object(APP.time, "time", return_value=now_ms / 1000.0), \
+                 patch.object(APP, "BINANCE_VISION_ARCHIVE", None):
+                APP.HistoricalReplayProvider._fetch_series_with_database(
+                    "FUTURES", "1m", start_ms, end_ms, source_audit=audit,
+                )
+            fingerprints.append(audit["FUTURES:1m"]["row_lineage"]["api_fill"]["ohlcv_sha256"])
+        self.assertEqual(fingerprints[0], fingerprints[1])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
