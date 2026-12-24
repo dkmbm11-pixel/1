@@ -13129,6 +13129,52 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["decision_engine_v2_changed"])
         self.assertFalse(audit["entry_stop_logic_changed"])
 
+    def test_conjunctive_opposition_stress_test_keeps_single_factor_winners(self):
+        dual_opposition_stop = self._valid_case()
+        dual_opposition_stop["setup_id"] = "REVERSAL:LONG:DUAL_OPPOSITION_STOP"
+        dual_opposition_stop["candidate_context"]["flow_alignment_state"] = "OPPOSITION_MAJORITY"
+        dual_opposition_stop["candidate_context"]["flow_alignment_known_count"] = 4
+        dual_opposition_stop["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
+        dual_opposition_stop["candidate_context"]["structure_4h"] = "BEARISH_LH_LL"
+        dual_opposition_stop["outcome"] = "STOP_BEFORE_TP1"
+
+        flow_only_winner = self._valid_case()
+        flow_only_winner["setup_id"] = "REVERSAL:LONG:FLOW_ONLY_WINNER"
+        flow_only_winner["candidate_context"]["flow_alignment_state"] = "OPPOSITION_MAJORITY"
+        flow_only_winner["candidate_context"]["flow_alignment_known_count"] = 4
+        flow_only_winner["outcome"] = "TP2_REACHED_AFTER_TP1"
+
+        htf_only_winner = self._valid_case()
+        htf_only_winner["setup_id"] = "REVERSAL:LONG:HTF_ONLY_WINNER"
+        htf_only_winner["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
+        htf_only_winner["candidate_context"]["structure_4h"] = "BEARISH_LH_LL"
+        htf_only_winner["outcome"] = "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"
+
+        neutral_stop = self._valid_case()
+        neutral_stop["setup_id"] = "REVERSAL:LONG:NEUTRAL_STOP"
+        neutral_stop["outcome"] = "STOP_BEFORE_TP1"
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([
+                dual_opposition_stop, flow_only_winner, htf_only_winner, neutral_stop,
+            ])
+        )
+        scenarios = audit["outcome_separation_audit"]["candidate_filter_scenarios"]
+        conjunctive = scenarios["CONJUNCTIVE_OPPOSITION_VETO_ONLY"]
+        self.assertEqual(conjunctive["retained"]["case_count"], 3)
+        self.assertEqual(conjunctive["retained"]["stop_before_tp1_count"], 1)
+        self.assertEqual(conjunctive["retained"]["tp1_reached_count"], 2)
+        self.assertEqual(conjunctive["excluded"]["case_count"], 1)
+        self.assertEqual(conjunctive["excluded"]["stop_before_tp1_count"], 1)
+        self.assertEqual(conjunctive["excluded"]["tp1_reached_count"], 0)
+
+        flow_not_opposed = scenarios["FLOW_NOT_OPPOSED_ONLY"]
+        self.assertEqual(flow_not_opposed["retained"]["case_count"], 2)
+        self.assertEqual(flow_not_opposed["retained"]["tp1_reached_count"], 1)
+        self.assertEqual(flow_not_opposed["excluded"]["tp1_reached_count"], 1)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
     def test_both_higher_timeframes_opposing_produces_no_trade(self):
         case = self._valid_case()
         case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"

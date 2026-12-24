@@ -1846,6 +1846,13 @@ def _build_reversal_gate_outcome_separation(
             == "SUPPORT_MAJORITY"
         ),
         "SHADOW_GATE_PASS_ONLY": lambda case, decision: decision.get("decision") == "PASS",
+        "FLOW_NOT_OPPOSED_ONLY": lambda case, decision: (
+            (decision.get("checks") or {}).get("FLOW") != "NO_TRADE"
+        ),
+        "CONJUNCTIVE_OPPOSITION_VETO_ONLY": lambda case, decision: not (
+            (decision.get("checks") or {}).get("HIGHER_TIMEFRAME") == "NO_TRADE"
+            and (decision.get("checks") or {}).get("FLOW") == "NO_TRADE"
+        ),
     }
     candidate_filter_scenarios = {}
     for name, predicate in scenario_predicates.items():
@@ -1898,6 +1905,7 @@ def _build_reversal_gate_outcome_separation(
             "Candidate features are frozen as-of candidate time; outcomes are joined only after each gate decision is computed.",
             "Stop rate uses only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, ambiguous and right-censored cases are shown separately and excluded from that denominator.",
             "Filter scenarios are counterfactual cohort descriptions, not promoted entry rules or evidence of causality.",
+            "Single-factor and conjunctive opposition rows are stress tests only; no candidate filter is promoted to live use.",
             "The sample is a single Replay window and is not independent out-of-sample validation.",
             "OHLC touch outcomes are not verified fills; fees, spread and slippage are not modeled.",
         ],
@@ -2676,6 +2684,8 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         _outcome_row("Flow support majority only", scenarios.get("FLOW_SUPPORT_MAJORITY_ONLY") or {}),
         _outcome_row("HTF + flow support", scenarios.get("HTF_PASS_AND_FLOW_SUPPORT_MAJORITY") or {}),
         _outcome_row("Shadow Gate PASS only", scenarios.get("SHADOW_GATE_PASS_ONLY") or {}),
+        _outcome_row("Flow not opposed", scenarios.get("FLOW_NOT_OPPOSED_ONLY") or {}),
+        _outcome_row("Veto only when 1H/4H + flow oppose", scenarios.get("CONJUNCTIVE_OPPOSITION_VETO_ONLY") or {}),
     ]
     post_stop = separation.get("post_entry_stop_diagnosis") or {}
     separation_note = (
