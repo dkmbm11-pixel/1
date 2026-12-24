@@ -14017,6 +14017,101 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertFalse(audit["entry_stop_logic_changed"])
         self.assertFalse(audit["replay_engine_rerun"])
 
+    def test_candidate_snapshot_coverage_audit_blocks_cross_module_filter_extrapolation(self):
+        candidate_time = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc).isoformat()
+        cases = [
+            {
+                "setup_id": "EARLY_VALID_STOP",
+                "source": "REVERSAL_EARLY",
+                "candidate_time_utc": candidate_time,
+                "candidate_time_ms": int(datetime.fromisoformat(candidate_time).timestamp() * 1000),
+                "candidate_context": {
+                    "snapshot_time_utc": candidate_time,
+                    "flow_alignment_state": "MIXED",
+                    "score": 70,
+                },
+                "outcome": "STOP_BEFORE_TP1",
+                "entry_failure_diagnosis": {
+                    "diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+                },
+            },
+            {
+                "setup_id": "CONFIRMED_VALID_TP1",
+                "source": "REVERSAL_CONFIRMED",
+                "candidate_time_utc": candidate_time,
+                "candidate_time_ms": int(datetime.fromisoformat(candidate_time).timestamp() * 1000),
+                "candidate_context": {
+                    "snapshot_time_utc": (
+                        datetime.fromisoformat(candidate_time) - timedelta(minutes=15)
+                    ).isoformat(),
+                    "flow_alignment_state": "SUPPORT_MAJORITY",
+                },
+                "outcome": "TP2_REACHED_AFTER_TP1",
+            },
+            {
+                "setup_id": "BREAKOUT_MISSING_CONTEXT",
+                "source": "BREAKOUT_EARLY",
+                "candidate_time_utc": candidate_time,
+                "candidate_time_ms": int(datetime.fromisoformat(candidate_time).timestamp() * 1000),
+                "candidate_context": None,
+                "outcome": "STOP_BEFORE_TP1",
+                "entry_failure_diagnosis": {
+                    "diagnosis": "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE",
+                },
+            },
+            {
+                "setup_id": "TREND_FUTURE_CONTEXT",
+                "source": "TREND",
+                "candidate_time_utc": candidate_time,
+                "candidate_time_ms": int(datetime.fromisoformat(candidate_time).timestamp() * 1000),
+                "candidate_context": {
+                    "snapshot_time_utc": (
+                        datetime.fromisoformat(candidate_time) + timedelta(minutes=15)
+                    ).isoformat(),
+                    "flow_alignment_state": "SUPPORT_MAJORITY",
+                },
+                "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+            },
+        ]
+        audit = REPLAY_RENDERER.build_candidate_snapshot_coverage_audit({
+            "summary": {
+                "entry_decision_ohlc_execution_audit": {
+                    "cases": cases,
+                },
+            },
+        })
+        self.assertEqual(audit["total_execution_case_count"], 4)
+        self.assertEqual(audit["snapshot_status_counts"], {
+            "VALID_AS_OF": 2,
+            "MISSING_CONTEXT": 1,
+            "MISSING_TIME": 0,
+            "AFTER_CANDIDATE": 1,
+        })
+        self.assertEqual(
+            audit["valid_snapshot_comparison_counts"],
+            {
+                "low_progress_stop_count": 1,
+                "tp1_winner_count": 1,
+                "binary_comparison_case_count": 2,
+            },
+        )
+        self.assertEqual(
+            audit["by_source"]["BREAKOUT_EARLY"]["snapshot_status_counts"]["MISSING_CONTEXT"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_source"]["TREND"]["snapshot_status_counts"]["AFTER_CANDIDATE"],
+            1,
+        )
+        self.assertEqual(
+            audit["by_source"]["REVERSAL_CONFIRMED"]["valid_snapshot_label_counts"]["TP1_WINNER"],
+            1,
+        )
+        self.assertIn("must not inherit filters learned from REVERSAL_EARLY", audit["interpretation"])
+        self.assertFalse(audit["replay_engine_rerun"])
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
     def test_reversal_filter_walk_forward_releases_only_strictly_prior_events_and_batches_same_time_peers(self):
         base_ms = int(datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
