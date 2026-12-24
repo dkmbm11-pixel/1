@@ -5058,6 +5058,262 @@ def build_candidate_time_feature_comparison_audit(report: dict) -> dict:
 
 
 
+
+def build_candidate_time_feature_walk_forward_audit(report: dict) -> dict:
+    """Evaluate simple module-specific feature gates using only outcomes known before each candidate."""
+    execution = ((report.get("summary") or {}).get("entry_decision_ohlc_execution_audit") or {})
+    cases = execution.get("cases") or []
+    tp1_outcomes = {
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+        "TP1_THEN_STOP_BEFORE_TP2",
+        "TP2_REACHED_AFTER_TP1",
+    }
+    features_by_source = {
+        "REVERSAL_EARLY": (
+            "reversal_event_age_15m_bars", "intraday_structure_support_count",
+            "intraday_structure_opposed_count", "flow_alignment_state",
+            "structure_1h", "structure_4h", "choch_1h_evaluation_state",
+        ),
+        "REVERSAL_CONFIRMED": (
+            "reversal_event_age_15m_bars", "intraday_structure_support_count",
+            "flow_alignment_state", "structure_1h", "structure_4h",
+            "choch_1h_evaluation_state",
+        ),
+        "BREAKOUT_EARLY": (
+            "decision_engine_v2_entry_side", "v2_daily_bias", "v2_trend_regime",
+            "structure_1h", "structure_4h", "flow_alignment_state",
+            "flow_spot_15m", "flow_spot_1h", "flow_futures_15m",
+            "flow_futures_1h",
+        ),
+        "BREAKOUT_RETEST": (
+            "decision_engine_v2_entry_side", "v2_daily_bias", "v2_trend_regime",
+            "structure_1h", "structure_4h", "flow_alignment_state",
+        ),
+        "TREND": (
+            "decision_engine_v2_entry_side", "v2_daily_bias", "v2_trend_regime",
+            "structure_1h", "structure_4h", "flow_alignment_state",
+            "flow_spot_15m", "flow_spot_1h", "flow_futures_15m",
+            "flow_futures_1h",
+        ),
+    }
+    minimum_history_total = 8
+    minimum_history_per_outcome = 3
+    high_risk_stop_rate = 0.70
+
+    def candidate_timestamp(case):
+        value = _execution_timestamp_ms(case.get("candidate_time_ms"))
+        return value if value is not None else _execution_timestamp_ms(case.get("candidate_time_utc"))
+
+    def outcome_label(case):
+        outcome = str(case.get("outcome") or "").strip().upper()
+        diagnosis = case.get("entry_failure_diagnosis")
+        diagnosis = diagnosis if isinstance(diagnosis, dict) else {}
+        diagnosis_label = str(diagnosis.get("diagnosis") or "").strip().upper()
+        if (
+            outcome == "STOP_BEFORE_TP1"
+            and diagnosis_label == "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"
+        ):
+            return "LOW_PROGRESS_STOP"
+        if outcome in tp1_outcomes:
+            return "TP1_WINNER"
+        return None
+
+    def outcome_event_timestamp(case, label):
+        first_event = str(case.get("price_path_first_event") or "").strip().upper()
+        first_event_ms = _execution_timestamp_ms(case.get("price_path_first_event_time_ms"))
+        outcome_ms = _execution_timestamp_ms(case.get("outcome_time_utc"))
+        diagnosis = case.get("entry_failure_diagnosis")
+        diagnosis = diagnosis if isinstance(diagnosis, dict) else {}
+        stop_ms = _execution_timestamp_ms(diagnosis.get("stop_time_ms"))
+        if label == "LOW_PROGRESS_STOP":
+            if first_event == "STOP":
+                return first_event_ms or stop_ms or outcome_ms
+            return stop_ms or first_event_ms or outcome_ms
+        if label == "TP1_WINNER":
+            if first_event == "TP1":
+                return first_event_ms or outcome_ms
+            return outcome_ms or first_event_ms
+        return None
+
+    def feature_value(context, field):
+        value = context.get(field)
+        if value is None or isinstance(value, (dict, list)):
+            return None
+        if isinstance(value, str):
+            value = value.strip()
+            if not value or value.upper() in {"UNKNOWN", "UNAVAILABLE", "NONE", "NULL", "N/A"}:
+                return None
+        return str(value)
+
+    grouped = {}
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        source = str(case.get("source") or "UNKNOWN").strip().upper() or "UNKNOWN"
+        context = case.get("candidate_context")
+        if not isinstance(context, dict) or not context:
+            grouped.setdefault(source, {"execution_case_count": 0, "valid_cases": []})["execution_case_count"] += 1
+            continue
+        candidate_ms = candidate_timestamp(case)
+        snapshot_ms = _execution_timestamp_ms(context.get("snapshot_time_utc"))
+        grouped.setdefault(source, {"execution_case_count": 0, "valid_cases": []})["execution_case_count"] += 1
+        if candidate_ms is None or snapshot_ms is None or snapshot_ms > candidate_ms:
+            continue
+        label = outcome_label(case)
+        grouped[source]["valid_cases"].append({
+            "case": case,
+            "context": context,
+            "candidate_time_ms": candidate_ms,
+            "outcome_time_ms": outcome_event_timestamp(case, label) if label else None,
+            "label": label,
+        })
+
+    by_source = {}
+    for source, bucket in grouped.items():
+        source_features = features_by_source.get(source, ())
+        valid_cases = sorted(
+            bucket["valid_cases"],
+            key=lambda row: (row["candidate_time_ms"], str(row["case"].get("setup_id") or "")),
+        )
+        labelled_cases = [row for row in valid_cases if row["label"]]
+        low_total = sum(row["label"] == "LOW_PROGRESS_STOP" for row in labelled_cases)
+        tp1_total = sum(row["label"] == "TP1_WINNER" for row in labelled_cases)
+        feature_results = {}
+
+        for field in source_features:
+            eligible = [
+                row for row in labelled_cases
+                if feature_value(row["context"], field) is not None
+            ]
+            flagged_stop = 0
+            flagged_tp1 = 0
+            training_ready_decisions = 0
+            no_training_decisions = 0
+            future_outcome_exclusions = set()
+            flagged_values = {}
+
+            for current in eligible:
+                current_time = current["candidate_time_ms"]
+                current_value = feature_value(current["context"], field)
+                history = []
+                for prior in valid_cases:
+                    if prior["candidate_time_ms"] >= current_time:
+                        continue
+                    if not prior["label"]:
+                        continue
+                    prior_value = feature_value(prior["context"], field)
+                    if prior_value != current_value:
+                        continue
+                    if prior["outcome_time_ms"] is None:
+                        continue
+                    if prior["outcome_time_ms"] >= current_time:
+                        future_outcome_exclusions.add(
+                            str(prior["case"].get("setup_id") or prior["candidate_time_ms"])
+                        )
+                        continue
+                    history.append(prior)
+
+                history_stops = sum(row["label"] == "LOW_PROGRESS_STOP" for row in history)
+                history_tp1 = sum(row["label"] == "TP1_WINNER" for row in history)
+                history_total = history_stops + history_tp1
+                if (
+                    history_total < minimum_history_total
+                    or history_stops < minimum_history_per_outcome
+                    or history_tp1 < minimum_history_per_outcome
+                ):
+                    no_training_decisions += 1
+                    continue
+
+                training_ready_decisions += 1
+                stop_rate = history_stops / history_total
+                if stop_rate < high_risk_stop_rate:
+                    continue
+
+                if current["label"] == "LOW_PROGRESS_STOP":
+                    flagged_stop += 1
+                else:
+                    flagged_tp1 += 1
+                value_row = flagged_values.setdefault(current_value, {
+                    "oos_flagged_count": 0,
+                    "oos_low_progress_stop_count": 0,
+                    "oos_tp1_winner_count": 0,
+                    "historical_stop_count_at_first_flag": history_stops,
+                    "historical_tp1_count_at_first_flag": history_tp1,
+                    "historical_stop_rate_pct_at_first_flag": round(100 * stop_rate, 1),
+                })
+                value_row["oos_flagged_count"] += 1
+                if current["label"] == "LOW_PROGRESS_STOP":
+                    value_row["oos_low_progress_stop_count"] += 1
+                else:
+                    value_row["oos_tp1_winner_count"] += 1
+
+            oos_count = len(eligible)
+            feature_results[field] = {
+                "oos_labelled_candidate_count": oos_count,
+                "oos_low_progress_stop_count": sum(
+                    row["label"] == "LOW_PROGRESS_STOP" for row in eligible
+                ),
+                "oos_tp1_winner_count": sum(
+                    row["label"] == "TP1_WINNER" for row in eligible
+                ),
+                "training_ready_decision_count": training_ready_decisions,
+                "insufficient_prior_history_decision_count": no_training_decisions,
+                "high_risk_gate_flagged_count": flagged_stop + flagged_tp1,
+                "low_progress_stop_avoided_count": flagged_stop,
+                "tp1_winner_missed_count": flagged_tp1,
+                "low_progress_stop_avoidance_pct": (
+                    round(100 * flagged_stop / sum(row["label"] == "LOW_PROGRESS_STOP" for row in eligible), 1)
+                    if any(row["label"] == "LOW_PROGRESS_STOP" for row in eligible) else None
+                ),
+                "tp1_winner_retention_pct": (
+                    round(100 * (1 - flagged_tp1 / sum(row["label"] == "TP1_WINNER" for row in eligible)), 1)
+                    if any(row["label"] == "TP1_WINNER" for row in eligible) else None
+                ),
+                "future_outcome_candidate_exclusion_count": len(future_outcome_exclusions),
+                "flagged_values": flagged_values,
+            }
+
+        by_source[source] = {
+            "execution_case_count": bucket["execution_case_count"],
+            "valid_as_of_candidate_snapshot_count": len(valid_cases),
+            "low_progress_stop_count": low_total,
+            "tp1_winner_count": tp1_total,
+            "feature_walk_forward": feature_results,
+        }
+
+    return {
+        "version": "CANDIDATE_TIME_FEATURE_WALK_FORWARD_1.0",
+        "method": "MODULE_SPECIFIC_EXPANDING_HISTORY_OUTCOME_EVENT_TIME_STRICTLY_BEFORE_CANDIDATE",
+        "status": "READY" if by_source else "NO_EXECUTION_CASES",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "minimum_history_total": minimum_history_total,
+        "minimum_history_per_outcome": minimum_history_per_outcome,
+        "high_risk_stop_rate_threshold_pct": round(100 * high_risk_stop_rate, 1),
+        "same_timestamp_policy": (
+            "Candidates with the same candidate timestamp are evaluated against history strictly earlier "
+            "than that timestamp; same-time peers never train one another."
+        ),
+        "outcome_availability_policy": (
+            "A prior LOW_PROGRESS_STOP can train only after its STOP event timestamp; a prior TP1_WINNER "
+            "can train only after its first TP1 event timestamp. Cases without a trustworthy event time "
+            "are excluded from training but remain in their labelled out-of-sample denominator."
+        ),
+        "feature_policy": (
+            "Each predeclared feature is evaluated independently within its own source module. A category "
+            "is flagged only when prior completed observations for that same value meet the minimum sample "
+            "and the historical low-progress Stop rate is at least the configured threshold. Feature values "
+            "are read only from candidate_context snapshots no later than candidate_time. This is diagnostic, "
+            "not a promoted trading filter or a verified-fill backtest."
+        ),
+        "by_source": by_source,
+    }
+
+
+
 def _sum_nonnegative_counts(value) -> int | None:
     if not isinstance(value, dict):
         return None
