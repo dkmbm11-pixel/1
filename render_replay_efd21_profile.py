@@ -4313,8 +4313,8 @@ def _self_test_chart_candle_scope_audit() -> None:
         }],
     }
     html = CHART_DATA_MARKER + json.dumps(html_chart) + EFD_INIT_MARKER
-    csv_header = "time_utc,replay_open,replay_high,replay_low,replay_close\\n"
-    csv_row = "2026-11-24T00:14:59.999+00:00,100,105,98,103\\n"
+    csv_header = "time_utc,replay_open,replay_high,replay_low,replay_close\n"
+    csv_row = "2026-11-24T00:14:59.999+00:00,100,105,98,103\n"
     report = {"summary": {"replay_bars_15m": 1}}
 
     matching = build_chart_candle_scope_audit(report, html, csv_header + csv_row)
@@ -4324,7 +4324,7 @@ def _self_test_chart_candle_scope_audit() -> None:
     assert equivalence.get("ohlc_mismatched_candle_count") == 0, equivalence
 
     mismatched = build_chart_candle_scope_audit(
-        report, html, csv_header + "2026-11-24T00:14:59.999+00:00,100,106,98,103\\n",
+        report, html, csv_header + "2026-11-24T00:14:59.999+00:00,100,106,98,103\n",
     )
     mismatch_equivalence = mismatched.get("html_15m_ohlc_equivalence") or {}
     assert mismatched["status"] == "DEGRADED", mismatched
