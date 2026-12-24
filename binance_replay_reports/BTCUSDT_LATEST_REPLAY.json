@@ -3736,7 +3736,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 22.7,
+      "age_minutes": 23.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -3878,7 +3878,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:14:34.490000+00:00",
+      "as_of_utc": "2026-12-24T15:15:39.711000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -4706,7 +4706,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 6,
           "DATABASE_USED_ROW_LINKAGE_UNPROVEN": 1
         },
-        "as_of_utc": "2026-12-24T15:14:34.490000+00:00"
+        "as_of_utc": "2026-12-24T15:15:39.711000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -402086,7 +402086,32 @@
           "median_mfe_before_stop_r": 0.1772,
           "median_mae_before_stop_r": 0.8939,
           "median_tp1_distance_progress_before_stop_pct": 4.675,
-          "tp1_reached_after_stop_count": 0
+          "tp1_reached_after_stop_count": 0,
+          "median_time_to_stop_minutes": 51.0,
+          "median_minutes_to_stop_level_reclaim": 1.0,
+          "median_minutes_to_entry_level_reclaim": 149.5,
+          "median_post_stop_mfe_r": 0.275,
+          "median_stop_wick_penetration_r": 0.12585,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 44
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 14,
+            "3_TO_10X_MEDIAN_1M_RANGE": 30
+          },
+          "target_distance_finding_counts": {
+            "EXTENDED_TP1_LOW_OBSERVED_PROGRESS_CANDIDATE": 10,
+            "TARGET_NEAR_MAX_OBSERVED_EXCURSION": 1,
+            "TP1_NOT_REACHED_WITH_COMPLETE_HORIZON": 33
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 12,
+            "DIRECTIONAL_FAILURE_CANDIDATE": 27,
+            "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 5
+          },
+          "stop_close_reclaimed_level_count": 25,
+          "post_stop_stop_level_reclaimed_count": 43,
+          "post_stop_entry_level_reclaimed_count": 22
         },
         "NEAR_TP1_THEN_STOP": {
           "case_count": 2,
@@ -402098,7 +402123,28 @@
           "median_mfe_before_stop_r": 1.9885,
           "median_mae_before_stop_r": 0.9382,
           "median_tp1_distance_progress_before_stop_pct": 95.405,
-          "tp1_reached_after_stop_count": 0
+          "tp1_reached_after_stop_count": 0,
+          "median_time_to_stop_minutes": 211.5,
+          "median_minutes_to_stop_level_reclaim": 3.0,
+          "median_minutes_to_entry_level_reclaim": 81.0,
+          "median_post_stop_mfe_r": 0.68105,
+          "median_stop_wick_penetration_r": 0.0384,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 2
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 1,
+            "3_TO_10X_MEDIAN_1M_RANGE": 1
+          },
+          "target_distance_finding_counts": {
+            "TARGET_NEAR_MAX_OBSERVED_EXCURSION": 2
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 2
+          },
+          "stop_close_reclaimed_level_count": 1,
+          "post_stop_stop_level_reclaimed_count": 2,
+          "post_stop_entry_level_reclaimed_count": 2
         },
         "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
           "case_count": 19,
@@ -402113,7 +402159,29 @@
           "median_mfe_before_stop_r": 1.0643,
           "median_mae_before_stop_r": 0.8722,
           "median_tp1_distance_progress_before_stop_pct": 38.57,
-          "tp1_reached_after_stop_count": 0
+          "tp1_reached_after_stop_count": 0,
+          "median_time_to_stop_minutes": 189.0,
+          "median_minutes_to_stop_level_reclaim": 2.5,
+          "median_minutes_to_entry_level_reclaim": 47.0,
+          "median_post_stop_mfe_r": 0.0,
+          "median_stop_wick_penetration_r": 0.1356,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 19
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 8,
+            "3_TO_10X_MEDIAN_1M_RANGE": 11
+          },
+          "target_distance_finding_counts": {
+            "TP1_NOT_REACHED_WITH_COMPLETE_HORIZON": 19
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 13,
+            "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 6
+          },
+          "stop_close_reclaimed_level_count": 9,
+          "post_stop_stop_level_reclaimed_count": 16,
+          "post_stop_entry_level_reclaimed_count": 6
         },
         "STOP_TOO_TIGHT_OR_SWEEP": {
           "case_count": 15,
@@ -402127,8 +402195,34 @@
           "median_mfe_before_stop_r": 0.1648,
           "median_mae_before_stop_r": 0.8103,
           "median_tp1_distance_progress_before_stop_pct": 10.22,
-          "tp1_reached_after_stop_count": 15
+          "tp1_reached_after_stop_count": 15,
+          "median_time_to_stop_minutes": 18.0,
+          "median_minutes_to_stop_level_reclaim": 1.0,
+          "median_minutes_to_entry_level_reclaim": 78.0,
+          "median_post_stop_mfe_r": 2.672,
+          "median_stop_wick_penetration_r": 0.0944,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 15
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 1,
+            "3_TO_10X_MEDIAN_1M_RANGE": 14
+          },
+          "target_distance_finding_counts": {
+            "TP1_REACHED_AFTER_STOP": 15
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 4,
+            "DIRECTIONAL_FAILURE_CANDIDATE": 8,
+            "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 3
+          },
+          "stop_close_reclaimed_level_count": 9,
+          "post_stop_stop_level_reclaimed_count": 15,
+          "post_stop_entry_level_reclaimed_count": 15
         }
+      },
+      "stop_entry_timing_finding_counts": {
+        "NO_INTERVENING_CLOSED_MINUTES": 80
       },
       "stop_case_far_edge_counts": {
         "FAR_EDGE_TOUCHED": 33,
@@ -570905,7 +570999,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T14:51:49.911000+00:00",
-      "age_minutes": 22.7,
+      "age_minutes": 23.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -571047,7 +571141,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T15:14:34.490000+00:00",
+      "as_of_utc": "2026-12-24T15:15:39.711000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -578777,7 +578871,32 @@
           "median_mfe_before_stop_r": 0.1772,
           "median_mae_before_stop_r": 0.8939,
           "median_tp1_distance_progress_before_stop_pct": 4.675,
-          "tp1_reached_after_stop_count": 0
+          "tp1_reached_after_stop_count": 0,
+          "median_time_to_stop_minutes": 51.0,
+          "median_minutes_to_stop_level_reclaim": 1.0,
+          "median_minutes_to_entry_level_reclaim": 149.5,
+          "median_post_stop_mfe_r": 0.275,
+          "median_stop_wick_penetration_r": 0.12585,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 44
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 14,
+            "3_TO_10X_MEDIAN_1M_RANGE": 30
+          },
+          "target_distance_finding_counts": {
+            "EXTENDED_TP1_LOW_OBSERVED_PROGRESS_CANDIDATE": 10,
+            "TARGET_NEAR_MAX_OBSERVED_EXCURSION": 1,
+            "TP1_NOT_REACHED_WITH_COMPLETE_HORIZON": 33
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 12,
+            "DIRECTIONAL_FAILURE_CANDIDATE": 27,
+            "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 5
+          },
+          "stop_close_reclaimed_level_count": 25,
+          "post_stop_stop_level_reclaimed_count": 43,
+          "post_stop_entry_level_reclaimed_count": 22
         },
         "NEAR_TP1_THEN_STOP": {
           "case_count": 2,
@@ -578789,7 +578908,28 @@
           "median_mfe_before_stop_r": 1.9885,
           "median_mae_before_stop_r": 0.9382,
           "median_tp1_distance_progress_before_stop_pct": 95.405,
-          "tp1_reached_after_stop_count": 0
+          "tp1_reached_after_stop_count": 0,
+          "median_time_to_stop_minutes": 211.5,
+          "median_minutes_to_stop_level_reclaim": 3.0,
+          "median_minutes_to_entry_level_reclaim": 81.0,
+          "median_post_stop_mfe_r": 0.68105,
+          "median_stop_wick_penetration_r": 0.0384,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 2
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 1,
+            "3_TO_10X_MEDIAN_1M_RANGE": 1
+          },
+          "target_distance_finding_counts": {
+            "TARGET_NEAR_MAX_OBSERVED_EXCURSION": 2
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 2
+          },
+          "stop_close_reclaimed_level_count": 1,
+          "post_stop_stop_level_reclaimed_count": 2,
+          "post_stop_entry_level_reclaimed_count": 2
         },
         "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": {
           "case_count": 19,
@@ -578804,7 +578944,29 @@
           "median_mfe_before_stop_r": 1.0643,
           "median_mae_before_stop_r": 0.8722,
           "median_tp1_distance_progress_before_stop_pct": 38.57,
-          "tp1_reached_after_stop_count": 0
+          "tp1_reached_after_stop_count": 0,
+          "median_time_to_stop_minutes": 189.0,
+          "median_minutes_to_stop_level_reclaim": 2.5,
+          "median_minutes_to_entry_level_reclaim": 47.0,
+          "median_post_stop_mfe_r": 0.0,
+          "median_stop_wick_penetration_r": 0.1356,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 19
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 8,
+            "3_TO_10X_MEDIAN_1M_RANGE": 11
+          },
+          "target_distance_finding_counts": {
+            "TP1_NOT_REACHED_WITH_COMPLETE_HORIZON": 19
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 13,
+            "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 6
+          },
+          "stop_close_reclaimed_level_count": 9,
+          "post_stop_stop_level_reclaimed_count": 16,
+          "post_stop_entry_level_reclaimed_count": 6
         },
         "STOP_TOO_TIGHT_OR_SWEEP": {
           "case_count": 15,
@@ -578818,8 +578980,34 @@
           "median_mfe_before_stop_r": 0.1648,
           "median_mae_before_stop_r": 0.8103,
           "median_tp1_distance_progress_before_stop_pct": 10.22,
-          "tp1_reached_after_stop_count": 15
+          "tp1_reached_after_stop_count": 15,
+          "median_time_to_stop_minutes": 18.0,
+          "median_minutes_to_stop_level_reclaim": 1.0,
+          "median_minutes_to_entry_level_reclaim": 78.0,
+          "median_post_stop_mfe_r": 2.672,
+          "median_stop_wick_penetration_r": 0.0944,
+          "entry_timing_finding_counts": {
+            "NO_INTERVENING_CLOSED_MINUTES": 15
+          },
+          "stop_distance_finding_counts": {
+            "10X_OR_MORE_MEDIAN_1M_RANGE": 1,
+            "3_TO_10X_MEDIAN_1M_RANGE": 14
+          },
+          "target_distance_finding_counts": {
+            "TP1_REACHED_AFTER_STOP": 15
+          },
+          "directional_failure_finding_counts": {
+            "ADVERSE_PRICE_PRESSURE_CANDIDATE": 4,
+            "DIRECTIONAL_FAILURE_CANDIDATE": 8,
+            "NO_CLEAR_DIRECTIONAL_FAILURE_EVIDENCE": 3
+          },
+          "stop_close_reclaimed_level_count": 9,
+          "post_stop_stop_level_reclaimed_count": 15,
+          "post_stop_entry_level_reclaimed_count": 15
         }
+      },
+      "stop_entry_timing_finding_counts": {
+        "NO_INTERVENING_CLOSED_MINUTES": 80
       },
       "stop_case_far_edge_counts": {
         "FAR_EDGE_TOUCHED": 33,
