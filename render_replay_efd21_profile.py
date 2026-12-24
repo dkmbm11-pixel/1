@@ -2388,8 +2388,243 @@ def render_existing_html(
     entry_legend = '<span><i class="dot" style="background:#f97316"></i>Estimated Entry</span>'
     if entry_legend in html:
         html = html.replace(entry_legend, '', 1)
+    candidate_legend = '<span><i class="dot" style="background:#38bdf8"></i>V2 Candidate</span>'
+    tp_legend = '<span><i class="dot" style="background:#34d399"></i>TP1 reached (OHLC)</span><span><i class="dot" style="background:#fb923c"></i>TP2 reached (OHLC)</span>'
+    if candidate_legend in html and 'TP1 reached (OHLC)' not in html:
+        html = html.replace(candidate_legend, candidate_legend + tp_legend, 1)
+    old_color = 'tp1_hit:"#34d399"}[x.kind]||"#94a3b8");'
+    new_color = 'tp1_hit:"#34d399",tp1_reached:"#34d399",tp2_reached:"#fb923c"}[x.kind]||"#94a3b8");'
+    if old_color in html:
+        html = html.replace(old_color, new_color, 1)
+    elif new_color not in html:
+        raise ValueError("Replay chart marker-color template is missing.")
+    old_labels = 'if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){'
+    new_labels = 'if(x.show_label!==false&&(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"||x.kind==="tp1_reached"||x.kind==="tp2_reached")){'
+    if old_labels in html:
+        html = html.replace(old_labels, new_labels, 1)
+    elif new_labels not in html:
+        raise ValueError("Replay chart marker-label template is missing.")
     return html
 
+
+
+def _execution_timestamp_ms(value):
+    """Parse an execution timestamp without guessing missing times."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            number = float(value)
+            return int(number) if math.isfinite(number) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp() * 1000)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _build_execution_outcome_markers(report: dict) -> tuple[list[dict], dict]:
+    """Build precise TP markers from saved post-Entry closed-OHLC execution cases."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cases = execution.get("cases") or []
+    if not isinstance(cases, list):
+        raise ValueError("Replay execution audit cases must be a list.")
+
+    markers = []
+    tp1_count = 0
+    tp2_count = 0
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        setup_id = str(case.get("setup_id") or "").strip()
+        outcome = str(case.get("outcome") or "").strip().upper()
+        first_event = str(case.get("price_path_first_event") or "").strip().upper()
+        first_event_ms = _execution_timestamp_ms(case.get("price_path_first_event_time_ms"))
+        entry_ms = _execution_timestamp_ms(case.get("entry_time_ms") or case.get("entry_time_utc"))
+
+        def finite_price(field):
+            try:
+                value = float(case.get(field))
+                return value if math.isfinite(value) and value > 0 else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        if first_event == "TP1":
+            target1 = finite_price("take_profit_1")
+            if not setup_id or first_event_ms is None or target1 is None:
+                raise ValueError(
+                    "TP1 first-event record is missing setup ID, exact timestamp, or target price."
+                )
+            if entry_ms is not None and first_event_ms <= entry_ms:
+                raise ValueError("TP1 marker is not strictly after the estimated Entry candle.")
+            markers.append({
+                "time_ms": first_event_ms,
+                "price": target1,
+                "label": "TP1 reached (estimated OHLC touch)",
+                "kind": "tp1_reached",
+                "setup_id": setup_id,
+                "show_label": False,
+                "verified_fill": False,
+            })
+            tp1_count += 1
+
+        if outcome == "TP2_REACHED_AFTER_TP1":
+            target2 = finite_price("take_profit_2")
+            outcome_ms = _execution_timestamp_ms(case.get("outcome_time_utc") or case.get("outcome_time_ms"))
+            if not setup_id or first_event != "TP1" or first_event_ms is None or target2 is None:
+                raise ValueError("TP2 outcome does not have a matching preceding TP1 record.")
+            if outcome_ms is None:
+                raise ValueError("TP2 outcome is missing its terminal OHLC timestamp.")
+            if outcome_ms <= first_event_ms:
+                raise ValueError("TP2 timestamp must occur after the recorded TP1 timestamp.")
+            if entry_ms is not None and outcome_ms <= entry_ms:
+                raise ValueError("TP2 marker is not strictly after the estimated Entry candle.")
+            markers.append({
+                "time_ms": outcome_ms,
+                "price": target2,
+                "label": "TP2 reached (estimated OHLC touch)",
+                "kind": "tp2_reached",
+                "setup_id": setup_id,
+                "show_label": False,
+                "verified_fill": False,
+            })
+            tp2_count += 1
+
+    markers.sort(key=lambda item: (item["time_ms"], item["setup_id"], item["kind"]))
+    audit = {
+        "version": "REPLAY_EXECUTION_OUTCOME_MARKERS_1.0",
+        "status": "READY",
+        "source": "PERSISTED_DECISION_ENGINE_V2_OHLC_EXECUTION_AUDIT_CASES",
+        "model": "CLOSED_1M_OHLC_TOUCH_PROXY_NOT_VERIFIED_ORDER_FILL",
+        "case_count": len(cases),
+        "tp1_marker_count": tp1_count,
+        "tp2_marker_count": tp2_count,
+        "total_marker_count": len(markers),
+        "verified_fill_count": 0,
+        "no_engine_rerun": True,
+        "scope_note": (
+            "TP1 uses price_path_first_event_time_ms only when the persisted first "
+            "post-Entry event is TP1. TP2 uses outcome_time_utc only for "
+            "TP2_REACHED_AFTER_TP1 cases. Markers are estimated OHLC touches, "
+            "not exchange fills or realized PnL."
+        ),
+    }
+    return markers, audit
+
+
+def inject_execution_outcome_markers(html: str, report: dict) -> str:
+    """Overlay TP1/TP2 markers on the 4H overview and matching detail panels."""
+    marker = "const D="
+    start = html.find(marker)
+    if start < 0:
+        raise ValueError("Replay HTML chart data initializer was not found.")
+    start += len(marker)
+    end = html.find(EFD_INIT_MARKER, start)
+    if end < 0:
+        raise ValueError("Replay HTML EFD initializer boundary was not found.")
+    chart_data = json.loads(html[start:end])
+    if not isinstance(chart_data, dict):
+        raise ValueError("Replay HTML chart data must be an object.")
+
+    outcome_markers, audit = _build_execution_outcome_markers(report)
+    overview = chart_data.get("entry_markers")
+    overview = overview if isinstance(overview, list) else []
+    overview = [
+        item for item in overview
+        if not isinstance(item, dict)
+        or item.get("kind") not in {"tp1_reached", "tp2_reached"}
+    ]
+    overview.extend(dict(item, show_label=False) for item in outcome_markers)
+    chart_data["entry_markers"] = overview
+
+    detail_counts = {"detail_15m": 0, "detail_1m": 0}
+    for collection_name in ("detail_15m", "detail_1m"):
+        panels = chart_data.get(collection_name)
+        if not isinstance(panels, list):
+            continue
+        for panel in panels:
+            if not isinstance(panel, dict):
+                continue
+            panel_markers = panel.get("markers")
+            panel_markers = panel_markers if isinstance(panel_markers, list) else []
+            panel_markers = [
+                item for item in panel_markers
+                if not isinstance(item, dict)
+                or item.get("kind") not in {"tp1_reached", "tp2_reached"}
+            ]
+            lower = _execution_timestamp_ms(panel.get("event_start_ms"))
+            upper = _execution_timestamp_ms(panel.get("event_end_ms"))
+            if lower is None or upper is None:
+                stamps = [
+                    _execution_timestamp_ms(item.get("time_ms"))
+                    for item in (panel.get("candles") or [])
+                    if isinstance(item, dict)
+                ]
+                stamps = [value for value in stamps if value is not None]
+                lower = min(stamps) if stamps else None
+                upper = max(stamps) if stamps else None
+            if lower is not None and upper is not None:
+                for item in outcome_markers:
+                    if lower <= item["time_ms"] <= upper:
+                        detail_marker = dict(item, show_label=True)
+                        panel_markers.append(detail_marker)
+                        detail_counts[collection_name] += 1
+            panel["markers"] = panel_markers
+
+    audit["detail_panel_marker_counts"] = detail_counts
+    chart_data["execution_outcome_marker_audit"] = audit
+    encoded = json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return html[:start] + encoded + html[end:]
+
+
+def _self_test_execution_outcome_markers() -> None:
+    """Deterministic test for TP1 timing, TP2 sequencing, and non-TP exclusion."""
+    sample = {
+        "summary": {
+            "entry_decision_ohlc_execution_audit": {
+                "cases": [
+                    {
+                        "setup_id": "TP2_CASE", "outcome": "TP2_REACHED_AFTER_TP1",
+                        "entry_time_utc": "2026-01-01T00:00:00+00:00",
+                        "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225720000,
+                        "outcome_time_utc": "2026-01-01T00:05:00+00:00",
+                        "take_profit_1": 101, "take_profit_2": 102,
+                    },
+                    {
+                        "setup_id": "TP1_ONLY_CASE", "outcome": "TP1_THEN_STOP_BEFORE_TP2",
+                        "entry_time_utc": "2026-01-01T00:00:00+00:00",
+                        "price_path_first_event": "TP1", "price_path_first_event_time_ms": 1767225780000,
+                        "outcome_time_utc": "2026-01-01T00:10:00+00:00",
+                        "take_profit_1": 103, "take_profit_2": 104,
+                    },
+                    {
+                        "setup_id": "STOP_CASE", "outcome": "STOP_BEFORE_TP1",
+                        "entry_time_utc": "2026-01-01T00:00:00+00:00",
+                        "price_path_first_event": "STOP", "price_path_first_event_time_ms": 1767225900000,
+                        "take_profit_1": 105, "take_profit_2": 106,
+                    },
+                    {
+                        "setup_id": "AMBIGUOUS_CASE", "outcome": "ENTRY_AND_STOP_SAME_CANDLE_AMBIGUOUS",
+                        "entry_time_utc": "2026-01-01T00:00:00+00:00",
+                        "price_path_first_event": "NO_SL_TP1_TOUCH_IN_OBSERVED_PATH",
+                        "take_profit_1": 107, "take_profit_2": 108,
+                    },
+                ]
+            }
+        }
+    }
+    markers, audit = _build_execution_outcome_markers(sample)
+    assert audit["tp1_marker_count"] == 2, audit
+    assert audit["tp2_marker_count"] == 1, audit
+    assert all(item["verified_fill"] is False for item in markers)
+    tp2 = next(item for item in markers if item["kind"] == "tp2_reached")
+    tp1 = next(item for item in markers if item["setup_id"] == "TP2_CASE" and item["kind"] == "tp1_reached")
+    assert tp2["time_ms"] > tp1["time_ms"]
 
 def main() -> None:
     source = SOURCE.read_text(encoding="utf-8-sig")
@@ -2536,6 +2771,8 @@ def main() -> None:
         collector_audit, manifest_audit, source_fingerprint_audit, replay_accounting_audit,
         reversal_quality_gate_audit,
     )
+    _self_test_execution_outcome_markers()
+    rendered = inject_execution_outcome_markers(rendered, report)
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
