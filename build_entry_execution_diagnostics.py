@@ -94,6 +94,15 @@ def _risk_reward_at_entry(case: dict, entry: float | None) -> float | None:
     return reward / risk
 
 
+def _value_counts(details: list[dict], field: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for detail in details:
+        value = detail.get(field)
+        key = "UNKNOWN" if value is None else str(value)
+        counts[key] = counts.get(key, 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def build_audit(report: dict) -> dict:
     summary = report.get("summary") or {}
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
@@ -163,6 +172,18 @@ def build_audit(report: dict) -> dict:
             "median_mae_before_stop_r": _median([d.get("mae_before_stop_r") for d in details]),
             "median_tp1_distance_progress_before_stop_pct": _median([d.get("tp1_distance_progress_before_stop_pct") for d in details]),
             "tp1_reached_after_stop_count": sum(d.get("post_stop_tp1_reached") is True for d in details),
+            "median_time_to_stop_minutes": _median([d.get("time_to_stop_minutes") for d in details]),
+            "median_minutes_to_stop_level_reclaim": _median([d.get("post_stop_minutes_to_stop_level_reclaim") for d in details]),
+            "median_minutes_to_entry_level_reclaim": _median([d.get("post_stop_minutes_to_entry_level_reclaim") for d in details]),
+            "median_post_stop_mfe_r": _median([d.get("post_stop_mfe_r") for d in details]),
+            "median_stop_wick_penetration_r": _median([d.get("stop_wick_penetration_r") for d in details]),
+            "entry_timing_finding_counts": _value_counts(details, "entry_timing_finding"),
+            "stop_distance_finding_counts": _value_counts(details, "stop_distance_finding"),
+            "target_distance_finding_counts": _value_counts(details, "target_distance_finding"),
+            "directional_failure_finding_counts": _value_counts(details, "directional_failure_finding"),
+            "stop_close_reclaimed_level_count": sum(d.get("stop_close_reclaimed_level") is True for d in details),
+            "post_stop_stop_level_reclaimed_count": sum(d.get("post_stop_stop_level_reclaimed") is True for d in details),
+            "post_stop_entry_level_reclaimed_count": sum(d.get("post_stop_entry_level_reclaimed") is True for d in details),
         }
 
     source_breakdown = {}
@@ -201,6 +222,9 @@ def build_audit(report: dict) -> dict:
         "stop_case_count": len(stops),
         "stop_diagnosis_counts": {k: v["case_count"] for k, v in stop_diagnoses.items()},
         "stop_diagnosis_detail": stop_diagnoses,
+        "stop_entry_timing_finding_counts": _value_counts(
+            [c.get("entry_failure_diagnosis") or {} for c in stops], "entry_timing_finding"
+        ),
         "stop_case_far_edge_counts": {
             "FAR_EDGE_TOUCHED": sum(c.get("entry_far_edge_touched") is True for c in stops),
             "FAR_EDGE_NOT_TOUCHED": sum(c.get("entry_far_edge_touched") is False for c in stops),
@@ -485,6 +509,7 @@ def build_panel(audit: dict, recovery: dict) -> str:
             + cell(item.get("median_rr1_delta_open_proxy_minus_estimated_fill")) + "R</td></tr>"
         )
     diagnosis_rows = []
+    mechanics_rows = []
     for key, item in diagnosis.items():
         diagnosis_rows.append(
             "<tr><td>" + html.escape(key.replace("_", " "))
@@ -494,6 +519,15 @@ def build_panel(audit: dict, recovery: dict) -> str:
             + "</td><td>" + cell(item.get("median_mfe_before_stop_r"))
             + "</td><td>" + cell(item.get("median_tp1_distance_progress_before_stop_pct")) + "%</td><td>"
             + cell(item.get("tp1_reached_after_stop_count")) + "</td></tr>"
+        )
+        mechanics_rows.append(
+            "<tr><td>" + html.escape(key.replace("_", " "))
+            + "</td><td>" + cell(item.get("median_time_to_stop_minutes")) + "</td><td>"
+            + cell(item.get("median_minutes_to_stop_level_reclaim")) + "</td><td>"
+            + cell(item.get("median_minutes_to_entry_level_reclaim")) + "</td><td>"
+            + cell(item.get("median_post_stop_mfe_r")) + "</td><td>"
+            + cell(item.get("median_stop_wick_penetration_r")) + "</td><td>"
+            + cell(item.get("post_stop_entry_level_reclaimed_count")) + "</td></tr>"
         )
     total_open = audit.get("entry_open_inside_zone_count", 0)
     total_touch = audit.get("entry_zone_touched_count", 0)
@@ -691,6 +725,10 @@ def run_self_test() -> None:
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["stop_before_tp1_count"] == 2
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_TOUCHED"]["tp1_reached_count"] == 1
     assert audit["stop_diagnosis_counts"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"] == 1
+    detail = audit["stop_diagnosis_detail"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"]
+    assert detail["median_time_to_stop_minutes"] == 12
+    assert detail["entry_timing_finding_counts"]["NO_INTERVENING_CLOSED_MINUTES"] == 1
+    assert detail["post_stop_stop_level_reclaimed_count"] == 1
     assert abs(audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_adverse_fill_vs_open_bps"] - round(0.5 / 100.5 * 10000.0, 6)) < 1e-12
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_rr1_at_estimated_fill"] == 1.5
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_rr1_at_touch_candle_open_proxy"] == round(9.5 / 5.5, 6)
