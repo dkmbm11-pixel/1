@@ -315,8 +315,8 @@ def run_self_test() -> None:
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["stop_before_tp1_count"] == 1
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_TOUCHED"]["tp1_reached_count"] == 1
     assert audit["stop_diagnosis_counts"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"] == 1
-    assert abs(audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_adverse_fill_vs_open_bps"] - 50.0) < 1e-9
-    assert "Far edge is a separate price-path observation" in build_panel(audit)
+    assert abs(audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["median_adverse_fill_vs_open_bps"] - (0.5 / 100.5 * 10000.0)) < 1e-9
+    assert "Far-edge touch is a separate price-path observation" in build_panel(audit)
 
 
 def main() -> None:
