@@ -15631,6 +15631,8 @@ class HistoricalReplayProvider:
                 "policy": "No merged series was supplied to the audit; row selection cannot be verified.",
             }
 
+        merged_rows = list(merged_rows or [])
+
         def indexed_rows(rows):
             indexed = {}
             invalid_count = 0
@@ -15663,7 +15665,7 @@ class HistoricalReplayProvider:
 
         missing_stamps = expected_stamps - set(merged_by_stamp)
         unexpected_stamps = set(merged_by_stamp) - expected_stamps
-        duplicate_merged_rows = max(0, len(list(merged_rows or [])) - len(merged_by_stamp))
+        duplicate_merged_rows = max(0, len(merged_rows) - len(merged_by_stamp))
 
         collector_run_rows = {}
         for stamp, row in database_by_stamp.items():
@@ -15716,7 +15718,6 @@ class HistoricalReplayProvider:
             "merged_rows_follow_api_first_precedence": not mismatch_stamps,
             "merged_rows_have_unique_timestamps": duplicate_merged_rows == 0,
             "merged_rows_have_valid_timestamps": merged_invalid == 0,
-            "source_rows_have_valid_timestamps": database_invalid == 0 and api_invalid == 0,
         }
         failed_checks = [name for name, passed in checks.items() if not passed]
         return {
@@ -15729,6 +15730,9 @@ class HistoricalReplayProvider:
             "database_rows_selected": len(database_only),
             "api_rows_selected": len(api_stamps),
             "overlap_rows_api_preferred": len(overlap_stamps),
+            "database_invalid_timestamp_count": database_invalid,
+            "api_invalid_timestamp_count": api_invalid,
+            "merged_invalid_timestamp_count": merged_invalid,
             "latest_collector_capture_run_id": latest_run_id,
             "latest_collector_rows_in_database": len(latest_timestamps),
             "latest_collector_rows_selected_from_database": latest_selected_db,
@@ -15738,7 +15742,6 @@ class HistoricalReplayProvider:
             "missing_merged_timestamp_count": len(missing_stamps),
             "unexpected_merged_timestamp_count": len(unexpected_stamps),
             "duplicate_merged_row_count": duplicate_merged_rows,
-            "invalid_timestamp_count": database_invalid + api_invalid + merged_invalid,
             "checks": checks,
             "failed_checks": failed_checks,
             "policy": (
@@ -15746,8 +15749,9 @@ class HistoricalReplayProvider:
                 "rows passed to the merge. API wins exact timestamp overlaps; SQLite is selected "
                 "only at timestamps absent from API. Latest Collector rows are counted by exact "
                 "capture_run provenance and separated into selected SQLite rows versus API-shadowed "
-                "overlaps. This proves row-selection precedence for this in-memory Replay input; "
-                "it does not hash the SQLite file or establish exchange fills."
+                "overlaps. Invalid source rows are reported but do not fail the merge audit when "
+                "they were excluded before merge. This proves row-selection precedence for this "
+                "in-memory Replay input; it does not hash the SQLite file or establish exchange fills."
             ),
         }
 
