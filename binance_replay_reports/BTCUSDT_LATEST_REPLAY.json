@@ -5076,7 +5076,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 54.4,
+      "age_minutes": 63.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5262,7 +5262,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T19:19:05.982000+00:00",
+      "as_of_utc": "2026-12-24T19:28:16.581000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6219,7 +6219,7 @@
           "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
           "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-24T19:19:05.982000+00:00"
+        "as_of_utc": "2026-12-24T19:28:16.581000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6389,6 +6389,61 @@
             "low_progress_stop_count": 1,
             "tp1_winner_count": 1,
             "feature_comparison_count": 0
+          }
+        }
+      },
+      "candidate_time_feature_walk_forward_audit": {
+        "version": "CANDIDATE_TIME_FEATURE_WALK_FORWARD_1.0",
+        "method": "MODULE_SPECIFIC_EXPANDING_HISTORY_OUTCOME_EVENT_TIME_STRICTLY_BEFORE_CANDIDATE",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "decision_engine_v2_changed": false,
+        "status": "READY",
+        "parameters": {
+          "minimum_history_total": 8,
+          "minimum_history_per_outcome": 3,
+          "high_risk_stop_rate_threshold_pct": 70.0
+        },
+        "by_source": {
+          "REVERSAL_EARLY": {
+            "execution_case_count": 75,
+            "valid_as_of_candidate_snapshot_count": 75,
+            "low_progress_stop_count": 21,
+            "tp1_winner_count": 20,
+            "feature_walk_forward_count": 7,
+            "features_with_oos_flags": 3
+          },
+          "BREAKOUT_EARLY": {
+            "execution_case_count": 33,
+            "valid_as_of_candidate_snapshot_count": 33,
+            "low_progress_stop_count": 13,
+            "tp1_winner_count": 6,
+            "feature_walk_forward_count": 10,
+            "features_with_oos_flags": 1
+          },
+          "REVERSAL_CONFIRMED": {
+            "execution_case_count": 7,
+            "valid_as_of_candidate_snapshot_count": 7,
+            "low_progress_stop_count": 2,
+            "tp1_winner_count": 2,
+            "feature_walk_forward_count": 6,
+            "features_with_oos_flags": 0
+          },
+          "TREND": {
+            "execution_case_count": 14,
+            "valid_as_of_candidate_snapshot_count": 14,
+            "low_progress_stop_count": 7,
+            "tp1_winner_count": 2,
+            "feature_walk_forward_count": 10,
+            "features_with_oos_flags": 0
+          },
+          "BREAKOUT_RETEST": {
+            "execution_case_count": 2,
+            "valid_as_of_candidate_snapshot_count": 2,
+            "low_progress_stop_count": 1,
+            "tp1_winner_count": 1,
+            "feature_walk_forward_count": 6,
+            "features_with_oos_flags": 0
           }
         }
       }
@@ -416776,6 +416831,645 @@
           ]
         }
       }
+    },
+    "candidate_time_feature_walk_forward_audit": {
+      "version": "CANDIDATE_TIME_FEATURE_WALK_FORWARD_1.0",
+      "method": "MODULE_SPECIFIC_EXPANDING_HISTORY_OUTCOME_EVENT_TIME_STRICTLY_BEFORE_CANDIDATE",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "minimum_history_total": 8,
+      "minimum_history_per_outcome": 3,
+      "high_risk_stop_rate_threshold_pct": 70.0,
+      "same_timestamp_policy": "Candidates with the same candidate timestamp are evaluated against history strictly earlier than that timestamp; same-time peers never train one another.",
+      "outcome_availability_policy": "A prior LOW_PROGRESS_STOP can train only after its STOP event timestamp; a prior TP1_WINNER can train only after its first TP1 event timestamp. Cases without a trustworthy event time are excluded from training but remain in their labelled out-of-sample denominator.",
+      "feature_policy": "Each predeclared feature is evaluated independently within its own source module. A category is flagged only when prior completed observations for that same value meet the minimum sample and the historical low-progress Stop rate is at least the configured threshold. Feature values are read only from candidate_context snapshots no later than candidate_time. This is diagnostic, not a promoted trading filter or a verified-fill backtest.",
+      "by_source": {
+        "REVERSAL_EARLY": {
+          "execution_case_count": 75,
+          "valid_as_of_candidate_snapshot_count": 75,
+          "low_progress_stop_count": 21,
+          "tp1_winner_count": 20,
+          "feature_walk_forward": {
+            "reversal_event_age_15m_bars": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 15,
+              "insufficient_prior_history_decision_count": 26,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 5,
+              "flagged_values": {}
+            },
+            "intraday_structure_support_count": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 14,
+              "insufficient_prior_history_decision_count": 27,
+              "high_risk_gate_flagged_count": 2,
+              "low_progress_stop_avoided_count": 1,
+              "tp1_winner_missed_count": 1,
+              "low_progress_stop_avoidance_pct": 4.8,
+              "tp1_winner_retention_pct": 95.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {
+                "0": {
+                  "oos_flagged_count": 2,
+                  "oos_low_progress_stop_count": 1,
+                  "oos_tp1_winner_count": 1,
+                  "historical_stop_count_at_first_flag": 10,
+                  "historical_tp1_count_at_first_flag": 4,
+                  "historical_stop_rate_pct_at_first_flag": 71.4
+                }
+              }
+            },
+            "intraday_structure_opposed_count": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 11,
+              "insufficient_prior_history_decision_count": 30,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 2,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 10,
+              "insufficient_prior_history_decision_count": 31,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 2,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 14,
+              "insufficient_prior_history_decision_count": 27,
+              "high_risk_gate_flagged_count": 3,
+              "low_progress_stop_avoided_count": 2,
+              "tp1_winner_missed_count": 1,
+              "low_progress_stop_avoidance_pct": 9.5,
+              "tp1_winner_retention_pct": 95.0,
+              "future_outcome_candidate_exclusion_count": 7,
+              "flagged_values": {
+                "RANGE_OR_MIXED": {
+                  "oos_flagged_count": 3,
+                  "oos_low_progress_stop_count": 2,
+                  "oos_tp1_winner_count": 1,
+                  "historical_stop_count_at_first_flag": 7,
+                  "historical_tp1_count_at_first_flag": 3,
+                  "historical_stop_rate_pct_at_first_flag": 70.0
+                }
+              }
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 17,
+              "insufficient_prior_history_decision_count": 24,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 7,
+              "flagged_values": {}
+            },
+            "choch_1h_evaluation_state": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 23,
+              "insufficient_prior_history_decision_count": 18,
+              "high_risk_gate_flagged_count": 2,
+              "low_progress_stop_avoided_count": 1,
+              "tp1_winner_missed_count": 1,
+              "low_progress_stop_avoidance_pct": 4.8,
+              "tp1_winner_retention_pct": 95.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {
+                "PRE_EVENT_STRUCTURE_NOT_OPPOSITE": {
+                  "oos_flagged_count": 2,
+                  "oos_low_progress_stop_count": 1,
+                  "oos_tp1_winner_count": 1,
+                  "historical_stop_count_at_first_flag": 7,
+                  "historical_tp1_count_at_first_flag": 3,
+                  "historical_stop_rate_pct_at_first_flag": 70.0
+                }
+              }
+            }
+          }
+        },
+        "BREAKOUT_EARLY": {
+          "execution_case_count": 33,
+          "valid_as_of_candidate_snapshot_count": 33,
+          "low_progress_stop_count": 13,
+          "tp1_winner_count": 6,
+          "feature_walk_forward": {
+            "decision_engine_v2_entry_side": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "v2_daily_bias": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "v2_trend_regime": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 5,
+              "insufficient_prior_history_decision_count": 14,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 2,
+              "flagged_values": {}
+            },
+            "flow_spot_15m": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 2,
+              "insufficient_prior_history_decision_count": 17,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "flow_spot_1h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {}
+            },
+            "flow_futures_15m": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 2,
+              "insufficient_prior_history_decision_count": 17,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {}
+            },
+            "flow_futures_1h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 2,
+              "insufficient_prior_history_decision_count": 17,
+              "high_risk_gate_flagged_count": 2,
+              "low_progress_stop_avoided_count": 2,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 15.4,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {
+                "BEARISH": {
+                  "oos_flagged_count": 2,
+                  "oos_low_progress_stop_count": 2,
+                  "oos_tp1_winner_count": 0,
+                  "historical_stop_count_at_first_flag": 7,
+                  "historical_tp1_count_at_first_flag": 3,
+                  "historical_stop_rate_pct_at_first_flag": 70.0
+                }
+              }
+            }
+          }
+        },
+        "REVERSAL_CONFIRMED": {
+          "execution_case_count": 7,
+          "valid_as_of_candidate_snapshot_count": 7,
+          "low_progress_stop_count": 2,
+          "tp1_winner_count": 2,
+          "feature_walk_forward": {
+            "reversal_event_age_15m_bars": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "intraday_structure_support_count": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "choch_1h_evaluation_state": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            }
+          }
+        },
+        "TREND": {
+          "execution_case_count": 14,
+          "valid_as_of_candidate_snapshot_count": 14,
+          "low_progress_stop_count": 7,
+          "tp1_winner_count": 2,
+          "feature_walk_forward": {
+            "decision_engine_v2_entry_side": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_daily_bias": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_trend_regime": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_spot_15m": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_spot_1h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_futures_15m": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_futures_1h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            }
+          }
+        },
+        "BREAKOUT_RETEST": {
+          "execution_case_count": 2,
+          "valid_as_of_candidate_snapshot_count": 2,
+          "low_progress_stop_count": 1,
+          "tp1_winner_count": 1,
+          "feature_walk_forward": {
+            "decision_engine_v2_entry_side": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_daily_bias": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_trend_regime": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            }
+          }
+        }
+      }
     }
   },
   "research_audits": {
@@ -585180,7 +585874,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-24T18:24:39.526000+00:00",
-      "age_minutes": 54.4,
+      "age_minutes": 63.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -585366,7 +586060,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-24T19:19:05.982000+00:00",
+      "as_of_utc": "2026-12-24T19:28:16.581000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -596864,6 +597558,645 @@
             "structure_4h",
             "flow_alignment_state"
           ]
+        }
+      }
+    },
+    "candidate_time_feature_walk_forward_audit": {
+      "version": "CANDIDATE_TIME_FEATURE_WALK_FORWARD_1.0",
+      "method": "MODULE_SPECIFIC_EXPANDING_HISTORY_OUTCOME_EVENT_TIME_STRICTLY_BEFORE_CANDIDATE",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "minimum_history_total": 8,
+      "minimum_history_per_outcome": 3,
+      "high_risk_stop_rate_threshold_pct": 70.0,
+      "same_timestamp_policy": "Candidates with the same candidate timestamp are evaluated against history strictly earlier than that timestamp; same-time peers never train one another.",
+      "outcome_availability_policy": "A prior LOW_PROGRESS_STOP can train only after its STOP event timestamp; a prior TP1_WINNER can train only after its first TP1 event timestamp. Cases without a trustworthy event time are excluded from training but remain in their labelled out-of-sample denominator.",
+      "feature_policy": "Each predeclared feature is evaluated independently within its own source module. A category is flagged only when prior completed observations for that same value meet the minimum sample and the historical low-progress Stop rate is at least the configured threshold. Feature values are read only from candidate_context snapshots no later than candidate_time. This is diagnostic, not a promoted trading filter or a verified-fill backtest.",
+      "by_source": {
+        "REVERSAL_EARLY": {
+          "execution_case_count": 75,
+          "valid_as_of_candidate_snapshot_count": 75,
+          "low_progress_stop_count": 21,
+          "tp1_winner_count": 20,
+          "feature_walk_forward": {
+            "reversal_event_age_15m_bars": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 15,
+              "insufficient_prior_history_decision_count": 26,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 5,
+              "flagged_values": {}
+            },
+            "intraday_structure_support_count": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 14,
+              "insufficient_prior_history_decision_count": 27,
+              "high_risk_gate_flagged_count": 2,
+              "low_progress_stop_avoided_count": 1,
+              "tp1_winner_missed_count": 1,
+              "low_progress_stop_avoidance_pct": 4.8,
+              "tp1_winner_retention_pct": 95.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {
+                "0": {
+                  "oos_flagged_count": 2,
+                  "oos_low_progress_stop_count": 1,
+                  "oos_tp1_winner_count": 1,
+                  "historical_stop_count_at_first_flag": 10,
+                  "historical_tp1_count_at_first_flag": 4,
+                  "historical_stop_rate_pct_at_first_flag": 71.4
+                }
+              }
+            },
+            "intraday_structure_opposed_count": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 11,
+              "insufficient_prior_history_decision_count": 30,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 2,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 10,
+              "insufficient_prior_history_decision_count": 31,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 2,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 14,
+              "insufficient_prior_history_decision_count": 27,
+              "high_risk_gate_flagged_count": 3,
+              "low_progress_stop_avoided_count": 2,
+              "tp1_winner_missed_count": 1,
+              "low_progress_stop_avoidance_pct": 9.5,
+              "tp1_winner_retention_pct": 95.0,
+              "future_outcome_candidate_exclusion_count": 7,
+              "flagged_values": {
+                "RANGE_OR_MIXED": {
+                  "oos_flagged_count": 3,
+                  "oos_low_progress_stop_count": 2,
+                  "oos_tp1_winner_count": 1,
+                  "historical_stop_count_at_first_flag": 7,
+                  "historical_tp1_count_at_first_flag": 3,
+                  "historical_stop_rate_pct_at_first_flag": 70.0
+                }
+              }
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 17,
+              "insufficient_prior_history_decision_count": 24,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 7,
+              "flagged_values": {}
+            },
+            "choch_1h_evaluation_state": {
+              "oos_labelled_candidate_count": 41,
+              "oos_low_progress_stop_count": 21,
+              "oos_tp1_winner_count": 20,
+              "training_ready_decision_count": 23,
+              "insufficient_prior_history_decision_count": 18,
+              "high_risk_gate_flagged_count": 2,
+              "low_progress_stop_avoided_count": 1,
+              "tp1_winner_missed_count": 1,
+              "low_progress_stop_avoidance_pct": 4.8,
+              "tp1_winner_retention_pct": 95.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {
+                "PRE_EVENT_STRUCTURE_NOT_OPPOSITE": {
+                  "oos_flagged_count": 2,
+                  "oos_low_progress_stop_count": 1,
+                  "oos_tp1_winner_count": 1,
+                  "historical_stop_count_at_first_flag": 7,
+                  "historical_tp1_count_at_first_flag": 3,
+                  "historical_stop_rate_pct_at_first_flag": 70.0
+                }
+              }
+            }
+          }
+        },
+        "BREAKOUT_EARLY": {
+          "execution_case_count": 33,
+          "valid_as_of_candidate_snapshot_count": 33,
+          "low_progress_stop_count": 13,
+          "tp1_winner_count": 6,
+          "feature_walk_forward": {
+            "decision_engine_v2_entry_side": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "v2_daily_bias": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "v2_trend_regime": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 5,
+              "insufficient_prior_history_decision_count": 14,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 2,
+              "flagged_values": {}
+            },
+            "flow_spot_15m": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 2,
+              "insufficient_prior_history_decision_count": 17,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {}
+            },
+            "flow_spot_1h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 19,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {}
+            },
+            "flow_futures_15m": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 2,
+              "insufficient_prior_history_decision_count": 17,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 3,
+              "flagged_values": {}
+            },
+            "flow_futures_1h": {
+              "oos_labelled_candidate_count": 19,
+              "oos_low_progress_stop_count": 13,
+              "oos_tp1_winner_count": 6,
+              "training_ready_decision_count": 2,
+              "insufficient_prior_history_decision_count": 17,
+              "high_risk_gate_flagged_count": 2,
+              "low_progress_stop_avoided_count": 2,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 15.4,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 4,
+              "flagged_values": {
+                "BEARISH": {
+                  "oos_flagged_count": 2,
+                  "oos_low_progress_stop_count": 2,
+                  "oos_tp1_winner_count": 0,
+                  "historical_stop_count_at_first_flag": 7,
+                  "historical_tp1_count_at_first_flag": 3,
+                  "historical_stop_rate_pct_at_first_flag": 70.0
+                }
+              }
+            }
+          }
+        },
+        "REVERSAL_CONFIRMED": {
+          "execution_case_count": 7,
+          "valid_as_of_candidate_snapshot_count": 7,
+          "low_progress_stop_count": 2,
+          "tp1_winner_count": 2,
+          "feature_walk_forward": {
+            "reversal_event_age_15m_bars": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "intraday_structure_support_count": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "choch_1h_evaluation_state": {
+              "oos_labelled_candidate_count": 4,
+              "oos_low_progress_stop_count": 2,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 4,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            }
+          }
+        },
+        "TREND": {
+          "execution_case_count": 14,
+          "valid_as_of_candidate_snapshot_count": 14,
+          "low_progress_stop_count": 7,
+          "tp1_winner_count": 2,
+          "feature_walk_forward": {
+            "decision_engine_v2_entry_side": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_daily_bias": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_trend_regime": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_spot_15m": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_spot_1h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_futures_15m": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_futures_1h": {
+              "oos_labelled_candidate_count": 9,
+              "oos_low_progress_stop_count": 7,
+              "oos_tp1_winner_count": 2,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 9,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            }
+          }
+        },
+        "BREAKOUT_RETEST": {
+          "execution_case_count": 2,
+          "valid_as_of_candidate_snapshot_count": 2,
+          "low_progress_stop_count": 1,
+          "tp1_winner_count": 1,
+          "feature_walk_forward": {
+            "decision_engine_v2_entry_side": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_daily_bias": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "v2_trend_regime": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_1h": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "structure_4h": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            },
+            "flow_alignment_state": {
+              "oos_labelled_candidate_count": 2,
+              "oos_low_progress_stop_count": 1,
+              "oos_tp1_winner_count": 1,
+              "training_ready_decision_count": 0,
+              "insufficient_prior_history_decision_count": 2,
+              "high_risk_gate_flagged_count": 0,
+              "low_progress_stop_avoided_count": 0,
+              "tp1_winner_missed_count": 0,
+              "low_progress_stop_avoidance_pct": 0.0,
+              "tp1_winner_retention_pct": 100.0,
+              "future_outcome_candidate_exclusion_count": 0,
+              "flagged_values": {}
+            }
+          }
         }
       }
     }
