@@ -15880,14 +15880,23 @@ class HistoricalReplayProvider:
             item = item if isinstance(item, dict) else {}
             checks = item.get("integrity_checks") or {}
             failed = list(item.get("integrity_failed_checks") or [])
-            check_count += len(checks)
-            failed_check_count += len(failed)
             selection = item.get("source_selection_audit")
             selection = selection if isinstance(selection, dict) else None
+            selection_checks = (
+                selection.get("checks") or {} if selection else {}
+            )
+            selection_failed = (
+                list(selection.get("failed_checks") or []) if selection else []
+            )
+            check_count += len(checks) + len(selection_checks)
+            failed_check_count += len(failed) + len(selection_failed)
+            dataset_status = item.get("integrity_status", "NOT_AUDITED")
+            if selection and selection.get("status") == "FAIL":
+                dataset_status = "FAIL"
             datasets[str(key)] = {
-                "status": item.get("integrity_status", "NOT_AUDITED"),
-                "check_count": len(checks),
-                "failed_checks": failed,
+                "status": dataset_status,
+                "check_count": len(checks) + len(selection_checks),
+                "failed_checks": failed + selection_failed,
                 "api_rows_raw": item.get("api_rows_raw", 0),
                 "api_rows_returned": item.get("api_rows_returned", 0),
                 "api_rows_invalid_timestamp": item.get("api_rows_invalid_timestamp", 0),
@@ -15901,15 +15910,10 @@ class HistoricalReplayProvider:
                 "database_capture_provenance": item.get("database_capture_provenance") or {},
             }
         statuses = [item["status"] for item in datasets.values()]
-        selection_failures = sum(
-            1 for item in datasets.values()
-            if isinstance(item.get("source_selection_audit"), dict)
-            and item["source_selection_audit"].get("status") == "FAIL"
-        )
         status = (
             "NOT_AUDITED" if not datasets
             else "PASS" if all(value == "PASS" for value in statuses)
-            and failed_check_count == 0 and selection_failures == 0
+            and failed_check_count == 0
             else "FAIL"
         )
         return {
