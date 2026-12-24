@@ -21466,6 +21466,196 @@ renderEventHistory();
         return context
 
     @staticmethod
+    def _build_replay_non_reversal_candidate_context(source, origin, plan, side):
+        """Freeze non-reversal V2 module inputs from the exact candidate timeline row.
+
+        This is deliberately a row snapshot, not a historical reconstruction.
+        It reads no candles after origin.time_utc and no post-entry or outcome fields.
+        """
+        source_code = str(source or "").strip().upper()
+        if not source_code or source_code in {"REVERSAL_EARLY", "REVERSAL_CONFIRMED"}:
+            return None
+        origin = origin if isinstance(origin, dict) else {}
+        plan = plan if isinstance(plan, dict) else {}
+
+        def label(value):
+            if value is None:
+                return "UNKNOWN"
+            text = str(value).strip()
+            return text.upper() if text and text not in {"—", "-"} else "UNKNOWN"
+
+        def finite_number(value):
+            try:
+                number = float(value)
+                return number if math.isfinite(number) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        candidate_time_ms = origin.get("close_time_ms")
+        if candidate_time_ms is None:
+            candidate_time_ms = origin.get("time_ms")
+        try:
+            candidate_time_ms = int(candidate_time_ms) if candidate_time_ms is not None else None
+        except (TypeError, ValueError, OverflowError):
+            candidate_time_ms = None
+
+        plan_fields = (
+            "source_code", "side", "status", "reason", "entry_authority",
+            "eligible", "selected", "structural_ready", "entry", "entry_min",
+            "entry_max", "stop_loss", "take_profit_1", "take_profit_2",
+            "risk_reward_1", "risk_pct", "score", "priority_score",
+            "target_source", "target_quality_state", "flow_state",
+            "daily_context", "daily_alignment", "setup_id", "setup_event_time_ms",
+            "setup_anchor_timeframe", "setup_anchor_type", "setup_anchor_price",
+        )
+        plan_snapshot = {
+            field: plan.get(field)
+            for field in plan_fields
+            if field in plan
+        }
+        breakout_fields = (
+            "radar_status", "radar_direction", "radar_score",
+            "radar_lookback_bars", "compression_valid", "range_high",
+            "range_low", "trigger_up", "trigger_down", "breakout_state",
+            "breakout_direction", "breakout_timeframe", "breakout_time_ms",
+            "breakout_age_bars", "breakout_level", "breakout_trigger",
+            "breakout_invalidation", "breakout_entry_early_status",
+            "breakout_entry_retest_status", "breakout_entry_no_retest_status",
+            "breakout_15m_state", "breakout_15m_direction", "breakout_15m_time_ms",
+            "breakout_15m_level", "breakout_1h_state", "breakout_1h_direction",
+            "breakout_1h_time_ms", "breakout_1h_level", "breakout_4h_state",
+            "breakout_4h_direction", "breakout_4h_time_ms", "breakout_4h_level",
+            "breakout_1d_state", "breakout_1d_direction", "breakout_1d_time_ms",
+            "breakout_1d_level", "decision_engine_v2_breakout_state",
+            "decision_engine_v2_breakout_direction",
+            "decision_engine_v2_breakout_compression_valid",
+            "decision_engine_v2_breakout_range_high",
+            "decision_engine_v2_breakout_range_low",
+            "decision_engine_v2_breakout_setup_event_time_ms",
+            "decision_engine_v2_breakout_level",
+            "decision_engine_v2_breakout_watch_score",
+            "decision_engine_v2_breakout_watch_direction",
+            "decision_engine_v2_pre_breakout_watch_state",
+            "decision_engine_v2_pre_breakout_watch_id",
+            "decision_engine_v2_pre_breakout_watch_tier",
+            "decision_engine_v2_breakout_watch_edge_touches",
+            "decision_engine_v2_breakout_watch_top_touches",
+            "decision_engine_v2_breakout_watch_bottom_touches",
+            "decision_engine_v2_pre_breakout_rearm_state",
+            "decision_engine_v2_pre_breakout_rearm_mode",
+            "decision_engine_v2_post_watch_continuation_state",
+            "decision_engine_v2_core_watch_outcome",
+            "decision_engine_v2_core_watch_id",
+            "decision_engine_v2_core_watch_handoff_class",
+        )
+        trend_fields = (
+            "trend_trade_status", "trend_trade_direction",
+            "trend_trade_daily_alignment_status", "trend_trade_reason",
+            "trend_trade_daily_bias", "decision_engine_v2_trend_state",
+            "decision_engine_v2_trend_regime",
+            "decision_engine_v2_trend_plan_entry",
+            "decision_engine_v2_trend_plan_stop_loss",
+            "decision_engine_v2_trend_plan_take_profit_1",
+            "decision_engine_v2_trend_plan_risk_reward_1",
+            "decision_engine_v2_trend_plan_structural_ready",
+            "decision_engine_v2_trend_base_stop_loss",
+            "decision_engine_v2_trend_base_risk_reward_1",
+            "decision_engine_v2_trend_stop_risk_expansion",
+            "decision_engine_v2_trend_risk_reward_delta",
+        )
+        intermediate_fields = (
+            "intermediate_replay_candidate_id",
+            "intermediate_replay_zone_low", "intermediate_replay_zone_high",
+            "intermediate_replay_zone_tolerance", "intermediate_replay_zone_state",
+            "intermediate_replay_retest_confirmed_this_bar",
+            "intermediate_replay_zone_broken_this_bar",
+            "intermediate_replay_v2_blocker",
+            "structure_4h_swing_map_status",
+            "structure_4h_active_major_swing_id",
+            "structure_4h_active_major_direction",
+            "structure_4h_active_major_leg_direction",
+            "structure_4h_latest_intermediate_entry_candidate_id",
+            "structure_4h_latest_intermediate_entry_candidate_side",
+            "structure_4h_latest_intermediate_entry_candidate_price",
+            "structure_4h_latest_intermediate_entry_candidate_pivot_time_ms",
+            "structure_4h_latest_intermediate_entry_candidate_confirmed_at_ms",
+            "decision_engine_v2_major_wave_context_status",
+            "decision_engine_v2_major_wave_context_applied",
+            "decision_engine_v2_major_wave_intermediate_swing_id",
+            "decision_engine_v2_major_wave_stop_reference_price",
+        )
+
+        def source_fields(fields):
+            return {field: origin.get(field) for field in fields if field in origin}
+
+        context = HistoricalReplayEngine._reversal_early_context_alignment(origin, side)
+        context.update({
+            "version": "V2_NON_REVERSAL_CANDIDATE_CONTEXT_1.0",
+            "snapshot_policy": "EXACT_CLOSED_15M_CANDIDATE_TIMELINE_ROW_ONLY",
+            "snapshot_time_utc": origin.get("time_utc"),
+            "candidate_time_ms": candidate_time_ms,
+            "source_code": source_code,
+            "side": label(side or plan.get("side")),
+            "candidate_setup_id": str(
+                origin.get("entry_decision_candidate_setup_id")
+                or plan.get("setup_id") or ""
+            ),
+            "candidate_setup_is_new": origin.get("entry_decision_candidate_setup_is_new"),
+            "candidate_setup_bars_seen": origin.get("entry_decision_candidate_setup_bars_seen"),
+            "candidate_price": finite_number(origin.get("price")),
+            "candidate_candle_high": finite_number(origin.get("replay_high")),
+            "candidate_candle_low": finite_number(origin.get("replay_low")),
+            "candidate_candle_close": finite_number(origin.get("replay_close")),
+            "entry_decision_state": label(origin.get("entry_decision_state")),
+            "decision_engine_v2_state": label(origin.get("decision_engine_v2_state")),
+            "decision_engine_v2_entry_state": label(origin.get("decision_engine_v2_entry_state")),
+            "decision_engine_v2_entry_side": label(origin.get("decision_engine_v2_entry_side")),
+            "decision_engine_v2_entry_source": label(origin.get("decision_engine_v2_entry_source")),
+            "structure_15m": label(origin.get("structure_15m")),
+            "structure_1h": label(origin.get("structure_1h")),
+            "structure_4h": label(origin.get("structure_4h")),
+            "structure_1d": label(origin.get("structure_1d")),
+            "daily_bias": label(origin.get("daily_bias")),
+            "v2_daily_bias": label(origin.get("decision_engine_v2_daily_bias")),
+            "v2_trend_regime": label(origin.get("decision_engine_v2_trend_regime")),
+            "flow_spot_15m": label(origin.get("flow_spot_15m")),
+            "flow_spot_1h": label(origin.get("flow_spot_1h")),
+            "flow_spot_4h": label(origin.get("flow_spot_4h")),
+            "flow_futures_15m": label(origin.get("flow_futures_15m")),
+            "flow_futures_1h": label(origin.get("flow_futures_1h")),
+            "open_interest_delta_15m": finite_number(origin.get("decision_engine_v2_open_interest_delta_15m")),
+            "open_interest_delta_1h": finite_number(origin.get("decision_engine_v2_open_interest_delta_1h")),
+            "open_interest_delta_4h": finite_number(origin.get("decision_engine_v2_open_interest_delta_4h")),
+            "oi_15m_status": label(origin.get("decision_engine_v2_oi_15m_status")),
+            "oi_1h_status": label(origin.get("decision_engine_v2_oi_1h_status")),
+            "oi_4h_status": label(origin.get("decision_engine_v2_oi_4h_status")),
+            "funding_rate_percent": finite_number(origin.get("decision_engine_v2_funding_rate_percent")),
+            "funding_direction": label(origin.get("decision_engine_v2_funding_direction")),
+            "funding_status": label(origin.get("decision_engine_v2_funding_status")),
+            "top_trader_positions_ratio": finite_number(origin.get("decision_engine_v2_top_trader_positions_ratio")),
+            "top_trader_accounts_ratio": finite_number(origin.get("decision_engine_v2_top_trader_accounts_ratio")),
+            "top_trader_ratio_agreement": label(origin.get("decision_engine_v2_top_trader_ratio_agreement")),
+            "top_trader_positions_status": label(origin.get("decision_engine_v2_top_trader_positions_status")),
+            "top_trader_accounts_status": label(origin.get("decision_engine_v2_top_trader_accounts_status")),
+            "crowding_risk": label(origin.get("decision_engine_v2_crowding_risk")),
+            "atr_15m": finite_number(origin.get("decision_engine_v2_atr_15m")),
+            "atr_4h": finite_number(origin.get("decision_engine_v2_atr_4h")),
+            "risk_reward_1": finite_number(plan.get("risk_reward_1")),
+            "risk_pct": finite_number(plan.get("risk_pct")),
+            "score": finite_number(plan.get("score", plan.get("priority_score"))),
+            "target_source": label(plan.get("target_source")),
+            "target_quality_state": label(plan.get("target_quality_state")),
+            "plan_flow_state": label(plan.get("flow_state")),
+            "plan_daily_context": label(plan.get("daily_context")),
+            "plan_daily_alignment": label(plan.get("daily_alignment")),
+            "plan_snapshot": plan_snapshot,
+            "breakout_context": source_fields(breakout_fields),
+            "trend_context": source_fields(trend_fields),
+            "intermediate_swing_context": source_fields(intermediate_fields),
+        })
+        return context
+
+    @staticmethod
     def _summarize_reversal_early_execution_quality(cases):
         """Compare STOP-first and TP1-reached REVERSAL_EARLY cohorts descriptively."""
         early_cases = [
@@ -22720,6 +22910,10 @@ renderEventHistory();
             candidate_context = HistoricalReplayEngine._build_replay_reversal_candidate_context(
                 case.get("source"), origin, plan, side, context_candles_1h,
             )
+            if candidate_context is None:
+                candidate_context = HistoricalReplayEngine._build_replay_non_reversal_candidate_context(
+                    case.get("source"), origin, plan, side,
+                )
             if candidate_context is not None:
                 case["candidate_context"] = candidate_context
                 context_json = json.dumps(
