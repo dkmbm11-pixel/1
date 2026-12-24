@@ -563,9 +563,48 @@ def build_panel(audit: dict, recovery: dict) -> str:
         '<div class="tablewrap"><table><thead><tr><th>Diagnosis</th><th>Cases</th><th>Far edge touched</th><th>Not touched</th><th>Median MFE before Stop (R)</th><th>Median TP1 progress before Stop</th><th>TP1 after Stop</th></tr></thead><tbody>',
         "".join(diagnosis_rows),
         "</tbody></table></div>",
-        "<p><b>Interpretation:</b> Entry fill-price assumptions can alter risk multiples and any PnL estimate, "
-        "but cannot by themselves explain the saved Stop/TP1 touch labels: those labels use the plan's fixed "
-        "Stop and TP1 price levels against later 1M candles. These are OHLC proxies, not verified fills.</p>",
+        "<p><b>Important:</b> The legacy label STOP_TOO_TIGHT_OR_SWEEP is assigned whenever TP1 is reached after Stop. "
+        "It uses the future outcome and does not independently prove that the Stop was too tight or that liquidity was swept. "
+        "The other legacy labels are assigned by TP1-progress thresholds before Stop.</p>",
+        "<p><b>Entry assumption:</b> Fill-price assumptions can alter risk multiples and any PnL estimate, "
+        "but cannot by themselves explain saved Stop/TP1 touch labels, which use fixed plan levels on later 1M candles. "
+        "These remain OHLC proxies, not verified fills.</p>",
+        "<h3>Post-Stop recovery comparison · " + cell(recovery.get("complete_recovered_count")) + " recovered vs "
+        + cell(recovery.get("complete_no_tp1_count")) + " no TP1 in complete 8H paths</h3>",
+        '<div class="tablewrap"><table><thead><tr><th>As-of-Stop / pre-Stop metric</th><th>Recovered · median</th><th>Recovered · P25–P75</th><th>No TP1 · median</th><th>No TP1 · P25–P75</th></tr></thead><tbody>',
+        metric_row("MFE before Stop (R)", "mfe_before_stop_r"),
+        metric_row("MAE before Stop (R)", "mae_before_stop_r"),
+        metric_row("TP1 distance progress before Stop (%)", "tp1_distance_progress_before_stop_pct"),
+        metric_row("Minutes from Entry to Stop", "minutes_from_entry_to_stop"),
+        metric_row("Stop distance / pre-candidate 1M median range", "planned_stop_distance_vs_pre_candidate_1m_median_range"),
+        metric_row("Stop wick penetration (R)", "stop_wick_penetration_r"),
+        metric_row("Terminal close move before Stop (R)", "terminal_close_move_before_stop_r"),
+        "</tbody></table></div>",
+        "<h4>Structure state at Stop · 15M</h4>",
+        '<div class="tablewrap"><table><thead><tr><th>15M structure</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1</th><th>Recovery rate</th></tr></thead><tbody>',
+        factor_rows(factors.get("15m_structure_state") or {}),
+        "</tbody></table></div>",
+        "<h4>Structure state at Stop · 1H</h4>",
+        '<div class="tablewrap"><table><thead><tr><th>1H structure</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1</th><th>Recovery rate</th></tr></thead><tbody>',
+        factor_rows(factors.get("1h_structure_state") or {}),
+        "</tbody></table></div>",
+        "<h4>Stop wick penetration bucket</h4>",
+        '<div class="tablewrap"><table><thead><tr><th>Penetration beyond planned Stop</th><th>Cases</th><th>TP1 after Stop</th><th>No TP1</th><th>Recovery rate</th></tr></thead><tbody>',
+        factor_rows(factors.get("stop_wick_penetration_bucket") or {}),
+        "</tbody></table></div>",
+        "<h3>Post-Stop Entry-level reclaim · re-entry WATCH research only</h3>",
+        "<p>A reclaim is the first closed 1M candle after Stop that closes back through the original Entry in the favourable direction.</p>",
+        '<div class="tablewrap"><table><thead><tr><th>Post-Stop path</th><th>Cases</th><th>TP1 later</th><th>No TP1 in 8H</th><th>Recovery rate</th><th>Median reclaim delay (min)</th></tr></thead><tbody>',
+        "".join(reclaim_rows),
+        "</tbody></table></div>",
+        '<div class="tablewrap"><table><thead><tr><th>First reclaim age after Stop</th><th>Cases reclaimed by then</th><th>TP1 later</th><th>No TP1</th><th>Recovery rate</th></tr></thead><tbody>',
+        "".join(reclaim_age_rows),
+        "</tbody></table></div>",
+        "<p>Among " + cell(reclaim.get("entry_level_reclaimed", {}).get("case_count"))
+        + " cases that reclaimed Entry, " + cell(reclaim.get("entry_level_reclaimed", {}).get("recovered_tp1_after_stop_count"))
+        + " later reached TP1 within 8H. A TP1 path must cross the original Entry first, so reclaim is necessary path progression rather than independent predictive evidence. "
+        + "It can support a post-Stop WATCH state only; it is not a standalone re-entry instruction.</p>",
+        "<p>" + html.escape(str(recovery.get("scope_note") or "")) + "</p>",
         "<p>" + html.escape(str(audit.get("scope_note") or "")) + "</p>",
         "</section>",
         PANEL_END,
@@ -648,7 +687,7 @@ def run_self_test() -> None:
     assert audit["entry_zone_touched_count"] == 3
     assert audit["entry_open_inside_zone_count"] == 3
     assert audit["far_edge_touched_count"] == 1
-    assert audit["far_edge_not_touched_count"] == 1
+    assert audit["far_edge_not_touched_count"] == 2
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_NOT_TOUCHED"]["stop_before_tp1_count"] == 2
     assert audit["outcomes_by_far_edge"]["FAR_EDGE_TOUCHED"]["tp1_reached_count"] == 1
     assert audit["stop_diagnosis_counts"]["LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE"] == 1
