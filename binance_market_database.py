@@ -1405,20 +1405,57 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
             try:
                 conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
                 try:
-                    rows = conn.execute("""
-                        SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
-                               quote_volume,taker_buy_base_volume,taker_buy_quote_volume
-                        FROM ohlcv_candles
-                        WHERE symbol=? AND market=? AND interval=?
-                          AND open_time_ms>=? AND open_time_ms<=?
-                        ORDER BY open_time_ms
-                    """, (
-                        "BTCUSDT", db_market, stored_interval, query_start, query_end,
-                    )).fetchall()
+                    tables = {
+                        str(row[0]) for row in conn.execute(
+                            "SELECT name FROM sqlite_master WHERE type='table'"
+                        ).fetchall()
+                    }
+                    if "capture_runs" in tables:
+                        rows = conn.execute("""
+                            SELECT o.open_time_ms,o.close_time_ms,o.open,o.high,o.low,o.close,o.volume,
+                                   o.quote_volume,o.taker_buy_base_volume,o.taker_buy_quote_volume,
+                                   o.source,o.captured_at_ms,c.run_id,c.status,c.details_json
+                            FROM ohlcv_candles o
+                            LEFT JOIN capture_runs c ON c.run_id=(
+                                SELECT cr.run_id FROM capture_runs cr
+                                WHERE cr.captured_at_ms=o.captured_at_ms
+                                ORDER BY cr.rowid DESC LIMIT 1
+                            )
+                            WHERE o.symbol=? AND o.market=? AND o.interval=?
+                              AND o.open_time_ms>=? AND o.open_time_ms<=?
+                            ORDER BY o.open_time_ms
+                        """, (
+                            "BTCUSDT", db_market, stored_interval, query_start, query_end,
+                        )).fetchall()
+                    else:
+                        rows = conn.execute("""
+                            SELECT open_time_ms,close_time_ms,open,high,low,close,volume,
+                                   quote_volume,taker_buy_base_volume,taker_buy_quote_volume,
+                                   source,captured_at_ms,NULL,NULL,NULL
+                            FROM ohlcv_candles
+                            WHERE symbol=? AND market=? AND interval=?
+                              AND open_time_ms>=? AND open_time_ms<=?
+                            ORDER BY open_time_ms
+                        """, (
+                            "BTCUSDT", db_market, stored_interval, query_start, query_end,
+                        )).fetchall()
                 finally:
                     conn.close()
                 for row in rows:
                     try:
+                        source_name = str(row[10] or "UNKNOWN")
+                        captured_at_ms = int(row[11]) if row[11] is not None else None
+                        try:
+                            capture_details = json.loads(row[14] or "{}") if row[14] else {}
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            capture_details = {}
+                        capture_details = capture_details if isinstance(capture_details, dict) else {}
+                        expected_dataset = f"{db_market}:{stored_interval}"
+                        dataset_result = next((
+                            result for result in capture_details.get("results", [])
+                            if isinstance(result, dict)
+                            and str(result.get("dataset") or "").upper() == expected_dataset
+                        ), None)
                         item = {
                             "open_time_ms": int(row[0]), "close_time_ms": int(row[1]),
                             "open": float(row[2]), "high": float(row[3]), "low": float(row[4]),
@@ -1426,6 +1463,23 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
                             "quote_volume": float(row[7]) if row[7] is not None else 0.0,
                             "taker_buy_volume": float(row[8]) if row[8] is not None else 0.0,
                             "taker_buy_quote_volume": float(row[9]) if row[9] is not None else 0.0,
+                            "_source_provenance": {
+                                "source": source_name,
+                                "captured_at_ms": captured_at_ms,
+                                "capture_run_id": str(row[12]) if row[12] else None,
+                                "capture_run_status": str(row[13]) if row[13] else None,
+                                "collector": str(capture_details.get("collector") or "") or None,
+                                "dataset": expected_dataset,
+                                "dataset_result_status": (
+                                    str(dataset_result.get("status") or "").upper()
+                                    if dataset_result else None
+                                ),
+                                "dataset_result_inserted": (
+                                    int(dataset_result.get("inserted") or 0)
+                                    if dataset_result and dataset_result.get("inserted") is not None
+                                    else None
+                                ),
+                            },
                         }
                         if all(math.isfinite(item[k]) for k in (
                             "open", "high", "low", "close", "volume", "quote_volume",
@@ -1484,6 +1538,12 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
             "quote_volume": math.fsum(item["quote_volume"] for item in minute_group),
             "taker_buy_volume": math.fsum(item["taker_buy_volume"] for item in minute_group),
             "taker_buy_quote_volume": math.fsum(item["taker_buy_quote_volume"] for item in minute_group),
+            "_source_provenance": {
+                "kind": "DERIVED_FROM_1M",
+                "source_records": [
+                    item.get("_source_provenance") or {} for item in minute_group
+                ],
+            },
         }
     return [result_by_open[key] for key in sorted(result_by_open)]
 
@@ -1839,28 +1899,92 @@ def read_historical_metric_context(project_root, start_ms, end_ms):
         try:
             conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
             try:
+                tables = {
+                    str(row[0]) for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
                 for metric_ids, output_key, timestamp_key, value_key in mappings:
                     for metric_id in metric_ids:
-                        rows = conn.execute("""
-                            SELECT observed_at_ms,value_num,status
-                            FROM metric_snapshots
-                            WHERE symbol=? AND metric_id=? AND market=?
-                              AND observed_at_ms>=? AND observed_at_ms<=?
-                              AND value_num IS NOT NULL
-                              AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
-                            ORDER BY observed_at_ms
-                        """, (
-                            "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
-                            start_ms, end_ms,
-                        )).fetchall()
-                        for stamp, value, status in rows:
+                        if "capture_runs" in tables:
+                            rows = conn.execute("""
+                                SELECT m.observed_at_ms,m.value_num,m.status,m.source,m.captured_at_ms,
+                                       c.run_id,c.status,c.details_json
+                                FROM metric_snapshots m
+                                LEFT JOIN capture_runs c ON c.run_id=(
+                                    SELECT cr.run_id FROM capture_runs cr
+                                    WHERE cr.captured_at_ms=m.captured_at_ms
+                                    ORDER BY cr.rowid DESC LIMIT 1
+                                )
+                                WHERE m.symbol=? AND m.metric_id=? AND m.market=?
+                                  AND m.observed_at_ms>=? AND m.observed_at_ms<=?
+                                  AND m.value_num IS NOT NULL
+                                  AND UPPER(m.status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
+                                ORDER BY m.observed_at_ms
+                            """, (
+                                "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
+                                start_ms, end_ms,
+                            )).fetchall()
+                        else:
+                            rows = conn.execute("""
+                                SELECT observed_at_ms,value_num,status,source,captured_at_ms,
+                                       NULL,NULL,NULL
+                                FROM metric_snapshots
+                                WHERE symbol=? AND metric_id=? AND market=?
+                                  AND observed_at_ms>=? AND observed_at_ms<=?
+                                  AND value_num IS NOT NULL
+                                  AND UPPER(status) NOT IN ('MISSING','UNAVAILABLE','ERROR')
+                                ORDER BY observed_at_ms
+                            """, (
+                                "BTCUSDT", metric_id, "BINANCE_USDM_FUTURES",
+                                start_ms, end_ms,
+                            )).fetchall()
+                        for row in rows:
                             try:
-                                stamp, value = int(stamp), float(value)
+                                stamp, value, status = int(row[0]), float(row[1]), row[2]
                                 if not math.isfinite(value):
                                     continue
                                 if output_key == "funding" and metric_id == "funding_4h":
                                     value /= 100.0  # Desktop live metric stores rate * 100.
-                                item = {timestamp_key: stamp, value_key: value}
+                                capture_details = {}
+                                try:
+                                    capture_details = json.loads(row[7] or "{}") if row[7] else {}
+                                except (TypeError, ValueError, json.JSONDecodeError):
+                                    capture_details = {}
+                                capture_details = capture_details if isinstance(capture_details, dict) else {}
+                                result_dataset = {
+                                    "funding_rate": "funding_rate",
+                                    "open_interest_value_5m": "open_interest",
+                                    "top_trader_positions": "top_trader_positions",
+                                    "top_trader_accounts": "top_trader_accounts",
+                                }.get(metric_id)
+                                dataset_result = next((
+                                    result for result in capture_details.get("results", [])
+                                    if isinstance(result, dict)
+                                    and str(result.get("dataset") or "").lower() == str(result_dataset or "").lower()
+                                ), None)
+                                item = {
+                                    timestamp_key: stamp,
+                                    value_key: value,
+                                    "_source_provenance": {
+                                        "source": str(row[3] or "UNKNOWN"),
+                                        "captured_at_ms": int(row[4]) if row[4] is not None else None,
+                                        "capture_run_id": str(row[5]) if row[5] else None,
+                                        "capture_run_status": str(row[6]) if row[6] else None,
+                                        "collector": str(capture_details.get("collector") or "") or None,
+                                        "metric_id": metric_id,
+                                        "dataset": result_dataset,
+                                        "dataset_result_status": (
+                                            str(dataset_result.get("status") or "").upper()
+                                            if dataset_result else None
+                                        ),
+                                        "dataset_result_inserted": (
+                                            int(dataset_result.get("inserted") or 0)
+                                            if dataset_result and dataset_result.get("inserted") is not None
+                                            else None
+                                        ),
+                                    },
+                                }
                                 if output_key == "funding":
                                     item["rateType"] = "Regular"
                                 # Prefer collector's raw API values over derived/display-scaled
