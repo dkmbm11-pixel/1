@@ -9891,6 +9891,39 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
 
 
 
+    def test_ohlcv_read_links_backfilled_rows_to_capture_run_in_later_month_partition(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            market_open = int(datetime(2026, 12, 31, 23, 45, tzinfo=timezone.utc).timestamp() * 1000)
+            captured_at = int(datetime(2027, 1, 1, 0, 5, tzinfo=timezone.utc).timestamp() * 1000)
+            candle = MonthlyMarketDatabaseTests._candle(market_open)
+            saved = manager.save_candles(
+                [candle], source="BINANCE_USDM_PUBLIC_KLINES",
+                captured_at_ms=captured_at,
+            )
+            self.assertEqual(saved["inserted"], 1)
+            run_id = manager.record_capture_run(
+                captured_at_ms=captured_at,
+                candle_count=1,
+                metric_count=0,
+                status="COLLECTOR_SUCCESS",
+                details={
+                    "collector": "LOCAL_WINDOWS",
+                    "results": [{
+                        "dataset": "BINANCE_USDM_FUTURES:15m",
+                        "status": "READY",
+                        "inserted": 1,
+                    }],
+                },
+            )
+            rows = MARKET_DB.read_ohlcv_range(
+                temp, "FUTURES", "15m", market_open, market_open,
+            )
+            provenance = rows[0]["_source_provenance"]
+            self.assertEqual(provenance["capture_run_id"], run_id)
+            self.assertEqual(provenance["capture_run_link_status"], "EXACT_CAPTURED_AT_MATCH")
+            self.assertEqual(provenance["dataset_result_status"], "READY")
+
     def test_ohlcv_read_links_rows_to_exact_collector_capture_run(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
@@ -9974,6 +10007,42 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 {item["capture_run_id"] for item in provenance["source_records"]},
                 {manager.latest_collector_run()["run_id"]},
             )
+            self.assertTrue(all(
+                item["capture_run_link_status"] == "EXACT_CAPTURED_AT_MATCH"
+                for item in provenance["source_records"]
+            ))
+
+    def test_metric_capture_run_is_found_in_different_month_partition(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            observed = int(datetime(2026, 12, 31, 23, 50, tzinfo=timezone.utc).timestamp() * 1000)
+            captured = int(datetime(2027, 1, 1, 0, 2, tzinfo=timezone.utc).timestamp() * 1000)
+            saved = manager.save_metrics([{
+                "id": "open_interest_value_5m",
+                "metric_source": "BINANCE_USDM_HISTORICAL_OI",
+                "source_status": "READY",
+                "timestamp_ms": observed,
+                "last_test_value": 125000.0,
+                "market": "BINANCE_USDM_FUTURES",
+                "tf": "5m",
+            }], captured_at_ms=captured)
+            self.assertEqual(saved["inserted"], 1)
+            run_id = manager.record_capture_run(
+                captured_at_ms=captured,
+                candle_count=0,
+                metric_count=1,
+                status="COLLECTOR_SUCCESS",
+                details={
+                    "collector": "LOCAL_WINDOWS",
+                    "results": [{"dataset": "open_interest", "status": "READY", "inserted": 1}],
+                },
+            )
+            context = MARKET_DB.read_historical_metric_context(
+                temp, observed - 1, observed + 1,
+            )
+            provenance = context["open_interest_15m"][0]["_source_provenance"]
+            self.assertEqual(provenance["capture_run_id"], run_id)
+            self.assertEqual(provenance["capture_run_link_status"], "EXACT_CAPTURED_AT_MATCH")
 
     def test_historical_metric_rows_retain_exact_capture_run_provenance(self):
         with tempfile.TemporaryDirectory() as temp:
