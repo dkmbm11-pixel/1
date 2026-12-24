@@ -4338,6 +4338,20 @@ def _embed_chart_data(
     return html[:start] + encoded + html[end:]
 
 
+def _ensure_chart_marker_labels(html: str) -> str:
+    """Add OHLC TP outcome labels to either legacy or Entry-marker-free chart JS."""
+    legacy = 'if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){'
+    current = 'if(x.kind==="major"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){'
+    updated = 'if(x.show_label!==false&&(x.kind==="major"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"||x.kind==="tp1_reached"||x.kind==="tp2_reached")){'
+    if legacy in html:
+        return html.replace(legacy, updated, 1)
+    if current in html:
+        return html.replace(current, updated, 1)
+    if updated in html:
+        return html
+    raise ValueError("Replay chart marker-label template is missing.")
+
+
 def render_existing_html(
     source: str, html: str, profile: dict, interaction_audit: dict, candle_scope_audit: dict,
     collector_audit: dict | None = None,
@@ -4614,12 +4628,7 @@ def render_existing_html(
         html = html.replace(old_color, new_color, 1)
     elif new_color not in html:
         raise ValueError("Replay chart marker-color template is missing.")
-    old_labels = 'if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){'
-    new_labels = 'if(x.show_label!==false&&(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"||x.kind==="tp1_reached"||x.kind==="tp2_reached")){'
-    if old_labels in html:
-        html = html.replace(old_labels, new_labels, 1)
-    elif new_labels not in html:
-        raise ValueError("Replay chart marker-label template is missing.")
+    html = _ensure_chart_marker_labels(html)
     return html
 
 
