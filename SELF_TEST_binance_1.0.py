@@ -1260,7 +1260,38 @@ class ExecutionReplayAuditTests(unittest.TestCase):
         self.assertEqual(case["bars_to_entry"], 2)
         self.assertEqual(case["entry_time_utc"], "2026-12-20T10:02:00.000+00:00")
         self.assertFalse(case["verified_fill"])
+        self.assertEqual(case["entry_touch_mode"], "INTRABAR_ZONE_TOUCH")
+        self.assertFalse(case["entry_open_inside_zone"])
+        self.assertTrue(case["entry_adverse_edge_touched"])
+        self.assertEqual(result["entry_intrabar_zone_touch_count"], 1)
+        self.assertEqual(result["entry_adverse_edge_touched_count"], 1)
         self.assertEqual(result["verified_fill_count"], 0)
+
+    def test_1m_entry_touch_audit_distinguishes_open_inside_zone_from_adverse_edge_touch(self):
+        plan = {**self.long_plan(), "entry_min": 100.0, "entry_max": 102.0}
+        origin_ms = int(APP.datetime.fromisoformat("2026-12-20T10:00:00+00:00").timestamp() * 1000)
+        timeline = [{
+            **self.row("2026-12-20T10:00:00+00:00", open_=101, high=103, low=100, close=101,
+                       plan=plan),
+            "close_time_ms": origin_ms,
+        }]
+        execution = [{
+            "open_time_ms": origin_ms + 1,
+            "close_time_ms": origin_ms + 60_000,
+            "open": 101.0, "high": 101.8, "low": 100.4, "close": 101.5,
+        }]
+        result = APP.HistoricalReplayEngine._simulate_v2_candidate_execution_audit(
+            timeline, 2, execution_candles=execution,
+            execution_window_end_ms=origin_ms + 60_000,
+        )
+        case = result["cases"][0]
+        self.assertEqual(case["entry_touch_mode"], "OPEN_INSIDE_ENTRY_ZONE")
+        self.assertTrue(case["entry_open_inside_zone"])
+        self.assertFalse(case["entry_adverse_edge_touched"])
+        self.assertEqual(result["entry_open_inside_zone_count"], 1)
+        self.assertEqual(result["entry_adverse_edge_touched_count"], 0)
+        self.assertEqual(result["entry_zone_touch_without_adverse_edge_count"], 1)
+        self.assertEqual(result["entry_touch_mode_counts"]["OPEN_INSIDE_ENTRY_ZONE"], 1)
 
     def test_1m_execution_audit_stops_at_first_missing_minute_instead_of_using_later_prices(self):
         plan = self.long_plan()

@@ -22478,6 +22478,11 @@ renderEventHistory();
                 "take_profit_1": target1,
                 "take_profit_2": target2,
                 "estimated_fill_price": None,
+                "entry_touch_mode": "NO_ENTRY_ZONE_TOUCH",
+                "entry_open_inside_zone": False,
+                "entry_adverse_edge_touched": False,
+                "entry_touch_candle_open": None,
+                "entry_adverse_edge_price": None,
                 "entry_time_utc": None,
                 "outcome_time_utc": None,
                 "bars_to_entry": None,
@@ -22574,6 +22579,20 @@ renderEventHistory();
                     if not zone_touched:
                         continue
                     fill_position = position
+                    open_inside_zone = entry_min <= candle["open"] <= entry_max
+                    adverse_edge = entry_max if side == "LONG" else entry_min
+                    adverse_edge_touched = (
+                        candle["low"] <= adverse_edge
+                        if side == "LONG" else candle["high"] >= adverse_edge
+                    )
+                    case["entry_touch_mode"] = (
+                        "OPEN_INSIDE_ENTRY_ZONE" if open_inside_zone
+                        else "INTRABAR_ZONE_TOUCH"
+                    )
+                    case["entry_open_inside_zone"] = bool(open_inside_zone)
+                    case["entry_adverse_edge_touched"] = bool(adverse_edge_touched)
+                    case["entry_touch_candle_open"] = candle["open"]
+                    case["entry_adverse_edge_price"] = adverse_edge
                     stop_touch = touched(side, candle, stop, "STOP")
                     tp1_touch = touched(side, candle, target1, "TARGET")
                     tp2_touch = touched(side, candle, target2, "TARGET")
@@ -22678,6 +22697,10 @@ renderEventHistory();
                     "case_count": 0,
                     "valid_plan_count": 0,
                     "estimated_entry_zone_touched_count": 0,
+                    "entry_open_inside_zone_count": 0,
+                    "entry_intrabar_zone_touch_count": 0,
+                    "entry_adverse_edge_touched_count": 0,
+                    "entry_zone_touch_without_adverse_edge_count": 0,
                     "outcome_counts": {},
                     "stop_before_tp1_count": 0,
                     "tp1_reached_count": 0,
@@ -22697,6 +22720,14 @@ renderEventHistory();
                     group["valid_plan_count"] += 1
                 if case.get("estimated_fill_price") is not None:
                     group["estimated_entry_zone_touched_count"] += 1
+                    if case.get("entry_open_inside_zone"):
+                        group["entry_open_inside_zone_count"] += 1
+                    elif case.get("entry_touch_mode") == "INTRABAR_ZONE_TOUCH":
+                        group["entry_intrabar_zone_touch_count"] += 1
+                    if case.get("entry_adverse_edge_touched"):
+                        group["entry_adverse_edge_touched_count"] += 1
+                    else:
+                        group["entry_zone_touch_without_adverse_edge_count"] += 1
                 if outcome == "STOP_BEFORE_TP1":
                     group["stop_before_tp1_count"] += 1
                 if outcome in (
@@ -22732,6 +22763,14 @@ renderEventHistory();
                     "entry_touch_rate_of_valid_plans": (
                         round(100.0 * group["estimated_entry_zone_touched_count"] / group["valid_plan_count"], 2)
                         if group["valid_plan_count"] else None
+                    ),
+                    "open_inside_zone_rate_of_entry_touches": (
+                        round(100.0 * group["entry_open_inside_zone_count"] / group["estimated_entry_zone_touched_count"], 2)
+                        if group["estimated_entry_zone_touched_count"] else None
+                    ),
+                    "adverse_edge_touch_rate_of_entry_touches": (
+                        round(100.0 * group["entry_adverse_edge_touched_count"] / group["estimated_entry_zone_touched_count"], 2)
+                        if group["estimated_entry_zone_touched_count"] else None
                     ),
                     "tp1_reached_rate_of_resolved_outcomes": (
                         round(100.0 * tp1_count / resolved, 2) if resolved else None
@@ -22846,6 +22885,29 @@ renderEventHistory();
             "invalid_plan_count": invalid_plan_count,
             "estimated_entry_zone_touched_count": sum(
                 1 for item in cases if item.get("estimated_fill_price") is not None
+            ),
+            "entry_open_inside_zone_count": sum(
+                1 for item in cases if item.get("entry_open_inside_zone")
+            ),
+            "entry_intrabar_zone_touch_count": sum(
+                1 for item in cases if item.get("entry_touch_mode") == "INTRABAR_ZONE_TOUCH"
+            ),
+            "entry_adverse_edge_touched_count": sum(
+                1 for item in cases if item.get("entry_adverse_edge_touched")
+            ),
+            "entry_zone_touch_without_adverse_edge_count": sum(
+                1 for item in cases
+                if item.get("estimated_fill_price") is not None
+                and not item.get("entry_adverse_edge_touched")
+            ),
+            "entry_touch_mode_counts": {
+                mode: sum(1 for item in cases if item.get("entry_touch_mode") == mode)
+                for mode in ("OPEN_INSIDE_ENTRY_ZONE", "INTRABAR_ZONE_TOUCH", "NO_ENTRY_ZONE_TOUCH")
+            },
+            "entry_adverse_edge_touch_rate_pct": (
+                round(100.0 * sum(1 for item in cases if item.get("entry_adverse_edge_touched"))
+                      / sum(1 for item in cases if item.get("estimated_fill_price") is not None), 2)
+                if any(item.get("estimated_fill_price") is not None for item in cases) else None
             ),
             "verified_fill_count": 0,
             "outcome_counts": dict(sorted(outcome_counts.items())),
