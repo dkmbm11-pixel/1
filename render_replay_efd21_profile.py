@@ -2753,6 +2753,18 @@ def _build_reversal_gate_outcome_separation(
                 ),
             )
         },
+        "diagnosis_semantics": {
+            "STOP_TOO_TIGHT_OR_SWEEP": "OUTCOME_DEFINED_POST_STOP_TP1_RECOVERY",
+            "LOW_FAVORABLE_PROGRESS_DIRECTIONAL_FAILURE_CANDIDATE": "RETROSPECTIVE_LOW_PROGRESS_STOP_DIAGNOSIS",
+            "PARTIAL_FAVORABLE_PROGRESS_THEN_STOP": "RETROSPECTIVE_PARTIAL_PROGRESS_STOP_DIAGNOSIS",
+            "NEAR_TP1_THEN_STOP": "RETROSPECTIVE_NEAR_TP1_STOP_DIAGNOSIS",
+        },
+        "diagnosis_semantics_note": (
+            "STOP_TOO_TIGHT_OR_SWEEP is assigned when TP1 is reached after the original Stop. "
+            "It is an outcome-defined retrospective label, not independent evidence that the "
+            "Stop was too tight or that a liquidity sweep occurred. Do not use it to justify "
+            "widening Stop Loss or as a candidate-time filter."
+        ),
         "interpretation_policy": (
             "Age is read only from a candidate_context snapshot whose timestamp is present and "
             "does not postdate candidate_time. Stop diagnosis and post-stop TP1 recovery are "
@@ -3998,8 +4010,13 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         ),
     ):
         age, diagnosis = key.split("|", 1) if "|" in key else ("UNKNOWN", key)
+        display_diagnosis = (
+            "POST_STOP_TP1_RECOVERY (OUTCOME-DEFINED)"
+            if diagnosis.upper() == "STOP_TOO_TIGHT_OR_SWEEP"
+            else diagnosis
+        )
         early_stop_rows.append(
-            "<tr><td>" + _cell(age) + "</td><td>" + _cell(diagnosis) + "</td><td>"
+            "<tr><td>" + _cell(age) + "</td><td>" + _cell(display_diagnosis) + "</td><td>"
             + _cell(item.get("stop_case_count", 0)) + "</td><td>"
             + _cell(item.get("post_stop_tp1_reached_count", 0)) + "</td><td>"
             + _cell(item.get("post_stop_tp1_not_reached_complete_horizon_count", 0)) + "</td><td>"
@@ -4119,10 +4136,20 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + str((early_stop_audit.get("candidate_snapshot_status_counts") or {}).get("AFTER_CANDIDATE", 0))
         + ". " + str(early_stop_audit.get("interpretation_policy") or "")
     )
+    displayed_diagnosis_counts = {}
+    for diagnosis_name, diagnosis_count in (post_stop.get("diagnosis_counts") or {}).items():
+        display_name = (
+            "POST_STOP_TP1_RECOVERY (OUTCOME-DEFINED)"
+            if str(diagnosis_name).upper() == "STOP_TOO_TIGHT_OR_SWEEP"
+            else str(diagnosis_name)
+        )
+        displayed_diagnosis_counts[display_name] = (
+            displayed_diagnosis_counts.get(display_name, 0) + int(diagnosis_count or 0)
+        )
     separation_note = (
         "Outcome separation is descriptive only. Resolved-only stop rate excludes "
-        "unresolved/ambiguous cases. Post-entry Stop diagnoses: "
-        + str(post_stop.get("diagnosis_counts") or {})
+        "unresolved/ambiguous cases. Retrospective outcome labels: "
+        + str(displayed_diagnosis_counts)
         + ". No filter is promoted; OOS remains unvalidated."
     )
     style = "width:100%;border-collapse:collapse;margin:8px 0"
@@ -4158,11 +4185,12 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "".join(outcome_rows),
         "</tbody></table>",
         "<p>" + _cell(separation_note) + "</p>",
-        "<h3>Early Reversal Stop Cause × Candidate Freshness · Diagnostic</h3>",
+        "<h3>Early Reversal Stop Outcome Attribution × Candidate Freshness · Diagnostic</h3>",
         "<p>" + _cell(early_stop_summary) + "</p>",
-        "<table style=\"" + style + "\"><thead><tr><th>Event age · 15M bars</th><th>Stop diagnosis</th><th>Stop cases</th><th>TP1 after Stop</th><th>No TP1 · complete horizon</th><th>Unknown / incomplete</th><th>Median MFE before Stop (R)</th><th>Median wick beyond Stop (R)</th></tr></thead><tbody>",
+        "<table style=\"" + style + "\"><thead><tr><th>Event age · 15M bars</th><th>Retrospective outcome label</th><th>Stop cases</th><th>TP1 after Stop</th><th>No TP1 · complete horizon</th><th>Unknown / incomplete</th><th>Median MFE before Stop (R)</th><th>Median wick beyond Stop (R)</th></tr></thead><tbody>",
         "".join(early_stop_rows),
         "</tbody></table>",
+        "<p id=\"stopDiagnosisOutcomeLabelWarning\">Interpretation guard: STOP_TOO_TIGHT_OR_SWEEP is assigned only when TP1 is reached after the original Stop. It is an outcome-defined retrospective label, not independent evidence that the Stop was too tight or that a liquidity sweep occurred. Do not use this label to widen Stop Loss or as a candidate-time filter.</p>",
         "<h3>Low-Progress Stop vs TP1 Winner · Candidate Feature Comparison</h3>",
         "<p>" + _cell(discriminator_summary) + "</p>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate-only selection test</th><th>Low-progress Stops rejected</th><th>TP1 winners retained</th></tr></thead><tbody>",
