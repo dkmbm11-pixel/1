@@ -1498,6 +1498,7 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
 
 
 REVERSAL_QUALITY_GATE_SCHEMA = "REVERSAL_QUALITY_GATE_SHADOW_1.0"
+REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA = "REVERSAL_GATE_OUTCOME_SEPARATION_1.0"
 REVERSAL_QUALITY_GATE_PANEL_START = '<div class="panel" id="reversalQualityGatePanel">'
 REVERSAL_QUALITY_GATE_PANEL_END = "<!-- END REVERSAL QUALITY GATE SHADOW -->"
 
@@ -1730,6 +1731,183 @@ def _reversal_gate_evaluate_case(case: dict) -> dict:
     }
 
 
+
+def _build_reversal_gate_outcome_separation(
+    cases: list[dict], decisions: list[dict],
+) -> dict:
+    """Compare frozen candidate-time features with post-decision OHLC outcomes."""
+    pairs = list(zip(cases, decisions))
+
+    def _outcome_bucket(case: dict) -> str:
+        outcome = str(case.get("outcome") or "UNKNOWN").upper()
+        if outcome == "STOP_BEFORE_TP1":
+            return "STOP"
+        if outcome in {
+            "TP2_REACHED_AFTER_TP1",
+            "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+            "TP1_THEN_STOP_BEFORE_TP2",
+        }:
+            return "TP1"
+        return "UNRESOLVED"
+
+    def _metrics(items: list[tuple[dict, dict]]) -> dict:
+        counts = {"STOP": 0, "TP1": 0, "UNRESOLVED": 0}
+        for case, _decision in items:
+            counts[_outcome_bucket(case)] += 1
+        resolved = counts["STOP"] + counts["TP1"]
+        stop_rate = round(100.0 * counts["STOP"] / resolved, 1) if resolved else None
+        tp1_rate = round(100.0 * counts["TP1"] / resolved, 1) if resolved else None
+        return {
+            "case_count": len(items),
+            "stop_before_tp1_count": counts["STOP"],
+            "tp1_reached_count": counts["TP1"],
+            "unresolved_or_ambiguous_count": counts["UNRESOLVED"],
+            "resolved_count": resolved,
+            "stop_rate_pct_of_resolved": stop_rate,
+            "tp1_rate_pct_of_resolved": tp1_rate,
+            "rate_denominator": "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+            "sample_flag": (
+                "INSUFFICIENT_RESOLVED_SAMPLE"
+                if resolved < 20 or len(items) < 20
+                else "DESCRIPTIVE_SAMPLE_ONLY"
+            ),
+        }
+
+    def _risk_band(value) -> str:
+        number = _reversal_gate_number(value)
+        if number is None:
+            return "UNKNOWN"
+        if number < 1.5:
+            return "BELOW_1_5"
+        if number < 2.0:
+            return "1_5_TO_1_99"
+        if number < 3.0:
+            return "2_TO_2_99"
+        return "3_OR_MORE"
+
+    def _score_band(value) -> str:
+        number = _reversal_gate_number(value)
+        if number is None:
+            return "UNKNOWN"
+        if number < 60:
+            return "BELOW_60"
+        if number < 70:
+            return "60_TO_69"
+        if number < 80:
+            return "70_TO_79"
+        return "80_OR_MORE"
+
+    feature_extractors = {
+        "FLOW_CHECK": lambda case, decision: (decision.get("checks") or {}).get("FLOW"),
+        "HIGHER_TIMEFRAME_CHECK": lambda case, decision: (decision.get("checks") or {}).get("HIGHER_TIMEFRAME"),
+        "RISK_REWARD_CHECK": lambda case, decision: (decision.get("checks") or {}).get("RISK_REWARD"),
+        "STOP_INVALIDATION_CHECK": lambda case, decision: (decision.get("checks") or {}).get("STOP_INVALIDATION"),
+        "FLOW_ALIGNMENT_STATE": lambda case, decision: (
+            (case.get("candidate_context") or {}).get("flow_alignment_state")
+        ),
+        "STRUCTURE_1H": lambda case, decision: (
+            (case.get("candidate_context") or {}).get("structure_1h")
+        ),
+        "STRUCTURE_4H": lambda case, decision: (
+            (case.get("candidate_context") or {}).get("structure_4h")
+        ),
+        "RISK_REWARD_BAND": lambda case, decision: _risk_band(
+            (case.get("candidate_context") or {}).get("risk_reward_1")
+        ),
+        "CANDIDATE_SCORE_BAND": lambda case, decision: _score_band(
+            (case.get("candidate_context") or {}).get("score", case.get("score"))
+        ),
+    }
+
+    feature_breakdowns = {}
+    for feature, extractor in feature_extractors.items():
+        grouped: dict[str, list[tuple[dict, dict]]] = {}
+        for case, decision in pairs:
+            raw_value = extractor(case, decision)
+            key = str(raw_value or "UNKNOWN").upper()
+            grouped.setdefault(key, []).append((case, decision))
+        feature_breakdowns[feature] = {
+            key: _metrics(grouped[key]) for key in sorted(grouped)
+        }
+
+    scenario_predicates = {
+        "BASELINE_ALL_REVERSALS": lambda case, decision: True,
+        "HIGHER_TIMEFRAME_PASS_ONLY": lambda case, decision: (
+            (decision.get("checks") or {}).get("HIGHER_TIMEFRAME") == "PASS"
+        ),
+        "FLOW_SUPPORT_MAJORITY_ONLY": lambda case, decision: (
+            str((case.get("candidate_context") or {}).get("flow_alignment_state") or "").upper()
+            == "SUPPORT_MAJORITY"
+        ),
+        "HTF_PASS_AND_FLOW_SUPPORT_MAJORITY": lambda case, decision: (
+            (decision.get("checks") or {}).get("HIGHER_TIMEFRAME") == "PASS"
+            and str((case.get("candidate_context") or {}).get("flow_alignment_state") or "").upper()
+            == "SUPPORT_MAJORITY"
+        ),
+        "SHADOW_GATE_PASS_ONLY": lambda case, decision: decision.get("decision") == "PASS",
+    }
+    candidate_filter_scenarios = {}
+    for name, predicate in scenario_predicates.items():
+        retained = [(case, decision) for case, decision in pairs if predicate(case, decision)]
+        excluded = [(case, decision) for case, decision in pairs if not predicate(case, decision)]
+        candidate_filter_scenarios[name] = {
+            "selection_basis": "FROZEN_CANDIDATE_TIME_FIELDS_ONLY",
+            "retained": _metrics(retained),
+            "excluded": _metrics(excluded),
+        }
+
+    stop_pairs = [
+        (case, decision) for case, decision in pairs
+        if _outcome_bucket(case) == "STOP"
+    ]
+    diagnosis_counts: dict[str, int] = {}
+    axis_counts: dict[str, dict[str, int]] = {
+        key: {} for key in (
+            "ENTRY_TIMING", "STOP_DISTANCE", "TARGET_DISTANCE", "DIRECTIONAL_FAILURE",
+        )
+    }
+    diagnosed_count = 0
+    for case, _decision in stop_pairs:
+        diagnosis = case.get("entry_failure_diagnosis")
+        if not isinstance(diagnosis, dict):
+            diagnosis = {}
+        label = str(diagnosis.get("diagnosis") or "UNKNOWN").upper()
+        diagnosis_counts[label] = diagnosis_counts.get(label, 0) + 1
+        if diagnosis:
+            diagnosed_count += 1
+        findings = diagnosis.get("axis_findings") or {}
+        for axis in axis_counts:
+            value = str(findings.get(axis) or "UNKNOWN").upper()
+            axis_counts[axis][value] = axis_counts[axis].get(value, 0) + 1
+
+    return {
+        "version": REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA,
+        "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED",
+        "candidate_feature_breakdowns": feature_breakdowns,
+        "candidate_filter_scenarios": candidate_filter_scenarios,
+        "post_entry_stop_diagnosis": {
+            "stop_case_count": len(stop_pairs),
+            "diagnosis_present_count": diagnosed_count,
+            "diagnosis_missing_count": len(stop_pairs) - diagnosed_count,
+            "diagnosis_counts": diagnosis_counts,
+            "axis_finding_counts": axis_counts,
+            "use_policy": "POST_ENTRY_DIAGNOSTIC_ONLY_NEVER_USED_AS_CANDIDATE_FILTER",
+        },
+        "interpretation_limits": [
+            "Candidate features are frozen as-of candidate time; outcomes are joined only after each gate decision is computed.",
+            "Stop rate uses only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, ambiguous and right-censored cases are shown separately and excluded from that denominator.",
+            "Filter scenarios are counterfactual cohort descriptions, not promoted entry rules or evidence of causality.",
+            "The sample is a single Replay window and is not independent out-of-sample validation.",
+            "OHLC touch outcomes are not verified fills; fees, spread and slippage are not modeled.",
+        ],
+        "scope_note": (
+            "This audit measures whether frozen candidate-time feature groups separate later Replay outcomes. "
+            "The post-entry Stop diagnosis is descriptive only. Nothing in this audit changes Decision Engine V2 "
+            "or Entry/SL/TP authority."
+        ),
+    }
+
+
 def build_reversal_quality_gate_shadow(report: dict) -> dict:
     """Build a diagnostic shadow gate from frozen V2 reversal snapshots and persisted outcomes."""
     summary = report.get("summary") or {}
@@ -1849,6 +2027,7 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
         for key, value in stop_diagnoses.items()
         if isinstance(value, dict)
     }
+    outcome_separation = _build_reversal_gate_outcome_separation(reversal_cases, decisions)
 
     early = source_groups.get("REVERSAL_EARLY") or {}
     confirmed = source_groups.get("REVERSAL_CONFIRMED") or {}
@@ -1911,6 +2090,7 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
         "feature_state_counts": feature_counts,
         "outcomes_by_gate_decision": outcomes_by_gate,
         "stop_cause_counts_all_modules": stop_cause_counts,
+        "outcome_separation_audit": outcome_separation,
         "variant_comparison": {
             "EARLY_BASELINE": early,
             "CONFIRMED_BASELINE": confirmed,
@@ -2019,6 +2199,34 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + " · SHORT stop/TP1 " + str(short_p50.get("stop_before_tp1_count", "UNKNOWN"))
         + "/" + str(short_p50.get("tp1_reached_count", "UNKNOWN"))
     )
+    separation = audit.get("outcome_separation_audit") or {}
+    scenarios = separation.get("candidate_filter_scenarios") or {}
+
+    def _outcome_row(label: str, scenario: dict) -> str:
+        retained = scenario.get("retained") or {}
+        return (
+            "<tr><td>" + _cell(label) + "</td><td>" + _cell(retained.get("case_count", 0))
+            + "</td><td>" + _cell(retained.get("stop_before_tp1_count", 0))
+            + "</td><td>" + _cell(retained.get("tp1_reached_count", 0))
+            + "</td><td>" + _cell(retained.get("unresolved_or_ambiguous_count", 0))
+            + "</td><td>" + _cell(retained.get("stop_rate_pct_of_resolved"))
+            + "</td></tr>"
+        )
+
+    outcome_rows = [
+        _outcome_row("All reversal candidates", scenarios.get("BASELINE_ALL_REVERSALS") or {}),
+        _outcome_row("1H/4H support only", scenarios.get("HIGHER_TIMEFRAME_PASS_ONLY") or {}),
+        _outcome_row("Flow support majority only", scenarios.get("FLOW_SUPPORT_MAJORITY_ONLY") or {}),
+        _outcome_row("HTF + flow support", scenarios.get("HTF_PASS_AND_FLOW_SUPPORT_MAJORITY") or {}),
+        _outcome_row("Shadow Gate PASS only", scenarios.get("SHADOW_GATE_PASS_ONLY") or {}),
+    ]
+    post_stop = separation.get("post_entry_stop_diagnosis") or {}
+    separation_note = (
+        "Outcome separation is descriptive only. Resolved-only stop rate excludes "
+        "unresolved/ambiguous cases. Post-entry Stop diagnoses: "
+        + str(post_stop.get("diagnosis_counts") or {})
+        + ". No filter is promoted; OOS remains unvalidated."
+    )
     style = "width:100%;border-collapse:collapse;margin:8px 0"
     return "".join([
         REVERSAL_QUALITY_GATE_PANEL_START,
@@ -2030,6 +2238,11 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "".join(rows),
         "</tbody></table>",
         "<p>" + _cell(p50_text) + "</p>",
+        "<h3>Candidate Feature Outcome Separation · Research Only</h3>",
+        "<table style=\"" + style + "\"><thead><tr><th>Candidate filter</th><th>Retained</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % of resolved</th></tr></thead><tbody>",
+        "".join(outcome_rows),
+        "</tbody></table>",
+        "<p>" + _cell(separation_note) + "</p>",
         "<p>Flow uses the saved Binance 5M taker-buy quote-volume delta proxy, not anchored CoinGlass CVD. OI is contextual, not directionally gated from sign alone. CHoCH is not mandatory. No-chase must be checked at the later entry stage.</p>",
         "<p>OOS validation: NOT VALIDATED. Target 100-200 independent OOS setups; fees/spread/slippage and verified fills are not yet available.</p>",
         "<p>" + _cell(audit.get("scope_note") or "") + "</p>",

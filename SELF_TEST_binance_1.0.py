@@ -13096,6 +13096,39 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
         self.assertEqual(first_decision, "PASS")
         self.assertEqual(second_decision, first_decision)
 
+    def test_outcome_separation_reports_resolved_denominator_without_changing_gate(self):
+        stopped = self._valid_case()
+        tp1 = self._valid_case()
+        tp1["setup_id"] = "REVERSAL:LONG:TP1"
+        tp1["outcome"] = "TP2_REACHED_AFTER_TP1"
+        unresolved = self._valid_case()
+        unresolved["setup_id"] = "REVERSAL:LONG:UNRESOLVED"
+        unresolved["outcome"] = "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
+
+        audit = REPLAY_RENDERER.build_reversal_quality_gate_shadow(
+            self._report([stopped, tp1, unresolved])
+        )
+        separation = audit["outcome_separation_audit"]
+        baseline = separation["candidate_filter_scenarios"]["BASELINE_ALL_REVERSALS"]["retained"]
+
+        self.assertEqual(audit["gate_decisions"]["PASS"], 3)
+        self.assertEqual(baseline["case_count"], 3)
+        self.assertEqual(baseline["stop_before_tp1_count"], 1)
+        self.assertEqual(baseline["tp1_reached_count"], 1)
+        self.assertEqual(baseline["unresolved_or_ambiguous_count"], 1)
+        self.assertEqual(baseline["resolved_count"], 2)
+        self.assertEqual(baseline["stop_rate_pct_of_resolved"], 50.0)
+        self.assertEqual(
+            baseline["rate_denominator"],
+            "STOP_BEFORE_TP1_PLUS_TP1_REACHED_ONLY",
+        )
+        self.assertEqual(
+            separation["candidate_feature_breakdowns"]["HIGHER_TIMEFRAME_CHECK"]["PASS"]["case_count"],
+            3,
+        )
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+
     def test_both_higher_timeframes_opposing_produces_no_trade(self):
         case = self._valid_case()
         case["candidate_context"]["structure_1h"] = "BEARISH_LH_LL"
