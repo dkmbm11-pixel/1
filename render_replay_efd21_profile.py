@@ -1498,6 +1498,7 @@ def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> di
 
 
 REVERSAL_QUALITY_GATE_SCHEMA = "REVERSAL_QUALITY_GATE_SHADOW_1.0"
+REVERSAL_ENTRY_STAGE_RESEARCH_SCHEMA = "REVERSAL_ENTRY_STAGE_RESEARCH_1.0"
 REVERSAL_GATE_OUTCOME_SEPARATION_SCHEMA = "REVERSAL_GATE_OUTCOME_SEPARATION_1.0"
 REVERSAL_QUALITY_GATE_PANEL_START = '<div class="panel" id="reversalQualityGatePanel">'
 REVERSAL_QUALITY_GATE_PANEL_END = "<!-- END REVERSAL QUALITY GATE SHADOW -->"
@@ -1908,6 +1909,227 @@ def _build_reversal_gate_outcome_separation(
     }
 
 
+
+def build_reversal_entry_stage_audit(report: dict) -> dict:
+    """Summarize existing confirmation/pullback counterfactuals without rerunning V2."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    delayed = execution.get("delayed_entry_research") or {}
+    baseline = (
+        (execution.get("reversal_early_quality_diagnostic") or {}).get("cohort_counts")
+        or {}
+    )
+
+    def _count(value) -> int:
+        try:
+            number = int(value)
+        except (TypeError, ValueError, OverflowError):
+            return 0
+        return number if number >= 0 else 0
+
+    def _number(value) -> float | None:
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    baseline_candidates = _count(baseline.get("reversal_early_total"))
+    baseline_stops = _count(baseline.get("stop_before_tp1"))
+    baseline_tp1 = _count(baseline.get("tp1_reached"))
+    baseline_unresolved = _count(baseline.get("unresolved_or_ambiguous_excluded"))
+    baseline_resolved = _count(
+        baseline.get("resolved_directional_denominator")
+    ) or baseline_stops + baseline_tp1
+    baseline_stop_rate = (
+        round(100.0 * baseline_stops / baseline_resolved, 2)
+        if baseline_resolved else None
+    )
+
+    depths = delayed.get("pullback_depths") or {}
+    depth_audits = {}
+    for key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50"):
+        item = depths.get(key)
+        if not isinstance(item, dict):
+            continue
+        exclusion = item.get("exclusion_cohort_audit") or {}
+        hybrid = item.get("hybrid_entry_comparison") or {}
+        stop_count = _count(item.get("stop_before_tp1_count"))
+        tp1_count = _count(item.get("tp1_reached_count"))
+        resolved = _count(item.get("resolved_count")) or stop_count + tp1_count
+        stop_rate = _number(item.get("stop_rate_pct"))
+        if stop_rate is None and resolved:
+            stop_rate = round(100.0 * stop_count / resolved, 2)
+        excluded_stops = _count(exclusion.get("excluded_baseline_stop_count"))
+        excluded_tp1 = _count(exclusion.get("excluded_baseline_tp1_count"))
+        excluded_unresolved = _count(exclusion.get("excluded_baseline_unresolved_count"))
+        excluded_resolved = _count(exclusion.get("excluded_baseline_resolved_count"))
+        paired_transitions = (
+            hybrid.get("paired_outcome_transitions")
+            or item.get("paired_outcome_transitions")
+            or {}
+        )
+        expected_pairs = (
+            _count(paired_transitions.get("EARLY_STOP_TO_DELAYED_STOP"))
+            + _count(paired_transitions.get("EARLY_TP1_TO_DELAYED_TP1"))
+        )
+        if not expected_pairs:
+            expected_pairs = (
+                _count(paired_transitions.get("BASELINE_STOP_TO_DELAYED_STOP"))
+                + _count(paired_transitions.get("BASELINE_TP1_TO_DELAYED_TP1"))
+            )
+        changed_pairs = sum(
+            _count(value) for name, value in paired_transitions.items()
+            if name not in {
+                "EARLY_STOP_TO_DELAYED_STOP",
+                "EARLY_TP1_TO_DELAYED_TP1",
+                "BASELINE_STOP_TO_DELAYED_STOP",
+                "BASELINE_TP1_TO_DELAYED_TP1",
+            }
+        )
+        depth_audits[key] = {
+            "candidate_count": _count(item.get("candidate_count")),
+            "confirmation_count": _count(item.get("confirmation_count")),
+            "entry_touch_count": _count(item.get("entry_touch_count")),
+            "stop_before_tp1_count": stop_count,
+            "tp1_reached_count": tp1_count,
+            "resolved_count": resolved,
+            "unresolved_after_entry_count": max(
+                0, _count(item.get("entry_touch_count")) - resolved
+            ),
+            "stop_rate_pct_of_resolved": stop_rate,
+            "no_confirmation_count": _count(item.get("no_confirmation_count")),
+            "invalidated_before_confirmation_count": _count(
+                item.get("invalidated_before_confirmation_count")
+            ),
+            "tp1_before_entry_count": _count(item.get("tp1_before_entry_count")),
+            "no_shallow_pullback_count": _count(item.get("no_shallow_pullback_count")),
+            "data_gap_count": _count(item.get("data_gap_count")),
+            "ambiguous_count": _count(item.get("ambiguous_count")),
+            "median_entry_delay_minutes": _number(item.get("median_entry_delay_minutes")),
+            "median_risk_reward_1": _number(item.get("median_risk_reward_1")),
+            "excluded_early_setup_count": _count(exclusion.get("excluded_setup_count")),
+            "excluded_baseline_stop_count": excluded_stops,
+            "excluded_baseline_tp1_count": excluded_tp1,
+            "excluded_baseline_unresolved_count": excluded_unresolved,
+            "excluded_baseline_resolved_count": excluded_resolved,
+            "excluded_baseline_stop_rate_pct": _number(
+                exclusion.get("excluded_baseline_stop_rate_pct")
+            ),
+            "baseline_stop_exclusion_pct": (
+                round(100.0 * excluded_stops / baseline_stops, 2)
+                if baseline_stops else None
+            ),
+            "baseline_tp1_retention_pct": (
+                round(100.0 * tp1_count / baseline_tp1, 2)
+                if baseline_tp1 else None
+            ),
+            "stop_rate_improvement_vs_early_pp": (
+                round(baseline_stop_rate - stop_rate, 2)
+                if baseline_stop_rate is not None and stop_rate is not None else None
+            ),
+            "paired_resolved_outcome_count": _count(
+                hybrid.get("paired_resolved_outcome_count")
+                or item.get("paired_resolved_count")
+            ),
+            "paired_same_outcome_transition_count": expected_pairs,
+            "paired_changed_outcome_transition_count": changed_pairs,
+            "delayed_win_transition_count": _count(
+                hybrid.get("delayed_win_transition_count")
+            ),
+            "delayed_loss_transition_count": _count(
+                hybrid.get("delayed_loss_transition_count")
+            ),
+            "median_entry_price_improvement_r_vs_early": _number(
+                hybrid.get("median_delayed_entry_price_improvement_r_vs_early")
+            ),
+            "median_risk_reward_1_delta_vs_early": _number(
+                hybrid.get("median_risk_reward_1_delta_delayed_minus_early")
+            ),
+            "median_mfe_delta_r_vs_early": _number(
+                hybrid.get("median_mfe_delta_r_delayed_minus_early")
+            ),
+            "provisional_entry_quality_leader": hybrid.get(
+                "provisional_entry_quality_leader"
+            ),
+            "outcome_counts": dict(item.get("outcome_counts") or {}),
+            "paired_outcome_transitions": dict(paired_transitions),
+            "exclusion_reasons": dict(exclusion.get("by_exclusion_reason") or {}),
+        }
+
+    available = bool(depth_audits) and baseline_resolved > 0
+    lowest_stop_depth = min(
+        (
+            key for key, item in depth_audits.items()
+            if item.get("stop_rate_pct_of_resolved") is not None
+        ),
+        key=lambda key: depth_audits[key]["stop_rate_pct_of_resolved"],
+        default=None,
+    )
+    highest_tp1_retention_depth = max(
+        (
+            key for key, item in depth_audits.items()
+            if item.get("baseline_tp1_retention_pct") is not None
+        ),
+        key=lambda key: depth_audits[key]["baseline_tp1_retention_pct"],
+        default=None,
+    )
+    best_price_depth = max(
+        (
+            key for key, item in depth_audits.items()
+            if item.get("median_entry_price_improvement_r_vs_early") is not None
+        ),
+        key=lambda key: depth_audits[key]["median_entry_price_improvement_r_vs_early"],
+        default=None,
+    )
+    return {
+        "version": REVERSAL_ENTRY_STAGE_RESEARCH_SCHEMA,
+        "status": "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED" if available else "NOT_AVAILABLE",
+        "diagnostic_only": True,
+        "shadow_only": True,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "replay_engine_rerun": False,
+        "authority": "DECISION_ENGINE_V2_REMAINS_SOLE_ENTRY_SL_TP_AUTHORITY",
+        "candidate_count": baseline_candidates,
+        "baseline_early": {
+            "stop_before_tp1_count": baseline_stops,
+            "tp1_reached_count": baseline_tp1,
+            "unresolved_or_ambiguous_count": baseline_unresolved,
+            "resolved_count": baseline_resolved,
+            "stop_rate_pct_of_resolved": baseline_stop_rate,
+        },
+        "confirmation_policy": delayed.get("confirmation_policy"),
+        "pullback_policy": delayed.get("pullback_policy"),
+        "execution_policy": delayed.get("execution_policy"),
+        "depths": depth_audits,
+        "tradeoff_readout": {
+            "lowest_stop_rate_depth": lowest_stop_depth,
+            "highest_tp1_retention_depth": highest_tp1_retention_depth,
+            "best_median_entry_price_depth": best_price_depth,
+            "note": (
+                "Pullback depth changes which Early candidates receive a delayed Entry touch. "
+                "For matched resolved cases, paired outcomes must be read from the transition table; "
+                "a lower selected-cohort Stop rate does not mean the delayed Entry converted a Stop into TP1."
+            ),
+        },
+        "verified_fill_count": _count(delayed.get("verified_fill_count")),
+        "limitations": [
+            "All delayed Entry and outcome observations use closed 1M OHLC touch proxies, not verified exchange fills.",
+            "The confirmation requires a later closed 15M close beyond the candidate candle extreme; pullback levels use only favourable extremes known before the current 1M candle.",
+            "The original candidate Stop Loss and TP1 are retained for comparability; same-1M-candle Entry/SL/TP1 ordering remains ambiguous.",
+            "Stop-rate denominators include only resolved STOP_BEFORE_TP1 and TP1_REACHED cases; unresolved, no-entry and ambiguous cases remain separate.",
+            "The cohort is one Replay window with no independent out-of-sample validation or fees/spread/slippage model.",
+            "This audit is a renderer-side summary of saved delayed_entry_research; it does not rerun HistoricalReplayEngine or change V2 Entry/SL/TP.",
+        ],
+        "scope_note": (
+            "Entry-stage confirmation and pullback are counterfactual research only. A setup without a later closed "
+            "15M confirmation or without a subsequent 1M pullback touch is not treated as an entered trade. "
+            "The analysis does not alter Decision Engine V2 authority."
+        ),
+    }
+
+
 def build_reversal_quality_gate_shadow(report: dict) -> dict:
     """Build a diagnostic shadow gate from frozen V2 reversal snapshots and persisted outcomes."""
     summary = report.get("summary") or {}
@@ -2199,6 +2421,60 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         + " · SHORT stop/TP1 " + str(short_p50.get("stop_before_tp1_count", "UNKNOWN"))
         + "/" + str(short_p50.get("tp1_reached_count", "UNKNOWN"))
     )
+    entry_stage = audit.get("entry_stage_research_audit") or {}
+    entry_baseline = entry_stage.get("baseline_early") or {}
+    entry_depths = entry_stage.get("depths") or {}
+
+    def _entry_stage_row(label: str, item: dict) -> str:
+        improvement = item.get("median_entry_price_improvement_r_vs_early")
+        rr_delta = item.get("median_risk_reward_1_delta_vs_early")
+        quality_delta = (
+            ("UNKNOWN" if improvement is None else str(improvement))
+            + " / "
+            + ("UNKNOWN" if rr_delta is None else str(rr_delta))
+        )
+        return (
+            "<tr><td>" + _cell(label) + "</td><td>" + _cell(item.get("confirmation_count", 0))
+            + "</td><td>" + _cell(item.get("entry_touch_count", 0))
+            + "</td><td>" + _cell(item.get("stop_before_tp1_count", 0))
+            + "</td><td>" + _cell(item.get("tp1_reached_count", 0))
+            + "</td><td>" + _cell(item.get("unresolved_after_entry_count", 0))
+            + "</td><td>" + _cell(item.get("stop_rate_pct_of_resolved"))
+            + "</td><td>" + _cell(item.get("excluded_baseline_stop_count", 0))
+            + "</td><td>" + _cell(item.get("excluded_baseline_tp1_count", 0))
+            + "</td><td>" + _cell(item.get("median_entry_delay_minutes"))
+            + "</td><td>" + _cell(quality_delta) + "</td></tr>"
+        )
+
+    entry_rows = [
+        _entry_stage_row("25% pullback", entry_depths.get("PULLBACK_25") or {}),
+        _entry_stage_row("38.2% pullback", entry_depths.get("PULLBACK_38P2") or {}),
+        _entry_stage_row("50% pullback", entry_depths.get("PULLBACK_50") or {}),
+    ]
+    entry_stage_baseline_text = (
+        "Early baseline: "
+        + str(entry_stage.get("candidate_count", 0)) + " candidates · "
+        + str(entry_baseline.get("stop_before_tp1_count", 0)) + " Stop · "
+        + str(entry_baseline.get("tp1_reached_count", 0)) + " TP1 · "
+        + str(entry_baseline.get("unresolved_or_ambiguous_count", 0)) + " unresolved · "
+        + str(entry_baseline.get("stop_rate_pct_of_resolved", "UNKNOWN"))
+        + "% Stop of resolved."
+    )
+    entry_stage_note = (
+        "Paired outcomes and filter trade-offs: "
+        + str({
+            key: {
+                "same_outcome_pairs": (entry_depths.get(key) or {}).get("paired_same_outcome_transition_count"),
+                "changed_outcome_pairs": (entry_depths.get(key) or {}).get("paired_changed_outcome_transition_count"),
+                "early_Stop_excluded": (entry_depths.get(key) or {}).get("excluded_baseline_stop_count"),
+                "early_TP1_not_entered": (entry_depths.get(key) or {}).get("excluded_baseline_tp1_count"),
+                "unresolved_excluded": (entry_depths.get(key) or {}).get("excluded_baseline_unresolved_count"),
+            }
+            for key in ("PULLBACK_25", "PULLBACK_38P2", "PULLBACK_50")
+            if key in entry_depths
+        })
+        + ". Entry ΔR / RR1 Δ are median delayed-minus-Early comparisons. A negative value means delayed Entry is worse on that measure."
+    )
     separation = audit.get("outcome_separation_audit") or {}
     scenarios = separation.get("candidate_filter_scenarios") or {}
 
@@ -2238,6 +2514,13 @@ def build_reversal_quality_gate_panel(audit: dict) -> str:
         "".join(rows),
         "</tbody></table>",
         "<p>" + _cell(p50_text) + "</p>",
+        "<h3>Entry-Stage Confirmation and Pullback · Research Only</h3>",
+        "<p>" + _cell(entry_stage_baseline_text) + "</p>",
+        "<table style=\"" + style + "\"><thead><tr><th>Entry method</th><th>15M confirms</th><th>1M touches</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % resolved</th><th>Early Stops excluded</th><th>Early TP1 not entered</th><th>Median delay min</th><th>Median Entry ΔR / RR1 Δ</th></tr></thead><tbody>",
+        "".join(entry_rows),
+        "</tbody></table>",
+        "<p>" + _cell(entry_stage_note) + "</p>",
+        "<p>15M confirmation means a later closed 15M candle closes beyond the candidate candle extreme. A 1M pullback touch is still an OHLC estimate. No verified fills are available; this is not live Entry authority or a production filter.</p>",
         "<h3>Candidate Feature Outcome Separation · Research Only</h3>",
         "<table style=\"" + style + "\"><thead><tr><th>Candidate filter</th><th>Retained</th><th>Stop</th><th>TP1</th><th>Unresolved</th><th>Stop % of resolved</th></tr></thead><tbody>",
         "".join(outcome_rows),
@@ -3034,6 +3317,8 @@ def main() -> None:
     source_fingerprint_audit = build_replay_source_fingerprint_audit(report, project_root=ROOT)
     replay_accounting_audit = build_replay_accounting_audit(report)
     reversal_quality_gate_audit = build_reversal_quality_gate_shadow(report)
+    entry_stage_research_audit = build_reversal_entry_stage_audit(report)
+    reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
     execution = summary.get("entry_decision_ohlc_execution_audit") or {}
     failure = execution.get("entry_failure_diagnosis") or {}
@@ -3059,6 +3344,8 @@ def main() -> None:
     report.setdefault("research_audits", {})["replay_accounting_audit"] = replay_accounting_audit
     summary["replay_accounting_audit"] = replay_accounting_audit
     summary["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit
+    summary["reversal_entry_stage_research_audit"] = entry_stage_research_audit
+    report.setdefault("research_audits", {})["reversal_entry_stage_research_audit"] = entry_stage_research_audit
     report.setdefault("research_audits", {})["reversal_quality_gate_shadow_audit"] = reversal_quality_gate_audit
     metadata["collector_freshness_audit"] = collector_audit
     metadata["replay_required_input_coverage_audit"] = required_input_audit
@@ -3136,6 +3423,15 @@ def main() -> None:
         "check_count": replay_accounting_audit["check_count"],
         "failed_check_count": replay_accounting_audit["failed_check_count"],
         "missing_check_count": replay_accounting_audit["missing_check_count"],
+    }
+    derived["reversal_entry_stage_research_audit"] = {
+        "version": REVERSAL_ENTRY_STAGE_RESEARCH_SCHEMA,
+        "method": "RENDERER_SUMMARY_OF_PERSISTED_DELAYED_ENTRY_RESEARCH",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "status": entry_stage_research_audit.get("status"),
+        "depth_count": len(entry_stage_research_audit.get("depths") or {}),
     }
     derived["reversal_quality_gate_shadow_audit"] = {
         "version": REVERSAL_QUALITY_GATE_SCHEMA,

@@ -13165,6 +13165,133 @@ class ReversalQualityGateShadowTests(unittest.TestCase):
 
 
 
+class ReversalEntryStageResearchTests(unittest.TestCase):
+    @staticmethod
+    def _report():
+        def depth(
+            touch, stop, tp1, unresolved, excluded, excluded_stop, excluded_tp1,
+            median_delay, price_improvement, rr_delta, transitions, no_shallow=0,
+            excluded_unresolved=0,
+        ):
+            resolved = stop + tp1
+            return {
+                "candidate_count": 73,
+                "confirmation_count": 60,
+                "entry_touch_count": touch,
+                "stop_before_tp1_count": stop,
+                "tp1_reached_count": tp1,
+                "resolved_count": resolved,
+                "stop_rate_pct": round(100.0 * stop / resolved, 2),
+                "no_confirmation_count": 13,
+                "invalidated_before_confirmation_count": 6,
+                "tp1_before_entry_count": excluded_tp1,
+                "no_shallow_pullback_count": no_shallow,
+                "data_gap_count": 0,
+                "ambiguous_count": 0,
+                "median_entry_delay_minutes": median_delay,
+                "median_risk_reward_1": 1.8,
+                "outcome_counts": {
+                    "STOP_BEFORE_TP1": stop,
+                    "TP1_REACHED": tp1,
+                    "NO_TP1_OR_STOP_WITHIN_HORIZON": unresolved,
+                },
+                "exclusion_cohort_audit": {
+                    "excluded_setup_count": excluded,
+                    "excluded_baseline_resolved_count": excluded_stop + excluded_tp1,
+                    "excluded_baseline_stop_count": excluded_stop,
+                    "excluded_baseline_tp1_count": excluded_tp1,
+                    "excluded_baseline_unresolved_count": excluded_unresolved,
+                    "excluded_baseline_stop_rate_pct": (
+                        round(100.0 * excluded_stop / (excluded_stop + excluded_tp1), 2)
+                        if excluded_stop + excluded_tp1 else None
+                    ),
+                    "by_exclusion_reason": {},
+                },
+                "paired_resolved_count": resolved,
+                "paired_outcome_transitions": transitions,
+                "hybrid_entry_comparison": {
+                    "paired_resolved_outcome_count": resolved,
+                    "paired_outcome_transitions": transitions,
+                    "delayed_win_transition_count": 0,
+                    "delayed_loss_transition_count": 0,
+                    "median_delayed_entry_price_improvement_r_vs_early": price_improvement,
+                    "median_risk_reward_1_delta_delayed_minus_early": rr_delta,
+                    "median_mfe_delta_r_delayed_minus_early": -0.3,
+                    "provisional_entry_quality_leader": "EARLY_ENTRY_QUALITY_EDGE",
+                },
+            }
+
+        transitions_25 = {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 14,
+        }
+        transitions_38 = {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 13,
+        }
+        transitions_50 = {
+            "EARLY_STOP_TO_DELAYED_STOP": 22,
+            "EARLY_TP1_TO_DELAYED_TP1": 11,
+        }
+        return {
+            "summary": {
+                "entry_decision_ohlc_execution_audit": {
+                    "verified_fill_count": 0,
+                    "reversal_early_quality_diagnostic": {
+                        "cohort_counts": {
+                            "reversal_early_total": 73,
+                            "stop_before_tp1": 41,
+                            "tp1_reached": 18,
+                            "unresolved_or_ambiguous_excluded": 14,
+                            "resolved_directional_denominator": 59,
+                        },
+                    },
+                    "delayed_entry_research": {
+                        "status": "READY",
+                        "candidate_count": 73,
+                        "verified_fill_count": 0,
+                        "confirmation_policy": "Later closed 15M close beyond candidate extreme.",
+                        "pullback_policy": "Dynamic pullback based only on prior favourable extremes.",
+                        "execution_policy": "Original SL and TP1 retained.",
+                        "pullback_depths": {
+                            "PULLBACK_25": depth(
+                                50, 22, 14, 14, 23, 19, 4, 49.5, -0.2342, -0.6292,
+                                transitions_25,
+                            ),
+                            "PULLBACK_38P2": depth(
+                                49, 22, 13, 14, 24, 19, 5, 66.0, -0.1086, -0.3017,
+                                transitions_38,
+                            ),
+                            "PULLBACK_50": depth(
+                                43, 22, 11, 10, 30, 19, 7, 62.0, 0.0631, 0.1775,
+                                transitions_50, no_shallow=4, excluded_unresolved=4,
+                            ),
+                        },
+                    },
+                },
+            },
+        }
+
+    def test_entry_stage_audit_reconciles_baseline_exclusions_and_tradeoffs(self):
+        audit = REPLAY_RENDERER.build_reversal_entry_stage_audit(self._report())
+        p25 = audit["depths"]["PULLBACK_25"]
+        p50 = audit["depths"]["PULLBACK_50"]
+
+        self.assertEqual(audit["status"], "DESCRIPTIVE_ONLY_NOT_OOS_VALIDATED")
+        self.assertEqual(audit["baseline_early"]["resolved_count"], 59)
+        self.assertEqual(audit["baseline_early"]["stop_rate_pct_of_resolved"], 69.49)
+        self.assertEqual(p25["entry_touch_count"], 50)
+        self.assertEqual(p25["excluded_baseline_stop_count"], 19)
+        self.assertEqual(p25["excluded_baseline_tp1_count"], 4)
+        self.assertEqual(p25["baseline_tp1_retention_pct"], 77.78)
+        self.assertEqual(p25["stop_rate_improvement_vs_early_pp"], 8.38)
+        self.assertEqual(p25["paired_changed_outcome_transition_count"], 0)
+        self.assertEqual(p50["excluded_baseline_unresolved_count"], 4)
+        self.assertEqual(p50["median_entry_price_improvement_r_vs_early"], 0.0631)
+        self.assertFalse(audit["decision_engine_v2_changed"])
+        self.assertFalse(audit["entry_stop_logic_changed"])
+        self.assertFalse(audit["replay_engine_rerun"])
+
 class ReplayOHLCVRowLineageTests(unittest.TestCase):
     def test_sqlite_api_and_merged_row_fingerprints_reconcile_exact_replay_input(self):
         step = 60_000
