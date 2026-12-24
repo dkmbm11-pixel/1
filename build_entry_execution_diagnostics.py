@@ -597,6 +597,11 @@ def build_panel(audit: dict, recovery: dict) -> str:
         '<div class="tablewrap"><table><thead><tr><th>Diagnosis</th><th>Cases</th><th>Far edge touched</th><th>Not touched</th><th>Median MFE before Stop (R)</th><th>Median TP1 progress before Stop</th><th>TP1 after Stop</th></tr></thead><tbody>',
         "".join(diagnosis_rows),
         "</tbody></table></div>",
+        "<h3>Stop mechanics · timing and reclaim evidence</h3>",
+        '<div class="tablewrap"><table><thead><tr><th>Diagnosis</th><th>Median minutes to Stop</th><th>Median minutes to reclaim Stop</th><th>Median minutes to reclaim Entry</th><th>Median post-Stop MFE (R)</th><th>Median wick penetration (R)</th><th>Entry reclaimed after Stop</th></tr></thead><tbody>',
+        "".join(mechanics_rows),
+        "</tbody></table></div>",
+        "<p>Entry timing findings across Stop cases: " + cell(audit.get("stop_entry_timing_finding_counts")) + ".</p>",
         "<p><b>Important:</b> The legacy label STOP_TOO_TIGHT_OR_SWEEP is assigned whenever TP1 is reached after Stop. "
         "It uses the future outcome and does not independently prove that the Stop was too tight or that liquidity was swept. "
         "The other legacy labels are assigned by TP1-progress thresholds before Stop.</p>",
