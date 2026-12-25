@@ -6143,7 +6143,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T11:15:05.038000+00:00"
+        "as_of_utc": "2026-12-25T11:37:24.973000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6415,6 +6415,15 @@
         "exact_one_row_count": 67,
         "decision_engine_v2_changed": false,
         "entry_stop_tp_authority_changed": false
+      },
+      "candidate_episode_quality_audit": {
+        "version": "CANDIDATE_EPISODE_QUALITY_AUDIT_1.0",
+        "method": "WHOLE_WINDOW_EPISODE_DEDUPED_DIAGNOSTIC_NO_ENGINE_RERUN",
+        "status": "READY",
+        "candidate_count": 132,
+        "probable_episode_count": 118,
+        "decision_engine_v2_changed": false,
+        "entry_stop_tp_authority_changed": false
       }
     },
     "collector_freshness_audit": {
@@ -6423,7 +6432,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 106.4,
+      "age_minutes": 128.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6631,7 +6640,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T11:15:05.038000+00:00",
+      "as_of_utc": "2026-12-25T11:37:24.973000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -725968,7 +725977,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 106.4,
+      "age_minutes": 128.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -726176,7 +726185,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T11:15:05.038000+00:00",
+      "as_of_utc": "2026-12-25T11:37:24.973000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -838513,6 +838522,4045 @@
         "Probable episode grouping is heuristic and all underlying candidate cases remain available separately.",
         "OHLC touch outcomes and entry interactions are not verified exchange fills or realized PnL.",
         "No V2 scoring, priority, eligibility, Entry, Stop, TP, or live authority is changed."
+      ]
+    },
+    "candidate_episode_quality_audit": {
+      "version": "CANDIDATE_EPISODE_QUALITY_AUDIT_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_tp_authority_changed": false,
+      "hard_gate_promoted": false,
+      "candidate_unit": "ONE_UNIQUE_SETUP_ID",
+      "episode_unit": "ONE_PROBABLE_MARKET_EPISODE_USING_EXISTING_FOCUS_AUDIT_LINKAGE_POLICY",
+      "candidate_count": 132,
+      "raw_case_row_count": 132,
+      "duplicate_setup_id_count": 0,
+      "rejected_case_rows": {},
+      "candidate_outcome_counts": {
+        "AMBIGUOUS": 1,
+        "STOP_BEFORE_TP1": 79,
+        "TP1_ONLY": 9,
+        "TP1_THEN_STOP": 6,
+        "TP2": 17,
+        "UNRESOLVED": 20
+      },
+      "probable_episode_count": 118,
+      "candidate_per_episode_distribution": {
+        "1": 107,
+        "2": 8,
+        "3": 3
+      },
+      "episode_outcome_summary": {
+        "episode_count": 118,
+        "TP2_REACHED": 13,
+        "TP1_ONLY": 6,
+        "TP1_THEN_STOP": 5,
+        "STOP_BEFORE_TP1": 72,
+        "MIXED_TP1_AND_STOP_CANDIDATES": 4,
+        "AMBIGUOUS_ONLY": 1,
+        "UNRESOLVED_ONLY": 17,
+        "pure_resolved_episode_count": 96,
+        "TP1_reached_pct_of_pure_resolved": 25.0,
+        "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+        "small_sample_flag": false
+      },
+      "episode_outcomes_by_module": {
+        "BREAKOUT": {
+          "episode_count": 35,
+          "TP2_REACHED": 4,
+          "TP1_ONLY": 1,
+          "TP1_THEN_STOP": 2,
+          "STOP_BEFORE_TP1": 25,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 1,
+          "UNRESOLVED_ONLY": 2,
+          "pure_resolved_episode_count": 32,
+          "TP1_reached_pct_of_pure_resolved": 21.88,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        },
+        "REVERSAL": {
+          "episode_count": 66,
+          "TP2_REACHED": 8,
+          "TP1_ONLY": 5,
+          "TP1_THEN_STOP": 1,
+          "STOP_BEFORE_TP1": 35,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 4,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 13,
+          "pure_resolved_episode_count": 49,
+          "TP1_reached_pct_of_pure_resolved": 28.57,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        },
+        "TREND": {
+          "episode_count": 17,
+          "TP2_REACHED": 1,
+          "TP1_ONLY": 0,
+          "TP1_THEN_STOP": 2,
+          "STOP_BEFORE_TP1": 12,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 2,
+          "pure_resolved_episode_count": 15,
+          "TP1_reached_pct_of_pure_resolved": 20.0,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        }
+      },
+      "episode_outcomes_by_module_and_side": {
+        "BREAKOUT|LONG": {
+          "episode_count": 11,
+          "TP2_REACHED": 2,
+          "TP1_ONLY": 1,
+          "TP1_THEN_STOP": 2,
+          "STOP_BEFORE_TP1": 5,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 1,
+          "pure_resolved_episode_count": 10,
+          "TP1_reached_pct_of_pure_resolved": 50.0,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        },
+        "BREAKOUT|SHORT": {
+          "episode_count": 24,
+          "TP2_REACHED": 2,
+          "TP1_ONLY": 0,
+          "TP1_THEN_STOP": 0,
+          "STOP_BEFORE_TP1": 20,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 1,
+          "UNRESOLVED_ONLY": 1,
+          "pure_resolved_episode_count": 22,
+          "TP1_reached_pct_of_pure_resolved": 9.09,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        },
+        "REVERSAL|LONG": {
+          "episode_count": 33,
+          "TP2_REACHED": 5,
+          "TP1_ONLY": 2,
+          "TP1_THEN_STOP": 1,
+          "STOP_BEFORE_TP1": 20,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 5,
+          "pure_resolved_episode_count": 28,
+          "TP1_reached_pct_of_pure_resolved": 28.57,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        },
+        "REVERSAL|SHORT": {
+          "episode_count": 33,
+          "TP2_REACHED": 3,
+          "TP1_ONLY": 3,
+          "TP1_THEN_STOP": 0,
+          "STOP_BEFORE_TP1": 15,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 4,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 8,
+          "pure_resolved_episode_count": 21,
+          "TP1_reached_pct_of_pure_resolved": 28.57,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        },
+        "TREND|LONG": {
+          "episode_count": 4,
+          "TP2_REACHED": 1,
+          "TP1_ONLY": 0,
+          "TP1_THEN_STOP": 0,
+          "STOP_BEFORE_TP1": 2,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 1,
+          "pure_resolved_episode_count": 3,
+          "TP1_reached_pct_of_pure_resolved": 33.33,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": true
+        },
+        "TREND|SHORT": {
+          "episode_count": 13,
+          "TP2_REACHED": 0,
+          "TP1_ONLY": 0,
+          "TP1_THEN_STOP": 2,
+          "STOP_BEFORE_TP1": 10,
+          "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+          "AMBIGUOUS_ONLY": 0,
+          "UNRESOLVED_ONLY": 1,
+          "pure_resolved_episode_count": 12,
+          "TP1_reached_pct_of_pure_resolved": 16.67,
+          "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+          "small_sample_flag": false
+        }
+      },
+      "asof_snapshot_status_counts": {
+        "VALID_AS_OF_CANDIDATE": 118
+      },
+      "episode_feature_cohorts": {
+        "event_age_15m": {
+          "AGE_2_BARS": {
+            "episode_count": 21,
+            "TP2_REACHED": 1,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 11,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 1,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 7,
+            "pure_resolved_episode_count": 13,
+            "TP1_reached_pct_of_pure_resolved": 15.38,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "AGE_3_PLUS_BARS": {
+            "episode_count": 17,
+            "TP2_REACHED": 1,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 10,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 2,
+            "pure_resolved_episode_count": 13,
+            "TP1_reached_pct_of_pure_resolved": 23.08,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "FRESH_1_BAR": {
+            "episode_count": 28,
+            "TP2_REACHED": 6,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 14,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 1,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 4,
+            "pure_resolved_episode_count": 23,
+            "TP1_reached_pct_of_pure_resolved": 39.13,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "UNKNOWN": {
+            "episode_count": 52,
+            "TP2_REACHED": 5,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 4,
+            "STOP_BEFORE_TP1": 37,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 1,
+            "UNRESOLVED_ONLY": 4,
+            "pure_resolved_episode_count": 47,
+            "TP1_reached_pct_of_pure_resolved": 21.28,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          }
+        },
+        "flow_alignment_state": {
+          "ALL_KNOWN_LANES_SUPPORT": {
+            "episode_count": 41,
+            "TP2_REACHED": 3,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 4,
+            "STOP_BEFORE_TP1": 27,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 1,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 6,
+            "pure_resolved_episode_count": 34,
+            "TP1_reached_pct_of_pure_resolved": 20.59,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "MIXED": {
+            "episode_count": 31,
+            "TP2_REACHED": 1,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 20,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 4,
+            "pure_resolved_episode_count": 25,
+            "TP1_reached_pct_of_pure_resolved": 20.0,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "OPPOSITION_MAJORITY": {
+            "episode_count": 14,
+            "TP2_REACHED": 1,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 9,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 1,
+            "UNRESOLVED_ONLY": 2,
+            "pure_resolved_episode_count": 11,
+            "TP1_reached_pct_of_pure_resolved": 18.18,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "SUPPORT_MAJORITY": {
+            "episode_count": 32,
+            "TP2_REACHED": 8,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 16,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 1,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 5,
+            "pure_resolved_episode_count": 26,
+            "TP1_reached_pct_of_pure_resolved": 38.46,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          }
+        },
+        "structure_15m_alignment": {
+          "ALIGNED": {
+            "episode_count": 29,
+            "TP2_REACHED": 3,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 2,
+            "STOP_BEFORE_TP1": 19,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 3,
+            "pure_resolved_episode_count": 26,
+            "TP1_reached_pct_of_pure_resolved": 26.92,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "MIXED_OR_UNKNOWN": {
+            "episode_count": 39,
+            "TP2_REACHED": 4,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 23,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 1,
+            "UNRESOLVED_ONLY": 5,
+            "pure_resolved_episode_count": 31,
+            "TP1_reached_pct_of_pure_resolved": 25.81,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "OPPOSED": {
+            "episode_count": 50,
+            "TP2_REACHED": 6,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 2,
+            "STOP_BEFORE_TP1": 30,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 9,
+            "pure_resolved_episode_count": 39,
+            "TP1_reached_pct_of_pure_resolved": 23.08,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          }
+        },
+        "structure_1h_alignment": {
+          "ALIGNED": {
+            "episode_count": 52,
+            "TP2_REACHED": 8,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 2,
+            "STOP_BEFORE_TP1": 32,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 7,
+            "pure_resolved_episode_count": 43,
+            "TP1_reached_pct_of_pure_resolved": 25.58,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "MIXED_OR_UNKNOWN": {
+            "episode_count": 35,
+            "TP2_REACHED": 1,
+            "TP1_ONLY": 4,
+            "TP1_THEN_STOP": 2,
+            "STOP_BEFORE_TP1": 23,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 5,
+            "pure_resolved_episode_count": 30,
+            "TP1_reached_pct_of_pure_resolved": 23.33,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "OPPOSED": {
+            "episode_count": 31,
+            "TP2_REACHED": 4,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 17,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 1,
+            "UNRESOLVED_ONLY": 5,
+            "pure_resolved_episode_count": 23,
+            "TP1_reached_pct_of_pure_resolved": 26.09,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          }
+        },
+        "structure_4h_alignment": {
+          "ALIGNED": {
+            "episode_count": 38,
+            "TP2_REACHED": 7,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 4,
+            "STOP_BEFORE_TP1": 21,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 4,
+            "pure_resolved_episode_count": 34,
+            "TP1_reached_pct_of_pure_resolved": 38.24,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "MIXED_OR_UNKNOWN": {
+            "episode_count": 42,
+            "TP2_REACHED": 3,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 25,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 4,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 6,
+            "pure_resolved_episode_count": 32,
+            "TP1_reached_pct_of_pure_resolved": 21.88,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "OPPOSED": {
+            "episode_count": 38,
+            "TP2_REACHED": 3,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 26,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 1,
+            "UNRESOLVED_ONLY": 7,
+            "pure_resolved_episode_count": 30,
+            "TP1_reached_pct_of_pure_resolved": 13.33,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          }
+        },
+        "daily_bias_alignment": {
+          "ALIGNED": {
+            "episode_count": 52,
+            "TP2_REACHED": 3,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 2,
+            "STOP_BEFORE_TP1": 33,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 10,
+            "pure_resolved_episode_count": 40,
+            "TP1_reached_pct_of_pure_resolved": 17.5,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "MIXED_OR_UNKNOWN": {
+            "episode_count": 42,
+            "TP2_REACHED": 7,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 2,
+            "STOP_BEFORE_TP1": 25,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 2,
+            "AMBIGUOUS_ONLY": 1,
+            "UNRESOLVED_ONLY": 3,
+            "pure_resolved_episode_count": 36,
+            "TP1_reached_pct_of_pure_resolved": 30.56,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          },
+          "OPPOSED": {
+            "episode_count": 24,
+            "TP2_REACHED": 3,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 14,
+            "MIXED_TP1_AND_STOP_CANDIDATES": 0,
+            "AMBIGUOUS_ONLY": 0,
+            "UNRESOLVED_ONLY": 4,
+            "pure_resolved_episode_count": 20,
+            "TP1_reached_pct_of_pure_resolved": 30.0,
+            "denominator_policy": "Pure resolved episode denominator only: TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Mixed episodes, ambiguous episodes and unresolved episodes are excluded from this rate and shown separately.",
+            "small_sample_flag": false
+          }
+        }
+      },
+      "probable_episodes": [
+        {
+          "episode_id": "FOCUS_EPISODE_001",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T02:14:59.999000+00:00",
+          "end_utc": "2026-11-25T02:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795572899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_002",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T07:44:59.999000+00:00",
+          "end_utc": "2026-11-25T07:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795592699999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_003",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_CONFIRMED",
+          "source_set": [
+            "REVERSAL_CONFIRMED"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T07:59:59.999000+00:00",
+          "end_utc": "2026-11-25T07:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1795590899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_004",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T10:14:59.999000+00:00",
+          "end_utc": "2026-11-25T10:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1795596299999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_005",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T11:29:59.999000+00:00",
+          "end_utc": "2026-11-25T11:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1795601699999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_006",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T11:44:59.999000+00:00",
+          "end_utc": "2026-11-25T11:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795607099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_007",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T12:14:59.999000+00:00",
+          "end_utc": "2026-11-25T12:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795608899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_008",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-25T13:44:59.999000+00:00",
+          "end_utc": "2026-11-25T13:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795614299999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_009",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-25T15:44:59.999000+00:00",
+          "end_utc": "2026-11-25T15:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795620599999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_010",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-25T20:59:59.999000+00:00",
+          "end_utc": "2026-11-25T23:44:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795639499999",
+            "REVERSAL:LONG:1795648499999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED",
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:LONG:1795639499999",
+              "to_setup_id": "REVERSAL:LONG:1795648499999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_011",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-26T04:59:59.999000+00:00",
+          "end_utc": "2026-11-26T04:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1795668299999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_012",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-26T23:59:59.999000+00:00",
+          "end_utc": "2026-11-26T23:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795736699999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_013",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-27T02:59:59.999000+00:00",
+          "end_utc": "2026-11-27T02:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1795745699999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP1_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_014",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-27T06:14:59.999000+00:00",
+          "end_utc": "2026-11-27T06:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1795760099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_015",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-27T07:44:59.999000+00:00",
+          "end_utc": "2026-11-27T11:59:59.999000+00:00",
+          "candidate_count": 3,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1795761899999",
+            "REVERSAL:SHORT:1795768199999",
+            "REVERSAL:SHORT:1795779899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1",
+            "TP2",
+            "TP2"
+          ],
+          "episode_outcome": "MIXED_TP1_AND_STOP_CANDIDATES",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1795761899999",
+              "to_setup_id": "REVERSAL:SHORT:1795768199999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            },
+            {
+              "from_setup_id": "REVERSAL:SHORT:1795768199999",
+              "to_setup_id": "REVERSAL:SHORT:1795779899999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_016",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-27T15:29:59.999000+00:00",
+          "end_utc": "2026-11-27T15:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795791599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_017",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-27T20:44:59.999000+00:00",
+          "end_utc": "2026-11-27T23:29:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795811399999",
+            "REVERSAL:LONG:1795819499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1",
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:LONG:1795811399999",
+              "to_setup_id": "REVERSAL:LONG:1795819499999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_018",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-28T07:59:59.999000+00:00",
+          "end_utc": "2026-11-28T07:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795850999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_019",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-28T14:29:59.999000+00:00",
+          "end_utc": "2026-11-28T14:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795874399999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_020",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-28T18:44:59.999000+00:00",
+          "end_utc": "2026-11-28T18:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1795889699999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_021",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-28T23:44:59.999000+00:00",
+          "end_utc": "2026-11-29T00:14:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1795908599999",
+            "REVERSAL:SHORT:1795909499999"
+          ],
+          "candidate_outcomes": [
+            "TP1_THEN_STOP",
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "MIXED_TP1_AND_STOP_CANDIDATES",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1795908599999",
+              "to_setup_id": "REVERSAL:SHORT:1795909499999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_022",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-29T08:29:59.999000+00:00",
+          "end_utc": "2026-11-29T08:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1795940999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_023",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-29T13:29:59.999000+00:00",
+          "end_utc": "2026-11-29T13:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1795958999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_024",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_RETEST",
+          "source_set": [
+            "BREAKOUT_RETEST"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-29T14:44:59.999000+00:00",
+          "end_utc": "2026-11-29T14:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1795963499999"
+          ],
+          "candidate_outcomes": [
+            "TP1_THEN_STOP"
+          ],
+          "episode_outcome": "TP1_THEN_STOP",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_025",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-29T18:14:59.999000+00:00",
+          "end_utc": "2026-11-29T18:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1795976099999"
+          ],
+          "candidate_outcomes": [
+            "TP1_THEN_STOP"
+          ],
+          "episode_outcome": "TP1_THEN_STOP",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_026",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-29T19:29:59.999000+00:00",
+          "end_utc": "2026-11-29T19:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1795976999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_027",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-30T01:59:59.999000+00:00",
+          "end_utc": "2026-11-30T04:14:59.999000+00:00",
+          "candidate_count": 3,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796002199999",
+            "REVERSAL:SHORT:1796007599999",
+            "REVERSAL:SHORT:1796011199999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1",
+            "UNRESOLVED",
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "MIXED_TP1_AND_STOP_CANDIDATES",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1796002199999",
+              "to_setup_id": "REVERSAL:SHORT:1796007599999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            },
+            {
+              "from_setup_id": "REVERSAL:SHORT:1796007599999",
+              "to_setup_id": "REVERSAL:SHORT:1796011199999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_028",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-11-30T12:59:59.999000+00:00",
+          "end_utc": "2026-11-30T12:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796041799999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_029",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-30T13:44:59.999000+00:00",
+          "end_utc": "2026-11-30T13:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796043599999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP1_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_030",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-30T15:29:59.999000+00:00",
+          "end_utc": "2026-11-30T15:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796052599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_031",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_CONFIRMED",
+          "source_set": [
+            "REVERSAL_CONFIRMED"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-30T17:59:59.999000+00:00",
+          "end_utc": "2026-11-30T17:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796059799999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_032",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-30T18:44:59.999000+00:00",
+          "end_utc": "2026-11-30T18:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796064299999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_033",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-11-30T19:59:59.999000+00:00",
+          "end_utc": "2026-11-30T19:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796066999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_034",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-01T06:14:59.999000+00:00",
+          "end_utc": "2026-12-01T06:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796102999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_035",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-01T20:14:59.999000+00:00",
+          "end_utc": "2026-12-01T20:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796153399999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_036",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_CONFIRMED",
+          "source_set": [
+            "REVERSAL_CONFIRMED"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-01T21:59:59.999000+00:00",
+          "end_utc": "2026-12-01T21:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796160599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_037",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-02T03:59:59.999000+00:00",
+          "end_utc": "2026-12-02T03:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796183099999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP1_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_038",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-02T07:44:59.999000+00:00",
+          "end_utc": "2026-12-02T07:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796193899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_039",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-02T14:29:59.999000+00:00",
+          "end_utc": "2026-12-02T14:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796220899999"
+          ],
+          "candidate_outcomes": [
+            "AMBIGUOUS"
+          ],
+          "episode_outcome": "AMBIGUOUS_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_040",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-02T15:14:59.999000+00:00",
+          "end_utc": "2026-12-02T15:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796224499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_041",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-02T17:14:59.999000+00:00",
+          "end_utc": "2026-12-02T17:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796230799999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_042",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-02T19:14:59.999000+00:00",
+          "end_utc": "2026-12-02T19:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796237099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_043",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-02T21:59:59.999000+00:00",
+          "end_utc": "2026-12-02T21:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796248799999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_044",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-02T23:59:59.999000+00:00",
+          "end_utc": "2026-12-02T23:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796255999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_045",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-03T00:29:59.999000+00:00",
+          "end_utc": "2026-12-03T00:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796255099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_046",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-03T04:59:59.999000+00:00",
+          "end_utc": "2026-12-03T04:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796273999999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_047",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-04T06:14:59.999000+00:00",
+          "end_utc": "2026-12-04T06:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796363099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_048",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-05T09:14:59.999000+00:00",
+          "end_utc": "2026-12-05T09:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796461199999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_049",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-05T11:44:59.999000+00:00",
+          "end_utc": "2026-12-05T11:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1796465699999"
+          ],
+          "candidate_outcomes": [
+            "TP1_THEN_STOP"
+          ],
+          "episode_outcome": "TP1_THEN_STOP",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_050",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-05T13:44:59.999000+00:00",
+          "end_utc": "2026-12-05T14:14:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796477399999",
+            "REVERSAL:LONG:1796478299999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED",
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:LONG:1796477399999",
+              "to_setup_id": "REVERSAL:LONG:1796478299999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_051",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-07T00:59:59.999000+00:00",
+          "end_utc": "2026-12-07T00:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1796604299999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_052",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-07T03:29:59.999000+00:00",
+          "end_utc": "2026-12-07T03:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796613299999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_053",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-07T09:44:59.999000+00:00",
+          "end_utc": "2026-12-07T09:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796633099999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_054",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-07T15:14:59.999000+00:00",
+          "end_utc": "2026-12-07T15:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796654699999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_055",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-07T21:59:59.999000+00:00",
+          "end_utc": "2026-12-07T21:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796678999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_056",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-08T12:59:59.999000+00:00",
+          "end_utc": "2026-12-08T12:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796732999999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP1_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_057",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-08T15:59:59.999000+00:00",
+          "end_utc": "2026-12-08T15:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796745599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_058",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-08T16:59:59.999000+00:00",
+          "end_utc": "2026-12-08T16:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1796749199999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_059",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-08T22:44:59.999000+00:00",
+          "end_utc": "2026-12-08T22:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796768999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_060",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-09T06:44:59.999000+00:00",
+          "end_utc": "2026-12-09T06:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1796794199999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_061",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-09T07:14:59.999000+00:00",
+          "end_utc": "2026-12-09T07:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1796800499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_062",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-09T08:44:59.999000+00:00",
+          "end_utc": "2026-12-09T08:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1796805899999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_063",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-09T11:14:59.999000+00:00",
+          "end_utc": "2026-12-09T11:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796813999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_064",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-10T04:44:59.999000+00:00",
+          "end_utc": "2026-12-10T04:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796876099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_065",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_CONFIRMED",
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-10T20:29:59.999000+00:00",
+          "end_utc": "2026-12-11T02:14:59.999000+00:00",
+          "candidate_count": 3,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796933699999",
+            "REVERSAL:SHORT:1796934599999",
+            "REVERSAL:SHORT:1796952599999"
+          ],
+          "candidate_outcomes": [
+            "TP2",
+            "TP2",
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1796933699999",
+              "to_setup_id": "REVERSAL:SHORT:1796934599999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            },
+            {
+              "from_setup_id": "REVERSAL:SHORT:1796934599999",
+              "to_setup_id": "REVERSAL:SHORT:1796952599999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_066",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-10T22:14:59.999000+00:00",
+          "end_utc": "2026-12-10T22:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1796939999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_067",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_CONFIRMED",
+          "source_set": [
+            "REVERSAL_CONFIRMED",
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-11T12:29:59.999000+00:00",
+          "end_utc": "2026-12-11T17:29:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1796988599999",
+            "REVERSAL:SHORT:1797009299999"
+          ],
+          "candidate_outcomes": [
+            "TP2",
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "MIXED_TP1_AND_STOP_CANDIDATES",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1796988599999",
+              "to_setup_id": "REVERSAL:SHORT:1797009299999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_068",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-12T07:59:59.999000+00:00",
+          "end_utc": "2026-12-12T11:59:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797060599999",
+            "REVERSAL:SHORT:1797075899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1",
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1797060599999",
+              "to_setup_id": "REVERSAL:SHORT:1797075899999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_069",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-12T08:59:59.999000+00:00",
+          "end_utc": "2026-12-12T08:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797065099999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP1_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_070",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-12T23:14:59.999000+00:00",
+          "end_utc": "2026-12-12T23:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797116399999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_071",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-13T07:29:59.999000+00:00",
+          "end_utc": "2026-12-13T07:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797146099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_072",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-13T23:44:59.999000+00:00",
+          "end_utc": "2026-12-13T23:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797203699999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_073",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-14T02:14:59.999000+00:00",
+          "end_utc": "2026-12-14T02:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797213599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_074",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-14T05:14:59.999000+00:00",
+          "end_utc": "2026-12-14T05:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797222599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_075",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-14T08:29:59.999000+00:00",
+          "end_utc": "2026-12-14T08:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797236999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_076",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-14T14:29:59.999000+00:00",
+          "end_utc": "2026-12-14T14:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797256799999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_077",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-14T21:14:59.999000+00:00",
+          "end_utc": "2026-12-14T21:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797282899999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_078",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-15T22:29:59.999000+00:00",
+          "end_utc": "2026-12-15T22:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797372899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_079",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-15T23:59:59.999000+00:00",
+          "end_utc": "2026-12-15T23:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797373799999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_080",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_CONFIRMED",
+          "source_set": [
+            "REVERSAL_CONFIRMED"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-16T13:44:59.999000+00:00",
+          "end_utc": "2026-12-16T13:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797426899999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_081",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-16T16:59:59.999000+00:00",
+          "end_utc": "2026-12-16T18:44:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797439499999",
+            "REVERSAL:LONG:1797445799999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY",
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:LONG:1797439499999",
+              "to_setup_id": "REVERSAL:LONG:1797445799999",
+              "evidence": "REFERENCE_TO_OTHER_CANDIDATE_SWEEP_LINK"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_082",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-16T22:59:59.999000+00:00",
+          "end_utc": "2026-12-16T22:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797461099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_083",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-17T06:44:59.999000+00:00",
+          "end_utc": "2026-12-17T06:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797487199999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_084",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-17T12:59:59.999000+00:00",
+          "end_utc": "2026-12-17T15:29:59.999000+00:00",
+          "candidate_count": 2,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797511499999",
+            "REVERSAL:SHORT:1797520499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1",
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [
+            {
+              "from_setup_id": "REVERSAL:SHORT:1797511499999",
+              "to_setup_id": "REVERSAL:SHORT:1797520499999",
+              "evidence": "SAME_EVENT_REFERENCE_WITHIN_0_25PCT"
+            }
+          ],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_085",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-17T16:29:59.999000+00:00",
+          "end_utc": "2026-12-17T16:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797522299999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_086",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-18T01:59:59.999000+00:00",
+          "end_utc": "2026-12-18T01:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797558299999"
+          ],
+          "candidate_outcomes": [
+            "TP1_ONLY"
+          ],
+          "episode_outcome": "TP1_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_087",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-18T22:29:59.999000+00:00",
+          "end_utc": "2026-12-18T22:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797632099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_088",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-19T06:29:59.999000+00:00",
+          "end_utc": "2026-12-19T06:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797660899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_089",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-19T16:14:59.999000+00:00",
+          "end_utc": "2026-12-19T16:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797695099999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_090",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-20T03:59:59.999000+00:00",
+          "end_utc": "2026-12-20T03:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797736499999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_091",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-20T11:29:59.999000+00:00",
+          "end_utc": "2026-12-20T11:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797763499999"
+          ],
+          "candidate_outcomes": [
+            "TP1_THEN_STOP"
+          ],
+          "episode_outcome": "TP1_THEN_STOP",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_092",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T02:59:59.999000+00:00",
+          "end_utc": "2026-12-21T02:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797821999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_093",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_RETEST",
+          "source_set": [
+            "BREAKOUT_RETEST"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T03:44:59.999000+00:00",
+          "end_utc": "2026-12-21T03:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797824699999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_094",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T04:14:59.999000+00:00",
+          "end_utc": "2026-12-21T04:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:SHORT:1797826499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_095",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_CONFIRMED",
+          "source_set": [
+            "REVERSAL_CONFIRMED"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T08:14:59.999000+00:00",
+          "end_utc": "2026-12-21T08:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797839099999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_096",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T08:59:59.999000+00:00",
+          "end_utc": "2026-12-21T08:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797839099999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_097",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T12:14:59.999000+00:00",
+          "end_utc": "2026-12-21T12:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797852599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_098",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T16:29:59.999000+00:00",
+          "end_utc": "2026-12-21T16:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797866999999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_099",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T18:29:59.999000+00:00",
+          "end_utc": "2026-12-21T18:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797872399999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_100",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T19:14:59.999000+00:00",
+          "end_utc": "2026-12-21T19:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797874199999"
+          ],
+          "candidate_outcomes": [
+            "TP1_THEN_STOP"
+          ],
+          "episode_outcome": "TP1_THEN_STOP",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_101",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T20:29:59.999000+00:00",
+          "end_utc": "2026-12-21T20:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797879599999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_102",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-21T23:29:59.999000+00:00",
+          "end_utc": "2026-12-21T23:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:SHORT:1797893099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_103",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-22T06:29:59.999000+00:00",
+          "end_utc": "2026-12-22T06:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797920099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_104",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-22T14:14:59.999000+00:00",
+          "end_utc": "2026-12-22T14:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1797946199999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_105",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-22T16:14:59.999000+00:00",
+          "end_utc": "2026-12-22T16:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1797952499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_106",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-23T00:44:59.999000+00:00",
+          "end_utc": "2026-12-23T00:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:LONG:1797986699999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_107",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-23T15:59:59.999000+00:00",
+          "end_utc": "2026-12-23T15:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1798039799999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "MIXED_OR_UNKNOWN",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_108",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-24T01:14:59.999000+00:00",
+          "end_utc": "2026-12-24T01:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1798073999999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_109",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-24T03:14:59.999000+00:00",
+          "end_utc": "2026-12-24T03:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1798081199999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "FRESH_1_BAR",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_110",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-24T05:44:59.999000+00:00",
+          "end_utc": "2026-12-24T05:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1798091099999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_111",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-24T08:29:59.999000+00:00",
+          "end_utc": "2026-12-24T08:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1798100999999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_112",
+          "module": "BREAKOUT",
+          "first_source": "BREAKOUT_EARLY",
+          "source_set": [
+            "BREAKOUT_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-24T10:44:59.999000+00:00",
+          "end_utc": "2026-12-24T10:44:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "BREAKOUT:LONG:1798109099999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_113",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-24T12:14:59.999000+00:00",
+          "end_utc": "2026-12-24T12:14:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:LONG:1798110899999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_114",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-24T17:29:59.999000+00:00",
+          "end_utc": "2026-12-24T17:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1798131599999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_2_BARS",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "OPPOSED",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "MIXED_OR_UNKNOWN"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_115",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-25T00:29:59.999000+00:00",
+          "end_utc": "2026-12-25T00:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:LONG:1798153199999"
+          ],
+          "candidate_outcomes": [
+            "TP2"
+          ],
+          "episode_outcome": "TP2_REACHED",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_116",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-25T02:29:59.999000+00:00",
+          "end_utc": "2026-12-25T02:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:LONG:1798159499999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "structure_15m_alignment": "ALIGNED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_117",
+          "module": "REVERSAL",
+          "first_source": "REVERSAL_EARLY",
+          "source_set": [
+            "REVERSAL_EARLY"
+          ],
+          "side": "SHORT",
+          "start_utc": "2026-12-25T02:59:59.999000+00:00",
+          "end_utc": "2026-12-25T02:59:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "REVERSAL:SHORT:1798164899999"
+          ],
+          "candidate_outcomes": [
+            "STOP_BEFORE_TP1"
+          ],
+          "episode_outcome": "STOP_BEFORE_TP1",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "AGE_3_PLUS_BARS",
+            "flow_alignment_state": "MIXED",
+            "structure_15m_alignment": "OPPOSED",
+            "structure_1h_alignment": "MIXED_OR_UNKNOWN",
+            "structure_4h_alignment": "OPPOSED",
+            "daily_bias_alignment": "OPPOSED"
+          }
+        },
+        {
+          "episode_id": "FOCUS_EPISODE_118",
+          "module": "TREND",
+          "first_source": "TREND",
+          "source_set": [
+            "TREND"
+          ],
+          "side": "LONG",
+          "start_utc": "2026-12-25T09:29:59.999000+00:00",
+          "end_utc": "2026-12-25T09:29:59.999000+00:00",
+          "candidate_count": 1,
+          "candidate_setup_ids": [
+            "TREND:LONG:1798184699999"
+          ],
+          "candidate_outcomes": [
+            "UNRESOLVED"
+          ],
+          "episode_outcome": "UNRESOLVED_ONLY",
+          "linkage_evidence": [],
+          "first_candidate_snapshot_status": "VALID_AS_OF_CANDIDATE",
+          "first_candidate_asof_features": {
+            "event_age_15m": "UNKNOWN",
+            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT",
+            "structure_15m_alignment": "MIXED_OR_UNKNOWN",
+            "structure_1h_alignment": "ALIGNED",
+            "structure_4h_alignment": "ALIGNED",
+            "daily_bias_alignment": "ALIGNED"
+          }
+        }
+      ],
+      "method_contract_v0_1": {
+        "reversal": [
+          "Treat Spring-Reclaim and UTAD-Reclaim as reversal-event families, not standalone Entry commands.",
+          "Prefer fresh event context (candidate-time event age of one closed 15M bar); older events are lower-priority observations, not automatic vetoes.",
+          "Use Flow alignment and 15M structure as quality evidence. Do not require every Flow lane or every timeframe to agree.",
+          "Do not require confirmed CHoCH; keep it as supplementary structure evidence.",
+          "Keep Daily/1H/4H bias as context. A counter-trend reversal may remain a candidate, but must be labelled as counter-trend."
+        ],
+        "breakout": [
+          "Keep Breakout Early and Breakout Retest separate from reversal candidates.",
+          "Treat a closed breakout as detection, not proof of a held breakout or a completed Entry.",
+          "Research retest/hold and continuation entries as separate execution variants; invalidate a setup if price closes back inside the broken range."
+        ],
+        "entry_comparison": [
+          "Compare Early, later confirmation, and 25%/38.2%/50% pullback variants as separate same-event execution paths.",
+          "Do not count a TP1 reached before the delayed entry as a delayed-entry win; classify it as a missed-entry/no-trade case.",
+          "A Stop followed by later TP1 is still a stopped first attempt; any re-entry requires a new, strictly later confirmation."
+        ],
+        "research_rules": [
+          "Outcome labels are joined only after candidate-time features are frozen.",
+          "Deduplicate probable same-event candidates for episode-level statistics while retaining every setup-level row.",
+          "Do not promote a rule to V2 until an independent chronological holdout, verified-fill or defensible cost model, and adequate sample are available."
+        ]
+      },
+      "grouping_policy": "Uses build_focus_window_replay_audit._episodes: same side and compatible event/signal labels, within the configured episode time window, with reference/sweep/watch linkage. It is a probable-episode heuristic, not ground truth. All setup-level IDs and outcomes remain visible.",
+      "outcome_policy": "An episode is MIXED when at least one candidate reaches TP1 and another candidate Stops before TP1. Mixed episodes are not counted as pure wins or pure losses. TP1-then-Stop remains distinct from TP1-only and TP2.",
+      "lookahead_policy": "Feature values use only the earliest candidate in each probable episode and only when its candidate_context.snapshot_time_utc exists and is <= candidate_time. Future or missing snapshots become UNKNOWN. Retrospective outcomes are used only as labels.",
+      "limitations": [
+        "Episode linkage is heuristic; a stable parent event ID is not yet proven for all Early and Confirmed candidates.",
+        "OHLC touch outcomes are not verified exchange fills and do not include fees, spread, slippage, queue priority or partial fills.",
+        "The audit is a whole-window descriptive comparison, not independent external out-of-sample validation.",
+        "The current dataset has partial market-context coverage; unknown candidate-time features remain UNKNOWN.",
+        "No V2 score, priority, eligibility, Entry, Stop, TP or live authority is changed."
       ]
     }
   },
