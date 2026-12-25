@@ -5699,7 +5699,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 59.4,
+      "age_minutes": 76.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5896,7 +5896,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:06:09+00:00",
+      "as_of_utc": "2026-12-25T05:22:55.977000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7012,7 +7012,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T05:06:09+00:00"
+        "as_of_utc": "2026-12-25T05:22:55.977000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7252,6 +7252,22 @@
           "30M": 22,
           "1H": 18,
           "4H": 5
+        }
+      },
+      "entry_tp_outcome_signature_audit": {
+        "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0",
+        "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_SIDE_AND_DISTINCT_TP_OUTCOME",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "decision_engine_v2_changed": false,
+        "status": "READY",
+        "valid_candidate_snapshot_count": 110,
+        "case_count_by_outcome": {
+          "TP2": 16,
+          "TP1_ONLY": 9,
+          "TP1_THEN_STOP": 6,
+          "TP1_UNRESOLVED": 1,
+          "STOP_BEFORE_TP1": 78
         }
       }
     }
@@ -428136,6 +428152,2300 @@
       "outcome_label_policy": "TP2 is a persisted TP2_REACHED_AFTER_TP1 result; STOP_AFTER_TP1 is TP1_THEN_STOP_BEFORE_TP2; TP1_ONLY and unresolved labels retain their persisted 8H/replay-end semantics.",
       "execution_limitations": "TP1/TP2/Stop are estimated OHLC touch labels, not verified exchange fills. Post-TP1 price excursion is measured from complete 15M OHLC candles; spread, fees, slippage, queue position and partial fills are not modeled.",
       "scope_note": "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
+    },
+    "entry_tp_outcome_signature_audit": {
+      "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "shadow_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "unit_of_analysis": "ONE_UNIQUE_SETUP_ID_WITH_FROZEN_AS_OF_CANDIDATE_CONTEXT",
+      "all_execution_case_count": 131,
+      "valid_candidate_snapshot_count": 110,
+      "candidate_context_missing_count": 0,
+      "candidate_snapshot_invalid_or_lookahead_count": 0,
+      "duplicate_setup_id_count": 0,
+      "excluded_other_outcome_count": 21,
+      "case_count_by_outcome": {
+        "TP2": 16,
+        "TP1_ONLY": 9,
+        "TP1_THEN_STOP": 6,
+        "TP1_UNRESOLVED": 1,
+        "STOP_BEFORE_TP1": 78
+      },
+      "by_outcome": {
+        "STOP_BEFORE_TP1": {
+          "case_count": 78,
+          "side_counts": {
+            "LONG": 28,
+            "SHORT": 50
+          },
+          "flow_state_counts": {
+            "SUPPORT": 47,
+            "OPPOSED": 10,
+            "MIXED": 21
+          },
+          "flow_support_count": 47,
+          "flow_known_count": 78,
+          "flow_support_rate_pct": 60.26,
+          "flow_support_wilson_95_ci_pct": [
+            49.16,
+            70.39
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 33,
+            "OPPOSED": 21,
+            "MIXED_OR_UNKNOWN": 24
+          },
+          "structure_1h_aligned_count": 33,
+          "structure_1h_known_count": 54,
+          "structure_1h_aligned_rate_pct": 61.11,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 23,
+            "OPPOSED": 26,
+            "MIXED_OR_UNKNOWN": 29
+          },
+          "structure_4h_aligned_count": 23,
+          "structure_4h_known_count": 49,
+          "structure_4h_aligned_rate_pct": 46.94,
+          "flow_and_1h_support_count": 22,
+          "flow_and_1h_support_rate_pct_of_cohort": 28.21,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 11,
+            "INSUFFICIENT_DATA": 19,
+            "MIXED": 15,
+            "OPPOSITION_MAJORITY": 24,
+            "SUPPORT_MAJORITY": 9
+          },
+          "sweep_reclaim_confirmed_count": 41,
+          "sweep_reclaim_known_count": 41,
+          "event_age_1_count": 17,
+          "event_age_known_count": 41,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 78
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 70,
+            "NO_EXTREME_CROWDING_DETECTED": 8
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 2.3975,
+          "median_risk_pct": 0.593
+        },
+        "TP1_ONLY": {
+          "case_count": 9,
+          "side_counts": {
+            "LONG": 4,
+            "SHORT": 5
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4,
+            "OPPOSED": 1,
+            "MIXED": 4
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 9,
+          "flow_support_rate_pct": 44.44,
+          "flow_support_wilson_95_ci_pct": [
+            18.88,
+            73.34
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 5,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 5,
+          "structure_4h_aligned_rate_pct": 60.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 11.11,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 5,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 8,
+          "sweep_reclaim_known_count": 8,
+          "event_age_1_count": 5,
+          "event_age_known_count": 8,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 9
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 9
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 1.774,
+          "median_risk_pct": 0.769
+        },
+        "TP1_THEN_STOP": {
+          "case_count": 6,
+          "side_counts": {
+            "LONG": 3,
+            "SHORT": 3
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4,
+            "MIXED": 2
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 6,
+          "flow_support_rate_pct": 66.67,
+          "flow_support_wilson_95_ci_pct": [
+            30.0,
+            90.32
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 3,
+          "structure_1h_known_count": 4,
+          "structure_1h_aligned_rate_pct": 75.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 4,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_4h_aligned_count": 4,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 33.33,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 2,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 2,
+          "sweep_reclaim_known_count": 2,
+          "event_age_1_count": 1,
+          "event_age_known_count": 2,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 6
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 5,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.893,
+          "median_risk_pct": 0.3525
+        },
+        "TP1_UNRESOLVED": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.824,
+          "median_risk_pct": 0.346
+        },
+        "TP2": {
+          "case_count": 16,
+          "side_counts": {
+            "LONG": 7,
+            "SHORT": 9
+          },
+          "flow_state_counts": {
+            "SUPPORT": 14,
+            "OPPOSED": 1,
+            "MIXED": 1
+          },
+          "flow_support_count": 14,
+          "flow_known_count": 16,
+          "flow_support_rate_pct": 87.5,
+          "flow_support_wilson_95_ci_pct": [
+            63.98,
+            96.5
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 9,
+            "OPPOSED": 6,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 9,
+          "structure_1h_known_count": 15,
+          "structure_1h_aligned_rate_pct": 60.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 6,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 7
+          },
+          "structure_4h_aligned_count": 6,
+          "structure_4h_known_count": 9,
+          "structure_4h_aligned_rate_pct": 66.67,
+          "flow_and_1h_support_count": 7,
+          "flow_and_1h_support_rate_pct_of_cohort": 43.75,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 4,
+            "INSUFFICIENT_DATA": 1,
+            "MIXED": 7,
+            "OPPOSITION_MAJORITY": 4
+          },
+          "sweep_reclaim_confirmed_count": 12,
+          "sweep_reclaim_known_count": 12,
+          "event_age_1_count": 9,
+          "event_age_known_count": 12,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 16
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 13,
+            "NO_EXTREME_CROWDING_DETECTED": 3
+          },
+          "median_score": 83.0,
+          "median_risk_reward_1": 1.9465,
+          "median_risk_pct": 0.4965
+        }
+      },
+      "by_source_outcome": {
+        "BREAKOUT_EARLY|STOP_BEFORE_TP1": {
+          "case_count": 24,
+          "side_counts": {
+            "LONG": 5,
+            "SHORT": 19
+          },
+          "flow_state_counts": {
+            "SUPPORT": 13,
+            "OPPOSED": 3,
+            "MIXED": 8
+          },
+          "flow_support_count": 13,
+          "flow_known_count": 24,
+          "flow_support_rate_pct": 54.17,
+          "flow_support_wilson_95_ci_pct": [
+            35.07,
+            72.11
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 13,
+            "OPPOSED": 5,
+            "MIXED_OR_UNKNOWN": 6
+          },
+          "structure_1h_aligned_count": 13,
+          "structure_1h_known_count": 18,
+          "structure_1h_aligned_rate_pct": 72.22,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 6,
+            "OPPOSED": 12,
+            "MIXED_OR_UNKNOWN": 6
+          },
+          "structure_4h_aligned_count": 6,
+          "structure_4h_known_count": 18,
+          "structure_4h_aligned_rate_pct": 33.33,
+          "flow_and_1h_support_count": 7,
+          "flow_and_1h_support_rate_pct_of_cohort": 29.17,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 4,
+            "INSUFFICIENT_DATA": 5,
+            "MIXED": 5,
+            "OPPOSITION_MAJORITY": 5,
+            "SUPPORT_MAJORITY": 5
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 24
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 23,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 90.5,
+          "median_risk_reward_1": 3.1045,
+          "median_risk_pct": 0.462
+        },
+        "BREAKOUT_EARLY|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 99.0,
+          "median_risk_reward_1": 1.574,
+          "median_risk_pct": 0.594
+        },
+        "BREAKOUT_EARLY|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "MIXED": 1
+          },
+          "flow_support_count": 0,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 0.0,
+          "flow_support_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 72.0,
+          "median_risk_reward_1": 4.843,
+          "median_risk_pct": 0.233
+        },
+        "BREAKOUT_EARLY|TP2": {
+          "case_count": 4,
+          "side_counts": {
+            "LONG": 2,
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 4,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            51.01,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 4
+          },
+          "structure_1h_aligned_count": 4,
+          "structure_1h_known_count": 4,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 2,
+          "structure_4h_known_count": 3,
+          "structure_4h_aligned_rate_pct": 66.67,
+          "flow_and_1h_support_count": 4,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 4
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 4
+          },
+          "median_score": 99.0,
+          "median_risk_reward_1": 2.289,
+          "median_risk_pct": 0.4
+        },
+        "BREAKOUT_RETEST|STOP_BEFORE_TP1": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 87.0,
+          "median_risk_reward_1": 6.154,
+          "median_risk_pct": 0.574
+        },
+        "BREAKOUT_RETEST|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 82.0,
+          "median_risk_reward_1": 1.695,
+          "median_risk_pct": 0.893
+        },
+        "REVERSAL_CONFIRMED|STOP_BEFORE_TP1": {
+          "case_count": 3,
+          "side_counts": {
+            "LONG": 1,
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 3
+          },
+          "flow_support_count": 3,
+          "flow_known_count": 3,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            43.85,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 3
+          },
+          "structure_1h_aligned_count": 3,
+          "structure_1h_known_count": 3,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 3,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1,
+            "OPPOSITION_MAJORITY": 1,
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 3,
+          "sweep_reclaim_known_count": 3,
+          "event_age_1_count": 0,
+          "event_age_known_count": 3,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 3
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 3
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 2.405,
+          "median_risk_pct": 1.042
+        },
+        "REVERSAL_CONFIRMED|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.522,
+          "median_risk_pct": 1.056
+        },
+        "REVERSAL_CONFIRMED|TP2": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.502,
+          "median_risk_pct": 0.797
+        },
+        "REVERSAL_EARLY|STOP_BEFORE_TP1": {
+          "case_count": 38,
+          "side_counts": {
+            "LONG": 20,
+            "SHORT": 18
+          },
+          "flow_state_counts": {
+            "SUPPORT": 18,
+            "OPPOSED": 7,
+            "MIXED": 13
+          },
+          "flow_support_count": 18,
+          "flow_known_count": 38,
+          "flow_support_rate_pct": 47.37,
+          "flow_support_wilson_95_ci_pct": [
+            32.48,
+            62.74
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 7,
+            "OPPOSED": 15,
+            "MIXED_OR_UNKNOWN": 16
+          },
+          "structure_1h_aligned_count": 7,
+          "structure_1h_known_count": 22,
+          "structure_1h_aligned_rate_pct": 31.82,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 12,
+            "OPPOSED": 10,
+            "MIXED_OR_UNKNOWN": 16
+          },
+          "structure_4h_aligned_count": 12,
+          "structure_4h_known_count": 22,
+          "structure_4h_aligned_rate_pct": 54.55,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 5.26,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 11,
+            "MIXED": 7,
+            "OPPOSITION_MAJORITY": 17,
+            "SUPPORT_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 38,
+          "sweep_reclaim_known_count": 38,
+          "event_age_1_count": 17,
+          "event_age_known_count": 38,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 38
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 31,
+            "NO_EXTREME_CROWDING_DETECTED": 7
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 2.2385,
+          "median_risk_pct": 0.6675
+        },
+        "REVERSAL_EARLY|TP1_ONLY": {
+          "case_count": 7,
+          "side_counts": {
+            "LONG": 3,
+            "SHORT": 4
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2,
+            "OPPOSED": 1,
+            "MIXED": 4
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 7,
+          "flow_support_rate_pct": 28.57,
+          "flow_support_wilson_95_ci_pct": [
+            8.22,
+            64.11
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 3
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 4,
+          "structure_1h_aligned_rate_pct": 25.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 5,
+          "structure_4h_aligned_rate_pct": 60.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 4,
+            "OPPOSITION_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 7,
+          "sweep_reclaim_known_count": 7,
+          "event_age_1_count": 5,
+          "event_age_known_count": 7,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 7
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 7
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 1.839,
+          "median_risk_pct": 0.769
+        },
+        "REVERSAL_EARLY|TP1_THEN_STOP": {
+          "case_count": 2,
+          "side_counts": {
+            "LONG": 1,
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1,
+            "MIXED": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 50.0,
+          "flow_support_wilson_95_ci_pct": [
+            9.45,
+            90.55
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 50.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 2,
+          "sweep_reclaim_known_count": 2,
+          "event_age_1_count": 1,
+          "event_age_known_count": 2,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 80.5,
+          "median_risk_reward_1": 2.7555,
+          "median_risk_pct": 0.2765
+        },
+        "REVERSAL_EARLY|TP2": {
+          "case_count": 11,
+          "side_counts": {
+            "LONG": 5,
+            "SHORT": 6
+          },
+          "flow_state_counts": {
+            "SUPPORT": 9,
+            "OPPOSED": 1,
+            "MIXED": 1
+          },
+          "flow_support_count": 9,
+          "flow_known_count": 11,
+          "flow_support_rate_pct": 81.82,
+          "flow_support_wilson_95_ci_pct": [
+            52.3,
+            94.86
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 4,
+            "OPPOSED": 6,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 4,
+          "structure_1h_known_count": 10,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 4,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 4,
+          "structure_4h_known_count": 6,
+          "structure_4h_aligned_rate_pct": 66.67,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 18.18,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 1,
+            "MIXED": 5,
+            "OPPOSITION_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 11,
+          "sweep_reclaim_known_count": 11,
+          "event_age_1_count": 9,
+          "event_age_known_count": 11,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 11
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 8,
+            "NO_EXTREME_CROWDING_DETECTED": 3
+          },
+          "median_score": 70.0,
+          "median_risk_reward_1": 1.977,
+          "median_risk_pct": 0.619
+        },
+        "TREND|STOP_BEFORE_TP1": {
+          "case_count": 12,
+          "side_counts": {
+            "LONG": 2,
+            "SHORT": 10
+          },
+          "flow_state_counts": {
+            "SUPPORT": 12
+          },
+          "flow_support_count": 12,
+          "flow_known_count": 12,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            75.75,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 9,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 9,
+          "structure_1h_known_count": 10,
+          "structure_1h_aligned_rate_pct": 90.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 4,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 4,
+          "structure_4h_known_count": 7,
+          "structure_4h_aligned_rate_pct": 57.14,
+          "flow_and_1h_support_count": 9,
+          "flow_and_1h_support_rate_pct_of_cohort": 75.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 6,
+            "INSUFFICIENT_DATA": 2,
+            "MIXED": 3,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 12
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 12
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 2.4095,
+          "median_risk_pct": 0.739
+        },
+        "TREND|TP1_THEN_STOP": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1,
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.893,
+          "median_risk_pct": 1.383
+        },
+        "TREND|TP1_UNRESOLVED": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.824,
+          "median_risk_pct": 0.346
+        }
+      },
+      "by_source_side_outcome": {
+        "BREAKOUT_EARLY|LONG|STOP_BEFORE_TP1": {
+          "case_count": 5,
+          "side_counts": {
+            "LONG": 5
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2,
+            "OPPOSED": 1,
+            "MIXED": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 5,
+          "flow_support_rate_pct": 40.0,
+          "flow_support_wilson_95_ci_pct": [
+            11.76,
+            76.93
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 3,
+          "structure_1h_aligned_rate_pct": 66.67,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 75.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 2,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 5
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 5
+          },
+          "median_score": 82.0,
+          "median_risk_reward_1": 1.939,
+          "median_risk_pct": 0.492
+        },
+        "BREAKOUT_EARLY|LONG|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 99.0,
+          "median_risk_reward_1": 1.574,
+          "median_risk_pct": 0.594
+        },
+        "BREAKOUT_EARLY|LONG|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "MIXED": 1
+          },
+          "flow_support_count": 0,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 0.0,
+          "flow_support_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 72.0,
+          "median_risk_reward_1": 4.843,
+          "median_risk_pct": 0.233
+        },
+        "BREAKOUT_EARLY|LONG|TP2": {
+          "case_count": 2,
+          "side_counts": {
+            "LONG": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_4h_aligned_count": 2,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 99.5,
+          "median_risk_reward_1": 3.331,
+          "median_risk_pct": 0.433
+        },
+        "BREAKOUT_EARLY|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 19,
+          "side_counts": {
+            "SHORT": 19
+          },
+          "flow_state_counts": {
+            "SUPPORT": 11,
+            "OPPOSED": 2,
+            "MIXED": 6
+          },
+          "flow_support_count": 11,
+          "flow_known_count": 19,
+          "flow_support_rate_pct": 57.89,
+          "flow_support_wilson_95_ci_pct": [
+            36.28,
+            76.86
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 11,
+            "OPPOSED": 4,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_1h_aligned_count": 11,
+          "structure_1h_known_count": 15,
+          "structure_1h_aligned_rate_pct": 73.33,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 11,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 14,
+          "structure_4h_aligned_rate_pct": 21.43,
+          "flow_and_1h_support_count": 6,
+          "flow_and_1h_support_rate_pct_of_cohort": 31.58,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 3,
+            "MIXED": 5,
+            "OPPOSITION_MAJORITY": 4,
+            "SUPPORT_MAJORITY": 5
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 19
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 18,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 96.0,
+          "median_risk_reward_1": 3.258,
+          "median_risk_pct": 0.449
+        },
+        "BREAKOUT_EARLY|SHORT|TP2": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 0.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 97.5,
+          "median_risk_reward_1": 1.808,
+          "median_risk_pct": 0.373
+        },
+        "BREAKOUT_RETEST|LONG|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 82.0,
+          "median_risk_reward_1": 1.695,
+          "median_risk_pct": 0.893
+        },
+        "BREAKOUT_RETEST|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 87.0,
+          "median_risk_reward_1": 6.154,
+          "median_risk_pct": 0.574
+        },
+        "REVERSAL_CONFIRMED|LONG|STOP_BEFORE_TP1": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.757,
+          "median_risk_pct": 0.294
+        },
+        "REVERSAL_CONFIRMED|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "OPPOSITION_MAJORITY": 1,
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 2,
+          "sweep_reclaim_known_count": 2,
+          "event_age_1_count": 0,
+          "event_age_known_count": 2,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 3.526,
+          "median_risk_pct": 1.145
+        },
+        "REVERSAL_CONFIRMED|SHORT|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.522,
+          "median_risk_pct": 1.056
+        },
+        "REVERSAL_CONFIRMED|SHORT|TP2": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.502,
+          "median_risk_pct": 0.797
+        },
+        "REVERSAL_EARLY|LONG|STOP_BEFORE_TP1": {
+          "case_count": 20,
+          "side_counts": {
+            "LONG": 20
+          },
+          "flow_state_counts": {
+            "SUPPORT": 7,
+            "OPPOSED": 4,
+            "MIXED": 9
+          },
+          "flow_support_count": 7,
+          "flow_known_count": 20,
+          "flow_support_rate_pct": 35.0,
+          "flow_support_wilson_95_ci_pct": [
+            18.12,
+            56.71
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 8,
+            "MIXED_OR_UNKNOWN": 10
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 10,
+          "structure_1h_aligned_rate_pct": 20.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 5,
+            "OPPOSED": 6,
+            "MIXED_OR_UNKNOWN": 9
+          },
+          "structure_4h_aligned_count": 5,
+          "structure_4h_known_count": 11,
+          "structure_4h_aligned_rate_pct": 45.45,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 6,
+            "MIXED": 3,
+            "OPPOSITION_MAJORITY": 11
+          },
+          "sweep_reclaim_confirmed_count": 20,
+          "sweep_reclaim_known_count": 20,
+          "event_age_1_count": 6,
+          "event_age_known_count": 20,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 20
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 15,
+            "NO_EXTREME_CROWDING_DETECTED": 5
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 2.417,
+          "median_risk_pct": 0.599
+        },
+        "REVERSAL_EARLY|LONG|TP1_ONLY": {
+          "case_count": 3,
+          "side_counts": {
+            "LONG": 3
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1,
+            "MIXED": 2
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 3,
+          "flow_support_rate_pct": 33.33,
+          "flow_support_wilson_95_ci_pct": [
+            6.15,
+            79.23
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 50.0,
+          "structure_4h_alignment_counts": {
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 0.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 2,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 3,
+          "sweep_reclaim_known_count": 3,
+          "event_age_1_count": 3,
+          "event_age_known_count": 3,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 3
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 3
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 3.484,
+          "median_risk_pct": 0.675
+        },
+        "REVERSAL_EARLY|LONG|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "OPPOSED": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 0.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 78.0,
+          "median_risk_reward_1": 3.989,
+          "median_risk_pct": 0.391
+        },
+        "REVERSAL_EARLY|LONG|TP2": {
+          "case_count": 5,
+          "side_counts": {
+            "LONG": 5
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4,
+            "MIXED": 1
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 5,
+          "flow_support_rate_pct": 80.0,
+          "flow_support_wilson_95_ci_pct": [
+            37.55,
+            96.38
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 3
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 5,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 75.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 2
+          },
+          "sweep_reclaim_confirmed_count": 5,
+          "sweep_reclaim_known_count": 5,
+          "event_age_1_count": 4,
+          "event_age_known_count": 5,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 5
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 5
+          },
+          "median_score": 70.0,
+          "median_risk_reward_1": 1.811,
+          "median_risk_pct": 0.619
+        },
+        "REVERSAL_EARLY|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 18,
+          "side_counts": {
+            "SHORT": 18
+          },
+          "flow_state_counts": {
+            "SUPPORT": 11,
+            "OPPOSED": 3,
+            "MIXED": 4
+          },
+          "flow_support_count": 11,
+          "flow_known_count": 18,
+          "flow_support_rate_pct": 61.11,
+          "flow_support_wilson_95_ci_pct": [
+            38.62,
+            79.7
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 5,
+            "OPPOSED": 7,
+            "MIXED_OR_UNKNOWN": 6
+          },
+          "structure_1h_aligned_count": 5,
+          "structure_1h_known_count": 12,
+          "structure_1h_aligned_rate_pct": 41.67,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 7,
+            "OPPOSED": 4,
+            "MIXED_OR_UNKNOWN": 7
+          },
+          "structure_4h_aligned_count": 7,
+          "structure_4h_known_count": 11,
+          "structure_4h_aligned_rate_pct": 63.64,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 11.11,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 5,
+            "MIXED": 4,
+            "OPPOSITION_MAJORITY": 6,
+            "SUPPORT_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 18,
+          "sweep_reclaim_known_count": 18,
+          "event_age_1_count": 11,
+          "event_age_known_count": 18,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 18
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 16,
+            "NO_EXTREME_CROWDING_DETECTED": 2
+          },
+          "median_score": 69.0,
+          "median_risk_reward_1": 1.837,
+          "median_risk_pct": 0.7875
+        },
+        "REVERSAL_EARLY|SHORT|TP1_ONLY": {
+          "case_count": 4,
+          "side_counts": {
+            "SHORT": 4
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1,
+            "OPPOSED": 1,
+            "MIXED": 2
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 4,
+          "flow_support_rate_pct": 25.0,
+          "flow_support_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "structure_1h_alignment_counts": {
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 0.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 75.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 2,
+            "OPPOSITION_MAJORITY": 2
+          },
+          "sweep_reclaim_confirmed_count": 4,
+          "sweep_reclaim_known_count": 4,
+          "event_age_1_count": 2,
+          "event_age_known_count": 4,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 4
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 4
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 1.777,
+          "median_risk_pct": 0.9425
+        },
+        "REVERSAL_EARLY|SHORT|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "MIXED": 1
+          },
+          "flow_support_count": 0,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 0.0,
+          "flow_support_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 1,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 83.0,
+          "median_risk_reward_1": 1.522,
+          "median_risk_pct": 0.162
+        },
+        "REVERSAL_EARLY|SHORT|TP2": {
+          "case_count": 6,
+          "side_counts": {
+            "SHORT": 6
+          },
+          "flow_state_counts": {
+            "SUPPORT": 5,
+            "OPPOSED": 1
+          },
+          "flow_support_count": 5,
+          "flow_known_count": 6,
+          "flow_support_rate_pct": 83.33,
+          "flow_support_wilson_95_ci_pct": [
+            43.65,
+            96.99
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 5,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 16.67,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1,
+            "MIXED": 4,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 6,
+          "sweep_reclaim_known_count": 6,
+          "event_age_1_count": 5,
+          "event_age_known_count": 6,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 6
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 3,
+            "NO_EXTREME_CROWDING_DETECTED": 3
+          },
+          "median_score": 69.0,
+          "median_risk_reward_1": 2.355,
+          "median_risk_pct": 0.5885
+        },
+        "TREND|LONG|STOP_BEFORE_TP1": {
+          "case_count": 2,
+          "side_counts": {
+            "LONG": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 0.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 78.5,
+          "median_risk_reward_1": 2.045,
+          "median_risk_pct": 0.645
+        },
+        "TREND|LONG|TP1_UNRESOLVED": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.824,
+          "median_risk_pct": 0.346
+        },
+        "TREND|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 10,
+          "side_counts": {
+            "SHORT": 10
+          },
+          "flow_state_counts": {
+            "SUPPORT": 10
+          },
+          "flow_support_count": 10,
+          "flow_known_count": 10,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            72.25,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 9,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 9,
+          "structure_1h_known_count": 9,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 5,
+          "structure_4h_aligned_rate_pct": 60.0,
+          "flow_and_1h_support_count": 9,
+          "flow_and_1h_support_rate_pct_of_cohort": 90.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 5,
+            "INSUFFICIENT_DATA": 2,
+            "MIXED": 3
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 10
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 10
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 2.5085,
+          "median_risk_pct": 0.739
+        },
+        "TREND|SHORT|TP1_THEN_STOP": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1,
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.893,
+          "median_risk_pct": 1.383
+        }
+      },
+      "feature_policy": "Only candidate_context snapshots with snapshot_time_utc <= candidate_time are admitted. Flow and 1H/4H structure are normalized to the setup side. Outcome labels are retrospective cohort labels only and are never predictors. Missing and mixed values remain separate.",
+      "sample_size_policy": "All cohorts and source/side subgroups are descriptive. Wilson 95% intervals are reported for Flow support; small samples are not promoted to filters or Decision Engine rules.",
+      "limitations": [
+        "The cohort is one saved Replay window and is not independent out-of-sample validation.",
+        "Entry, TP1, TP2 and Stop labels are estimated OHLC touch outcomes, not verified fills.",
+        "This audit summarizes frozen candidate-time context; it does not rerun HistoricalReplayEngine.",
+        "No result from this audit is fed into live analysis or Decision Engine V2."
+      ],
+      "scope_note": "This audit separates TP2, TP1-only and TP1-then-Stop at the moment the candidate appeared, with STOP_BEFORE_TP1 shown only as a comparison cohort. It changes no Entry/SL/TP authority."
     }
   },
   "research_audits": {
@@ -598463,7 +600773,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 59.4,
+      "age_minutes": 76.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -598660,7 +600970,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:06:09+00:00",
+      "as_of_utc": "2026-12-25T05:22:55.977000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -611474,6 +613784,2300 @@
       "outcome_label_policy": "TP2 is a persisted TP2_REACHED_AFTER_TP1 result; STOP_AFTER_TP1 is TP1_THEN_STOP_BEFORE_TP2; TP1_ONLY and unresolved labels retain their persisted 8H/replay-end semantics.",
       "execution_limitations": "TP1/TP2/Stop are estimated OHLC touch labels, not verified exchange fills. Post-TP1 price excursion is measured from complete 15M OHLC candles; spread, fees, slippage, queue position and partial fills are not modeled.",
       "scope_note": "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
+    },
+    "entry_tp_outcome_signature_audit": {
+      "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "shadow_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "unit_of_analysis": "ONE_UNIQUE_SETUP_ID_WITH_FROZEN_AS_OF_CANDIDATE_CONTEXT",
+      "all_execution_case_count": 131,
+      "valid_candidate_snapshot_count": 110,
+      "candidate_context_missing_count": 0,
+      "candidate_snapshot_invalid_or_lookahead_count": 0,
+      "duplicate_setup_id_count": 0,
+      "excluded_other_outcome_count": 21,
+      "case_count_by_outcome": {
+        "TP2": 16,
+        "TP1_ONLY": 9,
+        "TP1_THEN_STOP": 6,
+        "TP1_UNRESOLVED": 1,
+        "STOP_BEFORE_TP1": 78
+      },
+      "by_outcome": {
+        "STOP_BEFORE_TP1": {
+          "case_count": 78,
+          "side_counts": {
+            "LONG": 28,
+            "SHORT": 50
+          },
+          "flow_state_counts": {
+            "SUPPORT": 47,
+            "OPPOSED": 10,
+            "MIXED": 21
+          },
+          "flow_support_count": 47,
+          "flow_known_count": 78,
+          "flow_support_rate_pct": 60.26,
+          "flow_support_wilson_95_ci_pct": [
+            49.16,
+            70.39
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 33,
+            "OPPOSED": 21,
+            "MIXED_OR_UNKNOWN": 24
+          },
+          "structure_1h_aligned_count": 33,
+          "structure_1h_known_count": 54,
+          "structure_1h_aligned_rate_pct": 61.11,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 23,
+            "OPPOSED": 26,
+            "MIXED_OR_UNKNOWN": 29
+          },
+          "structure_4h_aligned_count": 23,
+          "structure_4h_known_count": 49,
+          "structure_4h_aligned_rate_pct": 46.94,
+          "flow_and_1h_support_count": 22,
+          "flow_and_1h_support_rate_pct_of_cohort": 28.21,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 11,
+            "INSUFFICIENT_DATA": 19,
+            "MIXED": 15,
+            "OPPOSITION_MAJORITY": 24,
+            "SUPPORT_MAJORITY": 9
+          },
+          "sweep_reclaim_confirmed_count": 41,
+          "sweep_reclaim_known_count": 41,
+          "event_age_1_count": 17,
+          "event_age_known_count": 41,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 78
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 70,
+            "NO_EXTREME_CROWDING_DETECTED": 8
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 2.3975,
+          "median_risk_pct": 0.593
+        },
+        "TP1_ONLY": {
+          "case_count": 9,
+          "side_counts": {
+            "LONG": 4,
+            "SHORT": 5
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4,
+            "OPPOSED": 1,
+            "MIXED": 4
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 9,
+          "flow_support_rate_pct": 44.44,
+          "flow_support_wilson_95_ci_pct": [
+            18.88,
+            73.34
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 5,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 5,
+          "structure_4h_aligned_rate_pct": 60.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 11.11,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 5,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 8,
+          "sweep_reclaim_known_count": 8,
+          "event_age_1_count": 5,
+          "event_age_known_count": 8,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 9
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 9
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 1.774,
+          "median_risk_pct": 0.769
+        },
+        "TP1_THEN_STOP": {
+          "case_count": 6,
+          "side_counts": {
+            "LONG": 3,
+            "SHORT": 3
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4,
+            "MIXED": 2
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 6,
+          "flow_support_rate_pct": 66.67,
+          "flow_support_wilson_95_ci_pct": [
+            30.0,
+            90.32
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 3,
+          "structure_1h_known_count": 4,
+          "structure_1h_aligned_rate_pct": 75.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 4,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_4h_aligned_count": 4,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 33.33,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 2,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 2,
+          "sweep_reclaim_known_count": 2,
+          "event_age_1_count": 1,
+          "event_age_known_count": 2,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 6
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 5,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.893,
+          "median_risk_pct": 0.3525
+        },
+        "TP1_UNRESOLVED": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.824,
+          "median_risk_pct": 0.346
+        },
+        "TP2": {
+          "case_count": 16,
+          "side_counts": {
+            "LONG": 7,
+            "SHORT": 9
+          },
+          "flow_state_counts": {
+            "SUPPORT": 14,
+            "OPPOSED": 1,
+            "MIXED": 1
+          },
+          "flow_support_count": 14,
+          "flow_known_count": 16,
+          "flow_support_rate_pct": 87.5,
+          "flow_support_wilson_95_ci_pct": [
+            63.98,
+            96.5
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 9,
+            "OPPOSED": 6,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 9,
+          "structure_1h_known_count": 15,
+          "structure_1h_aligned_rate_pct": 60.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 6,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 7
+          },
+          "structure_4h_aligned_count": 6,
+          "structure_4h_known_count": 9,
+          "structure_4h_aligned_rate_pct": 66.67,
+          "flow_and_1h_support_count": 7,
+          "flow_and_1h_support_rate_pct_of_cohort": 43.75,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 4,
+            "INSUFFICIENT_DATA": 1,
+            "MIXED": 7,
+            "OPPOSITION_MAJORITY": 4
+          },
+          "sweep_reclaim_confirmed_count": 12,
+          "sweep_reclaim_known_count": 12,
+          "event_age_1_count": 9,
+          "event_age_known_count": 12,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 16
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 13,
+            "NO_EXTREME_CROWDING_DETECTED": 3
+          },
+          "median_score": 83.0,
+          "median_risk_reward_1": 1.9465,
+          "median_risk_pct": 0.4965
+        }
+      },
+      "by_source_outcome": {
+        "BREAKOUT_EARLY|STOP_BEFORE_TP1": {
+          "case_count": 24,
+          "side_counts": {
+            "LONG": 5,
+            "SHORT": 19
+          },
+          "flow_state_counts": {
+            "SUPPORT": 13,
+            "OPPOSED": 3,
+            "MIXED": 8
+          },
+          "flow_support_count": 13,
+          "flow_known_count": 24,
+          "flow_support_rate_pct": 54.17,
+          "flow_support_wilson_95_ci_pct": [
+            35.07,
+            72.11
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 13,
+            "OPPOSED": 5,
+            "MIXED_OR_UNKNOWN": 6
+          },
+          "structure_1h_aligned_count": 13,
+          "structure_1h_known_count": 18,
+          "structure_1h_aligned_rate_pct": 72.22,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 6,
+            "OPPOSED": 12,
+            "MIXED_OR_UNKNOWN": 6
+          },
+          "structure_4h_aligned_count": 6,
+          "structure_4h_known_count": 18,
+          "structure_4h_aligned_rate_pct": 33.33,
+          "flow_and_1h_support_count": 7,
+          "flow_and_1h_support_rate_pct_of_cohort": 29.17,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 4,
+            "INSUFFICIENT_DATA": 5,
+            "MIXED": 5,
+            "OPPOSITION_MAJORITY": 5,
+            "SUPPORT_MAJORITY": 5
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 24
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 23,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 90.5,
+          "median_risk_reward_1": 3.1045,
+          "median_risk_pct": 0.462
+        },
+        "BREAKOUT_EARLY|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 99.0,
+          "median_risk_reward_1": 1.574,
+          "median_risk_pct": 0.594
+        },
+        "BREAKOUT_EARLY|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "MIXED": 1
+          },
+          "flow_support_count": 0,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 0.0,
+          "flow_support_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 72.0,
+          "median_risk_reward_1": 4.843,
+          "median_risk_pct": 0.233
+        },
+        "BREAKOUT_EARLY|TP2": {
+          "case_count": 4,
+          "side_counts": {
+            "LONG": 2,
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 4,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            51.01,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 4
+          },
+          "structure_1h_aligned_count": 4,
+          "structure_1h_known_count": 4,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 2,
+          "structure_4h_known_count": 3,
+          "structure_4h_aligned_rate_pct": 66.67,
+          "flow_and_1h_support_count": 4,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 4
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 4
+          },
+          "median_score": 99.0,
+          "median_risk_reward_1": 2.289,
+          "median_risk_pct": 0.4
+        },
+        "BREAKOUT_RETEST|STOP_BEFORE_TP1": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 87.0,
+          "median_risk_reward_1": 6.154,
+          "median_risk_pct": 0.574
+        },
+        "BREAKOUT_RETEST|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 82.0,
+          "median_risk_reward_1": 1.695,
+          "median_risk_pct": 0.893
+        },
+        "REVERSAL_CONFIRMED|STOP_BEFORE_TP1": {
+          "case_count": 3,
+          "side_counts": {
+            "LONG": 1,
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 3
+          },
+          "flow_support_count": 3,
+          "flow_known_count": 3,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            43.85,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 3
+          },
+          "structure_1h_aligned_count": 3,
+          "structure_1h_known_count": 3,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 3,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1,
+            "OPPOSITION_MAJORITY": 1,
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 3,
+          "sweep_reclaim_known_count": 3,
+          "event_age_1_count": 0,
+          "event_age_known_count": 3,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 3
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 3
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 2.405,
+          "median_risk_pct": 1.042
+        },
+        "REVERSAL_CONFIRMED|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.522,
+          "median_risk_pct": 1.056
+        },
+        "REVERSAL_CONFIRMED|TP2": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.502,
+          "median_risk_pct": 0.797
+        },
+        "REVERSAL_EARLY|STOP_BEFORE_TP1": {
+          "case_count": 38,
+          "side_counts": {
+            "LONG": 20,
+            "SHORT": 18
+          },
+          "flow_state_counts": {
+            "SUPPORT": 18,
+            "OPPOSED": 7,
+            "MIXED": 13
+          },
+          "flow_support_count": 18,
+          "flow_known_count": 38,
+          "flow_support_rate_pct": 47.37,
+          "flow_support_wilson_95_ci_pct": [
+            32.48,
+            62.74
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 7,
+            "OPPOSED": 15,
+            "MIXED_OR_UNKNOWN": 16
+          },
+          "structure_1h_aligned_count": 7,
+          "structure_1h_known_count": 22,
+          "structure_1h_aligned_rate_pct": 31.82,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 12,
+            "OPPOSED": 10,
+            "MIXED_OR_UNKNOWN": 16
+          },
+          "structure_4h_aligned_count": 12,
+          "structure_4h_known_count": 22,
+          "structure_4h_aligned_rate_pct": 54.55,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 5.26,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 11,
+            "MIXED": 7,
+            "OPPOSITION_MAJORITY": 17,
+            "SUPPORT_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 38,
+          "sweep_reclaim_known_count": 38,
+          "event_age_1_count": 17,
+          "event_age_known_count": 38,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 38
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 31,
+            "NO_EXTREME_CROWDING_DETECTED": 7
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 2.2385,
+          "median_risk_pct": 0.6675
+        },
+        "REVERSAL_EARLY|TP1_ONLY": {
+          "case_count": 7,
+          "side_counts": {
+            "LONG": 3,
+            "SHORT": 4
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2,
+            "OPPOSED": 1,
+            "MIXED": 4
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 7,
+          "flow_support_rate_pct": 28.57,
+          "flow_support_wilson_95_ci_pct": [
+            8.22,
+            64.11
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 3
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 4,
+          "structure_1h_aligned_rate_pct": 25.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 5,
+          "structure_4h_aligned_rate_pct": 60.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 4,
+            "OPPOSITION_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 7,
+          "sweep_reclaim_known_count": 7,
+          "event_age_1_count": 5,
+          "event_age_known_count": 7,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 7
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 7
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 1.839,
+          "median_risk_pct": 0.769
+        },
+        "REVERSAL_EARLY|TP1_THEN_STOP": {
+          "case_count": 2,
+          "side_counts": {
+            "LONG": 1,
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1,
+            "MIXED": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 50.0,
+          "flow_support_wilson_95_ci_pct": [
+            9.45,
+            90.55
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 50.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 2,
+          "sweep_reclaim_known_count": 2,
+          "event_age_1_count": 1,
+          "event_age_known_count": 2,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 80.5,
+          "median_risk_reward_1": 2.7555,
+          "median_risk_pct": 0.2765
+        },
+        "REVERSAL_EARLY|TP2": {
+          "case_count": 11,
+          "side_counts": {
+            "LONG": 5,
+            "SHORT": 6
+          },
+          "flow_state_counts": {
+            "SUPPORT": 9,
+            "OPPOSED": 1,
+            "MIXED": 1
+          },
+          "flow_support_count": 9,
+          "flow_known_count": 11,
+          "flow_support_rate_pct": 81.82,
+          "flow_support_wilson_95_ci_pct": [
+            52.3,
+            94.86
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 4,
+            "OPPOSED": 6,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 4,
+          "structure_1h_known_count": 10,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 4,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 4,
+          "structure_4h_known_count": 6,
+          "structure_4h_aligned_rate_pct": 66.67,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 18.18,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 1,
+            "MIXED": 5,
+            "OPPOSITION_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 11,
+          "sweep_reclaim_known_count": 11,
+          "event_age_1_count": 9,
+          "event_age_known_count": 11,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 11
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 8,
+            "NO_EXTREME_CROWDING_DETECTED": 3
+          },
+          "median_score": 70.0,
+          "median_risk_reward_1": 1.977,
+          "median_risk_pct": 0.619
+        },
+        "TREND|STOP_BEFORE_TP1": {
+          "case_count": 12,
+          "side_counts": {
+            "LONG": 2,
+            "SHORT": 10
+          },
+          "flow_state_counts": {
+            "SUPPORT": 12
+          },
+          "flow_support_count": 12,
+          "flow_known_count": 12,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            75.75,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 9,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 9,
+          "structure_1h_known_count": 10,
+          "structure_1h_aligned_rate_pct": 90.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 4,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 4,
+          "structure_4h_known_count": 7,
+          "structure_4h_aligned_rate_pct": 57.14,
+          "flow_and_1h_support_count": 9,
+          "flow_and_1h_support_rate_pct_of_cohort": 75.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 6,
+            "INSUFFICIENT_DATA": 2,
+            "MIXED": 3,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 12
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 12
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 2.4095,
+          "median_risk_pct": 0.739
+        },
+        "TREND|TP1_THEN_STOP": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1,
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.893,
+          "median_risk_pct": 1.383
+        },
+        "TREND|TP1_UNRESOLVED": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.824,
+          "median_risk_pct": 0.346
+        }
+      },
+      "by_source_side_outcome": {
+        "BREAKOUT_EARLY|LONG|STOP_BEFORE_TP1": {
+          "case_count": 5,
+          "side_counts": {
+            "LONG": 5
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2,
+            "OPPOSED": 1,
+            "MIXED": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 5,
+          "flow_support_rate_pct": 40.0,
+          "flow_support_wilson_95_ci_pct": [
+            11.76,
+            76.93
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 3,
+          "structure_1h_aligned_rate_pct": 66.67,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 75.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 2,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 5
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 5
+          },
+          "median_score": 82.0,
+          "median_risk_reward_1": 1.939,
+          "median_risk_pct": 0.492
+        },
+        "BREAKOUT_EARLY|LONG|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 99.0,
+          "median_risk_reward_1": 1.574,
+          "median_risk_pct": 0.594
+        },
+        "BREAKOUT_EARLY|LONG|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "MIXED": 1
+          },
+          "flow_support_count": 0,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 0.0,
+          "flow_support_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 72.0,
+          "median_risk_reward_1": 4.843,
+          "median_risk_pct": 0.233
+        },
+        "BREAKOUT_EARLY|LONG|TP2": {
+          "case_count": 2,
+          "side_counts": {
+            "LONG": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_4h_aligned_count": 2,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 99.5,
+          "median_risk_reward_1": 3.331,
+          "median_risk_pct": 0.433
+        },
+        "BREAKOUT_EARLY|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 19,
+          "side_counts": {
+            "SHORT": 19
+          },
+          "flow_state_counts": {
+            "SUPPORT": 11,
+            "OPPOSED": 2,
+            "MIXED": 6
+          },
+          "flow_support_count": 11,
+          "flow_known_count": 19,
+          "flow_support_rate_pct": 57.89,
+          "flow_support_wilson_95_ci_pct": [
+            36.28,
+            76.86
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 11,
+            "OPPOSED": 4,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_1h_aligned_count": 11,
+          "structure_1h_known_count": 15,
+          "structure_1h_aligned_rate_pct": 73.33,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 11,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 14,
+          "structure_4h_aligned_rate_pct": 21.43,
+          "flow_and_1h_support_count": 6,
+          "flow_and_1h_support_rate_pct_of_cohort": 31.58,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "INSUFFICIENT_DATA": 3,
+            "MIXED": 5,
+            "OPPOSITION_MAJORITY": 4,
+            "SUPPORT_MAJORITY": 5
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 19
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 18,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 96.0,
+          "median_risk_reward_1": 3.258,
+          "median_risk_pct": 0.449
+        },
+        "BREAKOUT_EARLY|SHORT|TP2": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 0.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 97.5,
+          "median_risk_reward_1": 1.808,
+          "median_risk_pct": 0.373
+        },
+        "BREAKOUT_RETEST|LONG|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 0,
+          "structure_1h_aligned_rate_pct": null,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 82.0,
+          "median_risk_reward_1": 1.695,
+          "median_risk_pct": 0.893
+        },
+        "BREAKOUT_RETEST|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 87.0,
+          "median_risk_reward_1": 6.154,
+          "median_risk_pct": 0.574
+        },
+        "REVERSAL_CONFIRMED|LONG|STOP_BEFORE_TP1": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.757,
+          "median_risk_pct": 0.294
+        },
+        "REVERSAL_CONFIRMED|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "OPPOSITION_MAJORITY": 1,
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 2,
+          "sweep_reclaim_known_count": 2,
+          "event_age_1_count": 0,
+          "event_age_known_count": 2,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 3.526,
+          "median_risk_pct": 1.145
+        },
+        "REVERSAL_CONFIRMED|SHORT|TP1_ONLY": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.522,
+          "median_risk_pct": 1.056
+        },
+        "REVERSAL_CONFIRMED|SHORT|TP2": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 100.0,
+          "median_risk_reward_1": 1.502,
+          "median_risk_pct": 0.797
+        },
+        "REVERSAL_EARLY|LONG|STOP_BEFORE_TP1": {
+          "case_count": 20,
+          "side_counts": {
+            "LONG": 20
+          },
+          "flow_state_counts": {
+            "SUPPORT": 7,
+            "OPPOSED": 4,
+            "MIXED": 9
+          },
+          "flow_support_count": 7,
+          "flow_known_count": 20,
+          "flow_support_rate_pct": 35.0,
+          "flow_support_wilson_95_ci_pct": [
+            18.12,
+            56.71
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 8,
+            "MIXED_OR_UNKNOWN": 10
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 10,
+          "structure_1h_aligned_rate_pct": 20.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 5,
+            "OPPOSED": 6,
+            "MIXED_OR_UNKNOWN": 9
+          },
+          "structure_4h_aligned_count": 5,
+          "structure_4h_known_count": 11,
+          "structure_4h_aligned_rate_pct": 45.45,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 6,
+            "MIXED": 3,
+            "OPPOSITION_MAJORITY": 11
+          },
+          "sweep_reclaim_confirmed_count": 20,
+          "sweep_reclaim_known_count": 20,
+          "event_age_1_count": 6,
+          "event_age_known_count": 20,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 20
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 15,
+            "NO_EXTREME_CROWDING_DETECTED": 5
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 2.417,
+          "median_risk_pct": 0.599
+        },
+        "REVERSAL_EARLY|LONG|TP1_ONLY": {
+          "case_count": 3,
+          "side_counts": {
+            "LONG": 3
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1,
+            "MIXED": 2
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 3,
+          "flow_support_rate_pct": 33.33,
+          "flow_support_wilson_95_ci_pct": [
+            6.15,
+            79.23
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 50.0,
+          "structure_4h_alignment_counts": {
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 0.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 2,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 3,
+          "sweep_reclaim_known_count": 3,
+          "event_age_1_count": 3,
+          "event_age_known_count": 3,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 3
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 3
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 3.484,
+          "median_risk_pct": 0.675
+        },
+        "REVERSAL_EARLY|LONG|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "OPPOSED": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 0.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 0,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 78.0,
+          "median_risk_reward_1": 3.989,
+          "median_risk_pct": 0.391
+        },
+        "REVERSAL_EARLY|LONG|TP2": {
+          "case_count": 5,
+          "side_counts": {
+            "LONG": 5
+          },
+          "flow_state_counts": {
+            "SUPPORT": 4,
+            "MIXED": 1
+          },
+          "flow_support_count": 4,
+          "flow_known_count": 5,
+          "flow_support_rate_pct": 80.0,
+          "flow_support_wilson_95_ci_pct": [
+            37.55,
+            96.38
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 3
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 5,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 75.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 2,
+            "MIXED": 1,
+            "OPPOSITION_MAJORITY": 2
+          },
+          "sweep_reclaim_confirmed_count": 5,
+          "sweep_reclaim_known_count": 5,
+          "event_age_1_count": 4,
+          "event_age_known_count": 5,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 5
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 5
+          },
+          "median_score": 70.0,
+          "median_risk_reward_1": 1.811,
+          "median_risk_pct": 0.619
+        },
+        "REVERSAL_EARLY|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 18,
+          "side_counts": {
+            "SHORT": 18
+          },
+          "flow_state_counts": {
+            "SUPPORT": 11,
+            "OPPOSED": 3,
+            "MIXED": 4
+          },
+          "flow_support_count": 11,
+          "flow_known_count": 18,
+          "flow_support_rate_pct": 61.11,
+          "flow_support_wilson_95_ci_pct": [
+            38.62,
+            79.7
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 5,
+            "OPPOSED": 7,
+            "MIXED_OR_UNKNOWN": 6
+          },
+          "structure_1h_aligned_count": 5,
+          "structure_1h_known_count": 12,
+          "structure_1h_aligned_rate_pct": 41.67,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 7,
+            "OPPOSED": 4,
+            "MIXED_OR_UNKNOWN": 7
+          },
+          "structure_4h_aligned_count": 7,
+          "structure_4h_known_count": 11,
+          "structure_4h_aligned_rate_pct": 63.64,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 11.11,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 5,
+            "MIXED": 4,
+            "OPPOSITION_MAJORITY": 6,
+            "SUPPORT_MAJORITY": 3
+          },
+          "sweep_reclaim_confirmed_count": 18,
+          "sweep_reclaim_known_count": 18,
+          "event_age_1_count": 11,
+          "event_age_known_count": 18,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 18
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 16,
+            "NO_EXTREME_CROWDING_DETECTED": 2
+          },
+          "median_score": 69.0,
+          "median_risk_reward_1": 1.837,
+          "median_risk_pct": 0.7875
+        },
+        "REVERSAL_EARLY|SHORT|TP1_ONLY": {
+          "case_count": 4,
+          "side_counts": {
+            "SHORT": 4
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1,
+            "OPPOSED": 1,
+            "MIXED": 2
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 4,
+          "flow_support_rate_pct": 25.0,
+          "flow_support_wilson_95_ci_pct": [
+            4.56,
+            69.94
+          ],
+          "structure_1h_alignment_counts": {
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 2
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 0.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 1
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 4,
+          "structure_4h_aligned_rate_pct": 75.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 2,
+            "OPPOSITION_MAJORITY": 2
+          },
+          "sweep_reclaim_confirmed_count": 4,
+          "sweep_reclaim_known_count": 4,
+          "event_age_1_count": 2,
+          "event_age_known_count": 4,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 4
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 4
+          },
+          "median_score": 68.0,
+          "median_risk_reward_1": 1.777,
+          "median_risk_pct": 0.9425
+        },
+        "REVERSAL_EARLY|SHORT|TP1_THEN_STOP": {
+          "case_count": 1,
+          "side_counts": {
+            "SHORT": 1
+          },
+          "flow_state_counts": {
+            "MIXED": 1
+          },
+          "flow_support_count": 0,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 0.0,
+          "flow_support_wilson_95_ci_pct": [
+            0.0,
+            79.35
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 0,
+          "structure_4h_known_count": 0,
+          "structure_4h_aligned_rate_pct": null,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1
+          },
+          "sweep_reclaim_confirmed_count": 1,
+          "sweep_reclaim_known_count": 1,
+          "event_age_1_count": 1,
+          "event_age_known_count": 1,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 83.0,
+          "median_risk_reward_1": 1.522,
+          "median_risk_pct": 0.162
+        },
+        "REVERSAL_EARLY|SHORT|TP2": {
+          "case_count": 6,
+          "side_counts": {
+            "SHORT": 6
+          },
+          "flow_state_counts": {
+            "SUPPORT": 5,
+            "OPPOSED": 1
+          },
+          "flow_support_count": 5,
+          "flow_known_count": 6,
+          "flow_support_rate_pct": 83.33,
+          "flow_support_wilson_95_ci_pct": [
+            43.65,
+            96.99
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2,
+            "OPPOSED": 3,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 5,
+          "structure_1h_aligned_rate_pct": 40.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 4
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 16.67,
+          "intraday_structure_alignment_counts": {
+            "INSUFFICIENT_DATA": 1,
+            "MIXED": 4,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 6,
+          "sweep_reclaim_known_count": 6,
+          "event_age_1_count": 5,
+          "event_age_known_count": 6,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 6
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 3,
+            "NO_EXTREME_CROWDING_DETECTED": 3
+          },
+          "median_score": 69.0,
+          "median_risk_reward_1": 2.355,
+          "median_risk_pct": 0.5885
+        },
+        "TREND|LONG|STOP_BEFORE_TP1": {
+          "case_count": 2,
+          "side_counts": {
+            "LONG": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "OPPOSED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 0,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 0.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "OPPOSED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 2,
+          "structure_4h_aligned_rate_pct": 50.0,
+          "flow_and_1h_support_count": 0,
+          "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1,
+            "OPPOSITION_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 2
+          },
+          "median_score": 78.5,
+          "median_risk_reward_1": 2.045,
+          "median_risk_pct": 0.645
+        },
+        "TREND|LONG|TP1_UNRESOLVED": {
+          "case_count": 1,
+          "side_counts": {
+            "LONG": 1
+          },
+          "flow_state_counts": {
+            "SUPPORT": 1
+          },
+          "flow_support_count": 1,
+          "flow_known_count": 1,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            20.65,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_1h_aligned_count": 1,
+          "structure_1h_known_count": 1,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 1,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "SUPPORT_MAJORITY": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 1
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.824,
+          "median_risk_pct": 0.346
+        },
+        "TREND|SHORT|STOP_BEFORE_TP1": {
+          "case_count": 10,
+          "side_counts": {
+            "SHORT": 10
+          },
+          "flow_state_counts": {
+            "SUPPORT": 10
+          },
+          "flow_support_count": 10,
+          "flow_known_count": 10,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            72.25,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 9,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_1h_aligned_count": 9,
+          "structure_1h_known_count": 9,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 3,
+            "OPPOSED": 2,
+            "MIXED_OR_UNKNOWN": 5
+          },
+          "structure_4h_aligned_count": 3,
+          "structure_4h_known_count": 5,
+          "structure_4h_aligned_rate_pct": 60.0,
+          "flow_and_1h_support_count": 9,
+          "flow_and_1h_support_rate_pct_of_cohort": 90.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 5,
+            "INSUFFICIENT_DATA": 2,
+            "MIXED": 3
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 10
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 10
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 2.5085,
+          "median_risk_pct": 0.739
+        },
+        "TREND|SHORT|TP1_THEN_STOP": {
+          "case_count": 2,
+          "side_counts": {
+            "SHORT": 2
+          },
+          "flow_state_counts": {
+            "SUPPORT": 2
+          },
+          "flow_support_count": 2,
+          "flow_known_count": 2,
+          "flow_support_rate_pct": 100.0,
+          "flow_support_wilson_95_ci_pct": [
+            34.24,
+            100.0
+          ],
+          "structure_1h_alignment_counts": {
+            "ALIGNED": 2
+          },
+          "structure_1h_aligned_count": 2,
+          "structure_1h_known_count": 2,
+          "structure_1h_aligned_rate_pct": 100.0,
+          "structure_4h_alignment_counts": {
+            "ALIGNED": 1,
+            "MIXED_OR_UNKNOWN": 1
+          },
+          "structure_4h_aligned_count": 1,
+          "structure_4h_known_count": 1,
+          "structure_4h_aligned_rate_pct": 100.0,
+          "flow_and_1h_support_count": 2,
+          "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "intraday_structure_alignment_counts": {
+            "ALL_KNOWN_TFS_SUPPORT": 1,
+            "MIXED": 1
+          },
+          "sweep_reclaim_confirmed_count": 0,
+          "sweep_reclaim_known_count": 0,
+          "event_age_1_count": 0,
+          "event_age_known_count": 0,
+          "target_quality_counts": {
+            "VERIFIED_MARKET_TARGET": 2
+          },
+          "crowding_risk_counts": {
+            "LONG_CROWDING_RISK": 1,
+            "NO_EXTREME_CROWDING_DETECTED": 1
+          },
+          "median_score": 79.0,
+          "median_risk_reward_1": 1.893,
+          "median_risk_pct": 1.383
+        }
+      },
+      "feature_policy": "Only candidate_context snapshots with snapshot_time_utc <= candidate_time are admitted. Flow and 1H/4H structure are normalized to the setup side. Outcome labels are retrospective cohort labels only and are never predictors. Missing and mixed values remain separate.",
+      "sample_size_policy": "All cohorts and source/side subgroups are descriptive. Wilson 95% intervals are reported for Flow support; small samples are not promoted to filters or Decision Engine rules.",
+      "limitations": [
+        "The cohort is one saved Replay window and is not independent out-of-sample validation.",
+        "Entry, TP1, TP2 and Stop labels are estimated OHLC touch outcomes, not verified fills.",
+        "This audit summarizes frozen candidate-time context; it does not rerun HistoricalReplayEngine.",
+        "No result from this audit is fed into live analysis or Decision Engine V2."
+      ],
+      "scope_note": "This audit separates TP2, TP1-only and TP1-then-Stop at the moment the candidate appeared, with STOP_BEFORE_TP1 shown only as a comparison cohort. It changes no Entry/SL/TP authority."
     }
   },
   "events": [
