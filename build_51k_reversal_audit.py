@@ -546,7 +546,7 @@ svg{{width:100%;height:auto;display:block}}
 {warning}
 <section class="card">
 <h2>1-minute price path</h2>
-<p class="note">Candles are stored Binance USD-M Futures 1m OHLCV. Dashed vertical lines are timestamps of already-closed 15m Replay observations; they are context markers, not signals calculated on 1m. The purple marker is the maximum 1m high found in this window.</p>
+<p class="note">Candles are fetched from Binance USD-M Futures public API 1m OHLCV. Dashed vertical lines are timestamps of already-closed 15m Replay observations; they are context markers, not signals calculated on 1m. The purple marker is the maximum 1m high found in this window.</p>
 {svg}
 <p class="muted">{html.escape(coverage_note)}</p>
 </section>
@@ -584,7 +584,7 @@ def main() -> None:
     expected = int((ms(END) - ms(START)) / 60_000)
     missing = max(0, expected - len(candles))
     print(json.dumps({
-        "schema": "BTCUSDT_51K_REVERSAL_AUDIT_1.1_LOCAL_ONLY",
+        "schema": "BTCUSDT_51K_REVERSAL_AUDIT_1.2_LOCAL_ONLY",
         "output": str(OUTPUT),
         "candles_1m": len(candles),
         "expected_minutes": expected,
