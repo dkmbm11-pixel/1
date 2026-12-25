@@ -59,6 +59,9 @@ REPLAY_ACCOUNTING_PANEL_START = '<div class="panel" id="replayAccountingAuditPan
 REPLAY_ACCOUNTING_PANEL_END = "<!-- END REPLAY ACCOUNTING AUDIT -->"
 REPLAY_INPUT_COVERAGE_SCHEMA = "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0"
 TP1_CONTINUATION_SCHEMA = "TP1_CONTINUATION_OHLC_AUDIT_1.0"
+ENTRY_TP_SIGNATURE_SCHEMA = "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0"
+ENTRY_TP_SIGNATURE_PANEL_START = '<div class="panel" id="entryTpOutcomeSignaturePanel"><h2>Entry-time TP outcome signatures · ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0</h2>'
+ENTRY_TP_SIGNATURE_PANEL_END = "<!-- END ENTRY-TIME TP OUTCOME SIGNATURE AUDIT -->"
 TP1_CONTINUATION_PANEL_START = '<div class="panel" id="tp1ContinuationAuditPanel"><h2>TP1 continuation audit · TP1_CONTINUATION_OHLC_AUDIT_1.0</h2>'
 TP1_CONTINUATION_PANEL_END = "<!-- END TP1 CONTINUATION AUDIT -->"
 
@@ -3386,6 +3389,366 @@ def _build_reversal_gate_outcome_separation(
 
 
 
+def build_entry_tp_outcome_signature_audit(report: dict) -> dict:
+    """Compare frozen candidate-time features across distinct TP outcome cohorts."""
+    execution = ((report.get("summary") or {}).get("entry_decision_ohlc_execution_audit") or {})
+    cases = execution.get("cases") or []
+    if not isinstance(cases, list):
+        raise ValueError("Replay execution cases must be a list for Entry TP outcome audit.")
+
+    outcome_labels = {
+        "TP2_REACHED_AFTER_TP1": "TP2",
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": "TP1_ONLY",
+        "TP1_THEN_STOP_BEFORE_TP2": "TP1_THEN_STOP",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END": "TP1_UNRESOLVED",
+        "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP": "TP1_UNRESOLVED",
+        "STOP_BEFORE_TP1": "STOP_BEFORE_TP1",
+    }
+    labels = ("TP2", "TP1_ONLY", "TP1_THEN_STOP", "TP1_UNRESOLVED", "STOP_BEFORE_TP1")
+    seen = set()
+    valid = []
+    duplicate_setup_id_count = 0
+    missing_context_count = 0
+    invalid_snapshot_count = 0
+    excluded_other_outcome_count = 0
+
+    def numeric(value):
+        try:
+            value = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return value if math.isfinite(value) else None
+
+    def int_value(value):
+        try:
+            result = int(value)
+            return result if result >= 0 else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def side_alignment(state, side):
+        value = str(state or "UNKNOWN").strip().upper()
+        expected = "BULLISH_HH_HL" if side == "LONG" else "BEARISH_LH_LL"
+        opposite = "BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"
+        if value == expected:
+            return "ALIGNED"
+        if value == opposite:
+            return "OPPOSED"
+        return "MIXED_OR_UNKNOWN"
+
+    def flow_class(context):
+        state = str(context.get("flow_alignment_state") or "UNKNOWN").strip().upper()
+        if state in {"ALL_KNOWN_LANES_SUPPORT", "SUPPORT_MAJORITY"}:
+            return "SUPPORT"
+        if state == "OPPOSITION_MAJORITY":
+            return "OPPOSED"
+        if state == "MIXED":
+            return "MIXED"
+        return "UNKNOWN"
+
+    def median(values):
+        clean = sorted(value for value in values if isinstance(value, (int, float)) and math.isfinite(value))
+        if not clean:
+            return None
+        middle = len(clean) // 2
+        result = clean[middle] if len(clean) % 2 else (clean[middle - 1] + clean[middle]) / 2.0
+        return round(result, 6)
+
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        setup_id = str(case.get("setup_id") or "").strip()
+        if not setup_id or setup_id in seen:
+            duplicate_setup_id_count += 1
+            continue
+        seen.add(setup_id)
+        outcome = str(case.get("outcome") or "").strip().upper()
+        label = outcome_labels.get(outcome)
+        if label is None:
+            excluded_other_outcome_count += 1
+            continue
+        context = case.get("candidate_context")
+        if not isinstance(context, dict) or not context:
+            missing_context_count += 1
+            continue
+        candidate_ms = _execution_timestamp_ms(case.get("candidate_time_ms"))
+        if candidate_ms is None:
+            candidate_ms = _execution_timestamp_ms(case.get("candidate_time_utc"))
+        snapshot_ms = _execution_timestamp_ms(context.get("snapshot_time_utc"))
+        if candidate_ms is None or snapshot_ms is None or snapshot_ms > candidate_ms:
+            invalid_snapshot_count += 1
+            continue
+        side = str(case.get("side") or context.get("side") or "").strip().upper()
+        if side not in {"LONG", "SHORT"}:
+            invalid_snapshot_count += 1
+            continue
+        flow = flow_class(context)
+        structure_1h = side_alignment(context.get("structure_1h"), side)
+        structure_4h = side_alignment(context.get("structure_4h"), side)
+        known_flow = flow != "UNKNOWN"
+        valid.append({
+            "setup_id": setup_id,
+            "source": str(case.get("source") or context.get("source_code") or "UNKNOWN").strip().upper() or "UNKNOWN",
+            "side": side,
+            "outcome": label,
+            "candidate_time_ms": candidate_ms,
+            "snapshot_time_ms": snapshot_ms,
+            "flow": flow,
+            "flow_known": known_flow,
+            "structure_1h": structure_1h,
+            "structure_4h": structure_4h,
+            "flow_and_1h_support": flow == "SUPPORT" and structure_1h == "ALIGNED",
+            "sweep_reclaim": str(context.get("sweep_reclaim_evidence_state") or "UNKNOWN").strip().upper(),
+            "reversal_event_type": str(context.get("reversal_event_type") or "UNKNOWN").strip().upper(),
+            "event_age_15m_bars": int_value(context.get("reversal_event_age_15m_bars")),
+            "target_quality": str(context.get("target_quality_state") or "UNKNOWN").strip().upper(),
+            "crowding_risk": str(context.get("crowding_risk") or "UNKNOWN").strip().upper(),
+            "score": numeric(context.get("score")),
+            "risk_reward_1": numeric(context.get("risk_reward_1")),
+            "risk_pct": numeric(context.get("risk_pct")),
+            "intraday_structure": str(context.get("intraday_structure_alignment_state") or "UNKNOWN").strip().upper(),
+        })
+
+    def summarize(items):
+        count = len(items)
+        flow_known = [x for x in items if x["flow_known"]]
+        structure_1h_known = [x for x in items if x["structure_1h"] != "MIXED_OR_UNKNOWN"]
+        structure_4h_known = [x for x in items if x["structure_4h"] != "MIXED_OR_UNKNOWN"]
+        flow_support = sum(1 for x in flow_known if x["flow"] == "SUPPORT")
+        structure_1h_aligned = sum(1 for x in structure_1h_known if x["structure_1h"] == "ALIGNED")
+        structure_4h_aligned = sum(1 for x in structure_4h_known if x["structure_4h"] == "ALIGNED")
+        both = sum(1 for x in items if x["flow_and_1h_support"])
+        event_age_known = [x for x in items if x["event_age_15m_bars"] is not None]
+        sweep_known = [x for x in items if x["sweep_reclaim"] != "UNKNOWN"]
+        return {
+            "case_count": count,
+            "side_counts": {
+                side: sum(1 for x in items if x["side"] == side)
+                for side in ("LONG", "SHORT") if any(x["side"] == side for x in items)
+            },
+            "flow_state_counts": {
+                state: sum(1 for x in items if x["flow"] == state)
+                for state in ("SUPPORT", "OPPOSED", "MIXED", "UNKNOWN")
+                if any(x["flow"] == state for x in items)
+            },
+            "flow_support_count": flow_support,
+            "flow_known_count": len(flow_known),
+            "flow_support_rate_pct": round(100.0 * flow_support / len(flow_known), 2) if flow_known else None,
+            "flow_support_wilson_95_ci_pct": _wilson_95(flow_support, len(flow_known)),
+            "structure_1h_alignment_counts": {
+                state: sum(1 for x in items if x["structure_1h"] == state)
+                for state in ("ALIGNED", "OPPOSED", "MIXED_OR_UNKNOWN")
+                if any(x["structure_1h"] == state for x in items)
+            },
+            "structure_1h_aligned_count": structure_1h_aligned,
+            "structure_1h_known_count": len(structure_1h_known),
+            "structure_1h_aligned_rate_pct": round(100.0 * structure_1h_aligned / len(structure_1h_known), 2) if structure_1h_known else None,
+            "structure_4h_alignment_counts": {
+                state: sum(1 for x in items if x["structure_4h"] == state)
+                for state in ("ALIGNED", "OPPOSED", "MIXED_OR_UNKNOWN")
+                if any(x["structure_4h"] == state for x in items)
+            },
+            "structure_4h_aligned_count": structure_4h_aligned,
+            "structure_4h_known_count": len(structure_4h_known),
+            "structure_4h_aligned_rate_pct": round(100.0 * structure_4h_aligned / len(structure_4h_known), 2) if structure_4h_known else None,
+            "flow_and_1h_support_count": both,
+            "flow_and_1h_support_rate_pct_of_cohort": round(100.0 * both / count, 2) if count else None,
+            "intraday_structure_alignment_counts": {
+                state: sum(1 for x in items if x["intraday_structure"] == state)
+                for state in sorted({x["intraday_structure"] for x in items})
+            },
+            "sweep_reclaim_confirmed_count": sum(1 for x in sweep_known if x["sweep_reclaim"] == "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION"),
+            "sweep_reclaim_known_count": len(sweep_known),
+            "event_age_1_count": sum(1 for x in event_age_known if x["event_age_15m_bars"] == 1),
+            "event_age_known_count": len(event_age_known),
+            "target_quality_counts": {
+                state: sum(1 for x in items if x["target_quality"] == state)
+                for state in sorted({x["target_quality"] for x in items})
+            },
+            "crowding_risk_counts": {
+                state: sum(1 for x in items if x["crowding_risk"] == state)
+                for state in sorted({x["crowding_risk"] for x in items})
+            },
+            "median_score": median([x["score"] for x in items]),
+            "median_risk_reward_1": median([x["risk_reward_1"] for x in items]),
+            "median_risk_pct": median([x["risk_pct"] for x in items]),
+        }
+
+    def group(items, key_fn):
+        result = {}
+        for item in items:
+            key = key_fn(item)
+            result.setdefault(key, []).append(item)
+        return {key: summarize(group_items) for key, group_items in sorted(result.items())}
+
+    by_outcome = group(valid, lambda x: x["outcome"])
+    by_source_outcome = group(valid, lambda x: x["source"] + "|" + x["outcome"])
+    by_source_side_outcome = group(valid, lambda x: x["source"] + "|" + x["side"] + "|" + x["outcome"])
+    outcome_counts = {label: int((by_outcome.get(label) or {}).get("case_count") or 0) for label in labels}
+    return {
+        "version": ENTRY_TP_SIGNATURE_SCHEMA,
+        "status": "READY" if valid else "UNAVAILABLE_NO_VALID_CANDIDATE_SNAPSHOTS",
+        "diagnostic_only": True,
+        "shadow_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "unit_of_analysis": "ONE_UNIQUE_SETUP_ID_WITH_FROZEN_AS_OF_CANDIDATE_CONTEXT",
+        "all_execution_case_count": len(cases),
+        "valid_candidate_snapshot_count": len(valid),
+        "candidate_context_missing_count": missing_context_count,
+        "candidate_snapshot_invalid_or_lookahead_count": invalid_snapshot_count,
+        "duplicate_setup_id_count": duplicate_setup_id_count,
+        "excluded_other_outcome_count": excluded_other_outcome_count,
+        "case_count_by_outcome": outcome_counts,
+        "by_outcome": by_outcome,
+        "by_source_outcome": by_source_outcome,
+        "by_source_side_outcome": by_source_side_outcome,
+        "feature_policy": (
+            "Only candidate_context snapshots with snapshot_time_utc <= candidate_time are admitted. "
+            "Flow and 1H/4H structure are normalized to the setup side. Outcome labels are retrospective "
+            "cohort labels only and are never predictors. Missing and mixed values remain separate."
+        ),
+        "sample_size_policy": (
+            "All cohorts and source/side subgroups are descriptive. Wilson 95% intervals are reported "
+            "for Flow support; small samples are not promoted to filters or Decision Engine rules."
+        ),
+        "limitations": [
+            "The cohort is one saved Replay window and is not independent out-of-sample validation.",
+            "Entry, TP1, TP2 and Stop labels are estimated OHLC touch outcomes, not verified fills.",
+            "This audit summarizes frozen candidate-time context; it does not rerun HistoricalReplayEngine.",
+            "No result from this audit is fed into live analysis or Decision Engine V2.",
+        ],
+        "scope_note": (
+            "This audit separates TP2, TP1-only and TP1-then-Stop at the moment the candidate appeared, "
+            "with STOP_BEFORE_TP1 shown only as a comparison cohort. It changes no Entry/SL/TP authority."
+        ),
+    }
+
+
+def build_entry_tp_outcome_signature_panel(audit: dict) -> str:
+    audit = audit if isinstance(audit, dict) else {}
+    rows = []
+    groups = audit.get("by_source_outcome") or {}
+    for key, stats in groups.items():
+        try:
+            source, outcome = key.split("|", 1)
+        except ValueError:
+            source, outcome = key, "UNKNOWN"
+        flow = stats.get("flow_support_rate_pct")
+        s1h = stats.get("structure_1h_aligned_rate_pct")
+        s4h = stats.get("structure_4h_aligned_rate_pct")
+        both = stats.get("flow_and_1h_support_rate_pct_of_cohort")
+        age1 = stats.get("event_age_1_count", 0)
+        age_known = stats.get("event_age_known_count", 0)
+        sweep = stats.get("sweep_reclaim_confirmed_count", 0)
+        sweep_known = stats.get("sweep_reclaim_known_count", 0)
+        def percent(value):
+            return f"{value:.1f}%" if isinstance(value, (int, float)) else "—"
+        rows.append(
+            "<tr>"
+            f"<td>{escape(source)}</td><td>{escape(outcome)}</td><td>{stats.get('case_count', 0)}</td>"
+            f"<td>{percent(flow)} ({stats.get('flow_support_count', 0)}/{stats.get('flow_known_count', 0)})</td>"
+            f"<td>{percent(s1h)} ({stats.get('structure_1h_aligned_count', 0)}/{stats.get('structure_1h_known_count', 0)})</td>"
+            f"<td>{percent(s4h)} ({stats.get('structure_4h_aligned_count', 0)}/{stats.get('structure_4h_known_count', 0)})</td>"
+            f"<td>{percent(both)} ({stats.get('flow_and_1h_support_count', 0)}/{stats.get('case_count', 0)})</td>"
+            f"<td>{age1}/{age_known}</td><td>{sweep}/{sweep_known}</td>"
+            f"<td>{stats.get('median_score') if stats.get('median_score') is not None else '—'}</td>"
+            f"<td>{stats.get('median_risk_reward_1') if stats.get('median_risk_reward_1') is not None else '—'}</td>"
+            "</tr>"
+        )
+    if not rows:
+        rows.append('<tr><td colspan="11">No valid as-of candidate snapshots.</td></tr>')
+    summary = (
+        f"Status: {escape(str(audit.get('status') or 'UNAVAILABLE'))} · "
+        f"Valid candidate snapshots: {audit.get('valid_candidate_snapshot_count', 0)} · "
+        f"TP2: {(audit.get('case_count_by_outcome') or {}).get('TP2', 0)} · "
+        f"TP1 only: {(audit.get('case_count_by_outcome') or {}).get('TP1_ONLY', 0)} · "
+        f"TP1 then Stop: {(audit.get('case_count_by_outcome') or {}).get('TP1_THEN_STOP', 0)} · "
+        f"Stop before TP1: {(audit.get('case_count_by_outcome') or {}).get('STOP_BEFORE_TP1', 0)}"
+    )
+    return (
+        ENTRY_TP_SIGNATURE_PANEL_START
+        + f'<p id="entryTpOutcomeSignatureSummary">{summary}</p>'
+        + '<p class="muted">Snapshot features are frozen at Candidate time. Structure alignment is side-aware. '
+        'The Stop-before-TP1 group is a comparator only; it is not used to justify broad Stop optimization.</p>'
+        + "<table><thead><tr><th>Source</th><th>Outcome</th><th>N</th><th>Flow support</th><th>1H aligned</th>"
+        "<th>4H aligned</th><th>Flow + 1H</th><th>Event age 1</th><th>Sweep/reclaim confirmed</th>"
+        "<th>Median score</th><th>Median RR1</th></tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table>"
+        + f'<p class="muted">{escape(str(audit.get("feature_policy") or ""))}</p>'
+        + f'<p class="muted">{escape(str(audit.get("limitations", [""])[0]))}</p>'
+        + ENTRY_TP_SIGNATURE_PANEL_END
+    )
+
+
+def _self_test_entry_tp_outcome_signature_audit() -> None:
+    sample = {
+        "summary": {
+            "entry_decision_ohlc_execution_audit": {
+                "cases": [
+                    {
+                        "setup_id": "TP2_A", "source": "REVERSAL_EARLY", "side": "LONG",
+                        "outcome": "TP2_REACHED_AFTER_TP1", "candidate_time_utc": "2026-01-01T00:15:00+00:00",
+                        "candidate_context": {
+                            "snapshot_time_utc": "2026-01-01T00:15:00+00:00", "side": "LONG",
+                            "flow_alignment_state": "SUPPORT_MAJORITY", "structure_1h": "BULLISH_HH_HL",
+                            "structure_4h": "RANGE_OR_MIXED", "score": 70, "risk_reward_1": 1.8,
+                            "reversal_event_age_15m_bars": 1, "sweep_reclaim_evidence_state": "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION",
+                        },
+                    },
+                    {
+                        "setup_id": "TP1_ONLY_A", "source": "REVERSAL_EARLY", "side": "LONG",
+                        "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "candidate_time_utc": "2026-01-01T00:30:00+00:00",
+                        "candidate_context": {
+                            "snapshot_time_utc": "2026-01-01T00:30:00+00:00", "side": "LONG",
+                            "flow_alignment_state": "MIXED", "structure_1h": "BEARISH_LH_LL",
+                            "structure_4h": "RANGE_OR_MIXED", "score": 68, "risk_reward_1": 1.7,
+                            "reversal_event_age_15m_bars": 1, "sweep_reclaim_evidence_state": "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION",
+                        },
+                    },
+                    {
+                        "setup_id": "AFTER_TP1_STOP_A", "source": "BREAKOUT_RETEST", "side": "SHORT",
+                        "outcome": "TP1_THEN_STOP_BEFORE_TP2", "candidate_time_utc": "2026-01-01T00:45:00+00:00",
+                        "candidate_context": {
+                            "snapshot_time_utc": "2026-01-01T00:45:00+00:00", "side": "SHORT",
+                            "flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT", "structure_1h": "BEARISH_LH_LL",
+                            "structure_4h": "BEARISH_LH_LL", "score": 82, "risk_reward_1": 2.0,
+                        },
+                    },
+                    {
+                        "setup_id": "STOP_A", "source": "REVERSAL_EARLY", "side": "LONG",
+                        "outcome": "STOP_BEFORE_TP1", "candidate_time_utc": "2026-01-01T01:00:00+00:00",
+                        "candidate_context": {
+                            "snapshot_time_utc": "2026-01-01T01:00:00+00:00", "side": "LONG",
+                            "flow_alignment_state": "OPPOSITION_MAJORITY", "structure_1h": "BEARISH_LH_LL",
+                        },
+                    },
+                    {
+                        "setup_id": "LOOKAHEAD_A", "source": "REVERSAL_EARLY", "side": "LONG",
+                        "outcome": "TP2_REACHED_AFTER_TP1", "candidate_time_utc": "2026-01-01T01:15:00+00:00",
+                        "candidate_context": {
+                            "snapshot_time_utc": "2026-01-01T01:30:00+00:00", "side": "LONG",
+                            "flow_alignment_state": "SUPPORT_MAJORITY",
+                        },
+                    },
+                ]
+            }
+        }
+    }
+    result = build_entry_tp_outcome_signature_audit(sample)
+    assert result["case_count_by_outcome"]["TP2"] == 1, result
+    assert result["case_count_by_outcome"]["TP1_ONLY"] == 1, result
+    assert result["case_count_by_outcome"]["TP1_THEN_STOP"] == 1, result
+    assert result["case_count_by_outcome"]["STOP_BEFORE_TP1"] == 1, result
+    assert result["candidate_snapshot_invalid_or_lookahead_count"] == 1, result
+    tp2 = result["by_source_outcome"]["REVERSAL_EARLY|TP2"]
+    assert tp2["flow_support_count"] == 1 and tp2["structure_1h_aligned_count"] == 1, tp2
+    tp1_only = result["by_source_outcome"]["REVERSAL_EARLY|TP1_ONLY"]
+    assert tp1_only["structure_1h_alignment_counts"]["OPPOSED"] == 1, tp1_only
+
+
 def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
     """Compare strictly as-of 15M snapshots after TP1; outcome labels are retrospective only."""
     summary = report.get("summary") or {}
@@ -6383,6 +6746,7 @@ def render_existing_html(
     replay_accounting_audit: dict | None = None,
     reversal_quality_gate_audit: dict | None = None,
     tp1_continuation_audit: dict | None = None,
+    entry_tp_signature_audit: dict | None = None,
 ) -> str:
     collector_audit = collector_audit or {
         "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
@@ -6550,6 +6914,18 @@ def render_existing_html(
             raise ValueError("EFD panel boundary is missing for Reversal Quality Gate panel.")
         html = html.replace(EFD_PANEL_START, gate_panel + EFD_PANEL_START, 1)
 
+    entry_tp_panel = build_entry_tp_outcome_signature_panel(entry_tp_signature_audit or {})
+    if ENTRY_TP_SIGNATURE_PANEL_START in html:
+        entry_panel_start = html.find(ENTRY_TP_SIGNATURE_PANEL_START)
+        entry_panel_end = html.find(ENTRY_TP_SIGNATURE_PANEL_END, entry_panel_start)
+        if entry_panel_end < 0:
+            raise ValueError("Existing Entry TP outcome signature panel has no end boundary.")
+        html = html[:entry_panel_start] + entry_tp_panel + html[entry_panel_end + len(ENTRY_TP_SIGNATURE_PANEL_END):]
+    else:
+        if TP1_CONTINUATION_PANEL_START not in html:
+            raise ValueError("TP1 continuation panel boundary is missing for Entry TP signature panel.")
+        html = html.replace(TP1_CONTINUATION_PANEL_START, entry_tp_panel + TP1_CONTINUATION_PANEL_START, 1)
+
     tp1_panel = build_tp1_continuation_panel(tp1_continuation_audit or {})
     if TP1_CONTINUATION_PANEL_START in html:
         panel_start = html.find(TP1_CONTINUATION_PANEL_START)
@@ -6632,6 +7008,9 @@ def render_existing_html(
         SOURCE_STRUCTURE_SCHEMA,
         EFD_SCHEMA,
         REVERSAL_QUALITY_GATE_SCHEMA,
+        ENTRY_TP_SIGNATURE_SCHEMA,
+        'id="entryTpOutcomeSignaturePanel"',
+        'id="entryTpOutcomeSignatureSummary"',
         'id="reversalQualityGateSummary"',
         'id="candidateSnapshotCoverageSummary"',
     )
@@ -6955,6 +7334,7 @@ def main() -> None:
     manifest = json.loads(DATABASE_MANIFEST.read_text(encoding="utf-8-sig")) if DATABASE_MANIFEST.exists() else {}
 
     candidate_snapshot_recovery_audit = recover_candidate_contexts_from_replay_csv(report, csv_text)
+    entry_tp_signature_audit = build_entry_tp_outcome_signature_audit(report)
     tp1_continuation_audit = build_tp1_continuation_audit(report, csv_text)
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
@@ -6976,6 +7356,8 @@ def main() -> None:
     summary = report.setdefault("summary", {})
     summary["tp1_continuation_ohlc_audit"] = tp1_continuation_audit
     report.setdefault("research_audits", {})["tp1_continuation_ohlc_audit"] = tp1_continuation_audit
+    summary["entry_tp_outcome_signature_audit"] = entry_tp_signature_audit
+    report.setdefault("research_audits", {})["entry_tp_outcome_signature_audit"] = entry_tp_signature_audit
     summary["candidate_time_feature_comparison_audit"] = candidate_time_feature_comparison_audit
     summary["candidate_time_feature_walk_forward_audit"] = candidate_time_feature_walk_forward_audit
     report.setdefault("research_audits", {})["candidate_time_feature_walk_forward_audit"] = candidate_time_feature_walk_forward_audit
@@ -7015,6 +7397,16 @@ def main() -> None:
     metadata["replay_source_fingerprint_audit"] = source_fingerprint_audit
     metadata["replay_accounting_audit"] = replay_accounting_audit
     derived = metadata.setdefault("derived_replay_audits", {})
+    derived["entry_tp_outcome_signature_audit"] = {
+        "version": ENTRY_TP_SIGNATURE_SCHEMA,
+        "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_SIDE_AND_DISTINCT_TP_OUTCOME",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "status": entry_tp_signature_audit.get("status"),
+        "valid_candidate_snapshot_count": entry_tp_signature_audit.get("valid_candidate_snapshot_count", 0),
+        "case_count_by_outcome": entry_tp_signature_audit.get("case_count_by_outcome", {}),
+    }
     derived["tp1_continuation_ohlc_audit"] = {
         "version": TP1_CONTINUATION_SCHEMA,
         "method": "STRICT_AS_OF_POST_TP1_15M_CSV_SNAPSHOTS_WITH_RETROSPECTIVE_OUTCOME_LABELS",
@@ -7210,8 +7602,9 @@ def main() -> None:
     rendered = render_existing_html(
         source, html, profile, interaction_audit, candle_scope_audit,
         collector_audit, manifest_audit, source_fingerprint_audit, replay_accounting_audit,
-        reversal_quality_gate_audit, tp1_continuation_audit,
+        reversal_quality_gate_audit, tp1_continuation_audit, entry_tp_signature_audit,
     )
+    _self_test_entry_tp_outcome_signature_audit()
     _self_test_execution_outcome_markers()
     _self_test_chart_candle_scope_audit()
     rendered = inject_execution_outcome_markers(rendered, report)
@@ -7244,6 +7637,8 @@ def main() -> None:
         f"replay_accounting_status={replay_accounting_audit.get('status')}, "
         f"replay_accounting_failed={replay_accounting_audit.get('failed_check_count')}, "
         f"reversal_gate={reversal_quality_gate_audit.get('gate_decisions')}, "
+        f"entry_tp_signature_cases={entry_tp_signature_audit.get('valid_candidate_snapshot_count')}, "
+        f"entry_tp_signature_outcomes={entry_tp_signature_audit.get('case_count_by_outcome')}, "
         f"tp1_cases={tp1_continuation_audit.get('case_count')}, "
         f"tp1_snapshots_15m={tp1_continuation_audit.get('horizons', {}).get('15M', {}).get('eligible_snapshot_count')}, "
         f"tp1_snapshots_1h={tp1_continuation_audit.get('horizons', {}).get('1H', {}).get('eligible_snapshot_count')}, "
