@@ -344,3 +344,10 @@ The selected sample contains six SHORTs and only one LONG. It can help test the 
 6. Keep JSON/CSV output consistency and all diagnostics separate from Decision Engine V2.0.2 authority.
 
 **Status:** exporter committed to GitHub; not yet executed on the local Windows tool. No obstacle statistics or new exit policy is claimed as validated. No local Replay report, Engine V2.0.2, Entry, Stop, TP, or live execution behavior has been changed by this report update.
+
+## G. GitHub validation after the source commit
+
+- Validation workflow run #782 (`Validate Binance 1.0`): **success**; Python source compilation and the regression-test job completed successfully.
+- Replay enrichment workflow run #293 (`Enrich Binance Replay JSON audits`): **success**.
+- The enrichment workflow republished the existing Replay JSON as blob `4011dfdd17a27ba53abcaa6f30a8c59e144ba068`, but the new `selected_7_1m_path_export` field is not present yet. This confirms that enrichment is not a substitute for rerunning the historical Replay using the updated local application.
+- Next required local action: run `UPDATE_Binance_1.0.bat`, reopen with `START_Binance_1.0.bat`, and Replay the same window covering 2026-11-25 through 2026-12-25. Then verify the new field reports the seven setup IDs and the actual complete-path/candle counts before starting obstacle measurements.
