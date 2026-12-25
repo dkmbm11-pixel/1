@@ -425,3 +425,54 @@ The latest published snapshot advances the Replay cutoff to **2026-12-25 13:09:5
 The chart source references have been advanced to the current JSON/CSV blobs. The chart's selected 1M paths are unchanged, so the plotted seven-case price path data remains applicable. This is a chart/report synchronization, not a change to Engine V2.0.2, Entry, SL, TP, or live execution authority.
 
 **Current remaining research task:** measure the confirmed as-of 15M/1H/4H opposing obstacles and compare route/exit policies on the same seven paths. Do not infer obstacle breaks from wicks alone, and do not claim a new exit method validated until the per-obstacle audit is complete.
+
+
+---
+
+# Addendum 0.3 — Latest Replay refresh and seven-path recheck
+
+- Updated: 2026-12-25
+- Latest Replay cutoff: 2026-12-25 13:09:57.897 UTC
+- Current Replay JSON Git blob SHA: `0aba08ce3a588cc1330db610e1a2556537ef11f1`
+- Current Replay CSV Git blob SHA: `154db542ea32502251fa27296b30355f99a4ea8e`
+- Scope: the same seven fixed setup IDs only.
+- Engine: Binance Decision Engine V2.0.2; no production rule or authority change.
+
+## D. Recheck of the seven selected outcomes
+
+The refreshed Replay's selected-entry audit still returns the same seven classifications:
+
+| Setup UTC | Side | Latest Replay outcome |
+|---|---|---|
+| 27 Nov 08:44 | SHORT | TP2 |
+| 30 Nov 04:14 | SHORT | TP1; TP2 not reached within horizon |
+| 30 Nov 13:44 | SHORT | TP1; TP2 not reached within horizon |
+| 05 Dec 13:44 | LONG | Unresolved: neither TP1 nor SL within 8h |
+| 09 Dec 11:14 | SHORT | Stop before TP1 |
+| 10 Dec 20:44 | SHORT | TP2 |
+| 16 Dec 18:44 | LONG | TP2 |
+
+The refresh extends the Replay snapshot, but does not change the observed outcome of these seven historical paths. Do not reinterpret the 05-Dec case as a loss: its 8-hour path remained unresolved under the saved TP/SL rules.
+
+## E. Route-management implications retained from the 1M path review
+
+- **27 Nov SHORT:** TP2 was reached before the nearest confirmed opposing 4H pivot became a close-confirmed break. The runner should not be exited merely because price first wicks into the obstacle.
+- **30 Nov 04:14 SHORT:** price closed through and retested the nearby 4H support before later reaching TP1. A pause/retest at an obstacle is not automatically a full reversal.
+- **30 Nov 13:44 SHORT:** TP1 coincided with the major 4H support at 58,200.1. This remains the clearest case for protecting TP1 rather than assuming an uninterrupted extension to TP2.
+- **10 Dec SHORT and 16 Dec LONG:** both reached TP2 before the nearest opposing confirmed 4H pivot; preserving a runner was justified by the realized path.
+- **05 Dec LONG and 09 Dec SHORT:** neither failure/unresolved outcome is explained by a nearby 4H opposing pivot. Entry quality and follow-through/Flow deserve more attention than simply widening the obstacle map.
+
+These are observations from seven selected examples, not a validated exit rule. Full as-of-time 15M and 1H pivot inventories are still absent from the exported chart data, so the obstacle map is not yet a complete multi-timeframe route map.
+
+## F. Data integrity and execution caveat
+
+- Replay accounting audit: PASS, 17/17 arithmetic reconciliation checks.
+- CSV OHLC integrity audit: PASS, 2,932 unique 15M rows, no duplicate/out-of-order/invalid OHLC rows or timestamp gaps in the exported CSV.
+- Collector freshness: FRESH_SUCCESS; latest recorded Collector capture 13:06:09 UTC, before the 13:09:57 Replay cutoff. The current snapshot reports 640 inserted rows across 10 datasets.
+- Required Replay inputs: READY, 11/11 applicable inputs.
+- The chart's selected-entry audit still reports zero verified exchange fills. Entry and outcome remain conservative OHLC proxies; fees, spread, slippage, queue position and partial fills are not fully modeled.
+- Accounting/CSV PASS confirms internal consistency, not strategy profitability, exchange authenticity or independent out-of-sample validation.
+
+## G. Next research task
+
+Keep the seven setups fixed. Complete the missing as-of-time 15M/1H opposing-pivot inventory, then run a paired 1M exit-policy comparison on these same seven paths: baseline TP1/TP2, TP1 protection at a coincident major obstacle, and a runner managed by closed-15M structure. Preserve same-candle ambiguity and do not change Engine V2.0.2 until the comparison is independently validated.
