@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_1.0`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_1.1`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
@@ -1343,3 +1343,81 @@ Minimum no-lookahead acceptance checks:
 ### U6. Status and limits
 
 This is an implementation-readiness report only. No source-code module or UI was changed; no local Windows app was run; no new market data was collected; no Replay engine rerun; no JSON/CSV/HTML chart rebuild; no V2.0.2, Entry, Stop, TP or live-authority change. The selected seven remain the only trade cases in this report.
+
+
+---
+
+## V. Merge same-direction signals into two SHORT trend campaigns and select the primary Entry — 2026-12-26
+
+### V1. Campaign grouping
+
+The user's grouping is applied as two same-direction SHORT campaigns. This is a campaign-level view; the original setup IDs and attempt outcomes remain intact underneath it.
+
+| Campaign | Included selected setups | Direction | Campaign-level interpretation |
+|---|---|---|---|
+| A — 27-Nov to 30-Nov | 27-Nov 08:44; 30-Nov 04:14; 30-Nov 13:44 UTC | SHORT | One broader downward campaign with one early primary entry and two later same-direction re-entry candidates. |
+| B — 09-Dec to 10-Dec | 09-Dec 11:14; 10-Dec 20:44 UTC | SHORT | One broader downward campaign with a failed first attempt on 09-Dec and a fresh, accepted re-entry on 10-Dec. |
+
+Campaign grouping does **not** mean the market was a single uninterrupted trade. The 27-Nov position had already reached TP2 before the later 30-Nov candidates; 09-Dec was stopped before the fresh 10-Dec candidate. Each new position still requires its own Entry, Stop and risk accounting.
+
+### V2. Campaign A — select 27-Nov 08:45 UTC as the primary Entry
+
+| Candidate | Estimated Entry | Original Stop | TP1 | TP2 | Planned R to TP1 / TP2 | Observed 8h result | Maximum adverse excursion |
+|---|---:|---:|---:|---:|---:|---|---:|
+| 27-Nov 08:44 | **61,726.69** | 62,249.36 | 60,438.00 | 59,943.64 | **2.466R / 3.411R** | TP2 | **0.195R** |
+| 30-Nov 04:14 | 60,311.09 | 60,680.57 | 59,121.00 | 58,784.23 | 3.221R / 4.132R | TP1 only | 0.814R |
+| 30-Nov 13:44 | 59,250.60 | 59,939.40 | 58,200.10 | 57,292.20 | 1.525R / 2.843R | TP1 only | 0.447R |
+
+**Primary selection: 27-Nov 08:45 UTC, estimated SHORT Entry 61,726.69.**
+
+Reasons:
+- It captures the earliest and highest of the three selected SHORT Entry prices.
+- The first post-candidate 15M close was only +0.064R favourable and did not yet close below candidate LOW 61,670. The next closed 15M candle confirmed at +30m, at 61,657.8 (+0.132R from the original Entry). This shows the early Entry could be retained while acceptance was allowed to arrive later.
+- Maximum adverse excursion in the saved 1M path was only 0.195R.
+- TP1 was touched at 14:38:59 UTC and TP2 at 14:42:59 UTC. The full 8h path reached about +5.695R MFE.
+- Waiting for the +30m confirmation price 61,657.8, while keeping the same original Stop and targets, reduces planned R:R to about 2.062R at TP1 and 2.898R at TP2, versus 2.466R / 3.411R for the early Entry.
+
+The 30-Nov 04:14 candidate has the highest *planned* R:R in Campaign A, but the realized OHLC path required 0.814R adverse excursion and reached TP1 only. The 30-Nov 13:44 candidate had a smaller 0.447R adverse excursion and also reached TP1 only. They remain useful later re-entry observations, but neither replaces the 27-Nov primary Entry when selecting one anchor for this campaign. Under a strict one-primary-position policy, do not stack both 30-Nov signals on top of the already completed 27-Nov campaign trade.
+
+### V3. Campaign B — 09-Dec is the failed attempt; select 10-Dec 20:45 UTC as the fresh re-entry
+
+| Candidate | Estimated Entry | Original Stop | TP1 | TP2 | Planned R to TP1 / TP2 | Observed 8h result | First post-candidate 15M close |
+|---|---:|---:|---:|---:|---:|---|---|
+| 09-Dec 11:14 | 48,481.53 | 48,704.06 | 47,282.60 | 47,093.84 | 5.388R / 6.236R | Stop before TP1 | -0.844R; not accepted |
+| **10-Dec 20:44** | **47,385.39** | **47,624.51** | **46,815.10** | **46,598.99** | **2.385R / 3.289R** | **TP2** | **+0.304R; accepted** |
+
+**Primary fresh re-entry: 10-Dec 20:45 UTC, estimated SHORT Entry 47,385.39.**
+
+Reasons:
+- The 09-Dec candidate had only 1/4 Flow alignment. Its first 15M close was 48,669.4 (-0.844R), still above candidate LOW 48,504; it never earned a closed-15M acceptance before the original Stop was touched.
+- On 10-Dec a distinct new Sweep-Reclaim candidate appeared. Flow alignment was 3/4, and its first post-candidate 15M close was 47,312.7 (+0.304R) and strictly below candidate LOW 47,380.
+- TP1 was touched at 23:00:59 UTC and TP2 at 03:00:59 UTC on 11-Dec. The saved path reached about +4.284R MFE.
+- Waiting until the first 15M confirmation close at 47,312.7 with the same Stop/targets lowers planned R:R to approximately 1.596R at TP1 and 2.289R at TP2, versus 2.385R / 3.289R for the early Entry.
+
+Do not erase the 09-Dec loss when grouping the campaign. At one initial risk unit for each attempt, the two attempts are approximately:
+- Original 09-Dec Stop (-1.000R) plus 10-Dec TP2 (+3.289R) = **+2.289R gross** across two separate attempts.
+- If a hypothetical 09-Dec Defensive Review had closed at the first 15M close (-0.844R), followed by 10-Dec TP2 (+3.289R), the sum would be **+2.445R gross**.
+These are price-only counterfactual sums in each trade's own R unit. They are not net P&L, verified fills or evidence that the defensive exit was executable.
+
+### V4. Consolidated Entry rule to test
+
+Use one campaign ID for same-direction candidates that belong to the same broader directional move, while preserving every setup attempt and its outcome.
+
+1. **Primary Entry:** prefer the earliest fresh Sweep-Reclaim candidate that has a viable original plan and acceptable Entry-to-Stop geometry. Keep the early Entry lane; do not automatically delay Entry until the 15M confirmation candle.
+2. **Continuation state:** use the next closed 15M acceptance beyond the candidate edge to grade whether to hold the planned runner. It is not a retroactive Entry and does not erase an earlier candidate's risk.
+3. **Failed attempt:** if the first 15M close does not accept and is already at or below -0.50R adverse, enter DEFENSIVE REVIEW. A Stop/failure remains in the campaign ledger.
+4. **Re-entry:** allow a later same-direction Entry only after a **new, distinct** Sweep-Reclaim candidate is generated after the prior attempt has ended, and it independently satisfies the as-of Entry plan. The 10-Dec setup is the selected example. Do not average down or reuse the stopped 09-Dec plan.
+5. **Duplicate control:** signals from the same campaign are not automatically multiple full-size trades. Keep one active position per campaign unless a separately tested scale-in/re-entry rule authorizes otherwise. After TP2, later same-direction signals are classified as new re-entry candidates, not added retrospectively to the completed trade.
+
+### V5. Consolidated selection
+
+- **Campaign A primary:** 27-Nov 08:45 UTC SHORT @ 61,726.69; SL 62,249.36; TP1 60,438.00; TP2 59,943.64.
+- **Campaign B fresh re-entry:** 10-Dec 20:45 UTC SHORT @ 47,385.39; SL 47,624.51; TP1 46,815.10; TP2 46,598.99.
+- **09-Dec remains a failed first attempt** in Campaign B; it is not silently dropped.
+- The 30-Nov candidates remain later same-direction re-entry observations in Campaign A; they are not counted as three independent campaigns.
+
+This selection is supported by the seven selected development cases only. It is a retrospective research comparison, not an independently validated live strategy. Planned Entry prices are conservative OHLC proxies; there are zero verified exchange fills. Fees, spread, slippage, funding, partial fills and queue priority are not included.
+
+### V6. Status
+
+Research report only. No Replay rerun; no JSON, CSV, or chart rebuild in this section; no Decision Engine V2.0.2, Entry, Stop, TP, candidate authority or live behavior change. The scope remains only the same seven selected setups.
