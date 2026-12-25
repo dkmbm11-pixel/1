@@ -1,9 +1,9 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.1`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.2`
 - Date: 2026-12-25
-- Source Replay JSON SHA: `621116ea6bdb74943f06dff78eef7aa78c7c3a5b`
-- Source Replay CSV SHA: `aa4c270d039a6ac9fc4db8e9b4f928da975d0344`
+- Source Replay JSON Git blob SHA: `607894d192f7edf899ede6765b4a01d968f95c7b`
+- Source Replay CSV Git blob SHA: `906b93170339e4de19b109def6274d515a6ad0e4`
 - Engine: Binance Decision Engine V2.0.2
 - Scope: ONLY the seven explicitly selected setup IDs below.
 - Status: diagnostic / research only. No Engine V2.0.2, candidate, Entry, Stop, TP, or live-authority change.
@@ -336,18 +336,74 @@ The selected sample contains six SHORTs and only one LONG. It can help test the 
 
 ## F. Next validation after local Replay export
 
-1. Confirm the new JSON reports exactly seven selected IDs, seven complete 1M paths, 3,360 candles total, no missing setup IDs, and no timestamp gaps. The expected 3,360 count is a check for this current seven-case/eight-hour cohort; if data coverage differs, report the observed result instead of forcing it.
+1. **COMPLETED in the current published snapshot:** exactly seven selected IDs, seven complete 1M paths, 3,360 candles total, no missing setup IDs, and 480 observed minutes per setup. The 15M CSV has 2,930 rows and its timestamp/OHLC reconciliation passes.
 2. Derive the as-of 15M/1H/4H obstacle map with strict pivot confirmation timestamps.
 3. Produce a per-setup route table showing each obstacle, first touch, rejection/break/retest, distance in R, and whether TP1 or TP2 was subsequently reached.
 4. Separate an obstacle that only slows price from one that genuinely prevents TP1/TP2 in the observed path.
 5. Compare hold-to-target against partial-at-obstacle / runner-after-break policies on the same path, with same-candle ambiguity and transaction-cost assumptions stated.
 6. Keep JSON/CSV output consistency and all diagnostics separate from Decision Engine V2.0.2 authority.
 
-**Status:** exporter committed to GitHub; not yet executed on the local Windows tool. No obstacle statistics or new exit policy is claimed as validated. No local Replay report, Engine V2.0.2, Entry, Stop, TP, or live execution behavior has been changed by this report update.
+**Status:** the 1M path exporter is now present in the published Replay JSON and chart. The seven selected paths are complete, but the confirmed 15M/1H obstacle inventory and route-policy comparison remain unfinished. This report update does not change Engine V2.0.2, Entry, Stop, TP, or live execution authority.
 
-## G. GitHub validation after the source commit
+## G. Latest Replay snapshot validation — 2026-12-25
 
-- Validation workflow run #782 (`Validate Binance 1.0`): **success**; Python source compilation and the regression-test job completed successfully.
-- Replay enrichment workflow run #293 (`Enrich Binance Replay JSON audits`): **success**.
-- The enrichment workflow republished the existing Replay JSON as blob `4011dfdd17a27ba53abcaa6f30a8c59e144ba068`, but the new `selected_7_1m_path_export` field is not present yet. This confirms that enrichment is not a substitute for rerunning the historical Replay using the updated local application.
-- Next required local action: run `UPDATE_Binance_1.0.bat`, reopen with `START_Binance_1.0.bat`, and Replay the same window covering 2026-11-25 through 2026-12-25. Then verify the new field reports the seven setup IDs and the actual complete-path/candle counts before starting obstacle measurements.
+The latest published Replay pair covers 2026-11-25 00:00 UTC through 2026-12-25 12:35:29 UTC. The final recorded 15M replay bar is 2026-12-25 12:29:59.999 UTC. Engine remains Binance Decision Engine V2.0.2.
+
+### G1. Export and JSON/CSV consistency
+
+- Selected scope: exactly the seven setup IDs in Section 1.
+- Selected 1M path export: 7/7 complete paths, 480 candles per setup, 3,360 USD-M Futures 1M candles total; no missing setup IDs.
+- Export policy: only closed 1M candles whose close time is strictly later than the estimated Entry candle close. The Entry-touch candle is excluded; no interpolation is used.
+- 15M CSV: 2,930 data rows, matching the JSON replay-bar count. First and last timestamps match JSON. The 481-column CSV contains OHLC fields.
+- `CSV_OHLC_INTEGRITY_AUDIT_1.0`: PASS; zero duplicate timestamps, invalid timestamps, out-of-order rows, invalid OHLC rows, close mismatches, or missing 15M intervals.
+- `REPLAY_ACCOUNTING_AUDIT_1.0`: PASS, 17/17 arithmetic/reconciliation checks. These checks do not independently prove historical exchange fills or strategy profitability.
+
+### G2. Updated seven-path outcome audit
+
+The following first-touch checks were recalculated from the exported 1M OHLC candles after the estimated Entry. “Bar index” is the zero-based position in the exported path; the UTC timestamp is the candle close time.
+
+| Setup (UTC) | Side | First observed outcome | First touch |
+|---|---|---|---|
+| 2026-11-27 08:44 | SHORT | TP2 after TP1 | TP1 bar 352 — 2026-11-27 14:38:59.999 UTC; TP2 bar 356 — 14:42:59.999 UTC |
+| 2026-11-30 04:14 | SHORT | TP1, no TP2 within 8h | TP1 bar 472 — 2026-11-30 12:08:59.999 UTC |
+| 2026-11-30 13:44 | SHORT | TP1, no TP2 within 8h | TP1 bar 332 — 2026-11-30 19:18:59.999 UTC |
+| 2026-12-05 13:44 | LONG | No TP1 or SL within 8h | Neither barrier touched |
+| 2026-12-09 11:14 | SHORT | Stop before TP1 | Stop bar 14 — 2026-12-09 11:30:59.999 UTC |
+| 2026-12-10 20:44 | SHORT | TP2 after TP1 | TP1 bar 134 — 2026-12-10 23:00:59.999 UTC; TP2 bar 374 — 2026-12-11 03:00:59.999 UTC |
+| 2026-12-16 18:44 | LONG | TP2 after TP1 | TP1 bar 348 — 2026-12-17 00:34:59.999 UTC; TP2 bar 410 — 2026-12-17 01:36:59.999 UTC |
+
+Summary: 3 TP2, 2 TP1-only, 1 Stop-before-TP1, and 1 unresolved within the eight-hour observation window. No selected path has SL and TP1 first touched in the same 1M candle. These are OHLC touch outcomes based on estimated Entry prices, not verified fills.
+
+Full-window MFE/MAE in R, recalculated from each exported 480-minute path:
+
+| Setup (UTC) | MFE | MAE |
+|---|---:|---:|
+| 2026-11-27 08:44 SHORT | 5.6952R | 0.1952R |
+| 2026-11-30 04:14 SHORT | 3.6911R | 0.8144R |
+| 2026-11-30 13:44 SHORT | 2.0610R | 0.4474R |
+| 2026-12-05 13:44 LONG | 2.1036R | 0.4585R |
+| 2026-12-09 11:14 SHORT | 0.2702R | 11.7866R |
+| 2026-12-10 20:44 SHORT | 4.2836R | 0.6278R |
+| 2026-12-16 18:44 LONG | 3.9364R | 0.0000R |
+
+MAE is measured across the complete eight-hour path, including price action after a Stop touch. In particular, the 2026-12-09 SHORT's 11.7866R is post-stop adverse travel, not a loss that a correctly honored Stop should realize. The 2026-12-16 LONG never traded below estimated Entry in the observed path.
+
+### G3. Source, accounting, and freshness controls
+
+- Replay source revision: the saved local main-source SHA matches the current repository source. The consumed Decision Engine and Market Database source fingerprints also match.
+- Source fingerprint audit: `PASS_WITH_UNUSED_MISMATCH`; the only mismatch is `binance_vision_archive.py`, explicitly marked `NOT_USED`. No consumed-source mismatch is reported.
+- Required Replay input coverage: READY, 11/11 applicable inputs.
+- Database row lineage: 37,621 consumed SQLite OHLCV rows have exact capture-run linkage; no unlinked or unproven rows were reported. This does not prove that rows captured after the latest manifest sync were consumed.
+- Freshness warning: latest Collector success was 2026-12-25 09:28:42 UTC (16:28:42 Vietnam), about 193 minutes before the Replay cutoff; the stale threshold is 90 minutes. The database manifest was last updated 09:31:44 UTC, about 184 minutes before the Replay cutoff. Newer data after that manifest cutoff is UNKNOWN / NOT PROVEN.
+- Overall market context remains `PARTIAL_MARKET_CONTEXT`; the Replay input coverage being READY does not mean every optional historical context source is complete.
+
+### G4. Chart and remaining work
+
+The current `BTCUSDT_TOP_BOTTOM_7_SETUP.html` contains all seven selected setup IDs and references the current JSON Git blob `607894d192f7edf899ede6765b4a01d968f95c7b` and CSV Git blob `906b93170339e4de19b109def6274d515a6ad0e4`. The chart is synchronized with this Replay pair; it did not require a rebuild for this update.
+
+What remains unresolved:
+1. Build the full as-of 15M/1H/4H obstacle list, with each pivot's confirmation timestamp; the current CSV supplies 15M/1H structure states but not a complete pivot inventory for those timeframes.
+2. Measure obstacle distance in R, first touch, wick/close break, retest, and subsequent TP1/TP2 outcome for each of the same seven paths.
+3. Compare hold, partial-at-obstacle, and runner-after-confirmed-break exits on identical paths, with same-candle ambiguity and costs specified. No new exit policy is validated yet.
+
+**Next local data-refresh action:** because Collector freshness is STALE, run Collector in the Windows Binance 1.0 tool, then run Replay again over the same 2026-11-25 to 2026-12-25 window and republish the JSON/CSV pair. The GitHub chart and this report do not update the local Windows application by themselves. Do not change Decision Engine V2.0.2 or its Entry/SL/TP authority on the basis of this seven-case sample.
