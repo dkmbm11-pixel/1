@@ -528,3 +528,59 @@ The best current hypothesis for these seven cases is:
 **Entry → map the nearest confirmed opposing 4H pivot → treat 1M wick/reclaim as a warning, not an exit → require closed 15M evidence to confirm a break → use 1H structure/persistence to test runner invalidation → protect TP1/TP2 when the target is at or just before the next 4H obstacle.**
 
 This is a research hypothesis, not a validated production rule. The full 15M/1H pivot inventory, a same-path comparison of partial-at-TP1 / TP2 / runner-trail exits, and fee/spread/slippage assumptions remain outstanding. No candidate eligibility, Engine V2.0.2 authority, Entry, Stop, or TP behavior is changed by this report.
+
+
+---
+
+## J. 15M / 1H pivot route and false-exit audit — 2026-12-25
+
+This diagnostic extends the obstacle map for the same seven selected setups. It does not alter the reversal candidate, Engine V2.0.2, Entry, Stop, TP, or live authority.
+
+### J1. Construction and no-lookahead rules
+
+- Source: the current 2,932-row, closed-15M Replay CSV and the seven embedded 480-candle 1M OHLC paths in the selected-entry HTML chart.
+- 15M pivots: two-left / two-right swing test. 1H bars are reconstructed from four consecutive closed 15M bars, then the same two-left / two-right test is applied.
+- A pivot is eligible at candidate time only when the second right-hand candle has closed no later than the candidate timestamp. All pivot levels listed below satisfy this as-of rule.
+- The route test begins after the estimated Entry. It records the first 1M wick touch, first subsequent timeframe close through the level, and first later retest. It is restricted to the eight-hour path; no later retests are imported.
+- SHORT support pivots are lows below Entry; LONG resistance pivots are highs above Entry. Distance is measured from estimated Entry in units of the original Entry-to-Stop risk.
+- These are diagnostic fractal pivots, not a claim that they reproduce the Engine's internal 15M/1H swing hierarchy. The existing 4H obstacle audit remains the major-structure reference.
+
+### J2. Nearest as-of 15M and 1H obstacle on each path
+
+| Setup UTC | Side | Nearest 15M obstacle | First 15M reaction | Nearest 1H obstacle | First 1H reaction |
+|---|---|---:|---|---:|---|
+| 27 Nov 08:44 | SHORT | 61,620 · 0.20R | Touch 09:47; close below 09:59; retest closed back above 10:14; two adverse 15M closes, then re-break below 10:44. TP2 14:42. | 60,438 · 2.47R | Same level as TP1. Touch at TP1 14:38; first 1H close below 14:59, after TP2 had already touched. |
+| 30 Nov 04:14 | SHORT | 60,262.4 · 0.13R | Touch 04:19; close below 04:29; retest closed above 04:44; three adverse 15M closes, then re-break below 05:29. TP1 12:08. | 59,916.6 · 1.07R | Touch 07:20; 1H close below 07:59; no retest inside the eight-hour path. TP1 12:08. |
+| 30 Nov 13:44 | SHORT | 59,218 · 0.05R | Touch 13:46; close below 13:59; adverse retest 14:44; re-break below 14:59. TP1 19:18. | 59,211 · 0.06R | Touch 13:46; close below 13:59; first retest 14:59 closed below the level (held in trade direction). TP1 19:18. |
+| 05 Dec 13:44 | LONG | 44,900 · 2.02R | Touched 17:43; no 15M close above within eight hours. Neither TP1 nor Stop was reached. | 45,399.9 · 2.43R | Not touched; this 1H pivot is exactly the planned TP1 price. |
+| 09 Dec 11:14 | SHORT | 48,108 · 1.68R | Not touched before Stop. | 47,282.6 · 5.39R | Not touched before Stop. Stop occurred at 11:30, so the mapped support was not the cause of failure. |
+| 10 Dec 20:44 | SHORT | 47,380.4 · 0.02R | Touch 20:50; close below 20:59; adverse retest 21:14; re-break below 21:29. TP1 23:00; TP2 03:00. | 47,282.6 · 0.43R | Touch 20:51; 1H close below 22:59; adverse retest 00:59; re-break below 01:59. TP1 was already reached; TP2 followed at 03:00. |
+| 16 Dec 18:44 | LONG | 43,064.9 · 0.06R | Touch 18:46; 15M close above 18:59; no retest inside the path. TP1 00:34; TP2 01:36. | 43,912.1 · 1.49R | Touch 20:04; 1H close above 21:59; adverse retest 22:59; re-break above 23:59. TP1 00:34; TP2 01:36. |
+
+### J3. What would have gone wrong with a naive pivot exit
+
+A counterfactual exit at the **first adverse retest close on 15M** would have exited four later TP1/TP2 winners too early:
+- 27 Nov SHORT: about +0.18R at the retest close, versus the path later reaching TP2.
+- 30 Nov 04:14 SHORT: about +0.04R, versus later reaching TP1.
+- 30 Nov 13:44 SHORT: about -0.20R, versus later reaching TP1.
+- 10 Dec SHORT: about -0.16R, versus later reaching TP2.
+
+A counterfactual exit at the **first adverse retest close on 1H** would also have been premature on two TP2 winners:
+- 10 Dec SHORT: about +0.22R at the 00:59 retest close, after TP1 but before TP2; price then re-broke below the pivot at 01:59 and reached TP2 at 03:00.
+- 16 Dec LONG: about +1.46R at the 22:59 retest close, before TP1; price re-broke above the pivot at 23:59 and subsequently reached both TP1 and TP2.
+
+These R values are illustrative close-price exits on the historical OHLC path, not executable fills and not net of fees/slippage.
+
+### J4. Research conclusions
+
+1. **Do not use a raw 15M pivot touch or first retest as a runner exit.** The four false-exit examples show that even two or three adverse 15M closes around a very near-entry micro pivot can reverse again and continue toward the planned target.
+2. **A single 1H adverse retest is also not sufficient by itself.** Both 10-Dec SHORT and 16-Dec LONG had one adverse 1H retest before later re-breaking in the original direction and reaching TP2.
+3. **Separate micro pivots from meaningful route obstacles.** The nearest 15M/1H pivots were only 0.02R–0.20R away in several cases. They were useful for describing immediate price friction, but not reliable standalone exit levels.
+4. **The 05-Dec LONG is the clearest resistance example.** Price touched the 44,900 15M resistance at 2.02R but did not produce a 15M close above it during the eight-hour path; planned TP1 at 45,399.9 was not reached. This is a candidate for testing partial protection after a failed close-through, not proof of a universal exit.
+5. **Keep the hierarchy:** 15M for timing/short-term reaction; 1H for persistence and local structure; 4H for the major route obstacle. Even this hierarchy needs a paired path test before it becomes a rule.
+
+### J5. Current working method after this audit
+
+**Entry → pre-map 1H/4H opposing pivots confirmed at Entry → treat near-entry 15M pivots as minor friction → at an obstacle distinguish wick touch, closed-bar break, and retest → do not exit on one adverse reclaim → look for a sustained 1H structural failure or a failed re-break → protect TP1/TP2 when the target is at or just before the next major 4H obstacle.**
+
+This remains a research hypothesis from seven selected examples. It does not establish an optimal number of confirmation bars, partial-exit percentage, or trailing-stop formula. The next required test is a paired 1M path simulation of hold-to-target versus partial protection at a major obstacle and runner exit only after sustained 1H failure, with fees, spread, slippage, and same-candle ambiguity stated. No production rule is promoted.
