@@ -1,11 +1,15 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.3`
-- Date: 2026-12-25
-- Source Replay JSON Git blob SHA: `0aba08ce3a588cc1330db610e1a2556537ef11f1`
-- Source Replay CSV Git blob SHA: `154db542ea32502251fa27296b30355f99a4ea8e`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.4`
+- Date: 2026-12-26
+- Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
+- Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
+- Source Replay CSV Git blob SHA: `ef7d35520aee8c4472b02a4006262037b99e0cb3`
 - Engine: Binance Decision Engine V2.0.2
 - Scope: ONLY the seven explicitly selected setup IDs below.
+- Selected 7 chart HTML Git blob SHA: `d969cd3d2471dfe06d93e011a21e9e57edb03d54`
+- Replay input fingerprint: `d132a657f418e607a432cd1022ad6e7f6e0b643c8e9e38a0282896df2b775d31`
+- Latest 1M path export: 7/7 complete; 1,680 pre-candidate candles + 3,360 post-Entry candles.
 - Status: diagnostic / research only. No Engine V2.0.2, candidate, Entry, Stop, TP, or live-authority change.
 
 ## 1. Fixed scope
@@ -866,3 +870,81 @@ The 25% starter / 75% add-on at 50% pullback has the highest ratio per deployed 
 ### N6. Limits
 
 These are gross scenario returns from selected OHLC paths, not executable P&L or an independent out-of-sample result. There are zero verified exchange fills. Fees, funding, spread, slippage, queue position, partial-fill behavior, and actual order execution are not modeled. The post-8h extension is 15M OHLC, not 1M/tick data. The cohort is a fixed, deliberately selected development sample; the apparent performance differences are not statistically validated.
+
+
+---
+
+## O. Four-hour pre-candidate 1M path study — 2026-12-26
+
+### O1. Data integrity and scope
+
+This addendum uses the latest Replay snapshot only and the same seven setup IDs in Section 1. It does not add other candidates.
+
+- Replay window: `2026-11-25T00:00:00Z` to `2026-12-25T14:56:50.669Z`.
+- Engine: Binance Decision Engine V2.0.2; input fingerprint: `d132a657f418e607a432cd1022ad6e7f6e0b643c8e9e38a0282896df2b775d31`.
+- Selected export schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`.
+- All seven setup IDs match the fixed scope; `missing_setup_ids=[]`.
+- Pre-candidate path: 240 contiguous closed 1M candles per setup, ending exactly at candidate time: 7/7 complete, 1,680 candles total, zero gaps.
+- Post-Entry path: 480 closed 1M candles per setup: 7/7 complete, 3,360 candles total.
+- Every saved candidate snapshot has `lookahead_safe=true`, `snapshot_age_ms=0`; the pre-candidate export uses only bars with `close_time_ms <= candidate_time_ms`.
+- Event 15M OHLC below is reconstructed from its 15 closed 1M candles. Candidate 15M OHLC is reconstructed from the 15 closed 1M candles ending at the candidate timestamp. This makes the candle definitions explicit and reproducible.
+
+The current HTML chart was regenerated from this Replay JSON and embeds all 5,040 selected 1M candles. The chart shows Candidate, estimated Entry, SL, TP1 and TP2; it is a diagnostic artifact, not a live chart.
+
+### O2. Event candle → candidate candle
+
+For SHORT, sweep depth is event high minus the event reference and reclaim distance is reference minus event close. For LONG, sweep depth is reference minus event low and reclaim distance is event close minus reference. Candidate close location is measured toward the intended reversal direction: `(high-close)/(high-low)` for SHORT and `(close-low)/(high-low)` for LONG. Candidate body % is absolute body divided by the candidate candle range.
+
+| Setup UTC | Side | Event age | Sweep depth | Reclaim close | Event close → candidate close in trade direction | Candidate close location | Candidate body % | 8h OHLC result |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 27 Nov 08:44 | SHORT | 1 bar | 324.0 | 71.6 | +56.3 | 43.4% | 37.4% | TP2 |
+| 30 Nov 04:14 | SHORT | 1 bar | 37.0 | 182.5 | +68.2 | 98.5% | 39.6% | TP1 only |
+| 30 Nov 13:44 | SHORT | 3 bars | 133.9 | 182.2 | +305.2 | 90.0% | 87.8% | TP1 only |
+| 05 Dec 13:44 | LONG | 1 bar | 294.2 | 207.1 | +362.6 | 84.6% | 38.2% | No TP1/SL within 8h |
+| 09 Dec 11:14 | SHORT | 1 bar | 15.4 | 89.6 | +33.1 | 93.4% | 19.4% | Stop before TP1 |
+| 10 Dec 20:44 | SHORT | 1 bar | 11.7 | 133.1 | +36.8 | 80.3% | TP2 |
+| 16 Dec 18:44 | LONG | 1 bar | 33.2 | 156.4 | +314.4 | 93.1% | TP2 |
+
+Price distances in this table are BTCUSDT price units, not R. All seven event candles satisfy the directional reclaim definition: each SHORT event candle traded above its reference and closed below it; each LONG event candle traded below its reference and closed above it. The sweep price is the event candle's 1M-reconstructed high (SHORT) or low (LONG) in all seven cases.
+
+Six candidates are one closed 15M bar after their reversal event; 30-Nov 13:44 SHORT is three bars after its event (two intervening 15M candles). All seven candidate 15M candles close in the intended direction relative to the event candle close. This is useful as an event-to-candidate sequence description, but it is not by itself a sufficient entry filter.
+
+### O3. What the 1M evidence supports
+
+**A. Sweep → reclaim is the most consistent event-level feature in this cohort.** All 7/7 have an event candle that takes the sweep level and closes back through the recorded reference in the reversal direction. This is the clearest common event definition in the selected sample. It should be preserved as the first stage of the reversal lane.
+
+**B. A following directional 15M close is useful, but not enough to validate the trade alone.** All seven candidates show a favorable close versus the event candle close, yet 09-Dec SHORT still stops before TP1. The saved follow-through audit remains more discriminating: six of seven later receive the separate closed-15M break beyond the candidate candle extreme; those six are the six paths that reached +1R before -1R in the saved 1M path study. 09-Dec is the sole unconfirmed case and stopped first. This association is descriptive on seven selected examples, not a proven causal rule.
+
+**C. Do not impose a hard candidate-candle body or close-location threshold.**
+- 27-Nov SHORT reached TP2 even though its candidate close location was only 43.4%; a rule requiring 70% or 80% would discard a winner.
+- 09-Dec SHORT closed at 93.4% toward its intended direction, yet stopped before TP1. A strong close location is not sufficient confirmation.
+- 10-Dec SHORT reached TP2 with a 25.5% body/range ratio, so a large-body requirement would also risk excluding a winner.
+These measurements are worth retaining as quality descriptors, not hard gates.
+
+**D. The four-hour background often moves against the eventual reversal.** Six of the seven 4h pre-candidate windows have a net close-to-close move against the eventual trade direction; 10-Dec SHORT is the exception. The window range varies substantially: approximately 0.89% to 10.15%, with 05-Dec LONG in the extreme-volatility window. The selected reversals therefore arise across different volatility conditions and often while higher-timeframe structure remains opposed. A universal 4h trend-alignment or fixed-range veto would not fit this cohort.
+
+**E. Weak Flow alone is not a sufficient veto.** 05-Dec LONG has only 1/4 Flow alignment but later receives follow-through and records 2.1036R MFE in the first 8h without touching TP1 or SL. 09-Dec SHORT also has 1/4 alignment, but lacks the later follow-through and stops first. In this pair, follow-through differentiates the path better than the initial Flow count alone. Keep Flow as a risk/position-quality modifier; do not turn 1/4 into an automatic rejection.
+
+### O4. Updated working sequence to test
+
+This remains a research sequence, not a live-authority change:
+
+1. **Event / pre-alert:** use a closed 15M Spring-Reclaim (LONG) or UTAD-Reclaim (SHORT): sweep beyond the event reference, then close back through the reference with directional rejection confirmed. Record the sweep extreme and reference separately.
+2. **Early candidate:** wait for the following eligible closed 15M candidate candle, preserving the current V2 candidate/plan logic. Record its full 15M OHLC, close location, body %, and move from the event close. Do not demand a minimum body % or close-location % from this seven-case sample.
+3. **Confirmation lane:** require the later closed 15M candle to close strictly beyond the candidate candle high (LONG) or low (SHORT). The candidate candle itself cannot confirm. The six confirmed cases and the one 09-Dec failure support testing this as an add-on / risk-escalation gate, not as a reason to rewrite the original event timestamp retrospectively.
+4. **Entry participation:** retain the early-entry comparison so fast reversals are not missed. Test conditional add-ons only after follow-through and only if the pullback is reached before TP1/Stop and the remaining plan still meets its R:R floor. The existing true split-position test found that none of the nine hybrid variants beat the full-risk early-only gross total on this fixed sample; therefore do not promote a fixed starter/add-on split.
+5. **Management:** keep the existing TP1/runner tests as shadow scenarios. Do not infer the best allocation or stop movement from the pre-candidate candles. The earlier Addenda L–N results remain same-cohort gross OHLC scenarios, not out-of-sample validation.
+
+### O5. What this changes — and what it does not
+
+This update improves the evidence available to analyze the *formation* of the seven selected reversals. It does not change the recorded seven outcomes, candidate eligibility, Entry, SL, TP, or Engine V2.0.2. It does not prove actual fills, and it does not add new setup examples.
+
+The JSON still reports zero verified exchange fills. OHLC can establish that a candle traded through a price level, not that a real order would have filled there. Fees, spread, slippage, funding, queue priority, partial fills, and exact intrabar ordering are not fully modeled. The seven cases are a curated development cohort, not an independent validation set.
+
+### O6. Latest artifacts
+
+- [Latest Replay JSON](BTCUSDT_LATEST_REPLAY.json) — blob SHA `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
+- [Latest Replay CSV](BTCUSDT_LATEST_REPLAY.csv) — blob SHA `ef7d35520aee8c4472b02a4006262037b99e0cb3`
+- [Updated selected 7 chart](BTCUSDT_TOP_BOTTOM_7_SETUP.html) — blob SHA `d969cd3d2471dfe06d93e011a21e9e57edb03d54`
+
+Earlier addenda preserve the source hashes from the snapshots used at the time those analyses were run. Addendum O is the current analysis tied to the latest Replay pair above.
