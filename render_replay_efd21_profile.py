@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Enrich the saved Replay artifacts with diagnostic-only Stop audits.
+"""Enrich the saved Replay JSON with diagnostic-only Replay audits.
 
-This job does not rerun HistoricalReplayEngine. It uses the already persisted
-STOP_BEFORE_TP1 case records, adds the EFD 2.1 profile and 1H-structure × wick
-interaction to JSON, and refreshes the corresponding HTML panels. Entry/Stop
-authority, original Replay timestamps and original source fingerprints stay intact.
+This job does not rerun HistoricalReplayEngine. It derives diagnostics from the
+persisted JSON/CSV snapshot and publishes JSON only. Entry/Stop authority,
+original Replay timestamps and original source fingerprints stay intact.
 """
 from __future__ import annotations
 
@@ -25,7 +24,6 @@ import binance_market_collector as MARKET_COLLECTOR
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "binance 1.0.py"
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
-REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
 REPORT_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
 TP_SUCCESS_SVG = ROOT / "binance_replay_reports" / "BTCUSDT_TP_SUCCESS_ONLY_CHART.svg"
 TP_SUCCESS_PNG = ROOT / "binance_replay_reports" / "BTCUSDT_TP_SUCCESS_ONLY_CHART.png"
@@ -8540,7 +8538,6 @@ def _self_test_tp_success_only_svg() -> None:
 def main() -> None:
     source = SOURCE.read_text(encoding="utf-8-sig")
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
-    html = REPORT_HTML.read_text(encoding="utf-8-sig")
     csv_text = REPORT_CSV.read_text(encoding="utf-8-sig")
     manifest = json.loads(DATABASE_MANIFEST.read_text(encoding="utf-8-sig")) if DATABASE_MANIFEST.exists() else {}
 
@@ -8548,7 +8545,20 @@ def main() -> None:
     entry_tp_signature_audit = build_entry_tp_outcome_signature_audit(report)
     tp1_continuation_audit = build_tp1_continuation_audit(report, csv_text)
     profile = build_efd_profile(report)
-    candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
+    candle_scope_audit = {
+        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
+        "status": "DISABLED_BY_USER_REQUEST",
+        "method": "HTML_CHART_OUTPUT_REMOVED_JSON_CSV_RETAINED",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "full_replay_timeline": {
+            "csv_row_count": max(0, len(csv_text.splitlines()) - 1),
+        },
+        "limitations": [
+            "HTML chart generation and HTML/CSV candle equivalence checks are disabled by user request.",
+            "The complete Replay candle timeline remains available in the CSV source artifact.",
+        ],
+    }
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
     collector_audit["replay_dataset_relevance_audit"] = build_collector_dataset_consumption_audit(report, collector_audit)
     required_input_audit = build_replay_required_input_coverage_audit(report, collector_audit)
@@ -8588,6 +8598,8 @@ def main() -> None:
     chart_path_audit = report.setdefault("summary", {}).get("chart_price_path_audit") or {}
     if isinstance(chart_path_audit, dict):
         chart_path_audit["chart_candle_scope_audit"] = candle_scope_audit
+        chart_path_audit["chart_artifact"] = None
+        chart_path_audit["chart_artifact_status"] = "DISABLED_JSON_CSV_ONLY"
         report["summary"]["chart_price_path_audit"] = chart_path_audit
     report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
@@ -8810,22 +8822,13 @@ def main() -> None:
         ),
     }
 
-    rendered = render_existing_html(
-        source, html, profile, interaction_audit, candle_scope_audit,
-        collector_audit, manifest_audit, source_fingerprint_audit, replay_accounting_audit,
-        reversal_quality_gate_audit, tp1_continuation_audit, entry_tp_signature_audit,
-    )
     _self_test_entry_tp_outcome_signature_audit()
     _self_test_tp1_continuation_signature()
     _self_test_tp1_post_price_path()
     _self_test_execution_outcome_markers()
-    _self_test_chart_candle_scope_audit()
-    rendered = inject_execution_outcome_markers(rendered, report)
     _self_test_tp_success_only_svg()
-    _self_test_svg_png_fallback()
-    tp_success_svg, tp_success_chart_audit = build_tp_success_only_svg(report, csv_text)
-    tp_success_png, tp_success_png_audit = _rasterize_svg_to_png(tp_success_svg)
-    tp_success_chart_audit["png_fallback_audit"] = tp_success_png_audit
+    _tp_success_svg, tp_success_chart_audit = build_tp_success_only_svg(report, csv_text)
+    tp_success_chart_audit["chart_artifact_status"] = "NOT_RENDERED_BY_USER_REQUEST"
     summary["tp_success_only_chart_audit"] = tp_success_chart_audit
     report.setdefault("research_audits", {})["tp_success_only_chart_audit"] = tp_success_chart_audit
     metadata.setdefault("derived_replay_audits", {})["tp_success_only_chart_audit"] = {
@@ -8840,15 +8843,11 @@ def main() -> None:
         "tp2_marker_count": tp_success_chart_audit["tp2_marker_count"],
         "excluded_non_tp1_setup_count": tp_success_chart_audit["excluded_non_tp1_setup_count"],
     }
-    TP_SUCCESS_SVG.write_text(tp_success_svg, encoding="utf-8", newline="")
-    TP_SUCCESS_PNG.write_bytes(tp_success_png)
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
         newline="",
     )
-    REPORT_HTML.write_text(rendered, encoding="utf-8", newline="")
-
     print(
         "Stop recovery structure-wick audit enriched from saved Replay cases: "
         f"stop_cases={interaction_audit['stop_case_count']}, "
@@ -8876,7 +8875,7 @@ def main() -> None:
         f"tp1_cases={tp1_continuation_audit.get('case_count')}, "
         f"tp1_snapshots_15m={tp1_continuation_audit.get('horizons', {}).get('15M', {}).get('eligible_snapshot_count')}, "
         f"tp1_snapshots_1h={tp1_continuation_audit.get('horizons', {}).get('1H', {}).get('eligible_snapshot_count')}, "
-        f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
+        f"json_bytes={REPORT_JSON.stat().st_size}, "
         "replay_engine_rerun=false"
     )
 
