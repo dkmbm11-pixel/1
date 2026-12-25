@@ -28,6 +28,7 @@ REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
 REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
 REPORT_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
 TP_SUCCESS_SVG = ROOT / "binance_replay_reports" / "BTCUSDT_TP_SUCCESS_ONLY_CHART.svg"
+TP_SUCCESS_PNG = ROOT / "binance_replay_reports" / "BTCUSDT_TP_SUCCESS_ONLY_CHART.png"
 TP_SUCCESS_CHART_SCHEMA = "TP_SUCCESS_ONLY_STATIC_CHART_1.0"
 DATABASE_MANIFEST = ROOT / "database" / "manifest.json"
 
@@ -7895,6 +7896,185 @@ def _sanitize_svg_xml_document(svg_text: str) -> tuple[str, dict]:
     }
 
 
+def _rasterize_svg_to_png(svg_text: str) -> tuple[bytes, dict]:
+    """Rasterize the simple static TP-success SVG using Pillow for resilient PNG delivery."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError as exc:
+        raise ValueError(f"Cannot rasterize malformed TP-success SVG: {exc}") from exc
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        raise ValueError("Cannot rasterize TP-success SVG with an unexpected root element.")
+
+    view_box = [float(value) for value in (root.attrib.get("viewBox") or "0 0 1800 920").replace(",", " ").split()]
+    if len(view_box) != 4 or view_box[2] <= 0 or view_box[3] <= 0:
+        raise ValueError("TP-success SVG has an invalid viewBox.")
+    view_x, view_y, view_width, view_height = view_box
+    width = int(round(float(root.attrib.get("width") or view_width)))
+    height = int(round(float(root.attrib.get("height") or view_height)))
+    if width <= 0 or height <= 0 or width > 6000 or height > 6000:
+        raise ValueError("TP-success PNG dimensions are outside the allowed bounds.")
+    scale_x = width / view_width
+    scale_y = height / view_height
+
+    def number(value, default=0.0):
+        try:
+            result = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return float(default)
+        return result if math.isfinite(result) else float(default)
+
+    def coordinate(value, axis="x"):
+        result = number(value)
+        return (result - (view_x if axis == "x" else view_y)) * (scale_x if axis == "x" else scale_y)
+
+    def color(value, opacity=1.0):
+        raw = str(value or "none").strip().lower()
+        if raw in {"none", "transparent", ""}:
+            return None
+        if raw.startswith("#"):
+            hex_value = raw[1:]
+            if len(hex_value) == 3:
+                hex_value = "".join(ch * 2 for ch in hex_value)
+            if len(hex_value) == 6:
+                red, green, blue = (int(hex_value[pos:pos + 2], 16) for pos in (0, 2, 4))
+                alpha = int(max(0.0, min(1.0, opacity)) * 255)
+                return (red, green, blue, alpha)
+        named = {
+            "white": (255, 255, 255, 255),
+            "black": (0, 0, 0, 255),
+            "red": (255, 0, 0, 255),
+            "green": (0, 128, 0, 255),
+        }
+        return named.get(raw)
+
+    font_cache = {}
+    def font_for(size, bold=False):
+        key = (max(6, int(round(size))), bool(bold))
+        if key not in font_cache:
+            candidates = (
+                ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+                ("C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf"),
+                ("C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf"),
+            )
+            font = None
+            for candidate in candidates:
+                try:
+                    font = ImageFont.truetype(candidate, key[0])
+                    break
+                except OSError:
+                    continue
+            font_cache[key] = font or ImageFont.load_default()
+        return font_cache[key]
+
+    image = Image.new("RGBA", (width, height), (11, 23, 40, 255))
+    supported = {"rect", "line", "polygon", "circle", "text"}
+    unsupported = []
+    rendered_count = 0
+
+    for element in list(root):
+        tag = element.tag.split("}")[-1]
+        if tag in {"title", "desc"}:
+            continue
+        if tag not in supported:
+            unsupported.append(tag)
+            continue
+
+        attrs = element.attrib
+        opacity = number(attrs.get("opacity"), 1.0)
+        fill = color(attrs.get("fill"), opacity * number(attrs.get("fill-opacity"), 1.0))
+        stroke = color(attrs.get("stroke"), opacity * number(attrs.get("stroke-opacity"), 1.0))
+        stroke_width = max(1, int(round(number(attrs.get("stroke-width"), 1.0) * (scale_x + scale_y) / 2.0)))
+        layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+
+        if tag == "rect":
+            x1 = coordinate(attrs.get("x"), "x")
+            y1 = coordinate(attrs.get("y"), "y")
+            x2 = x1 + number(attrs.get("width")) * scale_x
+            y2 = y1 + number(attrs.get("height")) * scale_y
+            draw.rectangle((x1, y1, x2, y2), fill=fill, outline=stroke, width=stroke_width if stroke else 1)
+        elif tag == "line":
+            xy = (
+                coordinate(attrs.get("x1"), "x"), coordinate(attrs.get("y1"), "y"),
+                coordinate(attrs.get("x2"), "x"), coordinate(attrs.get("y2"), "y"),
+            )
+            draw.line(xy, fill=stroke or fill, width=stroke_width)
+        elif tag == "polygon":
+            pairs = re.findall(r"[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?", attrs.get("points", ""))
+            if len(pairs) >= 6 and len(pairs) % 2 == 0:
+                points = [
+                    (coordinate(pairs[idx], "x"), coordinate(pairs[idx + 1], "y"))
+                    for idx in range(0, len(pairs), 2)
+                ]
+                draw.polygon(points, fill=fill)
+                if stroke:
+                    draw.line(points + [points[0]], fill=stroke, width=stroke_width, joint="curve")
+        elif tag == "circle":
+            cx = coordinate(attrs.get("cx"), "x")
+            cy = coordinate(attrs.get("cy"), "y")
+            rx = number(attrs.get("r")) * scale_x
+            ry = number(attrs.get("r")) * scale_y
+            draw.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=fill, outline=stroke, width=stroke_width if stroke else 1)
+        elif tag == "text":
+            text_value = "".join(element.itertext())
+            if text_value:
+                x = coordinate(attrs.get("x"), "x")
+                y = coordinate(attrs.get("y"), "y")
+                size = number(attrs.get("font-size"), 12.0) * (scale_x + scale_y) / 2.0
+                bold = str(attrs.get("font-weight") or "").lower() in {"bold", "700", "800", "900"}
+                font = font_for(size, bold)
+                draw.text(
+                    (x, y),
+                    text_value,
+                    font=font,
+                    fill=fill or (255, 255, 255, 255),
+                    anchor="ls",
+                    stroke_width=stroke_width if stroke else 0,
+                    stroke_fill=stroke,
+                )
+
+        image.alpha_composite(layer)
+        rendered_count += 1
+
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="PNG", optimize=True)
+    png_bytes = buffer.getvalue()
+    if not png_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("TP-success PNG output does not have a valid PNG signature.")
+    return png_bytes, {
+        "status": "PASS",
+        "format": "PNG",
+        "width": width,
+        "height": height,
+        "rendered_element_count": rendered_count,
+        "unsupported_element_tags": sorted(set(unsupported)),
+        "byte_count": len(png_bytes),
+        "png_signature_valid": True,
+        "source_svg_xml_valid": True,
+    }
+
+
+def _self_test_svg_png_fallback() -> None:
+    """Test SVG-to-PNG fallback output independently of network/CDN delivery."""
+    sample = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60">'
+        '<rect x="0" y="0" width="100" height="60" fill="#0b1728"/>'
+        '<line x1="5" y1="5" x2="90" y2="50" stroke="#ffffff" stroke-width="2"/>'
+        '<circle cx="50" cy="30" r="8" fill="#34d399"/>'
+        '<text x="5" y="55" fill="#ffffff" font-size="10">TP1</text>'
+        '</svg>'
+    )
+    png_bytes, audit = _rasterize_svg_to_png(sample)
+    assert audit["status"] == "PASS", audit
+    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n"), audit
+    from PIL import Image
+    with Image.open(io.BytesIO(png_bytes)) as image:
+        image.verify()
+    assert audit["width"] == 100 and audit["height"] == 60, audit
+
+
 def _self_test_svg_xml_sanitization() -> None:
     """Regression test for the browser error: XML declaration is only valid at document start."""
     malformed = (
@@ -8590,7 +8770,10 @@ def main() -> None:
     _self_test_chart_candle_scope_audit()
     rendered = inject_execution_outcome_markers(rendered, report)
     _self_test_tp_success_only_svg()
+    _self_test_svg_png_fallback()
     tp_success_svg, tp_success_chart_audit = build_tp_success_only_svg(report, csv_text)
+    tp_success_png, tp_success_png_audit = _rasterize_svg_to_png(tp_success_svg)
+    tp_success_chart_audit["png_fallback_audit"] = tp_success_png_audit
     summary["tp_success_only_chart_audit"] = tp_success_chart_audit
     report.setdefault("research_audits", {})["tp_success_only_chart_audit"] = tp_success_chart_audit
     metadata.setdefault("derived_replay_audits", {})["tp_success_only_chart_audit"] = {
@@ -8606,13 +8789,13 @@ def main() -> None:
         "excluded_non_tp1_setup_count": tp_success_chart_audit["excluded_non_tp1_setup_count"],
     }
     TP_SUCCESS_SVG.write_text(tp_success_svg, encoding="utf-8", newline="")
+    TP_SUCCESS_PNG.write_bytes(tp_success_png)
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
         newline="",
     )
     REPORT_HTML.write_text(rendered, encoding="utf-8", newline="")
-    TP_SUCCESS_SVG.write_text(tp_success_svg, encoding="utf-8", newline="")
 
     print(
         "Stop recovery structure-wick audit enriched from saved Replay cases: "
