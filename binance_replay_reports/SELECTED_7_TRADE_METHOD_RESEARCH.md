@@ -734,3 +734,8 @@ This produced approximately **+13.427R total / +1.918R mean**, below the static 
 **At TP2:** realize the remaining planned target under the current plan. The seven-case comparison does not yet justify extending the whole runner beyond TP2 with a 1H pivot trail.
 
 This is the strongest current research hypothesis for this fixed seven-case sample. It is not statistically validated, is not independent out-of-sample evidence, and does not alter Engine V2.0.2, candidate eligibility, Entry, Stop, TP or live authority. All extended events beyond the first eight hours use 15M OHLC, not 1M tick/order data. The reported R figures are gross scenario calculations, not actual fills or net P&L.
+
+
+### L7. Same-candle ambiguity check for the extended first-touch sequence
+
+The first decisive post-8-hour event was checked separately on each selected path. No extended 15M candle touched the original Stop and the next decisive target in the same bar; TP1 and TP2 were also reached on separate bars where the 15M continuation was needed. The 1M portion retains its existing no-same-candle-ambiguity audit. This removes one major ordering ambiguity from the seven extended classifications, but does not turn 15M OHLC into tick-level execution evidence.
