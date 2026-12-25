@@ -55,10 +55,10 @@ jobs:
             python build_entry_execution_diagnostics.py
             python build_entry_location_guard_audit.py
             python build_reversal_pre_entry_timing_audit.py
-            git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json
-            git rm -f --ignore-unmatch binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.svg binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.png
+            git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.svg
+            git rm -f --ignore-unmatch binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.png
             if git diff --cached --quiet; then
-              echo "Replay JSON already contains current diagnostic audits; chart files remain removed."
+              echo "Replay JSON and static SVG chart already contain current diagnostics."
               exit 0
             fi
             git commit -m "Publish JSON-only Replay diagnostics and remove chart HTML"
