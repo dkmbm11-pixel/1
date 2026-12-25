@@ -58,6 +58,9 @@ REPLAY_ACCOUNTING_SCHEMA = "REPLAY_ACCOUNTING_AUDIT_1.0"
 REPLAY_ACCOUNTING_PANEL_START = '<div class="panel" id="replayAccountingAuditPanel"><h2>Replay accounting audit · REPLAY_ACCOUNTING_AUDIT_1.0</h2>'
 REPLAY_ACCOUNTING_PANEL_END = "<!-- END REPLAY ACCOUNTING AUDIT -->"
 REPLAY_INPUT_COVERAGE_SCHEMA = "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0"
+TP1_CONTINUATION_SCHEMA = "TP1_CONTINUATION_OHLC_AUDIT_1.0"
+TP1_CONTINUATION_PANEL_START = '<div class="panel" id="tp1ContinuationAuditPanel"><h2>TP1 continuation audit · TP1_CONTINUATION_OHLC_AUDIT_1.0</h2>'
+TP1_CONTINUATION_PANEL_END = "<!-- END TP1 CONTINUATION AUDIT -->"
 
 # These inputs mirror HistoricalReplayProvider.fetch_all and
 # HistoricalReplayProvider._fetch_historical_context in "binance 1.0.py".
@@ -3382,6 +3385,503 @@ def _build_reversal_gate_outcome_separation(
 
 
 
+
+def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
+    """Compare strictly as-of 15M snapshots after TP1; outcome labels are retrospective only."""
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cases = execution.get("cases") or []
+    if not isinstance(cases, list):
+        raise ValueError("Replay execution cases must be a list for TP1 continuation audit.")
+
+    reader = csv.DictReader(io.StringIO(str(csv_text or "").lstrip("\ufeff")))
+    timeline = []
+    invalid_rows = 0
+    for raw in reader:
+        try:
+            close_ms = int(raw.get("close_time_ms") or 0)
+        except (TypeError, ValueError, OverflowError):
+            invalid_rows += 1
+            continue
+        if close_ms <= 0:
+            invalid_rows += 1
+            continue
+        values = {}
+        valid = True
+        for key in ("replay_open", "replay_high", "replay_low", "replay_close"):
+            try:
+                value = float(raw.get(key))
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+                break
+            if not math.isfinite(value):
+                valid = False
+                break
+            values[key] = value
+        if not valid:
+            invalid_rows += 1
+            continue
+        if (
+            values["replay_low"] <= 0
+            or values["replay_high"] < max(values["replay_open"], values["replay_close"], values["replay_low"])
+            or values["replay_low"] > min(values["replay_open"], values["replay_close"])
+        ):
+            invalid_rows += 1
+            continue
+        timeline.append({
+            "close_time_ms": close_ms,
+            "open_time_ms": close_ms - 899999,
+            "ohlc": values,
+            "raw": raw,
+        })
+    timeline.sort(key=lambda item: item["close_time_ms"])
+    rows_by_open = {item["open_time_ms"]: item for item in timeline}
+
+    def number(value):
+        try:
+            result = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return result if math.isfinite(result) else None
+
+    def integer(value):
+        try:
+            return int(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def median(values):
+        clean = sorted(value for value in values if isinstance(value, (int, float)) and math.isfinite(value))
+        if not clean:
+            return None
+        middle = len(clean) // 2
+        result = clean[middle] if len(clean) % 2 else (clean[middle - 1] + clean[middle]) / 2.0
+        return round(result, 6)
+
+    def side_alignment(state, side):
+        value = str(state or "UNKNOWN").upper()
+        expected = "BULLISH_HH_HL" if side == "LONG" else "BEARISH_LH_LL"
+        opposite = "BEARISH_LH_LL" if side == "LONG" else "BULLISH_HH_HL"
+        if value == expected:
+            return "ALIGNED"
+        if value == opposite:
+            return "OPPOSED"
+        return "MIXED_OR_UNKNOWN"
+
+    def flow_state(raw, side):
+        lane_fields = (
+            "flow_spot_15m", "flow_spot_1h",
+            "flow_futures_15m", "flow_futures_1h",
+        )
+        expected = "BULLISH" if side == "LONG" else "BEARISH"
+        support = opposed = known = 0
+        lane_values = {}
+        for field in lane_fields:
+            value = str(raw.get(field) or "UNKNOWN").upper()
+            lane_values[field] = value
+            if value in {"BULLISH", "BEARISH"}:
+                known += 1
+                if value == expected:
+                    support += 1
+                else:
+                    opposed += 1
+        if known == 0:
+            state = "UNKNOWN"
+        elif support == known:
+            state = "ALL_KNOWN_LANES_SUPPORT"
+        elif support > opposed:
+            state = "SUPPORT_MAJORITY"
+        elif opposed > support:
+            state = "OPPOSITION_MAJORITY"
+        else:
+            state = "MIXED"
+        return {
+            "state": state,
+            "support_count": support,
+            "opposed_count": opposed,
+            "known_count": known,
+            "lanes": lane_values,
+        }
+
+    def metric_asof(raw, value_key, status_key, timestamp_key, snapshot_ms):
+        status = str(raw.get(status_key) or "UNKNOWN").upper()
+        timestamp = integer(raw.get(timestamp_key))
+        value = number(raw.get(value_key))
+        if status not in {"PARSED", "READY"} or timestamp is None or timestamp > snapshot_ms or value is None:
+            return {
+                "value": None,
+                "status": status,
+                "timestamp_ms": timestamp,
+                "as_of_snapshot": False,
+            }
+        return {
+            "value": round(value, 10),
+            "status": status,
+            "timestamp_ms": timestamp,
+            "as_of_snapshot": True,
+        }
+
+    outcome_labels = {
+        "TP2_REACHED_AFTER_TP1": "TP2",
+        "TP1_THEN_STOP_BEFORE_TP2": "STOP_AFTER_TP1",
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": "TP1_ONLY_WITHIN_HORIZON",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END": "TP1_UNRESOLVED_AT_REPLAY_END",
+        "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP": "TP1_UNRESOLVED_DATA_GAP",
+    }
+    horizon_bars = {"15M": 1, "30M": 2, "1H": 4, "4H": 16}
+    horizon_samples = {key: [] for key in horizon_bars}
+    exclusions = {
+        key: {
+            "terminal_before_snapshot_count": 0,
+            "insufficient_contiguous_post_tp1_bars_count": 0,
+            "missing_first_post_tp1_bar_count": 0,
+        }
+        for key in horizon_bars
+    }
+    case_count_by_outcome = {}
+    tp1_case_count = 0
+    excluded_no_tp1_time = 0
+    excluded_invalid_plan = 0
+    duplicate_setup_ids = 0
+    seen_setup_ids = set()
+
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        outcome = str(case.get("outcome") or "")
+        label = outcome_labels.get(outcome)
+        if label is None:
+            continue
+        setup_id = str(case.get("setup_id") or "")
+        if not setup_id or setup_id in seen_setup_ids:
+            duplicate_setup_ids += 1
+            continue
+        seen_setup_ids.add(setup_id)
+        if str(case.get("price_path_first_event") or "").upper() != "TP1":
+            excluded_no_tp1_time += 1
+            continue
+        tp1_ms = integer(case.get("price_path_first_event_time_ms"))
+        if tp1_ms is None:
+            tp1_ms = _timestamp_ms(case.get("price_path_first_event_time_utc"))
+        if tp1_ms is None:
+            excluded_no_tp1_time += 1
+            continue
+        side = str(case.get("side") or "").upper()
+        entry = number(case.get("entry_price"))
+        stop = number(case.get("stop_loss"))
+        tp1 = number(case.get("take_profit_1"))
+        if side not in {"LONG", "SHORT"} or entry is None or stop is None or tp1 is None:
+            excluded_invalid_plan += 1
+            continue
+        risk = abs(entry - stop)
+        if risk <= 0:
+            excluded_invalid_plan += 1
+            continue
+        try:
+            path_end_ms = int(case.get("price_path_end_time_ms") or 0)
+        except (TypeError, ValueError, OverflowError):
+            path_end_ms = 0
+        if path_end_ms <= tp1_ms:
+            excluded_no_tp1_time += 1
+            continue
+        terminal_ms = _timestamp_ms(case.get("outcome_time_utc"))
+        # The next *fully post-TP1* 15M candle is used. A 15M candle that opened
+        # before the 1M TP1 touch is excluded to avoid mixing pre- and post-TP1 OHLC.
+        expected_open_ms = (tp1_ms // 900000 + 1) * 900000
+        sequence = []
+        open_ms = expected_open_ms
+        while True:
+            item = rows_by_open.get(open_ms)
+            if item is None:
+                break
+            if item["close_time_ms"] > path_end_ms:
+                break
+            sequence.append(item)
+            open_ms += 900000
+
+        tp1_case_count += 1
+        case_count_by_outcome[label] = case_count_by_outcome.get(label, 0) + 1
+        if not sequence:
+            for horizon in horizon_bars:
+                exclusions[horizon]["missing_first_post_tp1_bar_count"] += 1
+            continue
+
+        for horizon, required_bars in horizon_bars.items():
+            if len(sequence) < required_bars:
+                exclusions[horizon]["insufficient_contiguous_post_tp1_bars_count"] += 1
+                continue
+            history = sequence[:required_bars]
+            snapshot_time_ms = history[-1]["close_time_ms"]
+            if terminal_ms is not None and terminal_ms <= snapshot_time_ms:
+                exclusions[horizon]["terminal_before_snapshot_count"] += 1
+                continue
+
+            adverse_closes = 0
+            favorable_closes = 0
+            max_adverse_streak = 0
+            adverse_streak = 0
+            retest_count = 0
+            mfe_abs = 0.0
+            mae_abs = 0.0
+            for bar in history:
+                ohlc = bar["ohlc"]
+                if side == "LONG":
+                    signed_close = ohlc["replay_close"] - tp1
+                    mfe_abs = max(mfe_abs, ohlc["replay_high"] - tp1)
+                    mae_abs = max(mae_abs, tp1 - ohlc["replay_low"])
+                    retest = ohlc["replay_low"] <= tp1
+                else:
+                    signed_close = tp1 - ohlc["replay_close"]
+                    mfe_abs = max(mfe_abs, tp1 - ohlc["replay_low"])
+                    mae_abs = max(mae_abs, ohlc["replay_high"] - tp1)
+                    retest = ohlc["replay_high"] >= tp1
+                if signed_close < 0:
+                    adverse_closes += 1
+                    adverse_streak += 1
+                    max_adverse_streak = max(max_adverse_streak, adverse_streak)
+                elif signed_close > 0:
+                    favorable_closes += 1
+                    adverse_streak = 0
+                else:
+                    adverse_streak = 0
+                if retest:
+                    retest_count += 1
+
+            snapshot = history[-1]["raw"]
+            flow = flow_state(snapshot, side)
+            close_disp_r = (
+                (number(snapshot.get("replay_close")) - tp1) / risk
+                if side == "LONG" else (tp1 - number(snapshot.get("replay_close"))) / risk
+            )
+            structure_1h = side_alignment(snapshot.get("structure_1h"), side)
+            structure_4h = side_alignment(snapshot.get("structure_4h"), side)
+            metric_data = {
+                "open_interest_delta_15m": metric_asof(
+                    snapshot, "decision_engine_v2_open_interest_delta_15m",
+                    "decision_engine_v2_oi_15m_status", "decision_engine_v2_oi_15m_timestamp_ms",
+                    snapshot_time_ms,
+                ),
+                "open_interest_delta_1h": metric_asof(
+                    snapshot, "decision_engine_v2_open_interest_delta_1h",
+                    "decision_engine_v2_oi_1h_status", "decision_engine_v2_oi_1h_timestamp_ms",
+                    snapshot_time_ms,
+                ),
+                "open_interest_delta_4h": metric_asof(
+                    snapshot, "decision_engine_v2_open_interest_delta_4h",
+                    "decision_engine_v2_oi_4h_status", "decision_engine_v2_oi_4h_timestamp_ms",
+                    snapshot_time_ms,
+                ),
+                "funding_rate_percent": metric_asof(
+                    snapshot, "decision_engine_v2_funding_rate_percent",
+                    "decision_engine_v2_funding_status", "decision_engine_v2_funding_timestamp_ms",
+                    snapshot_time_ms,
+                ),
+                "top_trader_positions_ratio": metric_asof(
+                    snapshot, "decision_engine_v2_top_trader_positions_ratio",
+                    "decision_engine_v2_top_trader_positions_status", "decision_engine_v2_top_trader_positions_timestamp_ms",
+                    snapshot_time_ms,
+                ),
+                "top_trader_accounts_ratio": metric_asof(
+                    snapshot, "decision_engine_v2_top_trader_accounts_ratio",
+                    "decision_engine_v2_top_trader_accounts_status", "decision_engine_v2_top_trader_accounts_timestamp_ms",
+                    snapshot_time_ms,
+                ),
+            }
+            horizon_samples[horizon].append({
+                "setup_id": setup_id,
+                "source": str(case.get("source") or "UNKNOWN"),
+                "side": side,
+                "outcome": label,
+                "snapshot_time_ms": snapshot_time_ms,
+                "snapshot_age_minutes": round((snapshot_time_ms - tp1_ms) / 60000.0, 3),
+                "bars_after_tp1": required_bars,
+                "flow_alignment_state": flow["state"],
+                "flow_alignment_support_count": flow["support_count"],
+                "flow_alignment_opposed_count": flow["opposed_count"],
+                "flow_alignment_known_count": flow["known_count"],
+                "flow_lanes": flow["lanes"],
+                "structure_1h_side_alignment": structure_1h,
+                "structure_4h_side_alignment": structure_4h,
+                "daily_bias": str(snapshot.get("decision_engine_v2_daily_bias") or "UNKNOWN"),
+                "trend_regime": str(snapshot.get("decision_engine_v2_trend_regime") or "UNKNOWN"),
+                "crowding_risk": str(snapshot.get("decision_engine_v2_crowding_risk") or "UNKNOWN"),
+                "funding_direction": str(snapshot.get("decision_engine_v2_funding_direction") or "UNKNOWN"),
+                "top_trader_ratio_agreement": str(snapshot.get("decision_engine_v2_top_trader_ratio_agreement") or "UNKNOWN"),
+                "metrics": metric_data,
+                "price": {
+                    "close_displacement_from_tp1_r": round(close_disp_r, 6) if close_disp_r is not None else None,
+                    "post_tp1_mfe_r": round(mfe_abs / risk, 6),
+                    "post_tp1_mae_r": round(mae_abs / risk, 6),
+                    "adverse_close_count": adverse_closes,
+                    "favorable_close_count": favorable_closes,
+                    "adverse_close_rate_pct": round(100.0 * adverse_closes / required_bars, 2),
+                    "max_consecutive_adverse_closes": max_adverse_streak,
+                    "tp1_retest_bar_count": retest_count,
+                },
+            })
+
+    def summarize_samples(samples):
+        labels = sorted({item["outcome"] for item in samples})
+        by_outcome = {}
+        for label in labels:
+            group = [item for item in samples if item["outcome"] == label]
+            by_outcome[label] = {
+                "case_count": len(group),
+                "flow_alignment_state_counts": {
+                    state: sum(1 for item in group if item["flow_alignment_state"] == state)
+                    for state in sorted({item["flow_alignment_state"] for item in group})
+                },
+                "structure_1h_side_alignment_counts": {
+                    state: sum(1 for item in group if item["structure_1h_side_alignment"] == state)
+                    for state in sorted({item["structure_1h_side_alignment"] for item in group})
+                },
+                "structure_4h_side_alignment_counts": {
+                    state: sum(1 for item in group if item["structure_4h_side_alignment"] == state)
+                    for state in sorted({item["structure_4h_side_alignment"] for item in group})
+                },
+                "median_close_displacement_from_tp1_r": median([
+                    item["price"]["close_displacement_from_tp1_r"] for item in group
+                ]),
+                "median_post_tp1_mfe_r": median([item["price"]["post_tp1_mfe_r"] for item in group]),
+                "median_post_tp1_mae_r": median([item["price"]["post_tp1_mae_r"] for item in group]),
+                "median_adverse_close_rate_pct": median([
+                    item["price"]["adverse_close_rate_pct"] for item in group
+                ]),
+                "median_max_consecutive_adverse_closes": median([
+                    item["price"]["max_consecutive_adverse_closes"] for item in group
+                ]),
+            }
+        return {
+            "eligible_snapshot_count": len(samples),
+            "outcome_counts": {label: len(group) for label, group in by_outcome.items()},
+            "by_outcome": by_outcome,
+        }
+
+    horizons = {}
+    for horizon in horizon_bars:
+        stats = summarize_samples(horizon_samples[horizon])
+        stats.update(exclusions[horizon])
+        stats["required_contiguous_post_tp1_bars"] = horizon_bars[horizon]
+        horizons[horizon] = stats
+
+    return {
+        "version": TP1_CONTINUATION_SCHEMA,
+        "status": "READY" if tp1_case_count else "UNAVAILABLE",
+        "diagnostic_only": True,
+        "shadow_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "unit_of_analysis": "ONE_UNIQUE_TP1_REACHED_SETUP_ID",
+        "case_count": tp1_case_count,
+        "case_count_by_outcome": dict(sorted(case_count_by_outcome.items())),
+        "duplicate_setup_id_count": duplicate_setup_ids,
+        "excluded_no_tp1_time_count": excluded_no_tp1_time,
+        "excluded_invalid_plan_count": excluded_invalid_plan,
+        "csv_15m_row_count": len(timeline),
+        "invalid_or_rejected_csv_row_count": invalid_rows,
+        "horizons": horizons,
+        "snapshot_feature_policy": (
+            "Only complete 15M candles whose open_time_ms is strictly after the estimated 1M TP1 touch are used. "
+            "Each horizon uses only its first 1/2/4/16 contiguous closed 15M bars. "
+            "OI, funding and Top Trader values are admitted only when their saved metric timestamp is at or before the snapshot close. "
+            "Outcome labels are retrospective cohort labels and are never predictors."
+        ),
+        "outcome_label_policy": (
+            "TP2 is a persisted TP2_REACHED_AFTER_TP1 result; STOP_AFTER_TP1 is TP1_THEN_STOP_BEFORE_TP2; "
+            "TP1_ONLY and unresolved labels retain their persisted 8H/replay-end semantics."
+        ),
+        "execution_limitations": (
+            "TP1/TP2/Stop are estimated OHLC touch labels, not verified exchange fills. "
+            "Post-TP1 price excursion is measured from complete 15M OHLC candles; spread, fees, slippage, queue position and partial fills are not modeled."
+        ),
+        "scope_note": (
+            "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. "
+            "It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
+        ),
+    }
+
+
+def build_tp1_continuation_panel(audit: dict) -> str:
+    audit = audit if isinstance(audit, dict) else {}
+    horizons = audit.get("horizons") or {}
+    rows = []
+    order = ("15M", "30M", "1H", "4H")
+    for horizon in order:
+        item = horizons.get(horizon) or {}
+        counts = item.get("outcome_counts") or {}
+        tp2 = counts.get("TP2", 0)
+        stop = counts.get("STOP_AFTER_TP1", 0)
+        tp1_only = counts.get("TP1_ONLY_WITHIN_HORIZON", 0)
+        unresolved = counts.get("TP1_UNRESOLVED_AT_REPLAY_END", 0) + counts.get("TP1_UNRESOLVED_DATA_GAP", 0)
+        rows.append(
+            "<tr>"
+            f"<td>{escape(horizon)}</td>"
+            f"<td>{item.get('eligible_snapshot_count', 0)}</td>"
+            f"<td>{tp2}</td><td>{tp1_only}</td><td>{stop}</td><td>{unresolved}</td>"
+            f"<td>{item.get('terminal_before_snapshot_count', 0)}</td>"
+            f"<td>{item.get('insufficient_contiguous_post_tp1_bars_count', 0) + item.get('missing_first_post_tp1_bar_count', 0)}</td>"
+            "</tr>"
+        )
+    feature_rows = []
+    for horizon in order:
+        item = horizons.get(horizon) or {}
+        for outcome, label in (
+            ("TP2", "Đi tiếp TP2"),
+            ("TP1_ONLY_WITHIN_HORIZON", "Chỉ đạt TP1"),
+            ("STOP_AFTER_TP1", "TP1 rồi Stop"),
+            ("TP1_UNRESOLVED_AT_REPLAY_END", "Chưa phân định"),
+        ):
+            stats = (item.get("by_outcome") or {}).get(outcome)
+            if not stats:
+                continue
+            flow_counts = stats.get("flow_alignment_state_counts") or {}
+            flow_known = sum(flow_counts.values())
+            flow_support = flow_counts.get("ALL_KNOWN_LANES_SUPPORT", 0) + flow_counts.get("SUPPORT_MAJORITY", 0)
+            flow_pct = f"{100.0 * flow_support / flow_known:.1f}%" if flow_known else "—"
+            s1h = stats.get("structure_1h_side_alignment_counts") or {}
+            s4h = stats.get("structure_4h_side_alignment_counts") or {}
+            known1 = sum(s1h.values())
+            known4 = sum(s4h.values())
+            aligned1 = f"{100.0 * s1h.get('ALIGNED', 0) / known1:.1f}%" if known1 else "—"
+            aligned4 = f"{100.0 * s4h.get('ALIGNED', 0) / known4:.1f}%" if known4 else "—"
+            feature_rows.append(
+                "<tr>"
+                f"<td>{escape(horizon)}</td><td>{escape(label)}</td><td>{stats.get('case_count', 0)}</td>"
+                f"<td>{flow_pct}</td><td>{aligned1}</td><td>{aligned4}</td>"
+                f"<td>{stats.get('median_post_tp1_mfe_r') if stats.get('median_post_tp1_mfe_r') is not None else '—'}</td>"
+                f"<td>{stats.get('median_post_tp1_mae_r') if stats.get('median_post_tp1_mae_r') is not None else '—'}</td>"
+                f"<td>{stats.get('median_adverse_close_rate_pct') if stats.get('median_adverse_close_rate_pct') is not None else '—'}</td>"
+                "</tr>"
+            )
+    if not rows:
+        rows.append('<tr><td colspan="8">No eligible TP1 cases in this Replay snapshot.</td></tr>')
+    if not feature_rows:
+        feature_rows.append('<tr><td colspan="9">No as-of TP1 snapshots available.</td></tr>')
+    summary = (
+        f"Status: {escape(str(audit.get('status') or 'UNAVAILABLE'))} · "
+        f"TP1 cases: {audit.get('case_count', 0)} · "
+        f"15M CSV rows: {audit.get('csv_15m_row_count', 0)} · "
+        "Renderer-side, diagnostic only; no Entry/SL/TP authority changed."
+    )
+    return (
+        TP1_CONTINUATION_PANEL_START
+        + f'<p id="tp1ContinuationAuditSummary">{summary}</p>'
+        + "<p class=\"muted\">Snapshot horizons use 1, 2, 4 or 16 complete 15M candles strictly after TP1. "
+        "Rows are excluded when TP2/Stop already happened before the snapshot. Labels below are retrospective groups, not predictors.</p>"
+        + "<table><thead><tr><th>Snapshot</th><th>N</th><th>TP2</th><th>TP1 only</th><th>Stop after TP1</th><th>Unresolved</th><th>Already terminal</th><th>Insufficient data</th></tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table>"
+        + "<h3>Price path and market context by eventual outcome</h3>"
+        + "<table><thead><tr><th>Snapshot</th><th>Outcome group</th><th>N</th><th>Flow support</th><th>1H aligned</th><th>4H aligned</th><th>Median MFE (R)</th><th>Median MAE (R)</th><th>Median adverse closes</th></tr></thead><tbody>"
+        + "".join(feature_rows)
+        + "</tbody></table>"
+        + f'<p class="muted">{escape(str(audit.get("snapshot_feature_policy") or ""))}</p>'
+        + f'<p class="muted">{escape(str(audit.get("execution_limitations") or ""))}</p>'
+        + TP1_CONTINUATION_PANEL_END
+    )
+
+
 def build_reversal_entry_stage_audit(report: dict) -> dict:
     """Summarize existing confirmation/pullback counterfactuals without rerunning V2."""
     summary = report.get("summary") or {}
@@ -5726,6 +6226,7 @@ def _embed_chart_data(
     manifest_audit: dict | None = None, source_fingerprint_audit: dict | None = None,
     replay_accounting_audit: dict | None = None,
     reversal_quality_gate_audit: dict | None = None,
+    tp1_continuation_audit: dict | None = None,
 ) -> str:
     marker = "const D="
     start = html.find(marker)
@@ -5934,6 +6435,18 @@ def render_existing_html(
         if EFD_PANEL_START not in html:
             raise ValueError("EFD panel boundary is missing for Reversal Quality Gate panel.")
         html = html.replace(EFD_PANEL_START, gate_panel + EFD_PANEL_START, 1)
+
+    tp1_panel = build_tp1_continuation_panel(tp1_continuation_audit or {})
+    if TP1_CONTINUATION_PANEL_START in html:
+        panel_start = html.find(TP1_CONTINUATION_PANEL_START)
+        panel_end = html.find(TP1_CONTINUATION_PANEL_END, panel_start)
+        if panel_end < 0:
+            raise ValueError("Existing TP1 continuation panel has no end boundary.")
+        html = html[:panel_start] + tp1_panel + html[panel_end + len(TP1_CONTINUATION_PANEL_END):]
+    else:
+        if EFD_PANEL_START not in html:
+            raise ValueError("EFD panel boundary is missing for TP1 continuation panel.")
+        html = html.replace(EFD_PANEL_START, tp1_panel + EFD_PANEL_START, 1)
 
     # Keep the EFD 2.1 profile and renderer synchronized with the JSON.
     efd_panel = _extract_between(source, EFD_PANEL_START, EFD_PANEL_END)
@@ -6328,6 +6841,7 @@ def main() -> None:
     manifest = json.loads(DATABASE_MANIFEST.read_text(encoding="utf-8-sig")) if DATABASE_MANIFEST.exists() else {}
 
     candidate_snapshot_recovery_audit = recover_candidate_contexts_from_replay_csv(report, csv_text)
+    tp1_continuation_audit = build_tp1_continuation_audit(report, csv_text)
     profile = build_efd_profile(report)
     candle_scope_audit = build_chart_candle_scope_audit(report, html, csv_text)
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
@@ -6346,6 +6860,8 @@ def main() -> None:
     entry_stage_research_audit = build_reversal_entry_stage_audit(report)
     reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
+    summary["tp1_continuation_ohlc_audit"] = tp1_continuation_audit
+    report.setdefault("research_audits", {})["tp1_continuation_ohlc_audit"] = tp1_continuation_audit
     summary["candidate_time_feature_comparison_audit"] = candidate_time_feature_comparison_audit
     summary["candidate_time_feature_walk_forward_audit"] = candidate_time_feature_walk_forward_audit
     report.setdefault("research_audits", {})["candidate_time_feature_walk_forward_audit"] = candidate_time_feature_walk_forward_audit
@@ -6385,6 +6901,18 @@ def main() -> None:
     metadata["replay_source_fingerprint_audit"] = source_fingerprint_audit
     metadata["replay_accounting_audit"] = replay_accounting_audit
     derived = metadata.setdefault("derived_replay_audits", {})
+    derived["tp1_continuation_ohlc_audit"] = {
+        "version": TP1_CONTINUATION_SCHEMA,
+        "method": "STRICT_AS_OF_POST_TP1_15M_CSV_SNAPSHOTS_WITH_RETROSPECTIVE_OUTCOME_LABELS",
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "case_count": tp1_continuation_audit["case_count"],
+        "horizon_snapshot_counts": {
+            horizon: stats["eligible_snapshot_count"]
+            for horizon, stats in tp1_continuation_audit["horizons"].items()
+        },
+    }
     derived["stop_recovery_structure_wick_audit"] = {
         "version": INTERACTION_SCHEMA,
         "method": "DERIVED_FROM_PERSISTED_EFD_STOP_CASE_RECORDS",
@@ -6568,7 +7096,7 @@ def main() -> None:
     rendered = render_existing_html(
         source, html, profile, interaction_audit, candle_scope_audit,
         collector_audit, manifest_audit, source_fingerprint_audit, replay_accounting_audit,
-        reversal_quality_gate_audit,
+        reversal_quality_gate_audit, tp1_continuation_audit,
     )
     _self_test_execution_outcome_markers()
     _self_test_chart_candle_scope_audit()
@@ -6602,6 +7130,9 @@ def main() -> None:
         f"replay_accounting_status={replay_accounting_audit.get('status')}, "
         f"replay_accounting_failed={replay_accounting_audit.get('failed_check_count')}, "
         f"reversal_gate={reversal_quality_gate_audit.get('gate_decisions')}, "
+        f"tp1_cases={tp1_continuation_audit.get('case_count')}, "
+        f"tp1_snapshots_15m={tp1_continuation_audit.get('horizons', {}).get('15M', {}).get('eligible_snapshot_count')}, "
+        f"tp1_snapshots_1h={tp1_continuation_audit.get('horizons', {}).get('1H', {}).get('eligible_snapshot_count')}, "
         f"json_bytes={REPORT_JSON.stat().st_size}, html_bytes={REPORT_HTML.stat().st_size}, "
         "replay_engine_rerun=false"
     )
