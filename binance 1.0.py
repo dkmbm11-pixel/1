@@ -1202,13 +1202,6 @@ def replay_report_uploadable(replay_result, upload_active=False):
             and json_path.suffix.lower() == ".json"
             and csv_path.suffix.lower() == ".csv"
             and json_path.stem == csv_path.stem
-            and (
-                not files.get("chart_html_path")
-                or (
-                    Path(str(files["chart_html_path"])).is_file()
-                    and Path(str(files["chart_html_path"])).suffix.lower() == ".html"
-                )
-            )
         )
     except (OSError, TypeError, ValueError):
         return False
@@ -1231,11 +1224,9 @@ def upload_replay_reports_to_github(token, files, *,
 
     local_files = []
     for key, expected_suffix in (
-        ("json_path", ".json"), ("csv_path", ".csv"), ("chart_html_path", ".html"),
+        ("json_path", ".json"), ("csv_path", ".csv"),
     ):
         value = files.get(key)
-        if not value and key == "chart_html_path":
-            continue
         if not value:
             raise ValueError(f"Thiếu Replay {expected_suffix.upper()} report.")
         local_path = Path(str(value))
@@ -1270,7 +1261,6 @@ def upload_replay_reports_to_github(token, files, *,
     remote_names = {
         ".json": "BTCUSDT_LATEST_REPLAY.json",
         ".csv": "BTCUSDT_LATEST_REPLAY.csv",
-        ".html": "BTCUSDT_LATEST_REPLAY_CHART.html",
     }
     for local_path, suffix in local_files:
         remote_name = remote_names[suffix]
@@ -19870,7 +19860,8 @@ class HistoricalReplayEngine:
             "status": "READY" if path_cases else "NO_EXECUTION_CASES",
             "version": "CHART_PRICE_PATH_AUDIT_1.0",
             "diagnostic_only": True,
-            "chart_artifact": "BTCUSDT_LATEST_REPLAY_CHART.html",
+            "chart_artifact": None,
+            "chart_artifact_status": "DISABLED_JSON_CSV_ONLY",
             "price_source": "BINANCE_USDM_FUTURES_API_KLINES",
             "entry_case_count": len(path_cases),
             "entry_touch_case_count": sum(1 for x in path_cases if x.get("entry_time_ms") is not None),
@@ -31937,18 +31928,6 @@ renderEventHistory();
         json_tmp = output_dir / (json_path.name + ".tmp")
         csv_tmp = output_dir / (csv_path.name + ".tmp")
         chart_path = output_dir / "BTCUSDT_LATEST_REPLAY_CHART.html"
-        chart_tmp = output_dir / (chart_path.name + ".tmp")
-        report_summary = result.get("summary") or {}
-        chart_html = HistoricalReplayEngine._render_replay_chart_html(
-            result.get("chart_data"),
-            report_summary.get("chart_price_path_audit"),
-            report_summary.get("entry_decision_ohlc_execution_audit"),
-        )
-        chart_written = bool(chart_html)
-        if chart_written:
-            chart_audit = result.setdefault("summary", {}).setdefault("chart_price_path_audit", {})
-            chart_audit["chart_artifact"] = chart_path.name
-            chart_audit["chart_artifact_status"] = "SAVED"
         chart_data = result.get("chart_data")
         chart_data = chart_data if isinstance(chart_data, dict) else {}
         entry_signal_event_study = chart_data.get("entry_signal_event_study")
@@ -32022,8 +32001,6 @@ renderEventHistory();
         }
         rows = result.get("timeline") or []
         try:
-            if chart_written:
-                chart_tmp.write_text(chart_html, encoding="utf-8")
             json_tmp.write_text(
                 json.dumps(json_payload, ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -32039,12 +32016,9 @@ renderEventHistory();
                 csv_tmp.write_text("", encoding="utf-8-sig")
             os.replace(json_tmp, json_path)
             os.replace(csv_tmp, csv_path)
-            if chart_written:
-                os.replace(chart_tmp, chart_path)
-            else:
-                chart_path.unlink(missing_ok=True)
+            chart_path.unlink(missing_ok=True)
         finally:
-            for temporary_path in (json_tmp, csv_tmp, chart_tmp):
+            for temporary_path in (json_tmp, csv_tmp):
                 try:
                     temporary_path.unlink(missing_ok=True)
                 except OSError:
@@ -32062,10 +32036,7 @@ renderEventHistory();
                         f"Đã lưu Replay latest nhưng không dọn được file cũ "
                         f"{legacy_path.name}: {exc}"
                     ) from exc
-        saved_files = {"json_path": str(json_path), "csv_path": str(csv_path)}
-        if chart_written and chart_path.is_file():
-            saved_files["chart_html_path"] = str(chart_path)
-        return saved_files
+        return {"json_path": str(json_path), "csv_path": str(csv_path)}
 
 
 class App:
@@ -32661,13 +32632,11 @@ class App:
         csv_name = Path(str(files["csv_path"])).name
         confirmed = messagebox.askyesno(
             "UPLOAD REPLAY REPORT TO GITHUB",
-            "Sẽ upload JSON + CSV và Chart HTML nếu có của lượt Replay gần nhất; các file latest tương ứng trên GitHub sẽ bị ghi đè:\n\n"
+            "Sẽ chỉ upload JSON + CSV của lượt Replay gần nhất; các file latest tương ứng trên GitHub sẽ bị ghi đè:\n\n"
             f"JSON nguồn: {json_name}\nCSV nguồn: {csv_name}\n"
-            + (f"Chart nguồn: {Path(str(files['chart_html_path'])).name}\n" if files.get("chart_html_path") else "")
             + "\nĐÍCH GHI ĐÈ:\n"
             "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json\n"
-            "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv\n"
-            "binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html (nếu có)\n\n"
+            "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv\n\n"
             "Repository: dkmbm11-pixel/1 · Branch: main\n"
             "Mỗi lần upload thay thế cặp latest trên; lịch sử commit vẫn được GitHub giữ lại.\n\n"
             "Tiếp tục upload?"
