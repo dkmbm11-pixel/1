@@ -1829,7 +1829,7 @@ def _self_test_csv_ohlc_integrity_audit() -> None:
     assert good["row_count"] == 2 and good["missing_15m_interval_count"] == 0
     bad = build_csv_ohlc_integrity_audit(
         report,
-        header + row1 + "2026-11-24T00:59:59.999+00:00,999,103,102,99,104\n",
+        header + row1 + "2026-11-24T00:44:59.999+00:00,999,103,102,99,104\n",
     )
     assert bad["status"] == "DEGRADED", bad
     assert bad["price_close_mismatch_count"] == 1
