@@ -5699,7 +5699,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 55.9,
+      "age_minutes": 56.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5896,7 +5896,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:02:39.329000+00:00",
+      "as_of_utc": "2026-12-25T05:03:39.416000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7012,7 +7012,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T05:02:39.329000+00:00"
+        "as_of_utc": "2026-12-25T05:03:39.416000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -426277,9 +426277,9 @@
         "15M": {
           "eligible_snapshot_count": 24,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9,
-            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "STOP_AFTER_TP1": 6,
+            "TP1_ONLY_WITHIN_HORIZON": 8,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 1,
             "TP2": 9
           },
           "by_outcome": {
@@ -426375,10 +426375,10 @@
         "30M": {
           "eligible_snapshot_count": 22,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9,
-            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
-            "TP2": 9
+            "STOP_AFTER_TP1": 6,
+            "TP1_ONLY_WITHIN_HORIZON": 7,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 1,
+            "TP2": 8
           },
           "by_outcome": {
             "STOP_AFTER_TP1": {
@@ -426474,10 +426474,10 @@
         "1H": {
           "eligible_snapshot_count": 18,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9,
-            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
-            "TP2": 9
+            "STOP_AFTER_TP1": 4,
+            "TP1_ONLY_WITHIN_HORIZON": 7,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 1,
+            "TP2": 6
           },
           "by_outcome": {
             "STOP_AFTER_TP1": {
@@ -426567,8 +426567,8 @@
         "4H": {
           "eligible_snapshot_count": 5,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9
+            "STOP_AFTER_TP1": 2,
+            "TP1_ONLY_WITHIN_HORIZON": 3
           },
           "by_outcome": {
             "STOP_AFTER_TP1": {
@@ -596948,7 +596948,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 55.9,
+      "age_minutes": 56.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -597145,7 +597145,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:02:39.329000+00:00",
+      "as_of_utc": "2026-12-25T05:03:39.416000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -608100,9 +608100,9 @@
         "15M": {
           "eligible_snapshot_count": 24,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9,
-            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "STOP_AFTER_TP1": 6,
+            "TP1_ONLY_WITHIN_HORIZON": 8,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 1,
             "TP2": 9
           },
           "by_outcome": {
@@ -608198,10 +608198,10 @@
         "30M": {
           "eligible_snapshot_count": 22,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9,
-            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
-            "TP2": 9
+            "STOP_AFTER_TP1": 6,
+            "TP1_ONLY_WITHIN_HORIZON": 7,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 1,
+            "TP2": 8
           },
           "by_outcome": {
             "STOP_AFTER_TP1": {
@@ -608297,10 +608297,10 @@
         "1H": {
           "eligible_snapshot_count": 18,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9,
-            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
-            "TP2": 9
+            "STOP_AFTER_TP1": 4,
+            "TP1_ONLY_WITHIN_HORIZON": 7,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 1,
+            "TP2": 6
           },
           "by_outcome": {
             "STOP_AFTER_TP1": {
@@ -608390,8 +608390,8 @@
         "4H": {
           "eligible_snapshot_count": 5,
           "outcome_counts": {
-            "STOP_AFTER_TP1": 9,
-            "TP1_ONLY_WITHIN_HORIZON": 9
+            "STOP_AFTER_TP1": 2,
+            "TP1_ONLY_WITHIN_HORIZON": 3
           },
           "by_outcome": {
             "STOP_AFTER_TP1": {
