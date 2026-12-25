@@ -3568,6 +3568,8 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
             continue
         side = str(case.get("side") or "").upper()
         entry = number(case.get("entry_price"))
+        if entry is None:
+            entry = number(case.get("estimated_fill_price"))
         stop = number(case.get("stop_loss"))
         tp1 = number(case.get("take_profit_1"))
         if side not in {"LONG", "SHORT"} or entry is None or stop is None or tp1 is None:
