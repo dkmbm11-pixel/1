@@ -584,3 +584,78 @@ These R values are illustrative close-price exits on the historical OHLC path, n
 **Entry → pre-map 1H/4H opposing pivots confirmed at Entry → treat near-entry 15M pivots as minor friction → at an obstacle distinguish wick touch, closed-bar break, and retest → do not exit on one adverse reclaim → look for a sustained 1H structural failure or a failed re-break → protect TP1/TP2 when the target is at or just before the next major 4H obstacle.**
 
 This remains a research hypothesis from seven selected examples. It does not establish an optimal number of confirmation bars, partial-exit percentage, or trailing-stop formula. The next required test is a paired 1M path simulation of hold-to-target versus partial protection at a major obstacle and runner exit only after sustained 1H failure, with fees, spread, slippage, and same-candle ambiguity stated. No production rule is promoted.
+
+
+---
+
+## K. Paired exit-policy comparison on the same seven 1M paths — 2026-12-25
+
+### K1. Comparison assumptions
+
+This is a diagnostic scenario comparison, not a claim about the live Engine's configured position sizing. To make exit policies comparable, the baseline below assumes:
+- One unit of initial position risk, with the original Entry and Stop unchanged.
+- 50% of position exits at TP1 and 50% at TP2.
+- If TP1 is reached but TP2 is not reached within the 8-hour path, the remaining 50% is marked at the final 1M close.
+- If neither TP1 nor Stop is reached, the whole position is marked at the final 1M close and labelled unresolved.
+- If Stop is reached before TP1, the full position realizes -1R.
+- No fees, funding, spread, slippage, queue position, partial fills or verified exchange fills are included. All prices are OHLC-derived proxies.
+
+R is measured against the original Entry-to-Stop distance. These figures are gross scenario returns, not backtest expectancy or executable P&L.
+
+### K2. Baseline: 50% TP1 / 50% TP2-or-horizon mark
+
+| Setup | Baseline gross R | Treatment |
+|---|---:|---|
+| 27 Nov SHORT | +2.9385R | 50% TP1 + 50% TP2 |
+| 30 Nov 04:14 SHORT | +2.9706R | 50% TP1 + remaining 50% marked at 8h close |
+| 30 Nov 13:44 SHORT | +1.0385R | 50% TP1 + remaining 50% marked at 8h close |
+| 05 Dec LONG | +1.1055R | Unresolved; full position marked at 8h close |
+| 09 Dec SHORT | -1.0000R | Stop before TP1 |
+| 10 Dec SHORT | +2.8368R | 50% TP1 + 50% TP2 |
+| 16 Dec LONG | +2.8282R | 50% TP1 + 50% TP2 |
+| **Total / mean** | **+12.7181R / +1.8169R per setup** | 7 selected paths only |
+
+### K3. Policy A — partial protection at a major 4H obstacle
+
+Hypothesis tested: close 25% of the original position at the first touch of a pre-Entry confirmed MAJOR 4H opposing pivot; allocate another 25% to TP1 and 50% to TP2 or the 8-hour mark. If no major pivot is touched, leave the baseline allocation unchanged.
+
+Result: **no aggregate change; +12.7181R total / +1.8169R mean.**
+
+Reason:
+- 30 Nov 13:44 SHORT is the only selected path that touches its pre-mapped MAJOR 4H obstacle during the observation window. That obstacle is 58,200.1, exactly the TP1 level; the extra 25% protection therefore exits at the same price as the ordinary TP1 tranche.
+- The other six paths do not touch their pre-mapped MAJOR 4H obstacle before Stop or the 8-hour cutoff. The 27-Nov 4H obstacle is an INTERMEDIATE pivot, not a MAJOR pivot, and is reached only after TP2.
+
+Interpretation: the sample does not demonstrate incremental benefit from taking an additional partial at a MAJOR 4H obstacle. It does support explicitly marking when TP1 and a major obstacle coincide, because that is where TP1 protection is naturally important.
+
+### K4. Policy B — exit at the first adverse 1H retest
+
+This is the intentionally early-exit counterfactual: after a mapped 1H pivot is closed through in trade direction, exit the exposed position at the first retest candle that closes back on the adverse side of that pivot.
+
+Only two selected paths have such adverse 1H retests:
+- **10 Dec SHORT:** after TP1, the first adverse 1H retest close is 47,332.2 against the 47,282.6 pivot. Closing the remaining 50% there produces about +1.3037R total, versus +2.8368R under baseline. Price later re-breaks below the pivot and reaches TP2.
+- **16 Dec LONG:** before TP1, the first adverse 1H retest close is 43,895.8 against the 43,912.1 pivot. Exiting the full position there produces about +1.4583R, versus +2.8282R under baseline. Price later re-breaks above the pivot and reaches TP1 and TP2.
+
+Across all seven paths, this first-retest exit counterfactual reduces the gross total from +12.7181R to approximately **+9.8151R**, and the mean from +1.8169R to **+1.4022R per setup**. It sacrifices approximately 2.9030R across these seven paths.
+
+Interpretation: first adverse 1H retest is too sensitive to serve as an automatic runner exit. This is consistent with the 15M false-exit audit.
+
+### K5. Policy C — require the next completed 1H candle to confirm sustained failure
+
+Tested rule: after the first adverse 1H retest close, wait for the next complete 1H candle. Exit only if that next 1H close remains beyond the same pivot on the adverse side. If it closes back in the original trade direction, cancel the exit condition and keep managing toward TP2.
+
+Observed:
+- 10 Dec SHORT: the 00:59 adverse retest closes above 47,282.6, but the next completed 1H candle closes below the pivot. No sustained-failure exit.
+- 16 Dec LONG: the 22:59 adverse retest closes below 43,912.1, but the next completed 1H candle closes above the pivot. No sustained-failure exit.
+- The other five paths do not produce this two-stage adverse 1H sequence within their selected 8-hour paths.
+
+Result: no exit is triggered on the seven paths; gross scenario result remains **+12.7181R total / +1.8169R mean**, identical to baseline.
+
+Interpretation: this two-stage condition avoids the two observed premature 1H exits. However, zero triggers in seven selected cases does not prove it is optimal; the observation horizon and sample are small.
+
+### K6. Decision after the paired comparison
+
+- Do not adopt Policy A as an additional partial rule yet; it made no measurable difference on this sample.
+- Reject a first-adverse-1H-retest automatic exit as too early on the two affected winners.
+- Keep Policy C only as a research candidate: a retest is a warning, while the next completed 1H close determines whether the adverse reclaim persists.
+- Continue to use TP1/TP2 and the original Stop as the baseline. No change to Engine V2.0.2, candidate eligibility, Entry, Stop, TP, or signal authority.
+- The next meaningful validation requires additional independent reversal episodes and a longer post-TP1 horizon, with exact same-candle sequencing and execution costs modeled. The seven selected cases remain the fixed development sample, not an out-of-sample validation set.
