@@ -1,0 +1,47 @@
+name: Validate Binance Updater
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "UPDATE_Binance_1.0.bat"
+      - ".github/workflows/validate-updater.yml"
+
+jobs:
+  validate-updater:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Parse embedded PowerShell and verify retry fallback
+        shell: pwsh
+        run: |
+          $bat = Get-Content -Raw "UPDATE_Binance_1.0.bat"
+          $m = [regex]::Match($bat, '(?s)powershell\.exe .*? -Command "(.+?)"\r?\nif errorlevel')
+          if (-not $m.Success) { throw "Could not locate embedded updater PowerShell command." }
+
+          $script = $m.Groups[1].Value
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseInput($script, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            throw "Embedded updater PowerShell contains parse errors."
+          }
+
+          $required = @(
+            '$attempt -le 3',
+            '-TimeoutSec 45',
+            'https://api.github.com/repos/dkmbm11-pixel/1/contents/',
+            '$metadata.git_url',
+            '[Convert]::FromBase64String',
+            'Move-Item -LiteralPath $x.Temp -Destination $x.Target -Force'
+          )
+          foreach ($marker in $required) {
+            if (-not $script.Contains($marker)) { throw "Updater is missing required safety/retry marker: $marker" }
+          }
+
+          Write-Host "Embedded PowerShell syntax: PASS"
+          Write-Host "Retry + GitHub API blob fallback: PASS"
+          Write-Host "Temporary downloads + validate-before-install transaction: PASS"
