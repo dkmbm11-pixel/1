@@ -3755,7 +3755,10 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
             }
         return {
             "eligible_snapshot_count": len(samples),
-            "outcome_counts": {label: len(group) for label, group in by_outcome.items()},
+            "outcome_counts": {
+                label: int(stats.get("case_count") or 0)
+                for label, stats in by_outcome.items()
+            },
             "by_outcome": by_outcome,
         }
 
