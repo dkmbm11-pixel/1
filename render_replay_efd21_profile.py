@@ -3709,7 +3709,7 @@ def build_entry_tp_outcome_signature_panel(audit: dict) -> str:
             "</tr>"
         )
     if not rows:
-        rows.append('<tr><td colspan="11">No valid as-of candidate snapshots.</td></tr>')
+        rows.append('<tr><td colspan="12">No valid as-of candidate snapshots.</td></tr>')
     summary = (
         f"Status: {escape(str(audit.get('status') or 'UNAVAILABLE'))} · "
         f"Valid candidate snapshots: {audit.get('valid_candidate_snapshot_count', 0)} · "
@@ -3748,7 +3748,6 @@ def _self_test_entry_tp_outcome_signature_audit() -> None:
                             "entry_context_shadow_state": "FLOW_AND_1H_SUPPORT",
                             "entry_context_shadow_flow_state": "PARTIAL_SUPPORT",
                             "entry_context_shadow_1h_alignment": "ALIGNED",
-                            "flow_alignment_state": "SUPPORT_MAJORITY",
                             "structure_4h": "RANGE_OR_MIXED", "score": 70, "risk_reward_1": 1.8,
                             "reversal_event_age_15m_bars": 1, "sweep_reclaim_evidence_state": "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION",
                         },
