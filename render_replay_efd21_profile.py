@@ -6269,6 +6269,7 @@ def render_existing_html(
     source_fingerprint_audit: dict | None = None,
     replay_accounting_audit: dict | None = None,
     reversal_quality_gate_audit: dict | None = None,
+    tp1_continuation_audit: dict | None = None,
 ) -> str:
     collector_audit = collector_audit or {
         "version": COLLECTOR_FRESHNESS_SCHEMA, "status": "UNAVAILABLE",
