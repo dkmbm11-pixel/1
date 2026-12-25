@@ -5856,7 +5856,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 69.3,
+      "age_minutes": 70.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6042,7 +6042,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T07:04:39.664000+00:00",
+      "as_of_utc": "2026-12-25T07:05:58.834000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6955,7 +6955,7 @@
       "source_revision_check": {
         "status": "MISMATCH",
         "recorded_local_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-        "current_main_source_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df"
+        "current_main_source_sha256": "d2f84fdf1f0a64a2eae1d2c33c3768950b42e71912c431d5cb6ad8eb485e5b32"
       },
       "source_count": 4,
       "matched_source_count": 1,
@@ -6976,7 +6976,7 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-          "actual_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df",
+          "actual_sha256": "d2f84fdf1f0a64a2eae1d2c33c3768950b42e71912c431d5cb6ad8eb485e5b32",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -7122,7 +7122,7 @@
     },
     "derived_replay_audits": {
       "entry_tp_outcome_signature_audit": {
-        "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0",
+        "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.1",
         "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_SIDE_AND_DISTINCT_TP_OUTCOME",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
@@ -7191,7 +7191,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T07:04:39.664000+00:00"
+        "as_of_utc": "2026-12-25T07:05:58.834000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -419347,7 +419347,7 @@
       "scope_note": "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
     },
     "entry_tp_outcome_signature_audit": {
-      "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0",
+      "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.1",
       "status": "READY",
       "diagnostic_only": true,
       "shadow_only": true,
@@ -603691,7 +603691,7 @@
       "scope_note": "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
     },
     "entry_tp_outcome_signature_audit": {
-      "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.0",
+      "version": "ENTRY_TP_OUTCOME_SIGNATURE_AUDIT_1.1",
       "status": "READY",
       "diagnostic_only": true,
       "shadow_only": true,
@@ -608973,7 +608973,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 69.3,
+      "age_minutes": 70.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -609159,7 +609159,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T07:04:39.664000+00:00",
+      "as_of_utc": "2026-12-25T07:05:58.834000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -610072,7 +610072,7 @@
       "source_revision_check": {
         "status": "MISMATCH",
         "recorded_local_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-        "current_main_source_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df"
+        "current_main_source_sha256": "d2f84fdf1f0a64a2eae1d2c33c3768950b42e71912c431d5cb6ad8eb485e5b32"
       },
       "source_count": 4,
       "matched_source_count": 1,
@@ -610093,7 +610093,7 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-          "actual_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df",
+          "actual_sha256": "d2f84fdf1f0a64a2eae1d2c33c3768950b42e71912c431d5cb6ad8eb485e5b32",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
