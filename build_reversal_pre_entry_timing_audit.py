@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Build a no-lookahead LONG reversal alert-to-candidate timing audit.
+
+This renderer-side research audit uses only saved Replay events that occur
+strictly before each candidate. Outcomes are attached after matching for
+retrospective cohort comparison only. It never changes Decision Engine V2,
+Entry/Stop/TP, or live execution authority.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import math
+import statistics
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
+REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
+SCHEMA = "REVERSAL_PRE_ENTRY_TIMING_AUDIT_1.0"
+PANEL_START = "<!-- REVERSAL_PRE_ENTRY_TIMING_PANEL_START -->"
+PANEL_END = "<!-- REVERSAL_PRE_ENTRY_TIMING_PANEL_END -->"
+LOCAL_TZ = timezone(timedelta(hours=7))
+FOCUS_LOCAL_DATE = "2026-12-16"
+MAX_ALERT_LOOKBACK_MINUTES = 360
+MAX_EPISODE_GAP_MINUTES = 60
+LEVEL_TOLERANCE_PCT = 0.25
+REVERSAL_SOURCES = {"REVERSAL_EARLY", "REVERSAL_CONFIRMED"}
+
+
+def _number(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _time(value):
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.fromtimestamp(float(value) / 1000.0, tz=timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            return None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _iso(value):
+    return value.astimezone(timezone.utc).isoformat() if value else None
+
+
+def _median(values):
+    clean = [x for item in values if (x := _number(item)) is not None]
+    return round(statistics.median(clean), 3) if clean else None
+
+
+def _event_type(event):
+    return str(event.get("event_type") or event.get("type") or "").upper()
+
+
+def _candidate_time(case):
+    return _time(case.get("candidate_time_utc")) or _time(case.get("candidate_time_ms"))
+
+
+def _case_outcome_bucket(outcome):
+    value = str(outcome or "UNKNOWN")
+    if value == "TP2_REACHED_AFTER_TP1":
+        return "TP2"
+    if value == "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON":
+        return "TP1_ONLY"
+    if value == "TP1_THEN_STOP_BEFORE_TP2":
+        return "TP1_THEN_STOP"
+    if value == "STOP_BEFORE_TP1":
+        return "STOP_BEFORE_TP1"
+    if "AMBIGUOUS" in value:
+        return "AMBIGUOUS"
+    return "UNRESOLVED"
+
+
+def _episode_for_case(case, alerts):
+    candidate_time = _candidate_time(case)
+    context = case.get("candidate_context") or {}
+    reference = _number(context.get("reversal_event_reference"))
+    if reference is None:
+        reference = _number(context.get("event_level"))
+    if candidate_time is None or reference is None or reference <= 0:
+        return None
+
+    eligible = []
+    for event in alerts:
+        event_time = _time(event.get("time_utc") or event.get("timestamp_utc"))
+        level = _number(event.get("level"))
+        if event_time is None or level is None or level <= 0:
+            continue
+        age_minutes = (candidate_time - event_time).total_seconds() / 60.0
+        if age_minutes <= 0 or age_minutes > MAX_ALERT_LOOKBACK_MINUTES:
+            continue
+        if abs(level - reference) / reference * 100.0 > LEVEL_TOLERANCE_PCT:
+            continue
+        eligible.append((event_time, event, age_minutes))
+    if not eligible:
+        return None
+
+    eligible.sort(key=lambda item: item[0])
+    episodes = []
+    current = []
+    for item in eligible:
+        if current and (item[0] - current[-1][0]).total_seconds() / 60.0 > MAX_EPISODE_GAP_MINUTES:
+            episodes.append(current)
+            current = []
+        current.append(item)
+    if current:
+        episodes.append(current)
+    episode = episodes[-1]
+    first_time, first_event, _ = episode[0]
+    last_time, last_event, _ = episode[-1]
+    return {
+        "episode_start_utc": _iso(first_time),
+        "episode_last_alert_utc": _iso(last_time),
+        "episode_start_state": first_event.get("state"),
+        "episode_last_state": last_event.get("state"),
+        "episode_alert_count": len(episode),
+        "episode_start_price": _number(first_event.get("price")),
+        "episode_last_price": _number(last_event.get("price")),
+        "episode_level": _number(first_event.get("level")),
+        "lead_from_first_alert_minutes": round((candidate_time - first_time).total_seconds() / 60.0, 3),
+        "lead_from_last_alert_minutes": round((candidate_time - last_time).total_seconds() / 60.0, 3),
+        "episode_id": "LONG_ALERT_" + first_time.strftime("%Y%m%dT%H%M%S"),
+        "matching_policy": "LONG_ALERT_LEVEL_WITHIN_0.25PCT_AND_STRICTLY_BEFORE_CANDIDATE",
+    }
+
+
+def _lead_bucket(minutes):
+    if minutes is None:
+        return "NO_MATCHED_PRIOR_ALERT"
+    if minutes <= 15:
+        return "0_TO_15_MIN"
+    if minutes <= 60:
+        return "15_TO_60_MIN"
+    if minutes <= 180:
+        return "1_TO_3_HOURS"
+    return "3_TO_6_HOURS"
+
+
+def build_audit(report):
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    raw_cases = execution.get("cases") or []
+    events = report.get("events") or []
+    if not isinstance(raw_cases, list) or not isinstance(events, list):
+        raise ValueError("Replay cases and events must be lists")
+
+    alerts = [
+        event for event in events
+        if isinstance(event, dict)
+        and _event_type(event) == "REVERSAL_PRE_ALERT"
+        and str(event.get("direction") or "").upper() == "LONG"
+    ]
+    candidates = [
+        case for case in raw_cases
+        if isinstance(case, dict)
+        and str(case.get("side") or "").upper() == "LONG"
+        and str(case.get("source") or "").upper() in REVERSAL_SOURCES
+        and _candidate_time(case) is not None
+    ]
+
+    details = []
+    for case in sorted(candidates, key=lambda item: _candidate_time(item)):
+        context = case.get("candidate_context") or {}
+        candidate_time = _candidate_time(case)
+        matched = _episode_for_case(case, alerts)
+        local_time = candidate_time.astimezone(LOCAL_TZ)
+        row = {
+            "setup_id": case.get("setup_id"),
+            "source": case.get("source"),
+            "side": "LONG",
+            "candidate_time_utc": _iso(candidate_time),
+            "candidate_time_vietnam": local_time.isoformat(),
+            "candidate_local_date": local_time.date().isoformat(),
+            "candidate_price": _number(case.get("candidate_price")),
+            "entry_min": _number(case.get("entry_min")),
+            "entry_max": _number(case.get("entry_max")),
+            "estimated_fill_price": _number(case.get("estimated_fill_price")),
+            "stop_loss": _number(case.get("stop_loss")),
+            "take_profit_1": _number(case.get("take_profit_1")),
+            "take_profit_2": _number(case.get("take_profit_2")),
+            "outcome": case.get("outcome"),
+            "outcome_bucket": _case_outcome_bucket(case.get("outcome")),
+            "signal": context.get("signal") or context.get("legacy_signal"),
+            "v2_reversal_state": context.get("v2_reversal_state"),
+            "reversal_event_type": context.get("reversal_event_type"),
+            "reversal_event_reference": _number(context.get("reversal_event_reference")),
+            "sweep_extreme": _number(context.get("sweep_extreme")),
+            "reversal_event_age_15m_bars": context.get("reversal_event_age_15m_bars"),
+            "score": _number(context.get("score")),
+            "risk_reward_1": _number(context.get("risk_reward_1")),
+            "daily_bias": context.get("daily_bias"),
+            "structure_15m": context.get("structure_15m"),
+            "structure_1h": context.get("structure_1h"),
+            "structure_4h": context.get("structure_4h"),
+            "flow_alignment_state": context.get("flow_alignment_state"),
+            "flow_spot_15m": context.get("flow_spot_15m"),
+            "flow_spot_1h": context.get("flow_spot_1h"),
+            "flow_futures_15m": context.get("flow_futures_15m"),
+            "flow_futures_1h": context.get("flow_futures_1h"),
+            "prior_alert_episode": matched,
+            "lead_bucket": _lead_bucket(
+                matched.get("lead_from_first_alert_minutes") if matched else None
+            ),
+            "verified_fill": bool(case.get("verified_fill")),
+            "execution_model": case.get("execution_model"),
+        }
+        details.append(row)
+
+    outcome_counts = {}
+    lead_buckets = {}
+    for row in details:
+        outcome = row["outcome_bucket"]
+        outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
+        bucket = lead_buckets.setdefault(row["lead_bucket"], {
+            "case_count": 0, "outcome_counts": {}, "lead_minutes": []
+        })
+        bucket["case_count"] += 1
+        bucket["outcome_counts"][outcome] = bucket["outcome_counts"].get(outcome, 0) + 1
+        if row["prior_alert_episode"]:
+            bucket["lead_minutes"].append(
+                row["prior_alert_episode"]["lead_from_first_alert_minutes"]
+            )
+    for bucket in lead_buckets.values():
+        bucket["median_lead_minutes"] = _median(bucket.pop("lead_minutes"))
+
+    matched_rows = [row for row in details if row["prior_alert_episode"]]
+    focus_rows = [row for row in details if row["candidate_local_date"] == FOCUS_LOCAL_DATE]
+    report_version = (report.get("metadata") or {}).get("decision_engine_version")
+    versions = {}
+    for row in details:
+        # The execution case's persisted engine version is surfaced through metadata
+        # at the saved candidate snapshot on recent report schemas.
+        case = next((c for c in candidates if c.get("setup_id") == row["setup_id"]), {})
+        version = (case.get("candidate_context") or {}).get("decision_engine_version") or "NOT_RECORDED"
+        versions[version] = versions.get(version, 0) + 1
+
+    return {
+        "version": SCHEMA,
+        "status": "READY" if details else "UNAVAILABLE_NO_LONG_REVERSAL_CASES",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_tp_logic_changed": False,
+        "verified_fill_count": sum(row["verified_fill"] for row in details),
+        "method": "MATCH_LONG_REVERSAL_PRE_ALERT_EPISODE_TO_CANDIDATE_BY_LEVEL_AND_AS_OF_TIME",
+        "lookahead_policy": (
+            "Only REVERSAL_PRE_ALERT events strictly earlier than each candidate timestamp are eligible. "
+            "Alerts after the candidate or on its same timestamp are excluded. Outcome labels are attached "
+            "only after matching and are used only for retrospective cohort summaries."
+        ),
+        "matching_policy": {
+            "direction": "LONG",
+            "alert_event_type": "REVERSAL_PRE_ALERT",
+            "reference_level": "candidate_context.reversal_event_reference, falling back to event_level",
+            "maximum_lookback_minutes": MAX_ALERT_LOOKBACK_MINUTES,
+            "maximum_gap_within_episode_minutes": MAX_EPISODE_GAP_MINUTES,
+            "level_tolerance_pct": LEVEL_TOLERANCE_PCT,
+            "episode_selection": "Most recent contiguous prior alert episode at the matching level",
+        },
+        "timezone_for_focus_date": "Asia/Ho_Chi_Minh (UTC+07:00)",
+        "focus_local_date": FOCUS_LOCAL_DATE,
+        "long_reversal_candidate_count": len(details),
+        "matched_prior_alert_candidate_count": len(matched_rows),
+        "unmatched_prior_alert_candidate_count": len(details) - len(matched_rows),
+        "median_lead_from_first_prior_alert_minutes": _median([
+            row["prior_alert_episode"]["lead_from_first_alert_minutes"]
+            for row in matched_rows
+        ]),
+        "median_lead_from_last_prior_alert_minutes": _median([
+            row["prior_alert_episode"]["lead_from_last_alert_minutes"]
+            for row in matched_rows
+        ]),
+        "outcome_counts": dict(sorted(outcome_counts.items())),
+        "lead_bucket_breakdown": dict(sorted(lead_buckets.items())),
+        "focus_date_case_count": len(focus_rows),
+        "focus_date_cases": focus_rows,
+        "candidate_cases": details,
+        "engine_version_context": {
+            "report_metadata_engine_version": report_version,
+            "candidate_snapshot_version_counts": versions,
+            "note": "Version is informational; this audit does not rerun or alter the decision engine.",
+        },
+        "interpretation": (
+            "This audit measures how early saved LONG reversal alerts appeared before selected LONG reversal "
+            "candidates at the same Spring/Reclaim reference level. It does not prove that an earlier alert "
+            "was executable, nor that entering at the alert would preserve the candidate's Stop/TP plan. "
+            "Small cohorts remain descriptive; no Entry gate or priority is changed."
+        ),
+        "limitations": [
+            "Alert level matching is a retrospective association using a fixed 0.25% tolerance.",
+            "An alert is not an Entry and may lack structure, flow, retest or executable RR confirmation.",
+            "Candidate outcomes remain closed-OHLC proxies, not verified order fills.",
+            "The audit is limited to saved Replay events and does not infer missing alerts.",
+        ],
+    }
+
+
+def build_panel(audit):
+    def esc(value):
+        if value is None:
+            return "—"
+        if isinstance(value, float):
+            return f"{value:,.2f}"
+        return html.escape(str(value))
+
+    rows = []
+    for row in audit.get("candidate_cases", [])[-40:]:
+        alert = row.get("prior_alert_episode") or {}
+        rows.append(
+            "<tr><td>" + esc(row.get("candidate_time_vietnam")) + "</td>"
+            + "<td>" + esc(row.get("signal")) + "</td>"
+            + "<td>" + esc(alert.get("lead_from_first_alert_minutes")) + "</td>"
+            + "<td>" + esc(alert.get("lead_from_last_alert_minutes")) + "</td>"
+            + "<td>" + esc(row.get("candidate_price")) + "</td>"
+            + "<td>" + esc(row.get("estimated_fill_price")) + "</td>"
+            + "<td>" + esc(row.get("stop_loss")) + "</td>"
+            + "<td>" + esc(row.get("take_profit_1")) + "</td>"
+            + "<td>" + esc(row.get("take_profit_2")) + "</td>"
+            + "<td>" + esc(row.get("outcome_bucket")) + "</td></tr>"
+        )
+    focus = audit.get("focus_date_cases") or []
+    focus_lines = []
+    for row in focus:
+        alert = row.get("prior_alert_episode") or {}
+        focus_lines.append(
+            "<li><b>" + esc(row.get("candidate_time_vietnam")) + "</b> · "
+            + esc(row.get("signal")) + " · candidate " + esc(row.get("candidate_price"))
+            + " · alert lead " + esc(alert.get("lead_from_first_alert_minutes"))
+            + " min · outcome " + esc(row.get("outcome_bucket")) + "</li>"
+        )
+    if not focus_lines:
+        focus_lines = ["<li>No LONG reversal execution candidate on the focus date.</li>"]
+
+    return "".join([
+        PANEL_START,
+        '<section class="panel" id="reversalPreEntryTimingPanel">',
+        "<h2>LONG Reversal Alert → Candidate Timing · Diagnostic Only</h2>",
+        "<p>Focus date: <b>" + esc(audit.get("focus_local_date")) + "</b> local time · "
+        "LONG reversal candidates: <b>" + esc(audit.get("long_reversal_candidate_count")) + "</b> · "
+        "matched prior alert episodes: <b>" + esc(audit.get("matched_prior_alert_candidate_count")) + "</b> · "
+        "median lead: <b>" + esc(audit.get("median_lead_from_first_prior_alert_minutes")) + " min</b>.</p>",
+        "<h3>Focus date cases · Asia/Ho_Chi_Minh</h3><ul>",
+        "".join(focus_lines),
+        "</ul>",
+        '<div class="tablewrap"><table><thead><tr><th>Candidate time (VN)</th><th>Signal</th>'
+        "<th>First alert lead (min)</th><th>Last alert lead (min)</th><th>Candidate</th>"
+        "<th>Estimated fill</th><th>Stop</th><th>TP1</th><th>TP2</th><th>Outcome</th>"
+        "</tr></thead><tbody>",
+        "".join(rows),
+        "</tbody></table></div>",
+        "<p><b>No-lookahead rule:</b> only same-level LONG alerts strictly before the candidate are matched; "
+        "same-bar and future alerts are excluded. The alert is not treated as an Entry. "
+        "No Decision Engine V2 gates, priority, Entry, Stop or TP settings are changed.</p>",
+        "<p>" + esc(audit.get("interpretation")) + "</p>",
+        "</section>",
+        PANEL_END,
+    ])
+
+
+def _write_panel(path, audit):
+    if not path.exists():
+        return
+    content = path.read_text(encoding="utf-8-sig")
+    panel = build_panel(audit)
+    start = content.find(PANEL_START)
+    end = content.find(PANEL_END, start) if start >= 0 else -1
+    if start >= 0 and end >= 0:
+        end += len(PANEL_END)
+        content = content[:start] + panel + content[end:]
+    else:
+        body_end = content.lower().rfind("</body>")
+        if body_end < 0:
+            raise ValueError("Replay HTML is missing </body>.")
+        content = content[:body_end] + panel + content[body_end:]
+    path.write_text(content, encoding="utf-8")
+
+
+def run_self_test():
+    report = {
+        "metadata": {"decision_engine_version": "2.0.2"},
+        "events": [
+            {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
+             "time_utc": "2026-12-16T16:14:59.999+00:00", "price": 42780.1,
+             "level": 42638.9, "state": "PRE_REVERSAL_ALERT"},
+            {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
+             "time_utc": "2026-12-16T16:29:59.999+00:00", "price": 42676.1,
+             "level": 42638.9, "state": "OBSERVATION_ZONE"},
+            # Must not be used because it is on the same timestamp as the candidate.
+            {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
+             "time_utc": "2026-12-16T16:59:59.999+00:00", "price": 42865.1,
+             "level": 42638.9, "state": "OBSERVATION_ZONE"},
+            # Must not be used because it is after the candidate.
+            {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
+             "time_utc": "2026-12-16T17:14:59.999+00:00", "price": 42971.5,
+             "level": 42638.9, "state": "OBSERVATION_ZONE"},
+        ],
+        "summary": {"entry_decision_ohlc_execution_audit": {"cases": [
+            {
+                "setup_id": "REVERSAL:LONG:1", "source": "REVERSAL_EARLY", "side": "LONG",
+                "candidate_time_utc": "2026-12-16T16:59:59.999+00:00",
+                "candidate_price": 42865.1, "entry_min": 42826.93, "entry_max": 42903.27,
+                "estimated_fill_price": 42903.27, "stop_loss": 42464.75,
+                "take_profit_1": 44431, "take_profit_2": 44831.35,
+                "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                "candidate_context": {
+                    "reversal_event_reference": 42638.9, "event_level": 42638.9,
+                    "signal": "BULLISH_SUPPORT_REJECTION", "score": 60,
+                },
+            }
+        ]}},
+    }
+    audit = build_audit(report)
+    assert audit["long_reversal_candidate_count"] == 1
+    assert audit["matched_prior_alert_candidate_count"] == 1
+    case = audit["candidate_cases"][0]
+    assert case["candidate_local_date"] == FOCUS_LOCAL_DATE
+    assert case["prior_alert_episode"]["episode_alert_count"] == 2
+    assert case["prior_alert_episode"]["lead_from_first_alert_minutes"] == 45.0
+    assert case["prior_alert_episode"]["lead_from_last_alert_minutes"] == 30.0
+    assert case["outcome_bucket"] == "TP1_ONLY"
+    assert audit["focus_date_case_count"] == 1
+    assert "No-lookahead rule" in build_panel(audit)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        run_self_test()
+        print("LONG reversal pre-entry timing audit self-test: PASS")
+        return
+
+    report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
+    audit = build_audit(report)
+    report.setdefault("summary", {})["reversal_pre_entry_timing_audit"] = audit
+    report.setdefault("research_audits", {})["reversal_pre_entry_timing_audit"] = audit
+    derived = report.setdefault("metadata", {}).setdefault("derived_replay_audits", {})
+    derived["reversal_pre_entry_timing_audit"] = {
+        "version": SCHEMA,
+        "method": "DERIVED_FROM_SAVED_PRE_CANDIDATE_ALERT_EVENTS_AND_EXECUTION_CASES",
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_tp_logic_changed": False,
+        "status": audit["status"],
+        "candidate_count": audit["long_reversal_candidate_count"],
+        "matched_prior_alert_candidate_count": audit["matched_prior_alert_candidate_count"],
+        "focus_date": FOCUS_LOCAL_DATE,
+        "focus_date_case_count": audit["focus_date_case_count"],
+    }
+    REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _write_panel(REPORT_HTML, audit)
+    print(
+        "LONG reversal pre-entry timing audit: "
+        + f"{audit['long_reversal_candidate_count']} candidates, "
+        + f"{audit['matched_prior_alert_candidate_count']} matched prior-alert episodes, "
+        + f"{audit['focus_date_case_count']} focus-date cases."
+    )
+
+
+if __name__ == "__main__":
+    main()
