@@ -1008,7 +1008,7 @@ def _metric_capture_provenance(report: dict, metric_key: str) -> dict:
 
 
 def build_collector_dataset_consumption_audit(report: dict, collector_audit: dict) -> dict:
-    """Classify collector inserts against the exact Replay input families; never claim row-level consumption."""
+    """Classify Collector inserts only when Replay source use and exact row evidence support it."""
     metadata = report.get("metadata") or {}
     market_database = metadata.get("market_database") or {}
     ohlcv_sources = market_database.get("ohlcv_source_audit") or {}
@@ -1326,6 +1326,16 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
         str(item.get("dataset") or "").strip(): item
         for item in results if isinstance(item, dict) and item.get("dataset")
     }
+    try:
+        relevance_audit = build_collector_dataset_consumption_audit(report, collector_audit)
+        relevance_by_dataset = {
+            str(item.get("dataset") or "").strip(): item
+            for item in relevance_audit.get("datasets") or []
+            if isinstance(item, dict) and item.get("dataset")
+        }
+    except Exception:
+        # Keep required-input coverage available even if the optional row-lineage audit is malformed.
+        relevance_by_dataset = {}
     start_ms = _timestamp_ms((report.get("metadata") or {}).get("selected_start_utc"))
     end_ms = _timestamp_ms((report.get("metadata") or {}).get("selected_end_utc"))
     range_days = (
@@ -1382,6 +1392,46 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
         except (TypeError, ValueError, OverflowError):
             inserted_rows = None
 
+        relevance_item = relevance_by_dataset.get(dataset) or {}
+        replay_relevance = str(relevance_item.get("replay_relevance") or "UNPROVEN")
+        def _nonnegative_int(value):
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
+        linked_sqlite_rows = _nonnegative_int(
+            relevance_item.get("latest_collector_run_linked_sqlite_rows")
+        )
+        selected_sqlite_rows = _nonnegative_int(
+            relevance_item.get("latest_collector_metric_rows_selected_from_database")
+        )
+        api_shadowed_rows = _nonnegative_int(
+            relevance_item.get("latest_collector_metric_rows_shadowed_by_api")
+        )
+        consumption_evidence = "Not established by exact row-selection evidence"
+        if replay_relevance == "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED":
+            collector_state = "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED"
+            consumption_evidence = f"Exact SQLite lineage: {linked_sqlite_rows} rows consumed"
+        elif replay_relevance == "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN":
+            collector_state = "PARTIALLY_SELECTED_FROM_SQLITE"
+            consumption_evidence = (
+                f"SQLite selected {selected_sqlite_rows}/{linked_sqlite_rows} linked rows; "
+                f"API shadowed {api_shadowed_rows}"
+            )
+        elif replay_relevance == "LATEST_COLLECTOR_METRIC_ROWS_FULLY_SELECTED_API_FIRST_PROVEN":
+            collector_state = "ALL_LINKED_SQLITE_ROWS_SELECTED"
+            consumption_evidence = f"SQLite selected all {selected_sqlite_rows} linked rows"
+        elif replay_relevance == "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED":
+            collector_state = "ALL_LINKED_SQLITE_ROWS_SHADOWED_BY_API"
+            consumption_evidence = f"API shadowed all {api_shadowed_rows} linked SQLite rows; none selected"
+        elif replay_relevance == "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED":
+            collector_state = "API_ONLY_DATABASE_INSERT_NOT_CONSUMED"
+            consumption_evidence = "Replay used API data; this Collector database insert was not consumed"
+        elif replay_relevance == "NOT_IN_REPLAY_INPUTS":
+            collector_state = "NOT_A_REPLAY_INPUT"
+            consumption_evidence = "Dataset is not part of this Replay input set"
+
         rows.append({
             "input": spec["input"],
             "dataset": dataset,
@@ -1395,6 +1445,11 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
             ),
             "collector_latest_run_inserted_rows": inserted_rows,
             "collector_state": collector_state,
+            "collector_replay_relevance": replay_relevance,
+            "collector_linked_sqlite_rows": linked_sqlite_rows,
+            "collector_sqlite_rows_selected": selected_sqlite_rows,
+            "collector_sqlite_rows_shadowed_by_api": api_shadowed_rows,
+            "collector_consumption_evidence": consumption_evidence,
             "replay_snapshot_status": (
                 replay_snapshot.get("status") if applicable else "NOT_APPLICABLE"
             ),
@@ -1447,10 +1502,13 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
         "scope_note": (
             "The registry reflects configured Collector datasets, not successful collection. "
             "Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean "
-            "the archive is empty. Replay source status comes from the saved Replay snapshot. "
-            "API_ONLY means this Replay used API data; it does not prove that database rows were "
-            "consumed. Database fallback flags do not prove exact row-level linkage. The 1M "
-            "execution input applies only to Replay ranges of 45 days or less. This audit is "
+            "the archive is empty. Collector state is cross-checked against the dataset-level Replay "
+            "consumption audit: exact OHLCV capture linkage is marked consumed, while metric rows "
+            "are classified as fully selected, partially selected, or shadowed by API only when "
+            "the matching capture run and row-selection reconciliation pass. Linked/selected row "
+            "counts are not assumed to equal Collector inserted counts. Missing or inconsistent "
+            "evidence stays unproven. Replay source status comes from the saved Replay snapshot. "
+            "The 1M execution input applies only to Replay ranges of 45 days or less. This audit is "
             "diagnostic only and does not alter V2 Entry/SL/TP authority."
         ),
     }
@@ -1473,6 +1531,7 @@ def build_replay_required_input_coverage_table(audit: dict) -> str:
             "<tr><td>" + escape(str(item.get("input") or "UNKNOWN")) + "</td>"
             + "<td>" + escape(str(item.get("role") or "UNKNOWN")) + "</td>"
             + "<td>" + escape(collector_state) + "</td>"
+            + "<td>" + escape(str(item.get("collector_consumption_evidence") or "Not established")) + "</td>"
             + "<td>" + escape(str(item.get("collector_latest_run_status") or "UNKNOWN"))
             + " / inserted " + escape(str(item.get("collector_latest_run_inserted_rows")))
             + "</td><td>" + escape(replay_status) + " / "
@@ -1488,7 +1547,7 @@ def build_replay_required_input_coverage_table(audit: dict) -> str:
         + ' · Collector unavailable: ' + str(int(audit.get("collector_unavailable_input_count") or 0))
         + ' · Missing latest-run records: ' + str(int(audit.get("collector_missing_latest_run_record_count") or 0))
         + '</p><table><thead><tr><th>Replay input</th><th>Role</th>'
-        + '<th>Collector state</th><th>Latest collector run</th>'
+        + '<th>Collector state</th><th>SQLite / Replay evidence</th><th>Latest collector run</th>'
         + '<th>Saved Replay</th></tr></thead><tbody>'
         + "".join(table_rows) + '</tbody></table>'
         + '<p>' + escape(str(audit.get("scope_note") or "")) + '</p>'
