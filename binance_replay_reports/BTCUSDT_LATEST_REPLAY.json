@@ -5856,7 +5856,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 46.1,
+      "age_minutes": 49.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6042,7 +6042,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:41:29.115000+00:00",
+      "as_of_utc": "2026-12-25T06:45:07.795000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7188,7 +7188,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T06:41:29.115000+00:00"
+        "as_of_utc": "2026-12-25T06:45:07.795000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -416305,6 +416305,35 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 6,
+              "flow_support_count": 3,
+              "flow_known_count": 6,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                18.76,
+                81.24
+              ],
+              "structure_1h_aligned_count": 2,
+              "structure_1h_known_count": 2,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                34.24,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 2,
+              "joint_flow_1h_support_rate_pct": 50.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                9.45,
+                90.55
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 16.67,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 2,
+                "NEITHER_SUPPORT": 2,
+                "STRUCTURE_1H_ONLY_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 3
@@ -416438,6 +416467,34 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 8,
+              "flow_support_count": 5,
+              "flow_known_count": 8,
+              "flow_support_rate_pct": 62.5,
+              "flow_support_wilson_95_ci_pct": [
+                30.57,
+                86.32
+              ],
+              "structure_1h_aligned_count": 4,
+              "structure_1h_known_count": 7,
+              "structure_1h_aligned_rate_pct": 57.14,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                25.05,
+                84.18
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 7,
+              "joint_flow_1h_support_rate_pct": 14.29,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                2.57,
+                51.31
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 12.5,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 4,
+                "STRUCTURE_1H_ONLY_SUPPORT": 3
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "MIXED": 2,
                 "OPPOSITION_MAJORITY": 1,
@@ -416571,6 +416628,35 @@
             },
             "TP2": {
               "case_count": 10,
+              "flow_support_count": 5,
+              "flow_known_count": 10,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                23.66,
+                76.34
+              ],
+              "structure_1h_aligned_count": 6,
+              "structure_1h_known_count": 9,
+              "structure_1h_aligned_rate_pct": 66.67,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                35.42,
+                87.94
+              ],
+              "joint_flow_1h_support_count": 2,
+              "joint_flow_1h_known_count": 9,
+              "joint_flow_1h_support_rate_pct": 22.22,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                6.32,
+                54.74
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 20.0,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 2,
+                "FLOW_ONLY_SUPPORT": 3,
+                "NEITHER_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 4
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 3,
                 "MIXED": 5,
@@ -416720,6 +416806,34 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 6,
+              "flow_support_count": 3,
+              "flow_known_count": 6,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                18.76,
+                81.24
+              ],
+              "structure_1h_aligned_count": 2,
+              "structure_1h_known_count": 2,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                34.24,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 0,
+              "joint_flow_1h_known_count": 2,
+              "joint_flow_1h_support_rate_pct": 0.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                0.0,
+                65.76
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 0.0,
+              "continuation_signature_state_counts": {
+                "FLOW_ONLY_SUPPORT": 3,
+                "NEITHER_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 2
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -416854,6 +416968,35 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 7,
+              "flow_support_count": 3,
+              "flow_known_count": 7,
+              "flow_support_rate_pct": 42.86,
+              "flow_support_wilson_95_ci_pct": [
+                15.82,
+                74.95
+              ],
+              "structure_1h_aligned_count": 4,
+              "structure_1h_known_count": 6,
+              "structure_1h_aligned_rate_pct": 66.67,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                30.0,
+                90.32
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 6,
+              "joint_flow_1h_support_rate_pct": 16.67,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                3.01,
+                56.35
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 14.29,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 2,
+                "NEITHER_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 3
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -416988,6 +417131,33 @@
             },
             "TP2": {
               "case_count": 9,
+              "flow_support_count": 9,
+              "flow_known_count": 9,
+              "flow_support_rate_pct": 100.0,
+              "flow_support_wilson_95_ci_pct": [
+                70.08,
+                100.0
+              ],
+              "structure_1h_aligned_count": 6,
+              "structure_1h_known_count": 8,
+              "structure_1h_aligned_rate_pct": 75.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                40.93,
+                92.85
+              ],
+              "joint_flow_1h_support_count": 6,
+              "joint_flow_1h_known_count": 8,
+              "joint_flow_1h_support_rate_pct": 75.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                40.93,
+                92.85
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 66.67,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 6,
+                "FLOW_ONLY_SUPPORT": 3
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 5,
                 "SUPPORT_MAJORITY": 4
@@ -417136,6 +417306,33 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 4,
+              "flow_support_count": 0,
+              "flow_known_count": 4,
+              "flow_support_rate_pct": 0.0,
+              "flow_support_wilson_95_ci_pct": [
+                0.0,
+                48.99
+              ],
+              "structure_1h_aligned_count": 1,
+              "structure_1h_known_count": 1,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 0,
+              "joint_flow_1h_known_count": 1,
+              "joint_flow_1h_support_rate_pct": 0.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                0.0,
+                79.35
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 0.0,
+              "continuation_signature_state_counts": {
+                "NEITHER_SUPPORT": 3,
+                "STRUCTURE_1H_ONLY_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 4
               },
@@ -417266,6 +417463,34 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 7,
+              "flow_support_count": 2,
+              "flow_known_count": 7,
+              "flow_support_rate_pct": 28.57,
+              "flow_support_wilson_95_ci_pct": [
+                8.22,
+                64.11
+              ],
+              "structure_1h_aligned_count": 4,
+              "structure_1h_known_count": 6,
+              "structure_1h_aligned_rate_pct": 66.67,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                30.0,
+                90.32
+              ],
+              "joint_flow_1h_support_count": 2,
+              "joint_flow_1h_known_count": 6,
+              "joint_flow_1h_support_rate_pct": 33.33,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                9.68,
+                70.0
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 28.57,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 2,
+                "NEITHER_SUPPORT": 3,
+                "STRUCTURE_1H_ONLY_SUPPORT": 2
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 5,
@@ -417401,6 +417626,34 @@
             },
             "TP2": {
               "case_count": 7,
+              "flow_support_count": 2,
+              "flow_known_count": 7,
+              "flow_support_rate_pct": 28.57,
+              "flow_support_wilson_95_ci_pct": [
+                8.22,
+                64.11
+              ],
+              "structure_1h_aligned_count": 6,
+              "structure_1h_known_count": 6,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                60.97,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 6,
+              "joint_flow_1h_support_rate_pct": 16.67,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                3.01,
+                56.35
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 14.29,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 5
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "OPPOSITION_MAJORITY": 5,
@@ -417547,6 +417800,33 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 2,
+              "flow_support_count": 1,
+              "flow_known_count": 2,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                9.45,
+                90.55
+              ],
+              "structure_1h_aligned_count": 2,
+              "structure_1h_known_count": 2,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                34.24,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 2,
+              "joint_flow_1h_support_rate_pct": 50.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                9.45,
+                90.55
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 50.0,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 1
@@ -417672,6 +417952,34 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 3,
+              "flow_support_count": 2,
+              "flow_known_count": 3,
+              "flow_support_rate_pct": 66.67,
+              "flow_support_wilson_95_ci_pct": [
+                20.77,
+                93.85
+              ],
+              "structure_1h_aligned_count": 1,
+              "structure_1h_known_count": 1,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 1,
+              "joint_flow_1h_support_rate_pct": 100.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 33.33,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 1,
+                "NEITHER_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
@@ -417802,6 +418110,32 @@
             },
             "TP2": {
               "case_count": 1,
+              "flow_support_count": 1,
+              "flow_known_count": 1,
+              "flow_support_rate_pct": 100.0,
+              "flow_support_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "structure_1h_aligned_count": 1,
+              "structure_1h_known_count": 1,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 1,
+              "joint_flow_1h_support_rate_pct": 100.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 100.0,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1
               },
@@ -598907,6 +599241,35 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 6,
+              "flow_support_count": 3,
+              "flow_known_count": 6,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                18.76,
+                81.24
+              ],
+              "structure_1h_aligned_count": 2,
+              "structure_1h_known_count": 2,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                34.24,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 2,
+              "joint_flow_1h_support_rate_pct": 50.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                9.45,
+                90.55
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 16.67,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 2,
+                "NEITHER_SUPPORT": 2,
+                "STRUCTURE_1H_ONLY_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 3
@@ -599040,6 +599403,34 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 8,
+              "flow_support_count": 5,
+              "flow_known_count": 8,
+              "flow_support_rate_pct": 62.5,
+              "flow_support_wilson_95_ci_pct": [
+                30.57,
+                86.32
+              ],
+              "structure_1h_aligned_count": 4,
+              "structure_1h_known_count": 7,
+              "structure_1h_aligned_rate_pct": 57.14,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                25.05,
+                84.18
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 7,
+              "joint_flow_1h_support_rate_pct": 14.29,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                2.57,
+                51.31
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 12.5,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 4,
+                "STRUCTURE_1H_ONLY_SUPPORT": 3
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "MIXED": 2,
                 "OPPOSITION_MAJORITY": 1,
@@ -599173,6 +599564,35 @@
             },
             "TP2": {
               "case_count": 10,
+              "flow_support_count": 5,
+              "flow_known_count": 10,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                23.66,
+                76.34
+              ],
+              "structure_1h_aligned_count": 6,
+              "structure_1h_known_count": 9,
+              "structure_1h_aligned_rate_pct": 66.67,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                35.42,
+                87.94
+              ],
+              "joint_flow_1h_support_count": 2,
+              "joint_flow_1h_known_count": 9,
+              "joint_flow_1h_support_rate_pct": 22.22,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                6.32,
+                54.74
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 20.0,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 2,
+                "FLOW_ONLY_SUPPORT": 3,
+                "NEITHER_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 4
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 3,
                 "MIXED": 5,
@@ -599322,6 +599742,34 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 6,
+              "flow_support_count": 3,
+              "flow_known_count": 6,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                18.76,
+                81.24
+              ],
+              "structure_1h_aligned_count": 2,
+              "structure_1h_known_count": 2,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                34.24,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 0,
+              "joint_flow_1h_known_count": 2,
+              "joint_flow_1h_support_rate_pct": 0.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                0.0,
+                65.76
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 0.0,
+              "continuation_signature_state_counts": {
+                "FLOW_ONLY_SUPPORT": 3,
+                "NEITHER_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 2
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -599456,6 +599904,35 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 7,
+              "flow_support_count": 3,
+              "flow_known_count": 7,
+              "flow_support_rate_pct": 42.86,
+              "flow_support_wilson_95_ci_pct": [
+                15.82,
+                74.95
+              ],
+              "structure_1h_aligned_count": 4,
+              "structure_1h_known_count": 6,
+              "structure_1h_aligned_rate_pct": 66.67,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                30.0,
+                90.32
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 6,
+              "joint_flow_1h_support_rate_pct": 16.67,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                3.01,
+                56.35
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 14.29,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 2,
+                "NEITHER_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 3
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -599590,6 +600067,33 @@
             },
             "TP2": {
               "case_count": 9,
+              "flow_support_count": 9,
+              "flow_known_count": 9,
+              "flow_support_rate_pct": 100.0,
+              "flow_support_wilson_95_ci_pct": [
+                70.08,
+                100.0
+              ],
+              "structure_1h_aligned_count": 6,
+              "structure_1h_known_count": 8,
+              "structure_1h_aligned_rate_pct": 75.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                40.93,
+                92.85
+              ],
+              "joint_flow_1h_support_count": 6,
+              "joint_flow_1h_known_count": 8,
+              "joint_flow_1h_support_rate_pct": 75.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                40.93,
+                92.85
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 66.67,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 6,
+                "FLOW_ONLY_SUPPORT": 3
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 5,
                 "SUPPORT_MAJORITY": 4
@@ -599738,6 +600242,33 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 4,
+              "flow_support_count": 0,
+              "flow_known_count": 4,
+              "flow_support_rate_pct": 0.0,
+              "flow_support_wilson_95_ci_pct": [
+                0.0,
+                48.99
+              ],
+              "structure_1h_aligned_count": 1,
+              "structure_1h_known_count": 1,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 0,
+              "joint_flow_1h_known_count": 1,
+              "joint_flow_1h_support_rate_pct": 0.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                0.0,
+                79.35
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 0.0,
+              "continuation_signature_state_counts": {
+                "NEITHER_SUPPORT": 3,
+                "STRUCTURE_1H_ONLY_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 4
               },
@@ -599868,6 +600399,34 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 7,
+              "flow_support_count": 2,
+              "flow_known_count": 7,
+              "flow_support_rate_pct": 28.57,
+              "flow_support_wilson_95_ci_pct": [
+                8.22,
+                64.11
+              ],
+              "structure_1h_aligned_count": 4,
+              "structure_1h_known_count": 6,
+              "structure_1h_aligned_rate_pct": 66.67,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                30.0,
+                90.32
+              ],
+              "joint_flow_1h_support_count": 2,
+              "joint_flow_1h_known_count": 6,
+              "joint_flow_1h_support_rate_pct": 33.33,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                9.68,
+                70.0
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 28.57,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 2,
+                "NEITHER_SUPPORT": 3,
+                "STRUCTURE_1H_ONLY_SUPPORT": 2
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 5,
@@ -600003,6 +600562,34 @@
             },
             "TP2": {
               "case_count": 7,
+              "flow_support_count": 2,
+              "flow_known_count": 7,
+              "flow_support_rate_pct": 28.57,
+              "flow_support_wilson_95_ci_pct": [
+                8.22,
+                64.11
+              ],
+              "structure_1h_aligned_count": 6,
+              "structure_1h_known_count": 6,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                60.97,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 6,
+              "joint_flow_1h_support_rate_pct": 16.67,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                3.01,
+                56.35
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 14.29,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 5
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "OPPOSITION_MAJORITY": 5,
@@ -600149,6 +600736,33 @@
           "by_outcome": {
             "STOP_AFTER_TP1": {
               "case_count": 2,
+              "flow_support_count": 1,
+              "flow_known_count": 2,
+              "flow_support_rate_pct": 50.0,
+              "flow_support_wilson_95_ci_pct": [
+                9.45,
+                90.55
+              ],
+              "structure_1h_aligned_count": 2,
+              "structure_1h_known_count": 2,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                34.24,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 2,
+              "joint_flow_1h_support_rate_pct": 50.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                9.45,
+                90.55
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 50.0,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "STRUCTURE_1H_ONLY_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 1
@@ -600274,6 +600888,34 @@
             },
             "TP1_ONLY_WITHIN_HORIZON": {
               "case_count": 3,
+              "flow_support_count": 2,
+              "flow_known_count": 3,
+              "flow_support_rate_pct": 66.67,
+              "flow_support_wilson_95_ci_pct": [
+                20.77,
+                93.85
+              ],
+              "structure_1h_aligned_count": 1,
+              "structure_1h_known_count": 1,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 1,
+              "joint_flow_1h_support_rate_pct": 100.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 33.33,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1,
+                "FLOW_ONLY_SUPPORT": 1,
+                "NEITHER_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
@@ -600404,6 +601046,32 @@
             },
             "TP2": {
               "case_count": 1,
+              "flow_support_count": 1,
+              "flow_known_count": 1,
+              "flow_support_rate_pct": 100.0,
+              "flow_support_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "structure_1h_aligned_count": 1,
+              "structure_1h_known_count": 1,
+              "structure_1h_aligned_rate_pct": 100.0,
+              "structure_1h_aligned_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_count": 1,
+              "joint_flow_1h_known_count": 1,
+              "joint_flow_1h_support_rate_pct": 100.0,
+              "joint_flow_1h_support_wilson_95_ci_pct": [
+                20.65,
+                100.0
+              ],
+              "joint_flow_1h_support_rate_pct_of_all_cases": 100.0,
+              "continuation_signature_state_counts": {
+                "FLOW_AND_1H_SUPPORT": 1
+              },
+              "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1
               },
@@ -605506,7 +606174,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 46.1,
+      "age_minutes": 49.8,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -605692,7 +606360,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:41:29.115000+00:00",
+      "as_of_utc": "2026-12-25T06:45:07.795000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
