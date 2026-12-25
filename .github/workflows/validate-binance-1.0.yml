@@ -14,6 +14,7 @@ on:
       - "render_replay_efd21_profile.py"
       - "build_entry_execution_diagnostics.py"
       - "build_entry_location_guard_audit.py"
+      - "build_reversal_pre_entry_timing_audit.py"
       - ".github/workflows/collect-binance-market-data.yml"
       - ".github/workflows/validate-binance-1.0.yml"
   workflow_dispatch:
@@ -32,7 +33,7 @@ jobs:
 
       - name: Compile Binance source and tests
         run: |
-          python -m py_compile "binance 1.0.py" binance_vision_archive.py binance_replay.py binance_decision_engine.py binance_market_database.py binance_market_collector.py SELF_TEST_binance_1.0.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py
+          python -m py_compile "binance 1.0.py" binance_vision_archive.py binance_replay.py binance_decision_engine.py binance_market_database.py binance_market_collector.py SELF_TEST_binance_1.0.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py build_reversal_pre_entry_timing_audit.py
 
       - name: Install runtime dependencies
         run: |
@@ -48,4 +49,6 @@ jobs:
           python build_entry_execution_diagnostics.py --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python build_entry_location_guard_audit.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python build_reversal_pre_entry_timing_audit.py --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
