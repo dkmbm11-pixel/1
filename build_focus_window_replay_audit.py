@@ -502,13 +502,20 @@ def build_audit(report: dict, csv_text: str) -> dict:
         event_type_counts[date][_event_type(event)] += 1
 
     pre_days = {}
+    focus_days = {}
     for date in sorted(set(event_by_date) | {item["candidate_date_utc"] for item in pre_cases}):
-        day_cases = [item for item in pre_cases if item["candidate_date_utc"] == date]
-        pre_days[date] = {
-            "candidate_summary": _counter_summary(day_cases),
-            "event_type_counts": dict(sorted(event_type_counts[date].items())),
-            "event_timeline": event_by_date.get(date, []),
-        }
+        if date < PRE_CUTOFF_DATE:
+            day_cases = [item for item in pre_cases if item["candidate_date_utc"] == date]
+            pre_days[date] = {
+                "candidate_summary": _counter_summary(day_cases),
+                "event_type_counts": dict(sorted(event_type_counts[date].items())),
+                "event_timeline": event_by_date.get(date, []),
+            }
+        elif date in FOCUS_DATES:
+            focus_days[date] = {
+                "event_type_counts": dict(sorted(event_type_counts[date].items())),
+                "event_timeline": event_by_date.get(date, []),
+            }
 
     pre_cutoff_summary = _counter_summary(pre_cases)
     episodes_all = _episodes([
@@ -554,6 +561,7 @@ def build_audit(report: dict, csv_text: str) -> dict:
         ),
         "by_utc_date": by_date,
         "pre_2026_12_03_daily_event_timeline": pre_days,
+        "focus_date_event_timeline": focus_days,
         "probable_episodes_across_scope": episodes_all,
         "limitations": [
             "Derived only from the saved Replay JSON/CSV snapshot; HistoricalReplayEngine is not rerun.",
