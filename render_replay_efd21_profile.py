@@ -1820,16 +1820,16 @@ def build_csv_ohlc_integrity_audit(report: dict, csv_text: str) -> dict:
 
 
 def _self_test_csv_ohlc_integrity_audit() -> None:
-    header = "time_utc,price,replay_open,replay_high,replay_low,replay_close\\n"
-    row1 = "2026-11-24T00:14:59.999+00:00,103,100,105,98,103\\n"
-    row2 = "2026-11-24T00:29:59.999+00:00,104,103,106,99,104\\n"
+    header = "time_utc,price,replay_open,replay_high,replay_low,replay_close\n"
+    row1 = "2026-11-24T00:14:59.999+00:00,103,100,105,98,103\n"
+    row2 = "2026-11-24T00:29:59.999+00:00,104,103,106,99,104\n"
     report = {"summary": {"replay_bars_15m": 2}}
     good = build_csv_ohlc_integrity_audit(report, header + row1 + row2)
     assert good["status"] == "PASS", good
     assert good["row_count"] == 2 and good["missing_15m_interval_count"] == 0
     bad = build_csv_ohlc_integrity_audit(
         report,
-        header + row1 + "2026-11-24T00:59:59.999+00:00,999,103,102,99,104\\n",
+        header + row1 + "2026-11-24T00:59:59.999+00:00,999,103,102,99,104\n",
     )
     assert bad["status"] == "DEGRADED", bad
     assert bad["price_close_mismatch_count"] == 1
