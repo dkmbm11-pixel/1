@@ -49,7 +49,7 @@ jobs:
             git reset --hard origin/main
             python render_replay_efd21_profile.py
             python build_entry_execution_diagnostics.py
-            git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html
+            git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.svg
             if git diff --cached --quiet; then
               echo "Replay JSON and HTML already contain current diagnostic audits."
               exit 0
