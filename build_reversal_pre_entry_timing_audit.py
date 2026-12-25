@@ -20,7 +20,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
-REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
 SCHEMA = "REVERSAL_PRE_ENTRY_TIMING_AUDIT_1.0"
 PANEL_START = "<!-- REVERSAL_PRE_ENTRY_TIMING_PANEL_START -->"
 PANEL_END = "<!-- REVERSAL_PRE_ENTRY_TIMING_PANEL_END -->"
@@ -876,7 +875,6 @@ def main():
         "focus_date_case_count": audit["focus_date_case_count"],
     }
     REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    _write_panel(REPORT_HTML, audit)
     print(
         "LONG reversal pre-entry timing audit: "
         + f"{audit['long_reversal_candidate_count']} candidates, "
