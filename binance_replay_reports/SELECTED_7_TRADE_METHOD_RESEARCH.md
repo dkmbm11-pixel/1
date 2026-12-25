@@ -142,3 +142,120 @@ Why this is preferred:
 - [Selected 7 setup chart](BTCUSDT_SELECTED_ENTRY_CHART.svg)
 - [Latest Replay JSON](BTCUSDT_LATEST_REPLAY.json)
 - [Latest Replay CSV](BTCUSDT_LATEST_REPLAY.csv)
+
+
+---
+
+# Addendum 0.2 — Selected 7: Follow-through, entry depth and +1R audit
+
+- Updated: 2026-12-25
+- Source JSON SHA: `621116ea6bdb74943f06dff78eef7aa78c7c3a5b`
+- Source CSV SHA: `aa4c270d039a6ac9fc4db8e9b4f928da975d0344`
+- Scope remains the same seven setup IDs in Section 1. No other candidate is included in the analysis below.
+
+## A. Follow-through is now precisely defined
+
+The saved Replay research uses this no-lookahead confirmation rule:
+
+- LONG: a later, closed 15M candle must close strictly above the candidate 15M candle high.
+- SHORT: a later, closed 15M candle must close strictly below the candidate 15M candle low.
+- The candidate candle itself cannot confirm.
+
+On the seven selected setups:
+- 6/7 received this follow-through confirmation.
+- Confirmation was 15 minutes later in four cases and 30 minutes later in two cases.
+- 2026-12-09 SHORT was the only one without confirmation.
+
+The six confirmed cases all reached the +1R barrier before the -1R barrier in the saved 1M path summary. The unconfirmed 2026-12-09 SHORT reached Stop first, with only 0.2702R maximum favourable progress before Stop. This is a strong selected-sample association, not yet proof that confirmation alone causes better expectancy.
+
+## B. Pullback coverage across the same seven setups
+
+The delayed-entry engine is explicitly defined as:
+- wait for a later closed 15M close beyond the candidate extreme;
+- calculate dynamic pullback retracement from the sweep extreme to the best favourable extreme known before each current 1M candle;
+- only permit the current 1M candle to touch a level already calculated before that candle;
+- do not enter if TP1 or Stop occurred before the pullback entry.
+
+| Entry variant | Entry touch | TP1 reached after entry | Unresolved after entry | TP1 before Entry | No 15M confirmation | Median delay | Median planned TP1 R:R |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pullback 25% | 6/7 | 5 | 1 | 0 | 1 | 44m | 1.3022 |
+| Pullback 38.2% | 5/7 | 4 | 1 | 1 | 1 | 46m | 2.0534 |
+| Pullback 50% | 4/7 | 3 | 1 | 2 | 1 | 46.5m | 2.2662 |
+
+The TP1 outcome counts above refer to the delayed-entry audit's saved TP1 touch classification; they are not claims that a delayed entry also reached TP2. The audit does not establish a verified exchange fill.
+
+### Per-setup result
+
+| Setup | Flow | Pullback 25% | Pullback 38.2% | Pullback 50% | Original early plan |
+|---|---:|---|---|---|---|
+| 27 Nov SHORT | 3/4 | TP1; 2.79R | TP1; 2.66R | TP1 before Entry | TP2 |
+| 30 Nov 04:14 SHORT | 2/4 | TP1; 3.08R | TP1; 3.82R | TP1; 4.75R | TP1 only |
+| 30 Nov 13:44 SHORT | 2/4 | TP1; 0.94R | TP1; 1.33R | TP1; 1.84R | TP1 only |
+| 05 Dec LONG | 1/4 | unresolved; 1.01R | unresolved; 1.39R | unresolved; 1.87R | no TP1/Stop within 8h |
+| 09 Dec SHORT | 1/4 | no confirmation | no confirmation | no confirmation | Stop before TP1 |
+| 10 Dec SHORT | 3/4 | TP1; 1.59R | TP1; 2.05R | TP1; 2.66R | TP2 |
+| 16 Dec LONG | 3/4 | TP1 after 247m; 0.43R | TP1 before Entry | TP1 before Entry | TP2 |
+
+### Interpretation
+
+1. **Do not make Pullback 50% the only Entry method.** It missed the earlier TP1 in two strong original setups: 27 Nov SHORT and 16 Dec LONG, both of which reached TP2 under the original early-entry proxy.
+2. **Pullback 25% maximizes coverage in this sample**, touching all six confirmed setups, but can produce a poor remaining R:R when price has already travelled: 0.94R on 30 Nov 13:44 and 0.43R on 16 Dec.
+3. **Pullback 38.2% and 50% improve planned R:R in some slower SHORT episodes**, especially 30 Nov 04:14, but their lower coverage and missed-before-entry cases matter.
+4. **Use a minimum remaining TP1 R:R check for any delayed add-on.** A 1.5R floor is a proposed research threshold, not a validated optimum. It would reject delayed 25% entries on 30 Nov 13:44, 05 Dec, and 16 Dec; it would also reject 38.2% on 30 Nov 13:44 and 05 Dec.
+5. **10 Dec is a warning against judging variants solely by the TP1 label.** The original early plan reached TP2, while all three delayed-depth audits are classified TP1. The delayed-entry study's TP1 classification is not a like-for-like proof of TP2 continuation.
+
+The current `hybrid_entry_comparison` is a paired comparison of an early-entry scenario against a delayed-entry scenario for the same setup. It does **not** simulate a combined position with a starter filled early and a separately sized add-on filled later. Therefore the proposed split-position Hybrid has not yet been backtested.
+
+## C. +1R timing and what can safely be concluded
+
+| Setup | First +1R barrier | Time from candidate | Original outcome |
+|---|---|---:|---|
+| 27 Nov SHORT | 14:30 UTC | 346m | TP2 |
+| 30 Nov 04:14 SHORT | 06:16 UTC | 122m | TP1 only |
+| 30 Nov 13:44 SHORT | 15:30 UTC | 106m | TP1 only |
+| 05 Dec LONG | 14:23 UTC | 39m | No TP1/Stop within 8h |
+| 09 Dec SHORT | -1R/Stop first | 16m | Stop before TP1 |
+| 10 Dec SHORT | 22:42 UTC | 118m | TP2 |
+| 16 Dec LONG | 19:07 UTC | 23m | TP2 |
+
+Six of seven selected paths reached +1R first; the single failure reached Stop first. Time-to-+1R among the six ranges from 23 minutes to 346 minutes (median 112 minutes). This makes +1R a useful management checkpoint, but not a fixed time-stop.
+
+Important limitation: the published selected-case JSON stores fixed-horizon MFE/MAE and first-barrier summaries, not the complete timestamped 1M OHLC sequence after +1R. The exported CSV is 15M OHLC, not the full 1M path. Therefore the present files cannot prove whether moving Stop to breakeven at +1R, taking 25%/50% profit there, or trailing a 15M swing would have improved realized R. Do not adopt automatic breakeven or partial-take rules from these summaries alone.
+
+## D. Best interim decision matrix from these seven cases
+
+This is the strongest working hypothesis to test next, not a live-authority rule:
+
+| As-of Flow | Entry handling to test | Exit expectation to test |
+|---|---|---|
+| 3/4 supports | Preserve an early Entry opportunity; do not wait exclusively for a deep pullback. A later add-on is allowed only if it is still before TP1 and retains at least 1.5R planned TP1 R:R. | Partial at TP1 and test a runner toward TP2. |
+| 2/4 supports | Wait for the closed-15M follow-through, then prefer a valid 25%–50% pullback with at least 1.5R remaining TP1 R:R. | TP1-first; only keep a runner if further follow-through persists. |
+| 1/4 supports | No add-on without follow-through. If no follow-through, skip the setup. If follow-through exists, test reduced total risk and protect the trade at +1R rather than assuming TP2. | TP1-first; no automatic TP2 assumption. |
+
+Why this matrix is preferred:
+- The three 3/4 cases are exactly the three original TP2 cases. Two are compatible with waiting for some pullback; 16 Dec is the fast move where deeper pullbacks missed TP1.
+- The two 2/4 cases are both 30 Nov SHORT setups and both reached TP1; deeper retracements improved planned R:R in these two examples.
+- The 1/4 cases split: 05 Dec had follow-through and reached +1R but no TP1 within the horizon; 09 Dec had no follow-through and stopped first. Thus weak Flow alone is not enough to reject, but missing follow-through is a strong warning in this selected sample.
+
+## E. Required next Replay work
+
+Before changing any Entry or exit authority:
+
+1. Export the exact closed 1M OHLC path for each of the seven selected setups, from candidate time through TP1/TP2/Stop or the full observation horizon.
+2. Re-run four exit policies on the same entry and stop: hold unchanged; partial at +1R; move Stop to breakeven after a closed 15M confirmation beyond +1R; and trail the last confirmed 15M swing. Respect intrabar ordering and ambiguous candles.
+3. Run a true split-position simulation: small early starter plus add-on at 25%, 38.2%, or 50%, with total risk capped to the same initial risk budget. Do not simply sum two full-risk positions.
+4. Apply the proposed 1.5R delayed-entry floor and report exactly which setup opportunities it rejects.
+5. Compare results as net R after spread, fees and slippage; report verified fills separately from OHLC touch proxies.
+
+## F. Updated conclusion
+
+The best current working method remains:
+
+**Spring/UTAD Sweep → Reclaim → later closed-15M follow-through → Flow-aware Entry urgency → early opportunity retained for strong Flow → conditional pullback add-on only with sufficient remaining R:R → +1R management checkpoint → TP1/TP2 decision scaled by Flow.**
+
+The most important refinement is that the Entry should not be one-size-fits-all:
+- Strong Flow 3/4 should preserve the chance to catch fast early reversals.
+- Medium Flow 2/4 can wait longer for a better pullback, provided the target remains at least 1.5R away.
+- Weak Flow 1/4 should not add without follow-through; the 05 Dec and 09 Dec cases show why it must be treated differently from simply blocking every weak-Flow setup.
+
+This is still a seven-setup, selected-sample hypothesis. There are zero verified exchange fills. No Engine V2.0.2, live Entry authority, Stop, or TP behavior has been changed. This GitHub report update does not update the local Windows tool.
