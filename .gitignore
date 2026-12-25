@@ -19,3 +19,6 @@
 /binance_vision_archive.sqlite3
 /binance_vision_archive.sqlite3-wal
 /binance_vision_archive.sqlite3-shm
+
+# Local-only historical chart output; never publish raw historical feed reports
+/local_replay_reports/
