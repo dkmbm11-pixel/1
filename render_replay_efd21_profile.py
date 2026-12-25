@@ -3651,8 +3651,9 @@ def build_reversal_quality_gate_shadow(report: dict) -> dict:
             "consumed_source_mismatch_count", None,
         )
         walk_forward_payload["replay_engine_source_matches_saved_report"] = (
-            saved_fingerprint.get("status") == "PASS"
+            saved_fingerprint.get("status") in {"PASS", "PASS_WITH_UNUSED_MISMATCH"}
             and saved_fingerprint.get("consumed_source_mismatch_count") == 0
+            and saved_fingerprint.get("unknown_use_mismatch_count", 0) == 0
         )
 
     early = source_groups.get("REVERSAL_EARLY") or {}
