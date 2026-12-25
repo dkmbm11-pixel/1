@@ -1059,6 +1059,51 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
             "inserted_rows": inserted,
         }
         mapping = source_map.get(dataset)
+        # A zero-row Collector run says nothing by itself about older SQLite history.
+        # For OHLCV, prove historical consumption only when every SQLite row used by
+        # Replay has an exact single capture-run link and the row counts reconcile.
+        if inserted == 0 and mapping is not None:
+            source_kind, source_key, source_info, _ = mapping
+            if source_kind == "OHLCV" and isinstance(source_info, dict):
+                lineage = source_info.get("row_lineage") or {}
+                provenance = lineage.get("database_capture_provenance") or {}
+                try:
+                    database_rows_used = max(0, int(source_info.get("database_rows_used_count") or 0))
+                    replay_sqlite_rows = max(0, int(provenance.get("replay_sqlite_row_count") or 0))
+                    exactly_linked_rows = max(
+                        0, int(provenance.get("rows_with_exact_single_capture_run_link") or 0)
+                    )
+                    rows_without_exact_link = max(
+                        0, int(provenance.get("rows_without_exact_single_capture_run_link") or 0)
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    database_rows_used = replay_sqlite_rows = exactly_linked_rows = 0
+                    rows_without_exact_link = 1
+                database_used = (
+                    source_info.get("database_records_used") is True or database_rows_used > 0
+                )
+                historical_lineage_proven = (
+                    database_used
+                    and provenance.get("status") == "FULL_EXACT_CAPTURE_RUN_LINKAGE"
+                    and database_rows_used > 0
+                    and database_rows_used == replay_sqlite_rows == exactly_linked_rows
+                    and rows_without_exact_link == 0
+                )
+                if historical_lineage_proven:
+                    entry["source_kind"] = source_kind
+                    entry["replay_source_key"] = source_key
+                    entry["source_status"] = str(source_info.get("status") or "UNKNOWN").upper()
+                    entry["database_capture_provenance_status"] = "FULL_EXACT_CAPTURE_RUN_LINKAGE"
+                    entry["latest_collector_run_linked_sqlite_rows"] = 0
+                    entry["latest_collector_run_linked_dataset"] = None
+                    entry["latest_collector_run_link_status"] = "NO_NEW_ROWS_THIS_RUN"
+                    entry["replay_sqlite_rows_exactly_linked_and_used"] = exactly_linked_rows
+                    entry["replay_relevance"] = (
+                        "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+                    )
+                    datasets.append(entry)
+                    continue
+
         if inserted == 0:
             if entry["collector_status"] in {"UNAVAILABLE", "FAILED", "GAP_DETECTED"}:
                 entry["replay_relevance"] = "NO_ROWS_INSERTED"
@@ -1229,9 +1274,12 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         "datasets": datasets,
         "scope_note": (
             "This maps Collector datasets to Replay inputs and joins each Collector run to exact "
-            "SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id "
-            "proves that the linked Collector rows were part of the database-primary Replay input; API "
-            "fills cover only missing timestamps. For historical metrics, exact DB capture linkage is "
+            "SQLite row provenance embedded in the Replay report. For OHLCV, a matching latest "
+            "capture_run_id proves that newly inserted Collector rows were part of the database-primary "
+            "Replay input; when the latest run inserts zero rows, historical SQLite rows are marked "
+            "consumed only if all Replay-used SQLite rows reconcile to exact capture-run links. This "
+            "does not attribute historical rows to the latest Collector run; API fills cover only missing "
+            "timestamps. For historical metrics, exact DB capture linkage is "
             "combined with the metric source-selection audit, matching Collector run ID, and row-count "
             "reconciliation to distinguish rows selected from SQLite from rows shadowed by API-first "
             "timestamp precedence. Only selected SQLite rows are classified as consumed; API-shadowed "
@@ -1409,8 +1457,17 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
         api_shadowed_rows = _nonnegative_int(
             relevance_item.get("latest_collector_metric_rows_shadowed_by_api")
         )
+        historical_sqlite_rows = _nonnegative_int(
+            relevance_item.get("replay_sqlite_rows_exactly_linked_and_used")
+        )
         consumption_evidence = "Not established by exact row-selection evidence"
-        if replay_relevance == "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED":
+        if replay_relevance == "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS":
+            collector_state = "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED"
+            consumption_evidence = (
+                f"Collector inserted 0 new rows this run; Replay consumed "
+                f"{historical_sqlite_rows} previously captured SQLite rows with exact capture-run lineage"
+            )
+        elif replay_relevance == "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED":
             collector_state = "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED"
             consumption_evidence = f"Exact SQLite lineage: {linked_sqlite_rows} rows consumed"
         elif replay_relevance == "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN":
@@ -1449,6 +1506,7 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
             "collector_linked_sqlite_rows": linked_sqlite_rows,
             "collector_sqlite_rows_selected": selected_sqlite_rows,
             "collector_sqlite_rows_shadowed_by_api": api_shadowed_rows,
+            "replay_sqlite_rows_exactly_linked_and_used": historical_sqlite_rows,
             "collector_consumption_evidence": consumption_evidence,
             "replay_snapshot_status": (
                 replay_snapshot.get("status") if applicable else "NOT_APPLICABLE"
@@ -1503,10 +1561,13 @@ def build_replay_required_input_coverage_audit(report: dict, collector_audit: di
             "The registry reflects configured Collector datasets, not successful collection. "
             "Collector inserted counts describe this run only; UP_TO_DATE/NO_NEW_ROWS do not mean "
             "the archive is empty. Collector state is cross-checked against the dataset-level Replay "
-            "consumption audit: exact OHLCV capture linkage is marked consumed, while metric rows "
-            "are classified as fully selected, partially selected, or shadowed by API only when "
-            "the matching capture run and row-selection reconciliation pass. Linked/selected row "
-            "counts are not assumed to equal Collector inserted counts. Missing or inconsistent "
+            "consumption audit: exact linkage for newly inserted OHLCV rows is tied to the "
+            "latest capture run; when this run inserts zero rows, existing OHLCV SQLite history is "
+            "marked consumed only if every Replay-used SQLite row has a matching exact capture-run "
+            "link and row counts reconcile. Historical consumption is not attributed to the latest "
+            "Collector run. Metric rows are classified as fully selected, partially selected, or "
+            "shadowed by API only when the matching capture run and row-selection reconciliation pass. "
+            "Linked/selected row counts are not assumed to equal Collector inserted counts. Missing or inconsistent "
             "evidence stays unproven. Replay source status comes from the saved Replay snapshot. "
             "The 1M execution input applies only to Replay ranges of 45 days or less. This audit is "
             "diagnostic only and does not alter V2 Entry/SL/TP authority."
