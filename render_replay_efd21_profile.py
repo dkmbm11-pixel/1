@@ -2094,11 +2094,21 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
 
     def summarize(items):
         matched = [item for item in items if item.get("prior_candidate_match")]
-        leads = sorted(item["prior_candidate_match"]["lead_minutes"] for item in matched)
-        distances = sorted(
+        leads = [item["prior_candidate_match"]["lead_minutes"] for item in matched]
+        distances = [
             item["prior_candidate_match"]["distance_atr"]
             for item in matched if item["prior_candidate_match"]["distance_atr"] is not None
-        )
+        ]
+
+        def median(values):
+            ordered = sorted(values)
+            if not ordered:
+                return None
+            middle = len(ordered) // 2
+            if len(ordered) % 2:
+                return ordered[middle]
+            return (ordered[middle - 1] + ordered[middle]) / 2.0
+
         buckets = {
             "WITHIN_0_5_ATR": 0, "0_5_TO_1_ATR": 0, "1_TO_2_ATR": 0,
             "OVER_2_ATR": 0, "ATR_UNAVAILABLE": 0,
@@ -2127,8 +2137,8 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             "pre_alert_only_count": sum(1 for item in items if item["detection_class"] == "PRE_ALERT_ONLY"),
             "no_prior_signal_count": sum(1 for item in items if item["detection_class"] == "NO_PRIOR_REVERSAL_SIGNAL"),
             "late_candidate_before_confirmation_count": sum(1 for item in items if item["late_candidate_between_pivot_and_confirmation_count"] > 0),
-            "median_candidate_lead_minutes": round(leads[len(leads)//2], 3) if leads else None,
-            "median_candidate_distance_atr": round(distances[len(distances)//2], 4) if distances else None,
+            "median_candidate_lead_minutes": round(median(leads), 3) if leads else None,
+            "median_candidate_distance_atr": round(median(distances), 4) if distances else None,
             "candidate_distance_buckets": buckets,
             "matched_candidate_outcomes": outcomes,
         }
