@@ -11,7 +11,7 @@ import math
 from typing import Any
 
 ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
-ENGINE_VERSION = "2.0.1"
+ENGINE_VERSION = "2.0.2"
 MIN_EXECUTABLE_RR = 1.50
 TARGET_POLICY = "STRUCTURAL_OR_LIQUIDITY_TARGET_REQUIRED_FOR_ENTRY_R_MULTIPLE_FALLBACK_WATCH_ONLY"
 TIMEFRAMES = ("15m", "1h", "4h", "1d")
@@ -345,6 +345,58 @@ def _flow_score(flow, side):
             "PARTIAL_SUPPORT" if supportive else
             "CONFLICT" if (spot_opposed or futures_opposed) else "UNKNOWN"
         ),
+    }
+
+
+def _entry_location_shadow_profile(side, structures, price):
+    """Describe room to the nearest opposing confirmed 4H swing; never gates Entry."""
+    side = str(side or "").strip().upper()
+    price = _num(price)
+    data = (structures or {}).get("4h") or {}
+    atr4h = _num(data.get("atr"))
+    if side not in {"LONG", "SHORT"} or price is None or price <= 0 or atr4h is None or atr4h <= 0:
+        return {
+            "schema": "ENTRY_LOCATION_SHADOW_PROFILE_1.0",
+            "status": "INSUFFICIENT_4H_CONTEXT",
+            "side": side,
+            "diagnostic_only": True,
+            "affects_candidate_eligibility": False,
+            "affects_candidate_priority": False,
+            "affects_entry_authority": False,
+        }
+    key = "swing_highs" if side == "LONG" else "swing_lows"
+    relation = (lambda value: value > price) if side == "LONG" else (lambda value: value < price)
+    pivots = []
+    for item in data.get(key, []) or []:
+        value = _num((item or {}).get("price"))
+        if value is not None and relation(value):
+            pivots.append({"price": value, "time_ms": (item or {}).get("time")})
+    nearest = min(pivots, key=lambda item: abs(item["price"] - price)) if pivots else None
+    distance_atr = abs(nearest["price"] - price) / atr4h if nearest else None
+    if distance_atr is None:
+        state = "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW"
+    elif distance_atr <= 0.75:
+        state = "AT_OPPOSING_4H_SWING_EXTREME"
+    elif distance_atr <= 1.50:
+        state = "NEAR_OPPOSING_4H_SWING_EXTREME"
+    else:
+        state = "ROOM_TO_OPPOSING_4H_SWING"
+    return {
+        "schema": "ENTRY_LOCATION_SHADOW_PROFILE_1.0",
+        "status": "READY",
+        "side": side,
+        "price": round(price, 8),
+        "atr_4h": round(atr4h, 8),
+        "opposing_swing_type": "HIGH" if side == "LONG" else "LOW",
+        "opposing_swing_price": round(nearest["price"], 8) if nearest else None,
+        "opposing_swing_time_ms": nearest["time_ms"] if nearest else None,
+        "distance_to_opposing_swing_atr": round(distance_atr, 4) if distance_atr is not None else None,
+        "state": state,
+        "diagnostic_only": True,
+        "affects_candidate_eligibility": False,
+        "affects_candidate_priority": False,
+        "affects_entry_authority": False,
+        "policy": "Closed 4H confirmed pivots available as-of this snapshot only; no future pivot or outcome data is used. Research label only.",
     }
 
 
@@ -1460,6 +1512,9 @@ class DecisionEngineV2:
             )
             plan["entry_context_shadow_profile"] = shadow_profile
             audit["entry_context_shadow_profile"] = shadow_profile
+            location_profile = _entry_location_shadow_profile(side, structures, price)
+            plan["entry_location_shadow_profile"] = location_profile
+            audit["entry_location_shadow_profile"] = location_profile
 
             score = _num(plan.get("score"), 0.0)
             rank = round(priority + score * 0.12 + rr * 2, 3)
