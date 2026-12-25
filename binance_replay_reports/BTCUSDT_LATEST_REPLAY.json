@@ -5856,7 +5856,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 53.5,
+      "age_minutes": 56.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6042,7 +6042,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:48:54.782000+00:00",
+      "as_of_utc": "2026-12-25T06:51:24.687000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7188,7 +7188,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T06:48:54.782000+00:00"
+        "as_of_utc": "2026-12-25T06:51:24.687000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -432650,7 +432650,16 @@
       "replay_engine_rerun": false,
       "decision_engine_v2_changed": false,
       "entry_stop_logic_changed": false,
-      "scope_note": "Only setups whose first recorded post-Entry event is TP1 or whose persisted outcome is a TP1-reaching outcome are drawn. ENTRY is an estimated conservative fill proxy. TP1 and TP2 are closed 1M OHLC touch observations, not verified fills or realized PnL. TP2* marks a same-1M-candle TP1/TP2 touch with unknown intrabar ordering."
+      "scope_note": "Only setups whose first recorded post-Entry event is TP1 or whose persisted outcome is a TP1-reaching outcome are drawn. ENTRY is an estimated conservative fill proxy. TP1 and TP2 are closed 1M OHLC touch observations, not verified fills or realized PnL. TP2* marks a same-1M-candle TP1/TP2 touch with unknown intrabar ordering.",
+      "xml_document_audit": {
+        "status": "PASS",
+        "root_element_at_document_start": true,
+        "leading_utf8_bom_removed": false,
+        "misplaced_xml_declarations_removed": 0,
+        "remaining_xml_declaration_count": 0,
+        "xml_well_formed": true,
+        "root_element": "svg"
+      }
     }
   },
   "research_audits": {
@@ -608334,7 +608343,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 53.5,
+      "age_minutes": 56.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -608520,7 +608529,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:48:54.782000+00:00",
+      "as_of_utc": "2026-12-25T06:51:24.687000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -619461,7 +619470,16 @@
       "replay_engine_rerun": false,
       "decision_engine_v2_changed": false,
       "entry_stop_logic_changed": false,
-      "scope_note": "Only setups whose first recorded post-Entry event is TP1 or whose persisted outcome is a TP1-reaching outcome are drawn. ENTRY is an estimated conservative fill proxy. TP1 and TP2 are closed 1M OHLC touch observations, not verified fills or realized PnL. TP2* marks a same-1M-candle TP1/TP2 touch with unknown intrabar ordering."
+      "scope_note": "Only setups whose first recorded post-Entry event is TP1 or whose persisted outcome is a TP1-reaching outcome are drawn. ENTRY is an estimated conservative fill proxy. TP1 and TP2 are closed 1M OHLC touch observations, not verified fills or realized PnL. TP2* marks a same-1M-candle TP1/TP2 touch with unknown intrabar ordering.",
+      "xml_document_audit": {
+        "status": "PASS",
+        "root_element_at_document_start": true,
+        "leading_utf8_bom_removed": false,
+        "misplaced_xml_declarations_removed": 0,
+        "remaining_xml_declaration_count": 0,
+        "xml_well_formed": true,
+        "root_element": "svg"
+      }
     }
   },
   "events": [
