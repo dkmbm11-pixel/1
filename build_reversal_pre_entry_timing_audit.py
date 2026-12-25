@@ -82,7 +82,7 @@ def _alert_level(event):
     if direct is not None:
         return direct
     details = str(event.get("details") or "")
-    match = re.search(r"(?:Level|level)\\s*:?\\s*\\$?([0-9][0-9,]*(?:\\.[0-9]+)?)", details)
+    match = re.search(r"(?:Level|level)\s*:?\s*\$?([0-9][0-9,]*(?:\.[0-9]+)?)", details)
     if not match:
         return None
     return _number(match.group(1).replace(",", ""))
