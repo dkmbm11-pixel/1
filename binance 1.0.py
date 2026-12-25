@@ -19238,6 +19238,16 @@ class HistoricalReplayEngine:
 
         audit = execution_audit if isinstance(execution_audit, dict) else {}
         raw_cases = audit.get("cases") or []
+        selected_7_path_setup_ids = {
+            "REVERSAL:SHORT:1795768199999",
+            "REVERSAL:SHORT:1796011199999",
+            "REVERSAL:SHORT:1796043599999",
+            "REVERSAL:LONG:1796477399999",
+            "REVERSAL:SHORT:1796813999999",
+            "REVERSAL:SHORT:1796934599999",
+            "REVERSAL:LONG:1797445799999",
+        }
+        selected_7_path_exports = []
         path_cases, path_status_counts, first_event_counts = [], {}, {}
         mfe_values, mae_values = [], []
         measured_count = 0
@@ -19379,6 +19389,40 @@ class HistoricalReplayEngine:
                 })
 
             status = str(case.get("price_path_status") or status)
+            if setup in selected_7_path_setup_ids:
+                export_source = str(case.get("price_path_source") or source or "")
+                export_candles = []
+                if export_source == "BINANCE_USDM_FUTURES_1M_OHLC":
+                    export_candles = [
+                        {
+                            "open_time_ms": int(candle["open_time_ms"]),
+                            "close_time_ms": int(candle["time_ms"]),
+                            "open": float(candle["open"]),
+                            "high": float(candle["high"]),
+                            "low": float(candle["low"]),
+                            "close": float(candle["close"]),
+                        }
+                        for candle in path
+                    ]
+                selected_7_path_exports.append({
+                    "setup_id": setup,
+                    "side": side,
+                    "candidate_time_ms": stamp(case.get("candidate_time_ms")),
+                    "entry_time_ms": entry_ms,
+                    "entry_price": entry,
+                    "stop_loss": stop,
+                    "take_profit_1": tp1,
+                    "take_profit_2": num(case.get("take_profit_2")),
+                    "execution_outcome": outcome,
+                    "path_status": status,
+                    "path_source": export_source or None,
+                    "path_complete": bool(case.get("price_path_complete", complete)),
+                    "path_observed_minutes": (
+                        len(export_candles) if export_source == "BINANCE_USDM_FUTURES_1M_OHLC"
+                        else int(case.get("price_path_observed_minutes") or 0)
+                    ),
+                    "candles": export_candles,
+                })
             path_status_counts[status] = path_status_counts.get(status, 0) + 1
             origin = timeline_by_setup.get(setup)
             if origin is not None and origin.get("entry_decision_candidate_setup_is_new") is True:
@@ -19881,6 +19925,36 @@ class HistoricalReplayEngine:
             ),
             "execution_fill_status": "ESTIMATED_OHLC_TOUCH_NOT_VERIFIED_EXCHANGE_FILL",
             "verified_fill_count": 0,
+            "selected_7_1m_path_export": {
+                "schema": "SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.0",
+                "diagnostic_only": True,
+                "setup_ids": sorted(selected_7_path_setup_ids),
+                "exported_setup_count": len(selected_7_path_exports),
+                "complete_1m_setup_count": sum(
+                    1 for item in selected_7_path_exports
+                    if item.get("path_source") == "BINANCE_USDM_FUTURES_1M_OHLC"
+                    and item.get("path_complete") is True
+                    and len(item.get("candles") or []) == horizon
+                ),
+                "exported_1m_candle_count": sum(
+                    len(item.get("candles") or []) for item in selected_7_path_exports
+                ),
+                "missing_setup_ids": sorted(
+                    selected_7_path_setup_ids
+                    - {str(item.get("setup_id") or "") for item in selected_7_path_exports}
+                ),
+                "lookahead_policy": (
+                    "Only closed USD-M Futures 1M candles with close_time_ms strictly greater than "
+                    "the estimated Entry candle close are exported. The Entry-touch candle is excluded. "
+                    "No candle values are interpolated; gaps remain visible through path_status/path_complete."
+                ),
+                "cases": selected_7_path_exports,
+                "scope_note": (
+                    "Research export for exactly the seven selected reversal setup IDs. "
+                    "This nested 1M OHLC detail does not change candidate eligibility, Entry, Stop, TP, "
+                    "Decision Engine V2.0.2, or live execution authority."
+                ),
+            },
             "chart_candle_scope_audit": chart_candle_scope_audit,
             "candles": {
                 "4h_overview_count": len(chart_4h), "15m_source_count": len(chart_15m),
