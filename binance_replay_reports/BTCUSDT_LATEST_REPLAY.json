@@ -5699,7 +5699,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 58.1,
+      "age_minutes": 59.4,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5896,7 +5896,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:04:52.462000+00:00",
+      "as_of_utc": "2026-12-25T05:06:09+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7012,7 +7012,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T05:04:52.462000+00:00"
+        "as_of_utc": "2026-12-25T05:06:09+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -426291,16 +426291,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 2,
+                  "BULLISH": 4
                 },
                 "spot_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -426325,6 +426329,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 6
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -426413,16 +426425,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 3,
+                  "BULLISH": 5
                 },
                 "spot_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 2,
+                  "BULLISH": 6
                 },
                 "futures_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 6,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 3,
+                  "BULLISH": 5
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -426447,6 +426463,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 8
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 4
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 4
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -426532,16 +426556,16 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 1
+                  "BEARISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -426561,6 +426585,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 1
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -426645,16 +426675,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 9
+                  "BEARISH": 7,
+                  "BULLISH": 2
                 },
                 "spot_1h": {
-                  "UNKNOWN": 9
+                  "BEARISH": 6,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 9
+                  "BEARISH": 6,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 9
+                  "BEARISH": 4,
+                  "BULLISH": 5
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -426679,6 +426713,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 9
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 3
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 3
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -426781,16 +426823,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 2,
+                  "BULLISH": 4
                 },
                 "spot_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 4,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -426815,6 +426861,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 6
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -426904,16 +426958,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 2,
+                  "BULLISH": 5
                 },
                 "spot_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 2,
+                  "BULLISH": 5
                 },
                 "futures_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 3,
+                  "BULLISH": 4
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -426938,6 +426996,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 7
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427023,16 +427089,16 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427052,6 +427118,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 1
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427135,16 +427207,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 2,
+                  "BULLISH": 6
                 },
                 "spot_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 5,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 3,
+                  "BULLISH": 5
                 },
                 "futures_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 2,
+                  "BULLISH": 6
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427169,6 +427245,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 8
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427269,16 +427353,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 },
                 "spot_1h": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 },
                 "futures_15m": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427302,6 +427390,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 4
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 2,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 2,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427389,16 +427485,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "spot_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 3,
+                  "BULLISH": 4
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427424,6 +427524,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 7
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427510,16 +427618,16 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 1
+                  "BEARISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427539,6 +427647,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 1
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427622,16 +427736,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "spot_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 5,
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427653,6 +427771,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 6
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427752,16 +427878,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427783,6 +427913,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 2
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -427867,16 +428003,19 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 3
+                  "BEARISH": 1,
+                  "BULLISH": 2
                 },
                 "spot_1h": {
-                  "UNKNOWN": 3
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 3
+                  "BEARISH": 1,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 3
+                  "BEARISH": 2,
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -427899,6 +428038,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 3
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -598316,7 +598463,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 58.1,
+      "age_minutes": 59.4,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -598513,7 +598660,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:04:52.462000+00:00",
+      "as_of_utc": "2026-12-25T05:06:09+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -609482,16 +609629,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 2,
+                  "BULLISH": 4
                 },
                 "spot_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -609516,6 +609667,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 6
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -609604,16 +609763,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 3,
+                  "BULLISH": 5
                 },
                 "spot_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 2,
+                  "BULLISH": 6
                 },
                 "futures_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 6,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 3,
+                  "BULLISH": 5
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -609638,6 +609801,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 8
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 4
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 4
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -609723,16 +609894,16 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 1
+                  "BEARISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -609752,6 +609923,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 1
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -609836,16 +610013,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 9
+                  "BEARISH": 7,
+                  "BULLISH": 2
                 },
                 "spot_1h": {
-                  "UNKNOWN": 9
+                  "BEARISH": 6,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 9
+                  "BEARISH": 6,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 9
+                  "BEARISH": 4,
+                  "BULLISH": 5
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -609870,6 +610051,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 9
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 3
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 3
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -609972,16 +610161,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 2,
+                  "BULLISH": 4
                 },
                 "spot_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 4,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610006,6 +610199,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 6
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 3
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610095,16 +610296,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 2,
+                  "BULLISH": 5
                 },
                 "spot_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 2,
+                  "BULLISH": 5
                 },
                 "futures_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 3,
+                  "BULLISH": 4
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610129,6 +610334,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 7
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610214,16 +610427,16 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610243,6 +610456,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 1
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610326,16 +610545,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 2,
+                  "BULLISH": 6
                 },
                 "spot_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 5,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 8
+                  "BEARISH": 3,
+                  "BULLISH": 5
                 },
                 "futures_1h": {
-                  "UNKNOWN": 8
+                  "BEARISH": 2,
+                  "BULLISH": 6
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610360,6 +610583,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 8
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610460,16 +610691,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 },
                 "spot_1h": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 },
                 "futures_15m": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 4
+                  "BEARISH": 2,
+                  "BULLISH": 2
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610493,6 +610728,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 4
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 2,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 2,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610580,16 +610823,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "spot_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 7
+                  "BEARISH": 4,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 7
+                  "BEARISH": 3,
+                  "BULLISH": 4
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610615,6 +610862,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 7
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 4
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610701,16 +610956,16 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 1
+                  "BEARISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 1
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610730,6 +610985,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 1
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610813,16 +611074,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "spot_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 6
+                  "BEARISH": 3,
+                  "BULLISH": 3
                 },
                 "futures_1h": {
-                  "UNKNOWN": 6
+                  "BEARISH": 5,
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610844,6 +611109,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 6
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 4,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -610943,16 +611216,20 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 },
                 "spot_1h": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 },
                 "futures_15m": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 },
                 "futures_1h": {
-                  "UNKNOWN": 2
+                  "BEARISH": 1,
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -610974,6 +611251,12 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 2
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
@@ -611058,16 +611341,19 @@
               },
               "flow_lane_sign_counts": {
                 "spot_15m": {
-                  "UNKNOWN": 3
+                  "BEARISH": 1,
+                  "BULLISH": 2
                 },
                 "spot_1h": {
-                  "UNKNOWN": 3
+                  "BULLISH": 3
                 },
                 "futures_15m": {
-                  "UNKNOWN": 3
+                  "BEARISH": 1,
+                  "BULLISH": 2
                 },
                 "futures_1h": {
-                  "UNKNOWN": 3
+                  "BEARISH": 2,
+                  "BULLISH": 1
                 }
               },
               "structure_1h_side_alignment_counts": {
@@ -611090,6 +611376,14 @@
               },
               "top_trader_ratio_agreement_counts": {
                 "True": 3
+              },
+              "top_trader_positions_side_alignment_counts": {
+                "ALIGNED": 1,
+                "OPPOSED": 2
+              },
+              "top_trader_accounts_side_alignment_counts": {
+                "ALIGNED": 1,
+                "OPPOSED": 2
               },
               "market_metric_summary": {
                 "open_interest_delta_15m": {
