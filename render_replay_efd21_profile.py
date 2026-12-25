@@ -6922,9 +6922,9 @@ def render_existing_html(
             raise ValueError("Existing Entry TP outcome signature panel has no end boundary.")
         html = html[:entry_panel_start] + entry_tp_panel + html[entry_panel_end + len(ENTRY_TP_SIGNATURE_PANEL_END):]
     else:
-        if TP1_CONTINUATION_PANEL_START not in html:
-            raise ValueError("TP1 continuation panel boundary is missing for Entry TP signature panel.")
-        html = html.replace(TP1_CONTINUATION_PANEL_START, entry_tp_panel + TP1_CONTINUATION_PANEL_START, 1)
+        if EFD_PANEL_START not in html:
+            raise ValueError("EFD panel boundary is missing for Entry TP signature panel.")
+        html = html.replace(EFD_PANEL_START, entry_tp_panel + EFD_PANEL_START, 1)
 
     tp1_panel = build_tp1_continuation_panel(tp1_continuation_audit or {})
     if TP1_CONTINUATION_PANEL_START in html:
