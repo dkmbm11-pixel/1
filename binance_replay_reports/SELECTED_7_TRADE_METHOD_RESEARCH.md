@@ -769,7 +769,7 @@ For each split:
 | 67% | 33% | +14.0724R | +14.3771R |
 | 75% | 25% | +13.9009R | +14.1294R |
 
-Mean gross R per selected setup is each total divided by seven. The 25% TP1 / 75% runner split is the highest gross-R result in this fixed sample because five cases reached TP2 within the extended path and the sixth TP1 winner also continued to TP2 before any protective invalidation. This is a property of the selected paths, not evidence that 25/75 is generally optimal.
+Mean gross R per selected setup is each total divided by seven. The 25% TP1 / 75% runner split is the highest gross-R result in this fixed sample because five cases reached TP2 within the extended path, while the sixth TP1 winner (30-Nov 13:44 SHORT) reversed before TP2. This is a property of the selected paths, not evidence that 25/75 is generally optimal.
 
 ### M3. The trade-off is concentrated in the 30-Nov 13:44 SHORT
 
