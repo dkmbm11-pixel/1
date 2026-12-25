@@ -11,20 +11,18 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
-import gzip
-import hashlib
 import html
 import json
 import math
-import sqlite3
-import tempfile
+import time
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST_PATH = ROOT / "database" / "manifest.json"
 REPLAY_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
-OUTPUT = ROOT / "binance_replay_reports" / "BTCUSDT_51K_REVERSAL_AUDIT.html"
+OUTPUT = ROOT / "local_replay_reports" / "BTCUSDT_51K_REVERSAL_AUDIT.html"
 
 UTC = dt.timezone.utc
 START = dt.datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
@@ -78,103 +76,91 @@ def fmt_num(value: float | None, digits: int = 1) -> str:
     return "—" if value is None else f"{value:,.{digits}f}"
 
 
-def download_database() -> tuple[Path, tempfile.TemporaryDirectory]:
-    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    partition = manifest["partitions"]["2026-12"]
-    tag = partition["release_tag"]
-    asset_name = partition["asset_name"]
-    expected_sha = partition["compressed_sha256"].lower()
-    url = f"https://github.com/{OWNER_REPO}/releases/download/{tag}/{asset_name}"
+def fetch_candles_from_api() -> list[dict]:
+    """Fetch the closed 1m window directly from public Binance USD-M Futures API.
 
-    temp = tempfile.TemporaryDirectory(prefix="btc51k_audit_")
-    temp_root = Path(temp.name)
-    gz_path = temp_root / asset_name
-    db_path = temp_root / "market.db"
-
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "BTCUSDT-51k-Replay-Audit/1.0", "Accept": "application/octet-stream"},
+    The payload remains in memory and is rendered to a local HTML file only. It is
+    never inserted into market_database_local or uploaded to the GitHub Release DB.
+    """
+    start_ms = ms(START)
+    end_ms = ms(END) - 1
+    params = urlencode({
+        "symbol": "BTCUSDT",
+        "interval": "1m",
+        "startTime": start_ms,
+        "endTime": end_ms,
+        "limit": 1000,
+    })
+    errors = []
+    bases = (
+        "https://fapi.binance.com",
+        "https://fapi1.binance.com",
+        "https://fapi2.binance.com",
     )
-    digest = hashlib.sha256()
-    with urllib.request.urlopen(request, timeout=90) as response, gz_path.open("wb") as output:
-        while True:
-            block = response.read(1024 * 1024)
-            if not block:
-                break
-            digest.update(block)
-            output.write(block)
+    payload = None
+    for base in bases:
+        try:
+            request = urllib.request.Request(
+                base + "/fapi/v1/klines?" + params,
+                headers={
+                    "User-Agent": "BTCUSDT-51k-Local-Audit/1.0",
+                    "Accept": "application/json",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=20) as response:
+                if int(getattr(response, "status", 200)) != 200:
+                    raise RuntimeError("HTTP " + str(getattr(response, "status", "unknown")))
+                candidate = json.loads(response.read().decode("utf-8"))
+            if not isinstance(candidate, list):
+                raise ValueError("Binance Klines response is not a list")
+            payload = candidate
+            break
+        except Exception as exc:
+            errors.append(base + ": " + type(exc).__name__ + ": " + str(exc))
 
-    actual_sha = digest.hexdigest()
-    if actual_sha != expected_sha:
-        temp.cleanup()
+    if payload is None:
         raise RuntimeError(
-            f"Monthly DB checksum mismatch: expected {expected_sha}, received {actual_sha}"
+            "Could not reach Binance USD-M Futures 1m API from this machine. "
+            "No local database or Engine data was changed. Details: " + " | ".join(errors)
         )
 
-    with gzip.open(gz_path, "rb") as source, db_path.open("wb") as output:
-        while True:
-            block = source.read(1024 * 1024)
-            if not block:
-                break
-            output.write(block)
-
-    return db_path, temp
-
-
-def read_candles(db_path: Path) -> list[dict]:
-    connection = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
-    try:
-        integrity = connection.execute("PRAGMA integrity_check").fetchone()
-        if not integrity or integrity[0] != "ok":
-            raise RuntimeError(f"SQLite integrity check failed: {integrity}")
-        columns = {
-            row[1] for row in connection.execute("PRAGMA table_info(ohlcv_candles)").fetchall()
-        }
-        needed = {
-            "symbol", "market", "interval", "open_time_ms", "open", "high", "low",
-            "close", "volume", "source",
-        }
-        if not needed.issubset(columns):
-            raise RuntimeError(f"Unexpected OHLCV schema; missing {sorted(needed - columns)}")
-
-        rows = connection.execute(
-            """
-            SELECT open_time_ms, open, high, low, close, volume, source
-            FROM ohlcv_candles
-            WHERE symbol='BTCUSDT'
-              AND market='BINANCE_USDM_FUTURES'
-              AND interval='1m'
-              AND source='BINANCE_USDM_PUBLIC_KLINES'
-              AND open_time_ms>=?
-              AND open_time_ms<?
-            ORDER BY open_time_ms
-            """,
-            (ms(START), ms(END)),
-        ).fetchall()
-    finally:
-        connection.close()
-
+    now_ms = int(time.time() * 1000)
     candles = []
     seen = set()
-    for timestamp, opn, high, low, close, volume, source in rows:
-        timestamp = int(timestamp)
-        if timestamp in seen:
+    for row in payload:
+        if not isinstance(row, (list, tuple)) or len(row) < 11:
             continue
-        values = [float(opn), float(high), float(low), float(close), float(volume)]
-        if not all(math.isfinite(x) for x in values):
+        try:
+            open_ms, close_ms = int(row[0]), int(row[6])
+            opn, high, low, close, volume = (float(row[i]) for i in (1, 2, 3, 4, 5))
+        except (TypeError, ValueError, OverflowError):
             continue
-        opn, high, low, close, volume = values
-        if min(opn, high, low, close) <= 0 or high < max(opn, close, low) or low > min(opn, close):
-            raise RuntimeError(f"Invalid 1m OHLC at {timestamp}")
+        if open_ms < start_ms or open_ms >= ms(END):
+            continue
+        if close_ms >= now_ms:
+            continue
+        if open_ms % 60_000 != 0 or close_ms + 1 != open_ms + 60_000:
+            raise RuntimeError(f"1m candle timestamp is not aligned: {open_ms}->{close_ms}")
+        values = (opn, high, low, close, volume)
+        if not all(math.isfinite(value) for value in values):
+            continue
+        if min(opn, high, low, close, volume) < 0 or min(opn, high, low, close) <= 0:
+            continue
+        if high < max(opn, close, low) or low > min(opn, close):
+            raise RuntimeError(f"Invalid 1m OHLC at {open_ms}")
+        if open_ms in seen:
+            raise RuntimeError(f"Duplicate 1m candle timestamp: {open_ms}")
+        seen.add(open_ms)
         candles.append({
-            "t": timestamp, "o": opn, "h": high, "l": low, "c": close,
-            "v": max(0.0, volume), "source": str(source),
+            "t": open_ms, "o": opn, "h": high, "l": low, "c": close,
+            "v": volume, "source": "BINANCE_USDM_PUBLIC_KLINES",
         })
-        seen.add(timestamp)
 
+    candles.sort(key=lambda item: item["t"])
     if len(candles) < 500:
         raise RuntimeError(
-            f"Insufficient 1m futures candles in the target window: {len(candles)}"
+            f"Only {len(candles)} closed 1m candles returned; expected about 900. "
+            "Do not treat this window as complete."
         )
     return candles
 
@@ -445,7 +431,7 @@ svg{{width:100%;height:auto;display:block}}
 <li>This report does not change Engine V2.0.2, canonical selected-seven setups, Entry/SL/TP, live permissions, or Replay authority. Fees, spread, slippage, queue position and partial fills are not simulated.</li>
 </ul>
 </section>
-<p class="muted">Generated from the December monthly SQLite release asset after SHA-256 verification. Source CSV: BTCUSDT_LATEST_REPLAY.csv. Report is static and works offline.</p>
+<p class="muted">Retrieved directly from Binance USD-M Futures public klines at run time. Only the HTML report is written locally; candles are not persisted to the shared database or uploaded. Source CSV: BTCUSDT_LATEST_REPLAY.csv. Report is static and works offline.</p>
 </body>
 </html>"""
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -453,29 +439,26 @@ svg{{width:100%;height:auto;display:block}}
 
 
 def main() -> None:
-    db_path, temp = download_database()
-    try:
-        candles = read_candles(db_path)
-        replay_rows = read_replay_rows()
-        events = make_event_records(replay_rows)
-        build_html(candles, events, {}, OUTPUT)
-        expected = int((ms(END) - ms(START)) / 60_000)
-        missing = max(0, expected - len(candles))
-        print(json.dumps({
-            "schema": "BTCUSDT_51K_REVERSAL_AUDIT_1.0",
-            "output": str(OUTPUT),
-            "candles_1m": len(candles),
-            "expected_minutes": expected,
-            "missing_minutes": missing,
-            "window_start_utc": START.isoformat(),
-            "window_end_utc": END.isoformat(),
-            "max_high_1m": max(candles, key=lambda c: c["h"]),
-            "min_low_1m": min(candles, key=lambda c: c["l"]),
-            "replay_rows_in_window": len(replay_rows),
-            "event_rows_matched": sum(event["row"] is not None for event in events),
-        }, ensure_ascii=False, indent=2))
-    finally:
-        temp.cleanup()
+    candles = fetch_candles_from_api()
+    replay_rows = read_replay_rows()
+    events = make_event_records(replay_rows)
+    build_html(candles, events, {}, OUTPUT)
+    expected = int((ms(END) - ms(START)) / 60_000)
+    missing = max(0, expected - len(candles))
+    print(json.dumps({
+        "schema": "BTCUSDT_51K_REVERSAL_AUDIT_1.1_LOCAL_ONLY",
+        "output": str(OUTPUT),
+        "candles_1m": len(candles),
+        "expected_minutes": expected,
+        "missing_minutes": missing,
+        "window_start_utc": START.isoformat(),
+        "window_end_utc": END.isoformat(),
+        "max_high_1m": max(candles, key=lambda c: c["h"]),
+        "min_low_1m": min(candles, key=lambda c: c["l"]),
+        "replay_rows_in_window": len(replay_rows),
+        "event_rows_matched": sum(event["row"] is not None for event in events),
+        "persistence": "HTML_ONLY_LOCAL_NO_DATABASE_WRITE_NO_GITHUB_UPLOAD",
+    }, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
