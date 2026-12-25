@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.4`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.5`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
@@ -948,3 +948,54 @@ The JSON still reports zero verified exchange fills. OHLC can establish that a c
 - [Updated selected 7 chart](BTCUSDT_TOP_BOTTOM_7_SETUP.html) — blob SHA `d969cd3d2471dfe06d93e011a21e9e57edb03d54`
 
 Earlier addenda preserve the source hashes from the snapshots used at the time those analyses were run. Addendum O is the current analysis tied to the latest Replay pair above.
+
+
+---
+
+## P. Candidate-time Flow / OI / structure cross-check — 2026-12-26
+
+### P1. Frozen candidate-time observations
+
+This section uses only the same seven selected setup IDs and each saved `entry_precondition_snapshot`. Flow alignment is counted across Spot 15M, Spot 1H, Futures 15M and Futures 1H. A lane counts as aligned only when its saved value is `ALIGNED`; missing or unknown values are not counted as support.
+
+| Setup | Side | Flow aligned / 4 | OI Δ15m / 1h / 4h | Top Trader positions / accounts | 15m / 1h / 4h structure | 8h result |
+|---|---|---:|---|---|---|---|
+| SHORT 27Nov | SHORT | 3/4 | NEGATIVE/NEGATIVE/NEGATIVE | OPPOSED/OPPOSED | BEARISH_LH_LL/BULLISH_HH_HL/RANGE_OR_MIXED | TP2 |
+| SHORT 30Nov04:14 | SHORT | 2/4 | NEGATIVE/NEGATIVE/POSITIVE | OPPOSED/OPPOSED | BULLISH_HH_HL/BULLISH_HH_HL/BEARISH_LH_LL | TP1-only |
+| SHORT 30Nov13:44 | SHORT | 2/4 | NEGATIVE/NEGATIVE/NEGATIVE | OPPOSED/OPPOSED | RANGE_OR_MIXED/RANGE_OR_MIXED/BEARISH_LH_LL | TP1-only |
+| LONG 05Dec | LONG | 1/4 | NEGATIVE/POSITIVE/NEGATIVE | ALIGNED/ALIGNED | BEARISH_LH_LL/BEARISH_LH_LL/BEARISH_LH_LL | No TP1/SL in 8h |
+| SHORT 09Dec | SHORT | 1/4 | NEGATIVE/NEGATIVE/POSITIVE | OPPOSED/OPPOSED | BULLISH_HH_HL/BEARISH_LH_LL/BEARISH_LH_LL | SL before TP1 |
+| SHORT 10Dec | SHORT | 3/4 | POSITIVE/POSITIVE/POSITIVE | OPPOSED/OPPOSED | BULLISH_HH_HL/BEARISH_LH_LL/RANGE_OR_MIXED | TP2 |
+| LONG 16Dec | LONG | 3/4 | POSITIVE/POSITIVE/POSITIVE | ALIGNED/ALIGNED | RANGE_OR_MIXED/BEARISH_LH_LL/BEARISH_LH_LL | TP2 |
+
+### P2. Small-sample separation visible in these seven
+
+- **Flow 3/4:** 3/3 reached TP2 (27-Nov SHORT, 10-Dec SHORT, 16-Dec LONG).
+- **Flow 2/4:** 2/2 reached TP1 but did not reach TP2 within the 8h window (30-Nov 04:14 SHORT and 30-Nov 13:44 SHORT).
+- **Flow 1/4:** one remained unresolved without TP1/SL during 8h (05-Dec LONG; recorded MFE about 2.10R), and one stopped before TP1 (09-Dec SHORT).
+
+This is a clean descriptive ordering inside the fixed seven-case cohort: higher multi-lane Flow support coincides with greater realized path extension in this sample. It is **not** a validated predictive threshold. In particular, 05-Dec demonstrates that 1/4 support must not automatically veto a reversal: the move developed substantially but did not touch the fixed TP1 within the observation window. Flow should initially classify expected continuation quality / position management, not decide whether the reversal exists.
+
+### P3. Inputs that do not justify hard gates
+
+- **Open Interest direction is not a simple discriminator.** TP2 winners include a case with negative OI Δ on all three horizons (27-Nov) and cases with positive OI Δ on all three horizons (10-Dec and 16-Dec). TP1-only and failed/unresolved cases also show mixed signs. Do not require OI expansion or contraction as a universal reversal filter.
+- **Top Trader alignment is not a short-side veto.** All five selected SHORT cases have both Top Trader positions and accounts marked opposed at candidate time, including all three profitable SHORTs. A hard Top Trader opposition gate would remove winners.
+- **Higher-timeframe structure is contextual, not a prerequisite.** TP2 winners occur with 1H bullish, 1H bearish, and 4H bearish/range contexts. No CHOCH is confirmed at candidate time in any of the seven. A mandatory CHOCH or full 1H/4H alignment gate would reject valid early reversals.
+- **The 09-Dec loss is not explained by a single opposite-flow or OI flag.** It has 1/4 Flow support, but the 05-Dec unresolved long also has 1/4. The later closed-15M follow-through distinction remains important: the 09-Dec setup is the only one in this selected cohort without the saved follow-through confirmation.
+
+### P4. Working use in the strategy (research only)
+
+1. Keep **Sweep → Reclaim** as the event definition.
+2. Keep the **Early Candidate** lane available; do not wait for CHOCH.
+3. Record Flow support as a four-lane quality descriptor:
+   - 3/4: continuation / runner potential was strongest in this sample.
+   - 2/4: TP1-first; be cautious about assuming TP2 extension.
+   - 1/4: lower confidence; demand the later price follow-through before increasing exposure, but do not automatically discard the setup.
+4. Use OI, Top Trader and higher-timeframe structure as context / risk modifiers only. No hard veto is supported by these seven.
+5. Keep Entry, SL and TP authority unchanged until this sequence is tested on additional chronological, out-of-sample data.
+
+### P5. Scope and limitations
+
+A separate Replay research audit contains 75 reversal candidates for entry-stage comparison. It is intentionally **not** imported into this seven-setup analysis because the current project scope is restricted to the selected seven. No aggregate result from that broader cohort is used to change the conclusions here.
+
+The source Replay remains Engine V2.0.2, JSON blob SHA `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`, CSV blob SHA `ef7d35520aee8c4472b02a4006262037b99e0cb3`, selected-7 chart blob SHA `6797bc77a8367e4ec8d113b2abd7ac6a62d9056e`. This addendum is diagnostic only: no Replay rerun, no Engine V2.0.2 changes, no Entry/SL/TP changes, and no claim of verified exchange fills.
