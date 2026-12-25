@@ -19404,10 +19404,60 @@ class HistoricalReplayEngine:
                         }
                         for candle in path
                     ]
+                candidate_ms = stamp(case.get("candidate_time_ms")) or stamp(case.get("candidate_time_utc"))
+                pre_candidate_rows = []
+                pre_candidate_status = "PRE_CANDIDATE_1M_TAPE_UNAVAILABLE"
+                pre_candidate_right = (
+                    bisect_right(minute_stamps, candidate_ms)
+                    if candidate_ms is not None else 0
+                )
+                pre_candidate_left = pre_candidate_right - 240
+                if export_source == "BINANCE_USDM_FUTURES_1M_OHLC" and candidate_ms is not None:
+                    if pre_candidate_left >= 0:
+                        candidate_window = minute_rows[pre_candidate_left:pre_candidate_right]
+                        contiguous = (
+                            len(candidate_window) == 240
+                            and all(
+                                candidate_window[index]["time_ms"] - candidate_window[index - 1]["time_ms"] == 60_000
+                                for index in range(1, len(candidate_window))
+                            )
+                            and candidate_window[-1]["time_ms"] == candidate_ms
+                        )
+                        if contiguous:
+                            pre_candidate_rows = candidate_window
+                            pre_candidate_status = "COMPLETE_4H_PRE_CANDIDATE_1M_PATH"
+                        else:
+                            pre_candidate_rows = candidate_window
+                            pre_candidate_status = "INCOMPLETE_OR_GAPPED_4H_PRE_CANDIDATE_1M_PATH"
+                    else:
+                        pre_candidate_status = "INSUFFICIENT_4H_PRE_CANDIDATE_HISTORY"
+                export_pre_candidate_candles = [
+                    {
+                        "open_time_ms": int(candle["open_time_ms"]),
+                        "close_time_ms": int(candle["time_ms"]),
+                        "open": float(candle["open"]),
+                        "high": float(candle["high"]),
+                        "low": float(candle["low"]),
+                        "close": float(candle["close"]),
+                    }
+                    for candle in pre_candidate_rows
+                ]
                 selected_7_path_exports.append({
                     "setup_id": setup,
                     "side": side,
-                    "candidate_time_ms": stamp(case.get("candidate_time_ms")),
+                    "candidate_time_ms": candidate_ms,
+                    "pre_candidate_path_status": pre_candidate_status,
+                    "pre_candidate_horizon_minutes": 240,
+                    "pre_candidate_observed_minutes": len(export_pre_candidate_candles),
+                    "pre_candidate_start_time_ms": (
+                        export_pre_candidate_candles[0]["close_time_ms"]
+                        if export_pre_candidate_candles else None
+                    ),
+                    "pre_candidate_end_time_ms": (
+                        export_pre_candidate_candles[-1]["close_time_ms"]
+                        if export_pre_candidate_candles else None
+                    ),
+                    "pre_candidate_candles": export_pre_candidate_candles,
                     "entry_time_ms": entry_ms,
                     "entry_price": entry,
                     "stop_loss": stop,
@@ -19926,7 +19976,7 @@ class HistoricalReplayEngine:
             "execution_fill_status": "ESTIMATED_OHLC_TOUCH_NOT_VERIFIED_EXCHANGE_FILL",
             "verified_fill_count": 0,
             "selected_7_1m_path_export": {
-                "schema": "SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.0",
+                "schema": "SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1",
                 "diagnostic_only": True,
                 "setup_ids": sorted(selected_7_path_setup_ids),
                 "exported_setup_count": len(selected_7_path_exports),
@@ -19939,19 +19989,30 @@ class HistoricalReplayEngine:
                 "exported_1m_candle_count": sum(
                     len(item.get("candles") or []) for item in selected_7_path_exports
                 ),
+                "pre_candidate_horizon_minutes": 240,
+                "complete_pre_candidate_setup_count": sum(
+                    1 for item in selected_7_path_exports
+                    if item.get("pre_candidate_path_status") == "COMPLETE_4H_PRE_CANDIDATE_1M_PATH"
+                    and len(item.get("pre_candidate_candles") or []) == 240
+                ),
+                "exported_pre_candidate_1m_candle_count": sum(
+                    len(item.get("pre_candidate_candles") or []) for item in selected_7_path_exports
+                ),
                 "missing_setup_ids": sorted(
                     selected_7_path_setup_ids
                     - {str(item.get("setup_id") or "") for item in selected_7_path_exports}
                 ),
                 "lookahead_policy": (
-                    "Only closed USD-M Futures 1M candles with close_time_ms strictly greater than "
-                    "the estimated Entry candle close are exported. The Entry-touch candle is excluded. "
-                    "No candle values are interpolated; gaps remain visible through path_status/path_complete."
+                    "Pre-candidate context uses only closed USD-M Futures 1M candles with close_time_ms "
+                    "less than or equal to candidate_time_ms, ending exactly at the candidate close; "
+                    "the 240 candles form the four hours immediately preceding the candidate and are "
+                    "kept separate from the post-Entry path. Post-Entry candles remain strictly later "
+                    "than the estimated Entry candle close. No values are interpolated; gaps are explicit."
                 ),
                 "cases": selected_7_path_exports,
                 "scope_note": (
                     "Research export for exactly the seven selected reversal setup IDs. "
-                    "This nested 1M OHLC detail does not change candidate eligibility, Entry, Stop, TP, "
+                    "The pre-candidate 1M context is strictly as-of candidate time. This nested 1M OHLC detail does not change candidate eligibility, Entry, Stop, TP, "
                     "Decision Engine V2.0.2, or live execution authority."
                 ),
             },
