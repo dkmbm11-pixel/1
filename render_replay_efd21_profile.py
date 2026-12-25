@@ -3824,6 +3824,155 @@ def _summarize_tp1_continuation_signature(items: list[dict]) -> dict:
     }
 
 
+def _summarize_tp1_post_price_path(items: list[dict]) -> dict:
+    """Describe post-TP1 price behaviour; this is retrospective cohort analysis only."""
+    count = len(items)
+    metrics = {
+        "snapshot_close_above_tp1_count": 0,
+        "snapshot_close_at_or_below_tp1_count": 0,
+        "any_tp1_retest_count": 0,
+        "repeated_tp1_retest_count": 0,
+        "all_closes_adverse_count": 0,
+        "at_least_one_favorable_close_count": 0,
+        "max_adverse_streak_ge_2_count": 0,
+        "max_adverse_streak_ge_3_count": 0,
+        "post_tp1_mfe_gt_mae_count": 0,
+    }
+    retest_bars = []
+    adverse_rates = []
+    max_streaks = []
+    mfe_values = []
+    mae_values = []
+
+    for item in items:
+        price = item.get("price") or {}
+        displacement = price.get("close_displacement_from_tp1_r")
+        retests = int(price.get("tp1_retest_bar_count") or 0)
+        adverse = int(price.get("adverse_close_count") or 0)
+        favorable = int(price.get("favorable_close_count") or 0)
+        bars = int(item.get("bars_after_tp1") or 0)
+        streak = int(price.get("max_consecutive_adverse_closes") or 0)
+        mfe = price.get("post_tp1_mfe_r")
+        mae = price.get("post_tp1_mae_r")
+
+        if isinstance(displacement, (int, float)) and math.isfinite(displacement):
+            key = (
+                "snapshot_close_above_tp1_count"
+                if displacement > 0 else "snapshot_close_at_or_below_tp1_count"
+            )
+            metrics[key] += 1
+        if retests > 0:
+            metrics["any_tp1_retest_count"] += 1
+        if retests >= 2:
+            metrics["repeated_tp1_retest_count"] += 1
+        if bars > 0 and adverse == bars:
+            metrics["all_closes_adverse_count"] += 1
+        if favorable > 0:
+            metrics["at_least_one_favorable_close_count"] += 1
+        if streak >= 2:
+            metrics["max_adverse_streak_ge_2_count"] += 1
+        if streak >= 3:
+            metrics["max_adverse_streak_ge_3_count"] += 1
+        if (
+            isinstance(mfe, (int, float)) and math.isfinite(mfe)
+            and isinstance(mae, (int, float)) and math.isfinite(mae)
+            and mfe > mae
+        ):
+            metrics["post_tp1_mfe_gt_mae_count"] += 1
+
+        retest_bars.append(retests)
+        adverse_rate = price.get("adverse_close_rate_pct")
+        if isinstance(adverse_rate, (int, float)) and math.isfinite(adverse_rate):
+            adverse_rates.append(float(adverse_rate))
+        max_streaks.append(streak)
+        if isinstance(mfe, (int, float)) and math.isfinite(mfe):
+            mfe_values.append(float(mfe))
+        if isinstance(mae, (int, float)) and math.isfinite(mae):
+            mae_values.append(float(mae))
+
+    def rate(key):
+        value = metrics[key]
+        return {
+            "count": value,
+            "denominator": count,
+            "rate_pct": round(100.0 * value / count, 2) if count else None,
+            "wilson_95_ci_pct": _wilson_95(value, count),
+        }
+
+    def median(values):
+        clean = sorted(values)
+        if not clean:
+            return None
+        middle = len(clean) // 2
+        result = clean[middle] if len(clean) % 2 else (clean[middle - 1] + clean[middle]) / 2.0
+        return round(result, 6)
+
+    return {
+        "case_count": count,
+        "snapshot_close_above_tp1": rate("snapshot_close_above_tp1_count"),
+        "snapshot_close_at_or_below_tp1": rate("snapshot_close_at_or_below_tp1_count"),
+        "any_tp1_retest": rate("any_tp1_retest_count"),
+        "repeated_tp1_retest": rate("repeated_tp1_retest_count"),
+        "all_closes_adverse": rate("all_closes_adverse_count"),
+        "at_least_one_favorable_close": rate("at_least_one_favorable_close_count"),
+        "max_adverse_streak_ge_2": rate("max_adverse_streak_ge_2_count"),
+        "max_adverse_streak_ge_3": rate("max_adverse_streak_ge_3_count"),
+        "post_tp1_mfe_gt_mae": rate("post_tp1_mfe_gt_mae_count"),
+        "median_tp1_retest_bar_count": median(retest_bars),
+        "median_adverse_close_rate_pct": median(adverse_rates),
+        "median_max_adverse_streak": median(max_streaks),
+        "median_post_tp1_mfe_r": median(mfe_values),
+        "median_post_tp1_mae_r": median(mae_values),
+        "definition_note": (
+            "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. "
+            "All-adverse means every close in the snapshot horizon is on the adverse side of TP1. "
+            "MFE>MAE compares favourable and adverse excursion from TP1 in R units. "
+            "These are retrospective descriptions, not predictive filters."
+        ),
+    }
+
+
+def _self_test_tp1_post_price_path() -> None:
+    """Test post-TP1 price-path distributions and denominators."""
+    samples = [
+        {
+            "bars_after_tp1": 2,
+            "price": {
+                "close_displacement_from_tp1_r": 0.2,
+                "tp1_retest_bar_count": 2,
+                "adverse_close_count": 2,
+                "favorable_close_count": 0,
+                "max_consecutive_adverse_closes": 2,
+                "post_tp1_mfe_r": 0.2,
+                "post_tp1_mae_r": 0.1,
+                "adverse_close_rate_pct": 100.0,
+            },
+        },
+        {
+            "bars_after_tp1": 2,
+            "price": {
+                "close_displacement_from_tp1_r": -0.1,
+                "tp1_retest_bar_count": 0,
+                "adverse_close_count": 1,
+                "favorable_close_count": 1,
+                "max_consecutive_adverse_closes": 1,
+                "post_tp1_mfe_r": 0.1,
+                "post_tp1_mae_r": 0.2,
+                "adverse_close_rate_pct": 50.0,
+            },
+        },
+    ]
+    result = _summarize_tp1_post_price_path(samples)
+    assert result["case_count"] == 2, result
+    assert result["snapshot_close_above_tp1"]["count"] == 1, result
+    assert result["any_tp1_retest"]["count"] == 1, result
+    assert result["repeated_tp1_retest"]["count"] == 1, result
+    assert result["all_closes_adverse"]["count"] == 1, result
+    assert result["at_least_one_favorable_close"]["count"] == 1, result
+    assert result["max_adverse_streak_ge_2"]["count"] == 1, result
+    assert result["post_tp1_mfe_gt_mae"]["count"] == 1, result
+
+
 def _self_test_tp1_continuation_signature() -> None:
     """Ensure joint metrics use known denominators and preserve unknown values."""
     samples = [
@@ -4253,6 +4402,7 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
             by_outcome[label] = {
                 "case_count": len(group),
                 **_summarize_tp1_continuation_signature(group),
+                "post_tp1_price_path_signature": _summarize_tp1_post_price_path(group),
                 "flow_alignment_state_counts": {
                     state: sum(1 for item in group if item["flow_alignment_state"] == state)
                     for state in sorted({item["flow_alignment_state"] for item in group})
@@ -8334,6 +8484,7 @@ def main() -> None:
     )
     _self_test_entry_tp_outcome_signature_audit()
     _self_test_tp1_continuation_signature()
+    _self_test_tp1_post_price_path()
     _self_test_execution_outcome_markers()
     _self_test_chart_candle_scope_audit()
     rendered = inject_execution_outcome_markers(rendered, report)
