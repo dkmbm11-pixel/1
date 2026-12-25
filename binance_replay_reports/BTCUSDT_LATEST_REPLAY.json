@@ -6067,8 +6067,8 @@
         "version": "PEAK_TROUGH_ACCURACY_AUDIT_1.0",
         "status": "READY",
         "pivot_count": 10,
-        "matched_candidate_count": 9,
-        "unmatched_candidate_count": 71,
+        "matched_candidate_count": 3,
+        "unmatched_candidate_count": 77,
         "replay_engine_rerun": false,
         "decision_engine_v2_changed": false,
         "entry_stop_logic_changed": false
@@ -6143,7 +6143,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T10:27:10.755000+00:00"
+        "as_of_utc": "2026-12-25T10:35:53.458000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6414,7 +6414,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 58.5,
+      "age_minutes": 67.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6622,7 +6622,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T10:27:10.755000+00:00",
+      "as_of_utc": "2026-12-25T10:35:53.458000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -430129,145 +430129,153 @@
       "candidate_source": "V2_OHLC_EXECUTION_AUDIT_REVERSAL_EARLY_AND_CONFIRMED",
       "pivot_count": 10,
       "reversal_candidate_count": 80,
-      "matched_candidate_count": 9,
-      "unmatched_candidate_count": 71,
-      "candidate_to_pivot_match_rate_pct": 11.25,
+      "matched_candidate_count": 3,
+      "unmatched_candidate_count": 77,
+      "near_pivot_candidate_match_count": 3,
+      "pivots_with_near_pivot_candidate_count": 3,
+      "near_pivot_coverage_pct": 30.0,
+      "candidate_to_near_pivot_match_rate_pct": 3.75,
       "candidate_lookback_hours": 24,
+      "near_pivot_max_distance_atr": 1.0,
       "pre_alert_lookback_hours": 6,
       "by_side": {
         "LONG": {
           "pivot_count": 7,
-          "entry_candidate_before_pivot_count": 6,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 2,
+          "prior_directional_candidate_pivot_count": 6,
+          "directional_but_not_near_pivot_count": 4,
+          "ready_setup_before_pivot_count": 4,
           "setup_only_before_pivot_count": 1,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 1,
-          "median_candidate_lead_minutes": 997.5,
-          "median_candidate_distance_atr": 1.3703,
+          "median_candidate_lead_minutes": 75.0,
+          "median_candidate_distance_atr": 0.5863,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 1,
-            "1_TO_2_ATR": 2,
-            "OVER_2_ATR": 2,
+            "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
             "TP2": 1,
-            "UNRESOLVED": 2,
-            "STOP_BEFORE_TP1": 3
+            "UNRESOLVED": 1
           }
         },
         "SHORT": {
           "pivot_count": 3,
-          "entry_candidate_before_pivot_count": 3,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 3,
+          "directional_but_not_near_pivot_count": 2,
+          "ready_setup_before_pivot_count": 3,
           "setup_only_before_pivot_count": 0,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 465.0,
-          "median_candidate_distance_atr": 1.9506,
+          "median_candidate_lead_minutes": 135.0,
+          "median_candidate_distance_atr": 0.3348,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 0,
-            "1_TO_2_ATR": 1,
-            "OVER_2_ATR": 1,
+            "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
-            "UNRESOLVED": 1,
-            "STOP_BEFORE_TP1": 2
+            "UNRESOLVED": 1
           }
         }
       },
       "by_role": {
         "MAJOR_STRUCTURE_BREAK_HIGH": {
           "pivot_count": 1,
-          "entry_candidate_before_pivot_count": 1,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 0,
+          "prior_directional_candidate_pivot_count": 1,
+          "directional_but_not_near_pivot_count": 1,
+          "ready_setup_before_pivot_count": 1,
           "setup_only_before_pivot_count": 0,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 525.0,
-          "median_candidate_distance_atr": 1.9506,
+          "median_candidate_lead_minutes": null,
+          "median_candidate_distance_atr": null,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 0,
             "0_5_TO_1_ATR": 0,
-            "1_TO_2_ATR": 1,
+            "1_TO_2_ATR": 0,
             "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
-          "matched_candidate_outcomes": {
-            "STOP_BEFORE_TP1": 1
-          }
+          "matched_candidate_outcomes": {}
         },
         "MAJOR_STRUCTURE_BREAK_LOW": {
           "pivot_count": 4,
-          "entry_candidate_before_pivot_count": 3,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 3,
+          "directional_but_not_near_pivot_count": 2,
+          "ready_setup_before_pivot_count": 1,
           "setup_only_before_pivot_count": 1,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 930.0,
-          "median_candidate_distance_atr": 3.5812,
+          "median_candidate_lead_minutes": 135.0,
+          "median_candidate_distance_atr": 0.4623,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 0,
             "1_TO_2_ATR": 0,
-            "OVER_2_ATR": 2,
+            "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
-            "STOP_BEFORE_TP1": 2,
             "UNRESOLVED": 1
           }
         },
         "MAJOR_TURN_HIGH": {
           "pivot_count": 2,
-          "entry_candidate_before_pivot_count": 2,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 2,
+          "directional_but_not_near_pivot_count": 1,
+          "ready_setup_before_pivot_count": 2,
           "setup_only_before_pivot_count": 0,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 300.0,
-          "median_candidate_distance_atr": 2.0845,
+          "median_candidate_lead_minutes": 135.0,
+          "median_candidate_distance_atr": 0.3348,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 0,
             "1_TO_2_ATR": 0,
-            "OVER_2_ATR": 1,
-            "ATR_UNAVAILABLE": 0
-          },
-          "matched_candidate_outcomes": {
-            "UNRESOLVED": 1,
-            "STOP_BEFORE_TP1": 1
-          }
-        },
-        "MAJOR_TURN_LOW": {
-          "pivot_count": 3,
-          "entry_candidate_before_pivot_count": 3,
-          "ready_setup_before_pivot_count": 0,
-          "setup_only_before_pivot_count": 0,
-          "pre_alert_only_count": 0,
-          "no_prior_signal_count": 0,
-          "late_candidate_before_confirmation_count": 1,
-          "median_candidate_lead_minutes": 1065.0,
-          "median_candidate_distance_atr": 1.3443,
-          "candidate_distance_buckets": {
-            "WITHIN_0_5_ATR": 0,
-            "0_5_TO_1_ATR": 1,
-            "1_TO_2_ATR": 2,
             "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
-            "TP2": 1,
-            "UNRESOLVED": 1,
-            "STOP_BEFORE_TP1": 1
+            "UNRESOLVED": 1
+          }
+        },
+        "MAJOR_TURN_LOW": {
+          "pivot_count": 3,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 3,
+          "directional_but_not_near_pivot_count": 2,
+          "ready_setup_before_pivot_count": 3,
+          "setup_only_before_pivot_count": 0,
+          "pre_alert_only_count": 0,
+          "no_prior_signal_count": 0,
+          "late_candidate_before_confirmation_count": 1,
+          "median_candidate_lead_minutes": 15.0,
+          "median_candidate_distance_atr": 0.7102,
+          "candidate_distance_buckets": {
+            "WITHIN_0_5_ATR": 0,
+            "0_5_TO_1_ATR": 1,
+            "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0,
+            "ATR_UNAVAILABLE": 0
+          },
+          "matched_candidate_outcomes": {
+            "TP2": 1
           }
         }
       },
@@ -430281,7 +430289,7 @@
           "confirmed_at_ms": 1795651199999,
           "pivot_price": 57256.5,
           "atr_at_pivot": 1289.32857143,
-          "prior_candidate_match": {
+          "near_pivot_candidate_match": {
             "setup_id": "REVERSAL:LONG:1795620599999",
             "source": "REVERSAL_EARLY",
             "candidate_time_utc": "2026-11-25T15:44:59.999000+00:00",
@@ -430308,8 +430316,19 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 2,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1795620599999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-11-25T15:44:59.999000+00:00",
+            "candidate_price": 58172.2,
+            "lead_minutes": 15.0,
+            "distance_pct": 1.5993,
+            "distance_atr": 0.7102,
+            "outcome": "TP2_REACHED_AFTER_TP1",
+            "outcome_bucket": "TP2"
+          },
+          "detection_class": "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
         },
         {
           "swing_id": "4H:LOW:1795953599999",
@@ -430320,19 +430339,6 @@
           "confirmed_at_ms": 1795982399999,
           "pivot_price": 58200.1,
           "atr_at_pivot": 804.3,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1795874399999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-11-28T14:29:59.999000+00:00",
-            "candidate_price": 59281.3,
-            "lead_minutes": 1290.0,
-            "distance_pct": 1.8577,
-            "distance_atr": 1.3443,
-            "entry_time_utc": "2026-11-28T14:30:59.999000+00:00",
-            "entry_price": 59299.34,
-            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
-            "outcome_bucket": "UNRESOLVED"
-          },
           "pivot_time_utc": "2026-11-29T11:59:59.999000+00:00",
           "confirmed_at_utc": "2026-11-29T19:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -430348,8 +430354,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1795874399999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-11-28T14:29:59.999000+00:00",
+            "candidate_price": 59281.3,
+            "lead_minutes": 1290.0,
+            "distance_pct": 1.8577,
+            "distance_atr": 1.3443,
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome_bucket": "UNRESOLVED"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1796313599999",
@@ -430360,19 +430378,6 @@
           "confirmed_at_ms": 1796342399999,
           "pivot_price": 50818.9,
           "atr_at_pivot": 1578.99285714,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1796255099999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-03T00:29:59.999000+00:00",
-            "candidate_price": 59178.0,
-            "lead_minutes": 930.0,
-            "distance_pct": 16.4488,
-            "distance_atr": 5.2939,
-            "entry_time_utc": "2026-12-03T00:30:59.999000+00:00",
-            "entry_price": 59204.86,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-03T15:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-03T23:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -430388,8 +430393,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796255099999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-03T00:29:59.999000+00:00",
+            "candidate_price": 59178.0,
+            "lead_minutes": 930.0,
+            "distance_pct": 16.4488,
+            "distance_atr": 5.2939,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1796428799999",
@@ -430400,19 +430417,6 @@
           "confirmed_at_ms": 1796457599999,
           "pivot_price": 41689.5,
           "atr_at_pivot": 2878.78571429,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1796363099999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-04T06:14:59.999000+00:00",
-            "candidate_price": 51998.9,
-            "lead_minutes": 1065.0,
-            "distance_pct": 24.729,
-            "distance_atr": 3.5812,
-            "entry_time_utc": "2026-12-04T06:15:59.999000+00:00",
-            "entry_price": 52050.42,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-04T23:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-05T07:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -430428,8 +430432,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796363099999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-04T06:14:59.999000+00:00",
+            "candidate_price": 51998.9,
+            "lead_minutes": 1065.0,
+            "distance_pct": 24.729,
+            "distance_atr": 3.5812,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1796486399999",
@@ -430440,7 +430456,7 @@
           "confirmed_at_ms": 1796515199999,
           "pivot_price": 40797.1,
           "atr_at_pivot": 3216.29285714,
-          "prior_candidate_match": {
+          "near_pivot_candidate_match": {
             "setup_id": "REVERSAL:LONG:1796477399999",
             "source": "REVERSAL_EARLY",
             "candidate_time_utc": "2026-12-05T13:44:59.999000+00:00",
@@ -430468,8 +430484,19 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796477399999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-05T13:44:59.999000+00:00",
+            "candidate_price": 42283.9,
+            "lead_minutes": 135.0,
+            "distance_pct": 3.6444,
+            "distance_atr": 0.4623,
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome_bucket": "UNRESOLVED"
+          },
+          "detection_class": "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
         },
         {
           "swing_id": "4H:HIGH:1796644799999",
@@ -430480,7 +430507,7 @@
           "confirmed_at_ms": 1796673599999,
           "pivot_price": 48750.0,
           "atr_at_pivot": 1904.2,
-          "prior_candidate_match": {
+          "near_pivot_candidate_match": {
             "setup_id": "REVERSAL:SHORT:1796633099999",
             "source": "REVERSAL_EARLY",
             "candidate_time_utc": "2026-12-07T09:44:59.999000+00:00",
@@ -430508,8 +430535,19 @@
             "BEARISH_UTAD_CANDIDATE"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:SHORT:1796633099999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-07T09:44:59.999000+00:00",
+            "candidate_price": 48112.5,
+            "lead_minutes": 135.0,
+            "distance_pct": 1.3077,
+            "distance_atr": 0.3348,
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome_bucket": "UNRESOLVED"
+          },
+          "detection_class": "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
         },
         {
           "swing_id": "4H:HIGH:1796846399999",
@@ -430520,19 +430558,6 @@
           "confirmed_at_ms": 1796875199999,
           "pivot_price": 51104.4,
           "atr_at_pivot": 1327.32857143,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:SHORT:1796813999999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-09T11:14:59.999000+00:00",
-            "candidate_price": 48515.3,
-            "lead_minutes": 525.0,
-            "distance_pct": 5.0663,
-            "distance_atr": 1.9506,
-            "entry_time_utc": "2026-12-09T11:15:59.999000+00:00",
-            "entry_price": 48481.53,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-09T19:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-10T03:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -430548,8 +430573,20 @@
             "BEARISH_UTAD_CANDIDATE"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:SHORT:1796813999999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-09T11:14:59.999000+00:00",
+            "candidate_price": 48515.3,
+            "lead_minutes": 525.0,
+            "distance_pct": 5.0663,
+            "distance_atr": 1.9506,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1797004799999",
@@ -430560,19 +430597,6 @@
           "confirmed_at_ms": 1797033599999,
           "pivot_price": 45620.9,
           "atr_at_pivot": 1274.16428571,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1796939999999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-10T22:14:59.999000+00:00",
-            "candidate_price": 47400.0,
-            "lead_minutes": 1065.0,
-            "distance_pct": 3.8997,
-            "distance_atr": 1.3963,
-            "entry_time_utc": "2026-12-10T22:15:59.999000+00:00",
-            "entry_price": 47421.79,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-11T15:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-11T23:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -430588,8 +430612,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796939999999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-10T22:14:59.999000+00:00",
+            "candidate_price": 47400.0,
+            "lead_minutes": 1065.0,
+            "distance_pct": 3.8997,
+            "distance_atr": 1.3963,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1797321599999",
@@ -430615,9 +430651,10 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 0,
+          "prior_directional_candidate_count_24h": 0,
+          "nearest_prior_directional_candidate": null,
           "detection_class": "SETUP_ONLY_BEFORE_PIVOT",
-          "prior_candidate_match": null
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:HIGH:1797983999999",
@@ -430628,19 +430665,6 @@
           "confirmed_at_ms": 1798012799999,
           "pivot_price": 49580.0,
           "atr_at_pivot": 1130.83571429,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:SHORT:1797952499999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-22T16:14:59.999000+00:00",
-            "candidate_price": 45244.1,
-            "lead_minutes": 465.0,
-            "distance_pct": 8.7453,
-            "distance_atr": 3.8342,
-            "entry_time_utc": "2026-12-22T16:15:59.999000+00:00",
-            "entry_price": 45217.93,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-22T23:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-23T07:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -430656,8 +430680,20 @@
             "BEARISH_UTAD_CANDIDATE"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:SHORT:1797952499999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-22T16:14:59.999000+00:00",
+            "candidate_price": 45244.1,
+            "lead_minutes": 465.0,
+            "distance_pct": 8.7453,
+            "distance_atr": 3.8342,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         }
       ],
       "unmatched_candidate_samples": [
@@ -430748,6 +430784,14 @@
           "candidate_time_utc": "2026-11-28T07:59:59.999000+00:00",
           "candidate_price": 59803.3,
           "outcome": "STOP_BEFORE_TP1"
+        },
+        {
+          "setup_id": "REVERSAL:LONG:1795874399999",
+          "side": "LONG",
+          "source": "REVERSAL_EARLY",
+          "candidate_time_utc": "2026-11-28T14:29:59.999000+00:00",
+          "candidate_price": 59281.3,
+          "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
         },
         {
           "setup_id": "REVERSAL:LONG:1795889699999",
@@ -430878,33 +430922,26 @@
           "outcome": "STOP_BEFORE_TP1"
         },
         {
-          "setup_id": "REVERSAL:SHORT:1796461199999",
-          "side": "SHORT",
-          "source": "REVERSAL_EARLY",
-          "candidate_time_utc": "2026-12-05T09:14:59.999000+00:00",
-          "candidate_price": 45012.0,
-          "outcome": "TP2_REACHED_AFTER_TP1"
-        },
-        {
-          "setup_id": "REVERSAL:LONG:1796478299999",
+          "setup_id": "REVERSAL:LONG:1796255099999",
           "side": "LONG",
           "source": "REVERSAL_EARLY",
-          "candidate_time_utc": "2026-12-05T14:14:59.999000+00:00",
-          "candidate_price": 43083.4,
-          "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
+          "candidate_time_utc": "2026-12-03T00:29:59.999000+00:00",
+          "candidate_price": 59178.0,
+          "outcome": "STOP_BEFORE_TP1"
         },
         {
-          "setup_id": "REVERSAL:SHORT:1796613299999",
-          "side": "SHORT",
+          "setup_id": "REVERSAL:LONG:1796363099999",
+          "side": "LONG",
           "source": "REVERSAL_EARLY",
-          "candidate_time_utc": "2026-12-07T03:29:59.999000+00:00",
-          "candidate_price": 46848.1,
+          "candidate_time_utc": "2026-12-04T06:14:59.999000+00:00",
+          "candidate_price": 51998.9,
           "outcome": "STOP_BEFORE_TP1"
         }
       ],
       "lookahead_policy": "A prior candidate counts only when candidate_time_ms is strictly earlier than pivot_time_ms. Entry time is not substituted for candidate time. Future-confirmed 4H pivots are retrospective labels only and never enter live candidate generation or Decision Engine V2.",
       "interpretation_limits": [
-        "A temporal and price-proximity match is descriptive, not proof that the candidate was caused by the pivot.",
+        "Directional candidates within 24 hours are reported separately from near-pivot candidates; only candidates within 1.0 ATR count as near-pivot matches.",
+        "A near-pivot match is descriptive, not proof that the candidate was caused by the pivot.",
         "Only selected V2 reversal candidates with an OHLC execution-audit case count as Entry candidates; pre-alert and setup events are reported separately.",
         "The 24-hour candidate and 6-hour pre-alert windows are provisional and require testing across additional Replay periods.",
         "Candidate outcomes are retrospective OHLC touch classifications, not verified exchange fills or realized PnL.",
@@ -626577,145 +626614,153 @@
       "candidate_source": "V2_OHLC_EXECUTION_AUDIT_REVERSAL_EARLY_AND_CONFIRMED",
       "pivot_count": 10,
       "reversal_candidate_count": 80,
-      "matched_candidate_count": 9,
-      "unmatched_candidate_count": 71,
-      "candidate_to_pivot_match_rate_pct": 11.25,
+      "matched_candidate_count": 3,
+      "unmatched_candidate_count": 77,
+      "near_pivot_candidate_match_count": 3,
+      "pivots_with_near_pivot_candidate_count": 3,
+      "near_pivot_coverage_pct": 30.0,
+      "candidate_to_near_pivot_match_rate_pct": 3.75,
       "candidate_lookback_hours": 24,
+      "near_pivot_max_distance_atr": 1.0,
       "pre_alert_lookback_hours": 6,
       "by_side": {
         "LONG": {
           "pivot_count": 7,
-          "entry_candidate_before_pivot_count": 6,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 2,
+          "prior_directional_candidate_pivot_count": 6,
+          "directional_but_not_near_pivot_count": 4,
+          "ready_setup_before_pivot_count": 4,
           "setup_only_before_pivot_count": 1,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 1,
-          "median_candidate_lead_minutes": 997.5,
-          "median_candidate_distance_atr": 1.3703,
+          "median_candidate_lead_minutes": 75.0,
+          "median_candidate_distance_atr": 0.5863,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 1,
-            "1_TO_2_ATR": 2,
-            "OVER_2_ATR": 2,
+            "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
             "TP2": 1,
-            "UNRESOLVED": 2,
-            "STOP_BEFORE_TP1": 3
+            "UNRESOLVED": 1
           }
         },
         "SHORT": {
           "pivot_count": 3,
-          "entry_candidate_before_pivot_count": 3,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 3,
+          "directional_but_not_near_pivot_count": 2,
+          "ready_setup_before_pivot_count": 3,
           "setup_only_before_pivot_count": 0,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 465.0,
-          "median_candidate_distance_atr": 1.9506,
+          "median_candidate_lead_minutes": 135.0,
+          "median_candidate_distance_atr": 0.3348,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 0,
-            "1_TO_2_ATR": 1,
-            "OVER_2_ATR": 1,
+            "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
-            "UNRESOLVED": 1,
-            "STOP_BEFORE_TP1": 2
+            "UNRESOLVED": 1
           }
         }
       },
       "by_role": {
         "MAJOR_STRUCTURE_BREAK_HIGH": {
           "pivot_count": 1,
-          "entry_candidate_before_pivot_count": 1,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 0,
+          "prior_directional_candidate_pivot_count": 1,
+          "directional_but_not_near_pivot_count": 1,
+          "ready_setup_before_pivot_count": 1,
           "setup_only_before_pivot_count": 0,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 525.0,
-          "median_candidate_distance_atr": 1.9506,
+          "median_candidate_lead_minutes": null,
+          "median_candidate_distance_atr": null,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 0,
             "0_5_TO_1_ATR": 0,
-            "1_TO_2_ATR": 1,
+            "1_TO_2_ATR": 0,
             "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
-          "matched_candidate_outcomes": {
-            "STOP_BEFORE_TP1": 1
-          }
+          "matched_candidate_outcomes": {}
         },
         "MAJOR_STRUCTURE_BREAK_LOW": {
           "pivot_count": 4,
-          "entry_candidate_before_pivot_count": 3,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 3,
+          "directional_but_not_near_pivot_count": 2,
+          "ready_setup_before_pivot_count": 1,
           "setup_only_before_pivot_count": 1,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 930.0,
-          "median_candidate_distance_atr": 3.5812,
+          "median_candidate_lead_minutes": 135.0,
+          "median_candidate_distance_atr": 0.4623,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 0,
             "1_TO_2_ATR": 0,
-            "OVER_2_ATR": 2,
+            "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
-            "STOP_BEFORE_TP1": 2,
             "UNRESOLVED": 1
           }
         },
         "MAJOR_TURN_HIGH": {
           "pivot_count": 2,
-          "entry_candidate_before_pivot_count": 2,
-          "ready_setup_before_pivot_count": 0,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 2,
+          "directional_but_not_near_pivot_count": 1,
+          "ready_setup_before_pivot_count": 2,
           "setup_only_before_pivot_count": 0,
           "pre_alert_only_count": 0,
           "no_prior_signal_count": 0,
           "late_candidate_before_confirmation_count": 0,
-          "median_candidate_lead_minutes": 300.0,
-          "median_candidate_distance_atr": 2.0845,
+          "median_candidate_lead_minutes": 135.0,
+          "median_candidate_distance_atr": 0.3348,
           "candidate_distance_buckets": {
             "WITHIN_0_5_ATR": 1,
             "0_5_TO_1_ATR": 0,
             "1_TO_2_ATR": 0,
-            "OVER_2_ATR": 1,
-            "ATR_UNAVAILABLE": 0
-          },
-          "matched_candidate_outcomes": {
-            "UNRESOLVED": 1,
-            "STOP_BEFORE_TP1": 1
-          }
-        },
-        "MAJOR_TURN_LOW": {
-          "pivot_count": 3,
-          "entry_candidate_before_pivot_count": 3,
-          "ready_setup_before_pivot_count": 0,
-          "setup_only_before_pivot_count": 0,
-          "pre_alert_only_count": 0,
-          "no_prior_signal_count": 0,
-          "late_candidate_before_confirmation_count": 1,
-          "median_candidate_lead_minutes": 1065.0,
-          "median_candidate_distance_atr": 1.3443,
-          "candidate_distance_buckets": {
-            "WITHIN_0_5_ATR": 0,
-            "0_5_TO_1_ATR": 1,
-            "1_TO_2_ATR": 2,
             "OVER_2_ATR": 0,
             "ATR_UNAVAILABLE": 0
           },
           "matched_candidate_outcomes": {
-            "TP2": 1,
-            "UNRESOLVED": 1,
-            "STOP_BEFORE_TP1": 1
+            "UNRESOLVED": 1
+          }
+        },
+        "MAJOR_TURN_LOW": {
+          "pivot_count": 3,
+          "near_pivot_entry_candidate_before_pivot_count": 1,
+          "prior_directional_candidate_pivot_count": 3,
+          "directional_but_not_near_pivot_count": 2,
+          "ready_setup_before_pivot_count": 3,
+          "setup_only_before_pivot_count": 0,
+          "pre_alert_only_count": 0,
+          "no_prior_signal_count": 0,
+          "late_candidate_before_confirmation_count": 1,
+          "median_candidate_lead_minutes": 15.0,
+          "median_candidate_distance_atr": 0.7102,
+          "candidate_distance_buckets": {
+            "WITHIN_0_5_ATR": 0,
+            "0_5_TO_1_ATR": 1,
+            "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0,
+            "ATR_UNAVAILABLE": 0
+          },
+          "matched_candidate_outcomes": {
+            "TP2": 1
           }
         }
       },
@@ -626729,7 +626774,7 @@
           "confirmed_at_ms": 1795651199999,
           "pivot_price": 57256.5,
           "atr_at_pivot": 1289.32857143,
-          "prior_candidate_match": {
+          "near_pivot_candidate_match": {
             "setup_id": "REVERSAL:LONG:1795620599999",
             "source": "REVERSAL_EARLY",
             "candidate_time_utc": "2026-11-25T15:44:59.999000+00:00",
@@ -626756,8 +626801,19 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 2,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1795620599999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-11-25T15:44:59.999000+00:00",
+            "candidate_price": 58172.2,
+            "lead_minutes": 15.0,
+            "distance_pct": 1.5993,
+            "distance_atr": 0.7102,
+            "outcome": "TP2_REACHED_AFTER_TP1",
+            "outcome_bucket": "TP2"
+          },
+          "detection_class": "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
         },
         {
           "swing_id": "4H:LOW:1795953599999",
@@ -626768,19 +626824,6 @@
           "confirmed_at_ms": 1795982399999,
           "pivot_price": 58200.1,
           "atr_at_pivot": 804.3,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1795874399999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-11-28T14:29:59.999000+00:00",
-            "candidate_price": 59281.3,
-            "lead_minutes": 1290.0,
-            "distance_pct": 1.8577,
-            "distance_atr": 1.3443,
-            "entry_time_utc": "2026-11-28T14:30:59.999000+00:00",
-            "entry_price": 59299.34,
-            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
-            "outcome_bucket": "UNRESOLVED"
-          },
           "pivot_time_utc": "2026-11-29T11:59:59.999000+00:00",
           "confirmed_at_utc": "2026-11-29T19:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -626796,8 +626839,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1795874399999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-11-28T14:29:59.999000+00:00",
+            "candidate_price": 59281.3,
+            "lead_minutes": 1290.0,
+            "distance_pct": 1.8577,
+            "distance_atr": 1.3443,
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome_bucket": "UNRESOLVED"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1796313599999",
@@ -626808,19 +626863,6 @@
           "confirmed_at_ms": 1796342399999,
           "pivot_price": 50818.9,
           "atr_at_pivot": 1578.99285714,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1796255099999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-03T00:29:59.999000+00:00",
-            "candidate_price": 59178.0,
-            "lead_minutes": 930.0,
-            "distance_pct": 16.4488,
-            "distance_atr": 5.2939,
-            "entry_time_utc": "2026-12-03T00:30:59.999000+00:00",
-            "entry_price": 59204.86,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-03T15:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-03T23:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -626836,8 +626878,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796255099999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-03T00:29:59.999000+00:00",
+            "candidate_price": 59178.0,
+            "lead_minutes": 930.0,
+            "distance_pct": 16.4488,
+            "distance_atr": 5.2939,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1796428799999",
@@ -626848,19 +626902,6 @@
           "confirmed_at_ms": 1796457599999,
           "pivot_price": 41689.5,
           "atr_at_pivot": 2878.78571429,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1796363099999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-04T06:14:59.999000+00:00",
-            "candidate_price": 51998.9,
-            "lead_minutes": 1065.0,
-            "distance_pct": 24.729,
-            "distance_atr": 3.5812,
-            "entry_time_utc": "2026-12-04T06:15:59.999000+00:00",
-            "entry_price": 52050.42,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-04T23:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-05T07:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -626876,8 +626917,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796363099999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-04T06:14:59.999000+00:00",
+            "candidate_price": 51998.9,
+            "lead_minutes": 1065.0,
+            "distance_pct": 24.729,
+            "distance_atr": 3.5812,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1796486399999",
@@ -626888,7 +626941,7 @@
           "confirmed_at_ms": 1796515199999,
           "pivot_price": 40797.1,
           "atr_at_pivot": 3216.29285714,
-          "prior_candidate_match": {
+          "near_pivot_candidate_match": {
             "setup_id": "REVERSAL:LONG:1796477399999",
             "source": "REVERSAL_EARLY",
             "candidate_time_utc": "2026-12-05T13:44:59.999000+00:00",
@@ -626916,8 +626969,19 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796477399999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-05T13:44:59.999000+00:00",
+            "candidate_price": 42283.9,
+            "lead_minutes": 135.0,
+            "distance_pct": 3.6444,
+            "distance_atr": 0.4623,
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome_bucket": "UNRESOLVED"
+          },
+          "detection_class": "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
         },
         {
           "swing_id": "4H:HIGH:1796644799999",
@@ -626928,7 +626992,7 @@
           "confirmed_at_ms": 1796673599999,
           "pivot_price": 48750.0,
           "atr_at_pivot": 1904.2,
-          "prior_candidate_match": {
+          "near_pivot_candidate_match": {
             "setup_id": "REVERSAL:SHORT:1796633099999",
             "source": "REVERSAL_EARLY",
             "candidate_time_utc": "2026-12-07T09:44:59.999000+00:00",
@@ -626956,8 +627020,19 @@
             "BEARISH_UTAD_CANDIDATE"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 2,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 2,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:SHORT:1796633099999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-07T09:44:59.999000+00:00",
+            "candidate_price": 48112.5,
+            "lead_minutes": 135.0,
+            "distance_pct": 1.3077,
+            "distance_atr": 0.3348,
+            "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+            "outcome_bucket": "UNRESOLVED"
+          },
+          "detection_class": "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
         },
         {
           "swing_id": "4H:HIGH:1796846399999",
@@ -626968,19 +627043,6 @@
           "confirmed_at_ms": 1796875199999,
           "pivot_price": 51104.4,
           "atr_at_pivot": 1327.32857143,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:SHORT:1796813999999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-09T11:14:59.999000+00:00",
-            "candidate_price": 48515.3,
-            "lead_minutes": 525.0,
-            "distance_pct": 5.0663,
-            "distance_atr": 1.9506,
-            "entry_time_utc": "2026-12-09T11:15:59.999000+00:00",
-            "entry_price": 48481.53,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-09T19:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-10T03:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -626996,8 +627058,20 @@
             "BEARISH_UTAD_CANDIDATE"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:SHORT:1796813999999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-09T11:14:59.999000+00:00",
+            "candidate_price": 48515.3,
+            "lead_minutes": 525.0,
+            "distance_pct": 5.0663,
+            "distance_atr": 1.9506,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1797004799999",
@@ -627008,19 +627082,6 @@
           "confirmed_at_ms": 1797033599999,
           "pivot_price": 45620.9,
           "atr_at_pivot": 1274.16428571,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:LONG:1796939999999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-10T22:14:59.999000+00:00",
-            "candidate_price": 47400.0,
-            "lead_minutes": 1065.0,
-            "distance_pct": 3.8997,
-            "distance_atr": 1.3963,
-            "entry_time_utc": "2026-12-10T22:15:59.999000+00:00",
-            "entry_price": 47421.79,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-11T15:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-11T23:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -627036,8 +627097,20 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:LONG:1796939999999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-10T22:14:59.999000+00:00",
+            "candidate_price": 47400.0,
+            "lead_minutes": 1065.0,
+            "distance_pct": 3.8997,
+            "distance_atr": 1.3963,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:LOW:1797321599999",
@@ -627063,9 +627136,10 @@
             "BULLISH_SUPPORT_REJECTION"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 0,
+          "prior_directional_candidate_count_24h": 0,
+          "nearest_prior_directional_candidate": null,
           "detection_class": "SETUP_ONLY_BEFORE_PIVOT",
-          "prior_candidate_match": null
+          "near_pivot_candidate_match": null
         },
         {
           "swing_id": "4H:HIGH:1797983999999",
@@ -627076,19 +627150,6 @@
           "confirmed_at_ms": 1798012799999,
           "pivot_price": 49580.0,
           "atr_at_pivot": 1130.83571429,
-          "prior_candidate_match": {
-            "setup_id": "REVERSAL:SHORT:1797952499999",
-            "source": "REVERSAL_EARLY",
-            "candidate_time_utc": "2026-12-22T16:14:59.999000+00:00",
-            "candidate_price": 45244.1,
-            "lead_minutes": 465.0,
-            "distance_pct": 8.7453,
-            "distance_atr": 3.8342,
-            "entry_time_utc": "2026-12-22T16:15:59.999000+00:00",
-            "entry_price": 45217.93,
-            "outcome": "STOP_BEFORE_TP1",
-            "outcome_bucket": "STOP_BEFORE_TP1"
-          },
           "pivot_time_utc": "2026-12-22T23:59:59.999000+00:00",
           "confirmed_at_utc": "2026-12-23T07:59:59.999000+00:00",
           "confirmation_delay_minutes": 480.0,
@@ -627104,8 +627165,20 @@
             "BEARISH_UTAD_CANDIDATE"
           ],
           "late_candidate_between_pivot_and_confirmation_count": 0,
-          "eligible_prior_candidate_count_24h": 1,
-          "detection_class": "ENTRY_CANDIDATE_BEFORE_PIVOT"
+          "prior_directional_candidate_count_24h": 1,
+          "nearest_prior_directional_candidate": {
+            "setup_id": "REVERSAL:SHORT:1797952499999",
+            "source": "REVERSAL_EARLY",
+            "candidate_time_utc": "2026-12-22T16:14:59.999000+00:00",
+            "candidate_price": 45244.1,
+            "lead_minutes": 465.0,
+            "distance_pct": 8.7453,
+            "distance_atr": 3.8342,
+            "outcome": "STOP_BEFORE_TP1",
+            "outcome_bucket": "STOP_BEFORE_TP1"
+          },
+          "detection_class": "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT",
+          "near_pivot_candidate_match": null
         }
       ],
       "unmatched_candidate_samples": [
@@ -627196,6 +627269,14 @@
           "candidate_time_utc": "2026-11-28T07:59:59.999000+00:00",
           "candidate_price": 59803.3,
           "outcome": "STOP_BEFORE_TP1"
+        },
+        {
+          "setup_id": "REVERSAL:LONG:1795874399999",
+          "side": "LONG",
+          "source": "REVERSAL_EARLY",
+          "candidate_time_utc": "2026-11-28T14:29:59.999000+00:00",
+          "candidate_price": 59281.3,
+          "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
         },
         {
           "setup_id": "REVERSAL:LONG:1795889699999",
@@ -627326,33 +627407,26 @@
           "outcome": "STOP_BEFORE_TP1"
         },
         {
-          "setup_id": "REVERSAL:SHORT:1796461199999",
-          "side": "SHORT",
-          "source": "REVERSAL_EARLY",
-          "candidate_time_utc": "2026-12-05T09:14:59.999000+00:00",
-          "candidate_price": 45012.0,
-          "outcome": "TP2_REACHED_AFTER_TP1"
-        },
-        {
-          "setup_id": "REVERSAL:LONG:1796478299999",
+          "setup_id": "REVERSAL:LONG:1796255099999",
           "side": "LONG",
           "source": "REVERSAL_EARLY",
-          "candidate_time_utc": "2026-12-05T14:14:59.999000+00:00",
-          "candidate_price": 43083.4,
-          "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"
+          "candidate_time_utc": "2026-12-03T00:29:59.999000+00:00",
+          "candidate_price": 59178.0,
+          "outcome": "STOP_BEFORE_TP1"
         },
         {
-          "setup_id": "REVERSAL:SHORT:1796613299999",
-          "side": "SHORT",
+          "setup_id": "REVERSAL:LONG:1796363099999",
+          "side": "LONG",
           "source": "REVERSAL_EARLY",
-          "candidate_time_utc": "2026-12-07T03:29:59.999000+00:00",
-          "candidate_price": 46848.1,
+          "candidate_time_utc": "2026-12-04T06:14:59.999000+00:00",
+          "candidate_price": 51998.9,
           "outcome": "STOP_BEFORE_TP1"
         }
       ],
       "lookahead_policy": "A prior candidate counts only when candidate_time_ms is strictly earlier than pivot_time_ms. Entry time is not substituted for candidate time. Future-confirmed 4H pivots are retrospective labels only and never enter live candidate generation or Decision Engine V2.",
       "interpretation_limits": [
-        "A temporal and price-proximity match is descriptive, not proof that the candidate was caused by the pivot.",
+        "Directional candidates within 24 hours are reported separately from near-pivot candidates; only candidates within 1.0 ATR count as near-pivot matches.",
+        "A near-pivot match is descriptive, not proof that the candidate was caused by the pivot.",
         "Only selected V2 reversal candidates with an OHLC execution-audit case count as Entry candidates; pre-alert and setup events are reported separately.",
         "The 24-hour candidate and 6-hour pre-alert windows are provisional and require testing across additional Replay periods.",
         "Candidate outcomes are retrospective OHLC touch classifications, not verified exchange fills or realized PnL.",
@@ -635923,7 +635997,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 58.5,
+      "age_minutes": 67.2,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -636131,7 +636205,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T10:27:10.755000+00:00",
+      "as_of_utc": "2026-12-25T10:35:53.458000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
