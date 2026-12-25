@@ -41,7 +41,7 @@ jobs:
 
       - name: Validate and render EFD 2.1 profile
         run: |
-          python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py
+          python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py
           python render_replay_efd21_profile.py
           python build_entry_execution_diagnostics.py
           python build_entry_location_guard_audit.py
@@ -56,6 +56,7 @@ jobs:
             git reset --hard origin/main
             python render_replay_efd21_profile.py
             python build_entry_execution_diagnostics.py
+            python build_entry_location_guard_audit.py
             git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.svg binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.png
             if git diff --cached --quiet; then
               echo "Replay JSON and HTML already contain current diagnostic audits."
