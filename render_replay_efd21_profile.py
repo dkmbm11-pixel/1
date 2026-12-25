@@ -3469,16 +3469,18 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
         return "MIXED_OR_UNKNOWN"
 
     def flow_state(raw, side):
-        lane_fields = (
-            "flow_spot_15m", "flow_spot_1h",
-            "flow_futures_15m", "flow_futures_1h",
-        )
+        lane_fields = {
+            "spot_15m": "flow_spot_15m",
+            "spot_1h": "flow_spot_1h",
+            "futures_15m": "flow_futures_15m",
+            "futures_1h": "flow_futures_1h",
+        }
         expected = "BULLISH" if side == "LONG" else "BEARISH"
         support = opposed = known = 0
         lane_values = {}
-        for field in lane_fields:
+        for lane, field in lane_fields.items():
             value = str(raw.get(field) or "UNKNOWN").upper()
-            lane_values[field] = value
+            lane_values[lane] = value
             if value in {"BULLISH", "BEARISH"}:
                 known += 1
                 if value == expected:
@@ -3502,6 +3504,15 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
             "known_count": known,
             "lanes": lane_values,
         }
+
+    def ratio_side_alignment(metric, side):
+        if not metric or metric.get("as_of_snapshot") is not True or metric.get("value") is None:
+            return "UNKNOWN"
+        value = float(metric["value"])
+        if abs(value - 1.0) < 1e-9:
+            return "NEUTRAL"
+        aligned = value > 1.0 if side == "LONG" else value < 1.0
+        return "ALIGNED" if aligned else "OPPOSED"
 
     def metric_asof(raw, value_key, status_key, timestamp_key, snapshot_ms):
         status = str(raw.get(status_key) or "UNKNOWN").upper()
@@ -3710,6 +3721,12 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
                 "funding_direction": str(snapshot.get("decision_engine_v2_funding_direction") or "UNKNOWN"),
                 "top_trader_ratio_agreement": str(snapshot.get("decision_engine_v2_top_trader_ratio_agreement") or "UNKNOWN"),
                 "metrics": metric_data,
+                "top_trader_positions_side_alignment": ratio_side_alignment(
+                    metric_data.get("top_trader_positions_ratio"), side
+                ),
+                "top_trader_accounts_side_alignment": ratio_side_alignment(
+                    metric_data.get("top_trader_accounts_ratio"), side
+                ),
                 "price": {
                     "close_displacement_from_tp1_r": round(close_disp_r, 6) if close_disp_r is not None else None,
                     "post_tp1_mfe_r": round(mfe_abs / risk, 6),
@@ -3800,6 +3817,14 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
                 "top_trader_ratio_agreement_counts": {
                     value: sum(1 for item in group if item["top_trader_ratio_agreement"] == value)
                     for value in sorted({item["top_trader_ratio_agreement"] for item in group})
+                },
+                "top_trader_positions_side_alignment_counts": {
+                    value: sum(1 for item in group if item["top_trader_positions_side_alignment"] == value)
+                    for value in sorted({item["top_trader_positions_side_alignment"] for item in group})
+                },
+                "top_trader_accounts_side_alignment_counts": {
+                    value: sum(1 for item in group if item["top_trader_accounts_side_alignment"] == value)
+                    for value in sorted({item["top_trader_accounts_side_alignment"] for item in group})
                 },
                 "market_metric_summary": market_metric_summary,
                 "median_close_displacement_from_tp1_r": median([
@@ -3922,6 +3947,12 @@ def build_tp1_continuation_panel(audit: dict) -> str:
                     f"+{signs.get('POSITIVE', 0)}/-{signs.get('NEGATIVE', 0)} "
                     f"(n={usable})"
                 )
+            def alignment_cell(field):
+                counts = stats.get(field) or {}
+                known = sum(value for key, value in counts.items() if key in {"ALIGNED", "OPPOSED", "NEUTRAL"})
+                if not known:
+                    return "—"
+                return f"{counts.get('ALIGNED', 0)}/{known}"
             feature_rows.append(
                 "<tr>"
                 f"<td>{escape(horizon)}</td><td>{escape(label)}</td><td>{stats.get('case_count', 0)}</td>"
@@ -3929,7 +3960,8 @@ def build_tp1_continuation_panel(audit: dict) -> str:
                 f"<td>{escape(sign_cell('open_interest_delta_15m'))}</td>"
                 f"<td>{escape(sign_cell('open_interest_delta_1h'))}</td>"
                 f"<td>{escape(sign_cell('funding_rate_percent'))}</td>"
-                f"<td>{escape(sign_cell('top_trader_positions_ratio'))}</td>"
+                f"<td>P {escape(alignment_cell('top_trader_positions_side_alignment_counts'))}; "
+                f"A {escape(alignment_cell('top_trader_accounts_side_alignment_counts'))}</td>"
                 f"<td>{stats.get('median_post_tp1_mfe_r') if stats.get('median_post_tp1_mfe_r') is not None else '—'}</td>"
                 f"<td>{stats.get('median_post_tp1_mae_r') if stats.get('median_post_tp1_mae_r') is not None else '—'}</td>"
                 f"<td>{stats.get('median_adverse_close_rate_pct') if stats.get('median_adverse_close_rate_pct') is not None else '—'}</td>"
