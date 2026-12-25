@@ -246,13 +246,9 @@ def build_audit(report):
     matched_rows = [row for row in details if row["prior_alert_episode"]]
     focus_rows = [row for row in details if row["candidate_local_date"] == FOCUS_LOCAL_DATE]
     report_version = (report.get("metadata") or {}).get("decision_engine_version")
-    versions = {}
-    for row in details:
-        # The execution case's persisted engine version is surfaced through metadata
-        # at the saved candidate snapshot on recent report schemas.
-        case = next((c for c in candidates if c.get("setup_id") == row["setup_id"]), {})
-        version = (case.get("candidate_context") or {}).get("decision_engine_version") or "NOT_RECORDED"
-        versions[version] = versions.get(version, 0) + 1
+    versions = {
+        "NOT_EMBEDDED_IN_EXECUTION_CASE": len(details)
+    } if details else {}
 
     return {
         "version": SCHEMA,
@@ -298,7 +294,7 @@ def build_audit(report):
         "engine_version_context": {
             "report_metadata_engine_version": report_version,
             "candidate_snapshot_version_counts": versions,
-            "note": "Version is informational; this audit does not rerun or alter the decision engine.",
+            "note": "Execution case objects do not embed their candidate snapshot engine version; only report metadata is available here. This audit does not infer per-case versions, rerun or alter the decision engine.",
         },
         "interpretation": (
             "This audit measures how early saved LONG reversal alerts appeared before selected LONG reversal "
