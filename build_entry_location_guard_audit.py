@@ -20,7 +20,6 @@ from html import escape
 ROOT = Path(__file__).resolve().parent
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
 REPORT_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
-REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
 
 SCHEMA = "ENTRY_LOCATION_GUARD_SHADOW_AUDIT_1.0"
 M15_MS = 15 * 60 * 1000
@@ -686,7 +685,6 @@ def main():
         "hard_gate_promoted": False,
     }
     _write_json(REPORT_JSON, report)
-    _write_html_panel(REPORT_HTML, audit)
     print(
         "Entry Location Guard shadow audit: "
         f"{audit.get('status')} · {audit.get('matched_exact_candidate_rows')}/"
