@@ -8078,6 +8078,7 @@ def build_tp_success_only_svg(report: dict, csv_text: str) -> tuple[str, dict]:
 
     svg = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 920" role="img" aria-labelledby="chartTitle chartDesc">',
+        '<!-- Standalone SVG regenerated and XML-validated by Binance Replay renderer. -->',
         '<title id="chartTitle">BTCUSDT Replay — only setups that reached TP1</title>',
         '<desc id="chartDesc">Static 4H candlestick chart. Only estimated Entry, TP1 and reached TP2 markers from TP1-winning setups are shown.</desc>',
         '<rect width="1800" height="920" fill="#0b1728"/>',
