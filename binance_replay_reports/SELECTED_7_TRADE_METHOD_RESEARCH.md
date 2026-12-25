@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.2`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.3`
 - Date: 2026-12-25
 - Source Replay JSON Git blob SHA: `0aba08ce3a588cc1330db610e1a2556537ef11f1`
 - Source Replay CSV Git blob SHA: `154db542ea32502251fa27296b30355f99a4ea8e`
@@ -476,3 +476,55 @@ These are observations from seven selected examples, not a validated exit rule. 
 ## G. Next research task
 
 Keep the seven setups fixed. Complete the missing as-of-time 15M/1H opposing-pivot inventory, then run a paired 1M exit-policy comparison on these same seven paths: baseline TP1/TP2, TP1 protection at a coincident major obstacle, and a runner managed by closed-15M structure. Preserve same-candle ambiguity and do not change Engine V2.0.2 until the comparison is independently validated.
+
+
+## I. Nearest confirmed 4H obstacle and 1M/15M/1H route audit — 2026-12-25
+
+This section uses the same seven setup IDs in Section 1 and the current Replay pair:
+- JSON Git blob: `0aba08ce3a588cc1330db610e1a2556537ef11f1`
+- CSV Git blob: `154db542ea32502251fa27296b30355f99a4ea8e`
+- Engine remains Binance Decision Engine V2.0.2. No Engine, Entry, Stop, TP, or live authority is changed.
+
+### I1. Method and as-of control
+
+For each selected candidate, the location audit takes the nearest opposing 4H swing: a confirmed 4H LOW below a SHORT candidate or a confirmed 4H HIGH above a LONG candidate. It uses only complete closed 4H candles, a two-left/two-right pivot confirmation, and a confirmation timestamp no later than the candidate timestamp. The audit explicitly reports `future_pivots_used=false` for all seven cases.
+
+Distance in R is measured from the estimated Entry proxy to the opposing pivot, divided by the original Entry-to-Stop risk. The route audit uses the seven exported 480-candle 1M paths and closed 15M/1H candles no later than each path's 8-hour end. Wick contact, candle close-through, and later retest are kept distinct. One-minute OHLC cannot establish the exact intrabar order when TP and a pivot are touched in the same candle.
+
+### I2. Nearest opposing 4H pivot and observed route
+
+| Candidate UTC | Side | Confirmed opposing 4H pivot | Distance | Observed 8-hour route |
+|---|---|---:|---:|---|
+| 2026-11-27 08:44 | SHORT | 59,877.6; confirmed 2026-11-26 23:59 | 1.82 ATR / 3.54R | TP1 at 14:38. TP2 and pivot wick touched in the same 1M candle at 14:42; first 1M close below pivot at 14:46; 15M close below at 14:59. 15M reclaim at 15:44 and 1H close above at 15:59 occurred after TP2. Do not infer extra runner value beyond TP2 from this path. |
+| 2026-11-30 04:14 | SHORT | 59,877.6; confirmed 2026-11-26 23:59 | 0.58 ATR / 1.17R | Pivot wick and 1M close-through at 07:21; a one-minute retest closed back above at 07:22, but the 15M candle closed below at 07:29. No 15M/1H close-back-above occurred within the path. TP1 reached at 12:08; TP2 not reached. The one-minute reclaim did not invalidate the move. |
+| 2026-11-30 13:44 | SHORT | 58,900.3; confirmed 2026-11-28 23:59 | 0.43 ATR / 0.51R | Pivot wick and 1M close-through at 14:09; one-minute retest closed above at 14:10. First 15M close below at 15:14 and a 15M retest closed below at 15:29. A single 1H close above at 16:59 was followed by a close below at 17:59; the hourly reclaim did not persist. TP1 reached at 19:18; TP2 not reached. The closer 4H pivot is 58,900.3; 58,200.1 is this setup's TP1, not the nearest opposing swing in the as-of location audit. |
+| 2026-12-05 13:44 | LONG | 52,775.0; confirmed 2026-12-04 23:59 | 3.23 ATR / 8.46R | The opposing 4H high was not touched in the 8-hour path. Neither TP1 nor Stop was touched. The obstacle was too far away to explain the unresolved result. |
+| 2026-12-09 11:14 | SHORT | 46,529.1; confirmed 2026-12-08 11:59 | 1.59 ATR / 8.77R | The opposing 4H low was not touched in the 8-hour path. Stop was reached at 11:30, before TP1. This failure occurred before the mapped obstacle became relevant. |
+| 2026-12-10 20:44 | SHORT | 46,529.1; confirmed 2026-12-08 11:59 | 0.65 ATR / 3.58R | TP1 reached at 23:00. TP2 and the pivot wick/close-through occurred in the same 1M candle at 03:00; exact intrabar ordering is unknown. The 15M candle closed below at 03:14, then closed back above on the retest at 03:29. TP2 had already been touched; this path does not justify extending the runner beyond TP2. |
+| 2026-12-16 18:44 | LONG | 46,168.9; confirmed 2026-12-15 23:59 | 2.54 ATR / 5.28R | TP1 reached at 00:34 and TP2 at 01:36. The opposing 4H high was not touched within the 8-hour path; both planned targets were reached before that obstacle. |
+
+### I3. What the obstacle route adds to the trade method
+
+1. **A pivot touch is not an exit signal by itself.** On both 30-Nov SHORTs, a one-minute retest/reclaim followed the initial break. The closed 15M evidence was more useful: 04:14 closed below the pivot at 07:29 and did not reclaim within the path; 13:44 closed below at 15:14 and its first 15M retest held below at 15:29. Both subsequently reached TP1.
+2. **Do not exit on one isolated reclaim.** On 30-Nov 13:44, even a single 1H close above 58,900.3 was followed by the next 1H close below; TP1 was still reached later. A persistent 1H structural reversal may be a better runner-invalidation candidate than a single 1M or 15M reclaim, but it has not been validated as a rule.
+3. **Protect TP2 when it coincides with the next 4H obstacle.** On 27-Nov and 10-Dec, TP2 was only 0.13R and 0.29R before the opposing 4H pivot respectively. In both cases the pivot was touched in the same 1M candle as TP2. The subsequent 15M reclaim argues against assuming a reliable extension beyond TP2.
+4. **Near-pivot status is not a hard veto.** The three selected cases within 0.75 ATR of an opposing 4H pivot were 30-Nov 04:14 (TP1), 30-Nov 13:44 (TP1), and 10-Dec (TP2). A distance guard can identify where a reaction is likely to matter, but it would also flag a TP2 winner.
+
+### I4. Flow cohort and shadow-gate check on the same seven
+
+The current shadow audit's `flow_alignment_state` separates the selected outcomes descriptively:
+- `SUPPORT_MAJORITY`: 27-Nov, 10-Dec, and 16-Dec — all three reached TP2.
+- `MIXED`: both 30-Nov SHORTs — both reached TP1 but not TP2 within the observation horizon.
+- `OPPOSITION_MAJORITY`: 05-Dec LONG and 09-Dec SHORT — one remained unresolved with 2.1036R MFE; the other stopped before TP1.
+
+This supports testing Flow as a position-management layer: preserve a TP2 runner when Flow is supportive, prioritize TP1 protection when Flow is mixed, and avoid adding exposure until follow-through when Flow opposes. It does **not** justify automatically rejecting every opposition-majority setup because the 05-Dec LONG still made meaningful favourable progress.
+
+The separate quality-gate shadow decision was `WAIT` on four cases and `NO_TRADE` on three. Its `NO_TRADE` group includes the 16-Dec LONG, which reached TP2. Therefore the shadow gate must remain diagnostic; promoting it as a hard Entry filter would have discarded a selected TP2 winner.
+
+### I5. Working route-management hypothesis and remaining validation
+
+The best current hypothesis for these seven cases is:
+
+**Entry → map the nearest confirmed opposing 4H pivot → treat 1M wick/reclaim as a warning, not an exit → require closed 15M evidence to confirm a break → use 1H structure/persistence to test runner invalidation → protect TP1/TP2 when the target is at or just before the next 4H obstacle.**
+
+This is a research hypothesis, not a validated production rule. The full 15M/1H pivot inventory, a same-path comparison of partial-at-TP1 / TP2 / runner-trail exits, and fee/spread/slippage assumptions remain outstanding. No candidate eligibility, Engine V2.0.2 authority, Entry, Stop, or TP behavior is changed by this report.
