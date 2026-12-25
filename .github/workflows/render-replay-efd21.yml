@@ -7,6 +7,7 @@ on:
       - "binance 1.0.py"
       - "render_replay_efd21_profile.py"
       - "build_entry_execution_diagnostics.py"
+      - "build_entry_location_guard_audit.py"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
       - ".github/workflows/render-replay-efd21.yml"
@@ -43,6 +44,7 @@ jobs:
           python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py
           python render_replay_efd21_profile.py
           python build_entry_execution_diagnostics.py
+          python build_entry_location_guard_audit.py
 
       - name: Publish enriched Replay JSON and HTML (retry-safe)
         run: |
