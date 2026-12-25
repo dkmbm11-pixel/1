@@ -12244,6 +12244,135 @@ class ReplayRequiredInputCoverageAuditTests(unittest.TestCase):
         self.assertIn(("SPOT", "5m", "ohlc"), MARKET_COLLECTOR.COLLECTOR_KLINE_DATASETS)
         self.assertIn("BINANCE_SPOT:5m", MARKET_COLLECTOR.configured_collector_dataset_ids())
 
+    def test_required_input_audit_joins_exact_sqlite_consumption_evidence(self):
+        report = self._ready_report()
+        run_id = "collector-run-joined-audit"
+
+        ohlcv_provenance = {
+            "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "capture_runs": [{
+                "capture_run_id": run_id,
+                "capture_run_status": "COLLECTOR_SUCCESS",
+                "dataset": "BINANCE_USDM_FUTURES:5m",
+                "source_record_count": 20,
+                "dataset_result_inserted": 20,
+            }],
+        }
+        report["metadata"]["market_database"]["ohlcv_source_audit"]["FUTURES:5m"] = {
+            "market": "FUTURES",
+            "interval": "5m",
+            "status": "READY",
+            "source_mode": "DATABASE_PLUS_API_FILL",
+            "api_records_used": True,
+            "database_records_used": True,
+            "database_rows_used_count": 100,
+            "row_lineage": {"database_capture_provenance": ohlcv_provenance},
+        }
+
+        def metric_provenance(dataset, linked_rows, selected_rows, shadowed_rows):
+            return {
+                "database_capture_provenance": {
+                    "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+                    "capture_runs": [{
+                        "capture_run_id": run_id,
+                        "capture_run_status": "COLLECTOR_SUCCESS",
+                        "dataset": dataset,
+                        "source_record_count": linked_rows,
+                        "dataset_result_inserted": linked_rows,
+                    }],
+                },
+                "source_selection_audit": {
+                    "status": "PASS",
+                    "latest_collector_capture_run_id": run_id,
+                    "latest_collector_rows_in_database": linked_rows,
+                    "latest_collector_rows_selected_from_database": selected_rows,
+                    "latest_collector_rows_shadowed_by_api": shadowed_rows,
+                    "merge_mismatch_count": 0,
+                    "missing_merged_timestamp_count": 0,
+                    "unexpected_merged_timestamp_count": 0,
+                    "checks": {
+                        "capture_run_matches": True,
+                        "row_counts_reconcile": True,
+                    },
+                },
+            }
+
+        report["metadata"]["historical_metric_source_integrity_audit"] = {
+            "datasets": {
+                "open_interest_15m": metric_provenance(
+                    "open_interest", linked_rows=6, selected_rows=4, shadowed_rows=2
+                ),
+                "top_trader_positions_1h": metric_provenance(
+                    "top_trader_positions", linked_rows=4, selected_rows=0, shadowed_rows=4
+                ),
+            },
+        }
+        report["summary"]["historical_metric_coverage"]["historical_open_interest"].update({
+            "api_records_used": True,
+            "database_records_used": True,
+        })
+        report["summary"]["historical_metric_coverage"]["historical_top_trader_positioning"] = {
+            "positions": {
+                "status": "READY",
+                "record_count": 20,
+                "api_records_used": True,
+                "database_records_used": True,
+                "source_audit": [{
+                    "endpoint": "top_trader_positions_1h",
+                    "api_rows_returned": 20,
+                }],
+            },
+            "accounts": {
+                "status": "READY",
+                "record_count": 20,
+                "api_records_used": True,
+                "database_records_used": False,
+            },
+        }
+
+        collector = {
+            "collector_capture_run_id": run_id,
+            "dataset_results_recorded": True,
+            "dataset_results": [
+                {"dataset": "BINANCE_USDM_FUTURES:5m", "status": "READY", "inserted": 20},
+                {"dataset": "open_interest", "status": "READY", "inserted": 12},
+                {"dataset": "top_trader_positions", "status": "READY", "inserted": 4},
+            ],
+        }
+
+        audit = REPLAY_RENDERER.build_replay_required_input_coverage_audit(report, collector)
+        rows = {item["input"]: item for item in audit["inputs"]}
+
+        self.assertEqual(
+            rows["FUTURES:5m"]["collector_state"],
+            "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
+        )
+        self.assertEqual(rows["FUTURES:5m"]["collector_linked_sqlite_rows"], 20)
+        self.assertEqual(
+            rows["historical_open_interest"]["collector_state"],
+            "PARTIALLY_SELECTED_FROM_SQLITE",
+        )
+        self.assertEqual(rows["historical_open_interest"]["collector_sqlite_rows_selected"], 4)
+        self.assertEqual(rows["historical_open_interest"]["collector_sqlite_rows_shadowed_by_api"], 2)
+        self.assertIn("4/6 linked rows", rows["historical_open_interest"]["collector_consumption_evidence"])
+        self.assertEqual(
+            rows["historical_top_trader_positioning.positions"]["collector_state"],
+            "ALL_LINKED_SQLITE_ROWS_SHADOWED_BY_API",
+        )
+        self.assertEqual(
+            rows["historical_top_trader_positioning.positions"]["collector_sqlite_rows_selected"],
+            0,
+        )
+        self.assertIn(
+            "none selected",
+            rows["historical_top_trader_positioning.positions"]["collector_consumption_evidence"],
+        )
+
+        panel = REPLAY_RENDERER.build_replay_required_input_coverage_table(audit)
+        self.assertIn("SQLite / Replay evidence", panel)
+        self.assertIn("SQLite selected 4/6 linked rows", panel)
+        self.assertIn("API shadowed all 4 linked SQLite rows; none selected", panel)
+
     def test_required_input_audit_separates_collector_run_from_replay_api_coverage(self):
         report = self._ready_report()
         configured = set(MARKET_COLLECTOR.configured_collector_dataset_ids())
