@@ -514,6 +514,43 @@ def build_panel(audit):
     if not focus_lines:
         focus_lines = ["<li>No LONG reversal execution candidate on the focus date.</li>"]
 
+    flow_audit = audit.get("flow_structure_cohort_audit") or {}
+    cohort_rows = []
+    feature_labels = {
+        "combined_15m_flow": "Combined 15M Spot/Futures",
+        "spot_15m_flow": "Spot 15M",
+        "futures_15m_flow": "Futures 15M",
+        "flow_alignment_state": "Flow alignment",
+        "spot_1h_flow": "Spot 1H",
+        "higher_tf_structure": "1H × 4H structure",
+        "oi_delta_sign_regime": "OI Δ sign pattern",
+        "spring_event_age_15m_bars": "Spring event age (15M bars)",
+    }
+    feature_data = flow_audit.get("by_feature") or {}
+    for feature, label in feature_labels.items():
+        for bucket, item in (feature_data.get(feature) or {}).items():
+            cohort_rows.append(
+                "<tr><td>" + esc(label) + "</td><td>" + esc(bucket) + "</td><td>"
+                + esc(item.get("case_count")) + "</td><td>" + esc(item.get("TP2"))
+                + "</td><td>" + esc(item.get("TP1_ONLY")) + "</td><td>"
+                + esc(item.get("TP1_THEN_STOP")) + "</td><td>"
+                + esc(item.get("STOP_BEFORE_TP1")) + "</td><td>"
+                + esc(item.get("UNRESOLVED")) + "</td><td>"
+                + esc(item.get("TP1_RATE_PCT_OF_RESOLVED")) + "%</td><td>"
+                + esc(item.get("TP2_RATE_PCT_OF_TP1_REACHED")) + "%</td>"
+                + (" · small n" if item.get("small_sample_flag") else "")
+                + "</td></tr>"
+            )
+    weekly_rows = []
+    for bucket, item in (flow_audit.get("weekly_by_spot_15m") or {}).items():
+        weekly_rows.append(
+            "<tr><td>" + esc(bucket) + "</td><td>" + esc(item.get("case_count"))
+            + "</td><td>" + esc(item.get("TP2")) + "</td><td>"
+            + esc(item.get("TP1_ONLY")) + "</td><td>"
+            + esc(item.get("STOP_BEFORE_TP1")) + "</td><td>"
+            + esc(item.get("UNRESOLVED")) + "</td></tr>"
+        )
+
     return "".join([
         PANEL_START,
         '<section class="panel" id="reversalPreEntryTimingPanel">',
@@ -531,6 +568,16 @@ def build_panel(audit):
         "</tr></thead><tbody>",
         "".join(rows),
         "</tbody></table></div>",
+        "<h3>Flow × Structure outcome cohorts · " + esc(flow_audit.get("candidate_count")) + " LONG reversal cases</h3>",
+        "<p>Features are measured from the saved candidate-time snapshot. Outcomes are attached only for retrospective comparison. Rates exclude ambiguous and unresolved cases; small cohorts are flagged.</p>",
+        '<div class="tablewrap"><table><thead><tr><th>As-of feature</th><th>Bucket</th><th>Cases</th><th>TP2</th><th>TP1 only</th><th>TP1 then Stop</th><th>Stop before TP1</th><th>Unresolved</th><th>TP1 % resolved</th><th>TP2 % of TP1</th></tr></thead><tbody>',
+        "".join(cohort_rows),
+        "</tbody></table></div>",
+        "<h4>Weekly Spot 15M stability check</h4>",
+        '<div class="tablewrap"><table><thead><tr><th>ISO week | Spot 15M</th><th>Cases</th><th>TP2</th><th>TP1 only</th><th>Stop</th><th>Unresolved</th></tr></thead><tbody>',
+        "".join(weekly_rows),
+        "</tbody></table></div>",
+        "<p><b>Research conclusion:</b> " + esc(flow_audit.get("interpretation")) + "</p>",
         "<p><b>No-lookahead rule:</b> only same-level LONG alerts strictly before the candidate are matched; "
         "same-bar and future alerts are excluded. The alert is not treated as an Entry. "
         "No Decision Engine V2 gates, priority, Entry, Stop or TP settings are changed.</p>",
@@ -602,7 +649,48 @@ def run_self_test():
     assert case["prior_alert_episode"]["lead_from_last_alert_minutes"] == 30.0
     assert case["outcome_bucket"] == "TP1_ONLY"
     assert audit["focus_date_case_count"] == 1
+    assert case["prior_alert_episode"]["episode_level"] == 42638.9
     assert "No-lookahead rule" in build_panel(audit)
+
+    sample_cohorts = [
+        {
+            "flow_spot_15m": "BEARISH", "flow_futures_15m": "BULLISH",
+            "flow_alignment_state": "OPPOSITION_MAJORITY",
+            "flow_spot_1h": "BEARISH", "structure_1h": "BEARISH_LH_LL",
+            "structure_4h": "RANGE_OR_MIXED", "daily_bias": "BEARISH",
+            "reversal_event_age_15m_bars": 1, "outcome_bucket": "STOP_BEFORE_TP1",
+            "candidate_local_date": "2026-12-16",
+            "open_interest_delta_15m": 1, "open_interest_delta_1h": 1,
+            "open_interest_delta_4h": -1,
+        },
+        {
+            "flow_spot_15m": "BULLISH", "flow_futures_15m": "BULLISH",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "flow_spot_1h": "BULLISH", "structure_1h": "BULLISH_HH_HL",
+            "structure_4h": "BULLISH_HH_HL", "daily_bias": "MIXED",
+            "reversal_event_age_15m_bars": 1, "outcome_bucket": "TP2",
+            "candidate_local_date": "2026-12-17",
+            "open_interest_delta_15m": 1, "open_interest_delta_1h": 1,
+            "open_interest_delta_4h": 1,
+        },
+        {
+            "flow_spot_15m": "BULLISH", "flow_futures_15m": "BULLISH",
+            "flow_alignment_state": "SUPPORT_MAJORITY",
+            "flow_spot_1h": "BEARISH", "structure_1h": "BEARISH_LH_LL",
+            "structure_4h": "BEARISH_LH_LL", "daily_bias": "BEARISH",
+            "reversal_event_age_15m_bars": 1, "outcome_bucket": "TP1_ONLY",
+            "candidate_local_date": "2026-12-16",
+            "open_interest_delta_15m": 1, "open_interest_delta_1h": 1,
+            "open_interest_delta_4h": -1,
+        },
+    ]
+    cohorts = build_flow_structure_cohort_audit(sample_cohorts)
+    combo = cohorts["by_feature"]["combined_15m_flow"]
+    assert combo["FUTURES_ONLY_BULLISH"]["STOP_BEFORE_TP1"] == 1
+    assert combo["BOTH_15M_BULLISH"]["TP1_REACHED"] == 2
+    assert combo["BOTH_15M_BULLISH"]["TP2"] == 1
+    assert cohorts["hard_gate_promoted"] is False
+    assert "small n" in build_panel(audit)
 
 
 def main():
@@ -618,7 +706,20 @@ def main():
     audit = build_audit(report)
     report.setdefault("summary", {})["reversal_pre_entry_timing_audit"] = audit
     report.setdefault("research_audits", {})["reversal_pre_entry_timing_audit"] = audit
+    flow_cohort = audit.get("flow_structure_cohort_audit") or {}
+    report.setdefault("summary", {})["long_reversal_flow_structure_cohort_audit"] = flow_cohort
+    report.setdefault("research_audits", {})["long_reversal_flow_structure_cohort_audit"] = flow_cohort
     derived = report.setdefault("metadata", {}).setdefault("derived_replay_audits", {})
+    derived["long_reversal_flow_structure_cohort_audit"] = {
+        "version": flow_cohort.get("version"),
+        "method": "DERIVED_FROM_SAVED_LONG_REVERSAL_CANDIDATE_SNAPSHOTS_AND_OUTCOMES",
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_tp_authority_changed": False,
+        "hard_gate_promoted": False,
+        "status": flow_cohort.get("status"),
+        "candidate_count": flow_cohort.get("candidate_count"),
+    }
     derived["reversal_pre_entry_timing_audit"] = {
         "version": SCHEMA,
         "method": "DERIVED_FROM_SAVED_PRE_CANDIDATE_ALERT_EVENTS_AND_EXECUTION_CASES",
