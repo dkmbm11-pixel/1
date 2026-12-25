@@ -1080,6 +1080,26 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
                 entry["replay_relevance"] = "NOT_IN_REPLAY_INPUTS"
             else:
                 entry["source_status"] = str(source_info.get("status") or "UNKNOWN").upper()
+                metric_endpoint_audit = {}
+                metric_selection_audit = {}
+                if source_kind == "METRIC":
+                    raw_metric_audit = source_info.get("source_audit") or {}
+                    if isinstance(raw_metric_audit, dict):
+                        if "request_status" in raw_metric_audit:
+                            metric_endpoint_audit = raw_metric_audit
+                        elif metric_provenance_key:
+                            candidate_audit = raw_metric_audit.get(metric_provenance_key)
+                            if isinstance(candidate_audit, dict):
+                                metric_endpoint_audit = candidate_audit
+                    integrity = metadata.get("historical_metric_source_integrity_audit") or {}
+                    integrity_datasets = integrity.get("datasets") or {}
+                    integrity_item = (
+                        integrity_datasets.get(metric_provenance_key)
+                        if isinstance(integrity_datasets, dict) and metric_provenance_key else None
+                    )
+                    if isinstance(integrity_item, dict):
+                        metric_selection_audit = integrity_item.get("source_selection_audit") or {}
+
                 database_used = (
                     source_info.get("database_records_used") is True
                     or (
@@ -1090,6 +1110,10 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
                 api_used = (
                     source_info.get("api_records_used") is True
                     or str(source_info.get("source_mode") or "").upper() == "API_ONLY"
+                    or (
+                        source_kind == "METRIC"
+                        and int(metric_endpoint_audit.get("api_rows_returned") or 0) > 0
+                    )
                 )
                 if source_kind == "OHLCV":
                     lineage = source_info.get("row_lineage") or {}
@@ -1127,9 +1151,54 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
                             if api_used else "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
                         )
                 elif database_used and linked_rows > 0 and source_kind == "METRIC":
-                    entry["replay_relevance"] = (
-                        "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
+                    def _metric_count(value):
+                        try:
+                            return max(0, int(value or 0))
+                        except (TypeError, ValueError, OverflowError):
+                            return 0
+
+                    selected_rows = _metric_count(
+                        metric_selection_audit.get("latest_collector_rows_selected_from_database")
                     )
+                    shadowed_rows = _metric_count(
+                        metric_selection_audit.get("latest_collector_rows_shadowed_by_api")
+                    )
+                    selection_checks = metric_selection_audit.get("checks") or {}
+                    selection_linked = (
+                        metric_selection_audit.get("status") == "PASS"
+                        and str(metric_selection_audit.get("latest_collector_capture_run_id") or "")
+                        == collector_run_id
+                        and _metric_count(metric_selection_audit.get("latest_collector_rows_in_database"))
+                        == linked_rows
+                        and selected_rows + shadowed_rows == linked_rows
+                        and _metric_count(metric_selection_audit.get("merge_mismatch_count")) == 0
+                        and _metric_count(metric_selection_audit.get("missing_merged_timestamp_count")) == 0
+                        and _metric_count(metric_selection_audit.get("unexpected_merged_timestamp_count")) == 0
+                        and isinstance(selection_checks, dict)
+                        and all(value is True for value in selection_checks.values())
+                        and entry["latest_collector_run_link_status"] == "EXACT_CAPTURE_RUN_LINKAGE"
+                    )
+                    entry["latest_collector_metric_rows_selected_from_database"] = selected_rows
+                    entry["latest_collector_metric_rows_shadowed_by_api"] = shadowed_rows
+                    entry["metric_source_selection_audit_status"] = (
+                        "PASS" if selection_linked else "UNPROVEN"
+                    )
+                    if selection_linked and selected_rows > 0 and shadowed_rows > 0:
+                        entry["replay_relevance"] = (
+                            "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN"
+                        )
+                    elif selection_linked and selected_rows > 0 and shadowed_rows == 0:
+                        entry["replay_relevance"] = (
+                            "LATEST_COLLECTOR_METRIC_ROWS_FULLY_SELECTED_API_FIRST_PROVEN"
+                        )
+                    elif selection_linked and selected_rows == 0 and shadowed_rows == linked_rows:
+                        entry["replay_relevance"] = (
+                            "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED"
+                        )
+                    else:
+                        entry["replay_relevance"] = (
+                            "LATEST_COLLECTOR_ROWS_LINKED_METRIC_API_PRECEDENCE_UNPROVEN"
+                        )
                 elif database_used and api_used:
                     entry["replay_relevance"] = "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
                 elif database_used:
