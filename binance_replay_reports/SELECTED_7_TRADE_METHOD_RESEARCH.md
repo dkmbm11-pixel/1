@@ -796,3 +796,73 @@ The 09-Dec SHORT remains -1R before TP1 for every allocation. Reducing the TP1 p
 - The next validation should include independent reversal episodes and report both expectancy and drawdown / worst-case trade contribution, not total R alone.
 
 No Engine V2.0.2, candidate eligibility, Entry, Stop, TP or live-authority behavior is changed. This addendum is a research comparison on the same fixed seven-case development sample and is not out-of-sample validation.
+
+
+---
+
+## N. True split-position Entry simulation: early starter + conditional pullback add-on — 2026-12-25
+
+### N1. Purpose and fixed scope
+
+This test closes the gap identified after Addendum M: the earlier comparison tested early and delayed entries as separate alternatives, but did not simulate one combined position with an early starter and a separately sized add-on.
+
+Scope is unchanged: ONLY the seven setup IDs in Section 1. Source files were cross-checked against the selected chart:
+- Replay JSON blob: `0aba08ce3a588cc1330db610e1a2556537ef11f1`
+- Replay CSV blob: `154db542ea32502251fa27296b30355f99a4ea8e`
+- Selected chart blob: `142600a4f663da5e510491a421d60bd857fece3c`
+- Replay cutoff: `2026-12-25 13:09:57.897 UTC`
+- 3,360 selected 1M OHLC candles (480 per setup), followed by the 2,932 closed-15M Replay rows for the extended path.
+
+### N2. Position sizing and event rules
+
+Each setup has a maximum initial risk budget of 1R, measured from each tranche's own estimated Entry to the original Stop:
+- Starter receives 25%, 50%, or 75% of the 1R risk budget at the original early Entry.
+- The add-on receives the unused 75%, 50%, or 25% only if the saved delayed-entry audit records a valid later closed-15M follow-through and a subsequent pullback touch at 25%, 38.2%, or 50%.
+- Tranche quantity is sized as its allocated risk divided by that tranche's Entry-to-original-Stop distance. The two tranches are not each assigned 1R. If no add-on touch occurs, unused risk remains unused; it is not redeployed.
+- If TP1 or the original Stop occurs before the add-on, no add-on is entered. The add-on fill candle is excluded from subsequent exit sequencing because the exact order of the OHLC touch within that candle is unknown.
+- The original Stop applies to the full filled position before TP1. At TP1, 50% of each filled tranche is realized; the other 50% is kept as a runner.
+- After TP1, the runner exits at TP2, or at the first completed 1H close through the combined position's weighted-average Entry in the adverse direction, whichever occurs first. A wick through Entry alone does not trigger this rule.
+- The combined weighted-average Entry is recomputed from the filled tranche quantities. The same 1H close-based rule is used in the early-only benchmark so the comparison isolates the effect of adding the second tranche.
+
+All Entry touches are estimated OHLC proxies, not verified fills. The initial 8h path uses 1M candles; the continuation uses 15M OHLC, with completed 1H closes reconstructed from completed 15M bars. No selected path produced a flagged same-bar conflict among Stop, TP1, TP2, and the modeled 1H close exit. This does not resolve queue, spread, slippage, or intrabar execution uncertainty.
+
+### N3. Paired result across the nine hybrid variants
+
+| Starter / add-on risk | Add-on pullback | Add-on touches | Mean risk deployed per setup | Gross total | Mean per setup | Gross R per deployed R |
+|---:|---:|---:|---:|---:|---:|---:|
+| 25% / 75% | 25% | 6/7 | 0.8929R | +11.9570R | +1.7081R | 1.9131 |
+| 25% / 75% | 38.2% | 5/7 | 0.7857R | +12.9027R | +1.8432R | 2.3459 |
+| 25% / 75% | 50% | 4/7 | 0.6786R | +12.4896R | +1.7842R | 2.6294 |
+| 50% / 50% | 25% | 6/7 | 0.9286R | +12.9288R | +1.8470R | 1.9890 |
+| 50% / 50% | 38.2% | 5/7 | 0.8571R | +13.5592R | +1.9370R | 2.2599 |
+| 50% / 50% | 50% | 4/7 | 0.7857R | +13.2838R | +1.8977R | 2.4152 |
+| 75% / 25% | 25% | 6/7 | 0.9643R | +13.9006R | +1.9858R | 2.0593 |
+| 75% / 25% | 38.2% | 5/7 | 0.9286R | **+14.2158R** | **+2.0308R** | 2.1870 |
+| 75% / 25% | 50% | 4/7 | 0.8929R | +14.0781R | +2.0112R | 2.2525 |
+
+Reference benchmark: 100% early Entry with the same TP1/runner and weighted-average 1H close-based protection produces **+14.8723R total / +2.1246R per setup**, deploying 1R on each of the seven setups (7R total).
+
+The largest hybrid gross total is 75% starter / 25% add-on at 38.2% pullback: +14.2158R. It is still **0.6565R below** the full-risk early-only benchmark. The hybrid's average deployed risk is 0.9286R per setup (6.5R across the cohort), so its gross return per deployed risk unit is 2.1870R versus 2.1246R for the benchmark. This small normalized difference is descriptive only; the denominator varies because unfilled add-ons leave risk unused, and the cohort contains only seven selected examples.
+
+The 25% starter / 75% add-on at 50% pullback has the highest ratio per deployed risk unit (2.6294), but it produces only +12.4896R total, fills only 4/7 add-ons, and deploys just 4.75R across the cohort. This ratio must not be mistaken for the best total strategy or used to select a production allocation.
+
+### N4. What the individual paths explain
+
+- **09 Dec SHORT:** no later closed-15M follow-through and no add-on for any depth. The loss is reduced to the starter's allocated risk (-0.25R, -0.50R, or -0.75R depending on the split), but the setup is not rescued; a full-size early-only position loses -1R.
+- **27 Nov SHORT:** the 50% pullback is not reached before TP1. A 50%-depth add-on therefore misses the fast move; shallow add-ons are possible.
+- **16 Dec LONG:** TP1 arrives before the 38.2% and 50% pullbacks, so those add-ons are not entered. The 25% pullback does fill late and the combined position eventually reaches TP2, but the saved delayed-only audit shows that this late entry has only 0.4339R planned TP1 reward-to-risk when considered alone.
+- **30 Nov 13:44 SHORT:** add-ons fill at all three depths. After TP1, the completed 1H close back through the combined weighted-average Entry exits the runner before the original Stop; this is the only selected episode where the close-based protection changes the post-TP1 outcome.
+- **05 Dec LONG:** all three pullback levels are touched after follow-through, but entry depth changes the remaining target distance. The deeper pullback has a better planned TP1 R:R, while the early position retains more exposure to the eventual move.
+- **30 Nov 04:14 SHORT and 10 Dec SHORT:** pullback add-ons are available, but the earlier full-size position also reaches TP2. The better add-on price improves some tranche outcomes, but does not compensate for reducing early participation enough to beat the 100% early benchmark in this seven-case sample.
+
+### N5. Decision after the true hybrid test
+
+1. **Do not replace early Entry with pullback-only Entry.** The 27 Nov and 16 Dec paths show why a deep retracement can arrive too late or not at all.
+2. **Do not promote a fixed starter/add-on split yet.** None of the nine hybrid variants beats the full-risk early-only benchmark in total gross R on these seven selected paths.
+3. A 75% early starter / 25% add-on at 38.2% is the closest hybrid by total gross R and has 5/7 add-on touches, but it remains a research comparison, not a production recommendation.
+4. The hybrid's defensible potential benefit is lower exposure when confirmation or pullback never arrives, especially on 09 Dec; the cost is reduced exposure on some successful fast reversals.
+5. Keep all variants in shadow research. No Engine V2.0.2, candidate eligibility, Entry, Stop, TP, or live-authority behavior is modified.
+
+### N6. Limits
+
+These are gross scenario returns from selected OHLC paths, not executable P&L or an independent out-of-sample result. There are zero verified exchange fills. Fees, funding, spread, slippage, queue position, partial-fill behavior, and actual order execution are not modeled. The post-8h extension is 15M OHLC, not 1M/tick data. The cohort is a fixed, deliberately selected development sample; the apparent performance differences are not statistically validated.
