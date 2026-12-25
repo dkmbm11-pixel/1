@@ -4431,6 +4431,50 @@ def build_tp1_continuation_panel(audit: dict) -> str:
                 f"<td>{stats.get('median_adverse_close_rate_pct') if stats.get('median_adverse_close_rate_pct') is not None else '—'}</td>"
                 "</tr>"
             )
+    signature_rows = []
+    for horizon in order:
+        item = horizons.get(horizon) or {}
+        for outcome, label in (
+            ("TP2", "Đi tiếp TP2"),
+            ("TP1_ONLY_WITHIN_HORIZON", "Chỉ đạt TP1"),
+            ("STOP_AFTER_TP1", "TP1 rồi Stop"),
+            ("TP1_UNRESOLVED_AT_REPLAY_END", "Chưa phân định"),
+        ):
+            stats = (item.get("by_outcome") or {}).get(outcome)
+            if not stats:
+                continue
+            flow_n = stats.get("flow_support_count", 0)
+            flow_known = stats.get("flow_known_count", 0)
+            flow_rate = stats.get("flow_support_rate_pct")
+            structure_n = stats.get("structure_1h_aligned_count", 0)
+            structure_known = stats.get("structure_1h_known_count", 0)
+            structure_rate = stats.get("structure_1h_aligned_rate_pct")
+            joint_n = stats.get("joint_flow_1h_support_count", 0)
+            joint_known = stats.get("joint_flow_1h_known_count", 0)
+            joint_rate = stats.get("joint_flow_1h_support_rate_pct")
+            ci = stats.get("joint_flow_1h_support_wilson_95_ci_pct")
+            ci_text = f"{ci[0]:.1f}–{ci[1]:.1f}%" if isinstance(ci, list) and len(ci) == 2 else "—"
+            state_counts = stats.get("continuation_signature_state_counts") or {}
+            state_text = (
+                f"both {state_counts.get('FLOW_AND_1H_SUPPORT', 0)} · "
+                f"Flow-only {state_counts.get('FLOW_ONLY_SUPPORT', 0)} · "
+                f"1H-only {state_counts.get('STRUCTURE_1H_ONLY_SUPPORT', 0)} · "
+                f"neither {state_counts.get('NEITHER_SUPPORT', 0)} · "
+                f"unknown {state_counts.get('INSUFFICIENT_CONTEXT', 0)}"
+            )
+            flow_text = f"{flow_n}/{flow_known} ({flow_rate:.1f}%)" if flow_rate is not None else f"{flow_n}/{flow_known} (—)"
+            structure_text = f"{structure_n}/{structure_known} ({structure_rate:.1f}%)" if structure_rate is not None else f"{structure_n}/{structure_known} (—)"
+            joint_text = f"{joint_n}/{joint_known} ({joint_rate:.1f}%)" if joint_rate is not None else f"{joint_n}/{joint_known} (—)"
+            signature_rows.append(
+                "<tr>"
+                f"<td>{escape(horizon)}</td><td>{escape(label)}</td><td>{stats.get('case_count', 0)}</td>"
+                f"<td>{escape(flow_text)}</td><td>{escape(structure_text)}</td>"
+                f"<td>{escape(joint_text)}</td><td>{escape(ci_text)}</td><td>{escape(state_text)}</td>"
+                "</tr>"
+            )
+    if not signature_rows:
+        signature_rows.append('<tr><td colspan="8">No joint Flow/1H continuation snapshots available.</td></tr>')
+
     if not rows:
         rows.append('<tr><td colspan="8">No eligible TP1 cases in this Replay snapshot.</td></tr>')
     if not feature_rows:
@@ -4452,6 +4496,11 @@ def build_tp1_continuation_panel(audit: dict) -> str:
         + "<h3>Price path and market context by eventual outcome</h3>"
         + "<table><thead><tr><th>Snapshot</th><th>Outcome group</th><th>N</th><th>Flow support</th><th>1H aligned</th><th>4H aligned</th><th>OI 15m (+/-)</th><th>OI 1h (+/-)</th><th>Funding (+/-)</th><th>Top Trader (+/-)</th><th>Median MFE (R)</th><th>Median MAE (R)</th><th>Median adverse closes</th></tr></thead><tbody>"
         + "".join(feature_rows)
+        + "</tbody></table>"
+        + "<h3>TP2 continuation signature · Flow + 1H (shadow research)</h3>"
+        + "<p class=\"muted\">Each rate uses its known denominator. Joint support means Flow supports the setup side and 1H structure is aligned on the same snapshot. Wilson 95% intervals show uncertainty; this is descriptive only and never filters or holds a live trade.</p>"
+        + "<table><thead><tr><th>Snapshot</th><th>Outcome</th><th>N</th><th>Flow support</th><th>1H aligned</th><th>Joint support</th><th>Joint 95% CI</th><th>Signature split</th></tr></thead><tbody>"
+        + "".join(signature_rows)
         + "</tbody></table>"
         + f'<p class="muted">{escape(str(audit.get("snapshot_feature_policy") or ""))}</p>'
         + f'<p class="muted">{escape(str(audit.get("execution_limitations") or ""))}</p>'
