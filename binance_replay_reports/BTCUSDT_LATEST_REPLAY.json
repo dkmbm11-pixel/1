@@ -5856,7 +5856,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 50.8,
+      "age_minutes": 53.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6042,7 +6042,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:46:07.479000+00:00",
+      "as_of_utc": "2026-12-25T06:48:23.934000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7188,7 +7188,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T06:46:07.479000+00:00"
+        "as_of_utc": "2026-12-25T06:48:23.934000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -416334,6 +416334,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 6,
+                "snapshot_close_above_tp1": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "median_tp1_retest_bar_count": 1.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 1.0,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 1.136961,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 3
@@ -416495,6 +416585,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 3
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 8,
+                "snapshot_close_above_tp1": {
+                  "count": 2,
+                  "denominator": 8,
+                  "rate_pct": 25.0,
+                  "wilson_95_ci_pct": [
+                    7.15,
+                    59.07
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 8,
+                  "rate_pct": 75.0,
+                  "wilson_95_ci_pct": [
+                    40.93,
+                    92.85
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 8,
+                  "denominator": 8,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    67.56,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 0,
+                  "denominator": 8,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    32.44
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 6,
+                  "denominator": 8,
+                  "rate_pct": 75.0,
+                  "wilson_95_ci_pct": [
+                    40.93,
+                    92.85
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 8,
+                  "rate_pct": 25.0,
+                  "wilson_95_ci_pct": [
+                    7.15,
+                    59.07
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 0,
+                  "denominator": 8,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    32.44
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 8,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    32.44
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 8,
+                  "rate_pct": 12.5,
+                  "wilson_95_ci_pct": [
+                    2.24,
+                    47.09
+                  ]
+                },
+                "median_tp1_retest_bar_count": 1.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 1.0,
+                "median_post_tp1_mfe_r": 0.171832,
+                "median_post_tp1_mae_r": 0.490923,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "MIXED": 2,
                 "OPPOSITION_MAJORITY": 1,
@@ -416657,6 +416837,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 4
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 10,
+                "snapshot_close_above_tp1": {
+                  "count": 3,
+                  "denominator": 10,
+                  "rate_pct": 30.0,
+                  "wilson_95_ci_pct": [
+                    10.78,
+                    60.32
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 7,
+                  "denominator": 10,
+                  "rate_pct": 70.0,
+                  "wilson_95_ci_pct": [
+                    39.68,
+                    89.22
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 10,
+                  "denominator": 10,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    72.25,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 0,
+                  "denominator": 10,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    27.75
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 7,
+                  "denominator": 10,
+                  "rate_pct": 70.0,
+                  "wilson_95_ci_pct": [
+                    39.68,
+                    89.22
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 3,
+                  "denominator": 10,
+                  "rate_pct": 30.0,
+                  "wilson_95_ci_pct": [
+                    10.78,
+                    60.32
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 0,
+                  "denominator": 10,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    27.75
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 10,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    27.75
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 3,
+                  "denominator": 10,
+                  "rate_pct": 30.0,
+                  "wilson_95_ci_pct": [
+                    10.78,
+                    60.32
+                  ]
+                },
+                "median_tp1_retest_bar_count": 1.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 1.0,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 0.958298,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 3,
                 "MIXED": 5,
@@ -416834,6 +417104,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 2
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 6,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "median_tp1_retest_bar_count": 2.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 2.0,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 1.139223,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -416997,6 +417357,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 3
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 7,
+                "snapshot_close_above_tp1": {
+                  "count": 2,
+                  "denominator": 7,
+                  "rate_pct": 28.57,
+                  "wilson_95_ci_pct": [
+                    8.22,
+                    64.11
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 5,
+                  "denominator": 7,
+                  "rate_pct": 71.43,
+                  "wilson_95_ci_pct": [
+                    35.89,
+                    91.78
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 3,
+                  "denominator": 7,
+                  "rate_pct": 42.86,
+                  "wilson_95_ci_pct": [
+                    15.82,
+                    74.95
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 7,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    35.43
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 7,
+                  "rate_pct": 14.29,
+                  "wilson_95_ci_pct": [
+                    2.57,
+                    51.31
+                  ]
+                },
+                "median_tp1_retest_bar_count": 2,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 2,
+                "median_post_tp1_mfe_r": 0.261324,
+                "median_post_tp1_mae_r": 0.697085,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -417158,6 +417608,96 @@
                 "FLOW_ONLY_SUPPORT": 3
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 9,
+                "snapshot_close_above_tp1": {
+                  "count": 3,
+                  "denominator": 9,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    12.06,
+                    64.58
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 9,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    35.42,
+                    87.94
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 9,
+                  "denominator": 9,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    70.08,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 8,
+                  "denominator": 9,
+                  "rate_pct": 88.89,
+                  "wilson_95_ci_pct": [
+                    56.5,
+                    98.01
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 6,
+                  "denominator": 9,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    35.42,
+                    87.94
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 3,
+                  "denominator": 9,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    12.06,
+                    64.58
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 6,
+                  "denominator": 9,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    35.42,
+                    87.94
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 9,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    29.92
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 3,
+                  "denominator": 9,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    12.06,
+                    64.58
+                  ]
+                },
+                "median_tp1_retest_bar_count": 2,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 2,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 0.959899,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 5,
                 "SUPPORT_MAJORITY": 4
@@ -417333,6 +417873,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 4,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 4,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    48.99
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 2,
+                  "denominator": 4,
+                  "rate_pct": 50.0,
+                  "wilson_95_ci_pct": [
+                    15.0,
+                    85.0
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 4,
+                  "rate_pct": 50.0,
+                  "wilson_95_ci_pct": [
+                    15.0,
+                    85.0
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 3,
+                  "denominator": 4,
+                  "rate_pct": 75.0,
+                  "wilson_95_ci_pct": [
+                    30.06,
+                    95.44
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 4,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    48.99
+                  ]
+                },
+                "median_tp1_retest_bar_count": 4.0,
+                "median_adverse_close_rate_pct": 87.5,
+                "median_max_adverse_streak": 3.5,
+                "median_post_tp1_mfe_r": 0.198416,
+                "median_post_tp1_mae_r": 0.975667,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 4
               },
@@ -417491,6 +418121,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 2
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 7,
+                "snapshot_close_above_tp1": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 3,
+                  "denominator": 7,
+                  "rate_pct": 42.86,
+                  "wilson_95_ci_pct": [
+                    15.82,
+                    74.95
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 3,
+                  "denominator": 7,
+                  "rate_pct": 42.86,
+                  "wilson_95_ci_pct": [
+                    15.82,
+                    74.95
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 5,
+                  "denominator": 7,
+                  "rate_pct": 71.43,
+                  "wilson_95_ci_pct": [
+                    35.89,
+                    91.78
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 2,
+                  "denominator": 7,
+                  "rate_pct": 28.57,
+                  "wilson_95_ci_pct": [
+                    8.22,
+                    64.11
+                  ]
+                },
+                "median_tp1_retest_bar_count": 4,
+                "median_adverse_close_rate_pct": 75.0,
+                "median_max_adverse_streak": 3,
+                "median_post_tp1_mfe_r": 0.449086,
+                "median_post_tp1_mae_r": 0.825095,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 5,
@@ -417654,6 +418374,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 5
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 7,
+                "snapshot_close_above_tp1": {
+                  "count": 1,
+                  "denominator": 7,
+                  "rate_pct": 14.29,
+                  "wilson_95_ci_pct": [
+                    2.57,
+                    51.31
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 5,
+                  "denominator": 7,
+                  "rate_pct": 71.43,
+                  "wilson_95_ci_pct": [
+                    35.89,
+                    91.78
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 7,
+                  "rate_pct": 28.57,
+                  "wilson_95_ci_pct": [
+                    8.22,
+                    64.11
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 7,
+                  "rate_pct": 14.29,
+                  "wilson_95_ci_pct": [
+                    2.57,
+                    51.31
+                  ]
+                },
+                "median_tp1_retest_bar_count": 4,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 4,
+                "median_post_tp1_mfe_r": 0.160589,
+                "median_post_tp1_mae_r": 1.294066,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "OPPOSITION_MAJORITY": 5,
@@ -417827,6 +418637,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 2,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 2,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    65.76
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 0,
+                  "denominator": 2,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    65.76
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 2,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    65.76
+                  ]
+                },
+                "median_tp1_retest_bar_count": 16.0,
+                "median_adverse_close_rate_pct": 93.75,
+                "median_max_adverse_streak": 14.0,
+                "median_post_tp1_mfe_r": 0.579286,
+                "median_post_tp1_mae_r": 2.080573,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 1
@@ -417980,6 +418880,96 @@
                 "NEITHER_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 3,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 3,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    56.15
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 1,
+                  "denominator": 3,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    6.15,
+                    79.23
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 3,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    20.77,
+                    93.85
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 3,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    56.15
+                  ]
+                },
+                "median_tp1_retest_bar_count": 16,
+                "median_adverse_close_rate_pct": 87.5,
+                "median_max_adverse_streak": 12,
+                "median_post_tp1_mfe_r": 0.566056,
+                "median_post_tp1_mae_r": 1.555614,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
@@ -418136,6 +419126,96 @@
                 "FLOW_AND_1H_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 1,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 1,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    79.35
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 0,
+                  "denominator": 1,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    79.35
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 1,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    79.35
+                  ]
+                },
+                "median_tp1_retest_bar_count": 16,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 16,
+                "median_post_tp1_mfe_r": 0.316127,
+                "median_post_tp1_mae_r": 1.980736,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1
               },
@@ -599270,6 +600350,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 6,
+                "snapshot_close_above_tp1": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "median_tp1_retest_bar_count": 1.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 1.0,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 1.136961,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 3
@@ -599431,6 +600601,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 3
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 8,
+                "snapshot_close_above_tp1": {
+                  "count": 2,
+                  "denominator": 8,
+                  "rate_pct": 25.0,
+                  "wilson_95_ci_pct": [
+                    7.15,
+                    59.07
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 8,
+                  "rate_pct": 75.0,
+                  "wilson_95_ci_pct": [
+                    40.93,
+                    92.85
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 8,
+                  "denominator": 8,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    67.56,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 0,
+                  "denominator": 8,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    32.44
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 6,
+                  "denominator": 8,
+                  "rate_pct": 75.0,
+                  "wilson_95_ci_pct": [
+                    40.93,
+                    92.85
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 8,
+                  "rate_pct": 25.0,
+                  "wilson_95_ci_pct": [
+                    7.15,
+                    59.07
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 0,
+                  "denominator": 8,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    32.44
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 8,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    32.44
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 8,
+                  "rate_pct": 12.5,
+                  "wilson_95_ci_pct": [
+                    2.24,
+                    47.09
+                  ]
+                },
+                "median_tp1_retest_bar_count": 1.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 1.0,
+                "median_post_tp1_mfe_r": 0.171832,
+                "median_post_tp1_mae_r": 0.490923,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "MIXED": 2,
                 "OPPOSITION_MAJORITY": 1,
@@ -599593,6 +600853,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 4
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 10,
+                "snapshot_close_above_tp1": {
+                  "count": 3,
+                  "denominator": 10,
+                  "rate_pct": 30.0,
+                  "wilson_95_ci_pct": [
+                    10.78,
+                    60.32
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 7,
+                  "denominator": 10,
+                  "rate_pct": 70.0,
+                  "wilson_95_ci_pct": [
+                    39.68,
+                    89.22
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 10,
+                  "denominator": 10,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    72.25,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 0,
+                  "denominator": 10,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    27.75
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 7,
+                  "denominator": 10,
+                  "rate_pct": 70.0,
+                  "wilson_95_ci_pct": [
+                    39.68,
+                    89.22
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 3,
+                  "denominator": 10,
+                  "rate_pct": 30.0,
+                  "wilson_95_ci_pct": [
+                    10.78,
+                    60.32
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 0,
+                  "denominator": 10,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    27.75
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 10,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    27.75
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 3,
+                  "denominator": 10,
+                  "rate_pct": 30.0,
+                  "wilson_95_ci_pct": [
+                    10.78,
+                    60.32
+                  ]
+                },
+                "median_tp1_retest_bar_count": 1.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 1.0,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 0.958298,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 3,
                 "MIXED": 5,
@@ -599770,6 +601120,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 2
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 6,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 6,
+                  "denominator": 6,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    60.97,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 5,
+                  "denominator": 6,
+                  "rate_pct": 83.33,
+                  "wilson_95_ci_pct": [
+                    43.65,
+                    96.99
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 6,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    39.03
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 6,
+                  "rate_pct": 16.67,
+                  "wilson_95_ci_pct": [
+                    3.01,
+                    56.35
+                  ]
+                },
+                "median_tp1_retest_bar_count": 2.0,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 2.0,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 1.139223,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -599933,6 +601373,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 3
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 7,
+                "snapshot_close_above_tp1": {
+                  "count": 2,
+                  "denominator": 7,
+                  "rate_pct": 28.57,
+                  "wilson_95_ci_pct": [
+                    8.22,
+                    64.11
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 5,
+                  "denominator": 7,
+                  "rate_pct": 71.43,
+                  "wilson_95_ci_pct": [
+                    35.89,
+                    91.78
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 3,
+                  "denominator": 7,
+                  "rate_pct": 42.86,
+                  "wilson_95_ci_pct": [
+                    15.82,
+                    74.95
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 7,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    35.43
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 7,
+                  "rate_pct": 14.29,
+                  "wilson_95_ci_pct": [
+                    2.57,
+                    51.31
+                  ]
+                },
+                "median_tp1_retest_bar_count": 2,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 2,
+                "median_post_tp1_mfe_r": 0.261324,
+                "median_post_tp1_mae_r": 0.697085,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 3,
@@ -600094,6 +601624,96 @@
                 "FLOW_ONLY_SUPPORT": 3
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 9,
+                "snapshot_close_above_tp1": {
+                  "count": 3,
+                  "denominator": 9,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    12.06,
+                    64.58
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 9,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    35.42,
+                    87.94
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 9,
+                  "denominator": 9,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    70.08,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 8,
+                  "denominator": 9,
+                  "rate_pct": 88.89,
+                  "wilson_95_ci_pct": [
+                    56.5,
+                    98.01
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 6,
+                  "denominator": 9,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    35.42,
+                    87.94
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 3,
+                  "denominator": 9,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    12.06,
+                    64.58
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 6,
+                  "denominator": 9,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    35.42,
+                    87.94
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 0,
+                  "denominator": 9,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    29.92
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 3,
+                  "denominator": 9,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    12.06,
+                    64.58
+                  ]
+                },
+                "median_tp1_retest_bar_count": 2,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 2,
+                "median_post_tp1_mfe_r": 0.0,
+                "median_post_tp1_mae_r": 0.959899,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 5,
                 "SUPPORT_MAJORITY": 4
@@ -600269,6 +601889,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 4,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 4,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    48.99
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 2,
+                  "denominator": 4,
+                  "rate_pct": 50.0,
+                  "wilson_95_ci_pct": [
+                    15.0,
+                    85.0
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 4,
+                  "rate_pct": 50.0,
+                  "wilson_95_ci_pct": [
+                    15.0,
+                    85.0
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 4,
+                  "denominator": 4,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    51.01,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 3,
+                  "denominator": 4,
+                  "rate_pct": 75.0,
+                  "wilson_95_ci_pct": [
+                    30.06,
+                    95.44
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 4,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    48.99
+                  ]
+                },
+                "median_tp1_retest_bar_count": 4.0,
+                "median_adverse_close_rate_pct": 87.5,
+                "median_max_adverse_streak": 3.5,
+                "median_post_tp1_mfe_r": 0.198416,
+                "median_post_tp1_mae_r": 0.975667,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 4
               },
@@ -600427,6 +602137,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 2
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 7,
+                "snapshot_close_above_tp1": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 3,
+                  "denominator": 7,
+                  "rate_pct": 42.86,
+                  "wilson_95_ci_pct": [
+                    15.82,
+                    74.95
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 3,
+                  "denominator": 7,
+                  "rate_pct": 42.86,
+                  "wilson_95_ci_pct": [
+                    15.82,
+                    74.95
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 5,
+                  "denominator": 7,
+                  "rate_pct": 71.43,
+                  "wilson_95_ci_pct": [
+                    35.89,
+                    91.78
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 4,
+                  "denominator": 7,
+                  "rate_pct": 57.14,
+                  "wilson_95_ci_pct": [
+                    25.05,
+                    84.18
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 2,
+                  "denominator": 7,
+                  "rate_pct": 28.57,
+                  "wilson_95_ci_pct": [
+                    8.22,
+                    64.11
+                  ]
+                },
+                "median_tp1_retest_bar_count": 4,
+                "median_adverse_close_rate_pct": 75.0,
+                "median_max_adverse_streak": 3,
+                "median_post_tp1_mfe_r": 0.449086,
+                "median_post_tp1_mae_r": 0.825095,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "MIXED": 5,
@@ -600590,6 +602390,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 5
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 7,
+                "snapshot_close_above_tp1": {
+                  "count": 1,
+                  "denominator": 7,
+                  "rate_pct": 14.29,
+                  "wilson_95_ci_pct": [
+                    2.57,
+                    51.31
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 7,
+                  "denominator": 7,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    64.57,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 5,
+                  "denominator": 7,
+                  "rate_pct": 71.43,
+                  "wilson_95_ci_pct": [
+                    35.89,
+                    91.78
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 7,
+                  "rate_pct": 28.57,
+                  "wilson_95_ci_pct": [
+                    8.22,
+                    64.11
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 6,
+                  "denominator": 7,
+                  "rate_pct": 85.71,
+                  "wilson_95_ci_pct": [
+                    48.69,
+                    97.43
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 1,
+                  "denominator": 7,
+                  "rate_pct": 14.29,
+                  "wilson_95_ci_pct": [
+                    2.57,
+                    51.31
+                  ]
+                },
+                "median_tp1_retest_bar_count": 4,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 4,
+                "median_post_tp1_mfe_r": 0.160589,
+                "median_post_tp1_mae_r": 1.294066,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "OPPOSITION_MAJORITY": 5,
@@ -600763,6 +602653,96 @@
                 "STRUCTURE_1H_ONLY_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 2,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 2,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    65.76
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 0,
+                  "denominator": 2,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    65.76
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 2,
+                  "denominator": 2,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    34.24,
+                    100.0
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 2,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    65.76
+                  ]
+                },
+                "median_tp1_retest_bar_count": 16.0,
+                "median_adverse_close_rate_pct": 93.75,
+                "median_max_adverse_streak": 14.0,
+                "median_post_tp1_mfe_r": 0.579286,
+                "median_post_tp1_mae_r": 2.080573,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 1
@@ -600916,6 +602896,96 @@
                 "NEITHER_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 3,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 3,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    56.15
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 1,
+                  "denominator": 3,
+                  "rate_pct": 33.33,
+                  "wilson_95_ci_pct": [
+                    6.15,
+                    79.23
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 2,
+                  "denominator": 3,
+                  "rate_pct": 66.67,
+                  "wilson_95_ci_pct": [
+                    20.77,
+                    93.85
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 3,
+                  "denominator": 3,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    43.85,
+                    100.0
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 3,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    56.15
+                  ]
+                },
+                "median_tp1_retest_bar_count": 16,
+                "median_adverse_close_rate_pct": 87.5,
+                "median_max_adverse_streak": 12,
+                "median_post_tp1_mfe_r": 0.566056,
+                "median_post_tp1_mae_r": 1.555614,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
@@ -601072,6 +603142,96 @@
                 "FLOW_AND_1H_SUPPORT": 1
               },
               "continuation_signature_policy": "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, position-sizing rule, or instruction to hold TP2.",
+              "post_tp1_price_path_signature": {
+                "case_count": 1,
+                "snapshot_close_above_tp1": {
+                  "count": 0,
+                  "denominator": 1,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    79.35
+                  ]
+                },
+                "snapshot_close_at_or_below_tp1": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "any_tp1_retest": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "repeated_tp1_retest": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "all_closes_adverse": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "at_least_one_favorable_close": {
+                  "count": 0,
+                  "denominator": 1,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    79.35
+                  ]
+                },
+                "max_adverse_streak_ge_2": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "max_adverse_streak_ge_3": {
+                  "count": 1,
+                  "denominator": 1,
+                  "rate_pct": 100.0,
+                  "wilson_95_ci_pct": [
+                    20.65,
+                    100.0
+                  ]
+                },
+                "post_tp1_mfe_gt_mae": {
+                  "count": 0,
+                  "denominator": 1,
+                  "rate_pct": 0.0,
+                  "wilson_95_ci_pct": [
+                    0.0,
+                    79.35
+                  ]
+                },
+                "median_tp1_retest_bar_count": 16,
+                "median_adverse_close_rate_pct": 100.0,
+                "median_max_adverse_streak": 16,
+                "median_post_tp1_mfe_r": 0.316127,
+                "median_post_tp1_mae_r": 1.980736,
+                "definition_note": "Retest counts closed 15M bars whose range touches TP1; repeated means at least two such bars. All-adverse means every close in the snapshot horizon is on the adverse side of TP1. MFE>MAE compares favourable and adverse excursion from TP1 in R units. These are retrospective descriptions, not predictive filters."
+              },
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1
               },
@@ -606174,7 +608334,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 50.8,
+      "age_minutes": 53.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -606360,7 +608520,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:46:07.479000+00:00",
+      "as_of_utc": "2026-12-25T06:48:23.934000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
