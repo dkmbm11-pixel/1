@@ -247,6 +247,15 @@ def _cohort_stats(rows):
     return counts
 
 
+def _candidate_iso_week(row):
+    date_value = str(row.get("candidate_local_date") or "")
+    try:
+        iso = datetime.fromisoformat(date_value).isocalendar()
+        return f"{iso.year}-W{iso.week:02d}"
+    except ValueError:
+        return "UNKNOWN_WEEK"
+
+
 def build_flow_structure_cohort_audit(rows):
     """Retrospective outcome comparison by fields known at candidate time."""
     features = {
@@ -272,12 +281,7 @@ def build_flow_structure_cohort_audit(rows):
 
     weekly = {}
     for row in rows:
-        date_value = str(row.get("candidate_local_date") or "")
-        try:
-            iso = datetime.fromisoformat(date_value).isocalendar()
-            week = f"{iso.year}-W{iso.week:02d}"
-        except ValueError:
-            week = "UNKNOWN_WEEK"
+        week = _candidate_iso_week(row)
         key = f"{week}|{str(row.get('flow_spot_15m') or 'UNKNOWN').upper()}"
         weekly.setdefault(key, []).append(row)
 
@@ -347,14 +351,37 @@ def build_flow_structure_cohort_audit(rows):
             "not_matched": _cohort_stats(not_matched_rows),
         }
 
+    # Weekly breakdown tests whether aggregate signatures are concentrated in
+    # a single market regime. It remains descriptive and is not an OOS test.
+    joint_context_weekly = {}
+    for label, predicate in joint_definitions.items():
+        weekly_groups = {}
+        for row in rows:
+            matched = predicate(row)
+            if matched is None:
+                continue
+            week = _candidate_iso_week(row)
+            bucket = weekly_groups.setdefault(week, {"matched": [], "not_matched": []})
+            bucket["matched" if matched else "not_matched"].append(row)
+        joint_context_weekly[label] = {
+            week: {
+                "known_case_count": len(bucket["matched"]) + len(bucket["not_matched"]),
+                "matched": _cohort_stats(bucket["matched"]),
+                "not_matched": _cohort_stats(bucket["not_matched"]),
+            }
+            for week, bucket in sorted(weekly_groups.items())
+        }
+
     return {
-        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
+        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.2",
         "status": "READY" if rows else "UNAVAILABLE_NO_CANDIDATES",
         "diagnostic_only": True,
         "candidate_count": len(rows),
         "by_feature": by_feature,
         "weekly_by_spot_15m": weekly_by_spot_15m,
         "joint_context_signatures": joint_context_signatures,
+        "joint_context_weekly": joint_context_weekly,
+        "joint_context_weekly_method": "DESCRIPTIVE_ISO_WEEK_BREAKDOWN_NOT_OUT_OF_SAMPLE_VALIDATION",
         "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
         "outcome_denominator_policy": (
             "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. "
@@ -632,6 +659,24 @@ def build_panel(audit):
             + "</td><td>" + esc(other.get("STOP_BEFORE_TP1")) + "</td></tr>"
         )
 
+    joint_weekly_rows = []
+    for label, weeks in (flow_audit.get("joint_context_weekly") or {}).items():
+        for week, item in weeks.items():
+            matched = item.get("matched") or {}
+            other = item.get("not_matched") or {}
+            joint_weekly_rows.append(
+                "<tr><td>" + esc(label) + "</td><td>" + esc(week) + "</td><td>"
+                + esc(item.get("known_case_count")) + "</td><td>"
+                + esc(matched.get("case_count")) + "</td><td>" + esc(matched.get("TP2"))
+                + "</td><td>" + esc(matched.get("TP1_ONLY")) + "</td><td>"
+                + esc(matched.get("TP1_THEN_STOP")) + "</td><td>"
+                + esc(matched.get("STOP_BEFORE_TP1")) + "</td><td>"
+                + esc(matched.get("UNRESOLVED")) + "</td><td>"
+                + esc(matched.get("TP2_RATE_PCT_OF_TP1_REACHED")) + "%</td><td>"
+                + esc(other.get("case_count")) + "</td><td>" + esc(other.get("TP2"))
+                + "</td><td>" + esc(other.get("STOP_BEFORE_TP1")) + "</td></tr>"
+            )
+
     return "".join([
         PANEL_START,
         '<section class="panel" id="reversalPreEntryTimingPanel">',
@@ -662,6 +707,11 @@ def build_panel(audit):
         "<p>Each signature is evaluated only when every required as-of feature is known. Matched and non-matched cohorts are compared; unknown rows are excluded. Percentages are descriptive and small groups are not trade rules.</p>",
         '<div class="tablewrap"><table><thead><tr><th>Predeclared joint signature</th><th>Known</th><th>Matched</th><th>TP2</th><th>TP1 only</th><th>TP1 then Stop</th><th>Stop before TP1</th><th>Unresolved</th><th>TP2 % of TP1</th><th>Not matched</th><th>Other TP2</th><th>Other Stop</th></tr></thead><tbody>',
         "".join(joint_rows),
+        "</tbody></table></div>",
+        "<h4>Joint signatures by ISO week · stability diagnostic</h4>",
+        "<p>Descriptive time-slice comparison only; weeks with few candidates are not independent validation folds.</p>",
+        '<div class="tablewrap"><table><thead><tr><th>Signature</th><th>ISO week</th><th>Known</th><th>Matched</th><th>TP2</th><th>TP1 only</th><th>TP1 then Stop</th><th>Stop before TP1</th><th>Unresolved</th><th>Matched TP2 % of TP1</th><th>Not matched</th><th>Other TP2</th><th>Other Stop</th></tr></thead><tbody>',
+        "".join(joint_weekly_rows),
         "</tbody></table></div>",
         "<p><b>Research conclusion:</b> " + esc(flow_audit.get("interpretation")) + "</p>",
         "<p><b>No-lookahead rule:</b> only same-level LONG alerts strictly before the candidate are matched; "
@@ -776,7 +826,14 @@ def run_self_test():
     assert combo["BOTH_15M_BULLISH"]["TP1_REACHED"] == 2
     assert combo["BOTH_15M_BULLISH"]["TP2"] == 1
     assert cohorts["hard_gate_promoted"] is False
-    assert "small n" in build_panel(audit)
+    weekly_signature = cohorts["joint_context_weekly"]["SPOT15_BULLISH_AND_ALL_3_OI_POSITIVE"]
+    assert weekly_signature["2026-W51"]["matched"]["case_count"] == 1
+    assert weekly_signature["2026-W51"]["matched"]["TP2"] == 1
+    assert weekly_signature["2026-W51"]["not_matched"]["case_count"] == 2
+    assert cohorts["joint_context_weekly_method"] == "DESCRIPTIVE_ISO_WEEK_BREAKDOWN_NOT_OUT_OF_SAMPLE_VALIDATION"
+    assert "Joint signatures by ISO week" in build_panel({
+        "flow_structure_cohort_audit": cohorts,
+    })
 
 
 def main():
