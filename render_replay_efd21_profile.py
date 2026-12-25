@@ -9211,7 +9211,10 @@ def main() -> None:
     _self_test_execution_outcome_markers()
     _self_test_tp_success_only_svg()
     _tp_success_svg, tp_success_chart_audit = build_tp_success_only_svg(report, csv_text)
-    tp_success_chart_audit["chart_artifact_status"] = "NOT_RENDERED_BY_USER_REQUEST"
+    TP_SUCCESS_SVG.parent.mkdir(parents=True, exist_ok=True)
+    TP_SUCCESS_SVG.write_text(_tp_success_svg, encoding="utf-8", newline="")
+    tp_success_chart_audit["chart_artifact_status"] = "RENDERED_STATIC_SVG"
+    tp_success_chart_audit["chart_artifact_path"] = str(TP_SUCCESS_SVG.relative_to(ROOT))
     summary["tp_success_only_chart_audit"] = tp_success_chart_audit
     report.setdefault("research_audits", {})["tp_success_only_chart_audit"] = tp_success_chart_audit
     metadata.setdefault("derived_replay_audits", {})["tp_success_only_chart_audit"] = {
