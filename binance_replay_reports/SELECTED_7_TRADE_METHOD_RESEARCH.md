@@ -2,8 +2,8 @@
 
 - Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.2`
 - Date: 2026-12-25
-- Source Replay JSON Git blob SHA: `607894d192f7edf899ede6765b4a01d968f95c7b`
-- Source Replay CSV Git blob SHA: `906b93170339e4de19b109def6274d515a6ad0e4`
+- Source Replay JSON Git blob SHA: `0aba08ce3a588cc1330db610e1a2556537ef11f1`
+- Source Replay CSV Git blob SHA: `154db542ea32502251fa27296b30355f99a4ea8e`
 - Engine: Binance Decision Engine V2.0.2
 - Scope: ONLY the seven explicitly selected setup IDs below.
 - Status: diagnostic / research only. No Engine V2.0.2, candidate, Entry, Stop, TP, or live-authority change.
@@ -399,7 +399,7 @@ MAE is measured across the complete eight-hour path, including price action afte
 
 ### G4. Chart and remaining work
 
-The current `BTCUSDT_TOP_BOTTOM_7_SETUP.html` contains all seven selected setup IDs and references the current JSON Git blob `607894d192f7edf899ede6765b4a01d968f95c7b` and CSV Git blob `906b93170339e4de19b109def6274d515a6ad0e4`. The chart is synchronized with this Replay pair; it did not require a rebuild for this update.
+The current `BTCUSDT_TOP_BOTTOM_7_SETUP.html` contains all seven selected setup IDs and references the current JSON Git blob `0aba08ce3a588cc1330db610e1a2556537ef11f1` and CSV Git blob `154db542ea32502251fa27296b30355f99a4ea8e`. The chart is synchronized with this Replay pair; it did not require a rebuild for this update.
 
 What remains unresolved:
 1. Build the full as-of 15M/1H/4H obstacle list, with each pivot's confirmation timestamp; the current CSV supplies 15M/1H structure states but not a complete pivot inventory for those timeframes.
@@ -407,3 +407,21 @@ What remains unresolved:
 3. Compare hold, partial-at-obstacle, and runner-after-confirmed-break exits on identical paths, with same-candle ambiguity and costs specified. No new exit policy is validated yet.
 
 **Next local data-refresh action:** because Collector freshness is STALE, run Collector in the Windows Binance 1.0 tool, then run Replay again over the same 2026-11-25 to 2026-12-25 window and republish the JSON/CSV pair. The GitHub chart and this report do not update the local Windows application by themselves. Do not change Decision Engine V2.0.2 or its Entry/SL/TP authority on the basis of this seven-case sample.
+
+
+## H. Latest fresh Replay snapshot — 2026-12-25 13:09 UTC
+
+The latest published snapshot advances the Replay cutoff to **2026-12-25 13:09:57 UTC** (20:09:57 Vietnam). The replay window now contains 2,932 15M bars through 12:59:59.999 UTC.
+
+- Selected cohort remains exactly seven setups: 7/7 complete 1M paths, 3,360 candles total (480 per setup).
+- The seven first-touch outcomes and MFE/MAE values remain unchanged from Section G. This snapshot does not alter the interpretation: 3 TP2, 2 TP1-only, 1 Stop-before-TP1, 1 unresolved within eight hours.
+- CSV integrity remains PASS: 2,932 rows; zero duplicate, invalid, out-of-order, mismatched-close or missing-15M-interval rows.
+- Replay accounting remains PASS: 17/17 checks.
+- Required input coverage remains READY (11/11 applicable inputs).
+- Collector freshness has improved: latest Collector success at 2026-12-25 13:06:09 UTC, approximately 10 minutes before the Replay cutoff; status `FRESH_SUCCESS`.
+- Database lineage reconciliation remains PASS with 37,947 consumed SQLite rows and no unlinked/unproven rows. The manifest update preceded the Replay cutoff by approximately 3.44 minutes; data arriving after the cutoff remains UNKNOWN.
+- Main source fingerprint matches; the only source mismatch remains the unused Vision Archive helper, not a consumed Replay input.
+
+The chart source references have been advanced to the current JSON/CSV blobs. The chart's selected 1M paths are unchanged, so the plotted seven-case price path data remains applicable. This is a chart/report synchronization, not a change to Engine V2.0.2, Entry, SL, TP, or live execution authority.
+
+**Current remaining research task:** measure the confirmed as-of 15M/1H/4H opposing obstacles and compare route/exit policies on the same seven paths. Do not infer obstacle breaks from wicks alone, and do not claim a new exit method validated until the per-obstacle audit is complete.
