@@ -13,6 +13,7 @@ import argparse
 import html
 import json
 import math
+import re
 import statistics
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -76,6 +77,17 @@ def _candidate_time(case):
     return _time(case.get("candidate_time_utc")) or _time(case.get("candidate_time_ms"))
 
 
+def _alert_level(event):
+    direct = _number(event.get("level"))
+    if direct is not None:
+        return direct
+    details = str(event.get("details") or "")
+    match = re.search(r"(?:Level|level)\\s*:?\\s*\\$?([0-9][0-9,]*(?:\\.[0-9]+)?)", details)
+    if not match:
+        return None
+    return _number(match.group(1).replace(",", ""))
+
+
 def _case_outcome_bucket(outcome):
     value = str(outcome or "UNKNOWN")
     if value == "TP2_REACHED_AFTER_TP1":
@@ -103,7 +115,7 @@ def _episode_for_case(case, alerts):
     eligible = []
     for event in alerts:
         event_time = _time(event.get("time_utc") or event.get("timestamp_utc"))
-        level = _number(event.get("level"))
+        level = _alert_level(event)
         if event_time is None or level is None or level <= 0:
             continue
         age_minutes = (candidate_time - event_time).total_seconds() / 60.0
@@ -397,18 +409,18 @@ def run_self_test():
         "events": [
             {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
              "time_utc": "2026-12-16T16:14:59.999+00:00", "price": 42780.1,
-             "level": 42638.9, "state": "PRE_REVERSAL_ALERT"},
+             "details": "Level 42638.9 · score 65 · PRE-REVERSAL ALERT LONG", "state": "PRE_REVERSAL_ALERT"},
             {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
              "time_utc": "2026-12-16T16:29:59.999+00:00", "price": 42676.1,
-             "level": 42638.9, "state": "OBSERVATION_ZONE"},
+             "details": "Level 42,638.9 · score 50 · OBSERVATION ZONE", "state": "OBSERVATION_ZONE"},
             # Must not be used because it is on the same timestamp as the candidate.
             {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
              "time_utc": "2026-12-16T16:59:59.999+00:00", "price": 42865.1,
-             "level": 42638.9, "state": "OBSERVATION_ZONE"},
+             "details": "Level 42638.9 · score 42 · OBSERVATION ZONE", "state": "OBSERVATION_ZONE"},
             # Must not be used because it is after the candidate.
             {"type": "REVERSAL_PRE_ALERT", "direction": "LONG",
              "time_utc": "2026-12-16T17:14:59.999+00:00", "price": 42971.5,
-             "level": 42638.9, "state": "OBSERVATION_ZONE"},
+             "details": "Level 42638.9 · score 35 · OBSERVATION ZONE", "state": "OBSERVATION_ZONE"},
         ],
         "summary": {"entry_decision_ohlc_execution_audit": {"cases": [
             {
