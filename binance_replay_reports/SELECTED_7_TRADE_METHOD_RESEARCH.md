@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.7`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.8`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
@@ -1123,3 +1123,75 @@ Keep the original Entry, Stop and TP untouched during this shadow test. The audi
 ### R4. Status
 
 Research-only addition to the selected-7 report. No Replay rerun, no chart/JSON/CSV rebuild, no Decision Engine V2.0.2 change, and no Entry/Stop/TP or live-authority change. Outcomes remain estimated OHLC observations with zero verified exchange fills and no full transaction-cost model.
+
+
+---
+
+## S. 1M path audit after first closed-15M defensive state — 2026-12-26
+
+### S1. Exact source and method
+
+This audit uses only the same seven fixed setup IDs. It reads the 480 post-Entry 1M OHLC candles embedded per case in the selected-7 HTML artifact, rather than inferring the minute path from 15M candles.
+
+- Selected-7 HTML blob: `6797bc77a8367e4ec8d113b2abd7ac6a62d9056e`
+- Embedded path schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
+- Replay JSON blob: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
+- Replay CSV blob: `ef7d35520aee8c4472b02a4006262037b99e0cb3`
+- 480 post-Entry 1M candles per selected case; 3,360 candles total.
+- First post-candidate 15M close is the 1M candle close at candidate time + 15 minutes. Acceptance is a strict close beyond the candidate extreme in the intended direction.
+- MAE below is calculated from after that first 15M close until the first TP1 or Stop touch; for 05-Dec, neither TP1 nor Stop occurred within the saved 8-hour path. These are OHLC excursions, not verified fills.
+
+### S2. What happened after the first 15M close
+
+| Setup | First 15M close | Accepted? | Worst later adverse excursion before TP1/Stop | Original 8h outcome |
+|---|---:|---|---:|---|
+| 27-Nov SHORT | +0.064R | No; next close accepted at +0.132R | -0.195R | TP2 |
+| 30-Nov 04:14 SHORT | +0.215R | Yes | -0.814R | TP1 only |
+| 30-Nov 13:44 SHORT | +0.148R | Yes | -0.447R | TP1 only |
+| 05-Dec LONG | -0.151R | No; next close accepted at +0.537R | -0.459R | No TP1/Stop; MFE about +2.10R |
+| 09-Dec SHORT | -0.844R | No | Stop touched in the next 1M candle | Stop before TP1 |
+| 10-Dec SHORT | +0.304R | Yes | -0.628R | TP2 |
+| 16-Dec LONG | +0.600R | Yes | 0.000R adverse (no post-close move below Entry before TP1) | TP2 |
+
+**09-Dec minute sequence:** the 15M close was 48,669.4 at 11:29:59.999 UTC, or -0.844R from the estimated Entry. The original Stop was 48,704.06, only 34.66 points (about 0.156R) away. The next 1M candle, timestamped 11:30:59.999 UTC, printed a high of 48,712.6 and crossed the Stop. There was no closed-15M acceptance before the Stop. The 1M candle's high extends about 1.038R adverse from Entry; this does not establish the actual Stop fill price or slippage.
+
+### S3. Capital-protection counterfactual
+
+A conditional first-close review flag defined as **(1) no 15M acceptance and (2) first post-candidate 15M close at or below -0.50R** identifies only 09-Dec in this seven-case sample. A -0.75R threshold identifies the same single case.
+
+If the entire estimated position had been closed at the 09-Dec first 15M close of -0.844R, versus the original OHLC Stop outcome of -1.000R, the gross improvement would be about **+0.156R**, or 15.6% of the original initial risk. This is not a -0.50R exit: the alert arrives only after the first 15M candle has already moved to -0.844R.
+
+Illustrative partial reductions at that close, leaving the remainder at the unchanged original Stop:
+- Close 25% at -0.844R; remaining 75% reaches -1.000R: combined result about **-0.961R**, saving 0.039R.
+- Close 50% at -0.844R; remaining 50% reaches -1.000R: combined result about **-0.922R**, saving 0.078R.
+- Close 100% at -0.844R: combined result about **-0.844R**, saving 0.156R.
+
+These are price-only arithmetic scenarios. They omit fees, spread, slippage, partial-fill uncertainty and alert/execution latency.
+
+### S4. Why a generic -0.50R trailing exit is unsafe
+
+The minute path shows two profitable setups would have been cut by a generic drawdown rule after they had already achieved first-15M acceptance:
+
+- **30-Nov 04:14 SHORT:** later traded to about -0.566R at 05:05:59.999 and -0.721R at 05:06:59.999 before eventually reaching TP1.
+- **10-Dec SHORT:** later traded to about -0.580R at 21:35:59.999 after its first 15M close had accepted; it subsequently reached TP1 and TP2.
+
+Therefore, the result does **not** support a universal -0.50R or -0.75R trailing Stop. The only potentially useful distinction in this small sample is the joint state at the first post-candidate 15M close: acceptance versus no acceptance, combined with how adverse the close already is.
+
+The other two non-accepted first closes reinforce the need for that combination: 27-Nov was only +0.064R and 05-Dec was -0.151R, and both received a later 15M acceptance. Automatically exiting every first-close failure would risk discarding these developing reversals.
+
+### S5. Shadow-state recommendation for further validation
+
+Retain the original Entry, Stop and TP. Test the following as a **review state**, not an automatic exit:
+
+1. **ACCEPTED:** first post-candidate 15M close is strictly beyond the candidate extreme. Do not apply a generic -0.50R trailing exit; the 30-Nov 04:14 and 10-Dec paths show why.
+2. **PENDING:** no acceptance, but first-close mark-to-market is better than -0.50R. Preserve the original plan and allow the next closed 15M candle; this retains the 27-Nov and 05-Dec paths.
+3. **DEFENSIVE REVIEW:** no acceptance and first-close mark-to-market is at or below -0.50R. Compare close-25%, close-50% and close-100% counterfactuals, with the remaining position still governed by the original Stop. The 09-Dec case is the only selected example.
+
+The selected seven support only a **single-case hypothesis**: this conditional review would have reduced the 09-Dec loss without flagging the other six cases. It does not validate the threshold or demonstrate positive net expectancy. Test it on a larger, strictly chronological holdout before any production implementation.
+
+### S6. Status and limits
+
+- Re-read and analyzed the existing 1M chart payload; no new candles or candidates were generated.
+- No Replay engine rerun; no JSON, CSV or HTML chart rebuild.
+- No Decision Engine V2.0.2, candidate, Entry, Stop, TP or live-authority change.
+- Zero verified exchange fills; all entry/exit values remain estimated OHLC proxies.
