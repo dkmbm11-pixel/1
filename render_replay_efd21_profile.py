@@ -4625,6 +4625,40 @@ def build_tp1_continuation_panel(audit: dict) -> str:
     if not signature_rows:
         signature_rows.append('<tr><td colspan="8">No joint Flow/1H continuation snapshots available.</td></tr>')
 
+    price_path_rows = []
+    for horizon in order:
+        item = horizons.get(horizon) or {}
+        for outcome, label in (
+            ("TP2", "Đi tiếp TP2"),
+            ("TP1_ONLY_WITHIN_HORIZON", "Chỉ đạt TP1"),
+            ("STOP_AFTER_TP1", "TP1 rồi Stop"),
+            ("TP1_UNRESOLVED_AT_REPLAY_END", "Chưa phân định"),
+        ):
+            stats = (item.get("by_outcome") or {}).get(outcome)
+            if not stats:
+                continue
+            path_stats = stats.get("post_tp1_price_path_signature") or {}
+            def path_cell(key):
+                metric = path_stats.get(key) or {}
+                n = metric.get("count", 0)
+                denominator = metric.get("denominator", stats.get("case_count", 0))
+                rate = metric.get("rate_pct")
+                return f"{n}/{denominator} ({rate:.1f}%)" if rate is not None else f"{n}/{denominator} (—)"
+            price_path_rows.append(
+                "<tr>"
+                f"<td>{escape(horizon)}</td><td>{escape(label)}</td><td>{stats.get('case_count', 0)}</td>"
+                f"<td>{escape(path_cell('snapshot_close_above_tp1'))}</td>"
+                f"<td>{escape(path_cell('any_tp1_retest'))}</td>"
+                f"<td>{escape(path_cell('repeated_tp1_retest'))}</td>"
+                f"<td>{escape(path_cell('all_closes_adverse'))}</td>"
+                f"<td>{escape(path_cell('at_least_one_favorable_close'))}</td>"
+                f"<td>{escape(path_cell('max_adverse_streak_ge_2'))}</td>"
+                f"<td>{escape(path_cell('post_tp1_mfe_gt_mae'))}</td>"
+                "</tr>"
+            )
+    if not price_path_rows:
+        price_path_rows.append('<tr><td colspan="10">No post-TP1 price path signatures available.</td></tr>')
+
     if not rows:
         rows.append('<tr><td colspan="8">No eligible TP1 cases in this Replay snapshot.</td></tr>')
     if not feature_rows:
@@ -4651,6 +4685,11 @@ def build_tp1_continuation_panel(audit: dict) -> str:
         + "<p class=\"muted\">Each rate uses its known denominator. Joint support means Flow supports the setup side and 1H structure is aligned on the same snapshot. Wilson 95% intervals show uncertainty; this is descriptive only and never filters or holds a live trade.</p>"
         + "<table><thead><tr><th>Snapshot</th><th>Outcome</th><th>N</th><th>Flow support</th><th>1H aligned</th><th>Joint support</th><th>Joint 95% CI</th><th>Signature split</th></tr></thead><tbody>"
         + "".join(signature_rows)
+        + "</tbody></table>"
+        + "<h3>Post-TP1 price behaviour by outcome (shadow research)</h3>"
+        + "<p class=\"muted\">Close above TP1 is measured at the end of the snapshot. Retest counts closed 15M bars whose range touched TP1; repeated means at least two bars. All-adverse means every close in the horizon was on the adverse side of TP1. MFE>MAE compares favourable versus adverse excursion from TP1 in R. These are retrospective summaries, not entry or trade-management rules.</p>"
+        + "<table><thead><tr><th>Snapshot</th><th>Outcome</th><th>N</th><th>Close &gt; TP1</th><th>Retest ≥1</th><th>Retest ≥2</th><th>All closes adverse</th><th>At least 1 favourable close</th><th>Adverse streak ≥2</th><th>MFE &gt; MAE</th></tr></thead><tbody>"
+        + "".join(price_path_rows)
         + "</tbody></table>"
         + f'<p class="muted">{escape(str(audit.get("snapshot_feature_policy") or ""))}</p>'
         + f'<p class="muted">{escape(str(audit.get("execution_limitations") or ""))}</p>'
