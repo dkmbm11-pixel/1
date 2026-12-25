@@ -6143,7 +6143,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T11:13:34.274000+00:00"
+        "as_of_utc": "2026-12-25T11:15:05.038000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6423,7 +6423,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 104.9,
+      "age_minutes": 106.4,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6631,7 +6631,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T11:13:34.274000+00:00",
+      "as_of_utc": "2026-12-25T11:15:05.038000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -529141,21 +529141,10 @@
               "event_level_normalized": 58941.7
             }
           ]
-        },
+        }
+      },
+      "focus_date_event_timeline": {
         "2026-12-05": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 1,
             "BREAKOUT_LIFECYCLE": 3,
@@ -532727,19 +532716,6 @@
           ]
         },
         "2026-12-09": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 4,
             "BREAKOUT_LIFECYCLE": 7,
@@ -536868,19 +536844,6 @@
           ]
         },
         "2026-12-10": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 5,
             "BREAKOUT_LIFECYCLE": 20,
@@ -542001,19 +541964,6 @@
           ]
         },
         "2026-12-16": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 2,
             "BREAKOUT_LIFECYCLE": 21,
@@ -726018,7 +725968,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 104.9,
+      "age_minutes": 106.4,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -726226,7 +726176,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T11:13:34.274000+00:00",
+      "as_of_utc": "2026-12-25T11:15:05.038000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -818466,21 +818416,10 @@
               "event_level_normalized": 58941.7
             }
           ]
-        },
+        }
+      },
+      "focus_date_event_timeline": {
         "2026-12-05": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 1,
             "BREAKOUT_LIFECYCLE": 3,
@@ -822052,19 +821991,6 @@
           ]
         },
         "2026-12-09": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 4,
             "BREAKOUT_LIFECYCLE": 7,
@@ -826193,19 +826119,6 @@
           ]
         },
         "2026-12-10": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 5,
             "BREAKOUT_LIFECYCLE": 20,
@@ -831326,19 +831239,6 @@
           ]
         },
         "2026-12-16": {
-          "candidate_summary": {
-            "candidate_count": 0,
-            "TP2": 0,
-            "TP1_ONLY": 0,
-            "TP1_THEN_STOP": 0,
-            "STOP_BEFORE_TP1": 0,
-            "AMBIGUOUS": 0,
-            "UNRESOLVED": 0,
-            "TP1_REACHED": 0,
-            "directional_resolved": 0,
-            "TP1_rate_pct_of_directional_resolved": null,
-            "small_sample_flag": true
-          },
           "event_type_counts": {
             "BREAKOUT_DETECTED": 2,
             "BREAKOUT_LIFECYCLE": 21,
