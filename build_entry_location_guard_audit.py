@@ -618,7 +618,8 @@ def run_self_tests():
     after_confirmation = _entry_location_profile(
         synthetic, "LONG", 110.0, synthetic[4]["close_time_ms"],
     )
-    assert before_confirmation["status"] == "NO_CONFIRMED_OPPOSING_4H_SWING"
+    assert before_confirmation["status"] == "INSUFFICIENT_4H_HISTORY"
+    assert before_confirmation["distance_to_opposing_4h_swing_atr"] is None
     assert after_confirmation["status"] == "READY"
     assert after_confirmation["opposing_swing_price"] == 120
     assert after_confirmation["future_pivots_used"] is False
