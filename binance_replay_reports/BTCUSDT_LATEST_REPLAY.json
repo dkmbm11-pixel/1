@@ -5699,7 +5699,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 56.9,
+      "age_minutes": 58.1,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5896,7 +5896,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:03:39.416000+00:00",
+      "as_of_utc": "2026-12-25T05:04:52.462000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7012,7 +7012,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T05:03:39.416000+00:00"
+        "as_of_utc": "2026-12-25T05:04:52.462000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -426289,6 +426289,20 @@
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 3
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 6
+                },
+                "spot_1h": {
+                  "UNKNOWN": 6
+                },
+                "futures_15m": {
+                  "UNKNOWN": 6
+                },
+                "futures_1h": {
+                  "UNKNOWN": 6
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4
@@ -426297,6 +426311,92 @@
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 3,
+                "MIXED_OR_UNAVAILABLE": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 5,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 6
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 6
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": -1479879.85505
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 28111557.700627
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 32157213.487473
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 0.006509
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.0086
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 3.48965
+                }
               },
               "median_close_displacement_from_tp1_r": -0.599783,
               "median_post_tp1_mfe_r": 0.0,
@@ -426311,6 +426411,20 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 5
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 8
+                },
+                "spot_1h": {
+                  "UNKNOWN": 8
+                },
+                "futures_15m": {
+                  "UNKNOWN": 8
+                },
+                "futures_1h": {
+                  "UNKNOWN": 8
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
@@ -426320,6 +426434,90 @@
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4,
                 "OPPOSED": 2
+              },
+              "daily_bias_counts": {
+                "BEARISH": 6,
+                "MIXED_OR_UNAVAILABLE": 2
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 8
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 8
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 8
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 4,
+                    "POSITIVE": 4
+                  },
+                  "median_value": -232093.988918
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 34744498.274289
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 23594697.193291
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 0.003203
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 1.94435
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 2.68285
+                }
               },
               "median_close_displacement_from_tp1_r": -0.265689,
               "median_post_tp1_mfe_r": 0.171832,
@@ -426332,11 +426530,105 @@
               "flow_alignment_state_counts": {
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 1
+                },
+                "spot_1h": {
+                  "UNKNOWN": 1
+                },
+                "futures_15m": {
+                  "UNKNOWN": 1
+                },
+                "futures_1h": {
+                  "UNKNOWN": 1
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 1
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1
+              },
+              "daily_bias_counts": {
+                "BULLISH": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 1
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 1
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1
+                  },
+                  "median_value": -10428714.487939
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 41917762.6973
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 80806103.022783
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 0.005841
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 2.0504
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.7655
+                }
               },
               "median_close_displacement_from_tp1_r": -1.386021,
               "median_post_tp1_mfe_r": 0.0,
@@ -426351,6 +426643,20 @@
                 "MIXED": 5,
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 9
+                },
+                "spot_1h": {
+                  "UNKNOWN": 9
+                },
+                "futures_15m": {
+                  "UNKNOWN": 9
+                },
+                "futures_1h": {
+                  "UNKNOWN": 9
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 6,
                 "OPPOSED": 3
@@ -426359,6 +426665,91 @@
                 "ALIGNED": 5,
                 "MIXED_OR_UNKNOWN": 2,
                 "OPPOSED": 2
+              },
+              "daily_bias_counts": {
+                "BEARISH": 4,
+                "MIXED_OR_UNAVAILABLE": 5
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 7,
+                "NO_EXTREME_CROWDING_DETECTED": 2
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 9
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 9
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 5,
+                    "POSITIVE": 4
+                  },
+                  "median_value": -6291845.383319
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 4,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 18569112.5392
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 9
+                  },
+                  "median_value": 38500446.6656
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 7
+                  },
+                  "median_value": 0.00956
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 9
+                  },
+                  "median_value": 2.0325
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 9
+                  },
+                  "median_value": 2.3944
+                }
               },
               "median_close_displacement_from_tp1_r": -0.220776,
               "median_post_tp1_mfe_r": 0.0,
@@ -426388,6 +426779,20 @@
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 2
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 6
+                },
+                "spot_1h": {
+                  "UNKNOWN": 6
+                },
+                "futures_15m": {
+                  "UNKNOWN": 6
+                },
+                "futures_1h": {
+                  "UNKNOWN": 6
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4
@@ -426396,6 +426801,92 @@
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 3,
+                "MIXED_OR_UNAVAILABLE": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 5,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 6
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 6
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 2235292.181452
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 84603452.579158
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 38971772.87775
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 0.006509
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.00865
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 3.48965
+                }
               },
               "median_close_displacement_from_tp1_r": -0.59757,
               "median_post_tp1_mfe_r": 0.0,
@@ -426411,6 +426902,20 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 7
+                },
+                "spot_1h": {
+                  "UNKNOWN": 7
+                },
+                "futures_15m": {
+                  "UNKNOWN": 7
+                },
+                "futures_1h": {
+                  "UNKNOWN": 7
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
@@ -426420,6 +426925,90 @@
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 5,
+                "MIXED_OR_UNAVAILABLE": 2
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 7
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 7
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 7
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 5901920.834175
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 17608967.0972
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 4,
+                    "POSITIVE": 3
+                  },
+                  "median_value": -12852343.9065
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 0.002755
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 1.9379
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 2.5663
+                }
               },
               "median_close_displacement_from_tp1_r": -0.130038,
               "median_post_tp1_mfe_r": 0.261324,
@@ -426432,11 +427021,105 @@
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 1
+                },
+                "spot_1h": {
+                  "UNKNOWN": 1
+                },
+                "futures_15m": {
+                  "UNKNOWN": 1
+                },
+                "futures_1h": {
+                  "UNKNOWN": 1
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 1
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1
+              },
+              "daily_bias_counts": {
+                "BULLISH": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 1
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 1
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 3329120.733492
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 44504370.414659
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 90946671.900428
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 0.005841
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 2.0504
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.7655
+                }
               },
               "median_close_displacement_from_tp1_r": -0.766609,
               "median_post_tp1_mfe_r": 0.0,
@@ -426450,6 +427133,20 @@
                 "ALL_KNOWN_LANES_SUPPORT": 4,
                 "SUPPORT_MAJORITY": 4
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 8
+                },
+                "spot_1h": {
+                  "UNKNOWN": 8
+                },
+                "futures_15m": {
+                  "UNKNOWN": 8
+                },
+                "futures_1h": {
+                  "UNKNOWN": 8
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 6,
                 "OPPOSED": 2
@@ -426458,6 +427155,91 @@
                 "ALIGNED": 5,
                 "MIXED_OR_UNKNOWN": 2,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 4,
+                "MIXED_OR_UNAVAILABLE": 4
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 6,
+                "NO_EXTREME_CROWDING_DETECTED": 2
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 8
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 8
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 11669324.671432
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 6
+                  },
+                  "median_value": 50996746.284801
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 60936900.478506
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 6
+                  },
+                  "median_value": 0.007822
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 2.0025
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 2.3944
+                }
               },
               "median_close_displacement_from_tp1_r": -0.171231,
               "median_post_tp1_mfe_r": 0.062359,
@@ -426485,6 +427267,20 @@
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 4
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 4
+                },
+                "spot_1h": {
+                  "UNKNOWN": 4
+                },
+                "futures_15m": {
+                  "UNKNOWN": 4
+                },
+                "futures_1h": {
+                  "UNKNOWN": 4
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 1,
                 "MIXED_OR_UNKNOWN": 3
@@ -426492,6 +427288,91 @@
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 3,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 1,
+                "MIXED_OR_UNAVAILABLE": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 3,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 4
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 4
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 2
+                  },
+                  "median_value": -14996407.737172
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 4
+                  },
+                  "median_value": 62993553.029819
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 38498157.571185
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 0.006509
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 4
+                  },
+                  "median_value": 2.0377
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 4
+                  },
+                  "median_value": 3.5579
+                }
               },
               "median_close_displacement_from_tp1_r": -0.766206,
               "median_post_tp1_mfe_r": 0.198416,
@@ -426506,6 +427387,20 @@
                 "MIXED": 5,
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 7
+                },
+                "spot_1h": {
+                  "UNKNOWN": 7
+                },
+                "futures_15m": {
+                  "UNKNOWN": 7
+                },
+                "futures_1h": {
+                  "UNKNOWN": 7
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
@@ -426515,6 +427410,92 @@
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 5,
+                "MIXED_OR_UNAVAILABLE": 2
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 6,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 7
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 7
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 5764188.7537
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 14329774.226435
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 50115085.761249
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 6
+                  },
+                  "median_value": 0.002755
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 1.9379
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 2.6232
+                }
               },
               "median_close_displacement_from_tp1_r": 0.026632,
               "median_post_tp1_mfe_r": 0.449086,
@@ -426527,11 +427508,105 @@
               "flow_alignment_state_counts": {
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 1
+                },
+                "spot_1h": {
+                  "UNKNOWN": 1
+                },
+                "futures_15m": {
+                  "UNKNOWN": 1
+                },
+                "futures_1h": {
+                  "UNKNOWN": 1
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 1
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1
+              },
+              "daily_bias_counts": {
+                "BULLISH": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 1
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 1
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 8444435.7216
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 15893983.330661
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 92951784.0238
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 0.005841
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.9917
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.764
+                }
               },
               "median_close_displacement_from_tp1_r": -0.64411,
               "median_post_tp1_mfe_r": 0.316127,
@@ -426545,12 +427620,110 @@
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "OPPOSITION_MAJORITY": 5
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 6
+                },
+                "spot_1h": {
+                  "UNKNOWN": 6
+                },
+                "futures_15m": {
+                  "UNKNOWN": 6
+                },
+                "futures_1h": {
+                  "UNKNOWN": 6
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 6
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 2
+              },
+              "daily_bias_counts": {
+                "BEARISH": 2,
+                "MIXED_OR_UNAVAILABLE": 4
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 6
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 6
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 6
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 5,
+                    "POSITIVE": 1
+                  },
+                  "median_value": -21900223.701897
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 5,
+                    "POSITIVE": 1
+                  },
+                  "median_value": -12882154.273938
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 17093361.31665
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 0.00956
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.0103
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.2893
+                }
               },
               "median_close_displacement_from_tp1_r": -0.494124,
               "median_post_tp1_mfe_r": 0.153977,
@@ -426577,12 +427750,108 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 2
+                },
+                "spot_1h": {
+                  "UNKNOWN": 2
+                },
+                "futures_15m": {
+                  "UNKNOWN": 2
+                },
+                "futures_1h": {
+                  "UNKNOWN": 2
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 2
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 1,
+                "MIXED_OR_UNAVAILABLE": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 2
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 2
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 2
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 1
+                  },
+                  "median_value": 10412884.347339
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 26255965.532145
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 77637389.961935
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 0.006315
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 2.0265
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 3.56525
+                }
               },
               "median_close_displacement_from_tp1_r": -1.177554,
               "median_post_tp1_mfe_r": 0.579286,
@@ -426596,6 +427865,20 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 3
+                },
+                "spot_1h": {
+                  "UNKNOWN": 3
+                },
+                "futures_15m": {
+                  "UNKNOWN": 3
+                },
+                "futures_1h": {
+                  "UNKNOWN": 3
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 1,
                 "MIXED_OR_UNKNOWN": 2
@@ -426603,6 +427886,91 @@
               "structure_4h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 2,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 2,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 3
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 3
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 4421819.41286
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 2503558.2839
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 1854856.075397
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 0.003652
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 3
+                  },
+                  "median_value": 2.0001
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 3
+                  },
+                  "median_value": 2.7106
+                }
               },
               "median_close_displacement_from_tp1_r": -1.060313,
               "median_post_tp1_mfe_r": 0.566056,
@@ -596948,7 +598316,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 56.9,
+      "age_minutes": 58.1,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -597145,7 +598513,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:03:39.416000+00:00",
+      "as_of_utc": "2026-12-25T05:04:52.462000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -608112,6 +609480,20 @@
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 3
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 6
+                },
+                "spot_1h": {
+                  "UNKNOWN": 6
+                },
+                "futures_15m": {
+                  "UNKNOWN": 6
+                },
+                "futures_1h": {
+                  "UNKNOWN": 6
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4
@@ -608120,6 +609502,92 @@
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 3,
+                "MIXED_OR_UNAVAILABLE": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 5,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 6
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 6
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": -1479879.85505
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 28111557.700627
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 32157213.487473
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 0.006509
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.0086
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 3.48965
+                }
               },
               "median_close_displacement_from_tp1_r": -0.599783,
               "median_post_tp1_mfe_r": 0.0,
@@ -608134,6 +609602,20 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 5
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 8
+                },
+                "spot_1h": {
+                  "UNKNOWN": 8
+                },
+                "futures_15m": {
+                  "UNKNOWN": 8
+                },
+                "futures_1h": {
+                  "UNKNOWN": 8
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
@@ -608143,6 +609625,90 @@
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4,
                 "OPPOSED": 2
+              },
+              "daily_bias_counts": {
+                "BEARISH": 6,
+                "MIXED_OR_UNAVAILABLE": 2
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 8
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 8
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 8
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 4,
+                    "POSITIVE": 4
+                  },
+                  "median_value": -232093.988918
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 34744498.274289
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 23594697.193291
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 0.003203
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 1.94435
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 2.68285
+                }
               },
               "median_close_displacement_from_tp1_r": -0.265689,
               "median_post_tp1_mfe_r": 0.171832,
@@ -608155,11 +609721,105 @@
               "flow_alignment_state_counts": {
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 1
+                },
+                "spot_1h": {
+                  "UNKNOWN": 1
+                },
+                "futures_15m": {
+                  "UNKNOWN": 1
+                },
+                "futures_1h": {
+                  "UNKNOWN": 1
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 1
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1
+              },
+              "daily_bias_counts": {
+                "BULLISH": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 1
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 1
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1
+                  },
+                  "median_value": -10428714.487939
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 41917762.6973
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 80806103.022783
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 0.005841
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 2.0504
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.7655
+                }
               },
               "median_close_displacement_from_tp1_r": -1.386021,
               "median_post_tp1_mfe_r": 0.0,
@@ -608174,6 +609834,20 @@
                 "MIXED": 5,
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 9
+                },
+                "spot_1h": {
+                  "UNKNOWN": 9
+                },
+                "futures_15m": {
+                  "UNKNOWN": 9
+                },
+                "futures_1h": {
+                  "UNKNOWN": 9
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 6,
                 "OPPOSED": 3
@@ -608182,6 +609856,91 @@
                 "ALIGNED": 5,
                 "MIXED_OR_UNKNOWN": 2,
                 "OPPOSED": 2
+              },
+              "daily_bias_counts": {
+                "BEARISH": 4,
+                "MIXED_OR_UNAVAILABLE": 5
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 7,
+                "NO_EXTREME_CROWDING_DETECTED": 2
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 9
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 9
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 5,
+                    "POSITIVE": 4
+                  },
+                  "median_value": -6291845.383319
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 4,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 18569112.5392
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 9
+                  },
+                  "median_value": 38500446.6656
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 7
+                  },
+                  "median_value": 0.00956
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 9
+                  },
+                  "median_value": 2.0325
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 9,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 9
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 9
+                  },
+                  "median_value": 2.3944
+                }
               },
               "median_close_displacement_from_tp1_r": -0.220776,
               "median_post_tp1_mfe_r": 0.0,
@@ -608211,6 +609970,20 @@
                 "MIXED": 3,
                 "SUPPORT_MAJORITY": 2
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 6
+                },
+                "spot_1h": {
+                  "UNKNOWN": 6
+                },
+                "futures_15m": {
+                  "UNKNOWN": 6
+                },
+                "futures_1h": {
+                  "UNKNOWN": 6
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4
@@ -608219,6 +609992,92 @@
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 3,
+                "MIXED_OR_UNAVAILABLE": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 5,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 6
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 6
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 2235292.181452
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 84603452.579158
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 38971772.87775
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 0.006509
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.00865
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 3.48965
+                }
               },
               "median_close_displacement_from_tp1_r": -0.59757,
               "median_post_tp1_mfe_r": 0.0,
@@ -608234,6 +610093,20 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 7
+                },
+                "spot_1h": {
+                  "UNKNOWN": 7
+                },
+                "futures_15m": {
+                  "UNKNOWN": 7
+                },
+                "futures_1h": {
+                  "UNKNOWN": 7
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
@@ -608243,6 +610116,90 @@
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 5,
+                "MIXED_OR_UNAVAILABLE": 2
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 7
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 7
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 7
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 5901920.834175
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 17608967.0972
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 4,
+                    "POSITIVE": 3
+                  },
+                  "median_value": -12852343.9065
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 0.002755
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 1.9379
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 2.5663
+                }
               },
               "median_close_displacement_from_tp1_r": -0.130038,
               "median_post_tp1_mfe_r": 0.261324,
@@ -608255,11 +610212,105 @@
               "flow_alignment_state_counts": {
                 "ALL_KNOWN_LANES_SUPPORT": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 1
+                },
+                "spot_1h": {
+                  "UNKNOWN": 1
+                },
+                "futures_15m": {
+                  "UNKNOWN": 1
+                },
+                "futures_1h": {
+                  "UNKNOWN": 1
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 1
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1
+              },
+              "daily_bias_counts": {
+                "BULLISH": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 1
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 1
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 3329120.733492
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 44504370.414659
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 90946671.900428
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 0.005841
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 2.0504
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.7655
+                }
               },
               "median_close_displacement_from_tp1_r": -0.766609,
               "median_post_tp1_mfe_r": 0.0,
@@ -608273,6 +610324,20 @@
                 "ALL_KNOWN_LANES_SUPPORT": 4,
                 "SUPPORT_MAJORITY": 4
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 8
+                },
+                "spot_1h": {
+                  "UNKNOWN": 8
+                },
+                "futures_15m": {
+                  "UNKNOWN": 8
+                },
+                "futures_1h": {
+                  "UNKNOWN": 8
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 6,
                 "OPPOSED": 2
@@ -608281,6 +610346,91 @@
                 "ALIGNED": 5,
                 "MIXED_OR_UNKNOWN": 2,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 4,
+                "MIXED_OR_UNAVAILABLE": 4
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 6,
+                "NO_EXTREME_CROWDING_DETECTED": 2
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 8
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 8
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 11669324.671432
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 6
+                  },
+                  "median_value": 50996746.284801
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 60936900.478506
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 6
+                  },
+                  "median_value": 0.007822
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 2.0025
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 8,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 8
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 8
+                  },
+                  "median_value": 2.3944
+                }
               },
               "median_close_displacement_from_tp1_r": -0.171231,
               "median_post_tp1_mfe_r": 0.062359,
@@ -608308,6 +610458,20 @@
               "flow_alignment_state_counts": {
                 "OPPOSITION_MAJORITY": 4
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 4
+                },
+                "spot_1h": {
+                  "UNKNOWN": 4
+                },
+                "futures_15m": {
+                  "UNKNOWN": 4
+                },
+                "futures_1h": {
+                  "UNKNOWN": 4
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 1,
                 "MIXED_OR_UNKNOWN": 3
@@ -608315,6 +610479,91 @@
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 3,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 1,
+                "MIXED_OR_UNAVAILABLE": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 3,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 4
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 4
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 2
+                  },
+                  "median_value": -14996407.737172
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 4
+                  },
+                  "median_value": 62993553.029819
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 38498157.571185
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 3
+                  },
+                  "median_value": 0.006509
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 4
+                  },
+                  "median_value": 2.0377
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 4,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 4
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 4
+                  },
+                  "median_value": 3.5579
+                }
               },
               "median_close_displacement_from_tp1_r": -0.766206,
               "median_post_tp1_mfe_r": 0.198416,
@@ -608329,6 +610578,20 @@
                 "MIXED": 5,
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 7
+                },
+                "spot_1h": {
+                  "UNKNOWN": 7
+                },
+                "futures_15m": {
+                  "UNKNOWN": 7
+                },
+                "futures_1h": {
+                  "UNKNOWN": 7
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 1,
@@ -608338,6 +610601,92 @@
                 "ALIGNED": 2,
                 "MIXED_OR_UNKNOWN": 4,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 5,
+                "MIXED_OR_UNAVAILABLE": 2
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 6,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 7
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 7
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 5764188.7537
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 5
+                  },
+                  "median_value": 14329774.226435
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 3,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 50115085.761249
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 6
+                  },
+                  "median_value": 0.002755
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 1.9379
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 7,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 7
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 7
+                  },
+                  "median_value": 2.6232
+                }
               },
               "median_close_displacement_from_tp1_r": 0.026632,
               "median_post_tp1_mfe_r": 0.449086,
@@ -608350,11 +610699,105 @@
               "flow_alignment_state_counts": {
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 1
+                },
+                "spot_1h": {
+                  "UNKNOWN": 1
+                },
+                "futures_15m": {
+                  "UNKNOWN": 1
+                },
+                "futures_1h": {
+                  "UNKNOWN": 1
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 1
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1
+              },
+              "daily_bias_counts": {
+                "BULLISH": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 1
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 1
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 8444435.7216
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 15893983.330661
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 92951784.0238
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 0.005841
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.9917
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 1,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 1
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 1
+                  },
+                  "median_value": 1.764
+                }
               },
               "median_close_displacement_from_tp1_r": -0.64411,
               "median_post_tp1_mfe_r": 0.316127,
@@ -608368,12 +610811,110 @@
                 "ALL_KNOWN_LANES_SUPPORT": 1,
                 "OPPOSITION_MAJORITY": 5
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 6
+                },
+                "spot_1h": {
+                  "UNKNOWN": 6
+                },
+                "futures_15m": {
+                  "UNKNOWN": 6
+                },
+                "futures_1h": {
+                  "UNKNOWN": 6
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 6
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 4,
                 "MIXED_OR_UNKNOWN": 2
+              },
+              "daily_bias_counts": {
+                "BEARISH": 2,
+                "MIXED_OR_UNAVAILABLE": 4
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 6
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 6
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 6
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 5,
+                    "POSITIVE": 1
+                  },
+                  "median_value": -21900223.701897
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 5,
+                    "POSITIVE": 1
+                  },
+                  "median_value": -12882154.273938
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 2,
+                    "POSITIVE": 4
+                  },
+                  "median_value": 17093361.31665
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 0.00956
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.0103
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 6,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 6
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 6
+                  },
+                  "median_value": 2.2893
+                }
               },
               "median_close_displacement_from_tp1_r": -0.494124,
               "median_post_tp1_mfe_r": 0.153977,
@@ -608400,12 +610941,108 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 1
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 2
+                },
+                "spot_1h": {
+                  "UNKNOWN": 2
+                },
+                "futures_15m": {
+                  "UNKNOWN": 2
+                },
+                "futures_1h": {
+                  "UNKNOWN": 2
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 2
               },
               "structure_4h_side_alignment_counts": {
                 "ALIGNED": 1,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 1,
+                "MIXED_OR_UNAVAILABLE": 1
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 2
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 2
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 2
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 1
+                  },
+                  "median_value": 10412884.347339
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 26255965.532145
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 77637389.961935
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 0.006315
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 2.0265
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 2,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 2
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 2
+                  },
+                  "median_value": 3.56525
+                }
               },
               "median_close_displacement_from_tp1_r": -1.177554,
               "median_post_tp1_mfe_r": 0.579286,
@@ -608419,6 +611056,20 @@
                 "OPPOSITION_MAJORITY": 1,
                 "SUPPORT_MAJORITY": 2
               },
+              "flow_lane_sign_counts": {
+                "spot_15m": {
+                  "UNKNOWN": 3
+                },
+                "spot_1h": {
+                  "UNKNOWN": 3
+                },
+                "futures_15m": {
+                  "UNKNOWN": 3
+                },
+                "futures_1h": {
+                  "UNKNOWN": 3
+                }
+              },
               "structure_1h_side_alignment_counts": {
                 "ALIGNED": 1,
                 "MIXED_OR_UNKNOWN": 2
@@ -608426,6 +611077,91 @@
               "structure_4h_side_alignment_counts": {
                 "MIXED_OR_UNKNOWN": 2,
                 "OPPOSED": 1
+              },
+              "daily_bias_counts": {
+                "BEARISH": 3
+              },
+              "crowding_risk_counts": {
+                "LONG_CROWDING_RISK": 2,
+                "NO_EXTREME_CROWDING_DETECTED": 1
+              },
+              "funding_direction_counts": {
+                "UNKNOWN": 3
+              },
+              "top_trader_ratio_agreement_counts": {
+                "True": 3
+              },
+              "market_metric_summary": {
+                "open_interest_delta_15m": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 4421819.41286
+                },
+                "open_interest_delta_1h": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 2503558.2839
+                },
+                "open_interest_delta_4h": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 1854856.075397
+                },
+                "funding_rate_percent": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "NEGATIVE": 1,
+                    "POSITIVE": 2
+                  },
+                  "median_value": 0.003652
+                },
+                "top_trader_positions_ratio": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 3
+                  },
+                  "median_value": 2.0001
+                },
+                "top_trader_accounts_ratio": {
+                  "as_of_usable_count": 3,
+                  "missing_or_not_as_of_count": 0,
+                  "status_counts": {
+                    "PARSED": 3
+                  },
+                  "sign_counts": {
+                    "POSITIVE": 3
+                  },
+                  "median_value": 2.7106
+                }
               },
               "median_close_displacement_from_tp1_r": -1.060313,
               "median_post_tp1_mfe_r": 0.566056,
