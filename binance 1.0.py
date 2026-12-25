@@ -32720,7 +32720,6 @@ class App:
         lines = [
             f"REPLAY COMPLETE · {metadata.get('selected_start_utc')} → {metadata.get('selected_end_utc')}",
             f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
-            + ("Chart Replay: " + str((result.get("files") or {}).get("chart_html_path") or "not generated") + " · ")
             + f"Pre-breakout watches: {summary.get('pre_breakout_watch_events', 0)} · "
             f"New breakouts: {summary.get('breakout_detected_events', summary.get('breakout_events', 0))} "
             f"(Early: {(summary.get('breakout_detection_state_counts') or {}).get('EARLY_BREAKOUT', 0)}, "
