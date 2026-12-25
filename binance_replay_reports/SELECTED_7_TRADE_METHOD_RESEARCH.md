@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.9`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_1.0`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
@@ -1250,3 +1250,96 @@ The 1M candidate-edge break/reclaim alone is not a safe exit trigger. Several se
 - 1M OHLC cannot reveal intraminute trade ordering, executable quote, spread, slippage or exchange fills.
 - No verified exchange fills are present.
 - No Replay rerun, no JSON/CSV/HTML rebuild, and no Decision Engine V2.0.2 or Entry/Stop/TP/live-authority changes. This is a research-report addition only.
+
+
+---
+
+## U. Runtime feasibility audit for a live 1M Risk Watcher — 2026-12-26
+
+### U1. Source-code audit
+
+This is a code-path inspection of the current repository, not a claim that the desktop app or local Windows database was run in this session.
+
+| Capability | Existing implementation | Finding |
+|---|---|---|
+| Binance USD-M Futures 1M archive | `binance_market_collector.py` registers `FUTURES:1m`; Spot 1M is also registered. | Available in the local Collector. |
+| Closed-candle filtering | Collector normalizes Binance `close_time_ms` and saves only when `close_time_ms < now_ms`; watermark/gap tracking is present. | Good base for closed-only data, but current time is local `now_ms`. |
+| Collector cadence | `RUN_LOCAL_COLLECTOR_Binance_1.0.bat` invokes one collection process. The app's SYNC DATA action likewise launches one Collector cycle. | No continuous one-minute watcher is present. |
+| GitHub workflow | `.github/workflows/collect-binance-market-data.yml` explicitly says it does not call Binance APIs; collection is intended to run on the user's Windows machine. | GitHub Actions is not the live data collector. |
+| AUTO ANALYZE | Main app default interval is 5 minutes (configurable from 1 to 1,440 minutes). Each cycle captures the current Heatmap and performs the broader analysis. | This is not a dedicated closed-1M risk monitor. |
+| Existing 1M API use in the app | The main app fetches Spot/Futures 1M klines for Flow calculations and a Futures 1M fallback for Taker Delta. | These candles are currently consumed as Flow inputs, not as a persistent active-trade risk state. |
+| Collector / AUTO concurrency | SYNC DATA refuses to start while AUTO is enabled; Collector also disables Analyze, AUTO and Replay while it runs. | The full Collector cannot be repurposed as a concurrent minute-by-minute monitor. |
+| Decision Engine | V2 consumes closed OHLC and produces the current candidate/plan; the Replay path is timestamp-bounded. | No separate live 1M Risk Watcher is wired into the engine or UI. |
+| Actual fills | Selected-7 Replay has zero verified exchange fills; the current market-data path is read-only. | A planned Entry can provide proxy R, but actual position R requires a real fill supplied separately. |
+
+Relevant source versions inspected:
+- `binance_market_collector.py` blob `c22f16ec181d8f86e16d7704c9c4a3c7bac6afe2`
+- `binance 1.0.py` blob `9179736e4689b78def093384529b25946100dd2b`
+- `binance_decision_engine.py` blob `01775ec7805cc03b001e1bc005773f040f6b0c4e`
+- `.github/workflows/collect-binance-market-data.yml` blob `34f81c44941e310827a319c7e475169ceafc6145`
+
+**Conclusion:** the data source and closed-1M archive already exist, but the live warning/decision state machine does not. Changing AUTO from five minutes to one minute would not solve this cleanly: AUTO includes Heatmap capture and full analysis, while the Collector and AUTO are mutually exclusive. The minute watcher should be a small independent observer, not another full Replay or Collector run.
+
+### U2. Preferred feed and close-time policy
+
+Use Binance USD-M Futures BTCUSDT 1M candles for stop-distance risk because the selected Entry/Stop plans and Replay OHLC path are USD-M Futures-based. Spot 1M may remain available as optional context, but must not replace Futures prices for this risk calculation.
+
+Preferred first implementation is a small REST observer:
+- Request `GET /fapi/v1/klines?symbol=BTCUSDT&interval=1m&limit=3` while at least one candidate/position is being watched.
+- Read exchange time from `GET /fapi/v1/time` and use the returned `serverTime` as the as-of clock; do not decide that a candle is closed from the Windows clock alone.
+- Accept a row only when its close time is strictly earlier than the exchange server time. Process each 1M open-time once, in chronological order.
+- Poll only while a watch is active (a modest 5-second REST cadence is an engineering starting point, not a validated trading parameter). On each response, backfill any missing minute before advancing the cursor.
+- If the expected minute is missing, duplicated inconsistently, or stale, show `DATA_GAP / DATA_STALE`; never interpret missing data as “no adverse move”.
+- Persist the last processed 1M close timestamp and each alert state so restarting the app does not repeat an old warning or silently skip a candle.
+
+Binance's current USD-M documentation defines the Futures Kline endpoint, the close-time field, and request weight by limit; for a limit below 100 the endpoint weight is 1. The separate Futures server-time endpoint returns `serverTime` with weight 1. References:
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Kline-Candlestick-Data
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Check-Server-Time
+
+A Futures Kline WebSocket is a later low-latency alternative: the official stream carries a closed flag `k.x` and updates the current candle at 250 ms. It requires reconnect/backfill handling and is not needed for the first REST version. This is a market-Kline stream, not the historical Force Order collection that was previously dropped:
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/Kline-Candlestick-Streams
+
+### U3. Proposed observer state machine (no order actions)
+
+The observer should be separate from `BINANCE_DECISION_ENGINE_V2`. It reads a V2 candidate/plan snapshot and closed Binance candles; it does not vote on or replace Entry authority.
+
+1. **ARMED:** a candidate has a stable setup ID, side, candidate extreme, planned Entry zone and original Stop. The observer waits for an Entry touch or a user-recorded actual fill before starting position-risk calculations.
+2. **EARLY_RISK_WATCH:** within the first post-candidate 15M window, a completed Futures 1M candle's adverse wick reaches 0.50R:
+   - LONG: `low <= entry - 0.50 * abs(entry - stop)`
+   - SHORT: `high >= entry + 0.50 * abs(entry - stop)`
+   Record whether the 1M close recovered inside 0.50R or also closed beyond the threshold. The alert timestamp is the candle close/availability time; OHLC cannot identify the exact intraminute crossing time.
+3. **15M_ACCEPTED:** a fully closed 15M candle closes strictly beyond the candidate extreme in the intended direction. This is a continuation-quality state, not an instruction to add size.
+4. **PENDING:** no 15M acceptance, but the first 15M close is better than -0.50R. Keep the original plan under its original Stop and observe the next closed 15M candle.
+5. **DEFENSIVE_REVIEW:** no 15M acceptance and the first post-candidate 15M close is at or below -0.50R adverse. Notify and display the remaining distance to the original Stop. Do not automatically close or modify an order.
+6. **ORIGINAL_STOP_TOUCHED:** a completed Futures 1M OHLC range reaches the original Stop. Report a price-level touch only; do not claim an exchange fill.
+
+Use `ACTUAL_FILL_R` only when the user supplies a real fill or an authorized account source provides it. Otherwise label the measure `PLANNED_ENTRY_PROXY_R`. Never present proxy R as the user's realized position P&L. The observer is alert-only and should not require Binance trading permissions or place/cancel orders.
+
+### U4. What the selected seven say about this implementation
+
+The selected-7 path study shows why the two stages must remain separate:
+- 09-Dec SHORT was the only case with a first-window adverse 1M wick beyond 0.50R (+0.523R at 11:17 UTC); its 1M close recovered to +0.333R adverse. The first 15M close later reached -0.844R without acceptance.
+- The other six selected cases did not touch 0.50R adverse wick during their first 15M window.
+- A warning must therefore not become an immediate exit. The 1M wick is a notification; the first closed 15M candle is the decision checkpoint.
+- The same sample does not validate 0.50R as a universal threshold or prove net expectancy. Keep it in shadow/notification mode until tested on a longer chronological holdout.
+
+### U5. Implementation order and acceptance tests
+
+Recommended build sequence:
+1. Build a standalone `risk_watch_observer.py` (or equivalent module) with no imports that mutate V2 Entry/Stop/TP authority.
+2. Feed it frozen V2 candidate snapshots and closed USD-M Futures 1M candles; keep the observer's own setup ID, state, cursor and timestamps.
+3. Add restart recovery, deduplication, gap/backfill, server-time synchronization and stale-feed status before showing any “safe/no warning” state.
+4. Run historical deterministic tests against the existing seven 1M paths, then forward shadow observation on new days. Include deliberately missing, duplicated, delayed and out-of-order minutes.
+5. Only after shadow validation, consider a compact dashboard status: `ARMED`, `EARLY RISK WATCH`, `PENDING`, `ACCEPTED`, `DEFENSIVE REVIEW`, `STOP PRICE TOUCHED`, or `DATA STALE`.
+
+Minimum no-lookahead acceptance checks:
+- No 1M candle is consumed before its close time is earlier than exchange server time.
+- Every minute is processed at most once and no missing minute is silently skipped.
+- The 15M decision is emitted only after the full 15M candle is closed.
+- Candidate edge, Entry and original Stop are frozen from the as-of candidate/plan snapshot; no later recalculation can rewrite an earlier warning.
+- A data gap/stale feed produces an unavailable state, not a neutral/green state.
+- Planned proxy R and actual-fill R are always distinguished.
+
+### U6. Status and limits
+
+This is an implementation-readiness report only. No source-code module or UI was changed; no local Windows app was run; no new market data was collected; no Replay engine rerun; no JSON/CSV/HTML chart rebuild; no V2.0.2, Entry, Stop, TP or live-authority change. The selected seven remain the only trade cases in this report.
