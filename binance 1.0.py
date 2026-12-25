@@ -35053,9 +35053,22 @@ class App:
                 for tf in ("1d", "4h", "1h", "15m")
             )
         )
-        self.trade_setup_vars["reason"].set(
-            "V2: " + str(entry_decision_v2.get("reason") or trend_v2.get("state") or "No active setup")
+        shadow_profile = display_plan_v2.get("entry_context_shadow_profile") or {}
+        shadow_state = str(shadow_profile.get("profile_state") or "").strip().upper()
+        shadow_labels = {
+            "FLOW_AND_1H_SUPPORT": "SHADOW Flow+1H",
+            "FLOW_ONLY_SUPPORT": "SHADOW Flow / 1H not aligned",
+            "STRUCTURE_1H_ONLY_SUPPORT": "SHADOW 1H / Flow not supportive",
+            "NEITHER_SUPPORT": "SHADOW no joint support",
+            "INSUFFICIENT_CONTEXT": "SHADOW context incomplete",
+        }
+        reason_text = "V2: " + str(
+            entry_decision_v2.get("reason") or trend_v2.get("state") or "No active setup"
         )
+        shadow_label = shadow_labels.get(shadow_state)
+        if shadow_label:
+            reason_text += " · " + shadow_label + " (diagnostic only)"
+        self.trade_setup_vars["reason"].set(reason_text)
         watch = report.get("near_liquidity_watch") or {}
         if hasattr(self, "near_liquidity_watch_var"):
             self.near_liquidity_watch_var.set(
