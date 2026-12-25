@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.6`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.7`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
@@ -1083,3 +1083,43 @@ Do not exit solely on a 1M reclaim, do not require confirmation on the first pos
 - No Decision Engine V2.0.2, candidate eligibility, Entry, Stop, TP, or live-authority behavior changed.
 - No chart, JSON or CSV was rebuilt; only this research report was updated.
 - Zero verified exchange fills are available. Results are OHLC path observations, not executable net P&L. The seven cases are a selected development sample; the candidate risk band and acceptance workflow require chronological out-of-sample validation before any implementation.
+
+
+---
+
+## R. First post-candidate 15M risk-location sensitivity — 2026-12-26
+
+### R1. Seven-case audit
+
+This section reuses only the first post-candidate 15M close measurements in Addendum Q. It does not add candidates, alter the original Entry/Stop, or simulate a new fill.
+
+| Setup | First 15M close state | Mark-to-market R | Review at -0.50R? | Review at -0.75R? |
+|---|---|---:|---|---|
+| 27 Nov SHORT | Not accepted; modestly favourable | +0.064R | No | No |
+| 30 Nov 04:14 SHORT | Accepted | +0.215R | No | No |
+| 30 Nov 13:44 SHORT | Accepted | +0.148R | No | No |
+| 05 Dec LONG | Not accepted; modestly adverse | -0.151R | No | No |
+| 09 Dec SHORT | Not accepted; sharply adverse | -0.844R | Yes | Yes |
+| 10 Dec SHORT | Accepted | +0.304R | No | No |
+| 16 Dec LONG | Accepted | +0.600R | No | No |
+
+### R2. What the sensitivity says — and does not say
+
+- In this selected seven-case sample, a **diagnostic review flag** requiring both (a) no closed-15M acceptance beyond the candidate edge and (b) first-close mark-to-market at or below -0.50R or -0.75R identifies only 09-Dec.
+- The same flag does not trigger on 27-Nov (+0.064R) or 05-Dec (-0.151R), the two non-accepted first closes that later developed further. This is the key reason to combine acceptance state with adverse R-location rather than exit on a failed first close alone.
+- A -1.00R threshold would not flag the 09-Dec first close because it was -0.844R at that timestamp; the Stop was reached on the following 1M path. Therefore the review band must be tested before the original Stop, not after it.
+- The seven selected cases cannot validate either -0.50R or -0.75R as an optimal threshold. They are candidate values for chronological out-of-sample testing only.
+
+### R3. Provisional shadow-state specification
+
+At the first closed 15M candle after the candidate:
+
+1. **ACCEPTED:** close is strictly beyond the candidate extreme in the trade direction. Keep the original plan; record acceptance for continuation / runner analysis.
+2. **PENDING:** no acceptance and mark-to-market is better than -0.50R. Keep the original Stop and observe the next closed 15M candle; do not force an exit merely because the first close failed.
+3. **DEFENSIVE REVIEW:** no acceptance and mark-to-market is at or below -0.50R. Flag for a risk-management study; compare -0.50R and -0.75R review bands in a chronological holdout. This is not an automatic exit, stop adjustment, or production rule.
+
+Keep the original Entry, Stop and TP untouched during this shadow test. The audit must record the state using only information available at that 15M close, then measure subsequent OHLC path separately. A future close must never be used to relabel the earlier state.
+
+### R4. Status
+
+Research-only addition to the selected-7 report. No Replay rerun, no chart/JSON/CSV rebuild, no Decision Engine V2.0.2 change, and no Entry/Stop/TP or live-authority change. Outcomes remain estimated OHLC observations with zero verified exchange fills and no full transaction-cost model.
