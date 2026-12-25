@@ -217,6 +217,102 @@ def event_value(row: dict | None, *keys: str) -> str:
             return value
     return "—"
 
+def build_candidate_tests(candles: list[dict]) -> list[dict]:
+    """Replay two 1m SHORT hypotheses without using post-trigger data for Entry.
+
+    The trigger is a closed 1m candle closing below the immediately prior
+    1m candle's low, after a lower high beneath the first 51k peak. Entry is
+    the next 1m candle open. A common fixed 51,250 stop is used for comparison;
+    this is a diagnostic assumption, not an optimized or live risk parameter.
+    """
+    by_time = {int(c["t"]): i for i, c in enumerate(candles)}
+    primary_t = ms(parse_utc("2026-12-09T17:11:00+00:00"))
+    primary_i = by_time.get(primary_t)
+    if primary_i is None:
+        return []
+    primary = candles[primary_i]
+    stop = 51_250.0
+    specs = [
+        {
+            "id": "A",
+            "label": "First-peak breakdown",
+            "signal": "2026-12-09T17:18:00+00:00",
+            "lower_high": "2026-12-09T17:16:00+00:00",
+            "description": "Breakdown after the first 51k rejection",
+        },
+        {
+            "id": "B",
+            "label": "Second-peak retest failure",
+            "signal": "2026-12-09T18:57:00+00:00",
+            "lower_high": "2026-12-09T18:55:00+00:00",
+            "description": "Retest just below the first peak, then 1m breakdown",
+        },
+    ]
+    results = []
+    for spec in specs:
+        signal_t = ms(parse_utc(spec["signal"]))
+        lower_high_t = ms(parse_utc(spec["lower_high"]))
+        signal_i = by_time.get(signal_t)
+        lower_high_i = by_time.get(lower_high_t)
+        if signal_i is None or lower_high_i is None or signal_i <= 0 or signal_i + 1 >= len(candles):
+            continue
+        signal = candles[signal_i]
+        previous = candles[signal_i - 1]
+        lower_high = candles[lower_high_i]
+        entry_bar = candles[signal_i + 1]
+        entry = float(entry_bar["o"])
+        risk = stop - entry
+        if risk <= 0:
+            continue
+        tp1 = entry - risk
+        tp2 = entry - 2 * risk
+        post = candles[signal_i + 1:]
+
+        def first_touch(field: str, level: float, predicate) -> dict | None:
+            return next((c for c in post if predicate(float(c[field]), level)), None)
+
+        tp1_bar = first_touch("l", tp1, lambda value, level: value <= level)
+        tp2_bar = first_touch("l", tp2, lambda value, level: value <= level)
+        stop_bar = first_touch("h", stop, lambda value, level: value >= level)
+        max_high_bar = max(post, key=lambda c: float(c["h"]))
+        min_low_bar = min(post, key=lambda c: float(c["l"]))
+        after_tp1 = []
+        if tp1_bar:
+            tp1_index = next(i for i, c in enumerate(post) if c["t"] == tp1_bar["t"])
+            after_tp1 = post[tp1_index + 1:]
+        max_high_after_tp1 = max((float(c["h"]) for c in after_tp1), default=None)
+        results.append({
+            **spec,
+            "signal_bar": signal,
+            "previous_bar": previous,
+            "lower_high_bar": lower_high,
+            "primary_peak_bar": primary,
+            "entry_bar": entry_bar,
+            "entry": entry,
+            "stop": stop,
+            "risk": risk,
+            "tp1": tp1,
+            "tp2": tp2,
+            "trigger_pass": float(signal["c"]) < float(previous["l"]),
+            "lower_high_pass": float(lower_high["h"]) < float(primary["h"]),
+            "break_below_usd": float(previous["l"]) - float(signal["c"]),
+            "tp1_bar": tp1_bar,
+            "tp2_bar": tp2_bar,
+            "stop_bar": stop_bar,
+            "max_high": float(max_high_bar["h"]),
+            "max_high_time": int(max_high_bar["t"]),
+            "min_low": float(min_low_bar["l"]),
+            "min_low_time": int(min_low_bar["t"]),
+            "mae_r": max(0.0, float(max_high_bar["h"]) - entry) / risk,
+            "mfe_r": max(0.0, entry - float(min_low_bar["l"])) / risk,
+            "max_high_after_tp1": max_high_after_tp1,
+            "breakeven_after_tp1_touched": (
+                max_high_after_tp1 is not None and max_high_after_tp1 >= entry
+            ),
+            "post_entry_bars": len(post),
+        })
+    return results
+
 
 def build_svg(candles: list[dict], events: list[dict]) -> tuple[str, dict]:
     width, height = 1600, 760
@@ -319,7 +415,7 @@ def build_svg(candles: list[dict], events: list[dict]) -> tuple[str, dict]:
     return "".join(parts), stats
 
 
-def build_html(candles: list[dict], events: list[dict], stats: dict, output: Path) -> None:
+def build_html(candles: list[dict], events: list[dict], stats: dict, candidate_tests: list[dict], output: Path) -> None:
     svg, chart_stats = build_svg(candles, events)
     expected = int((ms(END) - ms(START)) / 60_000)
     actual = len(candles)
@@ -370,6 +466,46 @@ def build_html(candles: list[dict], events: list[dict], stats: dict, output: Pat
         f"{actual:,}/{expected:,} minute candles; {missing:,} missing minute(s). "
         "Missing minutes are shown as gaps, not synthetically filled."
     )
+    candidate_rows = []
+    for test in candidate_tests:
+        trigger_state = "PASS" if test["trigger_pass"] and test["lower_high_pass"] else "FAIL"
+        tp1_time = fmt_time(int(test["tp1_bar"]["t"])) if test["tp1_bar"] else "Not touched"
+        tp2_time = fmt_time(int(test["tp2_bar"]["t"])) if test["tp2_bar"] else "Not touched"
+        stop_time = fmt_time(int(test["stop_bar"]["t"])) if test["stop_bar"] else "Not touched"
+        signal_note = (
+            f'Close {fmt_num(float(test["signal_bar"]["c"]))} '
+            f'< prior low {fmt_num(float(test["previous_bar"]["l"]))} '
+            f'by {fmt_num(float(test["break_below_usd"]))}'
+        )
+        high_note = (
+            f'{fmt_num(float(test["lower_high_bar"]["h"]))} '
+            f'< first peak {fmt_num(float(test["primary_peak_bar"]["h"]))}'
+        )
+        candidate_rows.append(
+            "<tr>"
+            f'<td><b>{html.escape(test["id"])} · {html.escape(test["label"])}</b><br><small>{html.escape(trigger_state)}</small></td>'
+            f'<td>{html.escape(fmt_time(int(test["signal_bar"]["t"])))}<br>{html.escape(signal_note)}<br><small>Lower high: {html.escape(high_note)}</small></td>'
+            f'<td>{html.escape(fmt_time(int(test["entry_bar"]["t"])))}<br><b>{fmt_num(float(test["entry"]))}</b></td>'
+            f'<td>{fmt_num(float(test["stop"]))}<br><small>Common fixed stop</small></td>'
+            f'<td>{fmt_num(float(test["tp1"]))}<br><small>{html.escape(tp1_time)}</small></td>'
+            f'<td>{fmt_num(float(test["tp2"]))}<br><small>{html.escape(tp2_time)}</small></td>'
+            f'<td>{float(test["mae_r"]):.3f}R</td>'
+            f'<td>{float(test["mfe_r"]):.3f}R<br><small>window low {fmt_num(float(test["min_low"]))}</small></td>'
+            f'<td>{html.escape(stop_time)}</td>'
+            "</tr>"
+        )
+    candidate_html = f"""<section class="card">
+<h2>1m SHORT trigger hypotheses · retrospective path test</h2>
+<p class="note">Shared trigger rule: after a lower high beneath the first 1m peak, a closed 1m candle must close below the immediately prior 1m candle's low. Entry is the next 1m candle open. Both candidates use the same fixed stop at 51,250 (145.6 USD above the 1m primary high 51,104.4); TP1 = 1R and TP2 = 2R. The stop is a transparent test assumption, not an optimized parameter or an Engine signal.</p>
+<table style="min-width:1450px">
+<thead><tr><th>Candidate</th><th>Closed 1m trigger</th><th>Next-minute Entry</th><th>SL</th><th>TP1 · time first touched</th><th>TP2 · time first touched</th><th>MAE</th><th>MFE</th><th>SL first touched</th></tr></thead>
+<tbody>{''.join(candidate_rows)}</tbody>
+</table>
+<p class="note"><b>Risk-management difference:</b> Candidate A reaches TP1 first, but price later revisits the 51,069.8 lower high; a runner stop moved to Entry immediately after TP1 would be hit before TP2. Candidate B reaches TP1 only shortly before TP2 and does not revisit Entry after TP1 within this audit window. Do not generalize either observation into a universal break-even rule.</p>
+<p class="note"><b>15m context:</b> At 18:44 the Replay row has 4/4 bearish Flow lanes, Early = WAIT_RETEST and Confirmed = WAIT_TRIGGER. Candidate B's 1m trigger occurs at 18:57, but the 18:59 Replay row still closes at 50,898.2, marks the prior reversal event STALE and both Early/Confirmed INVALIDATED, with no selected Entry. At 19:14 all four Flow lanes are bearish but the price move is already underway. Candidate A occurs earlier, when Flow is not as aligned (17:29 is 3/4 bearish). This supports a 15m context + 1m trigger hypothesis, not a direct Engine substitution.</p>
+<p class="note"><small>MAE/MFE are measured from next-minute Entry through the end of this 1m window. OHLC threshold touches are not verified exchange fills; fees, spread, slippage, latency, queue position and partial fills are excluded. If a 1m candle were to touch both Stop and a target, intrabar ordering would need a conservative fill rule. No such Stop touch occurs in either tested path.</small></p>
+</section>"""
+
     warning = ""
     if missing > max(5, expected * 0.01):
         warning = '<p class="warning">Coverage gap exceeds 1% or 5 minutes. Treat the path as incomplete.</p>'
@@ -400,7 +536,7 @@ svg{{width:100%;height:auto;display:block}}
 </head>
 <body>
 <h1>BTCUSDT · 51k reversal audit</h1>
-<p class="sub">Diagnostic-only · 2026-12-09 12:00 to 2026-12-10 03:00 UTC · Binance USD-M Futures 1m database candles</p>
+<p class="sub">Diagnostic-only · 2026-12-09 12:00 to 2026-12-10 03:00 UTC · Binance USD-M Futures public API 1m candles</p>
 <section class="card stats">
 <div class="stat"><small>1m high</small><b>{fmt_num(high["h"])}</b><small>{html.escape(fmt_time(high["t"]))}</small></div>
 <div class="stat"><small>Low after high</small><b>{fmt_num(post_peak_low["l"])}</b><small>{html.escape(fmt_time(post_peak_low["t"]))}</small></div>
@@ -422,6 +558,7 @@ svg{{width:100%;height:auto;display:block}}
 <tbody>{''.join(rows_html)}</tbody>
 </table>
 </section>
+{candidate_html}
 <section class="card">
 <h2>Interpretation boundaries</h2>
 <ul class="note">
@@ -442,7 +579,8 @@ def main() -> None:
     candles = fetch_candles_from_api()
     replay_rows = read_replay_rows()
     events = make_event_records(replay_rows)
-    build_html(candles, events, {}, OUTPUT)
+    candidate_tests = build_candidate_tests(candles)
+    build_html(candles, events, {}, candidate_tests, OUTPUT)
     expected = int((ms(END) - ms(START)) / 60_000)
     missing = max(0, expected - len(candles))
     print(json.dumps({
