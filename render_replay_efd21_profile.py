@@ -15,6 +15,7 @@ import io
 import json
 import math
 import re
+from xml.etree import ElementTree as ET
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
@@ -7856,6 +7857,60 @@ def _self_test_chart_candle_scope_audit() -> None:
 
 
 
+def _sanitize_svg_xml_document(svg_text: str) -> tuple[str, dict]:
+    """Remove misplaced XML declarations/BOMs and validate a standalone SVG document."""
+    original = str(svg_text or "")
+    had_utf8_bom = original.startswith("\ufeff")
+    declaration_count_before = len(re.findall(r"<\?xml\b.*?\?>", original, flags=re.IGNORECASE | re.DOTALL))
+    normalized = original.lstrip("\ufeff \t\r\n")
+    normalized = re.sub(
+        r"<\?xml\b.*?\?>",
+        "",
+        normalized,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    normalized = normalized.lstrip("\ufeff \t\r\n")
+
+    if not normalized.startswith("<svg"):
+        raise ValueError("TP-success SVG must start directly with the <svg> root element.")
+    if re.search(r"<\?xml\b", normalized, flags=re.IGNORECASE):
+        raise ValueError("TP-success SVG still contains an XML declaration after sanitization.")
+
+    try:
+        root = ET.fromstring(normalized)
+    except ET.ParseError as exc:
+        raise ValueError(f"TP-success SVG is not well-formed XML: {exc}") from exc
+
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        raise ValueError(f"Unexpected TP-success SVG root element: {root.tag!r}")
+
+    return normalized, {
+        "status": "PASS",
+        "root_element_at_document_start": True,
+        "leading_utf8_bom_removed": had_utf8_bom,
+        "misplaced_xml_declarations_removed": declaration_count_before,
+        "remaining_xml_declaration_count": 0,
+        "xml_well_formed": True,
+        "root_element": "svg",
+    }
+
+
+def _self_test_svg_xml_sanitization() -> None:
+    """Regression test for the browser error: XML declaration is only valid at document start."""
+    malformed = (
+        "\ufeff \n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><!-- test -->"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "</svg>"
+    )
+    cleaned, audit = _sanitize_svg_xml_document(malformed)
+    assert cleaned.startswith("<svg"), cleaned[:80]
+    assert "<?xml" not in cleaned.lower(), cleaned[:160]
+    assert audit["misplaced_xml_declarations_removed"] == 2, audit
+    assert ET.fromstring(cleaned).tag == "{http://www.w3.org/2000/svg}svg"
+
+
 def build_tp_success_only_svg(report: dict, csv_text: str) -> tuple[str, dict]:
     """Build a static 4H SVG containing only setups that reached TP1.
 
@@ -8184,7 +8239,9 @@ def build_tp_success_only_svg(report: dict, csv_text: str) -> tuple[str, dict]:
             "TP2* marks a same-1M-candle TP1/TP2 touch with unknown intrabar ordering."
         ),
     }
-    return "".join(svg), audit
+    svg_text, svg_xml_audit = _sanitize_svg_xml_document("".join(svg))
+    audit["xml_document_audit"] = svg_xml_audit
+    return svg_text, audit
 
 
 def _self_test_tp_success_only_svg() -> None:
@@ -8241,6 +8298,10 @@ def _self_test_tp_success_only_svg() -> None:
     assert "STOP_EXCLUDED" not in svg
     assert "TP2_LONG" in svg and "TP1_ONLY_SHORT" in svg
     assert "TP2 reached" in svg and "Verified exchange fills: 0" in svg
+    assert svg.startswith("<svg"), svg[:80]
+    assert "<?xml" not in svg.lower(), svg[:160]
+    assert ET.fromstring(svg).tag == "{http://www.w3.org/2000/svg}svg"
+    _self_test_svg_xml_sanitization()
 
 
 def main() -> None:
