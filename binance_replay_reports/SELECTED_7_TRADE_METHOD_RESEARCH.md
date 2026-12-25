@@ -659,3 +659,78 @@ Interpretation: this two-stage condition avoids the two observed premature 1H ex
 - Keep Policy C only as a research candidate: a retest is a warning, while the next completed 1H close determines whether the adverse reclaim persists.
 - Continue to use TP1/TP2 and the original Stop as the baseline. No change to Engine V2.0.2, candidate eligibility, Entry, Stop, TP, or signal authority.
 - The next meaningful validation requires additional independent reversal episodes and a longer post-TP1 horizon, with exact same-candle sequencing and execution costs modeled. The seven selected cases remain the fixed development sample, not an out-of-sample validation set.
+
+
+---
+
+## L. Extended post-Entry path through the latest Replay cutoff and runner protection — 2026-12-25
+
+### L1. Data window extension
+
+The original selected chart exports 480 closed 1M candles (8 hours) per setup. This addendum extends each path using those same 1M candles, followed by closed 15M Replay CSV bars strictly after the final exported 1M candle, through **2026-12-25 12:59:59.999 UTC**.
+
+The continuation is lower-resolution than the initial path. Any event after the 8-hour 1M window is timestamped to a 15M close, not described as a one-minute fill. The 15M CSV has 2,932 rows and its integrity audit remains PASS. The 1H close test reconstructs each hour from four consecutive completed 15M bars and only uses the completed hourly close.
+
+### L2. Revised first target/stop sequence
+
+The original 8-hour labels were incomplete for some setups. Extending the path changes two cases that were previously TP1-only/unresolved:
+
+| Setup UTC | Side | First TP1 | First TP2 | Stop sequence | Extended result |
+|---|---|---|---|---|---|
+| 27 Nov 08:44 | SHORT | 14:38 (1M) | 14:42 (1M) | No earlier Stop | TP2 |
+| 30 Nov 04:14 | SHORT | 12:08 (1M) | 14:29 (15M) | No Stop before TP2 | TP2; beyond original 8h window |
+| 30 Nov 13:44 | SHORT | 19:18 (1M) | Dec 03 05:44 (15M), but only after Stop | Original SL crossed Dec 01 02:29 (15M); a 1H close back above Entry occurred earlier, Nov 30 22:59 | TP1, then runner protection; later TP2 is not a valid trade outcome |
+| 05 Dec 13:44 | LONG | Dec 06 12:29 (15M) | Dec 06 12:44 (15M) | No earlier Stop | TP2; beyond original 8h window |
+| 09 Dec 11:14 | SHORT | — | — | SL at 11:30 (1M), before TP1 | Stop before TP1 |
+| 10 Dec 20:44 | SHORT | 23:00 (1M) | Dec 11 03:00 (1M) | No Stop before TP2 | TP2 |
+| 16 Dec 18:44 | LONG | Dec 17 00:34 (1M) | Dec 17 01:36 (1M) | No Stop before TP2 | TP2 |
+
+**Extended classification: five cases reached TP2 before a valid protective exit; one reached TP1 and then required runner protection before TP2; one stopped before TP1.** The later Dec 03 TP2 touch on the 30-Nov 13:44 SHORT is excluded because the position would already have exited after the earlier Stop/close-based invalidation.
+
+### L3. Runner policy tested: 1H close-based break-even protection
+
+After TP1:
+- Realize 50% at TP1.
+- Do not exit the remaining 50% on an intrabar wick back through Entry.
+- Exit the runner only if a **completed 1H candle closes back through the estimated Entry price against the position**, provided TP2 has not already been touched.
+- If TP2 is touched first, exit the remaining 50% at TP2.
+- The original Stop remains active before TP1.
+
+Why use an hourly close instead of a wick stop:
+- On 10-Dec SHORT, a 1M wick crossed the Entry/BE price at 00:58, but the completed 1H candle did not close above Entry. Price subsequently reached TP2 at 03:00. A wick-triggered BE stop would have removed the runner before TP2.
+- On 30-Nov 13:44 SHORT, the first completed 1H close back above Entry occurred at 22:59, at 59,309.9 versus Entry 59,250.6. This was before the original Stop touch at 02:29 on Dec 01, so the runner exited at about -0.086R on that half instead of -1R.
+
+### L4. Paired gross-R comparison over the extended path
+
+Assumption: 50% exits at TP1; the remaining 50% exits at TP2, at the original Stop if crossed first, or under the close-based BE rule. No fees, spread, slippage, funding, partial fills or verified exchange fills are included.
+
+| Setup | Original Stop / TP2 baseline | 1H close-based BE before TP2 |
+|---|---:|---:|
+| 27 Nov SHORT | +2.9385R | +2.9385R |
+| 30 Nov 04:14 SHORT | +3.6767R | +3.6767R |
+| 30 Nov 13:44 SHORT | +0.2626R | +0.7195R |
+| 05 Dec LONG | +2.8726R | +2.8726R |
+| 09 Dec SHORT | -1.0000R | -1.0000R |
+| 10 Dec SHORT | +2.8368R | +2.8368R |
+| 16 Dec LONG | +2.8282R | +2.8282R |
+| **Total / mean** | **+14.4154R / +2.0593R** | **+14.8723R / +2.1246R** |
+
+The observed improvement is **+0.4569R total** across the seven paths, entirely from protecting the 30-Nov 13:44 runner earlier than its original Stop. The other six cases are unchanged: five reached TP2 before the close-based BE invalidation, and 09-Dec stopped before TP1.
+
+### L5. 1H swing-pivot trailing comparison
+
+A second shadow policy was tested: after TP1, trail behind the latest as-of-confirmed 1H swing pivot using a two-left/two-right pivot rule. If TP2 is reached first, take 25% at TP2 and keep 25% as a runner; if the pivot trail triggers before TP2, close the full remaining 50%.
+
+This produced approximately **+13.427R total / +1.918R mean**, below the static TP1/TP2 baseline of +14.4154R. The main giveback occurred on the 30-Nov 04:14, 10-Dec and 16-Dec paths, where the trail allowed more retracement than simply taking TP2. This sample does not support replacing TP2 with a 1H pivot runner as the default.
+
+### L6. Current best working method from these seven paths
+
+**Before TP1:** keep the original Stop; do not widen it.
+
+**At TP1:** realize the planned partial. Do not move the runner to an intrabar wick-triggered breakeven stop, because the 10-Dec path shows that this would have exited before TP2.
+
+**Between TP1 and TP2:** keep the runner toward TP2. Use a completed 1H close back through Entry as a protective invalidation only if it occurs before TP2. The 30-Nov 13:44 case is the selected example where this protects the remaining position.
+
+**At TP2:** realize the remaining planned target under the current plan. The seven-case comparison does not yet justify extending the whole runner beyond TP2 with a 1H pivot trail.
+
+This is the strongest current research hypothesis for this fixed seven-case sample. It is not statistically validated, is not independent out-of-sample evidence, and does not alter Engine V2.0.2, candidate eligibility, Entry, Stop, TP or live authority. All extended events beyond the first eight hours use 15M OHLC, not 1M tick/order data. The reported R figures are gross scenario calculations, not actual fills or net P&L.
