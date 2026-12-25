@@ -346,6 +346,55 @@ class DecisionEngineV2Tests(unittest.TestCase):
             "latest_intermediate_entry_candidate": candidate,
         }
 
+    def test_entry_context_shadow_profile_is_side_relative_and_non_authoritative(self):
+        structures = {
+            "15m": {"state": "BULLISH_HH_HL"},
+            "1h": {"state": "BULLISH_CHOCH"},
+            "4h": {"state": "BEARISH_LH_LL"},
+        }
+        aligned_flow = {
+            "spot_cvd_15m": "BULLISH",
+            "spot_cvd_1h": "BULLISH",
+            "futures_cvd_15m": "BULLISH",
+            "futures_cvd_1h": "BULLISH",
+        }
+        long_profile = V2_CORE._entry_context_shadow_profile(
+            "LONG", "REVERSAL_EARLY", structures, aligned_flow, "MIXED_OR_UNAVAILABLE",
+        )
+        self.assertEqual(long_profile["profile_state"], "FLOW_AND_1H_SUPPORT")
+        self.assertEqual(long_profile["flow_known_count"], 4)
+        self.assertEqual(long_profile["flow_support_count"], 4)
+        self.assertEqual(long_profile["structure_side_alignment"], {
+            "15m": "ALIGNED", "1h": "ALIGNED", "4h": "OPPOSED",
+        })
+        self.assertTrue(long_profile["diagnostic_only"])
+        self.assertFalse(long_profile["affects_candidate_eligibility"])
+        self.assertFalse(long_profile["affects_candidate_priority"])
+        self.assertFalse(long_profile["affects_entry_authority"])
+
+        short_profile = V2_CORE._entry_context_shadow_profile(
+            "SHORT", "REVERSAL_EARLY", structures, aligned_flow, "MIXED_OR_UNAVAILABLE",
+        )
+        self.assertEqual(short_profile["profile_state"], "NEITHER_SUPPORT")
+        self.assertEqual(short_profile["flow_state"], "CONFLICT")
+        self.assertEqual(short_profile["structure_side_alignment"]["1h"], "OPPOSED")
+
+        flow_only_profile = V2_CORE._entry_context_shadow_profile(
+            "LONG",
+            "BREAKOUT_EARLY",
+            {"1h": {"state": "RANGE_OR_MIXED"}},
+            {"spot_cvd_15m": "BULLISH"},
+            "MIXED_OR_UNAVAILABLE",
+        )
+        self.assertEqual(flow_only_profile["profile_state"], "FLOW_ONLY_SUPPORT")
+        self.assertEqual(flow_only_profile["flow_known_count"], 1)
+
+        unknown_profile = V2_CORE._entry_context_shadow_profile(
+            "LONG", "TREND", {}, {}, "MIXED_OR_UNAVAILABLE",
+        )
+        self.assertEqual(unknown_profile["profile_state"], "INSUFFICIENT_CONTEXT")
+        self.assertEqual(unknown_profile["status"], "INSUFFICIENT_CONTEXT")
+
     def test_major_wave_context_accepts_only_active_confirmed_counter_leg_intermediate(self):
         as_of = 1_700_100_000_000
         valid = V2_CORE._validated_major_wave_context(
@@ -827,6 +876,16 @@ class DecisionEngineV2Tests(unittest.TestCase):
         snapshot = self._reversal_snapshot(live_quote_valid=False)
         result = DecisionEngineV2.analyze(snapshot)
         decision = result["entry_decision"]
+        shadow = decision.get("entry_context_shadow") or {}
+        self.assertTrue(shadow.get("diagnostic_only"))
+        self.assertFalse(shadow.get("affects_candidate_eligibility"))
+        self.assertFalse(shadow.get("affects_candidate_priority"))
+        self.assertFalse(shadow.get("affects_entry_authority"))
+        self.assertIsInstance(shadow.get("selected_profile"), dict)
+        self.assertEqual(
+            decision["selected"]["plan"]["entry_context_shadow_profile"],
+            shadow["selected_profile"],
+        )
         self.assertEqual(decision["state"], "STRUCTURAL_CANDIDATE_REPLAY_ONLY")
         self.assertFalse(decision["live_execution_authorized"])
         self.assertFalse(result["audit"]["historical_fill_simulated"])
