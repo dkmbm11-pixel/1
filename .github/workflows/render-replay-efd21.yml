@@ -9,6 +9,7 @@ on:
       - "build_entry_execution_diagnostics.py"
       - "build_entry_location_guard_audit.py"
       - "build_reversal_pre_entry_timing_audit.py"
+      - "build_focus_window_replay_audit.py"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
       - ".github/workflows/render-replay-efd21.yml"
@@ -37,11 +38,13 @@ jobs:
 
       - name: Validate JSON audit builders
         run: |
-          python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py build_reversal_pre_entry_timing_audit.py
+          python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py build_reversal_pre_entry_timing_audit.py build_focus_window_replay_audit.py
+          python build_focus_window_replay_audit.py --self-test
           python render_replay_efd21_profile.py
           python build_entry_execution_diagnostics.py
           python build_entry_location_guard_audit.py
           python build_reversal_pre_entry_timing_audit.py
+          python build_focus_window_replay_audit.py
 
       - name: Publish enriched Replay JSON only (retry-safe)
         run: |
@@ -55,13 +58,14 @@ jobs:
             python build_entry_execution_diagnostics.py
             python build_entry_location_guard_audit.py
             python build_reversal_pre_entry_timing_audit.py
+            python build_focus_window_replay_audit.py
             git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.svg
             git rm -f --ignore-unmatch binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.png
             if git diff --cached --quiet; then
               echo "Replay JSON and static SVG chart already contain current diagnostics."
               exit 0
             fi
-            git commit -m "Publish JSON-only Replay diagnostics and remove chart HTML"
+            git commit -m "Publish focused UTC Replay diagnostics"
             if git push origin HEAD:main; then
               exit 0
             fi
