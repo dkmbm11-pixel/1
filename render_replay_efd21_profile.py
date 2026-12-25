@@ -3489,6 +3489,23 @@ def build_entry_tp_outcome_signature_audit(report: dict) -> dict:
         flow = flow_class(context)
         structure_1h = side_alignment(context.get("structure_1h"), side)
         structure_4h = side_alignment(context.get("structure_4h"), side)
+        shadow_profile = context.get("entry_context_shadow_profile")
+        shadow_profile = shadow_profile if isinstance(shadow_profile, dict) else {}
+        shadow_state = str(
+            context.get("entry_context_shadow_state")
+            or shadow_profile.get("profile_state")
+            or "NOT_CAPTURED"
+        ).strip().upper()
+        shadow_flow_state = str(
+            context.get("entry_context_shadow_flow_state")
+            or shadow_profile.get("flow_state")
+            or "NOT_CAPTURED"
+        ).strip().upper()
+        shadow_1h_alignment = str(
+            context.get("entry_context_shadow_1h_alignment")
+            or ((shadow_profile.get("structure_side_alignment") or {}).get("1h"))
+            or "NOT_CAPTURED"
+        ).strip().upper()
         known_flow = flow != "UNKNOWN"
         valid.append({
             "setup_id": setup_id,
@@ -3502,6 +3519,9 @@ def build_entry_tp_outcome_signature_audit(report: dict) -> dict:
             "structure_1h": structure_1h,
             "structure_4h": structure_4h,
             "flow_and_1h_support": flow == "SUPPORT" and structure_1h == "ALIGNED",
+            "entry_context_shadow_state": shadow_state,
+            "entry_context_shadow_flow_state": shadow_flow_state,
+            "entry_context_shadow_1h_alignment": shadow_1h_alignment,
             "sweep_reclaim": str(context.get("sweep_reclaim_evidence_state") or "UNKNOWN").strip().upper(),
             "reversal_event_type": str(context.get("reversal_event_type") or "UNKNOWN").strip().upper(),
             "event_age_15m_bars": int_value(context.get("reversal_event_age_15m_bars")),
@@ -3524,6 +3544,14 @@ def build_entry_tp_outcome_signature_audit(report: dict) -> dict:
         both = sum(1 for x in items if x["flow_and_1h_support"])
         event_age_known = [x for x in items if x["event_age_15m_bars"] is not None]
         sweep_known = [x for x in items if x["sweep_reclaim"] != "UNKNOWN"]
+        shadow_counts = {
+            state: sum(1 for x in items if x["entry_context_shadow_state"] == state)
+            for state in sorted({x["entry_context_shadow_state"] for x in items})
+        }
+        shadow_captured = [
+            x for x in items
+            if x["entry_context_shadow_state"] not in {"NOT_CAPTURED", "INSUFFICIENT_CONTEXT"}
+        ]
         return {
             "case_count": count,
             "side_counts": {
@@ -3557,6 +3585,20 @@ def build_entry_tp_outcome_signature_audit(report: dict) -> dict:
             "structure_4h_aligned_rate_pct": round(100.0 * structure_4h_aligned / len(structure_4h_known), 2) if structure_4h_known else None,
             "flow_and_1h_support_count": both,
             "flow_and_1h_support_rate_pct_of_cohort": round(100.0 * both / count, 2) if count else None,
+            "entry_context_shadow_state_counts": shadow_counts,
+            "entry_context_shadow_captured_count": len(shadow_captured),
+            "entry_context_shadow_joint_support_count": sum(
+                1 for x in shadow_captured
+                if x["entry_context_shadow_state"] == "FLOW_AND_1H_SUPPORT"
+            ),
+            "entry_context_shadow_flow_state_counts": {
+                state: sum(1 for x in shadow_captured if x["entry_context_shadow_flow_state"] == state)
+                for state in sorted({x["entry_context_shadow_flow_state"] for x in shadow_captured})
+            },
+            "entry_context_shadow_1h_alignment_counts": {
+                state: sum(1 for x in shadow_captured if x["entry_context_shadow_1h_alignment"] == state)
+                for state in sorted({x["entry_context_shadow_1h_alignment"] for x in shadow_captured})
+            },
             "intraday_structure_alignment_counts": {
                 state: sum(1 for x in items if x["intraday_structure"] == state)
                 for state in sorted({x["intraday_structure"] for x in items})
@@ -3647,6 +3689,10 @@ def build_entry_tp_outcome_signature_panel(audit: dict) -> str:
         age_known = stats.get("event_age_known_count", 0)
         sweep = stats.get("sweep_reclaim_confirmed_count", 0)
         sweep_known = stats.get("sweep_reclaim_known_count", 0)
+        shadow_counts = stats.get("entry_context_shadow_state_counts") or {}
+        shadow_text = ", ".join(
+            f"{name} {value}" for name, value in sorted(shadow_counts.items())
+        ) or "—"
         def percent(value):
             return f"{value:.1f}%" if isinstance(value, (int, float)) else "—"
         rows.append(
@@ -3657,6 +3703,7 @@ def build_entry_tp_outcome_signature_panel(audit: dict) -> str:
             f"<td>{percent(s4h)} ({stats.get('structure_4h_aligned_count', 0)}/{stats.get('structure_4h_known_count', 0)})</td>"
             f"<td>{percent(both)} ({stats.get('flow_and_1h_support_count', 0)}/{stats.get('case_count', 0)})</td>"
             f"<td>{age1}/{age_known}</td><td>{sweep}/{sweep_known}</td>"
+            f"<td>{escape(shadow_text)}</td>"
             f"<td>{stats.get('median_score') if stats.get('median_score') is not None else '—'}</td>"
             f"<td>{stats.get('median_risk_reward_1') if stats.get('median_risk_reward_1') is not None else '—'}</td>"
             "</tr>"
@@ -3678,7 +3725,7 @@ def build_entry_tp_outcome_signature_panel(audit: dict) -> str:
         'The Stop-before-TP1 group is a comparator only; it is not used to justify broad Stop optimization.</p>'
         + "<table><thead><tr><th>Source</th><th>Outcome</th><th>N</th><th>Flow support</th><th>1H aligned</th>"
         "<th>4H aligned</th><th>Flow + 1H</th><th>Event age 1</th><th>Sweep/reclaim confirmed</th>"
-        "<th>Median score</th><th>Median RR1</th></tr></thead><tbody>"
+        "<th>Entry shadow profile</th><th>Median score</th><th>Median RR1</th></tr></thead><tbody>"
         + "".join(rows)
         + "</tbody></table>"
         + f'<p class="muted">{escape(str(audit.get("feature_policy") or ""))}</p>'
@@ -3698,6 +3745,10 @@ def _self_test_entry_tp_outcome_signature_audit() -> None:
                         "candidate_context": {
                             "snapshot_time_utc": "2026-01-01T00:15:00+00:00", "side": "LONG",
                             "flow_alignment_state": "SUPPORT_MAJORITY", "structure_1h": "BULLISH_HH_HL",
+                            "entry_context_shadow_state": "FLOW_AND_1H_SUPPORT",
+                            "entry_context_shadow_flow_state": "PARTIAL_SUPPORT",
+                            "entry_context_shadow_1h_alignment": "ALIGNED",
+                            "flow_alignment_state": "SUPPORT_MAJORITY",
                             "structure_4h": "RANGE_OR_MIXED", "score": 70, "risk_reward_1": 1.8,
                             "reversal_event_age_15m_bars": 1, "sweep_reclaim_evidence_state": "CONFIRMED_SWEEP_RECLAIM_AND_REJECTION",
                         },
@@ -3749,6 +3800,8 @@ def _self_test_entry_tp_outcome_signature_audit() -> None:
     assert result["candidate_snapshot_invalid_or_lookahead_count"] == 1, result
     tp2 = result["by_source_outcome"]["REVERSAL_EARLY|TP2"]
     assert tp2["flow_support_count"] == 1 and tp2["structure_1h_aligned_count"] == 1, tp2
+    assert tp2["entry_context_shadow_state_counts"] == {"FLOW_AND_1H_SUPPORT": 1}, tp2
+    assert tp2["entry_context_shadow_joint_support_count"] == 1, tp2
     tp1_only = result["by_source_outcome"]["REVERSAL_EARLY|TP1_ONLY"]
     assert tp1_only["structure_1h_alignment_counts"]["OPPOSED"] == 1, tp1_only
 
