@@ -284,13 +284,77 @@ def build_flow_structure_cohort_audit(rows):
     weekly_by_spot_15m = {
         key: _cohort_stats(group) for key, group in sorted(weekly.items())
     }
+
+    def _known_flow(row, key):
+        value = str(row.get(key) or "").upper()
+        return value if value in {"BULLISH", "BEARISH"} else None
+
+    def _all_oi_positive(row):
+        values = [_number(row.get(key)) for key in (
+            "open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h"
+        )]
+        if any(value is None for value in values):
+            return None
+        return all(value > 0 for value in values)
+
+    def _age_one(row):
+        value = _number(row.get("reversal_event_age_15m_bars"))
+        return None if value is None else value == 1
+
+    # These intersections are declared before reading outcomes. Unknown source
+    # values are excluded from both sides rather than silently counted as false.
+    joint_definitions = {
+        "SPOT15_BULLISH_AND_SPOT1H_BULLISH": lambda row: (
+            _known_flow(row, "flow_spot_15m") == "BULLISH"
+            and _known_flow(row, "flow_spot_1h") == "BULLISH"
+        ) if _known_flow(row, "flow_spot_15m") and _known_flow(row, "flow_spot_1h") else None,
+        "SPOT15_BULLISH_AND_ALL_3_OI_POSITIVE": lambda row: (
+            _known_flow(row, "flow_spot_15m") == "BULLISH" and _all_oi_positive(row)
+        ) if _known_flow(row, "flow_spot_15m") and _all_oi_positive(row) is not None else None,
+        "SPOT1H_BULLISH_AND_ALL_3_OI_POSITIVE": lambda row: (
+            _known_flow(row, "flow_spot_1h") == "BULLISH" and _all_oi_positive(row)
+        ) if _known_flow(row, "flow_spot_1h") and _all_oi_positive(row) is not None else None,
+        "SPOT15_BULLISH_AND_SPRING_AGE_1": lambda row: (
+            _known_flow(row, "flow_spot_15m") == "BULLISH" and _age_one(row)
+        ) if _known_flow(row, "flow_spot_15m") and _age_one(row) is not None else None,
+        "SPOT15_BEARISH_AND_FUTURES15_BULLISH": lambda row: (
+            _known_flow(row, "flow_spot_15m") == "BEARISH"
+            and _known_flow(row, "flow_futures_15m") == "BULLISH"
+        ) if _known_flow(row, "flow_spot_15m") and _known_flow(row, "flow_futures_15m") else None,
+        "SPOT1H_BULLISH_ALL_OI_POSITIVE_AND_SPRING_AGE_1": lambda row: (
+            _known_flow(row, "flow_spot_1h") == "BULLISH"
+            and _all_oi_positive(row) and _age_one(row)
+        ) if (
+            _known_flow(row, "flow_spot_1h") and _all_oi_positive(row) is not None
+            and _age_one(row) is not None
+        ) else None,
+    }
+    joint_context_signatures = {}
+    for label, predicate in joint_definitions.items():
+        known_rows = []
+        matched_rows = []
+        not_matched_rows = []
+        for row in rows:
+            matched = predicate(row)
+            if matched is None:
+                continue
+            known_rows.append(row)
+            (matched_rows if matched else not_matched_rows).append(row)
+        joint_context_signatures[label] = {
+            "known_case_count": len(known_rows),
+            "unknown_case_count": len(rows) - len(known_rows),
+            "matched": _cohort_stats(matched_rows),
+            "not_matched": _cohort_stats(not_matched_rows),
+        }
+
     return {
-        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
         "status": "READY" if rows else "UNAVAILABLE_NO_CANDIDATES",
         "diagnostic_only": True,
         "candidate_count": len(rows),
         "by_feature": by_feature,
         "weekly_by_spot_15m": weekly_by_spot_15m,
+        "joint_context_signatures": joint_context_signatures,
         "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
         "outcome_denominator_policy": (
             "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. "
@@ -307,8 +371,9 @@ def build_flow_structure_cohort_audit(rows):
         ),
         "limitations": [
             "Small retrospective cohort; multiple correlated features are not independent.",
+            "Joint signatures are exploratory intersections and are not independently validated predictors.",
             "Replay outcomes are estimated closed-OHLC touch proxies, not verified exchange fills.",
-            "Unavailable historical metrics remain unknown and are not coerced into bullish or bearish values.",
+            "Unavailable historical metrics remain unknown and are excluded from joint-signature denominators.",
             "No thresholds or candidate eligibility rules are changed.",
         ],
     }
@@ -551,6 +616,22 @@ def build_panel(audit):
             + esc(item.get("UNRESOLVED")) + "</td></tr>"
         )
 
+    joint_rows = []
+    for label, item in (flow_audit.get("joint_context_signatures") or {}).items():
+        matched = item.get("matched") or {}
+        other = item.get("not_matched") or {}
+        joint_rows.append(
+            "<tr><td>" + esc(label) + "</td><td>" + esc(item.get("known_case_count"))
+            + "</td><td>" + esc(matched.get("case_count")) + "</td><td>"
+            + esc(matched.get("TP2")) + "</td><td>" + esc(matched.get("TP1_ONLY"))
+            + "</td><td>" + esc(matched.get("TP1_THEN_STOP")) + "</td><td>"
+            + esc(matched.get("STOP_BEFORE_TP1")) + "</td><td>"
+            + esc(matched.get("UNRESOLVED")) + "</td><td>"
+            + esc(matched.get("TP2_RATE_PCT_OF_TP1_REACHED")) + "%</td><td>"
+            + esc(other.get("case_count")) + "</td><td>" + esc(other.get("TP2"))
+            + "</td><td>" + esc(other.get("STOP_BEFORE_TP1")) + "</td></tr>"
+        )
+
     return "".join([
         PANEL_START,
         '<section class="panel" id="reversalPreEntryTimingPanel">',
@@ -576,6 +657,11 @@ def build_panel(audit):
         "<h4>Weekly Spot 15M stability check</h4>",
         '<div class="tablewrap"><table><thead><tr><th>ISO week | Spot 15M</th><th>Cases</th><th>TP2</th><th>TP1 only</th><th>Stop</th><th>Unresolved</th></tr></thead><tbody>',
         "".join(weekly_rows),
+        "</tbody></table></div>",
+        "<h4>Joint candidate-time signatures · diagnostic only</h4>",
+        "<p>Each signature is evaluated only when every required as-of feature is known. Matched and non-matched cohorts are compared; unknown rows are excluded. Percentages are descriptive and small groups are not trade rules.</p>",
+        '<div class="tablewrap"><table><thead><tr><th>Predeclared joint signature</th><th>Known</th><th>Matched</th><th>TP2</th><th>TP1 only</th><th>TP1 then Stop</th><th>Stop before TP1</th><th>Unresolved</th><th>TP2 % of TP1</th><th>Not matched</th><th>Other TP2</th><th>Other Stop</th></tr></thead><tbody>',
+        "".join(joint_rows),
         "</tbody></table></div>",
         "<p><b>Research conclusion:</b> " + esc(flow_audit.get("interpretation")) + "</p>",
         "<p><b>No-lookahead rule:</b> only same-level LONG alerts strictly before the candidate are matched; "
