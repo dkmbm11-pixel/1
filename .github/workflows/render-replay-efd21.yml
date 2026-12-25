@@ -8,6 +8,7 @@ on:
       - "render_replay_efd21_profile.py"
       - "build_entry_execution_diagnostics.py"
       - "build_entry_location_guard_audit.py"
+      - "build_reversal_pre_entry_timing_audit.py"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.json"
       - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
       - ".github/workflows/render-replay-efd21.yml"
@@ -41,10 +42,11 @@ jobs:
 
       - name: Validate and render EFD 2.1 profile
         run: |
-          python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py
+          python -m py_compile render_replay_efd21_profile.py build_entry_execution_diagnostics.py build_entry_location_guard_audit.py build_reversal_pre_entry_timing_audit.py
           python render_replay_efd21_profile.py
           python build_entry_execution_diagnostics.py
           python build_entry_location_guard_audit.py
+          python build_reversal_pre_entry_timing_audit.py
 
       - name: Publish enriched Replay JSON and HTML (retry-safe)
         run: |
@@ -57,6 +59,7 @@ jobs:
             python render_replay_efd21_profile.py
             python build_entry_execution_diagnostics.py
             python build_entry_location_guard_audit.py
+            python build_reversal_pre_entry_timing_audit.py
             git add binance_replay_reports/BTCUSDT_LATEST_REPLAY.json binance_replay_reports/BTCUSDT_LATEST_REPLAY_CHART.html binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.svg binance_replay_reports/BTCUSDT_TP_SUCCESS_ONLY_CHART.png
             if git diff --cached --quiet; then
               echo "Replay JSON and HTML already contain current diagnostic audits."
