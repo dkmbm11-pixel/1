@@ -739,3 +739,60 @@ This is the strongest current research hypothesis for this fixed seven-case samp
 ### L7. Same-candle ambiguity check for the extended first-touch sequence
 
 The first decisive post-8-hour event was checked separately on each selected path. No extended 15M candle touched the original Stop and the next decisive target in the same bar; TP1 and TP2 were also reached on separate bars where the 15M continuation was needed. The 1M portion retains its existing no-same-candle-ambiguity audit. This removes one major ordering ambiguity from the seven extended classifications, but does not turn 15M OHLC into tick-level execution evidence.
+
+
+---
+
+## M. TP1 partial-allocation sensitivity — 2026-12-25
+
+### M1. Purpose and fixed assumptions
+
+The previous paired test used a 50% TP1 / 50% runner split. This addendum changes only that split; it keeps the same seven selected setup paths, estimated Entry, original Stop and TP1/TP2 levels.
+
+For each split:
+- The stated TP1 percentage of the original position exits at TP1.
+- The remaining percentage stays open to TP2.
+- Before TP1, the original Stop still applies to the full position.
+- After TP1, compare (a) the original Stop for the runner with (b) a completed 1H close back through Entry against the trade, provided TP2 has not already been reached.
+- If TP2 is reached first, the runner exits at TP2.
+- No fees, spread, slippage, funding, queue position, partial fills, or verified exchange fills are included.
+
+### M2. Allocation results
+
+| TP1 partial | Runner | Original Stop / TP2 baseline | 1H close-based BE |
+|---:|---:|---:|---:|
+| 25% | 75% | +14.9298R | **+15.6152R** |
+| 33% | 67% | +14.7583R | +15.3676R |
+| 40% | 60% | +14.6212R | +15.1695R |
+| 50% | 50% | +14.4154R | +14.8723R |
+| 60% | 40% | +14.2096R | +14.5752R |
+| 67% | 33% | +14.0724R | +14.3771R |
+| 75% | 25% | +13.9009R | +14.1294R |
+
+Mean gross R per selected setup is each total divided by seven. The 25% TP1 / 75% runner split is the highest gross-R result in this fixed sample because five cases reached TP2 within the extended path and the sixth TP1 winner also continued to TP2 before any protective invalidation. This is a property of the selected paths, not evidence that 25/75 is generally optimal.
+
+### M3. The trade-off is concentrated in the 30-Nov 13:44 SHORT
+
+This is the only selected setup that reached TP1, then turned back before TP2 and before the original Stop. Its TP1 outcome was +1.5251R on the full-position risk basis. Its remaining runner would have exited at approximately -1R under the original Stop, or approximately -0.0861R under the 1H close-based Entry invalidation.
+
+| TP1 partial | Total trade R if runner reaches original Stop | Total trade R if runner exits at 1H close-based BE |
+|---:|---:|---:|
+| 25% | -0.3687R | +0.3167R |
+| 33% | -0.1583R | +0.4510R |
+| 40% | +0.0100R | +0.5584R |
+| 50% | +0.2626R | +0.7195R |
+| 60% | +0.5151R | +0.8806R |
+| 67% | +0.6834R | +0.9880R |
+| 75% | +0.8938R | +1.1223R |
+
+The 09-Dec SHORT remains -1R before TP1 for every allocation. Reducing the TP1 partial does not reduce that initial-stop loss because the whole position is exposed before TP1.
+
+### M4. Decision
+
+- Do not promote 25% TP1 / 75% runner simply because it maximizes the gross total on these seven selected paths.
+- Do not promote 75% TP1 as an automatic safer setting either; it gives up more of the reward on the five TP2 paths.
+- Keep 50% / 50% as a neutral comparison baseline for further testing, not as a proven optimum.
+- Preserve the 1H close-based Entry invalidation as a research candidate after TP1; it improved only the 30-Nov 13:44 runner on this sample and did not change the other six paths.
+- The next validation should include independent reversal episodes and report both expectancy and drawdown / worst-case trade contribution, not total R alone.
+
+No Engine V2.0.2, candidate eligibility, Entry, Stop, TP or live-authority behavior is changed. This addendum is a research comparison on the same fixed seven-case development sample and is not out-of-sample validation.
