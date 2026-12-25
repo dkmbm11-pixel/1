@@ -71,8 +71,8 @@ function labelCase(c){const d=new Date(c.candidate);return c.side+" · "+new Int
 function setupUI(){
  const s=$("setup");DATA.cases.forEach((c,i)=>{const o=document.createElement("option");o.value=i;o.textContent=labelCase(c)+" · "+(c.outcome.includes("TP2")?"TP2":c.outcome.includes("TP1")?"TP1":c.outcome.includes("STOP")?"STOP":"UNRESOLVED");s.appendChild(o)});
  s.onchange=()=>{selected=Number(s.value);resetChart();renderInfo()};
- $("zoomIn").onclick=()=>{visible=Math.max(60,Math.round(visible*.75/10)*10);$("bars").value=visible;draw()};
- $("zoomOut").onclick=()=>{visible=Math.min(480,Math.round(visible/0.75/10)*10);$("bars").value=visible;draw()};
+ $("zoomIn").onclick=()=>{visible=Math.max(60,Math.round(visible*.75/10)*10);$("bars").value=visible;$("barsVal").textContent=visible;draw()};
+ $("zoomOut").onclick=()=>{visible=Math.min(480,Math.round(visible/0.75/10)*10);$("bars").value=visible;$("barsVal").textContent=visible;draw()};
  $("reset").onclick=resetChart;
  $("bars").oninput=e=>{visible=Number(e.target.value);$("barsVal").textContent=visible;draw()};
  $("tz").onclick=()=>{useVN=!useVN;$("tz").textContent=useVN?"Giờ Việt Nam":"UTC / VN";renderInfo();draw()};
