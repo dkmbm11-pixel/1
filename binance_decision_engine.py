@@ -11,7 +11,7 @@ import math
 from typing import Any
 
 ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "2.0.1"
 MIN_EXECUTABLE_RR = 1.50
 TARGET_POLICY = "STRUCTURAL_OR_LIQUIDITY_TARGET_REQUIRED_FOR_ENTRY_R_MULTIPLE_FALLBACK_WATCH_ONLY"
 TIMEFRAMES = ("15m", "1h", "4h", "1d")
@@ -345,6 +345,99 @@ def _flow_score(flow, side):
             "PARTIAL_SUPPORT" if supportive else
             "CONFLICT" if (spot_opposed or futures_opposed) else "UNKNOWN"
         ),
+    }
+
+
+def _entry_context_shadow_profile(side, source, structures, flow, daily_bias):
+    """Capture side-relative Entry context for research; never changes V2 authority."""
+    side = str(side or "").strip().upper()
+    if side not in {"LONG", "SHORT"}:
+        side = "UNKNOWN"
+    target = "BULLISH" if side == "LONG" else "BEARISH"
+    opposite = "BEARISH" if side == "LONG" else "BULLISH"
+    structures = structures if isinstance(structures, dict) else {}
+    flow = flow if isinstance(flow, dict) else {}
+
+    spot_keys = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")
+    futures_keys = ("futures_cvd_15m", "futures_cvd_1h", "futures_taker_delta_15m")
+    flow_values = [
+        flow.get(key)
+        for key in spot_keys + futures_keys
+        if flow.get(key) in {"BULLISH", "BEARISH"}
+    ]
+    flow_known_count = len(flow_values)
+    flow_support_count = sum(1 for value in flow_values if value == target)
+    flow_opposed_count = sum(1 for value in flow_values if value == opposite)
+    flow_result = _flow_score(flow, side) if side in {"LONG", "SHORT"} else {
+        "state": "UNKNOWN", "supportive": False, "confirmed": False,
+        "spot_matches": 0, "futures_matches": 0,
+        "spot_opposed": 0, "futures_opposed": 0,
+    }
+
+    def structure_alignment(timeframe):
+        item = structures.get(timeframe) or {}
+        state = str(item.get("state") or "UNKNOWN").strip().upper()
+        if state.startswith(target):
+            return "ALIGNED"
+        if state.startswith(opposite):
+            return "OPPOSED"
+        return "MIXED_OR_UNKNOWN"
+
+    alignments = {
+        timeframe: structure_alignment(timeframe)
+        for timeframe in ("15m", "1h", "4h")
+    }
+    known_structure_count = sum(
+        1 for value in alignments.values() if value != "MIXED_OR_UNKNOWN"
+    )
+    aligned_structure_count = sum(
+        1 for value in alignments.values() if value == "ALIGNED"
+    )
+    opposed_structure_count = sum(
+        1 for value in alignments.values() if value == "OPPOSED"
+    )
+    one_hour_alignment = alignments["1h"]
+
+    if flow_known_count == 0 and one_hour_alignment == "MIXED_OR_UNKNOWN":
+        profile_state = "INSUFFICIENT_CONTEXT"
+    elif flow_result.get("supportive") and one_hour_alignment == "ALIGNED":
+        profile_state = "FLOW_AND_1H_SUPPORT"
+    elif flow_result.get("supportive"):
+        profile_state = "FLOW_ONLY_SUPPORT"
+    elif one_hour_alignment == "ALIGNED":
+        profile_state = "STRUCTURE_1H_ONLY_SUPPORT"
+    else:
+        profile_state = "NEITHER_SUPPORT"
+
+    return {
+        "schema": "ENTRY_CONTEXT_SHADOW_PROFILE_1.0",
+        "status": "READY" if flow_known_count or known_structure_count else "INSUFFICIENT_CONTEXT",
+        "source_code": str(source or "UNKNOWN").strip().upper(),
+        "side": side,
+        "profile_state": profile_state,
+        "flow_state": str(flow_result.get("state") or "UNKNOWN"),
+        "flow_supportive": bool(flow_result.get("supportive")),
+        "flow_confirmed": bool(flow_result.get("confirmed")),
+        "flow_known_count": flow_known_count,
+        "flow_support_count": flow_support_count,
+        "flow_opposed_count": flow_opposed_count,
+        "flow_spot_support_count": int(flow_result.get("spot_matches") or 0),
+        "flow_futures_support_count": int(flow_result.get("futures_matches") or 0),
+        "flow_spot_opposed_count": int(flow_result.get("spot_opposed") or 0),
+        "flow_futures_opposed_count": int(flow_result.get("futures_opposed") or 0),
+        "structure_side_alignment": alignments,
+        "structure_known_count": known_structure_count,
+        "structure_aligned_count": aligned_structure_count,
+        "structure_opposed_count": opposed_structure_count,
+        "daily_bias": str(daily_bias or "MIXED_OR_UNAVAILABLE").strip().upper(),
+        "research_policy": (
+            "Descriptive as-of candidate context only. This profile does not change candidate "
+            "eligibility, priority score, selected side, Entry, Stop, TP, or live execution authority."
+        ),
+        "diagnostic_only": True,
+        "affects_candidate_eligibility": False,
+        "affects_candidate_priority": False,
+        "affects_entry_authority": False,
     }
 
 
@@ -1262,6 +1355,16 @@ class DecisionEngineV2:
                     "state": "WAIT_NO_VALID_ENTRY", "side": None, "selected": None,
                     "structural_candidates": [], "reason": "Thiếu OHLC đóng hợp lệ 15M/1H.",
                     "candidate_count": 0, "live_execution_authorized": False,
+                    "entry_context_shadow": {
+                        "schema": "ENTRY_CONTEXT_SHADOW_PROFILE_1.0",
+                        "diagnostic_only": True,
+                        "candidate_count": 0,
+                        "candidate_profiles": [],
+                        "selected_profile": None,
+                        "affects_candidate_eligibility": False,
+                        "affects_candidate_priority": False,
+                        "affects_entry_authority": False,
+                    },
                 },
                 "audit": {
                     "closed_ohlc_only": True,
@@ -1350,6 +1453,14 @@ class DecisionEngineV2:
                 candidate_audit.append(audit)
                 return
 
+            # Shadow-only Entry context: retained for future TP-success cohort research.
+            # It is deliberately excluded from rank, eligibility and selection gates.
+            shadow_profile = _entry_context_shadow_profile(
+                side, source, structures, flow, daily_bias,
+            )
+            plan["entry_context_shadow_profile"] = shadow_profile
+            audit["entry_context_shadow_profile"] = shadow_profile
+
             score = _num(plan.get("score"), 0.0)
             rank = round(priority + score * 0.12 + rr * 2, 3)
             event_time_ms = _num(plan.get("setup_event_time_ms"))
@@ -1370,6 +1481,7 @@ class DecisionEngineV2:
                 "setup_id": setup_id,
                 "status": plan.get("status"),
                 "plan": dict(plan),
+                "entry_context_shadow_profile": shadow_profile,
                 "effective_rr": rr,
                 "priority_score": rank,
                 "_audit_index": len(candidate_audit),
@@ -1424,6 +1536,23 @@ class DecisionEngineV2:
             "reason": "Chưa có setup qua toàn bộ cấu trúc, flow và R:R gates.",
             "live_execution_authorized": False,
         }
+        entry_decision["entry_context_shadow"] = {
+            "schema": "ENTRY_CONTEXT_SHADOW_PROFILE_1.0",
+            "diagnostic_only": True,
+            "candidate_count": len(candidates),
+            "candidate_profiles": [
+                {
+                    "source_code": item.get("source_code"),
+                    "setup_id": item.get("setup_id"),
+                    "profile": item.get("entry_context_shadow_profile"),
+                }
+                for item in candidates
+            ],
+            "selected_profile": None,
+            "affects_candidate_eligibility": False,
+            "affects_candidate_priority": False,
+            "affects_entry_authority": False,
+        }
         if len(candidate_sides) > 1:
             entry_decision.update({
                 "state": "OPPOSING_ENTRY_CONFLICT",
@@ -1443,6 +1572,9 @@ class DecisionEngineV2:
                 "selected": True,
                 "reason": "SELECTED_STRUCTURAL_CANDIDATE",
             })
+            entry_decision["entry_context_shadow"]["selected_profile"] = selected.get(
+                "entry_context_shadow_profile"
+            )
             for item in candidates:
                 if item is selected:
                     continue
