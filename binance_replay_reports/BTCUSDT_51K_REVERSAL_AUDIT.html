@@ -24,7 +24,7 @@ svg{width:100%;height:auto;display:block}
 </head>
 <body>
 <h1>BTCUSDT · 51k reversal audit</h1>
-<p class="sub">Diagnostic-only · 2026-12-09 12:00 to 2026-12-10 03:00 UTC · Binance USD-M Futures 1m database candles</p>
+<p class="sub">Diagnostic-only · 2026-12-09 12:00 to 2026-12-10 03:00 UTC · Binance USD-M Futures public API 1m candles</p>
 <section class="card stats">
 <div class="stat"><small>1m high</small><b>51,104.4</b><small>09 Dec 17:11 UTC</small></div>
 <div class="stat"><small>Low after high</small><b>48,706.0</b><small>10 Dec 01:50 UTC</small></div>
@@ -47,9 +47,45 @@ svg{width:100%;height:auto;display:block}
 </table>
 </section>
 <section class="card">
+<h2>1m SHORT candidate tests · same rule, no look-ahead</h2>
+<p class="note">Test rule: after a lower high below the first 1m peak, a closed 1m candle must close below the immediately preceding 1m candle low. Entry is the next 1m candle open. Both candidates use the same fixed Stop at <b>51,250</b> (145.6 USD above the primary 1m high 51,104.4), TP1 = 1R and TP2 = 2R. This Stop is a transparent comparison assumption, not an optimized parameter or Engine signal.</p>
+<table>
+<thead><tr><th>Candidate</th><th>1m trigger (closed candle)</th><th>Entry (next open)</th><th>Stop / risk</th><th>TP1 · first touch</th><th>TP2 · first touch</th><th>MAE</th><th>MFE</th><th>Stop touched</th></tr></thead>
+<tbody>
+<tr>
+<td><b>A · First-peak breakdown</b><br>Lower high 17:16</td>
+<td>17:18 close <b>50,817.2</b> below 17:17 low <b>50,916.9</b> by 99.7 USD. Lower high 51,008.9 vs primary peak 51,104.4.</td>
+<td>17:19<br><b>50,817.3</b></td>
+<td>51,250<br>Risk 432.7 USD</td>
+<td>50,384.6<br>17:34 UTC</td>
+<td>49,951.9<br>19:05 UTC</td>
+<td>0.584R<br>High 51,069.8 at 18:55</td>
+<td>4.879R<br>Low 48,706.0 at 01:50</td>
+<td>No</td>
+</tr>
+<tr>
+<td><b>B · Second-peak retest failure</b><br>Retest 18:55</td>
+<td>18:57 close <b>50,834.5</b> below 18:56 low <b>50,865.8</b> by 31.3 USD. Retest high 51,069.8, 34.6 USD below primary peak 51,104.4.</td>
+<td>18:58<br><b>50,834.4</b></td>
+<td>51,250<br>Risk 415.6 USD</td>
+<td>50,418.8<br>19:03 UTC</td>
+<td>50,003.1<br>19:05 UTC</td>
+<td>0.160R<br>High 50,901.0 at 18:59</td>
+<td>5.121R<br>Low 48,706.0 at 01:50</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p class="note"><b>Why B is the stronger candidate:</b> at 18:44 the 15m Replay had bearish Flow in all four lanes and was waiting for a retest. Price then retested at 18:55, failed below the first peak and produced the 1m close-below-prior-low trigger at 18:57. Entry at the next minute open had only 0.160R adverse excursion before the sell-off. The 18:59 15m close was still 50,898.2, above Entry, and the Replay marked the previous reversal event stale/invalidated, with no selected Entry; the 1m trigger was available two minutes earlier.</p>
+<p class="note"><b>Why A is earlier but harder to manage:</b> it reached TP1 at 17:34, but price later retested up to 51,069.8. A runner Stop moved immediately to breakeven after TP1 would have been touched before TP2. Keeping the original 51,250 Stop would have survived the retest in this sample. Therefore, an automatic move-to-BE-after-TP1 rule would have discarded the later 2R opportunity.</p>
+<p class="note">At 17:29, the first 15m close after candidate A was 50,651.0; Replay remained in SWEEP_RECLAIM_WATCH, with Early/Confirmed INVALIDATED and Flow 3/4 bearish. At 18:44, the pre-retest Flow was 4/4 bearish; at 19:14, Flow was 4/4 bearish but the impulse was already underway.</p>
+<p class="note"><small>Candidate prices and metrics are rounded to 0.1 from the current 1m audit chart. The updated builder script recomputes the fixed-time tests from raw Binance public 1m klines on the next local run. MFE/MAE cover Entry through the end of this audit window, not a guaranteed executable exit. OHLC threshold touches exclude fees, spread, slippage, latency and queue position. These are research-only candidates, not fills or Engine entries.</small></p>
+</section>
+
+<section class="card">
 <h2>Interpretation boundaries</h2>
 <ul class="note">
-<li>This chart checks whether the 15m sweep/reclaim and rejection observations align with the actual 1m price path around the 51k high.</li>
+<li>This chart checks whether the 15m sweep/reclaim and rejection observations align with the actual 1m price path around the 51k high, and compare two research-only 1m trigger hypotheses.</li>
 <li>A 1m wick or touch is not a valid Entry by itself. An executable Entry still needs an as-of trigger, a defined invalidation/Stop, and a fill model that resolves intrabar ordering.</li>
 <li>The previously selected 10-Dec SHORT Entry at 47,385.39 is a later continuation/re-entry and is not presented as a 51k top-catch.</li>
 <li>This report does not change Engine V2.0.2, canonical selected-seven setups, Entry/SL/TP, live permissions, or Replay authority. Fees, spread, slippage, queue position and partial fills are not simulated.</li>
