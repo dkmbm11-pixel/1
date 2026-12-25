@@ -1694,212 +1694,140 @@ def build_collector_freshness_panel(audit: dict) -> str:
     )
 
 
-def build_chart_candle_scope_audit(report: dict, html: str, csv_text: str) -> dict:
-    """Reconcile the full CSV timeline with the deliberately window-scoped HTML candles."""
-    chart_data = _chart_data_from_html(html)
+def build_csv_ohlc_integrity_audit(report: dict, csv_text: str) -> dict:
+    """Validate the complete Replay 15m CSV timeline without any chart dependency."""
     reader = csv.DictReader(io.StringIO(csv_text.lstrip("\\ufeff")))
     rows = list(reader)
-    parsed_rows = []
+    required = ("time_utc", "replay_open", "replay_high", "replay_low", "replay_close")
+    fields = list(reader.fieldnames or [])
+    missing_columns = [name for name in required if name not in fields]
     invalid_timestamp_rows = 0
     invalid_ohlc_rows = 0
-    for row in rows:
+    duplicate_timestamps = 0
+    out_of_order_rows = 0
+    price_close_mismatches = 0
+    timestamps = []
+    seen = set()
+    previous = None
+    interval_ms = 15 * 60 * 1000
+    gap_count = 0
+    missing_interval_count = 0
+    largest_gap_ms = 0
+    mismatch_samples = []
+
+    for row_index, row in enumerate(rows, start=2):
         time_ms = _timestamp_ms(row.get("time_utc"))
         if time_ms is None:
             invalid_timestamp_rows += 1
-            continue
-        parsed_rows.append((time_ms, row))
+        else:
+            timestamps.append(time_ms)
+            if time_ms in seen:
+                duplicate_timestamps += 1
+            seen.add(time_ms)
+            if previous is not None:
+                if time_ms < previous:
+                    out_of_order_rows += 1
+                elif time_ms > previous:
+                    delta = time_ms - previous
+                    if delta > interval_ms:
+                        gap_count += 1
+                        missing_interval_count += max(0, (delta // interval_ms) - 1)
+                        largest_gap_ms = max(largest_gap_ms, delta)
+            previous = time_ms
+
         try:
-            open_price, high, low, close = (
-                float(row[key]) for key in ("replay_open", "replay_high", "replay_low", "replay_close")
-            )
-            valid_ohlc = (
-                all(math.isfinite(value) for value in (open_price, high, low, close))
-                and low > 0 and high >= max(open_price, close, low)
+            values = [float(row[name]) for name in required[1:]]
+            open_price, high, low, close = values
+            valid = (
+                all(math.isfinite(value) for value in values)
+                and low > 0
+                and high >= max(open_price, close, low)
                 and low <= min(open_price, close)
             )
         except (KeyError, TypeError, ValueError, OverflowError):
-            valid_ohlc = False
-        if not valid_ohlc:
+            valid = False
+            close = None
+        if not valid:
             invalid_ohlc_rows += 1
+            if len(mismatch_samples) < 5:
+                mismatch_samples.append({"row": row_index, "time_utc": row.get("time_utc"), "reason": "INVALID_OR_MISSING_OHLC"})
+        price_value = _number(row.get("price"))
+        if close is not None and price_value is not None and not math.isclose(price_value, close, rel_tol=0.0, abs_tol=1e-8):
+            price_close_mismatches += 1
+            if len(mismatch_samples) < 5:
+                mismatch_samples.append({"row": row_index, "time_utc": row.get("time_utc"), "reason": "PRICE_DOES_NOT_MATCH_REPLAY_CLOSE", "price": price_value, "close": close})
 
-    csv_times = {time_ms for time_ms, _ in parsed_rows}
-    html_candles = chart_data.get("candles_15m") or []
-    html_time_list = [
-        int(item["time_ms"])
-        for item in html_candles
-        if isinstance(item, dict) and isinstance(item.get("time_ms"), (int, float))
-    ]
-    html_times = set(html_time_list)
-    panels = chart_data.get("detail_15m") or []
-    windows = []
-    invalid_panel_bounds = 0
-    for panel in panels:
-        if not isinstance(panel, dict):
-            invalid_panel_bounds += 1
-            continue
-        try:
-            start_ms = int(panel.get("candle_start_ms"))
-            end_ms = int(panel.get("candle_end_ms"))
-        except (TypeError, ValueError, OverflowError):
-            invalid_panel_bounds += 1
-            continue
-        if start_ms <= 0 or end_ms < start_ms:
-            invalid_panel_bounds += 1
-            continue
-        windows.append((start_ms, end_ms))
-
-    csv_window_times = set()
-    for time_ms in csv_times:
-        if any(start_ms <= time_ms <= end_ms for start_ms, end_ms in windows):
-            csv_window_times.add(time_ms)
-
-    csv_missing_from_html_in_windows = csv_window_times - html_times
-    csv_missing_from_html_all = csv_times - html_times
-    csv_missing_from_html_outside_windows = csv_missing_from_html_all - csv_window_times
-    html_extra_context_times = html_times - csv_times
-
-    # Compare OHLC values, not only candle counts/timestamps. The HTML stores
-    # only the union of detail windows, so compare the exact shared window rows.
-    csv_rows_by_time = {time_ms: row for time_ms, row in parsed_rows}
-    html_candles_by_time = {
-        int(item["time_ms"]): item
-        for item in html_candles
-        if isinstance(item, dict) and isinstance(item.get("time_ms"), (int, float))
-    }
-    ohlc_field_pairs = (
-        ("open", "replay_open"),
-        ("high", "replay_high"),
-        ("low", "replay_low"),
-        ("close", "replay_close"),
-    )
-    ohlc_comparison_count = 0
-    ohlc_mismatched_candle_count = 0
-    ohlc_invalid_value_count = 0
-    ohlc_field_mismatch_counts = {chart_field: 0 for chart_field, _ in ohlc_field_pairs}
-    ohlc_mismatch_samples = []
-    for time_ms in sorted(csv_window_times & html_times):
-        csv_row = csv_rows_by_time.get(time_ms) or {}
-        html_candle = html_candles_by_time.get(time_ms) or {}
-        ohlc_comparison_count += 1
-        candle_mismatch = False
-        for chart_field, csv_field in ohlc_field_pairs:
-            try:
-                csv_value = float(csv_row[csv_field])
-                html_value = float(html_candle[chart_field])
-                values_valid = math.isfinite(csv_value) and math.isfinite(html_value)
-            except (KeyError, TypeError, ValueError, OverflowError):
-                values_valid = False
-                csv_value = html_value = None
-            if not values_valid:
-                ohlc_invalid_value_count += 1
-                candle_mismatch = True
-                if len(ohlc_mismatch_samples) < 5:
-                    ohlc_mismatch_samples.append({
-                        "time_ms": time_ms,
-                        "field": chart_field,
-                        "csv_value": csv_value,
-                        "html_value": html_value,
-                        "reason": "MISSING_OR_NONFINITE_VALUE",
-                    })
-                continue
-            if not math.isclose(csv_value, html_value, rel_tol=0.0, abs_tol=1e-8):
-                ohlc_field_mismatch_counts[chart_field] += 1
-                candle_mismatch = True
-                if len(ohlc_mismatch_samples) < 5:
-                    ohlc_mismatch_samples.append({
-                        "time_ms": time_ms,
-                        "field": chart_field,
-                        "csv_value": csv_value,
-                        "html_value": html_value,
-                        "reason": "VALUE_MISMATCH",
-                    })
-        if candle_mismatch:
-            ohlc_mismatched_candle_count += 1
-
-    ohlc_equivalence_pass = (
-        ohlc_comparison_count == len(csv_window_times & html_times)
-        and len(csv_missing_from_html_in_windows) == 0
-        and ohlc_mismatched_candle_count == 0
-        and ohlc_invalid_value_count == 0
-    )
-    replay_bar_count = (report.get("summary") or {}).get("replay_bars_15m")
+    summary = report.get("summary") or {}
     try:
-        replay_bar_count = int(replay_bar_count)
+        replay_bar_count = int(summary.get("replay_bars_15m"))
     except (TypeError, ValueError, OverflowError):
         replay_bar_count = None
 
+    unique_count = len(seen)
     checks = {
-        "csv_timestamps_valid": invalid_timestamp_rows == 0,
-        "csv_timestamps_unique": len(csv_times) == len(parsed_rows),
-        "csv_ohlc_valid": invalid_ohlc_rows == 0,
+        "required_ohlc_columns_present": not missing_columns,
+        "all_timestamps_parse": invalid_timestamp_rows == 0,
+        "timestamps_unique": duplicate_timestamps == 0,
+        "timestamps_chronological": out_of_order_rows == 0,
+        "ohlc_values_valid": invalid_ohlc_rows == 0,
+        "price_matches_replay_close": price_close_mismatches == 0,
         "json_replay_bar_count_matches_csv": replay_bar_count == len(rows),
-        "html_15m_timestamps_unique": len(html_times) == len(html_time_list),
-        "detail_panel_bounds_valid": invalid_panel_bounds == 0,
-        "all_csv_candles_inside_detail_windows_present_in_html": len(csv_missing_from_html_in_windows) == 0,
-        "all_csv_candles_inside_detail_windows_match_html_ohlc": ohlc_equivalence_pass,
     }
-    failed_checks = [name for name, passed in checks.items() if not passed]
-    first_csv_ms = min(csv_times) if csv_times else None
-    last_csv_ms = max(csv_times) if csv_times else None
+    failed = [name for name, passed in checks.items() if not passed]
+    first_ms = min(timestamps) if timestamps else None
+    last_ms = max(timestamps) if timestamps else None
     return {
-        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
-        "status": "PASS" if not failed_checks else "DEGRADED",
+        "version": "CSV_OHLC_INTEGRITY_AUDIT_1.0",
+        "status": "PASS" if not failed else "DEGRADED",
         "diagnostic_only": True,
-        "method": "DERIVED_FROM_CURRENT_REPLAY_JSON_CSV_AND_HTML",
+        "method": "FULL_REPLAY_CSV_TIMESTAMP_OHLC_PRICE_AND_ROW_COUNT_VALIDATION",
         "replay_engine_rerun": False,
-        "scope_semantics": "DEDUPLICATED_UNION_OF_DETAIL_WINDOWS_NOT_FULL_REPLAY_TIMELINE",
-        "full_replay_timeline": {
-            "csv_row_count": len(rows),
-            "csv_unique_timestamp_count": len(csv_times),
-            "json_replay_bar_count": replay_bar_count,
-            "first_time_utc": datetime.fromtimestamp(first_csv_ms / 1000, timezone.utc).isoformat() if first_csv_ms is not None else None,
-            "last_time_utc": datetime.fromtimestamp(last_csv_ms / 1000, timezone.utc).isoformat() if last_csv_ms is not None else None,
-            "invalid_timestamp_row_count": invalid_timestamp_rows,
-            "duplicate_timestamp_count": len(parsed_rows) - len(csv_times),
-            "invalid_ohlc_row_count": invalid_ohlc_rows,
-        },
-        "html_15m_detail_windows": {
-            "shared_candle_count": len(html_time_list),
-            "shared_unique_timestamp_count": len(html_times),
-            "detail_panel_count": len(panels),
-            "valid_detail_panel_count": len(windows),
-            "invalid_detail_panel_bounds_count": invalid_panel_bounds,
-            "csv_timeline_candles_inside_detail_windows_count": len(csv_window_times),
-            "csv_timeline_candles_outside_detail_windows_count": len(csv_times - csv_window_times),
-            "csv_candles_inside_detail_windows_missing_from_html_count": len(csv_missing_from_html_in_windows),
-            "csv_candles_outside_detail_windows_not_embedded_count": len(csv_missing_from_html_outside_windows),
-            "html_context_candles_not_in_full_csv_count": len(html_extra_context_times),
-        },
-        "html_15m_ohlc_equivalence": {
-            "version": "CHART_HTML_CSV_OHLC_EQUIVALENCE_1.0",
-            "status": "PASS" if ohlc_equivalence_pass else "FAIL",
-            "compared_shared_candle_count": ohlc_comparison_count,
-            "csv_candles_inside_detail_windows_count": len(csv_window_times),
-            "csv_candles_missing_from_html_count": len(csv_missing_from_html_in_windows),
-            "ohlc_mismatched_candle_count": ohlc_mismatched_candle_count,
-            "ohlc_invalid_value_count": ohlc_invalid_value_count,
-            "field_mismatch_counts": ohlc_field_mismatch_counts,
-            "html_context_only_candle_count": len(html_extra_context_times),
-            "csv_candles_outside_detail_windows_not_compared_count": len(csv_missing_from_html_outside_windows),
-            "absolute_tolerance": 1e-8,
-            "fields_compared": ["open", "high", "low", "close"],
-            "mismatch_samples": ohlc_mismatch_samples,
-            "scope_note": (
-                "Exact row-level OHLC comparison is performed for every CSV candle inside a selected "
-                "HTML 15M detail window. HTML-only context candles and CSV candles outside all detail "
-                "windows are reported separately and are not treated as value mismatches."
-            ),
-        },
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+        "timeframe": "15m",
+        "expected_interval_ms": interval_ms,
+        "row_count": len(rows),
+        "unique_timestamp_count": unique_count,
+        "duplicate_timestamp_count": duplicate_timestamps,
+        "invalid_timestamp_row_count": invalid_timestamp_rows,
+        "out_of_order_row_count": out_of_order_rows,
+        "invalid_ohlc_row_count": invalid_ohlc_rows,
+        "price_close_mismatch_count": price_close_mismatches,
+        "gap_count": gap_count,
+        "missing_15m_interval_count": missing_interval_count,
+        "largest_gap_ms": largest_gap_ms,
+        "json_replay_bar_count": replay_bar_count,
+        "first_time_utc": datetime.fromtimestamp(first_ms / 1000, timezone.utc).isoformat() if first_ms is not None else None,
+        "last_time_utc": datetime.fromtimestamp(last_ms / 1000, timezone.utc).isoformat() if last_ms is not None else None,
+        "missing_columns": missing_columns,
         "checks": checks,
-        "failed_checks": failed_checks,
-        "scope_note": (
-            "The HTML 15M array is a deduplicated union of selected Entry and Major-pivot detail windows, "
-            "not the full Replay timeline. CSV rows outside every selected detail window are intentionally "
-            "not embedded in the HTML detail array; the CSV retains all Replay 15M rows. HTML may also retain "
-            "context candles outside the Replay CSV range. Every CSV candle inside a selected detail window "
-            "must still be present in the HTML shared array."
-        ),
+        "failed_checks": failed,
+        "mismatch_samples": mismatch_samples,
+        "gap_semantics": "Gaps are reported, not automatically treated as corruption; they may reflect unavailable source candles.",
+        "limitations": [
+            "This validates internal CSV consistency, not independent exchange authenticity.",
+            "It does not prove local database row lineage or historical order fills.",
+            "Missing 15m intervals are reported separately and require source-coverage review.",
+        ],
     }
+
+
+def _self_test_csv_ohlc_integrity_audit() -> None:
+    header = "time_utc,price,replay_open,replay_high,replay_low,replay_close\\n"
+    row1 = "2026-11-24T00:14:59.999+00:00,103,100,105,98,103\\n"
+    row2 = "2026-11-24T00:29:59.999+00:00,104,103,106,99,104\\n"
+    report = {"summary": {"replay_bars_15m": 2}}
+    good = build_csv_ohlc_integrity_audit(report, header + row1 + row2)
+    assert good["status"] == "PASS", good
+    assert good["row_count"] == 2 and good["missing_15m_interval_count"] == 0
+    bad = build_csv_ohlc_integrity_audit(
+        report,
+        header + row1 + "2026-11-24T00:59:59.999+00:00,999,103,102,99,104\\n",
+    )
+    assert bad["status"] == "DEGRADED", bad
+    assert bad["price_close_mismatch_count"] == 1
+    assert bad["missing_15m_interval_count"] == 1
+    assert bad["invalid_ohlc_row_count"] == 1
 
 
 
@@ -8545,20 +8473,8 @@ def main() -> None:
     entry_tp_signature_audit = build_entry_tp_outcome_signature_audit(report)
     tp1_continuation_audit = build_tp1_continuation_audit(report, csv_text)
     profile = build_efd_profile(report)
-    candle_scope_audit = {
-        "version": "CHART_CANDLE_SCOPE_AUDIT_1.0",
-        "status": "DISABLED_BY_USER_REQUEST",
-        "method": "HTML_CHART_OUTPUT_REMOVED_JSON_CSV_RETAINED",
-        "diagnostic_only": True,
-        "replay_engine_rerun": False,
-        "full_replay_timeline": {
-            "csv_row_count": max(0, len(csv_text.splitlines()) - 1),
-        },
-        "limitations": [
-            "HTML chart generation and HTML/CSV candle equivalence checks are disabled by user request.",
-            "The complete Replay candle timeline remains available in the CSV source artifact.",
-        ],
-    }
+    csv_ohlc_integrity_audit = build_csv_ohlc_integrity_audit(report, csv_text)
+    _self_test_csv_ohlc_integrity_audit()
     collector_audit = build_collector_freshness_audit(report, manifest=manifest)
     collector_audit["replay_dataset_relevance_audit"] = build_collector_dataset_consumption_audit(report, collector_audit)
     required_input_audit = build_replay_required_input_coverage_audit(report, collector_audit)
@@ -8594,14 +8510,23 @@ def main() -> None:
     summary["entry_decision_ohlc_execution_audit"] = execution
     metadata = report.setdefault("metadata", {})
     report.setdefault("research_audits", {})["stop_recovery_structure_wick_audit"] = interaction_audit
-    report.setdefault("summary", {})["chart_candle_scope_audit"] = candle_scope_audit
+    report.setdefault("summary", {})["csv_ohlc_integrity_audit"] = csv_ohlc_integrity_audit
+    report.setdefault("research_audits", {})["csv_ohlc_integrity_audit"] = csv_ohlc_integrity_audit
+    report.setdefault("metadata", {}).setdefault("derived_replay_audits", {})["csv_ohlc_integrity_audit"] = {
+        "version": csv_ohlc_integrity_audit["version"],
+        "status": csv_ohlc_integrity_audit["status"],
+        "row_count": csv_ohlc_integrity_audit["row_count"],
+        "invalid_ohlc_row_count": csv_ohlc_integrity_audit["invalid_ohlc_row_count"],
+        "missing_15m_interval_count": csv_ohlc_integrity_audit["missing_15m_interval_count"],
+        "replay_engine_rerun": False,
+        "entry_stop_logic_changed": False,
+        "decision_engine_v2_changed": False,
+    }
     chart_path_audit = report.setdefault("summary", {}).get("chart_price_path_audit") or {}
     if isinstance(chart_path_audit, dict):
-        chart_path_audit["chart_candle_scope_audit"] = candle_scope_audit
         chart_path_audit["chart_artifact"] = None
         chart_path_audit["chart_artifact_status"] = "DISABLED_JSON_CSV_ONLY"
         report["summary"]["chart_price_path_audit"] = chart_path_audit
-    report.setdefault("research_audits", {})["chart_candle_scope_audit"] = candle_scope_audit
     report.setdefault("research_audits", {})["collector_freshness_audit"] = collector_audit
     report.setdefault("research_audits", {})["replay_required_input_coverage_audit"] = required_input_audit
     report.setdefault("research_audits", {})["database_manifest_freshness_audit"] = manifest_audit
