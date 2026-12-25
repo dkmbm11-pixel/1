@@ -6143,7 +6143,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T12:04:33.299000+00:00"
+        "as_of_utc": "2026-12-25T12:05:15.945000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6432,7 +6432,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 155.9,
+      "age_minutes": 156.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6640,7 +6640,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T12:04:33.299000+00:00",
+      "as_of_utc": "2026-12-25T12:05:15.945000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -727359,7 +727359,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 155.9,
+      "age_minutes": 156.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -727567,7 +727567,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T12:04:33.299000+00:00",
+      "as_of_utc": "2026-12-25T12:05:15.945000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -844105,6 +844105,159 @@
         "The current dataset has partial market-context coverage; unknown candidate-time features remain UNKNOWN.",
         "No V2 score, priority, eligibility, Entry, Stop, TP or live authority is changed."
       ]
+    },
+    "selected_entry_chart_audit": {
+      "version": "SELECTED_ENTRY_CHART_1.0",
+      "status": "READY",
+      "diagnostic_only": true,
+      "visualization_only": true,
+      "source": "PERSISTED_REPLAY_JSON_EXECUTION_CASES_AND_FULL_15M_REPLAY_CSV",
+      "unit_of_selection": "ONE_SELECTED_SETUP_PER_PROBABLE_EPISODE, EXCEPT DISTINCT PRE_CUTOFF TP1/TP2 EPISODES",
+      "selected_entry_count": 7,
+      "source_execution_case_count": 133,
+      "excluded_unselected_case_count": 126,
+      "candle_timeframe": "4H",
+      "candle_count_in_source": 183,
+      "verified_fill_count": 0,
+      "entry_price_policy": "PERSISTED estimated_fill_price CONSERVATIVE OHLC PROXY; never described as verified exchange fill",
+      "outcome_policy": "Historical closed-1M OHLC outcomes are shown as TP2, TP1-only, Stop-before-TP1 or unresolved. Planned TP/SL levels remain visible even when not reached.",
+      "date_scope_policy": "Only the seven explicit setup IDs in SELECTED are plotted. No other Replay setup or calendar-day candle window is included.",
+      "selected_cases": [
+        {
+          "setup_id": "REVERSAL:LONG:1796477399999",
+          "group": "LONG · 05 DEC 2026 UTC",
+          "candidate_time_utc": "2026-12-05T13:44:59.999000+00:00",
+          "side": "LONG",
+          "source": "REVERSAL_EARLY",
+          "outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON",
+          "outcome_label": "UNRESOLVED · NO TP/SL IN 8H",
+          "estimated_entry_price": 42427.39,
+          "entry_zone": [
+            42140.41,
+            42427.39
+          ],
+          "stop_loss": 41204.76,
+          "take_profit_1": 45399.9,
+          "take_profit_2": 46479.04,
+          "verified_fill": false,
+          "selection_reason": "Earliest/lower Entry of the two candidates in one probable reversal episode; outcome remains unresolved within the 8H observation horizon."
+        },
+        {
+          "setup_id": "REVERSAL:SHORT:1796813999999",
+          "group": "SHORT · 09 DEC 2026 UTC",
+          "candidate_time_utc": "2026-12-09T11:14:59.999000+00:00",
+          "side": "SHORT",
+          "source": "REVERSAL_EARLY",
+          "outcome": "STOP_BEFORE_TP1",
+          "outcome_label": "STOP BEFORE TP1",
+          "estimated_entry_price": 48481.53,
+          "entry_zone": [
+            48481.53,
+            48549.07
+          ],
+          "stop_loss": 48704.06,
+          "take_profit_1": 47282.6,
+          "take_profit_2": 47093.84,
+          "verified_fill": false,
+          "selection_reason": "Reversal candidate selected over the same-day Trend candidate; preserve the observed Stop-before-TP1 outcome visibly."
+        },
+        {
+          "setup_id": "REVERSAL:SHORT:1796934599999",
+          "group": "SHORT · 10 DEC 2026 UTC",
+          "candidate_time_utc": "2026-12-10T20:44:59.999000+00:00",
+          "side": "SHORT",
+          "source": "REVERSAL_EARLY",
+          "outcome": "TP2_REACHED_AFTER_TP1",
+          "outcome_label": "TP2 REACHED",
+          "estimated_entry_price": 47385.39,
+          "entry_zone": [
+            47385.39,
+            47431.41
+          ],
+          "stop_loss": 47624.51,
+          "take_profit_1": 46815.1,
+          "take_profit_2": 46598.99,
+          "verified_fill": false,
+          "selection_reason": "Best of the repeated Early candidates in the same reversal episode: TP2 reached and higher candidate-time R/R than the earlier duplicate."
+        },
+        {
+          "setup_id": "REVERSAL:SHORT:1795768199999",
+          "group": "SHORT · BEFORE 03 DEC 2026 UTC · 27 NOV",
+          "candidate_time_utc": "2026-11-27T08:44:59.999000+00:00",
+          "side": "SHORT",
+          "source": "REVERSAL_EARLY",
+          "outcome": "TP2_REACHED_AFTER_TP1",
+          "outcome_label": "TP2 REACHED",
+          "estimated_entry_price": 61726.69,
+          "entry_zone": [
+            61726.69,
+            61783.31
+          ],
+          "stop_loss": 62249.36,
+          "take_profit_1": 60438.0,
+          "take_profit_2": 59943.64,
+          "verified_fill": false,
+          "selection_reason": "TP2-winning candidate from the 27-Nov probable episode; higher R/R than the later repeated TP2 candidate in the same episode."
+        },
+        {
+          "setup_id": "REVERSAL:SHORT:1796011199999",
+          "group": "SHORT · BEFORE 03 DEC 2026 UTC · 30 NOV 04:14",
+          "candidate_time_utc": "2026-11-30T04:14:59.999000+00:00",
+          "side": "SHORT",
+          "source": "REVERSAL_EARLY",
+          "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+          "outcome_label": "TP1 REACHED · TP2 NOT REACHED",
+          "estimated_entry_price": 60311.09,
+          "entry_zone": [
+            60311.09,
+            60376.51
+          ],
+          "stop_loss": 60680.57,
+          "take_profit_1": 59121.0,
+          "take_profit_2": 58784.23,
+          "verified_fill": false,
+          "selection_reason": "Clean TP1 winner with the highest candidate-time R/R among the 30-Nov 04:00 probable-episode candidates."
+        },
+        {
+          "setup_id": "REVERSAL:SHORT:1796043599999",
+          "group": "SHORT · BEFORE 03 DEC 2026 UTC · 30 NOV 13:44",
+          "candidate_time_utc": "2026-11-30T13:44:59.999000+00:00",
+          "side": "SHORT",
+          "source": "REVERSAL_EARLY",
+          "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+          "outcome_label": "TP1 REACHED · TP2 NOT REACHED",
+          "estimated_entry_price": 59250.6,
+          "entry_zone": [
+            59250.6,
+            59304.6
+          ],
+          "stop_loss": 59939.4,
+          "take_profit_1": 58200.1,
+          "take_profit_2": 57292.2,
+          "verified_fill": false,
+          "selection_reason": "Separate probable episode with a clean TP1 outcome; retained as a distinct setup, not merged into the earlier 30-Nov episode."
+        },
+        {
+          "setup_id": "REVERSAL:LONG:1797445799999",
+          "group": "LONG · 16 DEC 2026 UTC",
+          "candidate_time_utc": "2026-12-16T18:44:59.999000+00:00",
+          "side": "LONG",
+          "source": "REVERSAL_EARLY",
+          "outcome": "TP2_REACHED_AFTER_TP1",
+          "outcome_label": "TP2 REACHED",
+          "estimated_entry_price": 43028.97,
+          "entry_zone": [
+            42956.63,
+            43028.97
+          ],
+          "stop_loss": 42434.54,
+          "take_profit_1": 44431.0,
+          "take_profit_2": 44989.26,
+          "verified_fill": false,
+          "selection_reason": "TP2-winning candidate from the 16-Dec probable episode."
+        }
+      ],
+      "scope_note": "This chart is a curated historical review view, not a live signal or proof of executable fills. A blue Entry marker is an estimated conservative OHLC fill proxy. Green/orange TP markers indicate recorded closed-1M OHLC touches; red Stop markers indicate the recorded Stop-first path. Dashed TP/SL levels are planned levels when no touch marker is present. Verified exchange fills: 0."
     }
   },
   "events": [
