@@ -6757,6 +6757,168 @@ def _ensure_chart_marker_labels(html: str) -> str:
     return html
 
 
+def _ensure_static_chart_fallback(html: str) -> str:
+    """Embed an SVG 4H chart behind the canvas as a no-JavaScript fallback."""
+    if 'id="chartFallback"' in html:
+        return html
+
+    marker = CHART_DATA_MARKER
+    start = html.find(marker)
+    if start < 0:
+        raise ValueError("Replay HTML chart data initializer was not found for SVG fallback.")
+    start += len(marker)
+    end = html.find(EFD_INIT_MARKER, start)
+    if end < 0:
+        raise ValueError("Replay HTML EFD initializer boundary was not found for SVG fallback.")
+    chart_data = json.loads(html[start:end])
+
+    candles = []
+    for row in chart_data.get("candles_4h") or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            t = float(row.get("time_ms"))
+            o = float(row.get("open"))
+            h = float(row.get("high"))
+            l = float(row.get("low"))
+            c = float(row.get("close"))
+        except (TypeError, ValueError):
+            continue
+        if all(math.isfinite(v) for v in (t, o, h, l, c)) and h >= l:
+            candles.append({"time_ms": t, "open": o, "high": h, "low": l, "close": c})
+    candles.sort(key=lambda x: x["time_ms"])
+
+    width, height = 1600.0, 680.0
+    left, right, top, bottom = 92.0, 28.0, 38.0, 58.0
+    plot_w, plot_h = width - left - right, height - top - bottom
+    svg = [
+        '<svg id="chartFallback" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 680" preserveAspectRatio="none" role="img" aria-label="Static BTCUSDT 4H Replay chart with TP1 and TP2 markers">',
+        '<rect x="0" y="0" width="1600" height="680" fill="#0b1728"/>',
+    ]
+
+    if candles:
+        low = min(x["low"] for x in candles)
+        high = max(x["high"] for x in candles)
+        pad = max((high - low) * 0.06, high * 0.0005)
+        min_price, max_price = low - pad, high + pad
+        first, last = candles[0]["time_ms"], candles[-1]["time_ms"]
+        span = max(1.0, last - first)
+
+        def xp(t):
+            return left + (float(t) - first) / span * plot_w
+
+        def yp(p):
+            return top + (max_price - float(p)) / (max_price - min_price) * plot_h
+
+        for i in range(6):
+            y = top + plot_h * i / 5
+            price = max_price - (max_price - min_price) * i / 5
+            svg.append(
+                f'<line x1="{left:.2f}" y1="{y:.2f}" x2="{left + plot_w:.2f}" y2="{y:.2f}" stroke="#25364d" stroke-width="1"/>'
+            )
+            svg.append(
+                f'<text x="8" y="{y + 4:.2f}" fill="#9fb0c5" font-family="Segoe UI,Arial,sans-serif" font-size="12">{price:.1f}</text>'
+            )
+
+        step = plot_w / max(1, len(candles))
+        body_w = max(2.0, min(16.0, step * 0.68))
+        for row in candles:
+            x = xp(row["time_ms"])
+            y_high, y_low = yp(row["high"]), yp(row["low"])
+            y_open, y_close = yp(row["open"]), yp(row["close"])
+            color = "#22c55e" if row["close"] >= row["open"] else "#ef4444"
+            rect_y = min(y_open, y_close)
+            rect_h = max(1.0, abs(y_open - y_close))
+            svg.append(
+                f'<line x1="{x:.2f}" y1="{y_high:.2f}" x2="{x:.2f}" y2="{y_low:.2f}" stroke="{color}" stroke-width="1.3"/>'
+            )
+            svg.append(
+                f'<rect x="{x - body_w / 2:.2f}" y="{rect_y:.2f}" width="{body_w:.2f}" height="{rect_h:.2f}" fill="{color}"/>'
+            )
+
+        for i in range(6):
+            t = first + span * i / 5
+            try:
+                stamp = datetime.fromtimestamp(t / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
+            except (OverflowError, OSError, ValueError):
+                stamp = ""
+            svg.append(
+                f'<text x="{left + plot_w * i / 5 - 34:.2f}" y="{top + plot_h + 26:.2f}" fill="#9fb0c5" font-family="Segoe UI,Arial,sans-serif" font-size="11">{escape(stamp)}</text>'
+            )
+
+        marker_rows = []
+        for row in chart_data.get("swings") or []:
+            if isinstance(row, dict):
+                marker_rows.append({
+                    "time_ms": row.get("time_ms"),
+                    "price": row.get("price"),
+                    "label": str(row.get("role") or "") + " " + str(row.get("type") or ""),
+                    "kind": "major" if row.get("layer") == "MAJOR" else "intermediate",
+                })
+        marker_rows.extend(x for x in (chart_data.get("entry_markers") or []) if isinstance(x, dict))
+
+        colors = {
+            "major": "#eab308",
+            "intermediate": "#a78bfa",
+            "candidate": "#38bdf8",
+            "stop": "#fb7185",
+            "reclaim": "#facc15",
+            "tp1_hit": "#34d399",
+            "tp1_reached": "#34d399",
+            "tp2_reached": "#fb923c",
+        }
+        label_kinds = {"major", "stop", "reclaim", "tp1_hit", "tp1_reached", "tp2_reached"}
+        for row in marker_rows:
+            kind = str(row.get("kind") or "")
+            if kind in {"entry", "system"}:
+                continue
+            try:
+                t = float(row.get("time_ms"))
+                price = float(row.get("price"))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(t) or not math.isfinite(price) or t < first or t > last:
+                continue
+            x, y = xp(t), yp(price)
+            radius = 6 if kind in {"major", "tp2_reached"} else (5 if kind == "tp1_reached" else (3 if kind == "system" else 4))
+            color = colors.get(kind, "#94a3b8")
+            svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{radius}" fill="{color}"/>')
+            if kind in label_kinds:
+                label = str(row.get("chart_label") or row.get("label") or kind)[:12]
+                svg.append(
+                    f'<text x="{x + 6:.2f}" y="{max(top + 12, y - 8):.2f}" fill="{color}" stroke="#0b1728" stroke-width="2.5" paint-order="stroke" font-family="Segoe UI,Arial,sans-serif" font-size="11">{escape(label)}</text>'
+                )
+    else:
+        svg.append(
+            '<text x="60" y="80" fill="#e5edf7" font-family="Segoe UI,Arial,sans-serif" font-size="16">No 4H candles available in this Replay artifact.</text>'
+        )
+
+    svg.append("</svg>")
+    svg_markup = "".join(svg)
+    canvas = '<canvas id="chart" width="1600" height="680"></canvas>'
+    if canvas not in html:
+        raise ValueError("Replay chart canvas template is missing for SVG fallback.")
+    stage = '<div id="chartStage">' + svg_markup + canvas + "</div>"
+    html = html.replace(canvas, stage, 1)
+
+    fallback_css = (
+        "#chartStage{position:relative;width:100%;aspect-ratio:40/17;background:#0b1728;"
+        "border:1px solid #283b55;border-radius:8px;overflow:hidden}"
+        "#chartFallback{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}"
+        "#chartStage #chart{position:relative;z-index:1;display:block;width:100%;height:100%;"
+        "background:transparent;border:0;border-radius:0}"
+    )
+    canvas_css = "canvas{width:100%;height:auto;background:#0b1728;border:1px solid #283b55;border-radius:8px}"
+    if canvas_css in html:
+        html = html.replace(canvas_css, canvas_css + fallback_css, 1)
+    elif fallback_css not in html:
+        style_end = html.find("</style>")
+        if style_end < 0:
+            raise ValueError("Replay chart stylesheet boundary is missing for SVG fallback.")
+        html = html[:style_end] + fallback_css + html[style_end:]
+    return html
+
+
 def render_existing_html(
     source: str, html: str, profile: dict, interaction_audit: dict, candle_scope_audit: dict,
     collector_audit: dict | None = None,
@@ -7064,6 +7226,7 @@ def render_existing_html(
     elif new_color not in html:
         raise ValueError("Replay chart marker-color template is missing.")
     html = _ensure_chart_marker_labels(html)
+    html = _ensure_static_chart_fallback(html)
     return html
 
 
