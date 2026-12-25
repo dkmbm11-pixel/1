@@ -148,7 +148,7 @@ def _episode_for_case(case, alerts):
         "episode_alert_count": len(episode),
         "episode_start_price": _number(first_event.get("price")),
         "episode_last_price": _number(last_event.get("price")),
-        "episode_level": _number(first_event.get("level")),
+        "episode_level": _alert_level(first_event),
         "lead_from_first_alert_minutes": round((candidate_time - first_time).total_seconds() / 60.0, 3),
         "lead_from_last_alert_minutes": round((candidate_time - last_time).total_seconds() / 60.0, 3),
         "episode_id": "LONG_ALERT_" + first_time.strftime("%Y%m%dT%H%M%S"),
@@ -166,6 +166,152 @@ def _lead_bucket(minutes):
     if minutes <= 180:
         return "1_TO_3_HOURS"
     return "3_TO_6_HOURS"
+
+
+def _flow_15m_combo(row):
+    spot = str(row.get("flow_spot_15m") or "UNKNOWN").upper()
+    futures = str(row.get("flow_futures_15m") or "UNKNOWN").upper()
+    if spot == "BULLISH" and futures == "BULLISH":
+        return "BOTH_15M_BULLISH"
+    if spot == "BULLISH" and futures == "BEARISH":
+        return "SPOT_ONLY_BULLISH"
+    if spot == "BEARISH" and futures == "BULLISH":
+        return "FUTURES_ONLY_BULLISH"
+    if spot == "BEARISH" and futures == "BEARISH":
+        return "BOTH_15M_BEARISH"
+    return "MIXED_OR_UNKNOWN"
+
+
+def _higher_tf_structure(row):
+    s1 = str(row.get("structure_1h") or "UNKNOWN").upper()
+    s4 = str(row.get("structure_4h") or "UNKNOWN").upper()
+    b1 = s1 == "BULLISH_HH_HL"
+    b4 = s4 == "BULLISH_HH_HL"
+    if b1 and b4:
+        return "1H_AND_4H_BULLISH"
+    if b1:
+        return "1H_ONLY_BULLISH"
+    if b4:
+        return "4H_ONLY_BULLISH"
+    if s1 != "UNKNOWN" and s4 != "UNKNOWN":
+        return "NEITHER_1H_NOR_4H_BULLISH"
+    return "UNKNOWN"
+
+
+def _oi_sign_regime(row):
+    values = [_number(row.get(key)) for key in (
+        "open_interest_delta_15m", "open_interest_delta_1h", "open_interest_delta_4h"
+    )]
+    if any(value is None for value in values):
+        return "INCOMPLETE"
+    positives = sum(value > 0 for value in values)
+    negatives = sum(value < 0 for value in values)
+    if positives == 3:
+        return "ALL_3_POSITIVE"
+    if negatives == 3:
+        return "ALL_3_NEGATIVE"
+    if positives >= 2:
+        return "MOSTLY_POSITIVE"
+    if negatives >= 2:
+        return "MOSTLY_NEGATIVE"
+    return "MIXED"
+
+
+def _cohort_stats(rows):
+    counts = {
+        "case_count": len(rows),
+        "TP2": sum(row.get("outcome_bucket") == "TP2" for row in rows),
+        "TP1_ONLY": sum(row.get("outcome_bucket") == "TP1_ONLY" for row in rows),
+        "TP1_THEN_STOP": sum(row.get("outcome_bucket") == "TP1_THEN_STOP" for row in rows),
+        "STOP_BEFORE_TP1": sum(row.get("outcome_bucket") == "STOP_BEFORE_TP1" for row in rows),
+        "AMBIGUOUS": sum(row.get("outcome_bucket") == "AMBIGUOUS" for row in rows),
+    }
+    counts["UNRESOLVED"] = (
+        counts["case_count"] - counts["TP2"] - counts["TP1_ONLY"]
+        - counts["TP1_THEN_STOP"] - counts["STOP_BEFORE_TP1"] - counts["AMBIGUOUS"]
+    )
+    counts["TP1_REACHED"] = counts["TP2"] + counts["TP1_ONLY"] + counts["TP1_THEN_STOP"]
+    counts["RESOLVED_DIRECTIONAL"] = counts["TP1_REACHED"] + counts["STOP_BEFORE_TP1"]
+    denom = counts["RESOLVED_DIRECTIONAL"]
+    counts["TP1_RATE_PCT_OF_RESOLVED"] = (
+        round(100.0 * counts["TP1_REACHED"] / denom, 2) if denom else None
+    )
+    counts["STOP_RATE_PCT_OF_RESOLVED"] = (
+        round(100.0 * counts["STOP_BEFORE_TP1"] / denom, 2) if denom else None
+    )
+    counts["TP2_RATE_PCT_OF_TP1_REACHED"] = (
+        round(100.0 * counts["TP2"] / counts["TP1_REACHED"], 2)
+        if counts["TP1_REACHED"] else None
+    )
+    counts["small_sample_flag"] = len(rows) < 5
+    return counts
+
+
+def build_flow_structure_cohort_audit(rows):
+    """Retrospective outcome comparison by fields known at candidate time."""
+    features = {
+        "spot_15m_flow": lambda row: str(row.get("flow_spot_15m") or "UNKNOWN").upper(),
+        "futures_15m_flow": lambda row: str(row.get("flow_futures_15m") or "UNKNOWN").upper(),
+        "combined_15m_flow": _flow_15m_combo,
+        "flow_alignment_state": lambda row: str(row.get("flow_alignment_state") or "UNKNOWN").upper(),
+        "spot_1h_flow": lambda row: str(row.get("flow_spot_1h") or "UNKNOWN").upper(),
+        "higher_tf_structure": _higher_tf_structure,
+        "daily_bias": lambda row: str(row.get("daily_bias") or "UNKNOWN").upper(),
+        "spring_event_age_15m_bars": lambda row: str(row.get("reversal_event_age_15m_bars") if row.get("reversal_event_age_15m_bars") is not None else "UNKNOWN"),
+        "oi_delta_sign_regime": _oi_sign_regime,
+    }
+    by_feature = {}
+    for feature, key_fn in features.items():
+        groups = {}
+        for row in rows:
+            key = key_fn(row)
+            groups.setdefault(key, []).append(row)
+        by_feature[feature] = {
+            key: _cohort_stats(group) for key, group in sorted(groups.items())
+        }
+
+    weekly = {}
+    for row in rows:
+        date_value = str(row.get("candidate_local_date") or "")
+        try:
+            iso = datetime.fromisoformat(date_value).isocalendar()
+            week = f"{iso.year}-W{iso.week:02d}"
+        except ValueError:
+            week = "UNKNOWN_WEEK"
+        key = f"{week}|{str(row.get('flow_spot_15m') or 'UNKNOWN').upper()}"
+        weekly.setdefault(key, []).append(row)
+
+    weekly_by_spot_15m = {
+        key: _cohort_stats(group) for key, group in sorted(weekly.items())
+    }
+    return {
+        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+        "status": "READY" if rows else "UNAVAILABLE_NO_CANDIDATES",
+        "diagnostic_only": True,
+        "candidate_count": len(rows),
+        "by_feature": by_feature,
+        "weekly_by_spot_15m": weekly_by_spot_15m,
+        "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
+        "outcome_denominator_policy": (
+            "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. "
+            "Ambiguous and unresolved cases are reported separately and excluded from rates."
+        ),
+        "small_sample_policy": "Any cohort with fewer than five cases is explicitly flagged; percentages are descriptive only.",
+        "decision_engine_v2_changed": False,
+        "entry_stop_tp_authority_changed": False,
+        "hard_gate_promoted": False,
+        "interpretation": (
+            "The 15M Spot/Futures split is descriptive. A bearish Spot 15M lane with bullish Futures 15M "
+            "may be a caution context in this sample, but this audit does not establish independent predictive "
+            "power or authorize a hard Entry veto. Spot-positive cohorts also contain Stop outcomes."
+        ),
+        "limitations": [
+            "Small retrospective cohort; multiple correlated features are not independent.",
+            "Replay outcomes are estimated closed-OHLC touch proxies, not verified exchange fills.",
+            "Unavailable historical metrics remain unknown and are not coerced into bullish or bearish values.",
+            "No thresholds or candidate eligibility rules are changed.",
+        ],
+    }
 
 
 def build_audit(report):
@@ -227,8 +373,15 @@ def build_audit(report):
             "flow_alignment_state": context.get("flow_alignment_state"),
             "flow_spot_15m": context.get("flow_spot_15m"),
             "flow_spot_1h": context.get("flow_spot_1h"),
+            "flow_spot_4h": context.get("flow_spot_4h"),
             "flow_futures_15m": context.get("flow_futures_15m"),
             "flow_futures_1h": context.get("flow_futures_1h"),
+            "sweep_detected": context.get("sweep_detected"),
+            "reclaim_confirmed": context.get("reclaim_confirmed"),
+            "directional_rejection_confirmed": context.get("directional_rejection_confirmed"),
+            "open_interest_delta_15m": _number(context.get("open_interest_delta_15m")),
+            "open_interest_delta_1h": _number(context.get("open_interest_delta_1h")),
+            "open_interest_delta_4h": _number(context.get("open_interest_delta_4h")),
             "prior_alert_episode": matched,
             "lead_bucket": _lead_bucket(
                 matched.get("lead_from_first_alert_minutes") if matched else None
@@ -257,6 +410,7 @@ def build_audit(report):
 
     matched_rows = [row for row in details if row["prior_alert_episode"]]
     focus_rows = [row for row in details if row["candidate_local_date"] == FOCUS_LOCAL_DATE]
+    flow_structure = build_flow_structure_cohort_audit(details)
     report_version = (report.get("metadata") or {}).get("decision_engine_version")
     versions = {
         "NOT_EMBEDDED_IN_EXECUTION_CASE": len(details)
@@ -300,6 +454,7 @@ def build_audit(report):
         ]),
         "outcome_counts": dict(sorted(outcome_counts.items())),
         "lead_bucket_breakdown": dict(sorted(lead_buckets.items())),
+        "flow_structure_cohort_audit": flow_structure,
         "focus_date_case_count": len(focus_rows),
         "focus_date_cases": focus_rows,
         "candidate_cases": details,
