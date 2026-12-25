@@ -1,13 +1,13 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.5`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.6`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
 - Source Replay CSV Git blob SHA: `ef7d35520aee8c4472b02a4006262037b99e0cb3`
 - Engine: Binance Decision Engine V2.0.2
 - Scope: ONLY the seven explicitly selected setup IDs below.
-- Selected 7 chart HTML Git blob SHA: `d969cd3d2471dfe06d93e011a21e9e57edb03d54`
+- Selected 7 chart HTML Git blob SHA: `6797bc77a8367e4ec8d113b2abd7ac6a62d9056e`
 - Replay input fingerprint: `d132a657f418e607a432cd1022ad6e7f6e0b643c8e9e38a0282896df2b775d31`
 - Latest 1M path export: 7/7 complete; 1,680 pre-candidate candles + 3,360 post-Entry candles.
 - Status: diagnostic / research only. No Engine V2.0.2, candidate, Entry, Stop, TP, or live-authority change.
@@ -999,3 +999,87 @@ This is a clean descriptive ordering inside the fixed seven-case cohort: higher 
 A separate Replay research audit contains 75 reversal candidates for entry-stage comparison. It is intentionally **not** imported into this seven-setup analysis because the current project scope is restricted to the selected seven. No aggregate result from that broader cohort is used to change the conclusions here.
 
 The source Replay remains Engine V2.0.2, JSON blob SHA `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`, CSV blob SHA `ef7d35520aee8c4472b02a4006262037b99e0cb3`, selected-7 chart blob SHA `6797bc77a8367e4ec8d113b2abd7ac6a62d9056e`. This addendum is diagnostic only: no Replay rerun, no Engine V2.0.2 changes, no Entry/SL/TP changes, and no claim of verified exchange fills.
+
+
+---
+
+## Q. Candidate-edge acceptance and 09-Dec vs 10-Dec paired audit — 2026-12-26
+
+### Q1. Scope, source and measurement
+
+This audit uses **only the same seven fixed setup IDs** and the currently published selected-7 HTML chart. It does not add candidates or use the separate 75-candidate cohort.
+
+- Replay JSON blob: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
+- Replay CSV blob: `ef7d35520aee8c4472b02a4006262037b99e0cb3`
+- Selected-7 HTML blob: `6797bc77a8367e4ec8d113b2abd7ac6a62d9056e`
+- Engine: Binance Decision Engine V2.0.2.
+- Each candidate edge is reconstructed from the 15 closed 1M candles inside its candidate 15M candle: candidate LOW for SHORT, candidate HIGH for LONG.
+- The first post-candidate 15M close is read from the final 1M close at the corresponding 15M boundary. The saved post-Entry path omits the estimated Entry-touch minute; therefore this audit uses the boundary close for close-confirmation and does not claim a complete first-bar 15M high/low.
+- Confirmation means a **closed 15M close strictly beyond the candidate edge**: below candidate LOW for SHORT, above candidate HIGH for LONG. A wick or a 1M close alone does not count as 15M confirmation.
+- The signed mark-to-market R at the first 15M close is measured from the original estimated Entry and original Entry-to-Stop risk. Positive is favourable; negative is adverse.
+- All times are UTC. No future candle is used to label an earlier state.
+
+### Q2. First break, reclaim and 15M acceptance across all seven
+
+| Setup | Candidate edge | First post-candidate 15M close | Move at that close | First 15M close beyond edge | First 1M close beyond → first 1M reclaim | 8h outcome |
+|---|---:|---|---:|---|---|---|
+| 27 Nov 08:44 SHORT | 61,670.0 | 08:59 · 61,693.4 · not confirmed | +0.064R | 09:14 · +30m | 09:14 → 09:15 · 1m | TP2 |
+| 30 Nov 04:14 SHORT | 60,341.3 | 04:29 · 60,231.5 · confirmed | +0.215R | 04:29 · +15m | 04:17 → 05:00 · 43m | TP1 only |
+| 30 Nov 13:44 SHORT | 59,234.2 | 13:59 · 59,148.5 · confirmed | +0.148R | 13:59 · +15m | 13:46 → 13:47 · 1m | TP1 only |
+| 05 Dec 13:44 LONG | 42,430.0 | 13:59 · 42,242.4 · not confirmed | -0.151R | 14:14 · +30m | 13:56 → 13:58 · 2m | No TP1/SL in 8h |
+| 09 Dec 11:14 SHORT | 48,504.0 | 11:29 · 48,669.4 · not confirmed | -0.844R | None before Stop | 11:19 → 11:23 · 4m | Stop before TP1 |
+| 10 Dec 20:44 SHORT | 47,380.0 | 20:59 · 47,312.7 · confirmed | +0.304R | 20:59 · +15m | 20:50 → 21:08 · 18m | TP2 |
+| 16 Dec 18:44 LONG | 43,019.7 | 18:59 · 43,385.7 · confirmed | +0.600R | 18:59 · +15m | 18:46 → no reclaim in 8h path | TP2 |
+
+For the 1M break/reclaim column, "reclaim" means a later 1M close back inside/across the candidate edge. If no such close occurs in the saved 480-minute path, it is reported as none. These 1M events are descriptive only; they are not promoted as standalone confirmation.
+
+### Q3. Why 09 Dec failed while 10 Dec extended
+
+The two SHORTs look similar at the event/candidate level, so candle appearance alone does not explain the different result:
+
+| Candidate-time feature | 09 Dec SHORT | 10 Dec SHORT |
+|---|---:|---:|
+| Flow alignment | 1/4 | 3/4 |
+| Sweep depth | 15.4 | 11.7 |
+| Reclaim close distance | 89.6 | 133.1 |
+| Event close → candidate close in trade direction | +33.1 | +36.8 |
+| Candidate close location | 93.4% | 80.3% |
+| Candidate body / range | 19.4% | 25.5% |
+| Candidate → first 1M close beyond candidate LOW | 5m | 6m |
+| First 1M reclaim after that break | 4m later | 18m later |
+| First post-candidate 15M close | -0.844R adverse; still above candidate LOW | +0.304R favourable; below candidate LOW |
+| Later 15M confirmation | None before Stop | +15m |
+
+**09 Dec path:** the first 1M close below candidate LOW 48,504 occurred at 11:19, but price closed back above that level at 11:23. The first post-candidate 15M close then finished at 48,669.4, which was -0.844R from the original Entry and only 34.66 points (0.156R) below the 48,704.06 Stop. The next 1M candle reached a high of 48,712.6 and hit the Stop at 11:30:59. No closed 15M close below candidate LOW occurred before the Stop.
+
+A purely hypothetical exit at the 11:29:59 close of 48,669.4 would have reduced the gross loss from about -1.000R to about -0.844R, a 0.156R difference. This is only an OHLC close-price counterfactual; it is not a tested executable order, and fees, spread and slippage are absent.
+
+**10 Dec path:** the first 1M close below candidate LOW 47,380 occurred at 20:50. The first 15M close at 20:59 finished at 47,312.7, confirming below that edge while the trade was +0.304R. Price did not close back above candidate LOW until 21:08, after the 15M acceptance close had already occurred. TP1 was reached at 23:00:59 and TP2 at 03:00:59 on 11 Dec.
+
+The distinction is therefore not simply that one candidate candle looked stronger. The stronger observable separation is **whether price earns a closed-15M acceptance beyond the candidate extreme before the adverse path reaches Stop**, with Flow support providing a continuation-quality clue (1/4 versus 3/4). The high candidate close-location on 09 Dec (93.4%) did not protect it; 10 Dec succeeded with a lower 80.3% close-location.
+
+### Q4. What the other five cases prevent us from overfitting
+
+1. **Do not require the very first 15M close to confirm.** On 27 Nov, the first close was not confirmed but was still +0.064R; the next 15M close at +30m confirmed and the path reached TP2. On 05 Dec, the first close was not confirmed and was -0.151R; the next 15M close at +30m confirmed, and the path later reached about 2.10R MFE without touching TP1 or Stop.
+2. **Do not treat a quick 1M reclaim as automatic failure.** 27 Nov and 30 Nov 13:44 both had a 1M reclaim just one minute after the first close beyond the candidate edge, yet each later received 15M confirmation and reached its target outcome.
+3. **Do not treat a single 1M hold as sufficient.** The 09 Dec break stayed below candidate LOW for several 1M closes, but the 15M bar ultimately closed back above the edge and the Stop followed. The closed-15M acceptance state is more useful than a brief 1M excursion.
+4. **The first 15M close's R location matters.** The three cases whose first 15M close did not confirm were 27 Nov (+0.064R), 05 Dec (-0.151R), and 09 Dec (-0.844R). The first two had room to wait for another 15M close; 09 Dec was already close to its Stop and failed immediately afterward. This is an observed separation in three cases, not a statistically validated threshold.
+5. **Flow is context, not a hard veto.** 09 Dec had 1/4 Flow and 10 Dec had 3/4. But 05 Dec also had 1/4 and still received later 15M confirmation with substantial MFE. OI and structure likewise remain context only under Addendum P.
+
+### Q5. Working method to test next — not a production rule
+
+Keep the early reversal lane and the existing Entry/Stop/TP unchanged. Add a **post-candidate acceptance state** only as a diagnostic / shadow layer:
+
+- **ACCEPTED:** a closed 15M candle closes strictly beyond the candidate extreme in the trade direction. This supports continuation confidence and may be tested for add-on eligibility / runner confidence; it must not retroactively change the original candidate timestamp.
+- **PENDING:** the first 15M close does not confirm, but price remains near Entry or only modestly adverse. Keep the early position under its original Stop and allow the next closed 15M candle to confirm; this preserves the 27 Nov and 05 Dec paths.
+- **DEFENSIVE REVIEW:** the first 15M close does not confirm and price is already materially adverse / very close to the original Stop. Test a risk-reduction or early-exit response; 09 Dec is the only selected example. A provisional test band such as roughly 0.75R adverse or 0.20R remaining to Stop may be examined, but neither number is validated and neither should be placed in the live Engine from this sample.
+
+Do not exit solely on a 1M reclaim, do not require confirmation on the first post-candidate 15M candle, and do not auto-reject 1/4 Flow. The intended separation is: **Early Entry keeps the chance to catch the turn; closed-15M acceptance grades whether to add or hold for continuation; adverse failure state tests how to protect risk when confirmation does not arrive.**
+
+### Q6. Status and limits
+
+- This is a chart-path re-analysis of the seven already exported setups, not a Replay engine rerun.
+- No new candidates were included.
+- No Decision Engine V2.0.2, candidate eligibility, Entry, Stop, TP, or live-authority behavior changed.
+- No chart, JSON or CSV was rebuilt; only this research report was updated.
+- Zero verified exchange fills are available. Results are OHLC path observations, not executable net P&L. The seven cases are a selected development sample; the candidate risk band and acceptance workflow require chronological out-of-sample validation before any implementation.
