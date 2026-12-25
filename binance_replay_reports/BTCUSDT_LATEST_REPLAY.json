@@ -6054,7 +6054,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 25.6,
+      "age_minutes": 32.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6262,7 +6262,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T09:54:16.451000+00:00",
+      "as_of_utc": "2026-12-25T10:00:44.185000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7416,7 +7416,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T09:54:16.451000+00:00"
+        "as_of_utc": "2026-12-25T10:00:44.185000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7682,7 +7682,7 @@
         "focus_date_case_count": 2
       },
       "long_reversal_flow_structure_cohort_audit": {
-        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
         "method": "DERIVED_FROM_SAVED_LONG_REVERSAL_CANDIDATE_SNAPSHOTS_AND_OUTCOMES",
         "replay_engine_rerun": false,
         "decision_engine_v2_changed": false,
@@ -460897,7 +460897,7 @@
         }
       },
       "flow_structure_cohort_audit": {
-        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
         "status": "READY",
         "diagnostic_only": true,
         "candidate_count": 37,
@@ -461478,6 +461478,212 @@
             "small_sample_flag": false
           }
         },
+        "joint_context_signatures": {
+          "SPOT15_BULLISH_AND_SPOT1H_BULLISH": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 16,
+              "TP2": 4,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 8,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 3,
+              "TP1_REACHED": 5,
+              "RESOLVED_DIRECTIONAL": 13,
+              "TP1_RATE_PCT_OF_RESOLVED": 38.46,
+              "STOP_RATE_PCT_OF_RESOLVED": 61.54,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 21,
+              "TP2": 1,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 13,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 4,
+              "TP1_REACHED": 4,
+              "RESOLVED_DIRECTIONAL": 17,
+              "TP1_RATE_PCT_OF_RESOLVED": 23.53,
+              "STOP_RATE_PCT_OF_RESOLVED": 76.47,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT15_BULLISH_AND_ALL_3_OI_POSITIVE": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 9,
+              "TP2": 4,
+              "TP1_ONLY": 1,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 3,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 1,
+              "TP1_REACHED": 5,
+              "RESOLVED_DIRECTIONAL": 8,
+              "TP1_RATE_PCT_OF_RESOLVED": 62.5,
+              "STOP_RATE_PCT_OF_RESOLVED": 37.5,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 28,
+              "TP2": 1,
+              "TP1_ONLY": 2,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 18,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 6,
+              "TP1_REACHED": 4,
+              "RESOLVED_DIRECTIONAL": 22,
+              "TP1_RATE_PCT_OF_RESOLVED": 18.18,
+              "STOP_RATE_PCT_OF_RESOLVED": 81.82,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT1H_BULLISH_AND_ALL_3_OI_POSITIVE": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 5,
+              "TP2": 3,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 2,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 0,
+              "TP1_REACHED": 3,
+              "RESOLVED_DIRECTIONAL": 5,
+              "TP1_RATE_PCT_OF_RESOLVED": 60.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 40.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 32,
+              "TP2": 2,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 19,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 7,
+              "TP1_REACHED": 6,
+              "RESOLVED_DIRECTIONAL": 25,
+              "TP1_RATE_PCT_OF_RESOLVED": 24.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 76.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 33.33,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT15_BULLISH_AND_SPRING_AGE_1": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 12,
+              "TP2": 4,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 4,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 1,
+              "TP1_REACHED": 7,
+              "RESOLVED_DIRECTIONAL": 11,
+              "TP1_RATE_PCT_OF_RESOLVED": 63.64,
+              "STOP_RATE_PCT_OF_RESOLVED": 36.36,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 57.14,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 25,
+              "TP2": 1,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 17,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 6,
+              "TP1_REACHED": 2,
+              "RESOLVED_DIRECTIONAL": 19,
+              "TP1_RATE_PCT_OF_RESOLVED": 10.53,
+              "STOP_RATE_PCT_OF_RESOLVED": 89.47,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 50.0,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT15_BEARISH_AND_FUTURES15_BULLISH": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 8,
+              "TP2": 0,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 7,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 1,
+              "TP1_REACHED": 0,
+              "RESOLVED_DIRECTIONAL": 7,
+              "TP1_RATE_PCT_OF_RESOLVED": 0.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 100.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": null,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 29,
+              "TP2": 5,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 14,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 6,
+              "TP1_REACHED": 9,
+              "RESOLVED_DIRECTIONAL": 23,
+              "TP1_RATE_PCT_OF_RESOLVED": 39.13,
+              "STOP_RATE_PCT_OF_RESOLVED": 60.87,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 55.56,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT1H_BULLISH_ALL_OI_POSITIVE_AND_SPRING_AGE_1": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 2,
+              "TP2": 2,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 0,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 0,
+              "TP1_REACHED": 2,
+              "RESOLVED_DIRECTIONAL": 2,
+              "TP1_RATE_PCT_OF_RESOLVED": 100.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 0.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+              "small_sample_flag": true
+            },
+            "not_matched": {
+              "case_count": 35,
+              "TP2": 3,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 21,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 7,
+              "TP1_REACHED": 7,
+              "RESOLVED_DIRECTIONAL": 28,
+              "TP1_RATE_PCT_OF_RESOLVED": 25.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 75.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 42.86,
+              "small_sample_flag": false
+            }
+          }
+        },
         "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
         "outcome_denominator_policy": "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Ambiguous and unresolved cases are reported separately and excluded from rates.",
         "small_sample_policy": "Any cohort with fewer than five cases is explicitly flagged; percentages are descriptive only.",
@@ -461487,8 +461693,9 @@
         "interpretation": "The 15M Spot/Futures split is descriptive. A bearish Spot 15M lane with bullish Futures 15M may be a caution context in this sample, but this audit does not establish independent predictive power or authorize a hard Entry veto. Spot-positive cohorts also contain Stop outcomes.",
         "limitations": [
           "Small retrospective cohort; multiple correlated features are not independent.",
+          "Joint signatures are exploratory intersections and are not independently validated predictors.",
           "Replay outcomes are estimated closed-OHLC touch proxies, not verified exchange fills.",
-          "Unavailable historical metrics remain unknown and are not coerced into bullish or bearish values.",
+          "Unavailable historical metrics remain unknown and are excluded from joint-signature denominators.",
           "No thresholds or candidate eligibility rules are changed."
         ]
       },
@@ -463775,7 +463982,7 @@
       ]
     },
     "long_reversal_flow_structure_cohort_audit": {
-      "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+      "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
       "status": "READY",
       "diagnostic_only": true,
       "candidate_count": 37,
@@ -464356,6 +464563,212 @@
           "small_sample_flag": false
         }
       },
+      "joint_context_signatures": {
+        "SPOT15_BULLISH_AND_SPOT1H_BULLISH": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 16,
+            "TP2": 4,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 8,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 3,
+            "TP1_REACHED": 5,
+            "RESOLVED_DIRECTIONAL": 13,
+            "TP1_RATE_PCT_OF_RESOLVED": 38.46,
+            "STOP_RATE_PCT_OF_RESOLVED": 61.54,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 21,
+            "TP2": 1,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 13,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 4,
+            "TP1_REACHED": 4,
+            "RESOLVED_DIRECTIONAL": 17,
+            "TP1_RATE_PCT_OF_RESOLVED": 23.53,
+            "STOP_RATE_PCT_OF_RESOLVED": 76.47,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT15_BULLISH_AND_ALL_3_OI_POSITIVE": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 9,
+            "TP2": 4,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 3,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 1,
+            "TP1_REACHED": 5,
+            "RESOLVED_DIRECTIONAL": 8,
+            "TP1_RATE_PCT_OF_RESOLVED": 62.5,
+            "STOP_RATE_PCT_OF_RESOLVED": 37.5,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 28,
+            "TP2": 1,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 18,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 6,
+            "TP1_REACHED": 4,
+            "RESOLVED_DIRECTIONAL": 22,
+            "TP1_RATE_PCT_OF_RESOLVED": 18.18,
+            "STOP_RATE_PCT_OF_RESOLVED": 81.82,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT1H_BULLISH_AND_ALL_3_OI_POSITIVE": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 5,
+            "TP2": 3,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 2,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 0,
+            "TP1_REACHED": 3,
+            "RESOLVED_DIRECTIONAL": 5,
+            "TP1_RATE_PCT_OF_RESOLVED": 60.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 40.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 32,
+            "TP2": 2,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 19,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 7,
+            "TP1_REACHED": 6,
+            "RESOLVED_DIRECTIONAL": 25,
+            "TP1_RATE_PCT_OF_RESOLVED": 24.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 76.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 33.33,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT15_BULLISH_AND_SPRING_AGE_1": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 12,
+            "TP2": 4,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 4,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 1,
+            "TP1_REACHED": 7,
+            "RESOLVED_DIRECTIONAL": 11,
+            "TP1_RATE_PCT_OF_RESOLVED": 63.64,
+            "STOP_RATE_PCT_OF_RESOLVED": 36.36,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 57.14,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 25,
+            "TP2": 1,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 17,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 6,
+            "TP1_REACHED": 2,
+            "RESOLVED_DIRECTIONAL": 19,
+            "TP1_RATE_PCT_OF_RESOLVED": 10.53,
+            "STOP_RATE_PCT_OF_RESOLVED": 89.47,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 50.0,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT15_BEARISH_AND_FUTURES15_BULLISH": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 8,
+            "TP2": 0,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 7,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 1,
+            "TP1_REACHED": 0,
+            "RESOLVED_DIRECTIONAL": 7,
+            "TP1_RATE_PCT_OF_RESOLVED": 0.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 100.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": null,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 29,
+            "TP2": 5,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 14,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 6,
+            "TP1_REACHED": 9,
+            "RESOLVED_DIRECTIONAL": 23,
+            "TP1_RATE_PCT_OF_RESOLVED": 39.13,
+            "STOP_RATE_PCT_OF_RESOLVED": 60.87,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 55.56,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT1H_BULLISH_ALL_OI_POSITIVE_AND_SPRING_AGE_1": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 2,
+            "TP2": 2,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 0,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 0,
+            "TP1_REACHED": 2,
+            "RESOLVED_DIRECTIONAL": 2,
+            "TP1_RATE_PCT_OF_RESOLVED": 100.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 0.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+            "small_sample_flag": true
+          },
+          "not_matched": {
+            "case_count": 35,
+            "TP2": 3,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 21,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 7,
+            "TP1_REACHED": 7,
+            "RESOLVED_DIRECTIONAL": 28,
+            "TP1_RATE_PCT_OF_RESOLVED": 25.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 75.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 42.86,
+            "small_sample_flag": false
+          }
+        }
+      },
       "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
       "outcome_denominator_policy": "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Ambiguous and unresolved cases are reported separately and excluded from rates.",
       "small_sample_policy": "Any cohort with fewer than five cases is explicitly flagged; percentages are descriptive only.",
@@ -464365,8 +464778,9 @@
       "interpretation": "The 15M Spot/Futures split is descriptive. A bearish Spot 15M lane with bullish Futures 15M may be a caution context in this sample, but this audit does not establish independent predictive power or authorize a hard Entry veto. Spot-positive cohorts also contain Stop outcomes.",
       "limitations": [
         "Small retrospective cohort; multiple correlated features are not independent.",
+        "Joint signatures are exploratory intersections and are not independently validated predictors.",
         "Replay outcomes are estimated closed-OHLC touch proxies, not verified exchange fills.",
-        "Unavailable historical metrics remain unknown and are not coerced into bullish or bearish values.",
+        "Unavailable historical metrics remain unknown and are excluded from joint-signature denominators.",
         "No thresholds or candidate eligibility rules are changed."
       ]
     }
@@ -648886,7 +649300,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T09:28:42.136000+00:00",
-      "age_minutes": 25.6,
+      "age_minutes": 32.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -649094,7 +649508,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T09:54:16.451000+00:00",
+      "as_of_utc": "2026-12-25T10:00:44.185000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -665584,7 +665998,7 @@
         }
       },
       "flow_structure_cohort_audit": {
-        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+        "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
         "status": "READY",
         "diagnostic_only": true,
         "candidate_count": 37,
@@ -666165,6 +666579,212 @@
             "small_sample_flag": false
           }
         },
+        "joint_context_signatures": {
+          "SPOT15_BULLISH_AND_SPOT1H_BULLISH": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 16,
+              "TP2": 4,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 8,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 3,
+              "TP1_REACHED": 5,
+              "RESOLVED_DIRECTIONAL": 13,
+              "TP1_RATE_PCT_OF_RESOLVED": 38.46,
+              "STOP_RATE_PCT_OF_RESOLVED": 61.54,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 21,
+              "TP2": 1,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 13,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 4,
+              "TP1_REACHED": 4,
+              "RESOLVED_DIRECTIONAL": 17,
+              "TP1_RATE_PCT_OF_RESOLVED": 23.53,
+              "STOP_RATE_PCT_OF_RESOLVED": 76.47,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT15_BULLISH_AND_ALL_3_OI_POSITIVE": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 9,
+              "TP2": 4,
+              "TP1_ONLY": 1,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 3,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 1,
+              "TP1_REACHED": 5,
+              "RESOLVED_DIRECTIONAL": 8,
+              "TP1_RATE_PCT_OF_RESOLVED": 62.5,
+              "STOP_RATE_PCT_OF_RESOLVED": 37.5,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 28,
+              "TP2": 1,
+              "TP1_ONLY": 2,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 18,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 6,
+              "TP1_REACHED": 4,
+              "RESOLVED_DIRECTIONAL": 22,
+              "TP1_RATE_PCT_OF_RESOLVED": 18.18,
+              "STOP_RATE_PCT_OF_RESOLVED": 81.82,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT1H_BULLISH_AND_ALL_3_OI_POSITIVE": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 5,
+              "TP2": 3,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 2,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 0,
+              "TP1_REACHED": 3,
+              "RESOLVED_DIRECTIONAL": 5,
+              "TP1_RATE_PCT_OF_RESOLVED": 60.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 40.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 32,
+              "TP2": 2,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 19,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 7,
+              "TP1_REACHED": 6,
+              "RESOLVED_DIRECTIONAL": 25,
+              "TP1_RATE_PCT_OF_RESOLVED": 24.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 76.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 33.33,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT15_BULLISH_AND_SPRING_AGE_1": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 12,
+              "TP2": 4,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 4,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 1,
+              "TP1_REACHED": 7,
+              "RESOLVED_DIRECTIONAL": 11,
+              "TP1_RATE_PCT_OF_RESOLVED": 63.64,
+              "STOP_RATE_PCT_OF_RESOLVED": 36.36,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 57.14,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 25,
+              "TP2": 1,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 17,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 6,
+              "TP1_REACHED": 2,
+              "RESOLVED_DIRECTIONAL": 19,
+              "TP1_RATE_PCT_OF_RESOLVED": 10.53,
+              "STOP_RATE_PCT_OF_RESOLVED": 89.47,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 50.0,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT15_BEARISH_AND_FUTURES15_BULLISH": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 8,
+              "TP2": 0,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 7,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 1,
+              "TP1_REACHED": 0,
+              "RESOLVED_DIRECTIONAL": 7,
+              "TP1_RATE_PCT_OF_RESOLVED": 0.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 100.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": null,
+              "small_sample_flag": false
+            },
+            "not_matched": {
+              "case_count": 29,
+              "TP2": 5,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 14,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 6,
+              "TP1_REACHED": 9,
+              "RESOLVED_DIRECTIONAL": 23,
+              "TP1_RATE_PCT_OF_RESOLVED": 39.13,
+              "STOP_RATE_PCT_OF_RESOLVED": 60.87,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 55.56,
+              "small_sample_flag": false
+            }
+          },
+          "SPOT1H_BULLISH_ALL_OI_POSITIVE_AND_SPRING_AGE_1": {
+            "known_case_count": 37,
+            "unknown_case_count": 0,
+            "matched": {
+              "case_count": 2,
+              "TP2": 2,
+              "TP1_ONLY": 0,
+              "TP1_THEN_STOP": 0,
+              "STOP_BEFORE_TP1": 0,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 0,
+              "TP1_REACHED": 2,
+              "RESOLVED_DIRECTIONAL": 2,
+              "TP1_RATE_PCT_OF_RESOLVED": 100.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 0.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+              "small_sample_flag": true
+            },
+            "not_matched": {
+              "case_count": 35,
+              "TP2": 3,
+              "TP1_ONLY": 3,
+              "TP1_THEN_STOP": 1,
+              "STOP_BEFORE_TP1": 21,
+              "AMBIGUOUS": 0,
+              "UNRESOLVED": 7,
+              "TP1_REACHED": 7,
+              "RESOLVED_DIRECTIONAL": 28,
+              "TP1_RATE_PCT_OF_RESOLVED": 25.0,
+              "STOP_RATE_PCT_OF_RESOLVED": 75.0,
+              "TP2_RATE_PCT_OF_TP1_REACHED": 42.86,
+              "small_sample_flag": false
+            }
+          }
+        },
         "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
         "outcome_denominator_policy": "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Ambiguous and unresolved cases are reported separately and excluded from rates.",
         "small_sample_policy": "Any cohort with fewer than five cases is explicitly flagged; percentages are descriptive only.",
@@ -666174,8 +666794,9 @@
         "interpretation": "The 15M Spot/Futures split is descriptive. A bearish Spot 15M lane with bullish Futures 15M may be a caution context in this sample, but this audit does not establish independent predictive power or authorize a hard Entry veto. Spot-positive cohorts also contain Stop outcomes.",
         "limitations": [
           "Small retrospective cohort; multiple correlated features are not independent.",
+          "Joint signatures are exploratory intersections and are not independently validated predictors.",
           "Replay outcomes are estimated closed-OHLC touch proxies, not verified exchange fills.",
-          "Unavailable historical metrics remain unknown and are not coerced into bullish or bearish values.",
+          "Unavailable historical metrics remain unknown and are excluded from joint-signature denominators.",
           "No thresholds or candidate eligibility rules are changed."
         ]
       },
@@ -668462,7 +669083,7 @@
       ]
     },
     "long_reversal_flow_structure_cohort_audit": {
-      "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.0",
+      "version": "LONG_REVERSAL_FLOW_STRUCTURE_COHORT_AUDIT_1.1",
       "status": "READY",
       "diagnostic_only": true,
       "candidate_count": 37,
@@ -669043,6 +669664,212 @@
           "small_sample_flag": false
         }
       },
+      "joint_context_signatures": {
+        "SPOT15_BULLISH_AND_SPOT1H_BULLISH": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 16,
+            "TP2": 4,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 8,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 3,
+            "TP1_REACHED": 5,
+            "RESOLVED_DIRECTIONAL": 13,
+            "TP1_RATE_PCT_OF_RESOLVED": 38.46,
+            "STOP_RATE_PCT_OF_RESOLVED": 61.54,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 21,
+            "TP2": 1,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 13,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 4,
+            "TP1_REACHED": 4,
+            "RESOLVED_DIRECTIONAL": 17,
+            "TP1_RATE_PCT_OF_RESOLVED": 23.53,
+            "STOP_RATE_PCT_OF_RESOLVED": 76.47,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT15_BULLISH_AND_ALL_3_OI_POSITIVE": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 9,
+            "TP2": 4,
+            "TP1_ONLY": 1,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 3,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 1,
+            "TP1_REACHED": 5,
+            "RESOLVED_DIRECTIONAL": 8,
+            "TP1_RATE_PCT_OF_RESOLVED": 62.5,
+            "STOP_RATE_PCT_OF_RESOLVED": 37.5,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 80.0,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 28,
+            "TP2": 1,
+            "TP1_ONLY": 2,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 18,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 6,
+            "TP1_REACHED": 4,
+            "RESOLVED_DIRECTIONAL": 22,
+            "TP1_RATE_PCT_OF_RESOLVED": 18.18,
+            "STOP_RATE_PCT_OF_RESOLVED": 81.82,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 25.0,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT1H_BULLISH_AND_ALL_3_OI_POSITIVE": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 5,
+            "TP2": 3,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 2,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 0,
+            "TP1_REACHED": 3,
+            "RESOLVED_DIRECTIONAL": 5,
+            "TP1_RATE_PCT_OF_RESOLVED": 60.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 40.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 32,
+            "TP2": 2,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 19,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 7,
+            "TP1_REACHED": 6,
+            "RESOLVED_DIRECTIONAL": 25,
+            "TP1_RATE_PCT_OF_RESOLVED": 24.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 76.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 33.33,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT15_BULLISH_AND_SPRING_AGE_1": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 12,
+            "TP2": 4,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 4,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 1,
+            "TP1_REACHED": 7,
+            "RESOLVED_DIRECTIONAL": 11,
+            "TP1_RATE_PCT_OF_RESOLVED": 63.64,
+            "STOP_RATE_PCT_OF_RESOLVED": 36.36,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 57.14,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 25,
+            "TP2": 1,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 17,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 6,
+            "TP1_REACHED": 2,
+            "RESOLVED_DIRECTIONAL": 19,
+            "TP1_RATE_PCT_OF_RESOLVED": 10.53,
+            "STOP_RATE_PCT_OF_RESOLVED": 89.47,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 50.0,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT15_BEARISH_AND_FUTURES15_BULLISH": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 8,
+            "TP2": 0,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 7,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 1,
+            "TP1_REACHED": 0,
+            "RESOLVED_DIRECTIONAL": 7,
+            "TP1_RATE_PCT_OF_RESOLVED": 0.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 100.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": null,
+            "small_sample_flag": false
+          },
+          "not_matched": {
+            "case_count": 29,
+            "TP2": 5,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 14,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 6,
+            "TP1_REACHED": 9,
+            "RESOLVED_DIRECTIONAL": 23,
+            "TP1_RATE_PCT_OF_RESOLVED": 39.13,
+            "STOP_RATE_PCT_OF_RESOLVED": 60.87,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 55.56,
+            "small_sample_flag": false
+          }
+        },
+        "SPOT1H_BULLISH_ALL_OI_POSITIVE_AND_SPRING_AGE_1": {
+          "known_case_count": 37,
+          "unknown_case_count": 0,
+          "matched": {
+            "case_count": 2,
+            "TP2": 2,
+            "TP1_ONLY": 0,
+            "TP1_THEN_STOP": 0,
+            "STOP_BEFORE_TP1": 0,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 0,
+            "TP1_REACHED": 2,
+            "RESOLVED_DIRECTIONAL": 2,
+            "TP1_RATE_PCT_OF_RESOLVED": 100.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 0.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 100.0,
+            "small_sample_flag": true
+          },
+          "not_matched": {
+            "case_count": 35,
+            "TP2": 3,
+            "TP1_ONLY": 3,
+            "TP1_THEN_STOP": 1,
+            "STOP_BEFORE_TP1": 21,
+            "AMBIGUOUS": 0,
+            "UNRESOLVED": 7,
+            "TP1_REACHED": 7,
+            "RESOLVED_DIRECTIONAL": 28,
+            "TP1_RATE_PCT_OF_RESOLVED": 25.0,
+            "STOP_RATE_PCT_OF_RESOLVED": 75.0,
+            "TP2_RATE_PCT_OF_TP1_REACHED": 42.86,
+            "small_sample_flag": false
+          }
+        }
+      },
       "method": "AS_OF_CANDIDATE_FEATURES_WITH_RETROSPECTIVE_OUTCOME_LABELS",
       "outcome_denominator_policy": "Directional resolved denominator = TP2 + TP1-only + TP1-then-Stop + Stop-before-TP1. Ambiguous and unresolved cases are reported separately and excluded from rates.",
       "small_sample_policy": "Any cohort with fewer than five cases is explicitly flagged; percentages are descriptive only.",
@@ -669052,8 +669879,9 @@
       "interpretation": "The 15M Spot/Futures split is descriptive. A bearish Spot 15M lane with bullish Futures 15M may be a caution context in this sample, but this audit does not establish independent predictive power or authorize a hard Entry veto. Spot-positive cohorts also contain Stop outcomes.",
       "limitations": [
         "Small retrospective cohort; multiple correlated features are not independent.",
+        "Joint signatures are exploratory intersections and are not independently validated predictors.",
         "Replay outcomes are estimated closed-OHLC touch proxies, not verified exchange fills.",
-        "Unavailable historical metrics remain unknown and are not coerced into bullish or bearish values.",
+        "Unavailable historical metrics remain unknown and are excluded from joint-signature denominators.",
         "No thresholds or candidate eligibility rules are changed."
       ]
     }
