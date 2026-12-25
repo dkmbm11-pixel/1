@@ -185,12 +185,12 @@
       "month": "2026-11",
       "release_tag": "binance-market-db-2026-11",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-11.db.gz",
-      "asset_id": 938439993,
+      "asset_id": 938849540,
       "asset_size_bytes": 775981,
-      "compressed_sha256": "ba8c115adaf0b51833b88a3ef2330a6e5ffab8e48bd98ec924c6efbcb11953f5",
+      "compressed_sha256": "0c95218c9ce729d75afa3fbb6ba851723ee5143d5169e1d89067cbaa6745c4d1",
       "local_db_size_bytes": 4530176,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-25T04:09:08.808789+00:00",
+      "synced_at_utc": "2026-12-25T05:58:22.833475+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-11.db.gz",
@@ -214,7 +214,7 @@
       }
     }
   },
-  "updated_at_utc": "2026-12-25T05:58:15.323699+00:00",
+  "updated_at_utc": "2026-12-25T05:58:23.327702+00:00",
   "latest_collector_run": {
     "run_id": "89a4b412651842e89cf7b0a30a898ec5",
     "captured_at_ms": 1798178122157,
