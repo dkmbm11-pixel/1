@@ -5699,7 +5699,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 54.7,
+      "age_minutes": 55.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5896,7 +5896,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:01:27.853000+00:00",
+      "as_of_utc": "2026-12-25T05:02:39.329000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7012,7 +7012,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T05:01:27.853000+00:00"
+        "as_of_utc": "2026-12-25T05:02:39.329000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7246,12 +7246,12 @@
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
         "decision_engine_v2_changed": false,
-        "case_count": 0,
+        "case_count": 32,
         "horizon_snapshot_counts": {
-          "15M": 0,
-          "30M": 0,
-          "1H": 0,
-          "4H": 0
+          "15M": 24,
+          "30M": 22,
+          "1H": 18,
+          "4H": 5
         }
       }
     }
@@ -426254,55 +426254,366 @@
     },
     "tp1_continuation_ohlc_audit": {
       "version": "TP1_CONTINUATION_OHLC_AUDIT_1.0",
-      "status": "UNAVAILABLE",
+      "status": "READY",
       "diagnostic_only": true,
       "shadow_only": true,
       "replay_engine_rerun": false,
       "decision_engine_v2_changed": false,
       "entry_stop_logic_changed": false,
       "unit_of_analysis": "ONE_UNIQUE_TP1_REACHED_SETUP_ID",
-      "case_count": 0,
-      "case_count_by_outcome": {},
+      "case_count": 32,
+      "case_count_by_outcome": {
+        "STOP_AFTER_TP1": 6,
+        "TP1_ONLY_WITHIN_HORIZON": 9,
+        "TP1_UNRESOLVED_AT_REPLAY_END": 1,
+        "TP2": 16
+      },
       "duplicate_setup_id_count": 0,
       "excluded_no_tp1_time_count": 0,
-      "excluded_invalid_plan_count": 32,
+      "excluded_invalid_plan_count": 0,
       "csv_15m_row_count": 2897,
       "invalid_or_rejected_csv_row_count": 0,
       "horizons": {
         "15M": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
+          "eligible_snapshot_count": 24,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "TP2": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 6,
+              "flow_alignment_state_counts": {
+                "MIXED": 3,
+                "SUPPORT_MAJORITY": 3
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.599783,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.136961,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1.0
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 8,
+              "flow_alignment_state_counts": {
+                "MIXED": 2,
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 5
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 3
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4,
+                "OPPOSED": 2
+              },
+              "median_close_displacement_from_tp1_r": -0.265689,
+              "median_post_tp1_mfe_r": 0.171832,
+              "median_post_tp1_mae_r": 0.490923,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1.0
+            },
+            "TP1_UNRESOLVED_AT_REPLAY_END": {
+              "case_count": 1,
+              "flow_alignment_state_counts": {
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 1
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "median_close_displacement_from_tp1_r": -1.386021,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.625093,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1
+            },
+            "TP2": {
+              "case_count": 9,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 3,
+                "MIXED": 5,
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 3
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 5,
+                "MIXED_OR_UNKNOWN": 2,
+                "OPPOSED": 2
+              },
+              "median_close_displacement_from_tp1_r": -0.220776,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 0.956697,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1
+            }
+          },
+          "terminal_before_snapshot_count": 7,
           "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 1
         },
         "30M": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
-          "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "eligible_snapshot_count": 22,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "TP2": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 6,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "MIXED": 3,
+                "SUPPORT_MAJORITY": 2
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.59757,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.139223,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2.0
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 7,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "MIXED": 3,
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 2
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.130038,
+              "median_post_tp1_mfe_r": 0.261324,
+              "median_post_tp1_mae_r": 0.697085,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2
+            },
+            "TP1_UNRESOLVED_AT_REPLAY_END": {
+              "case_count": 1,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 1
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.766609,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.625093,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2
+            },
+            "TP2": {
+              "case_count": 8,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 4,
+                "SUPPORT_MAJORITY": 4
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 5,
+                "MIXED_OR_UNKNOWN": 2,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.171231,
+              "median_post_tp1_mfe_r": 0.062359,
+              "median_post_tp1_mae_r": 0.958298,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2.0
+            }
+          },
+          "terminal_before_snapshot_count": 8,
+          "insufficient_contiguous_post_tp1_bars_count": 1,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 2
         },
         "1H": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
-          "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "eligible_snapshot_count": 18,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "TP2": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 4,
+              "flow_alignment_state_counts": {
+                "OPPOSITION_MAJORITY": 4
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 1,
+                "MIXED_OR_UNKNOWN": 3
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.766206,
+              "median_post_tp1_mfe_r": 0.198416,
+              "median_post_tp1_mae_r": 0.975667,
+              "median_adverse_close_rate_pct": 87.5,
+              "median_max_consecutive_adverse_closes": 3.5
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 7,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "MIXED": 5,
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": 0.026632,
+              "median_post_tp1_mfe_r": 0.449086,
+              "median_post_tp1_mae_r": 0.825095,
+              "median_adverse_close_rate_pct": 75.0,
+              "median_max_consecutive_adverse_closes": 3
+            },
+            "TP1_UNRESOLVED_AT_REPLAY_END": {
+              "case_count": 1,
+              "flow_alignment_state_counts": {
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 1
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.64411,
+              "median_post_tp1_mfe_r": 0.316127,
+              "median_post_tp1_mae_r": 1.625093,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 4
+            },
+            "TP2": {
+              "case_count": 6,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "OPPOSITION_MAJORITY": 5
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 6
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 2
+              },
+              "median_close_displacement_from_tp1_r": -0.494124,
+              "median_post_tp1_mfe_r": 0.153977,
+              "median_post_tp1_mae_r": 1.182125,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 4.0
+            }
+          },
+          "terminal_before_snapshot_count": 12,
+          "insufficient_contiguous_post_tp1_bars_count": 1,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 4
         },
         "4H": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
-          "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "eligible_snapshot_count": 5,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 2,
+              "flow_alignment_state_counts": {
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -1.177554,
+              "median_post_tp1_mfe_r": 0.579286,
+              "median_post_tp1_mae_r": 2.080573,
+              "median_adverse_close_rate_pct": 93.75,
+              "median_max_consecutive_adverse_closes": 14.0
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 3,
+              "flow_alignment_state_counts": {
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 2
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 1,
+                "MIXED_OR_UNKNOWN": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 2,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -1.060313,
+              "median_post_tp1_mfe_r": 0.566056,
+              "median_post_tp1_mae_r": 1.555614,
+              "median_adverse_close_rate_pct": 87.5,
+              "median_max_consecutive_adverse_closes": 12
+            }
+          },
+          "terminal_before_snapshot_count": 15,
+          "insufficient_contiguous_post_tp1_bars_count": 11,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 16
         }
       },
@@ -596637,7 +596948,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 54.7,
+      "age_minutes": 55.9,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -596834,7 +597145,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T05:01:27.853000+00:00",
+      "as_of_utc": "2026-12-25T05:02:39.329000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -607766,55 +608077,366 @@
     },
     "tp1_continuation_ohlc_audit": {
       "version": "TP1_CONTINUATION_OHLC_AUDIT_1.0",
-      "status": "UNAVAILABLE",
+      "status": "READY",
       "diagnostic_only": true,
       "shadow_only": true,
       "replay_engine_rerun": false,
       "decision_engine_v2_changed": false,
       "entry_stop_logic_changed": false,
       "unit_of_analysis": "ONE_UNIQUE_TP1_REACHED_SETUP_ID",
-      "case_count": 0,
-      "case_count_by_outcome": {},
+      "case_count": 32,
+      "case_count_by_outcome": {
+        "STOP_AFTER_TP1": 6,
+        "TP1_ONLY_WITHIN_HORIZON": 9,
+        "TP1_UNRESOLVED_AT_REPLAY_END": 1,
+        "TP2": 16
+      },
       "duplicate_setup_id_count": 0,
       "excluded_no_tp1_time_count": 0,
-      "excluded_invalid_plan_count": 32,
+      "excluded_invalid_plan_count": 0,
       "csv_15m_row_count": 2897,
       "invalid_or_rejected_csv_row_count": 0,
       "horizons": {
         "15M": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
+          "eligible_snapshot_count": 24,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "TP2": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 6,
+              "flow_alignment_state_counts": {
+                "MIXED": 3,
+                "SUPPORT_MAJORITY": 3
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.599783,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.136961,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1.0
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 8,
+              "flow_alignment_state_counts": {
+                "MIXED": 2,
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 5
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 3
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4,
+                "OPPOSED": 2
+              },
+              "median_close_displacement_from_tp1_r": -0.265689,
+              "median_post_tp1_mfe_r": 0.171832,
+              "median_post_tp1_mae_r": 0.490923,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1.0
+            },
+            "TP1_UNRESOLVED_AT_REPLAY_END": {
+              "case_count": 1,
+              "flow_alignment_state_counts": {
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 1
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "median_close_displacement_from_tp1_r": -1.386021,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.625093,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1
+            },
+            "TP2": {
+              "case_count": 9,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 3,
+                "MIXED": 5,
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 3
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 5,
+                "MIXED_OR_UNKNOWN": 2,
+                "OPPOSED": 2
+              },
+              "median_close_displacement_from_tp1_r": -0.220776,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 0.956697,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 1
+            }
+          },
+          "terminal_before_snapshot_count": 7,
           "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 1
         },
         "30M": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
-          "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "eligible_snapshot_count": 22,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "TP2": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 6,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "MIXED": 3,
+                "SUPPORT_MAJORITY": 2
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.59757,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.139223,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2.0
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 7,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "MIXED": 3,
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 2
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.130038,
+              "median_post_tp1_mfe_r": 0.261324,
+              "median_post_tp1_mae_r": 0.697085,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2
+            },
+            "TP1_UNRESOLVED_AT_REPLAY_END": {
+              "case_count": 1,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 1
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.766609,
+              "median_post_tp1_mfe_r": 0.0,
+              "median_post_tp1_mae_r": 1.625093,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2
+            },
+            "TP2": {
+              "case_count": 8,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 4,
+                "SUPPORT_MAJORITY": 4
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 6,
+                "OPPOSED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 5,
+                "MIXED_OR_UNKNOWN": 2,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.171231,
+              "median_post_tp1_mfe_r": 0.062359,
+              "median_post_tp1_mae_r": 0.958298,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 2.0
+            }
+          },
+          "terminal_before_snapshot_count": 8,
+          "insufficient_contiguous_post_tp1_bars_count": 1,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 2
         },
         "1H": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
-          "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "eligible_snapshot_count": 18,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9,
+            "TP1_UNRESOLVED_AT_REPLAY_END": 9,
+            "TP2": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 4,
+              "flow_alignment_state_counts": {
+                "OPPOSITION_MAJORITY": 4
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 1,
+                "MIXED_OR_UNKNOWN": 3
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 3,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.766206,
+              "median_post_tp1_mfe_r": 0.198416,
+              "median_post_tp1_mae_r": 0.975667,
+              "median_adverse_close_rate_pct": 87.5,
+              "median_max_consecutive_adverse_closes": 3.5
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 7,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "MIXED": 5,
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 1,
+                "OPPOSED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 2,
+                "MIXED_OR_UNKNOWN": 4,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": 0.026632,
+              "median_post_tp1_mfe_r": 0.449086,
+              "median_post_tp1_mae_r": 0.825095,
+              "median_adverse_close_rate_pct": 75.0,
+              "median_max_consecutive_adverse_closes": 3
+            },
+            "TP1_UNRESOLVED_AT_REPLAY_END": {
+              "case_count": 1,
+              "flow_alignment_state_counts": {
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 1
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1
+              },
+              "median_close_displacement_from_tp1_r": -0.64411,
+              "median_post_tp1_mfe_r": 0.316127,
+              "median_post_tp1_mae_r": 1.625093,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 4
+            },
+            "TP2": {
+              "case_count": 6,
+              "flow_alignment_state_counts": {
+                "ALL_KNOWN_LANES_SUPPORT": 1,
+                "OPPOSITION_MAJORITY": 5
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 6
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 4,
+                "MIXED_OR_UNKNOWN": 2
+              },
+              "median_close_displacement_from_tp1_r": -0.494124,
+              "median_post_tp1_mfe_r": 0.153977,
+              "median_post_tp1_mae_r": 1.182125,
+              "median_adverse_close_rate_pct": 100.0,
+              "median_max_consecutive_adverse_closes": 4.0
+            }
+          },
+          "terminal_before_snapshot_count": 12,
+          "insufficient_contiguous_post_tp1_bars_count": 1,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 4
         },
         "4H": {
-          "eligible_snapshot_count": 0,
-          "outcome_counts": {},
-          "by_outcome": {},
-          "terminal_before_snapshot_count": 0,
-          "insufficient_contiguous_post_tp1_bars_count": 0,
-          "missing_first_post_tp1_bar_count": 0,
+          "eligible_snapshot_count": 5,
+          "outcome_counts": {
+            "STOP_AFTER_TP1": 9,
+            "TP1_ONLY_WITHIN_HORIZON": 9
+          },
+          "by_outcome": {
+            "STOP_AFTER_TP1": {
+              "case_count": 2,
+              "flow_alignment_state_counts": {
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 1
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "ALIGNED": 1,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -1.177554,
+              "median_post_tp1_mfe_r": 0.579286,
+              "median_post_tp1_mae_r": 2.080573,
+              "median_adverse_close_rate_pct": 93.75,
+              "median_max_consecutive_adverse_closes": 14.0
+            },
+            "TP1_ONLY_WITHIN_HORIZON": {
+              "case_count": 3,
+              "flow_alignment_state_counts": {
+                "OPPOSITION_MAJORITY": 1,
+                "SUPPORT_MAJORITY": 2
+              },
+              "structure_1h_side_alignment_counts": {
+                "ALIGNED": 1,
+                "MIXED_OR_UNKNOWN": 2
+              },
+              "structure_4h_side_alignment_counts": {
+                "MIXED_OR_UNKNOWN": 2,
+                "OPPOSED": 1
+              },
+              "median_close_displacement_from_tp1_r": -1.060313,
+              "median_post_tp1_mfe_r": 0.566056,
+              "median_post_tp1_mae_r": 1.555614,
+              "median_adverse_close_rate_pct": 87.5,
+              "median_max_consecutive_adverse_closes": 12
+            }
+          },
+          "terminal_before_snapshot_count": 15,
+          "insufficient_contiguous_post_tp1_bars_count": 11,
+          "missing_first_post_tp1_bar_count": 1,
           "required_contiguous_post_tp1_bars": 16
         }
       },
