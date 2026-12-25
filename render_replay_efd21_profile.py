@@ -3727,12 +3727,56 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
         by_outcome = {}
         for label in labels:
             group = [item for item in samples if item["outcome"] == label]
+            flow_lane_counts = {}
+            for lane in ("spot_15m", "spot_1h", "futures_15m", "futures_1h"):
+                values = [
+                    item["flow_lanes"].get(lane, "UNKNOWN")
+                    for item in group
+                ]
+                flow_lane_counts[lane] = {
+                    value: values.count(value)
+                    for value in sorted(set(values))
+                }
+            market_metric_summary = {}
+            for metric_name in (
+                "open_interest_delta_15m",
+                "open_interest_delta_1h",
+                "open_interest_delta_4h",
+                "funding_rate_percent",
+                "top_trader_positions_ratio",
+                "top_trader_accounts_ratio",
+            ):
+                observations = [
+                    item["metrics"].get(metric_name) or {}
+                    for item in group
+                ]
+                usable = [
+                    item for item in observations
+                    if item.get("as_of_snapshot") is True and item.get("value") is not None
+                ]
+                signs = []
+                for item in usable:
+                    value = float(item["value"])
+                    signs.append("POSITIVE" if value > 0 else "NEGATIVE" if value < 0 else "ZERO")
+                market_metric_summary[metric_name] = {
+                    "as_of_usable_count": len(usable),
+                    "missing_or_not_as_of_count": len(observations) - len(usable),
+                    "status_counts": {
+                        status: sum(1 for item in observations if item.get("status", "UNKNOWN") == status)
+                        for status in sorted({item.get("status", "UNKNOWN") for item in observations})
+                    },
+                    "sign_counts": {
+                        sign: signs.count(sign) for sign in sorted(set(signs))
+                    },
+                    "median_value": median([item.get("value") for item in usable]),
+                }
             by_outcome[label] = {
                 "case_count": len(group),
                 "flow_alignment_state_counts": {
                     state: sum(1 for item in group if item["flow_alignment_state"] == state)
                     for state in sorted({item["flow_alignment_state"] for item in group})
                 },
+                "flow_lane_sign_counts": flow_lane_counts,
                 "structure_1h_side_alignment_counts": {
                     state: sum(1 for item in group if item["structure_1h_side_alignment"] == state)
                     for state in sorted({item["structure_1h_side_alignment"] for item in group})
@@ -3741,6 +3785,23 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
                     state: sum(1 for item in group if item["structure_4h_side_alignment"] == state)
                     for state in sorted({item["structure_4h_side_alignment"] for item in group})
                 },
+                "daily_bias_counts": {
+                    value: sum(1 for item in group if item["daily_bias"] == value)
+                    for value in sorted({item["daily_bias"] for item in group})
+                },
+                "crowding_risk_counts": {
+                    value: sum(1 for item in group if item["crowding_risk"] == value)
+                    for value in sorted({item["crowding_risk"] for item in group})
+                },
+                "funding_direction_counts": {
+                    value: sum(1 for item in group if item["funding_direction"] == value)
+                    for value in sorted({item["funding_direction"] for item in group})
+                },
+                "top_trader_ratio_agreement_counts": {
+                    value: sum(1 for item in group if item["top_trader_ratio_agreement"] == value)
+                    for value in sorted({item["top_trader_ratio_agreement"] for item in group})
+                },
+                "market_metric_summary": market_metric_summary,
                 "median_close_displacement_from_tp1_r": median([
                     item["price"]["close_displacement_from_tp1_r"] for item in group
                 ]),
@@ -3850,10 +3911,25 @@ def build_tp1_continuation_panel(audit: dict) -> str:
             known4 = sum(s4h.values())
             aligned1 = f"{100.0 * s1h.get('ALIGNED', 0) / known1:.1f}%" if known1 else "—"
             aligned4 = f"{100.0 * s4h.get('ALIGNED', 0) / known4:.1f}%" if known4 else "—"
+            market = stats.get("market_metric_summary") or {}
+            def sign_cell(metric_name):
+                metric = market.get(metric_name) or {}
+                signs = metric.get("sign_counts") or {}
+                usable = metric.get("as_of_usable_count", 0)
+                if not usable:
+                    return "—"
+                return (
+                    f"+{signs.get('POSITIVE', 0)}/-{signs.get('NEGATIVE', 0)} "
+                    f"(n={usable})"
+                )
             feature_rows.append(
                 "<tr>"
                 f"<td>{escape(horizon)}</td><td>{escape(label)}</td><td>{stats.get('case_count', 0)}</td>"
                 f"<td>{flow_pct}</td><td>{aligned1}</td><td>{aligned4}</td>"
+                f"<td>{escape(sign_cell('open_interest_delta_15m'))}</td>"
+                f"<td>{escape(sign_cell('open_interest_delta_1h'))}</td>"
+                f"<td>{escape(sign_cell('funding_rate_percent'))}</td>"
+                f"<td>{escape(sign_cell('top_trader_positions_ratio'))}</td>"
                 f"<td>{stats.get('median_post_tp1_mfe_r') if stats.get('median_post_tp1_mfe_r') is not None else '—'}</td>"
                 f"<td>{stats.get('median_post_tp1_mae_r') if stats.get('median_post_tp1_mae_r') is not None else '—'}</td>"
                 f"<td>{stats.get('median_adverse_close_rate_pct') if stats.get('median_adverse_close_rate_pct') is not None else '—'}</td>"
@@ -3862,7 +3938,7 @@ def build_tp1_continuation_panel(audit: dict) -> str:
     if not rows:
         rows.append('<tr><td colspan="8">No eligible TP1 cases in this Replay snapshot.</td></tr>')
     if not feature_rows:
-        feature_rows.append('<tr><td colspan="9">No as-of TP1 snapshots available.</td></tr>')
+        feature_rows.append('<tr><td colspan="13">No as-of TP1 snapshots available.</td></tr>')
     summary = (
         f"Status: {escape(str(audit.get('status') or 'UNAVAILABLE'))} · "
         f"TP1 cases: {audit.get('case_count', 0)} · "
@@ -3878,7 +3954,7 @@ def build_tp1_continuation_panel(audit: dict) -> str:
         + "".join(rows)
         + "</tbody></table>"
         + "<h3>Price path and market context by eventual outcome</h3>"
-        + "<table><thead><tr><th>Snapshot</th><th>Outcome group</th><th>N</th><th>Flow support</th><th>1H aligned</th><th>4H aligned</th><th>Median MFE (R)</th><th>Median MAE (R)</th><th>Median adverse closes</th></tr></thead><tbody>"
+        + "<table><thead><tr><th>Snapshot</th><th>Outcome group</th><th>N</th><th>Flow support</th><th>1H aligned</th><th>4H aligned</th><th>OI 15m (+/-)</th><th>OI 1h (+/-)</th><th>Funding (+/-)</th><th>Top Trader (+/-)</th><th>Median MFE (R)</th><th>Median MAE (R)</th><th>Median adverse closes</th></tr></thead><tbody>"
         + "".join(feature_rows)
         + "</tbody></table>"
         + f'<p class="muted">{escape(str(audit.get("snapshot_feature_policy") or ""))}</p>'
