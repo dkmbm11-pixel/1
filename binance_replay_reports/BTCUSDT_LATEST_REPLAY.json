@@ -5860,7 +5860,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 198.0,
+      "age_minutes": 198.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6046,7 +6046,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T09:13:20.105000+00:00",
+      "as_of_utc": "2026-12-25T09:14:04.437000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7192,7 +7192,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T09:13:20.105000+00:00"
+        "as_of_utc": "2026-12-25T09:14:04.437000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -445859,8 +445859,8 @@
           "unknown_or_no_pivot_count": 2,
           "distance_state_counts": {
             "AT_OPPOSING_4H_SWING_EXTREME": 11,
-            "ROOM_TO_OPPOSING_4H_SWING": 6,
-            "UNKNOWN": 2
+            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 2,
+            "ROOM_TO_OPPOSING_4H_SWING": 6
           },
           "median_distance_atr": 0.503167,
           "threshold_sensitivity": {
@@ -446010,9 +446010,9 @@
           "distance_state_counts": {
             "AT_OPPOSING_4H_SWING_EXTREME": 20,
             "NEAR_OPPOSING_4H_SWING_EXTREME": 11,
-            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 1,
+            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 3,
             "ROOM_TO_OPPOSING_4H_SWING": 16,
-            "UNKNOWN": 3
+            "UNKNOWN": 1
           },
           "median_distance_atr": 0.887011,
           "threshold_sensitivity": {
@@ -446511,8 +446511,8 @@
           "unknown_or_no_pivot_count": 2,
           "distance_state_counts": {
             "AT_OPPOSING_4H_SWING_EXTREME": 2,
-            "ROOM_TO_OPPOSING_4H_SWING": 3,
-            "UNKNOWN": 2
+            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 2,
+            "ROOM_TO_OPPOSING_4H_SWING": 3
           },
           "median_distance_atr": 2.500615,
           "threshold_sensitivity": {
@@ -447378,13 +447378,21 @@
           "major_4h_leg_direction": "BEARISH",
           "major_4h_leg_alignment": "OPPOSED",
           "location": {
-            "status": "INSUFFICIENT_4H_HISTORY",
-            "state": "UNKNOWN",
+            "status": "NO_CONFIRMED_OPPOSING_4H_SWING",
+            "state": "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW",
             "side": "LONG",
             "price": 60243.1,
             "as_of_time_ms": 1795640399999,
             "closed_4h_bar_count": 5,
-            "distance_to_opposing_4h_swing_atr": null
+            "atr_4h": 1335.68,
+            "opposing_swing_type": "HIGH",
+            "opposing_swing_price": null,
+            "opposing_swing_pivot_time_ms": null,
+            "opposing_swing_confirmed_at_ms": null,
+            "distance_to_opposing_4h_swing_atr": null,
+            "diagnostic_only": true,
+            "uses_only_closed_4h_bars_as_of_candidate": true,
+            "future_pivots_used": false
           },
           "outcome_used_as_predictor": false,
           "candidate_snapshot_join": "EXACT_SETUP_ID_AND_CANDIDATE_CLOSE_TIME",
@@ -447401,13 +447409,21 @@
           "major_4h_leg_direction": "BEARISH",
           "major_4h_leg_alignment": "OPPOSED",
           "location": {
-            "status": "INSUFFICIENT_4H_HISTORY",
-            "state": "UNKNOWN",
+            "status": "NO_CONFIRMED_OPPOSING_4H_SWING",
+            "state": "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW",
             "side": "LONG",
             "price": 60358.3,
             "as_of_time_ms": 1795650299999,
             "closed_4h_bar_count": 5,
-            "distance_to_opposing_4h_swing_atr": null
+            "atr_4h": 1335.68,
+            "opposing_swing_type": "HIGH",
+            "opposing_swing_price": null,
+            "opposing_swing_pivot_time_ms": null,
+            "opposing_swing_confirmed_at_ms": null,
+            "distance_to_opposing_4h_swing_atr": null,
+            "diagnostic_only": true,
+            "uses_only_closed_4h_bars_as_of_candidate": true,
+            "future_pivots_used": false
           },
           "outcome_used_as_predictor": false,
           "candidate_snapshot_join": "EXACT_SETUP_ID_AND_CANDIDATE_CLOSE_TIME",
@@ -627365,7 +627381,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 198.0,
+      "age_minutes": 198.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -627551,7 +627567,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T09:13:20.105000+00:00",
+      "as_of_utc": "2026-12-25T09:14:04.437000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -638578,8 +638594,8 @@
           "unknown_or_no_pivot_count": 2,
           "distance_state_counts": {
             "AT_OPPOSING_4H_SWING_EXTREME": 11,
-            "ROOM_TO_OPPOSING_4H_SWING": 6,
-            "UNKNOWN": 2
+            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 2,
+            "ROOM_TO_OPPOSING_4H_SWING": 6
           },
           "median_distance_atr": 0.503167,
           "threshold_sensitivity": {
@@ -638729,9 +638745,9 @@
           "distance_state_counts": {
             "AT_OPPOSING_4H_SWING_EXTREME": 20,
             "NEAR_OPPOSING_4H_SWING_EXTREME": 11,
-            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 1,
+            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 3,
             "ROOM_TO_OPPOSING_4H_SWING": 16,
-            "UNKNOWN": 3
+            "UNKNOWN": 1
           },
           "median_distance_atr": 0.887011,
           "threshold_sensitivity": {
@@ -639230,8 +639246,8 @@
           "unknown_or_no_pivot_count": 2,
           "distance_state_counts": {
             "AT_OPPOSING_4H_SWING_EXTREME": 2,
-            "ROOM_TO_OPPOSING_4H_SWING": 3,
-            "UNKNOWN": 2
+            "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW": 2,
+            "ROOM_TO_OPPOSING_4H_SWING": 3
           },
           "median_distance_atr": 2.500615,
           "threshold_sensitivity": {
@@ -640097,13 +640113,21 @@
           "major_4h_leg_direction": "BEARISH",
           "major_4h_leg_alignment": "OPPOSED",
           "location": {
-            "status": "INSUFFICIENT_4H_HISTORY",
-            "state": "UNKNOWN",
+            "status": "NO_CONFIRMED_OPPOSING_4H_SWING",
+            "state": "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW",
             "side": "LONG",
             "price": 60243.1,
             "as_of_time_ms": 1795640399999,
             "closed_4h_bar_count": 5,
-            "distance_to_opposing_4h_swing_atr": null
+            "atr_4h": 1335.68,
+            "opposing_swing_type": "HIGH",
+            "opposing_swing_price": null,
+            "opposing_swing_pivot_time_ms": null,
+            "opposing_swing_confirmed_at_ms": null,
+            "distance_to_opposing_4h_swing_atr": null,
+            "diagnostic_only": true,
+            "uses_only_closed_4h_bars_as_of_candidate": true,
+            "future_pivots_used": false
           },
           "outcome_used_as_predictor": false,
           "candidate_snapshot_join": "EXACT_SETUP_ID_AND_CANDIDATE_CLOSE_TIME",
@@ -640120,13 +640144,21 @@
           "major_4h_leg_direction": "BEARISH",
           "major_4h_leg_alignment": "OPPOSED",
           "location": {
-            "status": "INSUFFICIENT_4H_HISTORY",
-            "state": "UNKNOWN",
+            "status": "NO_CONFIRMED_OPPOSING_4H_SWING",
+            "state": "NO_CONFIRMED_OPPOSING_4H_SWING_IN_VIEW",
             "side": "LONG",
             "price": 60358.3,
             "as_of_time_ms": 1795650299999,
             "closed_4h_bar_count": 5,
-            "distance_to_opposing_4h_swing_atr": null
+            "atr_4h": 1335.68,
+            "opposing_swing_type": "HIGH",
+            "opposing_swing_price": null,
+            "opposing_swing_pivot_time_ms": null,
+            "opposing_swing_confirmed_at_ms": null,
+            "distance_to_opposing_4h_swing_atr": null,
+            "diagnostic_only": true,
+            "uses_only_closed_4h_bars_as_of_candidate": true,
+            "future_pivots_used": false
           },
           "outcome_used_as_predictor": false,
           "candidate_snapshot_join": "EXACT_SETUP_ID_AND_CANDIDATE_CLOSE_TIME",
