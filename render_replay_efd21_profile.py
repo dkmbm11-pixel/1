@@ -26,6 +26,8 @@ SOURCE = ROOT / "binance 1.0.py"
 REPORT_JSON = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.json"
 REPORT_HTML = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY_CHART.html"
 REPORT_CSV = ROOT / "binance_replay_reports" / "BTCUSDT_LATEST_REPLAY.csv"
+TP_SUCCESS_SVG = ROOT / "binance_replay_reports" / "BTCUSDT_TP_SUCCESS_ONLY_CHART.svg"
+TP_SUCCESS_CHART_SCHEMA = "TP_SUCCESS_ONLY_STATIC_CHART_1.0"
 DATABASE_MANIFEST = ROOT / "database" / "manifest.json"
 
 EFD_PANEL_START = '<div class="panel"><h2>Stop-touch candle profile · EFD 2.1</h2>'
@@ -7515,6 +7517,395 @@ def _self_test_chart_candle_scope_audit() -> None:
     assert mismatch_equivalence.get("field_mismatch_counts", {}).get("high") == 1, mismatch_equivalence
 
 
+
+
+def build_tp_success_only_svg(report: dict, csv_text: str) -> tuple[str, dict]:
+    """Build a static 4H SVG containing only setups that reached TP1.
+
+    Entry markers are estimated from the persisted conservative fill proxy.
+    TP1/TP2 are historical closed-1M OHLC touches, never verified exchange fills.
+    """
+    summary = report.get("summary") or {}
+    execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+    cases = execution.get("cases") or []
+    if not isinstance(cases, list):
+        raise ValueError("Replay execution cases must be a list.")
+
+    tp1_outcomes = {
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+        "TP1_REACHED_TP2_UNRESOLVED_AT_REPLAY_END",
+        "TP1_REACHED_TP2_UNRESOLVED_DATA_GAP",
+        "TP1_THEN_STOP_BEFORE_TP2",
+        "TP2_REACHED_AFTER_TP1",
+    }
+
+    def number(value):
+        if isinstance(value, bool):
+            return None
+        try:
+            result = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return result if math.isfinite(result) else None
+
+    trades = []
+    invalid_winner_count = 0
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        outcome = str(case.get("outcome") or "").strip().upper()
+        first_event = str(case.get("price_path_first_event") or "").strip().upper()
+        if outcome not in tp1_outcomes and first_event != "TP1":
+            continue
+
+        setup_id = str(case.get("setup_id") or "").strip()
+        side = str(case.get("side") or "").strip().upper()
+        entry_ms = _execution_timestamp_ms(case.get("entry_time_ms") or case.get("entry_time_utc"))
+        entry_price = number(case.get("estimated_fill_price"))
+        tp1_ms = _execution_timestamp_ms(
+            case.get("price_path_first_event_time_ms")
+            or case.get("price_path_first_event_time_utc")
+        )
+        tp1_price = number(case.get("take_profit_1"))
+        if (
+            not setup_id or side not in {"LONG", "SHORT"}
+            or entry_ms is None or entry_price is None
+            or tp1_ms is None or tp1_price is None
+            or entry_price <= 0 or tp1_price <= 0
+            or entry_ms >= tp1_ms
+        ):
+            invalid_winner_count += 1
+            continue
+
+        tp2_ms = None
+        tp2_price = None
+        if outcome == "TP2_REACHED_AFTER_TP1":
+            tp2_ms = _execution_timestamp_ms(case.get("outcome_time_utc") or case.get("outcome_time_ms"))
+            tp2_price = number(case.get("take_profit_2"))
+            if tp2_ms is None or tp2_price is None or tp2_price <= 0 or tp2_ms < tp1_ms:
+                tp2_ms = None
+                tp2_price = None
+
+        trades.append({
+            "setup_id": setup_id,
+            "side": side,
+            "source": str(case.get("source") or "UNKNOWN"),
+            "entry_ms": entry_ms,
+            "entry_price": entry_price,
+            "tp1_ms": tp1_ms,
+            "tp1_price": tp1_price,
+            "tp2_ms": tp2_ms,
+            "tp2_price": tp2_price,
+            "outcome": outcome,
+        })
+
+    if invalid_winner_count:
+        raise ValueError(
+            f"{invalid_winner_count} TP1-reaching cases lack valid estimated Entry/TP1 marker data."
+        )
+    if not trades:
+        raise ValueError("No TP1-reaching execution cases are available for the static chart.")
+
+    # The replay CSV contains complete 15M OHLC rows. Aggregate them into UTC 4H candles.
+    reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")))
+    required_columns = {"close_time_ms", "replay_open", "replay_high", "replay_low", "replay_close"}
+    if not reader.fieldnames or not required_columns.issubset(set(reader.fieldnames)):
+        raise ValueError("Replay CSV is missing required 15M OHLC columns for the TP-success chart.")
+
+    four_hours_ms = 4 * 60 * 60 * 1000
+    fifteen_minutes_ms = 15 * 60 * 1000
+    candle_map = {}
+    invalid_candle_rows = 0
+    for row in reader:
+        close_ms = _execution_timestamp_ms(row.get("close_time_ms"))
+        if close_ms is None:
+            close_ms = _execution_timestamp_ms(row.get("time_utc"))
+        prices = [number(row.get(key)) for key in ("replay_open", "replay_high", "replay_low", "replay_close")]
+        if close_ms is None or any(value is None for value in prices):
+            invalid_candle_rows += 1
+            continue
+        opened, high, low, closed = prices
+        if min(opened, high, low, closed) <= 0 or high < max(opened, closed, low) or low > min(opened, closed, high):
+            invalid_candle_rows += 1
+            continue
+        # Binance close timestamps are one millisecond before the next 15M boundary.
+        open_ms = close_ms - fifteen_minutes_ms + 1
+        bucket_ms = (open_ms // four_hours_ms) * four_hours_ms
+        candle = candle_map.get(bucket_ms)
+        if candle is None:
+            candle_map[bucket_ms] = {
+                "time_ms": bucket_ms,
+                "first_open_ms": open_ms,
+                "last_close_ms": close_ms,
+                "open": opened,
+                "high": high,
+                "low": low,
+                "close": closed,
+            }
+        else:
+            candle["high"] = max(candle["high"], high)
+            candle["low"] = min(candle["low"], low)
+            if open_ms < candle["first_open_ms"]:
+                candle["first_open_ms"] = open_ms
+                candle["open"] = opened
+            if close_ms >= candle["last_close_ms"]:
+                candle["last_close_ms"] = close_ms
+                candle["close"] = closed
+
+    candles = sorted(candle_map.values(), key=lambda item: item["time_ms"])
+    if not candles:
+        raise ValueError("No valid 4H candles could be aggregated from Replay CSV.")
+    if invalid_candle_rows:
+        raise ValueError(f"Replay CSV contains {invalid_candle_rows} invalid OHLC rows; refusing incomplete static chart.")
+
+    all_prices = (
+        [value for candle in candles for value in (candle["high"], candle["low"])]
+        + [value for trade in trades for value in (
+            trade["entry_price"], trade["tp1_price"], trade["tp2_price"]
+        ) if value is not None]
+    )
+    min_price, max_price = min(all_prices), max(all_prices)
+    price_pad = max((max_price - min_price) * 0.055, max_price * 0.0005)
+    min_price -= price_pad
+    max_price += price_pad
+
+    width, height = 1800.0, 920.0
+    left, right, top, bottom = 105.0, 42.0, 76.0, 116.0
+    plot_width, plot_height = width - left - right, height - top - bottom
+    first_ms = candles[0]["time_ms"]
+    last_ms = candles[-1]["time_ms"] + four_hours_ms
+    for trade in trades:
+        last_ms = max(last_ms, trade["tp2_ms"] or trade["tp1_ms"])
+    span_ms = max(1.0, last_ms - first_ms)
+
+    def x_pos(timestamp):
+        return left + (float(timestamp) - first_ms) / span_ms * plot_width
+
+    def y_pos(price):
+        return top + (max_price - float(price)) / (max_price - min_price) * plot_height
+
+    svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 920" role="img" aria-labelledby="chartTitle chartDesc">',
+        '<title id="chartTitle">BTCUSDT Replay — only setups that reached TP1</title>',
+        '<desc id="chartDesc">Static 4H candlestick chart. Only estimated Entry, TP1 and reached TP2 markers from TP1-winning setups are shown.</desc>',
+        '<rect width="1800" height="920" fill="#0b1728"/>',
+        '<text x="105" y="36" fill="#f1f5f9" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700">BTCUSDT Replay · TP-success setups only</text>',
+        f'<text x="105" y="58" fill="#9fb0c5" font-family="Segoe UI,Arial,sans-serif" font-size="13">{len(trades)} setups reached TP1 · {sum(1 for trade in trades if trade["tp2_ms"] is not None)} also reached TP2 · 4H candles / UTC</text>',
+    ]
+
+    for tick in range(6):
+        y = top + plot_height * tick / 5
+        price = max_price - (max_price - min_price) * tick / 5
+        svg.append(
+            f'<line x1="{left:.2f}" y1="{y:.2f}" x2="{left + plot_width:.2f}" y2="{y:.2f}" stroke="#293b53" stroke-width="1"/>'
+        )
+        svg.append(
+            f'<text x="12" y="{y + 4:.2f}" fill="#a9b8ca" font-family="Segoe UI,Arial,sans-serif" font-size="13">{price:,.0f}</text>'
+        )
+
+    step = plot_width / max(1, len(candles))
+    body_width = max(2.0, min(12.0, step * 0.68))
+    for candle in candles:
+        x = x_pos(candle["time_ms"] + 2 * 60 * 60 * 1000)
+        y_high, y_low = y_pos(candle["high"]), y_pos(candle["low"])
+        y_open, y_close = y_pos(candle["open"]), y_pos(candle["close"])
+        color = "#22c55e" if candle["close"] >= candle["open"] else "#ef4444"
+        body_y = min(y_open, y_close)
+        body_height = max(1.0, abs(y_open - y_close))
+        svg.append(
+            f'<line x1="{x:.2f}" y1="{y_high:.2f}" x2="{x:.2f}" y2="{y_low:.2f}" stroke="{color}" stroke-width="1.3"/>'
+        )
+        svg.append(
+            f'<rect x="{x - body_width / 2:.2f}" y="{body_y:.2f}" width="{body_width:.2f}" height="{body_height:.2f}" fill="{color}" opacity="0.88"/>'
+        )
+
+    # Plot only the 32 TP1-reaching setup paths: estimated Entry, TP1, and TP2 if reached.
+    events = []
+    for trade in trades:
+        events.append({
+            "time_ms": trade["entry_ms"], "price": trade["entry_price"],
+            "kind": "entry", "side": trade["side"], "setup_id": trade["setup_id"],
+            "label": "ENTRY " + trade["side"], "detail": trade["source"],
+        })
+        events.append({
+            "time_ms": trade["tp1_ms"], "price": trade["tp1_price"],
+            "kind": "tp1", "side": trade["side"], "setup_id": trade["setup_id"],
+            "label": "TP1", "detail": trade["outcome"],
+        })
+        if trade["tp2_ms"] is not None:
+            events.append({
+                "time_ms": trade["tp2_ms"], "price": trade["tp2_price"],
+                "kind": "tp2", "side": trade["side"], "setup_id": trade["setup_id"],
+                "label": (
+                    "TP2*" if trade["tp2_ms"] == trade["tp1_ms"] else "TP2"
+                ), "detail": trade["outcome"],
+            })
+
+    events.sort(key=lambda item: (item["time_ms"], item["kind"], item["setup_id"]))
+    label_positions = []
+    for event in events:
+        x, y = x_pos(event["time_ms"]), y_pos(event["price"])
+        if event["kind"] == "entry":
+            if event["side"] == "LONG":
+                points = f"{x:.2f},{y - 7:.2f} {x - 6:.2f},{y + 5:.2f} {x + 6:.2f},{y + 5:.2f}"
+            else:
+                points = f"{x - 6:.2f},{y - 5:.2f} {x + 6:.2f},{y - 5:.2f} {x:.2f},{y + 7:.2f}"
+            color = "#60a5fa"
+            svg.append(
+                f'<polygon points="{points}" fill="{color}" stroke="#dbeafe" stroke-width="0.7">'
+                f'<title>{escape(event["setup_id"])} · estimated Entry {event["price"]:.2f} · {event["side"]}</title></polygon>'
+            )
+        elif event["kind"] == "tp1":
+            color = "#34d399"
+            svg.append(
+                f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5.2" fill="{color}" stroke="#d1fae5" stroke-width="0.7">'
+                f'<title>{escape(event["setup_id"])} · TP1 {event["price"]:.2f}</title></circle>'
+            )
+        else:
+            color = "#fb923c"
+            svg.append(
+                f'<rect x="{x - 5:.2f}" y="{y - 5:.2f}" width="10" height="10" fill="{color}" stroke="#ffedd5" stroke-width="0.7">'
+                f'<title>{escape(event["setup_id"])} · TP2 {event["price"]:.2f} · {escape(event["detail"])}</title></rect>'
+            )
+
+        label_y = y - 10
+        attempts = 0
+        while any(abs(x - prior_x) < 52 and abs(label_y - prior_y) < 13 for prior_x, prior_y in label_positions):
+            label_y -= 13
+            attempts += 1
+            if attempts > 5:
+                label_y = min(top + plot_height - 8, y + 18)
+                break
+        label_positions.append((x, label_y))
+        label = event["label"]
+        svg.append(
+            f'<text x="{x + 7:.2f}" y="{label_y:.2f}" fill="{color}" stroke="#0b1728" stroke-width="3" paint-order="stroke" font-family="Segoe UI,Arial,sans-serif" font-size="11" font-weight="700">{escape(label)}</text>'
+        )
+
+    # Time axis.
+    for tick in range(7):
+        timestamp = first_ms + span_ms * tick / 6
+        stamp = datetime.fromtimestamp(timestamp / 1000.0, tz=timezone.utc).strftime("%d %b")
+        x = left + plot_width * tick / 6
+        svg.append(
+            f'<text x="{x - 22:.2f}" y="{top + plot_height + 28:.2f}" fill="#a9b8ca" font-family="Segoe UI,Arial,sans-serif" font-size="13">{stamp}</text>'
+        )
+
+    legend_y = height - 54
+    legends = [
+        ("#60a5fa", "polygon", "Estimated Entry (LONG ▲ / SHORT ▼)"),
+        ("#34d399", "circle", "TP1 reached"),
+        ("#fb923c", "rect", "TP2 reached"),
+    ]
+    legend_x = [left, left + 500, left + 850]
+    for (color, shape, label), x in zip(legends, legend_x):
+        if shape == "polygon":
+            svg.append(f'<polygon points="{x:.2f},{legend_y - 6:.2f} {x - 6:.2f},{legend_y + 6:.2f} {x + 6:.2f},{legend_y + 6:.2f}" fill="{color}"/>')
+        elif shape == "circle":
+            svg.append(f'<circle cx="{x:.2f}" cy="{legend_y:.2f}" r="5" fill="{color}"/>')
+        else:
+            svg.append(f'<rect x="{x - 5:.2f}" y="{legend_y - 5:.2f}" width="10" height="10" fill="{color}"/>')
+        svg.append(
+            f'<text x="{x + 14:.2f}" y="{legend_y + 4:.2f}" fill="#e2e8f0" font-family="Segoe UI,Arial,sans-serif" font-size="14">{escape(label)}</text>'
+        )
+
+    note = (
+        "Filtered to setups that reached TP1; failed-before-TP1 setups are omitted. "
+        "Entry uses the conservative estimated fill proxy, not an exchange fill. "
+        "TP1/TP2 are closed 1M OHLC touch labels. TP2* means TP1 and TP2 touched in the same 1M candle; intrabar order is unknown. "
+        "Verified exchange fills: 0."
+    )
+    svg.extend([
+        f'<text x="{left}" y="{height - 20}" fill="#9fb0c5" font-family="Segoe UI,Arial,sans-serif" font-size="11">{escape(note)}</text>',
+        "</svg>",
+    ])
+
+    tp2_count = sum(1 for trade in trades if trade["tp2_ms"] is not None)
+    audit = {
+        "version": TP_SUCCESS_CHART_SCHEMA,
+        "status": "READY",
+        "method": "TP1_OUTCOME_CASE_FILTER_PLUS_ESTIMATED_ENTRY_AND_RECORDED_TP_TOUCH_TIMES",
+        "source": "PERSISTED_REPLAY_JSON_EXECUTION_CASES_AND_FULL_15M_REPLAY_CSV",
+        "case_count": len(cases),
+        "tp1_setup_count": len(trades),
+        "estimated_entry_marker_count": len(trades),
+        "tp1_marker_count": len(trades),
+        "tp2_marker_count": tp2_count,
+        "excluded_non_tp1_setup_count": len(cases) - len(trades),
+        "invalid_tp1_winner_case_count": invalid_winner_count,
+        "candle_timeframe": "4H",
+        "candle_count": len(candles),
+        "invalid_ohlc_row_count": invalid_candle_rows,
+        "verified_fill_count": 0,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "scope_note": (
+            "Only setups whose first recorded post-Entry event is TP1 or whose persisted outcome "
+            "is a TP1-reaching outcome are drawn. ENTRY is an estimated conservative fill proxy. "
+            "TP1 and TP2 are closed 1M OHLC touch observations, not verified fills or realized PnL. "
+            "TP2* marks a same-1M-candle TP1/TP2 touch with unknown intrabar ordering."
+        ),
+    }
+    return "".join(svg), audit
+
+
+def _self_test_tp_success_only_svg() -> None:
+    """Test winner filtering, estimated Entry timing, TP2 sequencing and OHLC aggregation."""
+    tp2_entry_ms = _execution_timestamp_ms("2026-01-01T00:01:00+00:00")
+    tp1_ms = _execution_timestamp_ms("2026-01-01T00:20:00+00:00")
+    tp2_ms = _execution_timestamp_ms("2026-01-01T00:40:00+00:00")
+    tp1_only_entry_ms = _execution_timestamp_ms("2026-01-01T01:01:00+00:00")
+    tp1_only_tp1_ms = _execution_timestamp_ms("2026-01-01T01:30:00+00:00")
+    stop_entry_ms = _execution_timestamp_ms("2026-01-01T02:01:00+00:00")
+    sample = {
+        "summary": {
+            "entry_decision_ohlc_execution_audit": {
+                "cases": [
+                    {
+                        "setup_id": "TP2_LONG", "side": "LONG", "source": "REVERSAL_EARLY",
+                        "outcome": "TP2_REACHED_AFTER_TP1", "price_path_first_event": "TP1",
+                        "entry_time_utc": tp2_entry_ms, "estimated_fill_price": 100,
+                        "price_path_first_event_time_ms": tp1_ms, "take_profit_1": 105,
+                        "outcome_time_utc": tp2_ms, "take_profit_2": 110,
+                    },
+                    {
+                        "setup_id": "TP1_ONLY_SHORT", "side": "SHORT", "source": "BREAKOUT_EARLY",
+                        "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "price_path_first_event": "TP1",
+                        "entry_time_utc": tp1_only_entry_ms, "estimated_fill_price": 120,
+                        "price_path_first_event_time_ms": tp1_only_tp1_ms, "take_profit_1": 115,
+                        "take_profit_2": 110,
+                    },
+                    {
+                        "setup_id": "STOP_EXCLUDED", "side": "LONG", "source": "TREND",
+                        "outcome": "STOP_BEFORE_TP1", "price_path_first_event": "STOP",
+                        "entry_time_utc": stop_entry_ms, "estimated_fill_price": 100,
+                        "price_path_first_event_time_ms": stop_entry_ms + 5 * 60_000,
+                        "take_profit_1": 105, "take_profit_2": 110,
+                    },
+                ]
+            }
+        }
+    }
+    csv_text = (
+        "time_utc,close_time_ms,replay_open,replay_high,replay_low,replay_close\n"
+        "2026-01-01T00:14:59.999+00:00,1767226499999,100,106,99,105\n"
+        "2026-01-01T00:29:59.999+00:00,1767227399999,105,108,104,107\n"
+        "2026-01-01T00:44:59.999+00:00,1767228299999,107,111,106,110\n"
+        "2026-01-01T00:59:59.999+00:00,1767229199999,110,112,109,111\n"
+    )
+    svg, audit = build_tp_success_only_svg(sample, csv_text)
+    assert audit["status"] == "READY", audit
+    assert audit["tp1_setup_count"] == 2, audit
+    assert audit["estimated_entry_marker_count"] == 2, audit
+    assert audit["tp1_marker_count"] == 2, audit
+    assert audit["tp2_marker_count"] == 1, audit
+    assert audit["excluded_non_tp1_setup_count"] == 1, audit
+    assert "STOP_EXCLUDED" not in svg
+    assert "TP2_LONG" in svg and "TP1_ONLY_SHORT" in svg
+    assert "TP2 reached" in svg and "Verified exchange fills: 0" in svg
+
+
 def main() -> None:
     source = SOURCE.read_text(encoding="utf-8-sig")
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8-sig"))
@@ -7797,12 +8188,30 @@ def main() -> None:
     _self_test_execution_outcome_markers()
     _self_test_chart_candle_scope_audit()
     rendered = inject_execution_outcome_markers(rendered, report)
+    _self_test_tp_success_only_svg()
+    tp_success_svg, tp_success_chart_audit = build_tp_success_only_svg(report, csv_text)
+    summary["tp_success_only_chart_audit"] = tp_success_chart_audit
+    report.setdefault("research_audits", {})["tp_success_only_chart_audit"] = tp_success_chart_audit
+    metadata.setdefault("derived_replay_audits", {})["tp_success_only_chart_audit"] = {
+        "version": TP_SUCCESS_CHART_SCHEMA,
+        "method": tp_success_chart_audit["method"],
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "status": tp_success_chart_audit["status"],
+        "tp1_setup_count": tp_success_chart_audit["tp1_setup_count"],
+        "estimated_entry_marker_count": tp_success_chart_audit["estimated_entry_marker_count"],
+        "tp1_marker_count": tp_success_chart_audit["tp1_marker_count"],
+        "tp2_marker_count": tp_success_chart_audit["tp2_marker_count"],
+        "excluded_non_tp1_setup_count": tp_success_chart_audit["excluded_non_tp1_setup_count"],
+    }
+    TP_SUCCESS_SVG.write_text(tp_success_svg, encoding="utf-8", newline="")
     REPORT_JSON.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
         newline="",
     )
     REPORT_HTML.write_text(rendered, encoding="utf-8", newline="")
+    TP_SUCCESS_SVG.write_text(tp_success_svg, encoding="utf-8", newline="")
 
     print(
         "Stop recovery structure-wick audit enriched from saved Replay cases: "
