@@ -332,7 +332,7 @@ A possible “route quality” diagnostic should count the confirmed opposing ba
 
 ## E. Current seven-case limitation
 
-The selected sample contains six SHORTs and only one LONG. It can help test the downward route and individual obstacle reactions, but it cannot validate a symmetric top-to-bottom and bottom-to-top strategy across both directions. Results must remain per-setup, with all seven paths displayed; do not turn this cohort into a general win-rate claim.
+The selected sample contains five SHORTs and two LONGs (27 Nov, 30 Nov twice, 9 Dec and 10 Dec are SHORT; 5 Dec and 16 Dec are LONG). It can help test the downward route and individual obstacle reactions, but it cannot validate a symmetric top-to-bottom and bottom-to-top strategy across both directions. Results must remain per-setup, with all seven paths displayed; do not turn this cohort into a general win-rate claim.
 
 ## F. Next validation after local Replay export
 
