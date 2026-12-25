@@ -21417,6 +21417,19 @@ renderEventHistory();
             "plan_flow_state": label(plan.get("flow_state")),
             "plan_daily_context": label(plan.get("daily_context")),
             "plan_daily_alignment": label(plan.get("daily_alignment")),
+            "entry_context_shadow_profile": (
+                dict(plan.get("entry_context_shadow_profile"))
+                if isinstance(plan.get("entry_context_shadow_profile"), dict) else {}
+            ),
+            "entry_context_shadow_state": label(
+                (plan.get("entry_context_shadow_profile") or {}).get("profile_state")
+            ),
+            "entry_context_shadow_flow_state": label(
+                (plan.get("entry_context_shadow_profile") or {}).get("flow_state")
+            ),
+            "entry_context_shadow_1h_alignment": label(
+                ((plan.get("entry_context_shadow_profile") or {}).get("structure_side_alignment") or {}).get("1h")
+            ),
             "target_source": label(plan.get("target_source")),
             "target_quality_state": label(plan.get("target_quality_state")),
             "risk_reward_1": plan.get("risk_reward_1"),
@@ -21507,6 +21520,7 @@ renderEventHistory();
             "target_source", "target_quality_state", "flow_state",
             "daily_context", "daily_alignment", "setup_id", "setup_event_time_ms",
             "setup_anchor_timeframe", "setup_anchor_type", "setup_anchor_price",
+            "entry_context_shadow_profile",
         )
         plan_snapshot = {
             field: plan.get(field)
@@ -21648,6 +21662,19 @@ renderEventHistory();
             "plan_flow_state": label(plan.get("flow_state")),
             "plan_daily_context": label(plan.get("daily_context")),
             "plan_daily_alignment": label(plan.get("daily_alignment")),
+            "entry_context_shadow_profile": (
+                dict(plan.get("entry_context_shadow_profile"))
+                if isinstance(plan.get("entry_context_shadow_profile"), dict) else {}
+            ),
+            "entry_context_shadow_state": label(
+                (plan.get("entry_context_shadow_profile") or {}).get("profile_state")
+            ),
+            "entry_context_shadow_flow_state": label(
+                (plan.get("entry_context_shadow_profile") or {}).get("flow_state")
+            ),
+            "entry_context_shadow_1h_alignment": label(
+                ((plan.get("entry_context_shadow_profile") or {}).get("structure_side_alignment") or {}).get("1h")
+            ),
             "plan_snapshot": plan_snapshot,
             "breakout_context": source_fields(breakout_fields),
             "trend_context": source_fields(trend_fields),
@@ -21687,6 +21714,8 @@ renderEventHistory();
             "choch_1h_confirmed", "choch_1h_evaluation_state",
             "choch_1h_pre_event_structure", "choch_1h_event_order_state",
             "sweep_detection_scope", "flow_supportive",
+            "entry_context_shadow_state", "entry_context_shadow_flow_state",
+            "entry_context_shadow_1h_alignment",
             "flow_spot_15m", "flow_spot_1h", "flow_spot_4h",
             "flow_futures_15m", "flow_futures_1h",
             "plan_flow_state", "plan_daily_context", "plan_daily_alignment",
