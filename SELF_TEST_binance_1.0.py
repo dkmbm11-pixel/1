@@ -12093,6 +12093,82 @@ class CollectorReplayDatasetRelevanceAuditTests(unittest.TestCase):
         self.assertEqual(row["latest_collector_run_link_status"], "EXACT_CAPTURE_RUN_LINKAGE")
         self.assertEqual(row["database_capture_provenance_status"], "FULL_EXACT_CAPTURE_RUN_LINKAGE")
 
+    def test_zero_new_collector_rows_proves_existing_ohlcv_sqlite_history_consumption(self):
+        provenance = {
+            "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "replay_sqlite_row_count": 3214,
+            "rows_with_exact_single_capture_run_link": 3214,
+            "rows_without_exact_single_capture_run_link": 0,
+            "capture_runs": [{
+                "capture_run_id": "older-capture-run",
+                "capture_run_status": "COLLECTOR_SUCCESS",
+                "collector": "LOCAL_WINDOWS",
+                "captured_at_ms": 1_798_120_000_000,
+                "dataset": "BINANCE_USDM_FUTURES:15m",
+                "source_record_count": 3214,
+                "dataset_result_inserted": 3214,
+            }],
+        }
+        report = {
+            "metadata": {
+                "market_database": {
+                    "ohlcv_source_audit": {
+                        "FUTURES:15m": {
+                            "status": "READY",
+                            "source_mode": "DATABASE_PLUS_API_FILL",
+                            "api_records_used": True,
+                            "database_records_used": True,
+                            "database_rows_used_count": 3214,
+                            "merged_rows": 3651,
+                            "expected_rows": 3651,
+                            "missing_rows_after_fallback": 0,
+                            "row_lineage": {
+                                "database_capture_provenance": provenance,
+                            },
+                        },
+                    },
+                },
+            },
+            "summary": {},
+        }
+        collector = {
+            "collector_capture_run_id": "latest-zero-row-run",
+            "dataset_results_recorded": True,
+            "dataset_results": [{
+                "dataset": "BINANCE_USDM_FUTURES:15m",
+                "status": "READY",
+                "inserted": 0,
+            }],
+        }
+
+        dataset_audit = REPLAY_RENDERER.build_collector_dataset_consumption_audit(
+            report, collector
+        )
+        dataset_row = dataset_audit["datasets"][0]
+        self.assertEqual(
+            dataset_row["replay_relevance"],
+            "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+        )
+        self.assertEqual(dataset_row["latest_collector_run_linked_sqlite_rows"], 0)
+        self.assertEqual(dataset_row["replay_sqlite_rows_exactly_linked_and_used"], 3214)
+        self.assertEqual(dataset_row["latest_collector_run_link_status"], "NO_NEW_ROWS_THIS_RUN")
+
+        coverage = REPLAY_RENDERER.build_replay_required_input_coverage_audit(
+            report, collector
+        )
+        coverage_row = {
+            item["input"]: item for item in coverage["inputs"]
+        }["FUTURES:15m"]
+        self.assertEqual(
+            coverage_row["collector_state"],
+            "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
+        )
+        self.assertEqual(coverage_row["collector_linked_sqlite_rows"], 0)
+        self.assertEqual(coverage_row["replay_sqlite_rows_exactly_linked_and_used"], 3214)
+        self.assertIn("inserted 0 new rows", coverage_row["collector_consumption_evidence"])
+        self.assertIn("3214 previously captured SQLite rows", coverage_row["collector_consumption_evidence"])
+
+
     def test_latest_collector_metric_rows_are_linked_but_api_precedence_stays_unproven(self):
         provenance = {
             "status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
