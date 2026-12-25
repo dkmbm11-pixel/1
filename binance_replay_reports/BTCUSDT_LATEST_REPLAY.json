@@ -5699,7 +5699,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 17.8,
+      "age_minutes": 54.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5896,7 +5896,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T04:24:35.778000+00:00",
+      "as_of_utc": "2026-12-25T05:01:27.853000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7012,7 +7012,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T04:24:35.778000+00:00"
+        "as_of_utc": "2026-12-25T05:01:27.853000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7239,6 +7239,20 @@
         "matched_oos_candidate_count": 48,
         "walk_forward_decision_count": 59,
         "unresolved_excluded_count": 11
+      },
+      "tp1_continuation_ohlc_audit": {
+        "version": "TP1_CONTINUATION_OHLC_AUDIT_1.0",
+        "method": "STRICT_AS_OF_POST_TP1_15M_CSV_SNAPSHOTS_WITH_RETROSPECTIVE_OUTCOME_LABELS",
+        "replay_engine_rerun": false,
+        "entry_stop_logic_changed": false,
+        "decision_engine_v2_changed": false,
+        "case_count": 0,
+        "horizon_snapshot_counts": {
+          "15M": 0,
+          "30M": 0,
+          "1H": 0,
+          "4H": 0
+        }
       }
     }
   },
@@ -426237,6 +426251,65 @@
       },
       "verified_fill_count": 0,
       "interpretation": "This is an apples-to-apples retrospective diagnostic on the same OOS setup IDs. The adaptive selector itself remains chronological and uses prior outcomes only; this matched-cohort restriction is applied after decisions solely to compare observed results."
+    },
+    "tp1_continuation_ohlc_audit": {
+      "version": "TP1_CONTINUATION_OHLC_AUDIT_1.0",
+      "status": "UNAVAILABLE",
+      "diagnostic_only": true,
+      "shadow_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "unit_of_analysis": "ONE_UNIQUE_TP1_REACHED_SETUP_ID",
+      "case_count": 0,
+      "case_count_by_outcome": {},
+      "duplicate_setup_id_count": 0,
+      "excluded_no_tp1_time_count": 0,
+      "excluded_invalid_plan_count": 32,
+      "csv_15m_row_count": 2897,
+      "invalid_or_rejected_csv_row_count": 0,
+      "horizons": {
+        "15M": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 1
+        },
+        "30M": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 2
+        },
+        "1H": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 4
+        },
+        "4H": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 16
+        }
+      },
+      "snapshot_feature_policy": "Only complete 15M candles whose open_time_ms is strictly after the estimated 1M TP1 touch are used. Each horizon uses only its first 1/2/4/16 contiguous closed 15M bars. OI, funding and Top Trader values are admitted only when their saved metric timestamp is at or before the snapshot close. Outcome labels are retrospective cohort labels and are never predictors.",
+      "outcome_label_policy": "TP2 is a persisted TP2_REACHED_AFTER_TP1 result; STOP_AFTER_TP1 is TP1_THEN_STOP_BEFORE_TP2; TP1_ONLY and unresolved labels retain their persisted 8H/replay-end semantics.",
+      "execution_limitations": "TP1/TP2/Stop are estimated OHLC touch labels, not verified exchange fills. Post-TP1 price excursion is measured from complete 15M OHLC candles; spread, fees, slippage, queue position and partial fills are not modeled.",
+      "scope_note": "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
     }
   },
   "research_audits": {
@@ -596564,7 +596637,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T04:06:45.091000+00:00",
-      "age_minutes": 17.8,
+      "age_minutes": 54.7,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -596761,7 +596834,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T04:24:35.778000+00:00",
+      "as_of_utc": "2026-12-25T05:01:27.853000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -607690,6 +607763,65 @@
       },
       "verified_fill_count": 0,
       "interpretation": "This is an apples-to-apples retrospective diagnostic on the same OOS setup IDs. The adaptive selector itself remains chronological and uses prior outcomes only; this matched-cohort restriction is applied after decisions solely to compare observed results."
+    },
+    "tp1_continuation_ohlc_audit": {
+      "version": "TP1_CONTINUATION_OHLC_AUDIT_1.0",
+      "status": "UNAVAILABLE",
+      "diagnostic_only": true,
+      "shadow_only": true,
+      "replay_engine_rerun": false,
+      "decision_engine_v2_changed": false,
+      "entry_stop_logic_changed": false,
+      "unit_of_analysis": "ONE_UNIQUE_TP1_REACHED_SETUP_ID",
+      "case_count": 0,
+      "case_count_by_outcome": {},
+      "duplicate_setup_id_count": 0,
+      "excluded_no_tp1_time_count": 0,
+      "excluded_invalid_plan_count": 32,
+      "csv_15m_row_count": 2897,
+      "invalid_or_rejected_csv_row_count": 0,
+      "horizons": {
+        "15M": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 1
+        },
+        "30M": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 2
+        },
+        "1H": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 4
+        },
+        "4H": {
+          "eligible_snapshot_count": 0,
+          "outcome_counts": {},
+          "by_outcome": {},
+          "terminal_before_snapshot_count": 0,
+          "insufficient_contiguous_post_tp1_bars_count": 0,
+          "missing_first_post_tp1_bar_count": 0,
+          "required_contiguous_post_tp1_bars": 16
+        }
+      },
+      "snapshot_feature_policy": "Only complete 15M candles whose open_time_ms is strictly after the estimated 1M TP1 touch are used. Each horizon uses only its first 1/2/4/16 contiguous closed 15M bars. OI, funding and Top Trader values are admitted only when their saved metric timestamp is at or before the snapshot close. Outcome labels are retrospective cohort labels and are never predictors.",
+      "outcome_label_policy": "TP2 is a persisted TP2_REACHED_AFTER_TP1 result; STOP_AFTER_TP1 is TP1_THEN_STOP_BEFORE_TP2; TP1_ONLY and unresolved labels retain their persisted 8H/replay-end semantics.",
+      "execution_limitations": "TP1/TP2/Stop are estimated OHLC touch labels, not verified exchange fills. Post-TP1 price excursion is measured from complete 15M OHLC candles; spread, fees, slippage, queue position and partial fills are not modeled.",
+      "scope_note": "This renderer-side audit does not rerun HistoricalReplayEngine, change V2 authority, or infer missing post-TP1 metric values. It adds strictly as-of 15M snapshots after TP1 so TP2 continuation can be studied separately from TP1 capture."
     }
   },
   "events": [
