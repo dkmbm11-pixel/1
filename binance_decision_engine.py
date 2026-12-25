@@ -1608,6 +1608,31 @@ class DecisionEngineV2:
             "affects_candidate_priority": False,
             "affects_entry_authority": False,
         }
+        # Location guard is exported as a first-class shadow audit so Replay
+        # can cohort-test late LONGs near 4H highs and late SHORTs near 4H lows.
+        # It deliberately does not change eligibility, ranking, selection or authority.
+        entry_decision["entry_location_shadow"] = {
+            "schema": "ENTRY_LOCATION_SHADOW_PROFILE_1.0",
+            "diagnostic_only": True,
+            "candidate_count": len(candidates),
+            "candidate_profiles": [
+                {
+                    "side": item.get("side"),
+                    "source_code": item.get("source_code"),
+                    "setup_id": item.get("setup_id"),
+                    "profile": (item.get("plan") or {}).get("entry_location_shadow_profile"),
+                }
+                for item in candidates
+            ],
+            "selected_profile": None,
+            "affects_candidate_eligibility": False,
+            "affects_candidate_priority": False,
+            "affects_entry_authority": False,
+            "policy": (
+                "Research-only classification using confirmed 4H opposing pivots "
+                "available as-of each snapshot; never uses future pivots or outcomes."
+            ),
+        }
         if len(candidate_sides) > 1:
             entry_decision.update({
                 "state": "OPPOSING_ENTRY_CONFLICT",
@@ -1630,6 +1655,9 @@ class DecisionEngineV2:
             entry_decision["entry_context_shadow"]["selected_profile"] = selected.get(
                 "entry_context_shadow_profile"
             )
+            entry_decision["entry_location_shadow"]["selected_profile"] = (
+                selected.get("plan") or {}
+            ).get("entry_location_shadow_profile")
             for item in candidates:
                 if item is selected:
                     continue
