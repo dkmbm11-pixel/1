@@ -2223,11 +2223,18 @@ def _self_test_peak_trough_accuracy_audit() -> None:
 
     sample = {
         "summary": {
-            "entry_decision_ohlc_execution_audit_cases": [{
-                "setup_id": "REVERSAL:LONG:1", "source": "REVERSAL_EARLY", "side": "LONG",
-                "candidate_time_ms": low_time - 15 * 60 * 1000, "candidate_price": 98,
-                "outcome": "TP2_REACHED_AFTER_TP1",
-            }]
+            "entry_decision_ohlc_execution_audit_cases": [
+                {
+                    "setup_id": "REVERSAL:LONG:1", "source": "REVERSAL_EARLY", "side": "LONG",
+                    "candidate_time_ms": low_time - 15 * 60 * 1000, "candidate_price": 98,
+                    "outcome": "TP2_REACHED_AFTER_TP1",
+                },
+                {
+                    "setup_id": "REVERSAL:SHORT:FAR", "source": "REVERSAL_EARLY", "side": "SHORT",
+                    "candidate_time_ms": high_time - 30 * 60 * 1000, "candidate_price": 140,
+                    "outcome": "STOP_BEFORE_TP1",
+                },
+            ]
         },
         "events": [
             {
@@ -2275,14 +2282,18 @@ def _self_test_peak_trough_accuracy_audit() -> None:
     assert audit["pivot_count"] == 2, audit
     low = next(item for item in audit["pivots"] if item["swing_id"] == "LOW_TEST")
     high = next(item for item in audit["pivots"] if item["swing_id"] == "HIGH_TEST")
-    assert low["detection_class"] == "ENTRY_CANDIDATE_BEFORE_PIVOT", low
-    assert low["prior_candidate_match"]["outcome_bucket"] == "TP2", low
+    assert low["detection_class"] == "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT", low
+    assert low["near_pivot_candidate_match"]["outcome_bucket"] == "TP2", low
     assert low["prior_alert_event_count_6h"] == 1, low
     assert low["prior_ready_setup_instance_count_24h"] == 1, low
-    assert high["detection_class"] == "READY_SETUP_BEFORE_PIVOT", high
+    assert high["detection_class"] == "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT", high
+    assert high["near_pivot_candidate_match"] is None, high
+    assert high["nearest_prior_directional_candidate"]["distance_atr"] == 4.0, high
     assert high["prior_alert_event_count_6h"] == 1, high
-    assert audit["by_side"]["LONG"]["entry_candidate_before_pivot_count"] == 1
+    assert audit["by_side"]["LONG"]["near_pivot_entry_candidate_before_pivot_count"] == 1
     assert audit["by_side"]["SHORT"]["ready_setup_before_pivot_count"] == 1
+    assert audit["by_side"]["SHORT"]["prior_directional_candidate_pivot_count"] == 1
+    assert audit["by_side"]["SHORT"]["directional_but_not_near_pivot_count"] == 1
 
 
 
