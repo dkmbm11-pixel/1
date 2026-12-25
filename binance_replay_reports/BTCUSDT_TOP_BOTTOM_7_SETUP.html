@@ -20,6 +20,15 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{b
 </style></head><body><main>
 <div class="top"><div><h1>BTCUSDT · TOP → BOTTOM</h1><p>7 selected reversal setups · 1-minute OHLC reconstruction · UTC</p></div><span class="badge">UPDATED FROM LATEST REPLAY JSON</span></div>
 <div class="meta" id="meta"></div>
+<section class="panel">
+<b>Two merged SHORT trend campaigns · primary Entry selection</b>
+<div class="small">Campaign grouping from Research v1.1 · one primary position per campaign · UTC · OHLC proxy outcomes</div>
+<div style="overflow-x:auto"><table><thead><tr><th>Campaign</th><th>Included setup attempts</th><th>Selected Entry</th><th>Original SL</th><th>TP1</th><th>TP2</th><th>Reason / outcome</th></tr></thead><tbody>
+<tr><td><b> A · 27-Nov → 30-Nov</b></td><td>27-Nov 08:44; 30-Nov 04:14; 30-Nov 13:44 SHORT</td><td class="num"><b>27-Nov 08:45 · 61,726.69</b></td><td class="num">62,249.36</td><td class="num">60,438.00</td><td class="num">59,943.64</td><td>Primary anchor: TP2 reached; max adverse 0.195R. 30-Nov signals remain later re-entry observations, not extra full-size entries.</td></tr>
+<tr><td><b>B · 09-Dec → 10-Dec</b></td><td>09-Dec 11:14 SHORT (failed); 10-Dec 20:44 SHORT (fresh re-entry)</td><td class="num"><b>10-Dec 20:45 · 47,385.39</b></td><td class="num">47,624.51</td><td class="num">46,815.10</td><td class="num">46,598.99</td><td>Fresh re-entry: first 15M close +0.304R accepted; TP2 reached. 09-Dec Stop remains counted in the campaign ledger.</td></tr>
+</tbody></table></div>
+<div class="callout">Do not erase the 09-Dec failed attempt when grouping. At 1R risk per attempt, Stop on 09-Dec + TP2 on 10-Dec is about +2.289R gross across two attempts; this is an OHLC estimate, before costs. Selected Entry prices are estimates, not verified exchange fills.</div>
+</section>
 <section class="panel"><div class="toolbar"><div><b>Price path</b><div class="small">4h before candidate + 8h after estimated Entry</div></div><select id="pick" aria-label="Select reversal setup"></select></div>
 <div class="canvas-wrap"><canvas id="chart"></canvas><div id="tip"></div></div>
 <div class="legend">
