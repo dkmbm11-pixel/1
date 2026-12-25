@@ -6725,17 +6725,37 @@ def _embed_chart_data(
 
 
 def _ensure_chart_marker_labels(html: str) -> str:
-    """Add OHLC TP outcome labels to either legacy or Entry-marker-free chart JS."""
+    """Show compact TP labels on the overview and make hit markers easier to see."""
     legacy = 'if(x.kind==="major"||x.kind==="entry"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){'
     current = 'if(x.kind==="major"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"){'
     updated = 'if(x.show_label!==false&&(x.kind==="major"||x.kind==="stop"||x.kind==="reclaim"||x.kind==="tp1_hit"||x.kind==="tp1_reached"||x.kind==="tp2_reached")){'
     if legacy in html:
-        return html.replace(legacy, updated, 1)
-    if current in html:
-        return html.replace(current, updated, 1)
-    if updated in html:
-        return html
-    raise ValueError("Replay chart marker-label template is missing.")
+        html = html.replace(legacy, updated, 1)
+    elif current in html:
+        html = html.replace(current, updated, 1)
+    elif updated not in html:
+        raise ValueError("Replay chart marker-label template is missing.")
+
+    old_radius = 'ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:4),0,Math.PI*2);'
+    new_radius = 'ctx.arc(px,py,x.kind==="major"?6:(x.kind==="system"?3:(x.kind==="tp1_reached"?5:(x.kind==="tp2_reached"?6:4))),0,Math.PI*2);'
+    if old_radius in html:
+        html = html.replace(old_radius, new_radius, 1)
+    elif new_radius not in html:
+        raise ValueError("Replay chart TP marker-size template is missing.")
+
+    old_label = 'ctx.fillText((x.label||"").slice(0,32),px+5,Math.max(T+12,py-8));'
+    new_label = 'ctx.fillText((x.chart_label||x.label||"").slice(0,12),px+5,Math.max(T+12,py-8));'
+    if old_label in html:
+        html = html.replace(old_label, new_label, 1)
+    elif new_label not in html:
+        raise ValueError("Replay chart compact marker-label template is missing.")
+
+    ambiguity_note = '<span>TP2* = TP1 and TP2 touched in the same 1M candle; intrabar order unknown</span>'
+    if ambiguity_note not in html:
+        tp_legend = '<span><i class="dot" style="background:#34d399"></i>TP1 reached (OHLC)</span><span><i class="dot" style="background:#fb923c"></i>TP2 reached (OHLC)</span>'
+        if tp_legend in html:
+            html = html.replace(tp_legend, tp_legend + ambiguity_note, 1)
+    return html
 
 
 def render_existing_html(
@@ -7108,9 +7128,10 @@ def _build_execution_outcome_markers(report: dict) -> tuple[list[dict], dict]:
                 "time_ms": first_event_ms,
                 "price": target1,
                 "label": "TP1 reached (estimated OHLC touch)",
+                "chart_label": "TP1",
                 "kind": "tp1_reached",
                 "setup_id": setup_id,
-                "show_label": False,
+                "show_label": True,
                 "verified_fill": False,
             })
             tp1_count += 1
@@ -7136,9 +7157,10 @@ def _build_execution_outcome_markers(report: dict) -> tuple[list[dict], dict]:
                     "TP2 same 1M candle as TP1 · order unknown"
                     if same_1m_candle else "TP2 reached (estimated OHLC touch)"
                 ),
+                "chart_label": "TP2*" if same_1m_candle else "TP2",
                 "kind": "tp2_reached",
                 "setup_id": setup_id,
-                "show_label": False,
+                "show_label": True,
                 "sequence_ambiguous_same_1m_candle": same_1m_candle,
                 "verified_fill": False,
             })
@@ -7189,7 +7211,7 @@ def inject_execution_outcome_markers(html: str, report: dict) -> str:
         if not isinstance(item, dict)
         or item.get("kind") not in {"tp1_reached", "tp2_reached"}
     ]
-    overview.extend(dict(item, show_label=False) for item in outcome_markers)
+    overview.extend(dict(item, show_label=True) for item in outcome_markers)
     chart_data["entry_markers"] = overview
 
     detail_counts = {"detail_15m": 0, "detail_1m": 0}
@@ -7285,6 +7307,9 @@ def _self_test_execution_outcome_markers() -> None:
         if item["kind"] == "tp2_reached" and item["sequence_ambiguous_same_1m_candle"]
     )
     assert "order unknown" in same_candle_tp2["label"]
+    assert same_candle_tp2["chart_label"] == "TP2*"
+    assert same_candle_tp2["show_label"] is True
+    assert all(item["show_label"] is True for item in markers)
     tp2 = next(
         item for item in markers
         if item["kind"] == "tp2_reached" and item["setup_id"] == "TP2_CASE"
@@ -7294,6 +7319,8 @@ def _self_test_execution_outcome_markers() -> None:
         if item["kind"] == "tp1_reached" and item["setup_id"] == "TP2_CASE"
     )
     assert tp2["time_ms"] > tp1["time_ms"]
+    assert tp2["chart_label"] == "TP2"
+    assert tp1["chart_label"] == "TP1"
 
 def _self_test_chart_candle_scope_audit() -> None:
     """Validate row-level CSV/HTML OHLC matching and mismatch detection."""
