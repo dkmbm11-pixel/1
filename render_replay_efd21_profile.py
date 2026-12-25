@@ -1715,6 +1715,13 @@ def build_csv_ohlc_integrity_audit(report: dict, csv_text: str) -> dict:
     largest_gap_ms = 0
     mismatch_samples = []
 
+    def audit_number(value):
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return parsed if math.isfinite(parsed) else None
+
     for row_index, row in enumerate(rows, start=2):
         time_ms = _timestamp_ms(row.get("time_utc"))
         if time_ms is None:
@@ -1751,7 +1758,7 @@ def build_csv_ohlc_integrity_audit(report: dict, csv_text: str) -> dict:
             invalid_ohlc_rows += 1
             if len(mismatch_samples) < 5:
                 mismatch_samples.append({"row": row_index, "time_utc": row.get("time_utc"), "reason": "INVALID_OR_MISSING_OHLC"})
-        price_value = _number(row.get("price"))
+        price_value = audit_number(row.get("price"))
         if close is not None and price_value is not None and not math.isclose(price_value, close, rel_tol=0.0, abs_tol=1e-8):
             price_close_mismatches += 1
             if len(mismatch_samples) < 5:
@@ -1828,6 +1835,427 @@ def _self_test_csv_ohlc_integrity_audit() -> None:
     assert bad["price_close_mismatch_count"] == 1
     assert bad["missing_15m_interval_count"] == 1
     assert bad["invalid_ohlc_row_count"] == 1
+
+
+PEAK_TROUGH_ACCURACY_SCHEMA = "PEAK_TROUGH_ACCURACY_AUDIT_1.0"
+
+
+def _peak_trough_time_ms(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            parsed = float(value)
+            return int(parsed) if math.isfinite(parsed) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp() * 1000.0)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _peak_trough_number(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
+def _peak_trough_iso(ms):
+    return datetime.fromtimestamp(ms / 1000.0, timezone.utc).isoformat() if ms is not None else None
+
+
+def _peak_trough_outcome_bucket(value):
+    value = str(value or "UNKNOWN").upper()
+    if value == "TP2_REACHED_AFTER_TP1":
+        return "TP2"
+    if value in {"TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "TP1_REACHED"}:
+        return "TP1_ONLY"
+    if value == "TP1_THEN_STOP_BEFORE_TP2":
+        return "TP1_THEN_STOP"
+    if value == "STOP_BEFORE_TP1":
+        return "STOP_BEFORE_TP1"
+    if "AMBIGUOUS" in value:
+        return "AMBIGUOUS"
+    return "UNRESOLVED"
+
+
+def build_peak_trough_accuracy_audit(report: dict) -> dict:
+    """Compare as-of reversal candidates with future-confirmed 4H Major pivot labels.
+
+    Only candidates strictly earlier than pivot_time count as early detections.
+    Future pivot labels are retrospective only and never enter Decision Engine V2.
+    """
+    summary = report.get("summary") or {}
+    events = report.get("events") or []
+    if not isinstance(events, list):
+        events = []
+
+    alert_window_ms = 6 * 60 * 60 * 1000
+    candidate_window_ms = 24 * 60 * 60 * 1000
+    pivots = []
+
+    for event in events:
+        if not isinstance(event, dict) or event.get("event_type") != "4H_SWING_CONFIRMED":
+            continue
+        swing = event.get("swing") if isinstance(event.get("swing"), dict) else {}
+        layer = str(swing.get("layer") or event.get("state") or "").upper()
+        pivot_type = str(swing.get("type") or event.get("direction") or "").upper()
+        if layer != "MAJOR" or pivot_type not in {"HIGH", "LOW"}:
+            continue
+        pivot_ms = _peak_trough_time_ms(swing.get("pivot_time_ms") or event.get("pivot_time_utc"))
+        confirmed_ms = _peak_trough_time_ms(
+            swing.get("confirmed_at_ms") or event.get("pivot_confirmed_at_utc") or event.get("time_utc")
+        )
+        price = _peak_trough_number(swing.get("price"))
+        atr = _peak_trough_number(swing.get("atr_at_pivot"))
+        if pivot_ms is None or confirmed_ms is None or price is None or price <= 0:
+            continue
+        pivots.append({
+            "swing_id": str(swing.get("swing_id") or event.get("swing_id") or f"4H:{pivot_type}:{pivot_ms}"),
+            "type": pivot_type,
+            "side": "LONG" if pivot_type == "LOW" else "SHORT",
+            "role": str(swing.get("role") or "MAJOR_TURN_" + pivot_type),
+            "pivot_time_ms": pivot_ms,
+            "confirmed_at_ms": confirmed_ms,
+            "pivot_price": price,
+            "atr_at_pivot": atr if atr is not None and atr > 0 else None,
+        })
+    pivots.sort(key=lambda item: (item["pivot_time_ms"], item["swing_id"]))
+
+    raw_cases = summary.get("entry_decision_ohlc_execution_audit_cases")
+    if not isinstance(raw_cases, list):
+        execution = summary.get("entry_decision_ohlc_execution_audit") or {}
+        raw_cases = execution.get("cases") or []
+
+    candidate_map = {}
+    for item in raw_cases if isinstance(raw_cases, list) else []:
+        if not isinstance(item, dict):
+            continue
+        source = str(item.get("source") or "").upper()
+        side = str(item.get("side") or "").upper()
+        setup_id = str(item.get("setup_id") or "").strip()
+        candidate_ms = _peak_trough_time_ms(item.get("candidate_time_ms"))
+        if candidate_ms is None:
+            candidate_ms = _peak_trough_time_ms(item.get("candidate_time_utc"))
+        price = _peak_trough_number(item.get("candidate_price"))
+        if source not in {"REVERSAL_EARLY", "REVERSAL_CONFIRMED"}:
+            continue
+        if not setup_id or side not in {"LONG", "SHORT"} or candidate_ms is None or price is None or price <= 0:
+            continue
+        record = {
+            "setup_id": setup_id,
+            "source": source,
+            "side": side,
+            "candidate_time_ms": candidate_ms,
+            "candidate_price": price,
+            "entry_time_ms": _peak_trough_time_ms(item.get("entry_time_ms")) or _peak_trough_time_ms(item.get("entry_time_utc")),
+            "entry_price": _peak_trough_number(item.get("estimated_fill_price")),
+            "outcome": str(item.get("outcome") or "UNKNOWN"),
+        }
+        previous = candidate_map.get(setup_id)
+        if previous is None or candidate_ms < previous["candidate_time_ms"]:
+            candidate_map[setup_id] = record
+    candidates = list(candidate_map.values())
+
+    # Match by the actual candidate timestamp, not the later estimated Entry touch.
+    # One pivot and one selected candidate can be matched only once.
+    pairs = []
+    eligible_counts = {}
+    for pivot in pivots:
+        eligible = []
+        for candidate in candidates:
+            lead_ms = pivot["pivot_time_ms"] - candidate["candidate_time_ms"]
+            if candidate["side"] != pivot["side"] or not (0 < lead_ms <= candidate_window_ms):
+                continue
+            distance_abs = abs(candidate["candidate_price"] - pivot["pivot_price"])
+            distance_pct = distance_abs / pivot["pivot_price"] * 100.0
+            distance_atr = distance_abs / pivot["atr_at_pivot"] if pivot["atr_at_pivot"] else None
+            pairs.append({
+                "swing_id": pivot["swing_id"],
+                "setup_id": candidate["setup_id"],
+                "rank_distance": distance_atr if distance_atr is not None else distance_pct,
+                "distance_pct": distance_pct,
+                "distance_atr": distance_atr,
+                "lead_ms": lead_ms,
+            })
+            eligible.append(candidate)
+        eligible_counts[pivot["swing_id"]] = len(eligible)
+
+    pairs.sort(key=lambda item: (
+        item["rank_distance"], item["lead_ms"], item["swing_id"], item["setup_id"]
+    ))
+    pivot_map = {item["swing_id"]: item for item in pivots}
+    candidate_by_id = {item["setup_id"]: item for item in candidates}
+    matched_pivots = set()
+    matched_candidates = set()
+    for pair in pairs:
+        swing_id = pair["swing_id"]
+        setup_id = pair["setup_id"]
+        if swing_id in matched_pivots or setup_id in matched_candidates:
+            continue
+        pivot = pivot_map[swing_id]
+        candidate = candidate_by_id[setup_id]
+        pivot["prior_candidate_match"] = {
+            "setup_id": setup_id,
+            "source": candidate["source"],
+            "candidate_time_utc": _peak_trough_iso(candidate["candidate_time_ms"]),
+            "candidate_price": candidate["candidate_price"],
+            "lead_minutes": round(pair["lead_ms"] / 60000.0, 3),
+            "distance_pct": round(pair["distance_pct"], 4),
+            "distance_atr": round(pair["distance_atr"], 4) if pair["distance_atr"] is not None else None,
+            "entry_time_utc": _peak_trough_iso(candidate["entry_time_ms"]),
+            "entry_price": candidate["entry_price"],
+            "outcome": candidate["outcome"],
+            "outcome_bucket": _peak_trough_outcome_bucket(candidate["outcome"]),
+        }
+        matched_pivots.add(swing_id)
+        matched_candidates.add(setup_id)
+
+    for pivot in pivots:
+        pivot_ms = pivot["pivot_time_ms"]
+        side = pivot["side"]
+        alerts = []
+        setups = {}
+        late_candidates = [
+            item for item in candidates
+            if item["side"] == side and pivot_ms <= item["candidate_time_ms"] <= pivot["confirmed_at_ms"]
+        ]
+        for event in events:
+            if not isinstance(event, dict) or str(event.get("direction") or "").upper() != side:
+                continue
+            event_ms = _peak_trough_time_ms(event.get("time_utc") or event.get("timestamp_utc"))
+            if event_ms is None:
+                continue
+            if event.get("event_type") == "REVERSAL_PRE_ALERT":
+                lead_ms = pivot_ms - event_ms
+                if 0 < lead_ms <= alert_window_ms:
+                    alerts.append({
+                        "time_ms": event_ms,
+                        "state": str(event.get("state") or "UNKNOWN"),
+                    })
+            elif event.get("event_type") == "REVERSAL_SETUP":
+                lead_ms = pivot_ms - event_ms
+                setup_id = str(event.get("setup_id") or "").strip()
+                if setup_id and 0 < lead_ms <= candidate_window_ms:
+                    prior = setups.get(setup_id)
+                    if prior is None or event_ms > prior["time_ms"]:
+                        setups[setup_id] = {
+                            "time_ms": event_ms,
+                            "signal": str(event.get("signal") or "UNKNOWN"),
+                            "early_state": str(event.get("early_state") or event.get("early_structural_state") or "UNKNOWN"),
+                            "confirmed_state": str(event.get("confirmed_state") or "UNKNOWN"),
+                        }
+
+        alerts.sort(key=lambda item: item["time_ms"])
+        setup_records = list(setups.values())
+        ready_setups = [
+            item for item in setup_records
+            if any(token in (item["early_state"] + " " + item["confirmed_state"]).upper()
+                   for token in ("READY", "ARMED", "WAIT_RETEST", "WAIT_LIVE_PRICE"))
+        ]
+        match = pivot.get("prior_candidate_match")
+        if match:
+            detection_class = "ENTRY_CANDIDATE_BEFORE_PIVOT"
+        elif ready_setups:
+            detection_class = "READY_SETUP_BEFORE_PIVOT"
+        elif setup_records:
+            detection_class = "SETUP_ONLY_BEFORE_PIVOT"
+        elif alerts:
+            detection_class = "PRE_ALERT_ONLY"
+        else:
+            detection_class = "NO_PRIOR_REVERSAL_SIGNAL"
+
+        pivot.update({
+            "pivot_time_utc": _peak_trough_iso(pivot_ms),
+            "confirmed_at_utc": _peak_trough_iso(pivot["confirmed_at_ms"]),
+            "confirmation_delay_minutes": round((pivot["confirmed_at_ms"] - pivot_ms) / 60000.0, 3),
+            "prior_alert_event_count_6h": len(alerts),
+            "prior_strong_alert_count_6h": sum(1 for item in alerts if item["state"] == "PRE_REVERSAL_ALERT"),
+            "first_prior_alert_utc": _peak_trough_iso(alerts[0]["time_ms"]) if alerts else None,
+            "last_prior_alert_utc": _peak_trough_iso(alerts[-1]["time_ms"]) if alerts else None,
+            "prior_setup_instance_count_24h": len(setup_records),
+            "prior_ready_setup_instance_count_24h": len(ready_setups),
+            "prior_setup_signals": sorted({item["signal"] for item in setup_records}),
+            "late_candidate_between_pivot_and_confirmation_count": len(late_candidates),
+            "eligible_prior_candidate_count_24h": eligible_counts.get(pivot["swing_id"], 0),
+            "detection_class": detection_class,
+            "prior_candidate_match": match,
+        })
+
+    def summarize(items):
+        matched = [item for item in items if item.get("prior_candidate_match")]
+        leads = sorted(item["prior_candidate_match"]["lead_minutes"] for item in matched)
+        distances = sorted(
+            item["prior_candidate_match"]["distance_atr"]
+            for item in matched if item["prior_candidate_match"]["distance_atr"] is not None
+        )
+        buckets = {
+            "WITHIN_0_5_ATR": 0, "0_5_TO_1_ATR": 0, "1_TO_2_ATR": 0,
+            "OVER_2_ATR": 0, "ATR_UNAVAILABLE": 0,
+        }
+        outcomes = {}
+        for item in matched:
+            match = item["prior_candidate_match"]
+            distance = match["distance_atr"]
+            if distance is None:
+                buckets["ATR_UNAVAILABLE"] += 1
+            elif distance <= 0.5:
+                buckets["WITHIN_0_5_ATR"] += 1
+            elif distance <= 1.0:
+                buckets["0_5_TO_1_ATR"] += 1
+            elif distance <= 2.0:
+                buckets["1_TO_2_ATR"] += 1
+            else:
+                buckets["OVER_2_ATR"] += 1
+            bucket = match["outcome_bucket"]
+            outcomes[bucket] = outcomes.get(bucket, 0) + 1
+        return {
+            "pivot_count": len(items),
+            "entry_candidate_before_pivot_count": len(matched),
+            "ready_setup_before_pivot_count": sum(1 for item in items if item["detection_class"] == "READY_SETUP_BEFORE_PIVOT"),
+            "setup_only_before_pivot_count": sum(1 for item in items if item["detection_class"] == "SETUP_ONLY_BEFORE_PIVOT"),
+            "pre_alert_only_count": sum(1 for item in items if item["detection_class"] == "PRE_ALERT_ONLY"),
+            "no_prior_signal_count": sum(1 for item in items if item["detection_class"] == "NO_PRIOR_REVERSAL_SIGNAL"),
+            "late_candidate_before_confirmation_count": sum(1 for item in items if item["late_candidate_between_pivot_and_confirmation_count"] > 0),
+            "median_candidate_lead_minutes": round(leads[len(leads)//2], 3) if leads else None,
+            "median_candidate_distance_atr": round(distances[len(distances)//2], 4) if distances else None,
+            "candidate_distance_buckets": buckets,
+            "matched_candidate_outcomes": outcomes,
+        }
+
+    by_side = {
+        side: summarize([item for item in pivots if item["side"] == side])
+        for side in ("LONG", "SHORT")
+    }
+    by_role = {
+        role: summarize([item for item in pivots if item["role"] == role])
+        for role in sorted({item["role"] for item in pivots})
+    }
+    unmatched = [item for item in candidates if item["setup_id"] not in matched_candidates]
+    return {
+        "version": PEAK_TROUGH_ACCURACY_SCHEMA,
+        "status": "READY" if pivots else "NO_MAJOR_PIVOTS",
+        "diagnostic_only": True,
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+        "pivot_source": "CONFIRMED_4H_MAJOR_SWING_EVENTS",
+        "candidate_source": "V2_OHLC_EXECUTION_AUDIT_REVERSAL_EARLY_AND_CONFIRMED",
+        "pivot_count": len(pivots),
+        "reversal_candidate_count": len(candidates),
+        "matched_candidate_count": len(matched_candidates),
+        "unmatched_candidate_count": len(unmatched),
+        "candidate_to_pivot_match_rate_pct": round(100.0 * len(matched_candidates) / len(candidates), 2) if candidates else None,
+        "candidate_lookback_hours": 24,
+        "pre_alert_lookback_hours": 6,
+        "by_side": by_side,
+        "by_role": by_role,
+        "pivots": pivots,
+        "unmatched_candidate_samples": [
+            {
+                "setup_id": item["setup_id"], "side": item["side"], "source": item["source"],
+                "candidate_time_utc": _peak_trough_iso(item["candidate_time_ms"]),
+                "candidate_price": item["candidate_price"], "outcome": item["outcome"],
+            }
+            for item in unmatched[:30]
+        ],
+        "lookahead_policy": (
+            "A prior candidate counts only when candidate_time_ms is strictly earlier than pivot_time_ms. "
+            "Entry time is not substituted for candidate time. Future-confirmed 4H pivots are retrospective "
+            "labels only and never enter live candidate generation or Decision Engine V2."
+        ),
+        "interpretation_limits": [
+            "A temporal and price-proximity match is descriptive, not proof that the candidate was caused by the pivot.",
+            "Only selected V2 reversal candidates with an OHLC execution-audit case count as Entry candidates; pre-alert and setup events are reported separately.",
+            "The 24-hour candidate and 6-hour pre-alert windows are provisional and require testing across additional Replay periods.",
+            "Candidate outcomes are retrospective OHLC touch classifications, not verified exchange fills or realized PnL.",
+            "Major Structure Break pivots are separated by role from Major Turn pivots; they are not necessarily clean reversal extrema.",
+        ],
+    }
+
+
+def _self_test_peak_trough_accuracy_audit() -> None:
+    base = 1767225600000
+    low_time = base + 12 * 60 * 60 * 1000
+    high_time = base + 36 * 60 * 60 * 1000
+
+    def iso(ms):
+        return datetime.fromtimestamp(ms / 1000.0, timezone.utc).isoformat()
+
+    sample = {
+        "summary": {
+            "entry_decision_ohlc_execution_audit_cases": [{
+                "setup_id": "REVERSAL:LONG:1", "source": "REVERSAL_EARLY", "side": "LONG",
+                "candidate_time_ms": low_time - 15 * 60 * 1000, "candidate_price": 98,
+                "outcome": "TP2_REACHED_AFTER_TP1",
+            }]
+        },
+        "events": [
+            {
+                "event_type": "4H_SWING_CONFIRMED", "state": "MAJOR", "direction": "LOW",
+                "swing": {
+                    "swing_id": "LOW_TEST", "type": "LOW", "layer": "MAJOR", "role": "MAJOR_TURN_LOW",
+                    "pivot_time_ms": low_time, "confirmed_at_ms": low_time + 8 * 60 * 60 * 1000,
+                    "price": 100, "atr_at_pivot": 4,
+                },
+            },
+            {
+                "event_type": "4H_SWING_CONFIRMED", "state": "MAJOR", "direction": "HIGH",
+                "swing": {
+                    "swing_id": "HIGH_TEST", "type": "HIGH", "layer": "MAJOR", "role": "MAJOR_TURN_HIGH",
+                    "pivot_time_ms": high_time, "confirmed_at_ms": high_time + 8 * 60 * 60 * 1000,
+                    "price": 120, "atr_at_pivot": 5,
+                },
+            },
+            {
+                "event_type": "REVERSAL_PRE_ALERT", "direction": "LONG", "state": "PRE_REVERSAL_ALERT",
+                "time_utc": iso(low_time - 30 * 60 * 1000), "price": 99,
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "direction": "LONG", "setup_id": "LONG_TEST",
+                "time_utc": iso(low_time - 20 * 60 * 1000), "early_state": "EARLY_ENTRY_ARMED",
+                "confirmed_state": "WAIT_CONFIRMATION", "signal": "BULLISH_SPRING_CANDIDATE",
+            },
+            {
+                "event_type": "REVERSAL_PRE_ALERT", "direction": "SHORT", "state": "PRE_REVERSAL_ALERT",
+                "time_utc": iso(high_time - 25 * 60 * 1000), "price": 119,
+            },
+            {
+                "event_type": "REVERSAL_SETUP", "direction": "SHORT", "setup_id": "SHORT_TEST",
+                "time_utc": iso(high_time - 10 * 60 * 1000), "early_state": "EARLY_ENTRY_WAIT_RETEST",
+                "confirmed_state": "WAIT_CONFIRMATION", "signal": "BEARISH_RESISTANCE_REJECTION",
+            },
+            {
+                "event_type": "REVERSAL_PRE_ALERT", "direction": "LONG", "state": "PRE_REVERSAL_ALERT",
+                "time_utc": iso(low_time + 5 * 60 * 1000), "price": 100,
+            },
+        ],
+    }
+    audit = build_peak_trough_accuracy_audit(sample)
+    assert audit["status"] == "READY", audit
+    assert audit["pivot_count"] == 2, audit
+    low = next(item for item in audit["pivots"] if item["swing_id"] == "LOW_TEST")
+    high = next(item for item in audit["pivots"] if item["swing_id"] == "HIGH_TEST")
+    assert low["detection_class"] == "ENTRY_CANDIDATE_BEFORE_PIVOT", low
+    assert low["prior_candidate_match"]["outcome_bucket"] == "TP2", low
+    assert low["prior_alert_event_count_6h"] == 1, low
+    assert low["prior_ready_setup_instance_count_24h"] == 1, low
+    assert high["detection_class"] == "READY_SETUP_BEFORE_PIVOT", high
+    assert high["prior_alert_event_count_6h"] == 1, high
+    assert audit["by_side"]["LONG"]["entry_candidate_before_pivot_count"] == 1
+    assert audit["by_side"]["SHORT"]["ready_setup_before_pivot_count"] == 1
+
+
 
 
 
@@ -8491,6 +8919,10 @@ def main() -> None:
     entry_stage_research_audit = build_reversal_entry_stage_audit(report)
     reversal_quality_gate_audit["entry_stage_research_audit"] = entry_stage_research_audit
     summary = report.setdefault("summary", {})
+    peak_trough_accuracy_audit = build_peak_trough_accuracy_audit(report)
+    _self_test_peak_trough_accuracy_audit()
+    summary["peak_trough_accuracy_audit"] = peak_trough_accuracy_audit
+    report.setdefault("research_audits", {})["peak_trough_accuracy_audit"] = peak_trough_accuracy_audit
     summary["tp1_continuation_ohlc_audit"] = tp1_continuation_audit
     report.setdefault("research_audits", {})["tp1_continuation_ohlc_audit"] = tp1_continuation_audit
     summary["entry_tp_outcome_signature_audit"] = entry_tp_signature_audit
@@ -8545,6 +8977,16 @@ def main() -> None:
     metadata["replay_source_fingerprint_audit"] = source_fingerprint_audit
     metadata["replay_accounting_audit"] = replay_accounting_audit
     derived = metadata.setdefault("derived_replay_audits", {})
+    derived["peak_trough_accuracy_audit"] = {
+        "version": PEAK_TROUGH_ACCURACY_SCHEMA,
+        "status": peak_trough_accuracy_audit.get("status"),
+        "pivot_count": peak_trough_accuracy_audit.get("pivot_count", 0),
+        "matched_candidate_count": peak_trough_accuracy_audit.get("matched_candidate_count", 0),
+        "unmatched_candidate_count": peak_trough_accuracy_audit.get("unmatched_candidate_count", 0),
+        "replay_engine_rerun": False,
+        "decision_engine_v2_changed": False,
+        "entry_stop_logic_changed": False,
+    }
     derived["entry_tp_outcome_signature_audit"] = {
         "version": ENTRY_TP_SIGNATURE_SCHEMA,
         "method": "FROZEN_AS_OF_CANDIDATE_CONTEXT_BY_SOURCE_SIDE_AND_DISTINCT_TP_OUTCOME",
