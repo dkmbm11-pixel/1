@@ -7475,7 +7475,8 @@ class HistoricalReplayLocalRetentionTests(unittest.TestCase):
             self.assertEqual(index["discovery_case_count"], 1)
             self.assertEqual(index["holdout_case_count"], 1)
             self.assertNotIn("chart_data", payload)
-            self.assertTrue(Path(files["chart_html_path"]).is_file())
+            self.assertEqual(set(files), {"json_path", "csv_path"})
+            self.assertFalse(Path(temp_dir, "BTCUSDT_LATEST_REPLAY_CHART.html").exists())
 
 
     def test_save_report_csv_includes_columns_introduced_after_first_timeline_row(self):
