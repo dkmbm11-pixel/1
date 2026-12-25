@@ -193,7 +193,7 @@ def _entry_location_profile(bars, side, candidate_price, candidate_time_ms):
         bar for bar in bars
         if bar["close_time_ms"] <= as_of_ms
     ]
-    if len(closed_bars) < PIVOT_LEFT + PIVOT_RIGHT + 2:
+    if len(closed_bars) < PIVOT_LEFT + PIVOT_RIGHT + 1:
         return {
             "status": "INSUFFICIENT_4H_HISTORY",
             "state": "UNKNOWN",
