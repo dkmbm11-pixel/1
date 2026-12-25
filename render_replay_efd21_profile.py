@@ -9165,30 +9165,6 @@ def main() -> None:
         "gate_decisions": reversal_quality_gate_audit["gate_decisions"],
         "oos_validation_status": (reversal_quality_gate_audit.get("oos_validation") or {}).get("status"),
     }
-    derived["chart_candle_scope_audit"] = {
-        "version": candle_scope_audit["version"],
-        "method": candle_scope_audit["method"],
-        "replay_engine_rerun": False,
-        "replay_source_revision_preserved": True,
-        "status": candle_scope_audit["status"],
-        "csv_row_count": (candle_scope_audit.get("full_replay_timeline") or {}).get("csv_row_count", 0),
-        "html_detail_window_missing_count": (
-            (candle_scope_audit.get("html_15m_detail_windows") or {}).get(
-                "csv_candles_inside_detail_windows_missing_from_html_count", 0
-            )
-        ),
-        "html_ohlc_compared_candle_count": (
-            (candle_scope_audit.get("html_15m_ohlc_equivalence") or {}).get(
-                "compared_shared_candle_count", 0
-            )
-        ),
-        "html_ohlc_mismatched_candle_count": (
-            (candle_scope_audit.get("html_15m_ohlc_equivalence") or {}).get(
-                "ohlc_mismatched_candle_count", 0
-            )
-        ),
-    }
-
     _self_test_entry_tp_outcome_signature_audit()
     _self_test_tp1_continuation_signature()
     _self_test_tp1_post_price_path()
@@ -9222,11 +9198,9 @@ def main() -> None:
         f"excluded_1h={interaction_audit['excluded_1h_context_not_ready_count']}, "
         f"reclaim={interaction_audit['by_reclaim_status']['CLOSE_RECLAIMED']['case_count']}, "
         f"non_reclaim={interaction_audit['by_reclaim_status']['CLOSE_NOT_RECLAIMED']['case_count']}, "
-        f"chart_scope={candle_scope_audit['status']}, "
-        f"csv_bars={(candle_scope_audit.get('full_replay_timeline') or {}).get('csv_row_count', 0)}, "
-        f"detail_missing={(candle_scope_audit.get('html_15m_detail_windows') or {}).get('csv_candles_inside_detail_windows_missing_from_html_count', 0)}, "
-        f"html_ohlc_compared={(candle_scope_audit.get('html_15m_ohlc_equivalence') or {}).get('compared_shared_candle_count', 0)}, "
-        f"html_ohlc_mismatches={(candle_scope_audit.get('html_15m_ohlc_equivalence') or {}).get('ohlc_mismatched_candle_count', 0)}, "
+        f"csv_integrity={csv_ohlc_integrity_audit.get('status')}, "
+        f"csv_rows={csv_ohlc_integrity_audit.get('row_count', 0)}, "
+        f"csv_missing_15m={csv_ohlc_integrity_audit.get('missing_15m_interval_count', 0)}, "
         f"collector_status={collector_audit.get('status')}, "
         f"collector_failed_datasets={collector_audit.get('failed_dataset_count')}, "
         f"replay_required_inputs={required_input_audit.get('replay_ready_input_count')}/{required_input_audit.get('applicable_input_count')}, "
