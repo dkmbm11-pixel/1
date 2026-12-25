@@ -1228,13 +1228,15 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         "replay_relevance_counts": counts,
         "datasets": datasets,
         "scope_note": (
-            "This maps collector dataset names to Replay inputs and joins the selected Collector run "
-            "to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching "
-            "capture_run_id proves the Collector's linked SQLite rows were part of the database-primary "
-            "Replay input; API fills cover only missing timestamps. For historical metrics, exact DB "
-            "capture linkage is reported, but API-first timestamp precedence remains unproven unless a "
-            "separate used-row audit establishes that those exact rows won the merge. Freshness status "
-            "remains independent from whether previously captured rows were consumed."
+            "This maps Collector datasets to Replay inputs and joins each Collector run to exact "
+            "SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id "
+            "proves that the linked Collector rows were part of the database-primary Replay input; API "
+            "fills cover only missing timestamps. For historical metrics, exact DB capture linkage is "
+            "combined with the metric source-selection audit, matching Collector run ID, and row-count "
+            "reconciliation to distinguish rows selected from SQLite from rows shadowed by API-first "
+            "timestamp precedence. Only selected SQLite rows are classified as consumed; API-shadowed "
+            "rows are explicitly not consumed. Missing or inconsistent selection evidence remains "
+            "unproven. Collector freshness is independent of whether previously captured rows were consumed."
         ),
     }
 
