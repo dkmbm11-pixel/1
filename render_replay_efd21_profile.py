@@ -1967,12 +1967,11 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             candidate_map[setup_id] = record
     candidates = list(candidate_map.values())
 
-    # Match by the actual candidate timestamp, not the later estimated Entry touch.
-    # One pivot and one selected candidate can be matched only once.
-    pairs = []
-    eligible_counts = {}
+    # Separate same-direction early warnings from actual near-pivot detections.
+    directional_candidates_by_pivot = {}
+    near_pairs = []
     for pivot in pivots:
-        eligible = []
+        directional = []
         for candidate in candidates:
             lead_ms = pivot["pivot_time_ms"] - candidate["candidate_time_ms"]
             if candidate["side"] != pivot["side"] or not (0 < lead_ms <= candidate_window_ms):
@@ -1980,42 +1979,35 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             distance_abs = abs(candidate["candidate_price"] - pivot["pivot_price"])
             distance_pct = distance_abs / pivot["pivot_price"] * 100.0
             distance_atr = distance_abs / pivot["atr_at_pivot"] if pivot["atr_at_pivot"] else None
-            pairs.append({
-                "swing_id": pivot["swing_id"],
-                "setup_id": candidate["setup_id"],
-                "rank_distance": distance_atr if distance_atr is not None else distance_pct,
-                "distance_pct": distance_pct,
-                "distance_atr": distance_atr,
-                "lead_ms": lead_ms,
-            })
-            eligible.append(candidate)
-        eligible_counts[pivot["swing_id"]] = len(eligible)
+            pair = {"swing_id": pivot["swing_id"], "setup_id": candidate["setup_id"],
+                    "distance_pct": distance_pct, "distance_atr": distance_atr, "lead_ms": lead_ms}
+            directional.append((pair, candidate))
+            if distance_atr is not None and distance_atr <= 1.0:
+                near_pairs.append(pair)
+        directional.sort(key=lambda item: (
+            item[0]["distance_atr"] if item[0]["distance_atr"] is not None else float("inf"),
+            item[0]["lead_ms"], item[1]["setup_id"]))
+        directional_candidates_by_pivot[pivot["swing_id"]] = directional
 
-    pairs.sort(key=lambda item: (
-        item["rank_distance"], item["lead_ms"], item["swing_id"], item["setup_id"]
-    ))
+    near_pairs.sort(key=lambda item: (
+        item["distance_atr"], item["lead_ms"], item["swing_id"], item["setup_id"]))
     pivot_map = {item["swing_id"]: item for item in pivots}
     candidate_by_id = {item["setup_id"]: item for item in candidates}
-    matched_pivots = set()
-    matched_candidates = set()
-    for pair in pairs:
-        swing_id = pair["swing_id"]
-        setup_id = pair["setup_id"]
+    matched_pivots, matched_candidates = set(), set()
+    for pair in near_pairs:
+        swing_id, setup_id = pair["swing_id"], pair["setup_id"]
         if swing_id in matched_pivots or setup_id in matched_candidates:
             continue
-        pivot = pivot_map[swing_id]
-        candidate = candidate_by_id[setup_id]
-        pivot["prior_candidate_match"] = {
-            "setup_id": setup_id,
-            "source": candidate["source"],
+        pivot, candidate = pivot_map[swing_id], candidate_by_id[setup_id]
+        pivot["near_pivot_candidate_match"] = {
+            "setup_id": setup_id, "source": candidate["source"],
             "candidate_time_utc": _peak_trough_iso(candidate["candidate_time_ms"]),
             "candidate_price": candidate["candidate_price"],
             "lead_minutes": round(pair["lead_ms"] / 60000.0, 3),
             "distance_pct": round(pair["distance_pct"], 4),
-            "distance_atr": round(pair["distance_atr"], 4) if pair["distance_atr"] is not None else None,
+            "distance_atr": round(pair["distance_atr"], 4),
             "entry_time_utc": _peak_trough_iso(candidate["entry_time_ms"]),
-            "entry_price": candidate["entry_price"],
-            "outcome": candidate["outcome"],
+            "entry_price": candidate["entry_price"], "outcome": candidate["outcome"],
             "outcome_bucket": _peak_trough_outcome_bucket(candidate["outcome"]),
         }
         matched_pivots.add(swing_id)
@@ -2063,9 +2055,13 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             if any(token in (item["early_state"] + " " + item["confirmed_state"]).upper()
                    for token in ("READY", "ARMED", "WAIT_RETEST", "WAIT_LIVE_PRICE"))
         ]
-        match = pivot.get("prior_candidate_match")
-        if match:
-            detection_class = "ENTRY_CANDIDATE_BEFORE_PIVOT"
+        directional = directional_candidates_by_pivot.get(pivot["swing_id"], [])
+        nearest_directional = directional[0] if directional else None
+        near_match = pivot.get("near_pivot_candidate_match")
+        if near_match:
+            detection_class = "NEAR_PIVOT_ENTRY_CANDIDATE_BEFORE_PIVOT"
+        elif directional:
+            detection_class = "DIRECTIONAL_CANDIDATE_BEFORE_PIVOT"
         elif ready_setups:
             detection_class = "READY_SETUP_BEFORE_PIVOT"
         elif setup_records:
@@ -2074,6 +2070,20 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             detection_class = "PRE_ALERT_ONLY"
         else:
             detection_class = "NO_PRIOR_REVERSAL_SIGNAL"
+
+        nearest_directional_record = None
+        if nearest_directional:
+            pair, candidate = nearest_directional
+            nearest_directional_record = {
+                "setup_id": candidate["setup_id"], "source": candidate["source"],
+                "candidate_time_utc": _peak_trough_iso(candidate["candidate_time_ms"]),
+                "candidate_price": candidate["candidate_price"],
+                "lead_minutes": round(pair["lead_ms"] / 60000.0, 3),
+                "distance_pct": round(pair["distance_pct"], 4),
+                "distance_atr": round(pair["distance_atr"], 4) if pair["distance_atr"] is not None else None,
+                "outcome": candidate["outcome"],
+                "outcome_bucket": _peak_trough_outcome_bucket(candidate["outcome"]),
+            }
 
         pivot.update({
             "pivot_time_utc": _peak_trough_iso(pivot_ms),
@@ -2087,17 +2097,19 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             "prior_ready_setup_instance_count_24h": len(ready_setups),
             "prior_setup_signals": sorted({item["signal"] for item in setup_records}),
             "late_candidate_between_pivot_and_confirmation_count": len(late_candidates),
-            "eligible_prior_candidate_count_24h": eligible_counts.get(pivot["swing_id"], 0),
+            "prior_directional_candidate_count_24h": len(directional),
+            "nearest_prior_directional_candidate": nearest_directional_record,
             "detection_class": detection_class,
-            "prior_candidate_match": match,
+            "near_pivot_candidate_match": near_match,
         })
 
     def summarize(items):
-        matched = [item for item in items if item.get("prior_candidate_match")]
-        leads = [item["prior_candidate_match"]["lead_minutes"] for item in matched]
+        matched = [item for item in items if item.get("near_pivot_candidate_match")]
+        directional = [item for item in items if item.get("prior_directional_candidate_count_24h", 0) > 0]
+        leads = [item["near_pivot_candidate_match"]["lead_minutes"] for item in matched]
         distances = [
-            item["prior_candidate_match"]["distance_atr"]
-            for item in matched if item["prior_candidate_match"]["distance_atr"] is not None
+            item["near_pivot_candidate_match"]["distance_atr"]
+            for item in matched if item["near_pivot_candidate_match"]["distance_atr"] is not None
         ]
 
         def median(values):
@@ -2115,7 +2127,7 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
         }
         outcomes = {}
         for item in matched:
-            match = item["prior_candidate_match"]
+            match = item["near_pivot_candidate_match"]
             distance = match["distance_atr"]
             if distance is None:
                 buckets["ATR_UNAVAILABLE"] += 1
@@ -2131,8 +2143,10 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             outcomes[bucket] = outcomes.get(bucket, 0) + 1
         return {
             "pivot_count": len(items),
-            "entry_candidate_before_pivot_count": len(matched),
-            "ready_setup_before_pivot_count": sum(1 for item in items if item["detection_class"] == "READY_SETUP_BEFORE_PIVOT"),
+            "near_pivot_entry_candidate_before_pivot_count": len(matched),
+            "prior_directional_candidate_pivot_count": len(directional),
+            "directional_but_not_near_pivot_count": sum(1 for item in directional if not item.get("near_pivot_candidate_match")),
+            "ready_setup_before_pivot_count": sum(1 for item in items if item["prior_ready_setup_instance_count_24h"] > 0),
             "setup_only_before_pivot_count": sum(1 for item in items if item["detection_class"] == "SETUP_ONLY_BEFORE_PIVOT"),
             "pre_alert_only_count": sum(1 for item in items if item["detection_class"] == "PRE_ALERT_ONLY"),
             "no_prior_signal_count": sum(1 for item in items if item["detection_class"] == "NO_PRIOR_REVERSAL_SIGNAL"),
@@ -2165,8 +2179,12 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
         "reversal_candidate_count": len(candidates),
         "matched_candidate_count": len(matched_candidates),
         "unmatched_candidate_count": len(unmatched),
-        "candidate_to_pivot_match_rate_pct": round(100.0 * len(matched_candidates) / len(candidates), 2) if candidates else None,
+        "near_pivot_candidate_match_count": len(matched_candidates),
+        "pivots_with_near_pivot_candidate_count": len(matched_pivots),
+        "near_pivot_coverage_pct": round(100.0 * len(matched_pivots) / len(pivots), 2) if pivots else None,
+        "candidate_to_near_pivot_match_rate_pct": round(100.0 * len(matched_candidates) / len(candidates), 2) if candidates else None,
         "candidate_lookback_hours": 24,
+        "near_pivot_max_distance_atr": 1.0,
         "pre_alert_lookback_hours": 6,
         "by_side": by_side,
         "by_role": by_role,
@@ -2185,7 +2203,8 @@ def build_peak_trough_accuracy_audit(report: dict) -> dict:
             "labels only and never enter live candidate generation or Decision Engine V2."
         ),
         "interpretation_limits": [
-            "A temporal and price-proximity match is descriptive, not proof that the candidate was caused by the pivot.",
+            "Directional candidates within 24 hours are reported separately from near-pivot candidates; only candidates within 1.0 ATR count as near-pivot matches.",
+            "A near-pivot match is descriptive, not proof that the candidate was caused by the pivot.",
             "Only selected V2 reversal candidates with an OHLC execution-audit case count as Entry candidates; pre-alert and setup events are reported separately.",
             "The 24-hour candidate and 6-hour pre-alert windows are provisional and require testing across additional Replay periods.",
             "Candidate outcomes are retrospective OHLC touch classifications, not verified exchange fills or realized PnL.",
