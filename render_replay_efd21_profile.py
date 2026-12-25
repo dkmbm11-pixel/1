@@ -1062,7 +1062,11 @@ def build_collector_dataset_consumption_audit(report: dict, collector_audit: dic
         # A zero-row Collector run says nothing by itself about older SQLite history.
         # For OHLCV, prove historical consumption only when every SQLite row used by
         # Replay has an exact single capture-run link and the row counts reconcile.
-        if inserted == 0 and mapping is not None:
+        if (
+            inserted == 0
+            and entry["collector_status"] not in {"UNAVAILABLE", "FAILED", "GAP_DETECTED"}
+            and mapping is not None
+        ):
             source_kind, source_key, source_info, _ = mapping
             if source_kind == "OHLCV" and isinstance(source_info, dict):
                 lineage = source_info.get("row_lineage") or {}
