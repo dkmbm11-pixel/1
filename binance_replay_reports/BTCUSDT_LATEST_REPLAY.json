@@ -5856,7 +5856,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 62.2,
+      "age_minutes": 68.1,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6042,7 +6042,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:57:31.529000+00:00",
+      "as_of_utc": "2026-12-25T07:03:29.802000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6946,23 +6946,26 @@
     "replay_source_fingerprint_audit": {
       "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
       "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
-      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "status": "FAIL",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "entry_stop_logic_changed": false,
       "source_revision": "LOCAL_SHA256:35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
       "source_revision_kind": "LOCAL_SOURCE_SHA256",
       "source_revision_check": {
-        "status": "MATCH",
+        "status": "MISMATCH",
         "recorded_local_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-        "current_main_source_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369"
+        "current_main_source_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df"
       },
       "source_count": 4,
-      "matched_source_count": 3,
-      "consumed_source_mismatch_count": 0,
+      "matched_source_count": 1,
+      "consumed_source_mismatch_count": 2,
       "unknown_use_mismatch_count": 0,
       "unused_source_mismatch_count": 1,
-      "consumed_source_mismatches": [],
+      "consumed_source_mismatches": [
+        "binance_1_0_py_sha256",
+        "binance_decision_engine_py_sha256"
+      ],
       "unknown_use_mismatches": [],
       "unused_source_mismatches": [
         "binance_vision_archive_py_sha256"
@@ -6973,18 +6976,18 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-          "actual_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_decision_engine_py_sha256": {
           "label": "Decision Engine V2",
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
-          "actual_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "8a3c70b9f1ee002561785eba8939c5afd2c149479de74160fae7955345025741",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_market_database_py_sha256": {
           "label": "Market Database",
@@ -7008,7 +7011,7 @@
       "embedded_replay_engine": {
         "expected_sha256": "a4a798501f7aabd5174ff9e6db0a44cc43ada45b6b4c0909d0dbbfa3d3a257f2",
         "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
-        "covered_by_main_source_match": true
+        "covered_by_main_source_match": false
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
     },
@@ -7188,7 +7191,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T06:57:31.529000+00:00"
+        "as_of_utc": "2026-12-25T07:03:29.802000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7207,9 +7210,9 @@
         "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "PASS_WITH_UNUSED_MISMATCH",
-        "matched_source_count": 3,
-        "consumed_source_mismatch_count": 0,
+        "status": "FAIL",
+        "matched_source_count": 1,
+        "consumed_source_mismatch_count": 2,
         "unused_source_mismatch_count": 1
       },
       "replay_accounting_audit": {
@@ -419402,6 +419405,13 @@
           "structure_4h_aligned_rate_pct": 46.0,
           "flow_and_1h_support_count": 22,
           "flow_and_1h_support_rate_pct_of_cohort": 27.85,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 79
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 11,
             "INSUFFICIENT_DATA": 19,
@@ -419460,6 +419470,13 @@
           "structure_4h_aligned_rate_pct": 60.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 11.11,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 9
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 5,
             "MIXED": 1,
@@ -419513,6 +419530,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 33.33,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 6
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 2,
@@ -419570,6 +419594,13 @@
           "structure_4h_aligned_rate_pct": 70.0,
           "flow_and_1h_support_count": 8,
           "flow_and_1h_support_rate_pct_of_cohort": 47.06,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 17
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 4,
             "INSUFFICIENT_DATA": 1,
@@ -419630,6 +419661,13 @@
           "structure_4h_aligned_rate_pct": 33.33,
           "flow_and_1h_support_count": 7,
           "flow_and_1h_support_rate_pct_of_cohort": 29.17,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 24
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 4,
             "INSUFFICIENT_DATA": 5,
@@ -419681,6 +419719,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -419727,6 +419772,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -419776,6 +419828,13 @@
           "structure_4h_aligned_rate_pct": 66.67,
           "flow_and_1h_support_count": 4,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 4
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "MIXED": 1,
@@ -419824,6 +419883,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -419870,6 +419936,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -419919,6 +419992,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 3,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 3
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1,
             "OPPOSITION_MAJORITY": 1,
@@ -419967,6 +420047,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -420013,6 +420100,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -420066,6 +420160,13 @@
           "structure_4h_aligned_rate_pct": 52.17,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 5.13,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 39
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 11,
             "MIXED": 7,
@@ -420123,6 +420224,13 @@
           "structure_4h_aligned_rate_pct": 60.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 7
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 4,
             "OPPOSITION_MAJORITY": 3
@@ -420174,6 +420282,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1,
             "OPPOSITION_MAJORITY": 1
@@ -420228,6 +420343,13 @@
           "structure_4h_aligned_rate_pct": 66.67,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 18.18,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 11
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 1,
@@ -420283,6 +420405,13 @@
           "structure_4h_aligned_rate_pct": 57.14,
           "flow_and_1h_support_count": 9,
           "flow_and_1h_support_rate_pct_of_cohort": 75.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 12
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 6,
             "INSUFFICIENT_DATA": 2,
@@ -420333,6 +420462,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1,
             "MIXED": 1
@@ -420381,6 +420517,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "SUPPORT_MAJORITY": 1
           },
@@ -420435,6 +420578,13 @@
           "structure_4h_aligned_rate_pct": 75.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 5
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 2,
@@ -420483,6 +420633,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -420529,6 +420686,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -420575,6 +420739,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2
           },
@@ -420627,6 +420798,13 @@
           "structure_4h_aligned_rate_pct": 21.43,
           "flow_and_1h_support_count": 6,
           "flow_and_1h_support_rate_pct_of_cohort": 31.58,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 19
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 3,
@@ -420679,6 +420857,13 @@
           "structure_4h_aligned_rate_pct": 0.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1,
             "OPPOSITION_MAJORITY": 1
@@ -420726,6 +420911,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -420772,6 +420964,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -420818,6 +421017,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -420865,6 +421071,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "OPPOSITION_MAJORITY": 1,
             "SUPPORT_MAJORITY": 1
@@ -420912,6 +421125,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -420958,6 +421178,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -421010,6 +421237,13 @@
           "structure_4h_aligned_rate_pct": 45.45,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 20
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 6,
             "MIXED": 3,
@@ -421063,6 +421297,13 @@
           "structure_4h_aligned_rate_pct": 0.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 3
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 2,
             "OPPOSITION_MAJORITY": 1
@@ -421110,6 +421351,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "OPPOSITION_MAJORITY": 1
           },
@@ -421160,6 +421408,13 @@
           "structure_4h_aligned_rate_pct": 75.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 5
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "MIXED": 1,
@@ -421214,6 +421469,13 @@
           "structure_4h_aligned_rate_pct": 58.33,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 10.53,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 19
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 5,
             "MIXED": 4,
@@ -421268,6 +421530,13 @@
           "structure_4h_aligned_rate_pct": 75.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 4
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 2,
             "OPPOSITION_MAJORITY": 2
@@ -421315,6 +421584,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -421366,6 +421642,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 16.67,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 6
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1,
             "MIXED": 4,
@@ -421417,6 +421700,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1,
             "OPPOSITION_MAJORITY": 1
@@ -421464,6 +421754,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "SUPPORT_MAJORITY": 1
           },
@@ -421513,6 +421810,13 @@
           "structure_4h_aligned_rate_pct": 60.0,
           "flow_and_1h_support_count": 9,
           "flow_and_1h_support_rate_pct_of_cohort": 90.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 10
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 5,
             "INSUFFICIENT_DATA": 2,
@@ -421562,6 +421866,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1,
             "MIXED": 1
@@ -603438,6 +603749,13 @@
           "structure_4h_aligned_rate_pct": 46.0,
           "flow_and_1h_support_count": 22,
           "flow_and_1h_support_rate_pct_of_cohort": 27.85,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 79
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 11,
             "INSUFFICIENT_DATA": 19,
@@ -603496,6 +603814,13 @@
           "structure_4h_aligned_rate_pct": 60.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 11.11,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 9
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 5,
             "MIXED": 1,
@@ -603549,6 +603874,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 33.33,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 6
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 2,
@@ -603606,6 +603938,13 @@
           "structure_4h_aligned_rate_pct": 70.0,
           "flow_and_1h_support_count": 8,
           "flow_and_1h_support_rate_pct_of_cohort": 47.06,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 17
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 4,
             "INSUFFICIENT_DATA": 1,
@@ -603666,6 +604005,13 @@
           "structure_4h_aligned_rate_pct": 33.33,
           "flow_and_1h_support_count": 7,
           "flow_and_1h_support_rate_pct_of_cohort": 29.17,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 24
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 4,
             "INSUFFICIENT_DATA": 5,
@@ -603717,6 +604063,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -603763,6 +604116,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -603812,6 +604172,13 @@
           "structure_4h_aligned_rate_pct": 66.67,
           "flow_and_1h_support_count": 4,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 4
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "MIXED": 1,
@@ -603860,6 +604227,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -603906,6 +604280,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -603955,6 +604336,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 3,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 3
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1,
             "OPPOSITION_MAJORITY": 1,
@@ -604003,6 +604391,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -604049,6 +604444,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -604102,6 +604504,13 @@
           "structure_4h_aligned_rate_pct": 52.17,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 5.13,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 39
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 11,
             "MIXED": 7,
@@ -604159,6 +604568,13 @@
           "structure_4h_aligned_rate_pct": 60.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 7
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 4,
             "OPPOSITION_MAJORITY": 3
@@ -604210,6 +604626,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1,
             "OPPOSITION_MAJORITY": 1
@@ -604264,6 +604687,13 @@
           "structure_4h_aligned_rate_pct": 66.67,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 18.18,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 11
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 1,
@@ -604319,6 +604749,13 @@
           "structure_4h_aligned_rate_pct": 57.14,
           "flow_and_1h_support_count": 9,
           "flow_and_1h_support_rate_pct_of_cohort": 75.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 12
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 6,
             "INSUFFICIENT_DATA": 2,
@@ -604369,6 +604806,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1,
             "MIXED": 1
@@ -604417,6 +604861,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "SUPPORT_MAJORITY": 1
           },
@@ -604471,6 +604922,13 @@
           "structure_4h_aligned_rate_pct": 75.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 5
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 2,
@@ -604519,6 +604977,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -604565,6 +605030,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -604611,6 +605083,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2
           },
@@ -604663,6 +605142,13 @@
           "structure_4h_aligned_rate_pct": 21.43,
           "flow_and_1h_support_count": 6,
           "flow_and_1h_support_rate_pct_of_cohort": 31.58,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 19
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "INSUFFICIENT_DATA": 3,
@@ -604715,6 +605201,13 @@
           "structure_4h_aligned_rate_pct": 0.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1,
             "OPPOSITION_MAJORITY": 1
@@ -604762,6 +605255,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -604808,6 +605308,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1
           },
@@ -604854,6 +605361,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -604901,6 +605415,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "OPPOSITION_MAJORITY": 1,
             "SUPPORT_MAJORITY": 1
@@ -604948,6 +605469,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -604994,6 +605522,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "MIXED": 1
           },
@@ -605046,6 +605581,13 @@
           "structure_4h_aligned_rate_pct": 45.45,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 20
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 6,
             "MIXED": 3,
@@ -605099,6 +605641,13 @@
           "structure_4h_aligned_rate_pct": 0.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 3
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 2,
             "OPPOSITION_MAJORITY": 1
@@ -605146,6 +605695,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "OPPOSITION_MAJORITY": 1
           },
@@ -605196,6 +605752,13 @@
           "structure_4h_aligned_rate_pct": 75.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 20.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 5
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 2,
             "MIXED": 1,
@@ -605250,6 +605813,13 @@
           "structure_4h_aligned_rate_pct": 58.33,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 10.53,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 19
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 5,
             "MIXED": 4,
@@ -605304,6 +605874,13 @@
           "structure_4h_aligned_rate_pct": 75.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 4
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 2,
             "OPPOSITION_MAJORITY": 2
@@ -605351,6 +605928,13 @@
           "structure_4h_aligned_rate_pct": null,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1
           },
@@ -605402,6 +605986,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 16.67,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 6
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "INSUFFICIENT_DATA": 1,
             "MIXED": 4,
@@ -605453,6 +606044,13 @@
           "structure_4h_aligned_rate_pct": 50.0,
           "flow_and_1h_support_count": 0,
           "flow_and_1h_support_rate_pct_of_cohort": 0.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1,
             "OPPOSITION_MAJORITY": 1
@@ -605500,6 +606098,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 1,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 1
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "SUPPORT_MAJORITY": 1
           },
@@ -605549,6 +606154,13 @@
           "structure_4h_aligned_rate_pct": 60.0,
           "flow_and_1h_support_count": 9,
           "flow_and_1h_support_rate_pct_of_cohort": 90.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 10
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 5,
             "INSUFFICIENT_DATA": 2,
@@ -605598,6 +606210,13 @@
           "structure_4h_aligned_rate_pct": 100.0,
           "flow_and_1h_support_count": 2,
           "flow_and_1h_support_rate_pct_of_cohort": 100.0,
+          "entry_context_shadow_state_counts": {
+            "NOT_CAPTURED": 2
+          },
+          "entry_context_shadow_captured_count": 0,
+          "entry_context_shadow_joint_support_count": 0,
+          "entry_context_shadow_flow_state_counts": {},
+          "entry_context_shadow_1h_alignment_counts": {},
           "intraday_structure_alignment_counts": {
             "ALL_KNOWN_TFS_SUPPORT": 1,
             "MIXED": 1
@@ -608354,7 +608973,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T05:55:22.157000+00:00",
-      "age_minutes": 62.2,
+      "age_minutes": 68.1,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -608540,7 +609159,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T06:57:31.529000+00:00",
+      "as_of_utc": "2026-12-25T07:03:29.802000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -609444,23 +610063,26 @@
     "replay_source_fingerprint_audit": {
       "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
       "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
-      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "status": "FAIL",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "entry_stop_logic_changed": false,
       "source_revision": "LOCAL_SHA256:35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
       "source_revision_kind": "LOCAL_SOURCE_SHA256",
       "source_revision_check": {
-        "status": "MATCH",
+        "status": "MISMATCH",
         "recorded_local_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-        "current_main_source_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369"
+        "current_main_source_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df"
       },
       "source_count": 4,
-      "matched_source_count": 3,
-      "consumed_source_mismatch_count": 0,
+      "matched_source_count": 1,
+      "consumed_source_mismatch_count": 2,
       "unknown_use_mismatch_count": 0,
       "unused_source_mismatch_count": 1,
-      "consumed_source_mismatches": [],
+      "consumed_source_mismatches": [
+        "binance_1_0_py_sha256",
+        "binance_decision_engine_py_sha256"
+      ],
       "unknown_use_mismatches": [],
       "unused_source_mismatches": [
         "binance_vision_archive_py_sha256"
@@ -609471,18 +610093,18 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-          "actual_sha256": "35d582a5b22c4f06a4787211732720cb47ad3ef4283d6183e2a49bfd06b64369",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "6fed64fec5e0377f87cc5550d51a770367e151ae67849aaeb698cd7d2dc0c9df",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_decision_engine_py_sha256": {
           "label": "Decision Engine V2",
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
-          "actual_sha256": "133f390e765d2c5d567a3e1e4d2644c6b26c8c5370cfb43eb80bfa041bbb79a6",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "8a3c70b9f1ee002561785eba8939c5afd2c149479de74160fae7955345025741",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_market_database_py_sha256": {
           "label": "Market Database",
@@ -609506,7 +610128,7 @@
       "embedded_replay_engine": {
         "expected_sha256": "a4a798501f7aabd5174ff9e6db0a44cc43ada45b6b4c0909d0dbbfa3d3a257f2",
         "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
-        "covered_by_main_source_match": true
+        "covered_by_main_source_match": false
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
     },
