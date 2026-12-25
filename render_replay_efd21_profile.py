@@ -3751,6 +3751,104 @@ def _self_test_entry_tp_outcome_signature_audit() -> None:
     assert tp1_only["structure_1h_alignment_counts"]["OPPOSED"] == 1, tp1_only
 
 
+
+def _summarize_tp1_continuation_signature(items: list[dict]) -> dict:
+    """Summarize Flow and 1H side-alignment jointly, preserving known denominators."""
+    flow_support_states = {"ALL_KNOWN_LANES_SUPPORT", "SUPPORT_MAJORITY"}
+    flow_known = [
+        item for item in items
+        if str(item.get("flow_alignment_state") or "UNKNOWN").upper() != "UNKNOWN"
+    ]
+    flow_support = [
+        item for item in flow_known
+        if str(item.get("flow_alignment_state") or "").upper() in flow_support_states
+    ]
+    structure_known = [
+        item for item in items
+        if str(item.get("structure_1h_side_alignment") or "MIXED_OR_UNKNOWN").upper()
+        != "MIXED_OR_UNKNOWN"
+    ]
+    structure_aligned = [
+        item for item in structure_known
+        if str(item.get("structure_1h_side_alignment") or "").upper() == "ALIGNED"
+    ]
+    joint_known = [
+        item for item in items
+        if str(item.get("flow_alignment_state") or "UNKNOWN").upper() != "UNKNOWN"
+        and str(item.get("structure_1h_side_alignment") or "MIXED_OR_UNKNOWN").upper()
+        != "MIXED_OR_UNKNOWN"
+    ]
+    joint_support = [
+        item for item in joint_known
+        if str(item.get("flow_alignment_state") or "").upper() in flow_support_states
+        and str(item.get("structure_1h_side_alignment") or "").upper() == "ALIGNED"
+    ]
+
+    signature_counts = {}
+    for item in items:
+        flow = str(item.get("flow_alignment_state") or "UNKNOWN").upper()
+        structure = str(item.get("structure_1h_side_alignment") or "MIXED_OR_UNKNOWN").upper()
+        flow_is_known = flow != "UNKNOWN"
+        structure_is_known = structure != "MIXED_OR_UNKNOWN"
+        if not flow_is_known and not structure_is_known:
+            label = "INSUFFICIENT_CONTEXT"
+        elif flow in flow_support_states and structure == "ALIGNED":
+            label = "FLOW_AND_1H_SUPPORT"
+        elif flow in flow_support_states:
+            label = "FLOW_ONLY_SUPPORT"
+        elif structure == "ALIGNED":
+            label = "STRUCTURE_1H_ONLY_SUPPORT"
+        else:
+            label = "NEITHER_SUPPORT"
+        signature_counts[label] = signature_counts.get(label, 0) + 1
+
+    return {
+        "flow_support_count": len(flow_support),
+        "flow_known_count": len(flow_known),
+        "flow_support_rate_pct": round(100.0 * len(flow_support) / len(flow_known), 2) if flow_known else None,
+        "flow_support_wilson_95_ci_pct": _wilson_95(len(flow_support), len(flow_known)),
+        "structure_1h_aligned_count": len(structure_aligned),
+        "structure_1h_known_count": len(structure_known),
+        "structure_1h_aligned_rate_pct": round(100.0 * len(structure_aligned) / len(structure_known), 2) if structure_known else None,
+        "structure_1h_aligned_wilson_95_ci_pct": _wilson_95(len(structure_aligned), len(structure_known)),
+        "joint_flow_1h_support_count": len(joint_support),
+        "joint_flow_1h_known_count": len(joint_known),
+        "joint_flow_1h_support_rate_pct": round(100.0 * len(joint_support) / len(joint_known), 2) if joint_known else None,
+        "joint_flow_1h_support_wilson_95_ci_pct": _wilson_95(len(joint_support), len(joint_known)),
+        "joint_flow_1h_support_rate_pct_of_all_cases": round(100.0 * len(joint_support) / len(items), 2) if items else None,
+        "continuation_signature_state_counts": dict(sorted(signature_counts.items())),
+        "continuation_signature_policy": (
+            "FLOW_AND_1H_SUPPORT is a research descriptor only. It is not an Entry gate, "
+            "position-sizing rule, or instruction to hold TP2."
+        ),
+    }
+
+
+def _self_test_tp1_continuation_signature() -> None:
+    """Ensure joint metrics use known denominators and preserve unknown values."""
+    samples = [
+        {"flow_alignment_state": "SUPPORT_MAJORITY", "structure_1h_side_alignment": "ALIGNED"},
+        {"flow_alignment_state": "ALL_KNOWN_LANES_SUPPORT", "structure_1h_side_alignment": "OPPOSED"},
+        {"flow_alignment_state": "MIXED", "structure_1h_side_alignment": "ALIGNED"},
+        {"flow_alignment_state": "UNKNOWN", "structure_1h_side_alignment": "MIXED_OR_UNKNOWN"},
+        {"flow_alignment_state": "OPPOSITION_MAJORITY", "structure_1h_side_alignment": "MIXED_OR_UNKNOWN"},
+    ]
+    result = _summarize_tp1_continuation_signature(samples)
+    assert result["flow_support_count"] == 2, result
+    assert result["flow_known_count"] == 4, result
+    assert result["structure_1h_aligned_count"] == 2, result
+    assert result["structure_1h_known_count"] == 3, result
+    assert result["joint_flow_1h_support_count"] == 1, result
+    assert result["joint_flow_1h_known_count"] == 3, result
+    assert result["continuation_signature_state_counts"] == {
+        "FLOW_AND_1H_SUPPORT": 1,
+        "FLOW_ONLY_SUPPORT": 1,
+        "INSUFFICIENT_CONTEXT": 1,
+        "NEITHER_SUPPORT": 1,
+        "STRUCTURE_1H_ONLY_SUPPORT": 1,
+    }, result
+
+
 def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
     """Compare strictly as-of 15M snapshots after TP1; outcome labels are retrospective only."""
     summary = report.get("summary") or {}
@@ -4154,6 +4252,7 @@ def build_tp1_continuation_audit(report: dict, csv_text: str) -> dict:
                 }
             by_outcome[label] = {
                 "case_count": len(group),
+                **_summarize_tp1_continuation_signature(group),
                 "flow_alignment_state_counts": {
                     state: sum(1 for item in group if item["flow_alignment_state"] == state)
                     for state in sorted({item["flow_alignment_state"] for item in group})
@@ -8185,6 +8284,7 @@ def main() -> None:
         reversal_quality_gate_audit, tp1_continuation_audit, entry_tp_signature_audit,
     )
     _self_test_entry_tp_outcome_signature_audit()
+    _self_test_tp1_continuation_signature()
     _self_test_execution_outcome_markers()
     _self_test_chart_candle_scope_audit()
     rendered = inject_execution_outcome_markers(rendered, report)
