@@ -5262,7 +5262,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T00:52:20.842000+00:00",
-      "age_minutes": 37.0,
+      "age_minutes": 39.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -5437,7 +5437,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T01:29:22.131000+00:00",
+      "as_of_utc": "2026-12-25T01:31:54.026000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -5598,7 +5598,7 @@
             "replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED"
           }
         ],
-        "scope_note": "This maps collector dataset names to Replay inputs and joins the selected Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id proves the Collector's linked SQLite rows were part of the database-primary Replay input; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is reported, but API-first timestamp precedence remains unproven unless a separate used-row audit establishes that those exact rows won the merge. Freshness status remains independent from whether previously captured rows were consumed."
+        "scope_note": "This maps Collector datasets to Replay inputs and joins each Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id proves that the linked Collector rows were part of the database-primary Replay input; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is combined with the metric source-selection audit, matching Collector run ID, and row-count reconciliation to distinguish rows selected from SQLite from rows shadowed by API-first timestamp precedence. Only selected SQLite rows are classified as consumed; API-shadowed rows are explicitly not consumed. Missing or inconsistent selection evidence remains unproven. Collector freshness is independent of whether previously captured rows were consumed."
       },
       "replay_required_input_coverage_audit": {
         "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
@@ -6397,7 +6397,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-25T01:29:22.131000+00:00"
+        "as_of_utc": "2026-12-25T01:31:54.026000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -591127,7 +591127,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-25T00:52:20.842000+00:00",
-      "age_minutes": 37.0,
+      "age_minutes": 39.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -591302,7 +591302,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T01:29:22.131000+00:00",
+      "as_of_utc": "2026-12-25T01:31:54.026000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -591463,7 +591463,7 @@
             "replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED"
           }
         ],
-        "scope_note": "This maps collector dataset names to Replay inputs and joins the selected Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id proves the Collector's linked SQLite rows were part of the database-primary Replay input; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is reported, but API-first timestamp precedence remains unproven unless a separate used-row audit establishes that those exact rows won the merge. Freshness status remains independent from whether previously captured rows were consumed."
+        "scope_note": "This maps Collector datasets to Replay inputs and joins each Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching capture_run_id proves that the linked Collector rows were part of the database-primary Replay input; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is combined with the metric source-selection audit, matching Collector run ID, and row-count reconciliation to distinguish rows selected from SQLite from rows shadowed by API-first timestamp precedence. Only selected SQLite rows are classified as consumed; API-shadowed rows are explicitly not consumed. Missing or inconsistent selection evidence remains unproven. Collector freshness is independent of whether previously captured rows were consumed."
       },
       "replay_required_input_coverage_audit": {
         "version": "REPLAY_REQUIRED_INPUT_COVERAGE_AUDIT_1.0",
