@@ -1,6 +1,6 @@
 # BTCUSDT — Selected 7 Setup Trade Method Research
 
-- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.8`
+- Research version: `SELECTED_7_TRADE_METHOD_RESEARCH_0.9`
 - Date: 2026-12-26
 - Latest Replay cutoff: `2026-12-25T14:56:50.669Z`
 - Source Replay JSON Git blob SHA: `bbc5debedcdc43798e176f5ba40e1acebd6cdebf`
@@ -1195,3 +1195,58 @@ The selected seven support only a **single-case hypothesis**: this conditional r
 - No Replay engine rerun; no JSON, CSV or HTML chart rebuild.
 - No Decision Engine V2.0.2, candidate, Entry, Stop, TP or live-authority change.
 - Zero verified exchange fills; all entry/exit values remain estimated OHLC proxies.
+
+
+---
+
+## T. First-15M-window 1M adverse-wick early warning audit — 2026-12-26
+
+### T1. Measurement
+
+Only the same seven fixed setup IDs are included. For each selected case, the first 14 post-entry 1M OHLC candles up to the first post-candidate 15M close were measured.
+
+- Source: selected-7 HTML embedded `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1` payload.
+- Risk unit: absolute estimated Entry-to-original-Stop distance.
+- Adverse wick R: SHORT uses (1M high − Entry)/risk; LONG uses (Entry − 1M low)/risk.
+- Adverse close R uses the 1M close instead of the high/low.
+- A wick crossing is only an intraminute OHLC range observation; it does not prove an executable fill or the order of trades within that minute.
+
+### T2. First 15M window comparison
+
+| Setup | Maximum adverse 1M wick in first window | Maximum adverse 1M close | 1M closes beyond candidate edge / 14 |
+|---|---:|---:|---:|
+| 27-Nov SHORT | +0.058R | +0.035R | 0 |
+| 30-Nov 04:14 SHORT | +0.135R | +0.097R | 13 |
+| 30-Nov 13:44 SHORT | +0.096R | +0.080R | 7 |
+| 05-Dec LONG | +0.389R | +0.364R | 2 |
+| 09-Dec SHORT | **+0.932R** | **+0.844R** | 5 |
+| 10-Dec SHORT | +0.226R | +0.156R | 10 |
+| 16-Dec LONG | -0.018R | -0.131R | 14 |
+
+Only 09-Dec crossed the **0.50R adverse wick** level during this first 15M window. The other six did not. The negative values on 16-Dec mean the lowest observed LONG price in that window was still above Entry, i.e. there was no adverse excursion below Entry.
+
+### T3. 09-Dec minute sequence
+
+- **11:17:59.999 UTC:** the 1M candle printed a high of 48,597.9. This was +0.523R adverse from estimated Entry 48,481.53, crossing the 0.50R watch level. But the candle closed at 48,555.6, only +0.333R adverse. This is a wick-only early warning, not a confirmed 1M close through the threshold.
+- **11:19:59.999 UTC:** the 1M candle closed at 48,473, below candidate LOW 48,504.
+- **11:23:59.999 UTC:** it closed back above the candidate edge at 48,525. The following minute again closed below it at 48,466.8; subsequent closes oscillated around the edge.
+- **11:29:59.999 UTC:** the first post-candidate 15M close was 48,669.4, +0.844R adverse for the SHORT and still above candidate LOW. Thus there was no 15M acceptance.
+- **11:30:59.999 UTC:** the next 1M candle reached 48,712.6 and crossed original Stop 48,704.06.
+
+The early 0.50R wick watch appeared about 12 minutes before the 15M close and about 13 minutes before the subsequent 1M Stop-touch candle. It did not, by itself, prove failure: that 1M candle recovered to a less adverse close, and price later traded below the candidate edge. The failure only became clear at the 15M close, when the market had already moved to -0.844R.
+
+### T4. Practical interpretation
+
+This supports a two-stage **warning / decision** hypothesis for further shadow testing, not a new live exit rule:
+
+1. **EARLY RISK WATCH:** during the first post-candidate 15M window, flag any 1M wick that reaches at least 0.50R adverse. Do not auto-exit on this wick alone. In the selected seven it occurred only on 09-Dec, but the sample is too small to validate its predictive value.
+2. **15M DECISION:** at the first closed 15M boundary, check both (a) strict acceptance beyond the candidate extreme and (b) close-based adverse R. No acceptance plus close at or beyond -0.50R becomes DEFENSIVE REVIEW. A recovered wick with a close better than -0.50R remains a warning only; allow the next 15M close under the original Stop.
+
+The 1M candidate-edge break/reclaim alone is not a safe exit trigger. Several selected winners had early 1M edge excursions or reclaims, and 05-Dec received its 15M acceptance only on the following 15M close. Keep the closed-15M acceptance state as the decision layer.
+
+### T5. Limits and status
+
+- The single 09-Dec warning is descriptive, not a calibrated probability or validated universal threshold.
+- 1M OHLC cannot reveal intraminute trade ordering, executable quote, spread, slippage or exchange fills.
+- No verified exchange fills are present.
+- No Replay rerun, no JSON/CSV/HTML rebuild, and no Decision Engine V2.0.2 or Entry/Stop/TP/live-authority changes. This is a research-report addition only.
