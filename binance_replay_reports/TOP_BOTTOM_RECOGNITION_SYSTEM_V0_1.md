@@ -1,4 +1,4 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.8
+# BTCUSDT — General Top/Bottom Recognition System v0.9
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
@@ -205,3 +205,41 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases, the later 47.4k SHORT execution-path case, and the separate 51k local-time top audit now sit in distinct test groups. The 1M micro-break + 15M acceptance branch is a promising shadow improvement because it explains the 51k miss and rejects the 09 Dec false break, but it is not yet a validated strategy or replacement for Engine V2.0.2.
 
 No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.8 adds the local updater delivery path and records passing updater validation; the full local archive audit remains pending, and the branch is still not a production detector.
+
+
+## 8. Engine V2.0.3 integration — diagnostic shadow only
+
+The staged recognizer is now exposed through the actual Binance 1.0 live analysis and walk-forward Replay paths, without changing the authoritative Entry resolver.
+
+### 8.1 Live analysis input policy
+
+- \`OHLCDataProvider\` requests a separate optional 1M USD-M Futures stream (up to 180 closed candles, at least 60 candles, max lag 5 minutes).
+- 15M/1H/4H/1D structure and reversal lanes remain bounded by the latest closed 15M timestamp (\`as_of_ms\`).
+- The separate 1M stream is bounded by its own latest closed minute (\`minute_as_of_ms\`), which may be later than the latest 15M close. This allows an early 1M warning without exposing future 15M structure.
+- If 1M is missing or stale, the base V2 analysis remains available; the shadow reports an unavailable / waiting / data-limited state rather than fabricating a signal.
+
+### 8.2 Replay no-lookahead policy
+
+- \`HistoricalReplayEngine.run\` advances the 1M execution-candle cursor only while \`close_time_ms <= current 15M Replay timestamp\`.
+- Each 15M snapshot passes only the 1M candles available at that exact timestamp. 1M bars after the Replay timestamp are not visible to the detector.
+- Replay exports the shadow status, LONG/SHORT states, event time, frozen micro-edge, 1M trigger time/close, 15M confirmation time/close and \`entry_not_before_ms\`.
+- State changes are also emitted as \`TOP_BOTTOM_RECOGNITION_SHADOW\` events. These are diagnostics, not executable trades.
+
+### 8.3 Output and authority boundary
+
+- \`NO_RECENT_CLOSED_15M_FAILURE_EVENT\`: no recent closed-candle location/failure candidate.
+- \`WAIT_1M_AFTER_EVENT\` / \`ARMED\`: an event is closed but no eligible 1M micro-break has occurred.
+- \`EARLY_MICRO_BREAK\`: early warning only; not an Entry.
+- \`PENDING_15M_ACCEPTANCE\`: 1M micro-break exists, but the later 15M close has not accepted the frozen edge.
+- \`CONFIRMED\`: 15M acceptance is closed; the earliest eligible 1M Entry time is the next bar after \`confirmation_time_ms\`.
+- \`DATA_GAP\`, \`MINUTE_STREAM_LAG\`, \`DATA_INVALID\`, \`EXPIRED\`, \`INVALIDATED\` or \`DEFENSIVE_REVIEW\`: do not infer a trigger/confirmation across missing or invalid data.
+
+The output declares \`diagnostic_only=true\`, \`affects_candidate_eligibility=false\`, \`affects_candidate_priority=false\` and \`affects_entry_authority=false\`. The original V2 reversal, breakout, trend and single Entry/SL/TP resolver remain authoritative. This update does not activate AUTO, place orders, create a shadow-derived Entry, or change the original selected-seven trade plans.
+
+### 8.4 Validation still required before production promotion
+
+- Deterministic state-machine tests must prove 1M Early → later 15M Confirmed, LONG/SHORT symmetry, missing-minute rejection, minute-as-of filtering and identical authoritative \`entry_decision\` with or without the optional 1M input.
+- Existing full Binance 1.0 regression tests and updater source-marker checks must pass.
+- Re-run the selected-seven Replay with complete 1M coverage, inspect each chosen episode and its false-positive controls, then calculate next-eligible-1M Entry, structural Stop, TP1/TP2, MAE/MFE and ambiguous OHLC handling.
+- The 51k audit's retrospective A/B entries are not proof that this hybrid sequence produces those same fills. Its 1M trigger and 15M confirmation timestamps must be re-evaluated with next-bar execution after the confirmation close.
+- The private/local Binance Vision archive and Windows installation are not changed by GitHub CI. A local update and full Replay run are still required to validate the data available on that machine.
