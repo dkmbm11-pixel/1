@@ -1,4 +1,4 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.4
+# BTCUSDT — General Top/Bottom Recognition System v0.5
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
@@ -183,6 +183,7 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 
 - Added `top_bottom_detector_shadow.py`: a standalone state observer with LONG/SHORT symmetry, frozen micro-edge, closed-bar/server-time checks, duplicate/out-of-order checks, missing-minute detection, pending/defensive/expiry states and one-active-episode guard.
 - Deterministic self-tests cover the 51k micro-break/15M acceptance sequence, the 09 Dec reclaim failure, the 05 Dec pending-then-accept sequence, the LONG mirror, duplicate-episode prevention and data-integrity guards. These are state-machine tests using known audit milestones, not a full historical scan.
+- GitHub Actions validation: **PASS** on commit `f5e0b96f40d0826186a8ccad80d0fcf89bf9cf15`; Python 3.12 compile succeeded and all 7 deterministic self-tests passed: 51k early break/acceptance, 09 Dec false-break/reclaim, 05 Dec pending/acceptance, LONG mirror, duplicate episode guard, 1M data-integrity guard, and missing-15M guard. [Run #51877266015](https://github.com/dkmbm11-pixel/1/actions/runs/51877266015).
 - The prototype is not imported by `binance_decision_engine.py`, is not connected to AUTO/live UI, and does not place orders.
 - Still required: run the detector across the complete chronological 1M archive, generate all candidate episodes (including failed and no-trade periods), compare exact confirmed Entry/SL/TP with ambiguous OHLC rules, and report precision, recall, missed turns, lead time, MAE/MFE and false alerts.
 - No Engine V2.0.2, live signal authority, official Entry, Stop or TP was changed.
@@ -193,4 +194,4 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 
 The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases, the later 47.4k SHORT execution-path case, and the separate 51k local-time top audit now sit in distinct test groups. The 1M micro-break + 15M acceptance branch is a promising shadow improvement because it explains the 51k miss and rejects the 09 Dec false break, but it is not yet a validated strategy or replacement for Engine V2.0.2.
 
-No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.4 adds a standalone shadow state-machine prototype and the 1M micro-break + 15M acceptance rule; it is not a production detector.
+No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.5 records the passing automated shadow-detector CI tests; the 1M micro-break + 15M acceptance branch is still not a production detector.
