@@ -268,6 +268,57 @@ class DecisionEngineV2Tests(unittest.TestCase):
         return rows
 
     @classmethod
+    def _top_bottom_short_fixture(cls):
+        interval_15m = 15 * 60 * 1000
+        base = (1_700_000_000_000 // interval_15m) * interval_15m
+        candles15 = cls._trend_candles(30, interval_15m, start_ms=base)
+        pivot_highs, _ = V2_CORE._pivots(candles15)
+        if not pivot_highs:
+            raise AssertionError("Synthetic top fixture must contain a confirmed 15M swing high.")
+        reference = float(pivot_highs[-1]["price"])
+        event_open = base + 30 * interval_15m
+        event = {
+            "open_time_ms": event_open,
+            "close_time_ms": event_open + interval_15m - 1,
+            "open": reference + 0.10,
+            "high": reference + 3.00,
+            "low": reference - 1.00,
+            "close": reference - 0.30,
+            "volume": 200.0,
+        }
+        candles15.append(event)
+        event_close = int(event["close_time_ms"])
+
+        minute_bars = []
+        first_open = event_close + 1
+        for index in range(15):
+            open_ms = first_open + index * 60_000
+            if index == 0:
+                o, h, lo, cl = reference + 0.40, reference + 0.70, reference, reference + 0.30
+            elif index == 1:
+                # Closed 1M close breaks below the previous minute low.
+                o, h, lo, cl = reference + 0.25, reference + 0.40, reference - 0.80, reference - 0.50
+            else:
+                o, h, lo, cl = reference - 0.50, reference - 0.10, reference - 1.00, reference - 0.60
+            minute_bars.append({
+                "open_time_ms": open_ms,
+                "close_time_ms": open_ms + 59_999,
+                "open": o, "high": h, "low": lo, "close": cl,
+                "volume": 10.0,
+            })
+        acceptance_open = event_close + 1
+        acceptance = {
+            "open_time_ms": acceptance_open,
+            "close_time_ms": acceptance_open + interval_15m - 1,
+            "open": reference - 0.50,
+            "high": reference + 0.60,
+            "low": reference - 1.50,
+            "close": reference - 1.20,
+            "volume": 300.0,
+        }
+        return candles15, minute_bars, acceptance, event_close, reference
+
+    @classmethod
     def _reversal_snapshot(cls, *, live_quote_valid):
         interval = 15 * 60 * 1000
         c15 = cls._trend_candles(70, interval)
@@ -555,7 +606,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
     def test_v2_engine_has_independent_identity_and_single_authority(self):
         result = DecisionEngineV2.analyze({"candles": {}, "price": 100.0})
         self.assertEqual(result["engine_id"], "BINANCE_DECISION_ENGINE_V2")
-        self.assertEqual(result["engine_version"], "2.0.2")
+        self.assertEqual(result["engine_version"], "2.0.3")
         self.assertTrue(result["audit"]["closed_ohlc_only"])
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
         self.assertIn("FALLBACK_WATCH_ONLY", result["audit"]["tp1_target_policy"])
@@ -576,6 +627,81 @@ class DecisionEngineV2Tests(unittest.TestCase):
             expected_close,
         )
         self.assertEqual(result["as_of_ms"], as_of)
+
+    def test_v2_top_bottom_shadow_early_micro_break_precedes_15m_acceptance(self):
+        candles15, minute_bars, _acceptance, event_close, _reference = self._top_bottom_short_fixture()
+        minute_as_of = int(minute_bars[6]["close_time_ms"])
+        result = V2_CORE._top_bottom_recognition_shadow(
+            candles15, minute_bars[:7], event_close, minute_as_of,
+        )
+        short_watch = result["sides"]["SHORT"]
+        self.assertEqual(short_watch["state"], "EARLY_MICRO_BREAK")
+        self.assertIsNotNone(short_watch["trigger_time_ms"])
+        self.assertIsNone(short_watch["confirmation_time_ms"])
+        self.assertTrue(result["diagnostic_only"])
+        self.assertFalse(result["affects_entry_authority"])
+
+    def test_v2_top_bottom_shadow_requires_later_closed_15m_acceptance(self):
+        candles15, minute_bars, acceptance, event_close, _reference = self._top_bottom_short_fixture()
+        candles15 = candles15 + [acceptance]
+        as_of = int(acceptance["close_time_ms"])
+        result = V2_CORE._top_bottom_recognition_shadow(
+            candles15, minute_bars, as_of, as_of,
+        )
+        short_watch = result["sides"]["SHORT"]
+        self.assertEqual(short_watch["state"], "CONFIRMED")
+        self.assertEqual(short_watch["confirmation_time_ms"], as_of)
+        self.assertEqual(short_watch["entry_not_before_ms"], as_of + 1)
+        self.assertGreater(short_watch["trigger_time_ms"], event_close)
+        self.assertTrue(result["diagnostic_only"])
+        self.assertFalse(result["affects_candidate_eligibility"])
+        self.assertFalse(result["affects_candidate_priority"])
+        self.assertFalse(result["affects_entry_authority"])
+
+    def test_v2_top_bottom_shadow_blocks_confirmation_across_1m_gap(self):
+        candles15, minute_bars, _acceptance, event_close, _reference = self._top_bottom_short_fixture()
+        minute_as_of = int(minute_bars[6]["close_time_ms"])
+        result = V2_CORE._top_bottom_recognition_shadow(
+            candles15, minute_bars[1:7], event_close, minute_as_of,
+        )
+        self.assertEqual(result["sides"]["SHORT"]["state"], "DATA_GAP")
+        self.assertIsNone(result["sides"]["SHORT"]["trigger_time_ms"])
+
+    def test_v2_top_bottom_shadow_never_reads_1m_after_its_minute_asof(self):
+        candles15, minute_bars, _acceptance, event_close, _reference = self._top_bottom_short_fixture()
+        minute_as_of = int(minute_bars[0]["close_time_ms"])
+        result = V2_CORE._top_bottom_recognition_shadow(
+            candles15, minute_bars, event_close, minute_as_of,
+        )
+        self.assertEqual(result["sides"]["SHORT"]["state"], "ARMED")
+        self.assertIsNone(result["sides"]["SHORT"]["trigger_time_ms"])
+
+    def test_v2_top_bottom_shadow_cannot_change_authoritative_entry_decision(self):
+        candles15, minute_bars, _acceptance, event_close, _reference = self._top_bottom_short_fixture()
+        snapshot = {
+            "as_of_ms": event_close,
+            "minute_as_of_ms": int(minute_bars[6]["close_time_ms"]),
+            "price": float(candles15[-1]["close"]),
+            "live_quote_valid": False,
+            "candles": {
+                "15m": candles15,
+                "1m": minute_bars[:7],
+                "1h": self._trend_candles(60, 60 * 60 * 1000, down=True),
+                "4h": self._trend_candles(60, 4 * 60 * 60 * 1000, down=True),
+                "1d": self._trend_candles(40, 24 * 60 * 60 * 1000, down=True),
+            },
+            "flow": {"spot": {}, "futures": {}},
+            "metrics": [],
+            "liquidation": {"long_zones": [], "short_zones": []},
+        }
+        with_shadow = DecisionEngineV2.analyze(snapshot)
+        without_minute = dict(snapshot)
+        without_minute["candles"] = dict(snapshot["candles"])
+        without_minute["candles"].pop("1m")
+        without_shadow_input = DecisionEngineV2.analyze(without_minute)
+        self.assertEqual(with_shadow["entry_decision"], without_shadow_input["entry_decision"])
+        self.assertTrue(with_shadow["top_bottom_recognition"]["diagnostic_only"])
+        self.assertFalse(with_shadow["audit"]["top_bottom_recognition_affects_entry_authority"])
 
     def test_v2_counter_daily_sweep_can_produce_early_reversal_candidate(self):
         snapshot = self._reversal_snapshot(live_quote_valid=True)
