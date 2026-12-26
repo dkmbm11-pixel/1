@@ -1,4 +1,4 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.6
+# BTCUSDT — General Top/Bottom Recognition System v0.7
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
@@ -188,6 +188,7 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 
 - Added `audit_top_bottom_shadow.py`: chronological runner that reads the private Binance Vision `klines` SQLite cache (FUTURES/BTCUSDT/1m) and the historical Replay CSV's closed 15M reversal-event rows. It seeds the immediately prior 1M candle, processes only later closed 1M bars, synchronizes closed 15M acceptance, and writes episode states/transitions plus source coverage and detected 1M gaps to JSON.
 - Added `SELF_TEST_top_bottom_shadow.py`: integration fixture with a temporary SQLite archive and Replay CSV. It verifies that a 1M micro-break is timestamped at its real close and is confirmed only on the subsequent closed 15M candle.
+- GitHub Actions run #3: **PASS** (commit `649efda90be7d252cc19a603f6e08a6588666076`). Both the 7 state-machine tests and the chronological SQLite/CSV integration test passed. [Run #51952454449](https://github.com/dkmbm11-pixel/1/actions/runs/51952454449). The integration test uses synthetic fixtures; it does not represent the full local archive scan.
 - Local invocation (run after the local Binance Vision archive cache and Replay CSV are present):
   ```powershell
   python audit_top_bottom_shadow.py --replay-csv "binance_replay_reports\\BTCUSDT_LATEST_REPLAY.csv" --archive-db "$env:LOCALAPPDATA\\Binance 1.0\\binance_vision_cache\\binance_vision_archive.sqlite3" --start "2026-11-25T00:00:00Z" --end "2026-12-25T23:59:59Z" --output "TOP_BOTTOM_SHADOW_AUDIT.json"
@@ -202,4 +203,4 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 
 The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases, the later 47.4k SHORT execution-path case, and the separate 51k local-time top audit now sit in distinct test groups. The 1M micro-break + 15M acceptance branch is a promising shadow improvement because it explains the 51k miss and rejects the 09 Dec false break, but it is not yet a validated strategy or replacement for Engine V2.0.2.
 
-No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.6 adds a chronological SQLite/Replay-CSV audit runner and integration fixture; the full local archive audit remains pending, and the branch is still not a production detector.
+No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.7 records passing CI for the chronological SQLite/Replay-CSV integration fixture; the full local archive audit remains pending, and the branch is still not a production detector.
