@@ -4,9 +4,9 @@
 - Market: Binance USD-M Futures BTCUSDT.
 - Selected-7 execution-path cases: 2026-12-05 LONG bottom, later 47.4k SHORT setup (2026-12-10 UTC / 2026-12-11 Vietnam time), 2026-12-16 LONG bottom.\n- Separate 10 Dec Vietnam-local top audit: 51,104.4 USD at 2026-12-09 17:11 UTC / 2026-12-10 00:11 ICT; source: `BTCUSDT_51K_REVERSAL_AUDIT.html`.
 - Source chart: `BTCUSDT_TOP_BOTTOM_7_SETUP.html`
-- Shadow detector prototype: `top_bottom_detector_shadow.py`; initially developed separately, then connected as a diagnostic-only module in Decision Engine V2.0.3.
+- Shadow detector prototype: `top_bottom_detector_shadow.py`; initially developed separately, then connected as a diagnostic-only module in Decision Engine V2.0.4.
 - Source schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
-- Original Selected-7 source Replay snapshot: Binance Decision Engine V2.0.2. Section 8 documents the later V2.0.3 diagnostic-only integration; original Entry authority is unchanged.
+- Original Selected-7 source Replay snapshot: Binance Decision Engine V2.0.2. Section 8 documents the later V2.0.4 diagnostic-only integration; original Entry authority is unchanged.
 - No-lookahead policy: a state can only be emitted after its source candle is closed; Entry is the next eligible candle / observed pullback touch, never the signal candle's intrabar hindsight.
 
 ## 1. Objective
@@ -184,7 +184,7 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 - Added `top_bottom_detector_shadow.py`: a standalone state observer with LONG/SHORT symmetry, frozen micro-edge, closed-bar/server-time checks, duplicate/out-of-order checks, missing-minute detection, pending/defensive/expiry states and one-active-episode guard.
 - Deterministic self-tests cover the 51k micro-break/15M acceptance sequence, the 09 Dec reclaim failure, the 05 Dec pending-then-accept sequence, the LONG mirror, duplicate-episode prevention and data-integrity guards. These are state-machine tests using known audit milestones, not a full historical scan.
 - GitHub Actions validation: **PASS** on commit `f5e0b96f40d0826186a8ccad80d0fcf89bf9cf15`; Python 3.12 compile succeeded and all 7 deterministic self-tests passed: 51k early break/acceptance, 09 Dec false-break/reclaim, 05 Dec pending/acceptance, LONG mirror, duplicate episode guard, 1M data-integrity guard, and missing-15M guard. [Run #51877266015](https://github.com/dkmbm11-pixel/1/actions/runs/51877266015).
-- At the initial prototype stage it was standalone. As of Engine V2.0.3, the module is imported by `binance_decision_engine.py` as a diagnostic-only shadow and displayed in the live/Replay watch UI; it remains outside AUTO, cannot create Entry, and does not place orders.
+- At the initial prototype stage it was standalone. As of Engine V2.0.4, the module is imported by `binance_decision_engine.py` as a diagnostic-only shadow and displayed in the live/Replay watch UI; it remains outside AUTO, cannot create Entry, and does not place orders.
 
 - Added `audit_top_bottom_shadow.py`: chronological runner that reads the private Binance Vision `klines` SQLite cache (FUTURES/BTCUSDT/1m) and the historical Replay CSV's closed 15M reversal-event rows. It seeds the immediately prior 1M candle, processes only later closed 1M bars, synchronizes closed 15M acceptance, and writes episode states/transitions plus source coverage and detected 1M gaps to JSON.
 - Added `SELF_TEST_top_bottom_shadow.py`: integration fixture with a temporary SQLite archive and Replay CSV. It verifies that a 1M micro-break is timestamped at its real close and is confirmed only on the subsequent closed 15M candle.
@@ -207,7 +207,7 @@ The common method is **Location → Failure → Control Shift → Executable Tri
 No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.8 adds the local updater delivery path and records passing updater validation; the full local archive audit remains pending, and the branch is still not a production detector.
 
 
-## 8. Engine V2.0.3 integration — diagnostic shadow only
+## 8. Engine V2.0.4 integration — diagnostic shadow only
 
 The staged recognizer is now exposed through the actual Binance 1.0 live analysis and walk-forward Replay paths, without changing the authoritative Entry resolver.
 
@@ -251,3 +251,10 @@ The output declares \`diagnostic_only=true\`, \`affects_candidate_eligibility=fa
 - A 15M confirmation is deliberately not counted as an Entry fill or as a TP result. Execution and outcome scoring remain a separate next-stage audit.
 - Chart Replay has a dedicated `TOP_BOTTOM` event category and its own overlay toggle, separate from generic `OTHER`; the Windows Replay event list also highlights these events.
 - CI regression tests cover repeated-snapshot deduplication, data-gap/confirmation separation and the dedicated chart category. Live private/local archive coverage is still required before interpreting any real episode counts.
+### 8.6 Failed-breakout reclaim branch (V2.0.4)
+
+- The 15M event finder now supports a second failure branch besides same-candle sweep/reclaim: a prior closed 15M candle closes beyond a previously confirmed swing, then the next closed 15M candle rejects and closes back inside the same reference.
+- The breakout attempt candle is excluded from the swing-reference calculation, so the reference must already be confirmed before the attempted break.
+- The episode timestamp is the later reclaim/rejection candle close. The earlier breakout candle is retained as `breakout_attempt_time_ms`; it is not retroactively treated as the trigger or an Entry.
+- LONG uses failed downside break + reclaim above the prior swing low; SHORT uses failed upside break + reclaim below the prior swing high. The existing 1M micro-break and later 15M acceptance sequence remains unchanged.
+- This is not a complete exhaustion/retest taxonomy yet. Other failure branches remain research candidates until they have explicit closed-candle definitions and independent false-positive controls.
