@@ -46,11 +46,15 @@ def _bars(values, as_of_ms=None):
                     continue
             except (TypeError, ValueError, OverflowError):
                 continue
+        raw_open_time = item.get("open_time_ms")
+        try:
+            open_time = int(raw_open_time) if raw_open_time is not None else None
+            if open_time is not None and open_time < 0:
+                continue
+        except (TypeError, ValueError, OverflowError):
+            continue
         candle = {
-            "open_time_ms": (
-                int(item.get("open_time_ms"))
-                if item.get("open_time_ms") is not None else None
-            ),
+            "open_time_ms": open_time,
             "open": _num(item.get("open")),
             "high": _num(item.get("high")),
             "low": _num(item.get("low")),
