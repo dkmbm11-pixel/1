@@ -191,7 +191,7 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 - GitHub Actions run #3: **PASS** (commit `649efda90be7d252cc19a603f6e08a6588666076`). Both the 7 state-machine tests and the chronological SQLite/CSV integration test passed. [Run #51952454449](https://github.com/dkmbm11-pixel/1/actions/runs/51952454449). The integration test uses synthetic fixtures; it does not represent the full local archive scan.
 - Local invocation (run after the local Binance Vision archive cache and Replay CSV are present):
   ```powershell
-  python audit_top_bottom_shadow.py --replay-csv "binance_replay_reports\\BTCUSDT_LATEST_REPLAY.csv" --archive-db "$env:LOCALAPPDATA\\Binance 1.0\\binance_vision_cache\\binance_vision_archive.sqlite3" --start "2026-11-25T00:00:00Z" --end "2026-12-26T00:00:00Z" --output "TOP_BOTTOM_SHADOW_AUDIT.json"
+  python audit_top_bottom_shadow.py --replay-csv "binance_replay_reports\\BTCUSDT_LATEST_REPLAY.csv" --archive-db "$env:LOCALAPPDATA\\Binance 1.0\\binance_vision_cache\\binance_vision_archive.sqlite3" --start "2026-11-25T00:00:00Z" --end "2026-12-25T18:00:00Z" --output "TOP_BOTTOM_SHADOW_AUDIT.json"
   ```
 - The local updater now downloads the detector, chronological audit runner and integration test as companion research files. Updater syntax/retry validation: **PASS**, [run #51952540983](https://github.com/dkmbm11-pixel/1/actions/runs/51952540983). This does not change the application engine or connect the detector to Live.
 - The chronological audit has not yet been run against the user's private/local archive. Do not infer its coverage or outcome from the synthetic integration fixture.
