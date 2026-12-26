@@ -36959,6 +36959,8 @@ class App:
 
         # V2 is authoritative for the dashboard's directional watches and Entry decision.
         v2_reversal = v2.get("reversal") or {}
+        v2_top_bottom = v2.get("top_bottom_recognition") or {}
+        v2_top_bottom_sides = v2_top_bottom.get("sides") or {}
         v2_breakout = v2.get("breakout") or {}
         v2_trend = v2.get("trend") or {}
         self.dashboard_prepare_title_var.set("V2 PREPARE · REVERSAL / BREAKOUT / TREND")
@@ -37002,11 +37004,18 @@ class App:
         self.dashboard_prepare_text_var.set(
             self._dashboard_compact_preparation_text(prepare_snapshot_v2)
         )
+        def fmt_shadow_time(stamp):
+            try:
+                return datetime.fromtimestamp(int(stamp) / 1000, timezone.utc).strftime("%d/%m %H:%M UTC")
+            except (TypeError, ValueError, OverflowError, OSError):
+                return "—"
+
         def reversal_dashboard_row(side):
             lane = v2_reversal.get(side) or {}
             early = lane.get("early") or {}
             confirmed = lane.get("confirmed") or {}
             flow_lane = lane.get("flow") or {}
+            shadow = v2_top_bottom_sides.get(side) or {}
             evidence = " · ".join(str(item) for item in (lane.get("evidence") or [])[:2])
             detail = (
                 f"Zone {fmt(lane.get('level'))} · trigger {fmt(lane.get('trigger'))} · "
@@ -37014,6 +37023,13 @@ class App:
             )
             if evidence:
                 detail += " · " + evidence
+            shadow_state = str(shadow.get("state") or "NO_RECENT_EVENT")
+            if shadow_state not in {"NO_RECENT_EVENT", "NO_RECENT_CLOSED_15M_FAILURE_EVENT", "UNKNOWN"}:
+                detail += (
+                    f" · 1M/15M SHADOW {shadow_state} · "
+                    f"1M {fmt_shadow_time(shadow.get('trigger_time_ms'))} · "
+                    f"15M confirm {fmt_shadow_time(shadow.get('confirmation_time_ms'))} · DIAGNOSTIC ONLY"
+                )
             state = (
                 f"{lane.get('state', 'WAIT_SWEEP')} · score {lane.get('score', 0)}/100 · "
                 f"EARLY {early.get('status', 'WAIT')} · CONFIRMED {confirmed.get('status', 'WAIT')}"
@@ -37271,6 +37287,15 @@ class App:
             )
             return line + (f" · {evidence}" if evidence else "")
 
+        def summary_shadow_side(side):
+            watch = v2_top_bottom_sides.get(side) or {}
+            return (
+                f"{side} · {watch.get('state', 'NO_RECENT_EVENT')} · "
+                f"event {fmt_shadow_time(watch.get('event_time_ms'))} · "
+                f"1M trigger {fmt_shadow_time(watch.get('trigger_time_ms'))} · "
+                f"15M confirm {fmt_shadow_time(watch.get('confirmation_time_ms'))}"
+            )
+
         summary_entry = (
             f"{v2_decision.get('state', 'WAIT_NO_VALID_ENTRY')} · {selected_v2.get('side')} · "
             f"{selected_v2.get('source_code')} · RR {selected_v2.get('effective_rr', '—')}R"
@@ -37310,6 +37335,11 @@ class App:
             "2) MAJOR REVERSAL WATCH",
             summary_reversal_line("LONG"),
             summary_reversal_line("SHORT"),
+            "",
+            "2A) TOP/BOTTOM MICRO WATCH · DIAGNOSTIC ONLY · DOES NOT CREATE ENTRY",
+            "SHADOW STATUS · " + str(v2_top_bottom.get("status", "UNKNOWN")),
+            summary_shadow_side("LONG"),
+            summary_shadow_side("SHORT"),
             "",
             "3) BREAKOUT / TREND",
             "V2 BREAKOUT · " + summary_breakout,
