@@ -628,6 +628,58 @@ class DecisionEngineV2Tests(unittest.TestCase):
         )
         self.assertEqual(result["as_of_ms"], as_of)
 
+    def test_v2_top_bottom_recognizes_failed_breakout_reclaim_without_wick_sweep(self):
+        interval = 15 * 60 * 1000
+        base = self._trend_candles(30, interval)
+        highs, _lows = V2_CORE._pivots(base)
+        reference = float(highs[-1]["price"])
+        next_close = base[-1]["close_time_ms"] + interval
+        breakout = {
+            "open": reference + 0.30, "high": reference + 1.40,
+            "low": reference - 0.20, "close": reference + 0.80,
+            "volume": 180.0, "close_time_ms": next_close - 1,
+        }
+        failure_close = next_close + interval - 1
+        failure = {
+            "open": reference - 0.15, "high": reference + 0.02,
+            "low": reference - 0.25, "close": reference - 0.20,
+            "volume": 200.0, "close_time_ms": failure_close,
+        }
+        event = V2_CORE._latest_location_failure_event(
+            "SHORT", base + [breakout, failure],
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["event_type"], "BEARISH_FAILED_BREAKOUT_RECLAIM")
+        self.assertEqual(event["event_time_ms"], failure_close)
+        self.assertEqual(event["breakout_attempt_time_ms"], next_close - 1)
+        self.assertEqual(event["reference"], reference)
+
+    def test_v2_top_bottom_recognizes_long_failed_breakdown_reclaim_without_wick_sweep(self):
+        interval = 15 * 60 * 1000
+        base = self._trend_candles(30, interval, down=True)
+        _highs, lows = V2_CORE._pivots(base)
+        reference = float(lows[-1]["price"])
+        next_close = base[-1]["close_time_ms"] + interval
+        breakdown = {
+            "open": reference - 0.30, "high": reference + 0.20,
+            "low": reference - 1.40, "close": reference - 0.80,
+            "volume": 180.0, "close_time_ms": next_close - 1,
+        }
+        failure_close = next_close + interval - 1
+        failure = {
+            "open": reference + 0.15, "high": reference + 0.25,
+            "low": reference - 0.02, "close": reference + 0.20,
+            "volume": 200.0, "close_time_ms": failure_close,
+        }
+        event = V2_CORE._latest_location_failure_event(
+            "LONG", base + [breakdown, failure],
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["event_type"], "BULLISH_FAILED_BREAKOUT_RECLAIM")
+        self.assertEqual(event["event_time_ms"], failure_close)
+        self.assertEqual(event["breakout_attempt_time_ms"], next_close - 1)
+        self.assertEqual(event["reference"], reference)
+
     def test_v2_top_bottom_shadow_early_micro_break_precedes_15m_acceptance(self):
         candles15, minute_bars, _acceptance, event_close, _reference = self._top_bottom_short_fixture()
         minute_as_of = int(minute_bars[6]["close_time_ms"])
