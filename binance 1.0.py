@@ -19609,6 +19609,8 @@ class HistoricalReplayEngine:
                 return "RADAR"
             if key == "REVERSAL_PRE_ALERT":
                 return "REVERSAL_PRE_ALERT"
+            if key.startswith("TOP_BOTTOM_RECOGNITION"):
+                return "TOP_BOTTOM"
             if key.startswith("REVERSAL"):
                 return "REVERSAL_SETUP"
             if "WATCH" in key:
@@ -20179,6 +20181,7 @@ th{position:sticky;top:0;background:#17263b;z-index:1}.tablewrap{overflow:auto;m
 <div class="filters">
 <label><input type="checkbox" data-event-category="REVERSAL_PRE_ALERT"> Reversal pre-alert</label>
 <label><input type="checkbox" data-event-category="REVERSAL_SETUP"> Reversal setup / restored</label>
+<label><input type="checkbox" data-event-category="TOP_BOTTOM"> Top / bottom 1M→15M shadow</label>
 <label><input type="checkbox" data-event-category="BREAKOUT"> Breakout / lifecycle</label>
 <label><input type="checkbox" data-event-category="PRE_BREAKOUT_WATCH"> Pre-breakout watch</label>
 <label><input type="checkbox" data-event-category="RADAR"> Radar state</label>
@@ -20271,7 +20274,7 @@ function renderEfdStopTouchProfile(){
  efdFillTable("stopTouchBySide",groupRows(EFD.by_side));
 }
 renderEfdStopTouchProfile();
-const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
+const eventColors={REVERSAL_PRE_ALERT:"#d946ef",REVERSAL_SETUP:"#fb7185",TOP_BOTTOM:"#22d3ee",BREAKOUT:"#38bdf8",PRE_BREAKOUT_WATCH:"#fbbf24",RADAR:"#64748b",DECISION:"#c084fc",SWING:"#eab308",OTHER:"#94a3b8"};
 const categoryEnabled=category=>{const el=document.querySelector('[data-event-category="'+category+'"]');return !!(el&&el.checked);};
 const markerColor=x=>x.kind==="system"?(eventColors[x.category]||eventColors.OTHER):({major:"#eab308",intermediate:"#a78bfa",candidate:"#38bdf8",stop:"#fb7185",reclaim:"#facc15",tp1_hit:"#34d399"}[x.kind]||"#94a3b8");
 function visibleMarkers(markers){return (markers||[]).filter(x=>x.kind!=="entry"&&(x.kind!=="system"||categoryEnabled(x.category)));}
@@ -30184,6 +30187,135 @@ renderEventHistory();
                     count += 1
         return count
 
+    @staticmethod
+    def _summarize_top_bottom_recognition_shadow(timeline, events, execution_1m_coverage=None):
+        """Summarize diagnostic top/bottom recognition by unique event episode, not repeated bars."""
+        coverage = dict(execution_1m_coverage or {})
+        state_fields = {
+            "LONG": "decision_engine_v2_top_bottom_long_state",
+            "SHORT": "decision_engine_v2_top_bottom_short_state",
+        }
+        event_fields = {
+            side: {
+                "event": f"decision_engine_v2_top_bottom_{side.lower()}_event_time_ms",
+                "trigger": f"decision_engine_v2_top_bottom_{side.lower()}_trigger_time_ms",
+                "confirmation": f"decision_engine_v2_top_bottom_{side.lower()}_confirmation_time_ms",
+                "edge": f"decision_engine_v2_top_bottom_{side.lower()}_micro_edge",
+            }
+            for side in ("LONG", "SHORT")
+        }
+        bar_state_counts = {
+            side: {}
+            for side in ("LONG", "SHORT")
+        }
+        episodes = {}
+        for row in timeline or []:
+            if not isinstance(row, dict):
+                continue
+            for side, state_field in state_fields.items():
+                state = str(row.get(state_field) or "UNKNOWN").strip().upper()
+                counts = bar_state_counts[side]
+                counts[state] = counts.get(state, 0) + 1
+                fields = event_fields[side]
+                raw_event = row.get(fields["event"])
+                try:
+                    event_ms = int(raw_event) if raw_event is not None else None
+                except (TypeError, ValueError, OverflowError):
+                    event_ms = None
+                if event_ms is None or event_ms <= 0:
+                    continue
+                key = (side, event_ms)
+                episode = episodes.setdefault(key, {
+                    "side": side,
+                    "event_time_ms": event_ms,
+                    "last_state": state,
+                    "states_seen": set(),
+                    "trigger_time_ms": None,
+                    "confirmation_time_ms": None,
+                    "micro_edge": None,
+                    "has_micro_break": False,
+                    "confirmed": False,
+                    "data_gap": False,
+                })
+                episode["last_state"] = state
+                episode["states_seen"].add(state)
+                for field_name, episode_name in (
+                    ("trigger", "trigger_time_ms"),
+                    ("confirmation", "confirmation_time_ms"),
+                    ("edge", "micro_edge"),
+                ):
+                    value = row.get(fields[field_name])
+                    if value is not None:
+                        episode[episode_name] = value
+                episode["has_micro_break"] = bool(
+                    episode["has_micro_break"]
+                    or episode["trigger_time_ms"] is not None
+                    or state in {"EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE", "CONFIRMED"}
+                )
+                episode["confirmed"] = bool(episode["confirmed"] or state == "CONFIRMED")
+                episode["data_gap"] = bool(
+                    episode["data_gap"]
+                    or state in {"DATA_GAP", "DATA_INVALID", "MINUTE_STREAM_LAG"}
+                )
+
+        episode_list = []
+        for item in episodes.values():
+            episode_list.append({
+                "side": item["side"],
+                "event_time_ms": item["event_time_ms"],
+                "last_state": item["last_state"],
+                "states_seen": sorted(item["states_seen"]),
+                "trigger_time_ms": item["trigger_time_ms"],
+                "confirmation_time_ms": item["confirmation_time_ms"],
+                "micro_edge": item["micro_edge"],
+                "has_micro_break": item["has_micro_break"],
+                "confirmed": item["confirmed"],
+                "data_gap": item["data_gap"],
+            })
+        episode_list.sort(key=lambda item: (item["event_time_ms"], item["side"]))
+        event_count = sum(
+            1 for item in events or []
+            if isinstance(item, dict) and item.get("event_type") == "TOP_BOTTOM_RECOGNITION_SHADOW"
+        )
+        final_state_counts = {}
+        for item in episode_list:
+            state = str(item.get("last_state") or "UNKNOWN")
+            final_state_counts[state] = final_state_counts.get(state, 0) + 1
+
+        coverage_status = str(coverage.get("status") or "UNKNOWN").upper()
+        status = (
+            "READY" if coverage_status == "READY" else
+            "PARTIAL_1M_COVERAGE" if coverage_status == "PARTIAL" else
+            "UNAVAILABLE_1M" if coverage_status in {"UNAVAILABLE", "NOT_REQUESTED", "SKIPPED_RANGE_OVER_45D"} else
+            "PARTIAL"
+        )
+        return {
+            "schema": "TOP_BOTTOM_RECOGNITION_SHADOW_AUDIT_1.0",
+            "status": status,
+            "diagnostic_only": True,
+            "affects_candidate_eligibility": False,
+            "affects_candidate_priority": False,
+            "affects_entry_authority": False,
+            "execution_1m_coverage": coverage,
+            "timeline_bar_state_counts": {
+                side: dict(sorted(counts.items()))
+                for side, counts in bar_state_counts.items()
+            },
+            "unique_episode_count": len(episode_list),
+            "micro_break_episode_count": sum(1 for item in episode_list if item["has_micro_break"]),
+            "confirmed_episode_count": sum(1 for item in episode_list if item["confirmed"]),
+            "data_gap_episode_count": sum(1 for item in episode_list if item["data_gap"]),
+            "final_episode_state_counts": dict(sorted(final_state_counts.items())),
+            "state_transition_event_count": event_count,
+            "episodes": episode_list,
+            "limitations": [
+                "Repeated 15M snapshots are deduplicated by side and source event timestamp.",
+                "A CONFIRMED episode means 15M acceptance only; it is not an Entry fill or TP result.",
+                "An incomplete or gapped 1M execution tape remains visible and is not treated as continuous.",
+                "This shadow audit does not alter the authoritative V2 Entry/SL/TP resolver.",
+            ],
+        }
+
     @classmethod
     def run(cls, dataset, engine_cls, cancel_event=None, progress=None):
         frames = dataset.get("frames") or {}
@@ -31534,6 +31666,10 @@ renderEventHistory();
                 for state in sorted({str(item.get(field) or "UNKNOWN") for item in timeline})
             }
 
+        top_bottom_shadow_audit = cls._summarize_top_bottom_recognition_shadow(
+            timeline, events, dataset.get("execution_1m_coverage") or {},
+        )
+
         candidate_audit_reason_counts = {}
         candidate_audit_source_counts = {}
         candidate_audit_eligible_source_counts = {}
@@ -31674,6 +31810,8 @@ renderEventHistory();
             "decision_engine_v2_entry_state_counts": timeline_state_counts("decision_engine_v2_entry_state"),
             "decision_engine_v2_reversal_long_state_counts": timeline_state_counts("decision_engine_v2_reversal_long_state"),
             "decision_engine_v2_reversal_short_state_counts": timeline_state_counts("decision_engine_v2_reversal_short_state"),
+            "top_bottom_recognition_shadow_audit": top_bottom_shadow_audit,
+            "top_bottom_recognition_shadow_status_counts": timeline_state_counts("decision_engine_v2_top_bottom_status"),
             "decision_engine_v2_breakout_state_counts": timeline_state_counts("decision_engine_v2_breakout_state"),
             "decision_engine_v2_trend_state_counts": timeline_state_counts("decision_engine_v2_trend_state"),
             "decision_engine_v2_candidate_bars": sum(
@@ -32663,6 +32801,7 @@ class App:
         self.replay_tree.tag_configure("breakout", foreground="#176b3a")
         self.replay_tree.tag_configure("failed", foreground="#a33a3a")
         self.replay_tree.tag_configure("watch", foreground="#8a5a16")
+        self.replay_tree.tag_configure("top_bottom", foreground="#087e8b")
 
     def start_historical_replay(self):
         if getattr(self, "_local_collector_sync_active", False):
@@ -32937,6 +33076,7 @@ class App:
         summary = result.get("summary") or {}
         metadata = result.get("metadata") or {}
         decision_counts = summary.get("entry_decision_state_counts") or {}
+        top_bottom_audit = summary.get("top_bottom_recognition_shadow_audit") or {}
         lines = [
             f"REPLAY COMPLETE · {metadata.get('selected_start_utc')} → {metadata.get('selected_end_utc')}",
             f"15M bars: {summary.get('replay_bars_15m', 0):,} · Events: {summary.get('event_count', 0)} · "
@@ -32956,6 +33096,15 @@ class App:
                 f"selected sources {summary.get('entry_decision_selected_source_counts', {}) or '—'}"
             ),
         ]
+        lines.append(
+            "TOP/BOTTOM SHADOW · DIAGNOSTIC ONLY: "
+            f"{top_bottom_audit.get('unique_episode_count', 0)} unique episodes · "
+            f"{top_bottom_audit.get('micro_break_episode_count', 0)} 1M micro-breaks · "
+            f"{top_bottom_audit.get('confirmed_episode_count', 0)} closed-15M confirmations · "
+            f"{top_bottom_audit.get('data_gap_episode_count', 0)} data-gap episodes · "
+            f"1M coverage {((top_bottom_audit.get('execution_1m_coverage') or {}).get('status') or 'UNKNOWN')} · "
+            f"states {top_bottom_audit.get('final_episode_state_counts', {}) or '—'}"
+        )
         vision_archive = metadata.get("binance_vision_local_archive") or {}
         if vision_archive.get("status") == "USED_LOCAL_ONLY":
             lines.append(
@@ -33244,9 +33393,11 @@ class App:
             self.replay_tree.delete(item)
         for event in (result.get("events") or [])[:5000]:
             event_type = str(event.get("event_type") or "")
-            tag = "failed" if event.get("state") == "FAILED_BREAKOUT" else (
-                "breakout" if "BREAKOUT_DETECTED" in event_type else
-                "watch" if ("WATCH" in event_type or "PRE_ALERT" in event_type) else ""
+            tag = "top_bottom" if event_type.startswith("TOP_BOTTOM_RECOGNITION") else (
+                "failed" if event.get("state") == "FAILED_BREAKOUT" else (
+                    "breakout" if "BREAKOUT_DETECTED" in event_type else
+                    "watch" if ("WATCH" in event_type or "PRE_ALERT" in event_type) else ""
+                )
             )
             time_text = str(event.get("time_utc") or "").replace("T", " ")[:19]
             self.replay_tree.insert(
