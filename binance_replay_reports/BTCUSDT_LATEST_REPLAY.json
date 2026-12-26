@@ -6531,7 +6531,7 @@
           "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 1,
           "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-26T13:30:21.354000+00:00"
+        "as_of_utc": "2026-12-26T13:31:58.679000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -6820,7 +6820,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
-      "age_minutes": 22.4,
+      "age_minutes": 24.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -7039,7 +7039,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-26T13:30:21.354000+00:00",
+      "as_of_utc": "2026-12-26T13:31:58.679000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -7985,7 +7985,7 @@
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "94eedd96a9dfb77a9c8bb21ec21e78ea3536b4781b8301d920563b855d8871ba",
-          "actual_sha256": "6a21df7af208c20d7bd223911b0fc8532a52865453f0784aba52093c569a9131",
+          "actual_sha256": "c90f03581080bdc10b535f3d95846755a78b53b8e9d0084f5189698ac59ddeca",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -770868,7 +770868,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
-      "age_minutes": 22.4,
+      "age_minutes": 24.0,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -771087,7 +771087,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-26T13:30:21.354000+00:00",
+      "as_of_utc": "2026-12-26T13:31:58.679000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -772033,7 +772033,7 @@
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "94eedd96a9dfb77a9c8bb21ec21e78ea3536b4781b8301d920563b855d8871ba",
-          "actual_sha256": "6a21df7af208c20d7bd223911b0fc8532a52865453f0784aba52093c569a9131",
+          "actual_sha256": "c90f03581080bdc10b535f3d95846755a78b53b8e9d0084f5189698ac59ddeca",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
