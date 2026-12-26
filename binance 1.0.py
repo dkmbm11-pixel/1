@@ -31211,6 +31211,23 @@ renderEventHistory();
             row["decision_engine_v2_trend_regime"] = (decision_v2.get("market_location") or {}).get("trend_regime", "UNKNOWN")
             row["decision_engine_v2_reversal_long_state"] = (decision_v2.get("reversal", {}).get("LONG") or {}).get("state", "UNKNOWN")
             row["decision_engine_v2_reversal_short_state"] = (decision_v2.get("reversal", {}).get("SHORT") or {}).get("state", "UNKNOWN")
+            top_bottom = decision_v2.get("top_bottom_recognition") or {}
+            top_bottom_sides = top_bottom.get("sides") or {}
+            row["decision_engine_v2_top_bottom_status"] = top_bottom.get("status", "UNKNOWN")
+            row["decision_engine_v2_top_bottom_diagnostic_only"] = bool(top_bottom.get("diagnostic_only", True))
+            row["decision_engine_v2_top_bottom_affects_entry_authority"] = bool(
+                top_bottom.get("affects_entry_authority", False)
+            )
+            for watch_side in ("LONG", "SHORT"):
+                watch = top_bottom_sides.get(watch_side) or {}
+                prefix = "decision_engine_v2_top_bottom_" + watch_side.lower()
+                for field in (
+                    "state", "event_type", "event_time_ms", "event_age_15m_bars",
+                    "event_reference", "event_extreme", "micro_edge",
+                    "trigger_time_ms", "trigger_close", "confirmation_time_ms",
+                    "confirmation_close", "entry_not_before_ms", "reason",
+                ):
+                    row[prefix + "_" + field] = watch.get(field)
             for reversal_side in ("LONG", "SHORT"):
                 reversal_lane = (decision_v2.get("reversal") or {}).get(reversal_side) or {}
                 reversal_prefix = "decision_engine_v2_reversal_" + reversal_side.lower()
@@ -31309,11 +31326,51 @@ renderEventHistory();
             row["decision_engine_v2_entry_source"] = (
                 (entry_decision.get("selected") or {}).get("source_code") or "—"
             )
+            top_bottom_signature = (
+                row["decision_engine_v2_top_bottom_status"],
+                row["decision_engine_v2_top_bottom_long_state"],
+                row["decision_engine_v2_top_bottom_long_trigger_time_ms"],
+                row["decision_engine_v2_top_bottom_long_confirmation_time_ms"],
+                row["decision_engine_v2_top_bottom_short_state"],
+                row["decision_engine_v2_top_bottom_short_trigger_time_ms"],
+                row["decision_engine_v2_top_bottom_short_confirmation_time_ms"],
+            )
+            if top_bottom_signature != previous_signatures.get("top_bottom_recognition"):
+                details = []
+                for watch_side in ("LONG", "SHORT"):
+                    watch = top_bottom_sides.get(watch_side) or {}
+                    state = str(watch.get("state") or "UNKNOWN")
+                    if state not in {"NO_RECENT_CLOSED_15M_FAILURE_EVENT", "UNKNOWN"}:
+                        details.append(
+                            f"{watch_side} {state} · event {watch.get('event_time_ms')} · "
+                            f"micro-edge {watch.get('micro_edge')} · trigger {watch.get('trigger_time_ms')} · "
+                            f"15M confirmation {watch.get('confirmation_time_ms')}"
+                        )
+                if details or top_bottom.get("status") not in {"NO_RECENT_EVENT", "INSUFFICIENT_DATA"}:
+                    events.append({
+                        "event_type": "TOP_BOTTOM_RECOGNITION_SHADOW",
+                        "time_utc": row["time_utc"],
+                        "price": row["price"],
+                        "direction": (
+                            "LONG" if (top_bottom_sides.get("LONG") or {}).get("state") in {
+                                "EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE", "CONFIRMED"
+                            } else
+                            "SHORT" if (top_bottom_sides.get("SHORT") or {}).get("state") in {
+                                "EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE", "CONFIRMED"
+                            } else "UNRESOLVED"
+                        ),
+                        "state": top_bottom.get("status", "UNKNOWN"),
+                        "diagnostic_only": True,
+                        "affects_entry_authority": False,
+                        "details": " | ".join(details) or "No active top/bottom candidate.",
+                    })
+                previous_signatures["top_bottom_recognition"] = top_bottom_signature
             v2_signature = (
                 row["decision_engine_v2_state"],
                 row["decision_engine_v2_reversal_long_state"],
                 row["decision_engine_v2_reversal_short_state"],
                 row["decision_engine_v2_breakout_state"],
+                top_bottom_signature,
                 resolver_state,
             )
             if v2_signature != previous_signatures.get("decision_engine_v2"):
