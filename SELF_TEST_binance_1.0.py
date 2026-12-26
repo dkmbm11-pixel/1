@@ -202,7 +202,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertIn("def inspect_database_inventory", MARKET_DB.__file__ and Path(MARKET_DB.__file__).read_text(encoding="utf-8"))
 
         self.assertIn(
-            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import','class App:','def main():','def _summarize_top_bottom_recognition_shadow','data-event-category="TOP_BOTTOM"','TOP/BOTTOM SHADOW · DIAGNOSTIC ONLY:')",
+            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import','class App:','def main():','def _summarize_top_bottom_recognition_shadow','data-event-category=\"TOP_BOTTOM\"','TOP/BOTTOM SHADOW')",
             updater,
         )
         self.assertIn("Get-CimInstance -ClassName Win32_Process", updater)
