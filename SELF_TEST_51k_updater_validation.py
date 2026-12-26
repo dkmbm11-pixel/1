@@ -68,8 +68,8 @@ def main() -> None:
     missing_from_repair = sorted(marker for marker in repair_markers if marker not in repair)
     if missing_from_repair:
         raise SystemExit("FAIL: repair-helper markers absent from downloaded source: " + ", ".join(missing_from_repair))
-    if "BTCUSDT_51K_REVERSAL_AUDIT_1.1_LOCAL_ONLY" in repair:
-        raise SystemExit("FAIL: repair helper contains an obsolete 1.1 version pin")
+    if "BTCUSDT_51K_REVERSAL_AUDIT_1.1_LOCAL_ONLY" not in repair:
+        raise SystemExit("FAIL: repair helper does not reject the obsolete 1.1 updater source")
 
     if "build_51k_reversal_audit.py" not in launcher:
         raise SystemExit("FAIL: local launcher does not call the audit builder")
