@@ -1,4 +1,4 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.1
+# BTCUSDT — General Top/Bottom Recognition System v0.2
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
@@ -73,8 +73,45 @@ To claim accuracy, the next validation set must include:
 
 Report precision, recall, false-alert rate, lead time to local extreme, MAE, MFE, TP1/TP2 rate and ambiguous OHLC rate separately. Keep the sample-size warning visible.
 
-## 6. Current conclusion
+
+## 6. Rechecked 1M execution-path measurements
+
+The 480 post-Entry 1M candles embedded in the Selected-7 chart were independently re-read for these three cases. Times are UTC; target/stop outcomes are first OHLC touches, not verified exchange fills.
+
+| Case | Entry / SL | TP1 first touch | TP2 first touch | SL touch | MAE | MFE |
+|---|---:|---|---|---|---:|---:|
+| 05 Dec LONG | 42,427.39 / 41,204.76 | Not reached | Not reached | No | 0.4585R | 2.1036R |
+| 10 Dec SHORT | 47,385.39 / 47,624.51 | 11 Dec 00:26:59.999 | 11 Dec 03:01:59.999 | No | 0.6278R | 4.2836R |
+| 16 Dec LONG | 43,028.97 / 42,434.54 | 17 Dec 00:35:59.999 | 17 Dec 01:37:59.999 | No | 0.0000R adverse (the lowest wick remained above Entry) | 3.9364R |
+
+The 05 Dec 8h path reached a maximum high of 44,999.3, below TP1 at 45,399.9; it is a detected reversal candidate with favorable excursion, but not a TP1 trade. The 10 Dec and 16 Dec paths touched TP2 after TP1. These distinctions must remain separate in system scoring: detecting a turning area is not the same as producing a completed profitable trade.
+
+### 6.1 System output contract (research prototype)
+
+Every candidate should emit an auditable record rather than one opaque score:
+
+- location_state: WATCH / NOT_IN_ZONE, with reference level, swing source and volatility-normalized distance.
+- failure_type: SWEEP_RECLAIM / FAILED_BREAKOUT / FAILED_RETEST / EXHAUSTION_REJECTION / NONE.
+- failure_time: first timestamp the closed-candle evidence is knowable.
+- control_shift_state: UNCONFIRMED / CONFIRMED, with timeframe, broken structure edge and close timestamp.
+- entry_state: NOT_READY / NEXT_BAR_ENTRY / PULLBACK_TOUCHED / EXPIRED.
+- invalidation_price: structural failure boundary, frozen at entry.
+- context_snapshot: existing OI/OI Delta, Funding, Spot/Futures CVD proxy, Taker Delta and Top Trader values as-of the decision timestamp. Context modifies confidence; it cannot independently create or veto a price-structure event.
+- outcome: MAE, MFE, TP1/TP2/Stop first-touch times, ambiguous OHLC status and bars-to-event/entry.
+
+### 6.2 Adaptation without a single rigid pattern
+
+The common detector is the state sequence Location → Failure → Control Shift → Entry → Management. The failure_type is a branch, not a mandatory checklist: a candidate may use a sweep-reclaim, failed breakout, failed retest or exhaustion/rejection. The control-shift test must be defined relative to the local structure edge for that branch; do not require every reversal to print the same lower-high / higher-low or immediate 1M break.
+
+Use a two-speed output:
+- Early candidate: location + one closed-candle failure signature. It warns that a reversal may be forming; it is not automatically an Entry.
+- Confirmed candidate: failure plus a closed-candle control shift. Entry is only issued on the next eligible bar or an actually touched pullback zone.
+- Expired / invalidated: price closes back through the structural invalidation boundary, or the opportunity moves beyond the defined entry zone.
+
+Thresholds should be normalized by ATR / local swing range and calibrated only on training dates. Do not tune each case independently.
+
+## 7. Current conclusion
 
 The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The three requested cases support this as a useful research architecture, but not yet as a validated strategy or replacement for Engine V2.0.2.
 
-No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only.
+No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.2 adds a clearer output contract and rechecked 1M path measurements; it is not a production detector.
