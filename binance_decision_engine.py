@@ -54,7 +54,6 @@ def _bars(values, as_of_ms=None):
         except (TypeError, ValueError, OverflowError):
             continue
         candle = {
-            "open_time_ms": open_time,
             "open": _num(item.get("open")),
             "high": _num(item.get("high")),
             "low": _num(item.get("low")),
@@ -62,6 +61,8 @@ def _bars(values, as_of_ms=None):
             "volume": _num(item.get("volume"), 0.0),
             "close_time_ms": close_time,
         }
+        if open_time is not None:
+            candle["open_time_ms"] = open_time
         o, h, low, c, volume = (
             candle["open"], candle["high"], candle["low"],
             candle["close"], candle["volume"],
