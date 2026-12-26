@@ -46,6 +46,39 @@ def finite(value: Any) -> float | None:
         return None
 
 
+def range_location_context(fifteen: dict[int, dict[str, Any]], event_ms: int,
+                           side: str, extreme: float) -> dict[str, Any]:
+    """No-lookahead location diagnostics from fully closed bars before the event."""
+    result: dict[str, Any] = {}
+    ordered = sorted((close_ms, bar) for close_ms, bar in fifteen.items()
+                     if close_ms < event_ms)
+    for label, count in (("4h", 16), ("24h", 96)):
+        window = ordered[-count:]
+        if len(window) != count:
+            result[label] = None
+            continue
+        closes = [int(x[0]) for x in window]
+        if any(b - a != INTERVAL_15M for a, b in zip(closes, closes[1:])):
+            result[label] = None
+            continue
+        high = max(float(bar["high"]) for _, bar in window)
+        low = min(float(bar["low"]) for _, bar in window)
+        span = high - low
+        if span <= 0:
+            result[label] = None
+            continue
+        percentile = (float(extreme) - low) / span
+        aligned = percentile >= 0.80 if side == "SHORT" else percentile <= 0.20
+        result[label] = {
+            "prior_high": high, "prior_low": low,
+            "extreme_range_percentile": round(percentile, 4),
+            "directional_edge_20pct": bool(aligned),
+            "window_bars": count,
+            "window_end_before_event": closes[-1],
+        }
+    return result
+
+
 def load_replay(path: Path, start_ms: int, event_end_ms: int, data_end_ms: int):
     rows: dict[int, dict[str, Any]] = {}
     events: dict[tuple[str, int, str], dict[str, Any]] = {}
@@ -203,8 +236,10 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
 
         snap = watch.snapshot()
         transitions[snap["state"]] += 1
+        location_context = range_location_context(fifteen, event_ms, side, extreme)
         outcomes.append({
             "side": side, "event_time_ms": event_ms, "event_type": event_type,
+            "prior_range_location": location_context,
             "event_extreme": extreme, "candidate_edge_1m": edge,
             "final_state": snap["state"], "reason": snap["reason"],
             "trigger_time_ms": snap["trigger_time_ms"],
@@ -229,8 +264,21 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
                 "missing_minutes": (int(cur["open_time_ms"]) -
                                     int(prev["open_time_ms"])) // INTERVAL_1M - 1,
             })
+    location_available = [x for x in outcomes if x.get("prior_range_location")]
+    def edge_count(label: str) -> int:
+        return sum(1 for x in location_available
+                   if x["prior_range_location"].get(label)
+                   and x["prior_range_location"][label]["directional_edge_20pct"])
     summary = {
         "symbol": "BTCUSDT", "market": "USD-M FUTURES",
+        "location_diagnostics": {
+            "purpose": "diagnostic only; not an Entry filter and not used by the live engine",
+            "episodes_with_context": len(location_available),
+            "episodes_total": len(outcomes),
+            "directional_edge_20pct_4h": edge_count("4h"),
+            "directional_edge_20pct_24h": edge_count("24h"),
+            "definition": "SHORT extreme in top 20% or LONG extreme in bottom 20% of the prior closed-bar range; event candle and future bars excluded",
+        },
         "start_time_ms": start_ms, "end_time_ms": end_ms,
         "horizon_hours": horizon_hours,
         "replay_15m_rows": len(replay_15m),
