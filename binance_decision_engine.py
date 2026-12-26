@@ -16,7 +16,7 @@ except Exception:
     _ReversalWatch = None
 
 ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
-ENGINE_VERSION = "2.0.4"
+ENGINE_VERSION = "2.0.5"
 MIN_EXECUTABLE_RR = 1.50
 TARGET_POLICY = "STRUCTURAL_OR_LIQUIDITY_TARGET_REQUIRED_FOR_ENTRY_R_MULTIPLE_FALLBACK_WATCH_ONLY"
 TIMEFRAMES = ("15m", "1h", "4h", "1d")
@@ -305,6 +305,97 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
                 ),
                 "breakout_attempt_time_ms": breakout.get("close_time_ms"),
             }
+        # Third branch: exhaustion rejection after a fresh local extreme.
+        # The extreme candle is NOT timestamped as an event until a distinct,
+        # later closed candle confirms rejection. This prevents lookahead/backdating.
+        if index < 26:
+            continue
+        extreme = candles[index - 1]
+        prior_extreme_window = candles[max(0, index - 9):index - 1]
+        if len(prior_extreme_window) < 6:
+            continue
+        extreme_atr = _atr(candles[:index]) or price * 0.0015
+        extreme_threshold = max(extreme_atr * 0.025, price * 0.00005)
+        extreme_span = max(float(extreme["high"]) - float(extreme["low"]), 1e-9)
+        rejection_body = abs(float(candle["close"]) - float(candle["open"]))
+        rejection_span = max(float(candle["high"]) - float(candle["low"]), 1e-9)
+        if side == "SHORT":
+            prior_extreme = max(float(item["high"]) for item in prior_extreme_window)
+            upper_wick = float(extreme["high"]) - max(
+                float(extreme["open"]), float(extreme["close"]),
+            )
+            extreme_close_position = (
+                float(extreme["close"]) - float(extreme["low"])
+            ) / extreme_span
+            fresh_extreme = float(extreme["high"]) > prior_extreme + extreme_threshold
+            wick_exhaustion = upper_wick >= max(
+                extreme_span * 0.20, extreme_atr * 0.08,
+            )
+            lower_high = float(candle["high"]) < float(extreme["high"]) - extreme_threshold
+            rejection_close = (
+                float(candle["close"]) < float(extreme["close"]) - extreme_threshold * 0.50
+            )
+            directional_body = (
+                float(candle["close"]) < float(candle["open"])
+                and rejection_body >= max(rejection_span * 0.45, extreme_atr * 0.10)
+            )
+            close_at_rejection_side = (
+                (float(candle["high"]) - float(candle["close"])) / rejection_span >= 0.65
+            )
+            if (
+                fresh_extreme and wick_exhaustion and extreme_close_position <= 0.80
+                and lower_high and rejection_close and directional_body
+                and close_at_rejection_side
+            ):
+                return {
+                    "index": index,
+                    "age_15m_bars": len(candles) - 1 - index,
+                    "event_time_ms": candle.get("close_time_ms"),
+                    "event_extreme": float(extreme["high"]),
+                    "reference": prior_extreme,
+                    "wick": upper_wick,
+                    "atr_at_event": atr_event,
+                    "event_type": "BEARISH_EXHAUSTION_REJECTION",
+                    "extreme_candle_time_ms": extreme.get("close_time_ms"),
+                }
+        else:
+            prior_extreme = min(float(item["low"]) for item in prior_extreme_window)
+            lower_wick = min(float(extreme["open"]), float(extreme["close"])) - float(extreme["low"])
+            extreme_close_position = (
+                float(extreme["close"]) - float(extreme["low"])
+            ) / extreme_span
+            fresh_extreme = float(extreme["low"]) < prior_extreme - extreme_threshold
+            wick_exhaustion = lower_wick >= max(
+                extreme_span * 0.20, extreme_atr * 0.08,
+            )
+            higher_low = float(candle["low"]) > float(extreme["low"]) + extreme_threshold
+            rejection_close = (
+                float(candle["close"]) > float(extreme["close"]) + extreme_threshold * 0.50
+            )
+            directional_body = (
+                float(candle["close"]) > float(candle["open"])
+                and rejection_body >= max(rejection_span * 0.45, extreme_atr * 0.10)
+            )
+            close_at_rejection_side = (
+                (float(candle["close"]) - float(candle["low"])) / rejection_span >= 0.65
+            )
+            if (
+                fresh_extreme and wick_exhaustion and extreme_close_position >= 0.20
+                and higher_low and rejection_close and directional_body
+                and close_at_rejection_side
+            ):
+                return {
+                    "index": index,
+                    "age_15m_bars": len(candles) - 1 - index,
+                    "event_time_ms": candle.get("close_time_ms"),
+                    "event_extreme": float(extreme["low"]),
+                    "reference": prior_extreme,
+                    "wick": lower_wick,
+                    "atr_at_event": atr_event,
+                    "event_type": "BULLISH_EXHAUSTION_REJECTION",
+                    "extreme_candle_time_ms": extreme.get("close_time_ms"),
+                }
+
     return None
 
 
