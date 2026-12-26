@@ -265,7 +265,7 @@ def run_self_test() -> dict[str, str]:
     tests: dict[str, str] = {}
 
     # 51k: 1M close below 50,916.9, then 15M close at 50,651 accepts.
-    t = 1_000_000
+    t = 900_000
     w = ReversalWatch("51k-A", "SHORT", t - 5*60_000, 51_104.4,
                       planned_entry=50_817.3, original_stop=51_250.0)
     p = _bar(t, 50_950, 50_980, 50_916.9, 50_940)
@@ -279,7 +279,7 @@ def run_self_test() -> dict[str, str]:
     tests["51k_micro_break_then_15m_acceptance"] = "PASS"
 
     # 09-Dec control: a close below 48,504 is reclaimed; 15M closes back above.
-    t = 2_000_000
+    t = 1_800_000
     w = ReversalWatch("09dec-fail", "SHORT", t-10*60_000, 48_750.0,
                       candidate_edge=48_504.0, planned_entry=48_481.53, original_stop=48_704.06)
     p = _bar(t, 48_520, 48_530, 48_504, 48_515)
@@ -297,7 +297,7 @@ def run_self_test() -> dict[str, str]:
     tests["09dec_reclaim_blocks_false_confirmation"] = "PASS"
 
     # 05-Dec style: modestly adverse first 15M close stays pending; next accepts.
-    t = 3_000_000
+    t = 2_700_000
     w = ReversalWatch("05dec-pending", "LONG", t-5*60_000, 41_420.0,
                       candidate_edge=42_430.0, planned_entry=42_427.39, original_stop=41_204.76)
     p = _bar(t, 42_180, 42_200, 42_100, 42_180)
@@ -311,7 +311,7 @@ def run_self_test() -> dict[str, str]:
     tests["05dec_pending_then_acceptance"] = "PASS"
 
     # LONG mirror.
-    t = 4_000_000
+    t = 3_600_000
     w = ReversalWatch("long-mirror", "LONG", t-5*60_000, 42_488.8)
     p = _bar(t, 42_600, 42_650, 42_550, 42_610)
     s = _bar(t+60_000, 42_610, 42_700, 42_590, 42_680)
@@ -330,7 +330,7 @@ def run_self_test() -> dict[str, str]:
     tests["same_episode_duplicate_guard"] = "PASS"
 
     # Closed-candle, duplicate and missing-minute guards.
-    t = 5_000_000
+    t = 5_400_000
     w = ReversalWatch("integrity", "SHORT", t-1, 100)
     b = _bar(t, 99, 100, 98, 99)
     try:
@@ -347,6 +347,18 @@ def run_self_test() -> dict[str, str]:
     gap = _bar(t+120_000, 98, 99, 97, 98)
     assert w.process_1m(gap, gap["close_time_ms"]+1)["state"] == "DATA_GAP"
     tests["data_integrity_guards"] = "PASS"
+
+    # Seed the last closed 15M boundary; skipping the next 15M candle must block confirmation.
+    t = 7_200_000
+    gap15 = ReversalWatch("gap15", "SHORT", t-10*60_000, 100.0,
+                          last_15m_close_ms=t-1)
+    p = _bar(t+60_000, 99, 99.5, 98.5, 99)
+    s = _bar(t+120_000, 99, 99.2, 97.0, 97.5)
+    gap15.process_1m(p, p["close_time_ms"]+1)
+    gap15.process_1m(s, s["close_time_ms"]+1)
+    skipped_m15 = _bar(t+900_000, 97.5, 98, 96, 97, 15*60_000)
+    assert gap15.process_15m(skipped_m15, skipped_m15["close_time_ms"]+1)["state"] == "DATA_GAP"
+    tests["missing_15m_guard"] = "PASS"
     return tests
 
 
