@@ -515,6 +515,7 @@ def _top_bottom_recognition_shadow(candles15, candles1m, analysis_as_of_ms, minu
             "side": side,
             "event_type": event["event_type"],
             "event_time_ms": event_time,
+            "extreme_candle_time_ms": event.get("extreme_candle_time_ms"),
             "event_age_15m_bars": event["age_15m_bars"],
             "event_reference": round(float(event["reference"]), 8),
             "event_extreme": round(float(event["event_extreme"]), 8),
