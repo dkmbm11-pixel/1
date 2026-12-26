@@ -630,6 +630,8 @@ def build_decision_summary_fallback(report) -> str:
     selected = decision.get("selected") or {}
     plan = selected.get("plan") or {}
     reversal = v2.get("reversal") or {}
+    top_bottom = v2.get("top_bottom_recognition") or {}
+    top_bottom_sides = top_bottom.get("sides") or {}
 
     def value(item, key, default="—"):
         result = item.get(key) if isinstance(item, dict) else None
@@ -654,6 +656,17 @@ def build_decision_summary_fallback(report) -> str:
             f"{side} · {value(lane, 'state', 'WAIT_SWEEP')} · "
             f"score {value(lane, 'score', 0)}/100 · zone {value(lane, 'level')} · "
             f"trigger {value(lane, 'trigger')} · invalidation {value(lane, 'invalidation')}"
+        )
+    lines.append(
+        "TOP/BOTTOM MICRO WATCH · " + str(value(top_bottom, "status", "INSUFFICIENT_DATA"))
+    )
+    for side in ("LONG", "SHORT"):
+        watch = top_bottom_sides.get(side) or {}
+        lines.append(
+            f"{side} · {value(watch, 'state', 'NO_RECENT_EVENT')} · "
+            f"micro-edge {value(watch, 'micro_edge')} · "
+            f"trigger-ms {value(watch, 'trigger_time_ms')} · "
+            f"15M-confirm-ms {value(watch, 'confirmation_time_ms')}"
         )
     lines.extend([
         "ENTRY DECISION · " + str(value(decision, "state", "WAIT_NO_VALID_ENTRY")),
@@ -3252,6 +3265,9 @@ class OHLCDataProvider:
     BASE_URLS = ("https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com")
     REQUIRED_INTERVALS = ("15m", "1h", "4h")
     CONFIG = {
+        # Optional 1M execution stream powers diagnostic top/bottom recognition only.
+        # Missing 1M data never blocks the existing 15M/1H/4H Entry engine.
+        "1m":  {"limit": 180, "minimum": 60, "interval_ms": 60 * 1000, "max_lag_ms": 5 * 60 * 1000},
         "15m": {"limit": 150, "minimum": 80, "interval_ms": 15 * 60 * 1000, "max_lag_ms": 25 * 60 * 1000},
         "1h":  {"limit": 120, "minimum": 60, "interval_ms": 60 * 60 * 1000, "max_lag_ms": 90 * 60 * 1000},
         "4h":  {"limit": 90,  "minimum": 40, "interval_ms": 4 * 60 * 60 * 1000, "max_lag_ms": 5 * 60 * 60 * 1000},
@@ -5513,17 +5529,24 @@ class BTCAnalysisEngine:
             )
             v2_frames = {
                 tf: ((ohlc_context.get("timeframes") or {}).get(tf) or {}).get("candles") or []
-                for tf in ("15m", "1h", "4h", "1d")
+                for tf in ("1m", "15m", "1h", "4h", "1d")
             }
             v2_stamp = max(
                 (int(item.get("close_time_ms") or 0) for item in v2_frames["15m"]),
                 default=None,
+            )
+            # The recognition shadow is allowed to see closed 1M bars after the
+            # latest 15M close; the 15M/1H/4H structures remain capped at v2_stamp.
+            minute_v2_stamp = max(
+                (int(item.get("close_time_ms") or 0) for item in v2_frames["1m"]),
+                default=v2_stamp,
             )
             major_wave_context_v2 = HistoricalReplayEngine._build_4h_multilayer_swing_map(
                 v2_frames.get("4h") or [], cls, as_of_ms=v2_stamp,
             )
             v2_result = DecisionEngineV2.analyze({
                 "as_of_ms": v2_stamp,
+                "minute_as_of_ms": minute_v2_stamp,
                 "price": execution_price_v2,
                 "major_wave_context": major_wave_context_v2,
                 "live_quote_valid": live_quote_valid_v2,
