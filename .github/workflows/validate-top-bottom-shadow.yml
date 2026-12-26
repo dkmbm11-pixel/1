@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "top_bottom_detector_shadow.py"
+      - "audit_top_bottom_shadow.py"
+      - "SELF_TEST_top_bottom_shadow.py"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -29,3 +31,5 @@ jobs:
 
       - name: Run deterministic no-lookahead and data-integrity tests
         run: python top_bottom_detector_shadow.py
+      - name: Run chronological SQLite/CSV integration test
+        run: python SELF_TEST_top_bottom_shadow.py
