@@ -106,6 +106,7 @@ def run():
         assert report["episodes"][0]["final_state"] == "CONFIRMED", report["episodes"][0]
         assert report["episodes"][0]["trigger_time_ms"] == 959_999, report["episodes"][0]
         assert report["episodes"][0]["confirmation_time_ms"] == 1_799_999, report["episodes"][0]
+        assert report["location_diagnostics"]["episodes_with_context"] == 0, report["location_diagnostics"]
         print("chronological_shadow_audit_integration: PASS")
 
 
