@@ -311,7 +311,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
             "open_time_ms": acceptance_open,
             "close_time_ms": acceptance_open + interval_15m - 1,
             "open": reference - 0.50,
-            "high": reference + 0.60,
+            "high": reference - 0.10,
             "low": reference - 1.50,
             "close": reference - 1.20,
             "volume": 300.0,
