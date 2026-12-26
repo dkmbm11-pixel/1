@@ -1,12 +1,12 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.10
+# BTCUSDT — General Top/Bottom Recognition System v0.11
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
 - Selected-7 execution-path cases: 2026-12-05 LONG bottom, later 47.4k SHORT setup (2026-12-10 UTC / 2026-12-11 Vietnam time), 2026-12-16 LONG bottom.\n- Separate 10 Dec Vietnam-local top audit: 51,104.4 USD at 2026-12-09 17:11 UTC / 2026-12-10 00:11 ICT; source: `BTCUSDT_51K_REVERSAL_AUDIT.html`.
 - Source chart: `BTCUSDT_TOP_BOTTOM_7_SETUP.html`
-- Shadow detector: `top_bottom_detector_shadow.py`; first connected as a diagnostic-only module in Decision Engine V2.0.3, with the failed-breakout/reclaim branch added in V2.0.4.
+- Shadow detector: `top_bottom_detector_shadow.py`; first connected as a diagnostic-only module in Decision Engine V2.0.3, with failed-breakout/reclaim in V2.0.4 and two-candle exhaustion-rejection in V2.0.5.
 - Source schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
-- Original Selected-7 source Replay snapshot: Binance Decision Engine V2.0.2. Section 8 documents the later V2.0.4 diagnostic-only integration; original Entry authority is unchanged.
+- Original Selected-7 source Replay snapshot: Binance Decision Engine V2.0.2. Sections 8–9 document the later V2.0.4–V2.0.5 diagnostic-only integration; original Entry authority is unchanged.
 - No-lookahead policy: a state can only be emitted after its source candle is closed; Entry is the next eligible candle / observed pullback touch, never the signal candle's intrabar hindsight.
 
 ## 1. Objective
@@ -257,12 +257,43 @@ The output declares \`diagnostic_only=true\`, \`affects_candidate_eligibility=fa
 - The breakout attempt candle is excluded from the swing-reference calculation, so the reference must already be confirmed before the attempted break.
 - The episode timestamp is the later reclaim/rejection candle close. The earlier breakout candle is retained as `breakout_attempt_time_ms`; it is not retroactively treated as the trigger or an Entry.
 - LONG uses failed downside break + reclaim above the prior swing low; SHORT uses failed upside break + reclaim below the prior swing high. The existing 1M micro-break and later 15M acceptance sequence remains unchanged.
-- Implemented event branches are `SWEEP_RECLAIM` (Spring / UTAD) and `FAILED_BREAKOUT_RECLAIM` (distinct breakout close followed by later rejection close). This is not yet a complete exhaustion/retest taxonomy: independent exhaustion-rejection and failed-retest branches remain unimplemented until they have explicit closed-candle definitions and separate false-positive controls.
+- Implemented event branches are `SWEEP_RECLAIM` (Spring / UTAD), `FAILED_BREAKOUT_RECLAIM` (distinct breakout close followed by later rejection close), and, since V2.0.5, `EXHAUSTION_REJECTION` (a fresh extreme candle followed by a distinct closed-15M rejection candle).
+- Independent failed-retest remains unimplemented; it needs its own closed-candle definition and false-positive controls.
 ### 9.7 Version, validation and deployment state
 
-- Decision Engine source version: `2.0.4`.
-- Main application now loads optional closed 1M candles for Live Analysis and consumes 1M candles causally in Replay. The Replay summary deduplicates shadow episodes and retains event type, event/trigger/confirmation times, micro-edge, data-gap state and 1M coverage.
-- Full Binance 1.0 regression: **454/454 PASS** in GitHub Actions runs #807 and #808.
-- Updater and 51k updater validation passed in runs #10 and #12. The updater requires Engine `2.0.4` and the Replay top/bottom audit markers; the startup bootstrap also rejects older companion Engine modules.
-- GitHub source is updated; this does not update the user's Windows installation or private SQLite archive. A local updater run followed by the selected-seven Replay remains required.
-- No real selected-seven Replay result is claimed from CI. No live AUTO, order execution, or authoritative Entry/SL/TP path is changed.
+- Decision Engine source version: `2.0.5`.
+- Main application loads optional closed 1M candles for Live Analysis and consumes 1M candles causally in Replay. Replay exports both the extreme-candle timestamp and the later rejection-event timestamp, as well as 1M trigger, later 15M confirmation, micro-edge, data-gap state and 1M coverage.
+- Full Binance 1.0 regression: **458/458 PASS** in GitHub Actions run #820 on 2026-12-26. The four additional tests cover SHORT exhaustion, LONG exhaustion, the exact 51k 15M OHLC precedence fixture, and exhaustion → 1M micro-break → later 15M acceptance.
+- Updater and 51k updater validation passed in GitHub Actions runs #15 and #17. The updater and startup bootstrap now require Engine `2.0.5`.
+- CI validates code and deterministic fixtures only. It does not access the private/local Binance Vision SQLite archive or update the user's Windows installation.
+- The saved latest Selected-7 Replay/CSV/JSON is still the earlier V2.0.4 result set; V2.0.5 must be installed locally and replayed against the local 1M archive before claiming market replay effectiveness.
+- No live AUTO, order execution, shadow-derived Entry, or authoritative Entry/SL/TP path is changed.
+
+
+### 9.8 V2.0.5 two-candle exhaustion-rejection branch — diagnostic only
+
+The selected 51k audit showed a concrete weakness in the earlier shadow: a 15M UTAD/reclaim event could trigger and confirm too early, then be invalidated when price printed the final high. A second event could then be frozen around a later lower-high candle rather than the actual extreme. V2.0.5 adds a separate exhaustion-rejection branch so the final extreme can be retained without backdating a signal.
+
+**SHORT / top sequence**
+
+1. A fully closed 15M candle makes a fresh high beyond the preceding rolling 8-bar high by an adaptive threshold of at least 2.5% of 15M ATR or 0.005% of price.
+2. That extreme candle must show an upper exhaustion wick of at least 20% of its full range and at least 8% of ATR; its close cannot be pinned too near the high.
+3. A distinct later closed 15M candle must form a lower high, close directionally below the extreme candle close by at least half the adaptive threshold, have a meaningful bearish body (at least 45% of its own range and 10% ATR), and close in the lower 35% of its range.
+4. Only when that later rejection candle closes is `BEARISH_EXHAUSTION_REJECTION` emitted. The prior extreme candle's close timestamp is retained separately as `extreme_candle_time_ms`; the event timestamp is the later rejection close.
+
+**LONG / bottom sequence** mirrors the same conditions: a fresh low, lower exhaustion wick, then a distinct higher-low rejection candle with a strong bullish close. It emits `BULLISH_EXHAUSTION_REJECTION` only after that second candle is closed.
+
+**False-positive protection and execution sequence**
+
+- If the extreme candle itself already qualifies as a valid same-candle Spring/UTAD sweep-reclaim against a prior confirmed pivot, do not relabel its following candle as a separate exhaustion event.
+- Exhaustion is evaluated before the single-candle sweep/reclaim and failed-breakout branches so the later lower-high/higher-low candle cannot steal the earlier extreme as the frozen top/bottom. The explicit overlap guard preserves an already-valid Spring/UTAD event.
+- Once emitted, exhaustion uses the existing shadow sequence unchanged: subsequent closed 1M micro-break → later closed 15M acceptance → earliest theoretical eligibility is the next 1M candle after that confirmation close. A 1M break alone remains an early warning, not an Entry.
+- Missing/out-of-order minutes, stale streams, invalid bars and 15M gaps remain fail-closed. No trigger or confirmation is inferred across a gap.
+
+**Tests and limitations**
+
+- CI run #820 passed **458/458** regression tests. New fixtures include the 51,104.4 peak followed by the 51,008.9 lower-high rejection candle. The fixture asserts that the event keeps the earlier 51,104.4 extreme while the event timestamp remains the later closed rejection candle.
+- This exact OHLC fixture validates branch ordering and no-backdating; it is not a full historical 1M re-run of the real 51k market path.
+- The current saved 51k HTML A/B entries remain retrospective 1M path hypotheses. They are not generated by V2.0.5 and are not verified fills.
+- Full local Selected-7 Replay and the 51k minute-by-minute audit under V2.0.5 are still required. The local Binance Vision archive is not accessible to GitHub CI.
+- This V2.0.5 addition remains research/diagnostic only: no Entry, Stop, TP, candidate eligibility, candidate priority, AUTO or live order authority is changed.
