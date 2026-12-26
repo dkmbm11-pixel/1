@@ -27,8 +27,8 @@ FOUR_HOURS_MS = 4 * 60 * 60 * 1000
 FIFTEEN_MINUTES_MS = 15 * 60 * 1000
 EIGHT_HOURS_MS = 8 * 60 * 60 * 1000
 
-# One representative setup per probable episode, except the pre-03-Dec group
-# intentionally retains its distinct clean TP1/TP2-winning episodes.
+# Current comparison scope: five retained setups only. 09-Dec and 10-Dec
+# SHORT episodes are excluded from this research cohort by user instruction.
 SELECTED = (
     {
         "setup_id": "REVERSAL:LONG:1796477399999",
@@ -36,20 +36,6 @@ SELECTED = (
         "selection_reason": "Earliest/lower Entry of the two candidates in one probable reversal episode; outcome remains unresolved within the 8H observation horizon.",
         "expected_side": "LONG",
         "date_policy": "2026-12-05",
-    },
-    {
-        "setup_id": "REVERSAL:SHORT:1796813999999",
-        "group": "SHORT · 09 DEC 2026 UTC",
-        "selection_reason": "Reversal candidate selected over the same-day Trend candidate; preserve the observed Stop-before-TP1 outcome visibly.",
-        "expected_side": "SHORT",
-        "date_policy": "2026-12-09",
-    },
-    {
-        "setup_id": "REVERSAL:SHORT:1796934599999",
-        "group": "SHORT · 10 DEC 2026 UTC",
-        "selection_reason": "Best of the repeated Early candidates in the same reversal episode: TP2 reached and higher candidate-time R/R than the earlier duplicate.",
-        "expected_side": "SHORT",
-        "date_policy": "2026-12-10",
     },
     {
         "setup_id": "REVERSAL:SHORT:1795768199999",
@@ -267,7 +253,7 @@ def _selected_audit(selected, total_case_count, candle_count):
         "verified_fill_count": sum(1 for item in selected if item["case"].get("verified_fill") is True),
         "entry_price_policy": "PERSISTED estimated_fill_price CONSERVATIVE OHLC PROXY; never described as verified exchange fill",
         "outcome_policy": "Historical closed-1M OHLC outcomes are shown as TP2, TP1-only, Stop-before-TP1 or unresolved. Planned TP/SL levels remain visible even when not reached.",
-        "date_scope_policy": "Only the seven explicit setup IDs in SELECTED are plotted. No other Replay setup or calendar-day candle window is included.",
+        "date_scope_policy": "Only the five explicit setup IDs in SELECTED are plotted. The 09-Dec and 10-Dec SHORT setups are excluded from this cohort. No other Replay setup or calendar-day candle window is included.",
         "selected_cases": rows,
         "scope_note": (
             "This chart is a curated historical review view, not a live signal or proof of executable fills. "
@@ -291,7 +277,7 @@ def build_svg(selected, candles):
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-labelledby="chartTitle chartDesc">',
         '<title id="chartTitle">BTCUSDT · selected historical Entry setups only</title>',
-        '<desc id="chartDesc">Filtered 4H candlestick panels showing only the seven selected setups, their estimated Entry, planned Stop and TP levels, and recorded outcomes.</desc>',
+        '<desc id="chartDesc">Filtered 4H candlestick panels showing only the five selected setups, their estimated Entry, planned Stop and TP levels, and recorded outcomes.</desc>',
         '<rect width="100%" height="100%" fill="#0b1728"/>',
         '<text x="105" y="42" fill="#f1f5f9" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700">BTCUSDT Replay · Selected Entry Setups Only</text>',
         f'<text x="105" y="69" fill="#9fb0c5" font-family="Segoe UI,Arial,sans-serif" font-size="14">{len(selected)} selected entries · 4H candles · UTC · other setup dates excluded</text>',
@@ -480,7 +466,7 @@ def build_svg(selected, candles):
         x += 300
 
     note = (
-        "Only the seven selected setup IDs are shown; all other setups and date windows are excluded. "
+        "Only the five selected setup IDs are shown; 09-Dec and 10-Dec SHORT setups are excluded. "
         "Entry is the estimated conservative OHLC fill proxy, not a verified exchange fill. "
         "TP1/TP2/Stop markers are recorded closed-1M OHLC outcomes; unmarked TP/SL lines are planned levels. "
         "No live-entry instruction. Verified exchange fills: 0."
@@ -496,8 +482,11 @@ def build_svg(selected, candles):
 
 def _self_test():
     ids = [item["setup_id"] for item in SELECTED]
-    assert len(ids) == len(set(ids)) == 7
+    assert len(ids) == len(set(ids)) == 5
     assert sum(1 for item in SELECTED if item["date_policy"] == "BEFORE_2026-12-03") == 3
+    assert "REVERSAL:SHORT:1796813999999" not in ids
+    assert "REVERSAL:SHORT:1796934599999" not in ids
+    assert {item["date_policy"] for item in SELECTED}.isdisjoint({"2026-12-09", "2026-12-10"})
     assert _outcome_label({"outcome": "TP2_REACHED_AFTER_TP1"}) == "TP2 REACHED"
     assert _outcome_label({"outcome": "STOP_BEFORE_TP1"}) == "STOP BEFORE TP1"
     assert _outcome_label({"outcome": "ENTRY_ZONE_TOUCHED_ESTIMATED_NO_TP1_OR_SL_WITHIN_HORIZON"}) == "UNRESOLVED · NO TP/SL IN 8H"
