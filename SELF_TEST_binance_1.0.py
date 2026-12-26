@@ -730,7 +730,8 @@ class DecisionEngineV2Tests(unittest.TestCase):
 
     def test_v2_top_bottom_exhaustion_event_then_1m_break_and_15m_acceptance(self):
         interval = 15 * 60 * 1000
-        base = self._trend_candles(30, interval)
+        aligned_start = (1_700_000_000_000 // interval) * interval
+        base = self._trend_candles(30, interval, start_ms=aligned_start)
         peak_close = base[-1]["close_time_ms"] + interval
         peak = {
             "open": 110.0, "high": 120.0, "low": 108.0, "close": 114.0,
