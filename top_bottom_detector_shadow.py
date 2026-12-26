@@ -63,6 +63,7 @@ class ReversalWatch:
     acceptance_buffer: float = 0.0
     defensive_review_r: float = 0.75
     max_pending_15m_closes: int = 2
+    max_rearm_15m_closes: int = 8
 
     state: str = "ARMED"
     previous_1m: Optional[Bar] = None
@@ -75,6 +76,9 @@ class ReversalWatch:
     one_minute_reclaimed: bool = False
     first_reclaim_time_ms: Optional[int] = None
     non_accepting_15m_closes: int = 0
+    rearm_15m_closes: int = 0
+    micro_break_attempts: int = 0
+    reclaim_count: int = 0
     last_15m_adverse_r: Optional[float] = None
     confirmation_time_ms: Optional[int] = None
     confirmation_close: Optional[float] = None
@@ -94,6 +98,8 @@ class ReversalWatch:
         self.defensive_review_r = max(0.0, _finite(self.defensive_review_r, "defensive_review_r"))
         if self.max_pending_15m_closes < 1:
             raise ValueError("max_pending_15m_closes must be >= 1")
+        if self.max_rearm_15m_closes < 1:
+            raise ValueError("max_rearm_15m_closes must be >= 1")
         if self.planned_entry is not None:
             self.planned_entry = _finite(self.planned_entry, "planned_entry")
         if self.original_stop is not None:
@@ -143,8 +149,10 @@ class ReversalWatch:
                 self.state, self.reason = "INVALIDATED", "price exceeded frozen event high"
             elif self.side == "LONG" and b.low < self.event_extreme - self.break_buffer:
                 self.state, self.reason = "INVALIDATED", "price exceeded frozen event low"
-            elif self.state == "ARMED" and self.previous_1m is not None:
-                edge = self.candidate_edge
+            elif self.state in {"ARMED", "RECLAIMED_UNCONFIRMED"} and self.previous_1m is not None:
+                rearmed = self.state == "RECLAIMED_UNCONFIRMED"
+                # A failed break gets a fresh local edge; never reuse the failed edge.
+                edge = (self.previous_1m.low if self.side == "SHORT" else self.previous_1m.high) if rearmed else self.candidate_edge
                 if edge is None:
                     edge = self.previous_1m.low if self.side == "SHORT" else self.previous_1m.high
                 broke = (
@@ -156,8 +164,13 @@ class ReversalWatch:
                     self.micro_edge = edge
                     self.trigger_time_ms = b.close_time_ms
                     self.trigger_close = b.close
+                    self.non_accepting_15m_closes = 0
+                    self.rearm_15m_closes = 0
+                    self.last_15m_adverse_r = None
+                    self.micro_break_attempts += 1
                     self.state = "EARLY_MICRO_BREAK"
-                    self.reason = "closed 1M candle broke frozen structure edge; await 15M acceptance"
+                    self.reason = ("re-armed: new closed 1M structure edge broke; await fresh 15M acceptance"
+                                   if rearmed else "closed 1M candle broke frozen structure edge; await 15M acceptance")
             elif self.state in {"EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE"} and self.micro_edge is not None:
                 reclaimed = (
                     b.close >= self.micro_edge + self.break_buffer
@@ -168,6 +181,7 @@ class ReversalWatch:
                     self.one_minute_reclaimed = True
                     if self.first_reclaim_time_ms is None:
                         self.first_reclaim_time_ms = b.close_time_ms
+                    self.reclaim_count += 1
                     self.state = "RECLAIMED_UNCONFIRMED"
                     self.reason = "1M close reclaimed broken micro-edge before 15M acceptance"
 
@@ -191,8 +205,15 @@ class ReversalWatch:
                 return self.snapshot()
         self.last_15m_close_ms = b.close_time_ms
 
-        active = {"EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE", "RECLAIMED_UNCONFIRMED"}
-        if self.state not in active or self.micro_edge is None or self.trigger_time_ms is None:
+        if self.state == "RECLAIMED_UNCONFIRMED":
+            self.rearm_15m_closes += 1
+            if self.rearm_15m_closes >= self.max_rearm_15m_closes:
+                self.state = "EXPIRED"
+                self.reason = "no fresh 1M micro-break inside bounded re-arm window"
+            else:
+                self.reason = "failed micro-break retained; monitoring for a fresh local 1M structure break"
+            return self.snapshot()
+        if self.state not in {"EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE"} or self.micro_edge is None or self.trigger_time_ms is None:
             return self.snapshot()
         if b.close_time_ms <= self.trigger_time_ms:
             return self.snapshot()
@@ -309,6 +330,41 @@ def run_self_test() -> dict[str, str]:
     m2 = _bar(t+30*60_000, 42_242.4, 42_520, 42_230, 42_500, 15*60_000)
     assert w.process_15m(m2, m2["close_time_ms"]+1)["state"] == "CONFIRMED"
     tests["05dec_pending_then_acceptance"] = "PASS"
+
+    # Re-arm after reclaim using a fresh local edge, not the failed edge.
+    t = 4_500_000
+    w = ReversalWatch("rearm-short", "SHORT", t-5*60_000, 110.0,
+                      candidate_edge=100.0, max_rearm_15m_closes=4)
+    bars = [
+        _bar(t, 100.5, 101.0, 100.0, 100.5),
+        _bar(t+60_000, 100.5, 100.7, 99.0, 99.5),
+        _bar(t+120_000, 99.5, 100.5, 99.2, 100.2),
+    ]
+    for b in bars:
+        state = w.process_1m(b, b["close_time_ms"]+1)
+    assert state["state"] == "RECLAIMED_UNCONFIRMED"
+    b = _bar(t+180_000, 100.2, 100.3, 98.5, 98.9)
+    state = w.process_1m(b, b["close_time_ms"]+1)
+    assert state["state"] == "EARLY_MICRO_BREAK", state
+    assert state["micro_edge"] == 99.2 and state["micro_break_attempts"] == 2, state
+    tests["rearm_after_reclaimed_micro_break"] = "PASS"
+
+    # A campaign cannot remain armed indefinitely after reclaim.
+    t = 4_800_000
+    w = ReversalWatch("rearm-timeout", "SHORT", t-5*60_000, 110.0,
+                      candidate_edge=100.0, max_rearm_15m_closes=2,
+                      last_15m_close_ms=t-1)
+    p = _bar(t, 100.5, 101.0, 100.0, 100.5)
+    q = _bar(t+60_000, 100.5, 100.7, 99.0, 99.5)
+    w.process_1m(p, p["close_time_ms"]+1)
+    w.process_1m(q, q["close_time_ms"]+1)
+    r = _bar(t+120_000, 99.5, 100.5, 99.2, 100.2)
+    w.process_1m(r, r["close_time_ms"]+1)
+    for n in (1, 2):
+        m = _bar(t+n*900_000, 100.0, 101.0, 99.0, 100.0, 15*60_000)
+        state = w.process_15m(m, m["close_time_ms"]+1)
+    assert state["state"] == "EXPIRED", state
+    tests["bounded_rearm_window"] = "PASS"
 
     # LONG mirror.
     t = 3_600_000
