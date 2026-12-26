@@ -4,7 +4,7 @@
 - Market: Binance USD-M Futures BTCUSDT.
 - Selected-7 execution-path cases: 2026-12-05 LONG bottom, later 47.4k SHORT setup (2026-12-10 UTC / 2026-12-11 Vietnam time), 2026-12-16 LONG bottom.\n- Separate 10 Dec Vietnam-local top audit: 51,104.4 USD at 2026-12-09 17:11 UTC / 2026-12-10 00:11 ICT; source: `BTCUSDT_51K_REVERSAL_AUDIT.html`.
 - Source chart: `BTCUSDT_TOP_BOTTOM_7_SETUP.html`
-- Shadow detector prototype: `top_bottom_detector_shadow.py`; initially developed separately, then connected as a diagnostic-only module in Decision Engine V2.0.4.
+- Shadow detector: `top_bottom_detector_shadow.py`; first connected as a diagnostic-only module in Decision Engine V2.0.3, with the failed-breakout/reclaim branch added in V2.0.4.
 - Source schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
 - Original Selected-7 source Replay snapshot: Binance Decision Engine V2.0.2. Section 8 documents the later V2.0.4 diagnostic-only integration; original Entry authority is unchanged.
 - No-lookahead policy: a state can only be emitted after its source candle is closed; Entry is the next eligible candle / observed pullback touch, never the signal candle's intrabar hindsight.
