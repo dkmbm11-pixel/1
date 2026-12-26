@@ -3121,6 +3121,77 @@ class MajorExtremeEntryScorecardTests(unittest.TestCase):
 
 
 class HistoricalReplayTests(unittest.TestCase):
+    def test_top_bottom_shadow_audit_deduplicates_repeated_snapshots_by_episode(self):
+        base = {
+            "decision_engine_v2_top_bottom_long_event_time_ms": 1_800_000_000_000,
+            "decision_engine_v2_top_bottom_long_trigger_time_ms": None,
+            "decision_engine_v2_top_bottom_long_confirmation_time_ms": None,
+            "decision_engine_v2_top_bottom_long_micro_edge": 100.0,
+            "decision_engine_v2_top_bottom_short_event_time_ms": None,
+        }
+        rows = [
+            {**base, "decision_engine_v2_top_bottom_long_state": "ARMED",
+             "decision_engine_v2_top_bottom_status": "WATCHING"},
+            {**base, "decision_engine_v2_top_bottom_long_state": "EARLY_MICRO_BREAK",
+             "decision_engine_v2_top_bottom_long_trigger_time_ms": 1_800_000_060_000,
+             "decision_engine_v2_top_bottom_status": "EARLY_MICRO_BREAK"},
+            {**base, "decision_engine_v2_top_bottom_long_state": "CONFIRMED",
+             "decision_engine_v2_top_bottom_long_trigger_time_ms": 1_800_000_060_000,
+             "decision_engine_v2_top_bottom_long_confirmation_time_ms": 1_800_000_900_000,
+             "decision_engine_v2_top_bottom_status": "CONFIRMED"},
+        ]
+        events = [
+            {"event_type": "TOP_BOTTOM_RECOGNITION_SHADOW"},
+            {"event_type": "TOP_BOTTOM_RECOGNITION_SHADOW"},
+        ]
+        audit = APP.HistoricalReplayEngine._summarize_top_bottom_recognition_shadow(
+            rows, events, {"status": "READY", "record_count": 100},
+        )
+        self.assertEqual(audit["status"], "READY")
+        self.assertEqual(audit["unique_episode_count"], 1)
+        self.assertEqual(audit["micro_break_episode_count"], 1)
+        self.assertEqual(audit["confirmed_episode_count"], 1)
+        self.assertEqual(audit["state_transition_event_count"], 2)
+        self.assertEqual(audit["episodes"][0]["last_state"], "CONFIRMED")
+        self.assertFalse(audit["affects_entry_authority"])
+
+    def test_top_bottom_shadow_audit_keeps_data_gaps_separate_from_confirmations(self):
+        row = {
+            "decision_engine_v2_top_bottom_status": "DATA_LIMITED",
+            "decision_engine_v2_top_bottom_long_state": "DATA_GAP",
+            "decision_engine_v2_top_bottom_long_event_time_ms": 1_800_000_000_000,
+            "decision_engine_v2_top_bottom_long_trigger_time_ms": None,
+            "decision_engine_v2_top_bottom_long_confirmation_time_ms": None,
+            "decision_engine_v2_top_bottom_short_state": "NO_RECENT_CLOSED_15M_FAILURE_EVENT",
+            "decision_engine_v2_top_bottom_short_event_time_ms": None,
+        }
+        audit = APP.HistoricalReplayEngine._summarize_top_bottom_recognition_shadow(
+            [row], [], {"status": "PARTIAL", "gap_count": 1},
+        )
+        self.assertEqual(audit["status"], "PARTIAL_1M_COVERAGE")
+        self.assertEqual(audit["unique_episode_count"], 1)
+        self.assertEqual(audit["data_gap_episode_count"], 1)
+        self.assertEqual(audit["confirmed_episode_count"], 0)
+        self.assertEqual(audit["final_episode_state_counts"], {"DATA_GAP": 1})
+
+    def test_top_bottom_shadow_events_get_a_dedicated_chart_category(self):
+        event_time = "2026-12-20T10:15:00+00:00"
+        _audit, chart = APP.HistoricalReplayEngine._build_replay_chart_price_path_audit(
+            [], {"cases": []},
+            execution_candles_1m=[],
+            candles_15m=[], candles_4h=[], swing_events=[],
+            system_events=[{
+                "event_type": "TOP_BOTTOM_RECOGNITION_SHADOW",
+                "time_utc": event_time, "price": 100.0,
+                "direction": "SHORT", "state": "CONFIRMED",
+                "details": "1M micro-break then closed 15M acceptance",
+            }],
+            start_ms=1_797_000_000_000, end_ms=1_797_000_900_000,
+            major_extreme_scorecard={}, path_horizon_minutes=60,
+        )
+        self.assertEqual(chart["system_events"][0]["category"], "TOP_BOTTOM")
+        self.assertEqual(chart["event_group_counts"]["TOP_BOTTOM"], 1)
+
     def test_execution_input_audit_separates_asof_snapshot_from_fill_limitations(self):
         with_key_levels = APP.HistoricalReplayEngine._execution_input_audit_fields({
             "usable_ranges": ["24h"],
