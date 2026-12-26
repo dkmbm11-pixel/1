@@ -1,8 +1,8 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.2
+# BTCUSDT — General Top/Bottom Recognition System v0.3
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
-- Tested target events: 2026-12-05 LONG bottom, 2026-12-10 SHORT top, 2026-12-16 LONG bottom.
+- Selected-7 execution-path cases: 2026-12-05 LONG bottom, later 47.4k SHORT setup (2026-12-10 UTC / 2026-12-11 Vietnam time), 2026-12-16 LONG bottom.\n- Separate 10 Dec Vietnam-local top audit: 51,104.4 USD at 2026-12-09 17:11 UTC / 2026-12-10 00:11 ICT; source: `BTCUSDT_51K_REVERSAL_AUDIT.html`.
 - Source chart: `BTCUSDT_TOP_BOTTOM_7_SETUP.html`
 - Source schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
 - Source Replay engine snapshot: Binance Decision Engine V2.0.2; this document does not modify it.
@@ -43,22 +43,48 @@ These are states, not one rigid pattern. A sweep is one possible failure signatu
 - Do not move Stop to breakeven automatically after TP1. Compare runner policies separately.
 - Normalize distances by ATR / initial risk (R); do not use one fixed USD threshold across all price regimes.
 
-## 4. Three requested case tests
+## 4. Three Selected-7 execution-path cases (separate from the 51k top audit)
 
 All timestamps below are UTC. The event / candidate / follow-through timestamps and OHLC are from the Selected-7 1M path export and its paired 15M Replay analysis.
 
 | Date / target | Event → candidate | Pattern label in source | Control-shift evidence | Selected Entry | Baseline result |
 |---|---|---|---|---:|---|
 | 05 Dec — bottom / LONG | 13:29 → 13:44 | Bullish Spring-Reclaim | Candidate 15M close 42,283.9; next follow-through close 43,083.4, above candidate high 42,430 | 42,427.39 | No TP1 or SL within 8h; MFE about 2.10R, MAE about 0.459R |
-| 10 Dec — top / SHORT | 20:29 → 20:44 | Bearish UTAD-Reclaim | Candidate 15M close 47,408.4; next follow-through close 47,312.7, below candidate low 47,380 | 47,385.39 | TP1 46,815.10 then TP2 46,598.99; MAE about 0.628R |
+| Later 47.4k SHORT (10 Dec UTC / 11 Dec ICT) | 20:29 → 20:44 UTC | Bearish UTAD-Reclaim | Candidate 15M close 47,408.4; next follow-through close 47,312.7, below candidate low 47,380 | 47,385.39 | TP1 46,815.10 then TP2 46,598.99; MAE about 0.628R |
 | 16 Dec — bottom / LONG | 18:29 → 18:44 | Bullish Spring-Reclaim | Candidate 15M close 42,992.8; next follow-through close 43,385.7, above candidate high 43,019.7 | 43,028.97 | TP1 44,431 then TP2 44,989.26; no post-entry adverse close below Entry in the inspected path |
 
 ### Candidate-level checks
 
 - 05 Dec: event 1M sweep low 41,420 and reclaim close 41,921.3; the source reference level was 41,714.2. The candidate 15M candle then closed above the preceding local 1M highs. The follow-through close was above the candidate high. This is a valid bottom candidate under the staged process, but it did not reach TP1 inside the 8h path. Do not label it a full TP winner.
-- 10 Dec: event 1M high 47,590 and reclaim close 47,445.2; source reference level 47,578.3. The candidate candle itself did not close below the preceding 3-minute low, so a strict immediate 1M micro-break is not a universal requirement. The next 15M follow-through close below 47,380 supplied the later control-shift confirmation. The selected Entry was earlier and the path subsequently reached TP2.
+- Later 47.4k SHORT: event 1M high 47,590 and reclaim close 47,445.2; source reference level 47,578.3. This is a separate lower-price continuation/reversal setup after the 51k peak, not the 51k top itself. The candidate candle itself did not close below the preceding 3-minute low, so a strict immediate 1M micro-break is not a universal requirement. The next 15M follow-through close below 47,380 supplied the later control-shift confirmation. The selected Entry was earlier and the path subsequently reached TP2.
 - 16 Dec: event 1M low 42,488.8 and reclaim close 42,678.4; source reference level 42,522. The candidate 15M close 42,992.8 exceeded the preceding local 1M highs; follow-through then closed above the candidate high. This is the cleanest of these three on the selected price-structure sequence.
 
+## 4.1 Corrected audit — 10 Dec Vietnam-local peak near 51k
+
+The 10 Dec top intended in this review is the **51,104.4 USD** 1M high, recorded at **2026-12-09 17:11 UTC = 2026-12-10 00:11 ICT (Vietnam time)**. The 47,385.39 SHORT in the Selected-7 chart is a separate later setup: its listed 20:44 UTC Entry is 2026-12-11 03:44 ICT, not the 51k top.
+
+Source: `BTCUSDT_51K_REVERSAL_AUDIT.html`; Binance USD-M Futures 1M public klines, 900/900 candles present from 2026-12-09 12:00 to 2026-12-10 03:00 UTC.
+
+| Local time (ICT, 10 Dec) | Evidence | Research interpretation |
+|---|---|---|
+| 00:11 | Primary 1M high 51,104.4 | Actual top reference; cannot be labelled confirmed in real time merely because it later becomes the maximum |
+| 00:16 | Lower high 51,008.9 | First evidence of failure below the primary high |
+| 00:18 close → 00:19 next open | 1M close 50,817.2 below prior 1M low 50,916.9; Entry 50,817.3 | Candidate A: first executable post-top breakdown, about 8 minutes after the high |
+| 00:34 | TP1 50,384.6 | Candidate A reaches 1R |
+| 01:55 | Retest high 51,069.8, still below 51,104.4 | Important adverse retest; candidate A MAE 0.584R and fixed Stop 51,250 was not touched |
+| 01:57 close → 01:58 next open | 1M close 50,834.5 below prior 1M low 50,865.8; Entry 50,834.4 | Candidate B: second-peak retest failure |
+| 02:03 / 02:05 | Candidate B TP1 50,418.8 / TP2 50,003.1; candidate A TP2 49,951.9 at 02:05 | Both research candidates reached TP2 under the audit's fixed-Stop test |
+
+Both A and B are **post-top reversal entries**, not exact-top calls. Candidate A's MAE/MFE were 0.584R / 4.879R; candidate B's were 0.160R / 5.121R. Both used the same diagnostic Stop at 51,250. These are OHLC path tests, not exchange fills, and do not include fees, spread, slippage or queue position.
+
+Crucially, the 15M Replay rows in the same audit show `WAIT_NO_VALID_ENTRY`: at 00:44 ICT it was only in `SWEEP_RECLAIM_WATCH`; at 01:44 ICT it was marked `STALE_REVERSAL_EVENT` and waiting for a retest/trigger; at 01:59 ICT the early/confirmed candidates were invalidated. Therefore:
+
+- **Existing 15M Engine result:** did not issue a valid Entry around the 51k top in this audit.
+- **1M research branch:** identifies an executable post-top breakdown 8 minutes after the peak, and a second retest-failure entry later.
+- **What is not proven:** exact-peak prediction, general top-detection accuracy, false-positive rate, or that the 1M diagnostic rule is ready for production.
+
+The 51k audit must be scored as a separate top-recognition case. Do not use the later 47.4k SHORT outcome as the result for the 51k top.
+ 
 ## 5. What the three tests do and do not prove
 
 **Conditional detection result:** 3/3 selected historical cases can be described by the same staged framework without requiring identical candle shapes. The LONG cases use Spring-Reclaim; the SHORT case uses UTAD-Reclaim. All three had a subsequent 15M directional follow-through beyond the candidate edge.
@@ -81,10 +107,10 @@ The 480 post-Entry 1M candles embedded in the Selected-7 chart were independentl
 | Case | Entry / SL | TP1 first touch | TP2 first touch | SL touch | MAE | MFE |
 |---|---:|---|---|---|---:|---:|
 | 05 Dec LONG | 42,427.39 / 41,204.76 | Not reached | Not reached | No | 0.4585R | 2.1036R |
-| 10 Dec SHORT | 47,385.39 / 47,624.51 | 11 Dec 00:26:59.999 | 11 Dec 03:01:59.999 | No | 0.6278R | 4.2836R |
+| Later 47.4k SHORT (Entry 47,385.39) | 47,385.39 / 47,624.51 | 11 Dec 00:26:59.999 UTC | 11 Dec 03:01:59.999 UTC | No | 0.6278R | 4.2836R |
 | 16 Dec LONG | 43,028.97 / 42,434.54 | 17 Dec 00:35:59.999 | 17 Dec 01:37:59.999 | No | 0.0000R adverse (the lowest wick remained above Entry) | 3.9364R |
 
-The 05 Dec 8h path reached a maximum high of 44,999.3, below TP1 at 45,399.9; it is a detected reversal candidate with favorable excursion, but not a TP1 trade. The 10 Dec and 16 Dec paths touched TP2 after TP1. These distinctions must remain separate in system scoring: detecting a turning area is not the same as producing a completed profitable trade.
+The 05 Dec 8h path reached a maximum high of 44,999.3, below TP1 at 45,399.9; it is a detected reversal candidate with favorable excursion, but not a TP1 trade. The later 47.4k SHORT (dated 10 Dec UTC / 11 Dec ICT) and 16 Dec paths touched TP2 after TP1. The 47.4k case must not be counted as evidence that the 51k peak was detected. These distinctions must remain separate in system scoring: detecting a turning area is not the same as producing a completed profitable trade.
 
 ### 6.1 System output contract (research prototype)
 
@@ -112,6 +138,6 @@ Thresholds should be normalized by ATR / local swing range and calibrated only o
 
 ## 7. Current conclusion
 
-The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The three requested cases support this as a useful research architecture, but not yet as a validated strategy or replacement for Engine V2.0.2.
+The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases and the separate 51k local-time top audit support this as a useful research architecture, but not yet as a validated strategy or replacement for Engine V2.0.2. The later 47.4k SHORT is a different case and is not evidence of capturing the 51k top.
 
-No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.2 adds a clearer output contract and rechecked 1M path measurements; it is not a production detector.
+No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.3 corrects the 10 Dec Vietnam-local 51k top scope and separates it from the later 47.4k SHORT; it is not a production detector.
