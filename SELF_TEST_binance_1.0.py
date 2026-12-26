@@ -706,6 +706,37 @@ class DecisionEngineV2Tests(unittest.TestCase):
         # A peak without its later closed rejection candle must not be labelled early.
         self.assertIsNone(V2_CORE._latest_location_failure_event("SHORT", base + [peak]))
 
+    def test_v2_top_bottom_51k_peak_is_not_replaced_by_later_lower_high_sweep(self):
+        interval = 15 * 60 * 1000
+        aligned_start = (1_700_000_000_000 // interval) * interval
+        base = self._trend_candles(30, interval, start_ms=aligned_start)
+        for bar in base:
+            for key in ("open", "high", "low", "close"):
+                bar[key] += 50_500.0
+        # A confirmed pre-peak swing high, below the later 51,104.4 extreme.
+        base[-3]["high"] = 50_973.5
+        base[-2]["high"] = 50_950.0
+        base[-1]["high"] = 50_940.0
+        peak_close = base[-1]["close_time_ms"] + interval
+        peak = {
+            "open": 50_660.0, "high": 51_104.4, "low": 50_590.7, "close": 50_938.4,
+            "volume": 500.0, "close_time_ms": peak_close,
+        }
+        rejection_close = peak_close + interval
+        rejection = {
+            "open": 50_938.4, "high": 51_008.9, "low": 50_647.0, "close": 50_651.0,
+            "volume": 600.0, "close_time_ms": rejection_close,
+        }
+        event = V2_CORE._latest_location_failure_event(
+            "SHORT", base + [peak, rejection],
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["event_type"], "BEARISH_EXHAUSTION_REJECTION")
+        self.assertEqual(event["event_extreme"], 51_104.4)
+        self.assertEqual(event["extreme_candle_time_ms"], peak_close)
+        self.assertEqual(event["event_time_ms"], rejection_close)
+        self.assertGreater(event["event_time_ms"], event["extreme_candle_time_ms"])
+
     def test_v2_top_bottom_detects_long_exhaustion_rejection_mirror(self):
         interval = 15 * 60 * 1000
         base = self._trend_candles(30, interval, down=True)
