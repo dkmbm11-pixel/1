@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from audit_top_bottom_shadow import run_audit
+from audit_top_bottom_shadow import run_audit, range_location_context
 from top_bottom_detector_shadow import run_self_test
 
 
@@ -15,6 +15,28 @@ def run():
     assert detector_tests.get('rearm_after_reclaimed_micro_break') == 'PASS', detector_tests
     assert detector_tests.get('bounded_rearm_window') == 'PASS', detector_tests
     print(f"detector_unit_tests: PASS ({len(detector_tests)} cases)")
+
+    # Location diagnostics must use only the fully closed bars before the event.
+    fifteen = {}
+    for i in range(96):
+        close_ms = (i + 1) * 900_000 - 1
+        fifteen[close_ms] = {
+            "open_time_ms": close_ms - 899_999, "close_time_ms": close_ms,
+            "open": 100 + i, "high": 101 + i, "low": 90 + i,
+            "close": 100 + i,
+        }
+    event_ms = 96 * 900_000 + 899_999
+    before = range_location_context(fifteen, event_ms, "SHORT", 196.0)
+    fifteen[event_ms + 900_000] = {
+        "open_time_ms": event_ms + 1, "close_time_ms": event_ms + 900_000,
+        "open": 100, "high": 10000, "low": 1, "close": 100,
+    }
+    after_future_bar = range_location_context(fifteen, event_ms, "SHORT", 196.0)
+    assert before == after_future_bar, (before, after_future_bar)
+    assert before["24h"]["directional_edge_20pct"] is True, before
+    assert before["4h"]["directional_edge_20pct"] is True, before
+    print("no_lookahead_location_diagnostics: PASS")
+
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         db = root / "vision.sqlite3"
