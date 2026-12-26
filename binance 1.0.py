@@ -30191,6 +30191,9 @@ renderEventHistory();
         c1h_all = frames.get("1h") or []
         c4h_all = frames.get("4h") or []
         c1d_all = frames.get("1d") or []
+        # 1M execution candles are consumed only up to each Replay 15M close.
+        # They feed the diagnostic top/bottom watcher and never backfill signal timing.
+        minute_all = dataset.get("execution_candles_1m") or []
         flow_data = dataset.get("flow_5m") or {}
         spot_all = flow_data.get("spot") or []
         futures_all = flow_data.get("futures") or []
@@ -30208,7 +30211,7 @@ renderEventHistory();
         key_level_zone_bars = {"long": 0, "short": 0}
         start_ms, end_ms = int(dataset["start_ms"]), int(dataset["end_ms"])
         timeline, events = [], []
-        positions = {"1h": 0, "4h": 0, "1d": 0, "spot": 0, "futures": 0}
+        positions = {"1m": 0, "1h": 0, "4h": 0, "1d": 0, "spot": 0, "futures": 0}
         previous_signatures = {}
         active_pre_breakout_watch = None
         pre_breakout_watch_generation = 0
@@ -30240,11 +30243,12 @@ renderEventHistory();
                 continue
             if cancel_event is not None and cancel_event.is_set():
                 raise ReplayCancelled("Người dùng đã dừng Replay.")
-            for key, source in (("1h", c1h_all), ("4h", c4h_all), ("1d", c1d_all),
+            for key, source in (("1m", minute_all), ("1h", c1h_all), ("4h", c4h_all), ("1d", c1d_all),
                                 ("spot", spot_all), ("futures", futures_all)):
                 while positions[key] < len(source) and int(source[positions[key]].get("close_time_ms", 0)) <= stamp:
                     positions[key] += 1
             c15 = c15_all[max(0, i - 219):i + 1]
+            c1m = minute_all[max(0, positions["1m"] - 180):positions["1m"]]
             c1h = c1h_all[max(0, positions["1h"] - 179):positions["1h"]]
             c4h = c4h_all[max(0, positions["4h"] - 179):positions["4h"]]
             c4h_swing = c4h_all[max(0, positions["4h"] - 719):positions["4h"]]
@@ -30320,10 +30324,11 @@ renderEventHistory();
             # Legacy engine outputs below remain baseline diagnostics only.
             decision_v2 = DecisionEngineV2.analyze({
                 "as_of_ms": stamp,
+                "minute_as_of_ms": stamp,
                 "price": price,
                 "major_wave_context": cached_4h_swing_map,
                 "live_quote_valid": False,
-                "candles": {"15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
+                "candles": {"1m": c1m, "15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
                 "flow": flow_snapshot,
                 "metrics": metrics,
                 "liquidation": {
