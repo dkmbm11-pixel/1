@@ -6519,27 +6519,27 @@
         "method": "DERIVED_FROM_PERSISTED_MARKET_DATABASE_COLLECTOR_RUN",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "STALE_SUCCESS",
-        "collector_run_id": "b678813702fd4517bf8c687aed491ab1",
+        "status": "FRESH_SUCCESS",
+        "collector_run_id": "a1082271857b4aeaae3c030b8c25f498",
         "collector_record_source": "DATABASE_MANIFEST",
         "failed_dataset_count": 0,
         "replay_dataset_relevance_status": "READY",
         "replay_relevance_counts": {
           "NOT_IN_REPLAY_INPUTS": 1,
-          "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED": 4,
-          "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS": 3,
-          "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
-          "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1
+          "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN": 6,
+          "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN": 1,
+          "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 1,
+          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
         },
-        "as_of_utc": "2026-12-25T17:52:54.493000+00:00"
+        "as_of_utc": "2026-12-26T13:29:03.464000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
         "method": "COMPARE_REPOSITORY_DATABASE_MANIFEST_WITH_REPLAY_CUTOFF",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC",
-        "manifest_updated_after_replay_cutoff": false,
+        "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
+        "manifest_updated_after_replay_cutoff": true,
         "local_sqlite_capture_lineage_status": "NOT_PROVEN",
         "local_sqlite_rows_after_manifest_sync_consumed_count": 0,
         "local_sqlite_capture_runs_after_manifest_sync_consumed_count": 0,
@@ -6550,9 +6550,9 @@
         "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
-        "status": "PASS_WITH_UNUSED_MISMATCH",
-        "matched_source_count": 3,
-        "consumed_source_mismatch_count": 0,
+        "status": "FAIL",
+        "matched_source_count": 1,
+        "consumed_source_mismatch_count": 2,
         "unused_source_mismatch_count": 1
       },
       "replay_accounting_audit": {
@@ -6816,11 +6816,11 @@
     },
     "collector_freshness_audit": {
       "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
-      "status": "STALE_SUCCESS",
-      "freshness_status": "STALE",
+      "status": "FRESH_SUCCESS",
+      "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
-      "captured_at_utc": "2026-12-25T14:39:55.450000+00:00",
-      "age_minutes": 193.0,
+      "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
+      "age_minutes": 21.1,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -6829,7 +6829,7 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -6837,7 +6837,7 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -6845,7 +6845,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -6853,7 +6853,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -6861,56 +6861,74 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:15m",
           "status": "READY",
-          "inserted": 2,
+          "inserted": 90,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1h",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:4h",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 6,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1d",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "funding_rate",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "open_interest",
           "status": "READY",
-          "inserted": 12,
+          "inserted": 540,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "top_trader_positions",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "top_trader_accounts",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         }
       ],
-      "inserted_row_count": 90,
+      "inserted_row_count": 3945,
       "inserted_datasets": [
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -6918,7 +6936,7 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -6926,7 +6944,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -6934,7 +6952,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -6942,7 +6960,39 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:15m",
           "status": "READY",
-          "inserted": 2,
+          "inserted": 90,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "READY",
+          "inserted": 6,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "READY",
+          "inserted": 3,
           "months": [
             "2026-12"
           ]
@@ -6950,7 +7000,23 @@
         {
           "dataset": "open_interest",
           "status": "READY",
-          "inserted": 12,
+          "inserted": 540,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "READY",
+          "inserted": 23,
           "months": [
             "2026-12"
           ]
@@ -6963,7 +7029,7 @@
       "failure_class_counts": {},
       "failure_pattern_counts": {},
       "action_run_id": "UNAVAILABLE",
-      "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+      "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
       "collector_record_source": "DATABASE_MANIFEST",
       "collector": "LOCAL_WINDOWS",
       "runtime": {
@@ -6973,7 +7039,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T17:52:54.493000+00:00",
+      "as_of_utc": "2026-12-26T13:29:03.464000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -6984,19 +7050,19 @@
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
         "dataset_count": 12,
-        "inserted_dataset_count": 6,
+        "inserted_dataset_count": 12,
         "replay_relevance_counts": {
           "NOT_IN_REPLAY_INPUTS": 1,
-          "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED": 4,
-          "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS": 3,
-          "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
-          "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1
+          "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN": 6,
+          "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN": 1,
+          "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 1,
+          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
         },
         "datasets": [
           {
             "dataset": "BINANCE_SPOT:1m",
             "collector_status": "READY",
-            "inserted_rows": 32,
+            "inserted_rows": 1348,
             "source_kind": "OHLCV",
             "replay_source_key": "SPOT:1m",
             "replay_relevance": "NOT_IN_REPLAY_INPUTS"
@@ -7004,135 +7070,156 @@
           {
             "dataset": "BINANCE_SPOT:5m",
             "collector_status": "READY",
-            "inserted_rows": 6,
+            "inserted_rows": 270,
             "source_kind": "OHLCV",
             "replay_source_key": "SPOT:5m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 6,
-            "latest_collector_run_linked_dataset": "BINANCE_SPOT:5m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:1m",
             "collector_status": "READY",
-            "inserted_rows": 32,
+            "inserted_rows": 1348,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:1m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 32,
-            "latest_collector_run_linked_dataset": "BINANCE_USDM_FUTURES:1m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:5m",
             "collector_status": "READY",
-            "inserted_rows": 6,
+            "inserted_rows": 270,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:5m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 6,
-            "latest_collector_run_linked_dataset": "BINANCE_USDM_FUTURES:5m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:15m",
             "collector_status": "READY",
-            "inserted_rows": 2,
+            "inserted_rows": 90,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:15m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 2,
-            "latest_collector_run_linked_dataset": "BINANCE_USDM_FUTURES:15m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:1h",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
+            "collector_status": "READY",
+            "inserted_rows": 23,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:1h",
             "source_status": "UNKNOWN",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
             "latest_collector_run_linked_sqlite_rows": 0,
             "latest_collector_run_linked_dataset": null,
-            "latest_collector_run_link_status": "NO_NEW_ROWS_THIS_RUN",
-            "replay_sqlite_rows_exactly_linked_and_used": 816,
-            "replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:4h",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
+            "collector_status": "READY",
+            "inserted_rows": 6,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:4h",
             "source_status": "UNKNOWN",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
             "latest_collector_run_linked_sqlite_rows": 0,
             "latest_collector_run_linked_dataset": null,
-            "latest_collector_run_link_status": "NO_NEW_ROWS_THIS_RUN",
-            "replay_sqlite_rows_exactly_linked_and_used": 203,
-            "replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:1d",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
+            "collector_status": "READY",
+            "inserted_rows": 1,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:1d",
             "source_status": "UNKNOWN",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
             "latest_collector_run_linked_sqlite_rows": 0,
             "latest_collector_run_linked_dataset": null,
-            "latest_collector_run_link_status": "NO_NEW_ROWS_THIS_RUN",
-            "replay_sqlite_rows_exactly_linked_and_used": 90,
-            "replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "funding_rate",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
-            "replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            "collector_status": "READY",
+            "inserted_rows": 3,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_funding",
+            "source_status": "READY",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
+            "database_capture_provenance_status": "NOT_APPLICABLE_NO_SQLITE_ROWS",
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
           },
           {
             "dataset": "open_interest",
             "collector_status": "READY",
-            "inserted_rows": 12,
+            "inserted_rows": 540,
             "source_kind": "METRIC",
             "replay_source_key": "historical_open_interest",
             "source_status": "READY",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 6,
-            "latest_collector_run_linked_dataset": "open_interest",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_metric_rows_selected_from_database": 4,
-            "latest_collector_metric_rows_shadowed_by_api": 2,
-            "metric_source_selection_audit_status": "PASS",
-            "replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_positions",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
-            "replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            "collector_status": "READY",
+            "inserted_rows": 23,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.positions",
+            "source_status": "READY",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
+            "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_accounts",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
-            "replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            "collector_status": "READY",
+            "inserted_rows": 23,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.accounts",
+            "source_status": "READY",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
+            "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
           }
         ],
         "scope_note": "This maps Collector datasets to Replay inputs and joins each Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching latest capture_run_id proves that newly inserted Collector rows were part of the database-primary Replay input; when the latest run inserts zero rows, historical SQLite rows are marked consumed only if all Replay-used SQLite rows reconcile to exact capture-run links. This does not attribute historical rows to the latest Collector run; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is combined with the metric source-selection audit, matching Collector run ID, and row-count reconciliation to distinguish rows selected from SQLite from rows shadowed by API-first timestamp precedence. Only selected SQLite rows are classified as consumed; API-shadowed rows are explicitly not consumed. Missing or inconsistent selection evidence remains unproven. Collector freshness is independent of whether previously captured rows were consumed."
@@ -7162,14 +7249,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 2,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 2,
+            "collector_latest_run_inserted_rows": 90,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 2 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -7186,15 +7273,15 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 23,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
-            "replay_sqlite_rows_exactly_linked_and_used": 816,
-            "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 816 previously captured SQLite rows with exact capture-run lineage",
+            "replay_sqlite_rows_exactly_linked_and_used": 0,
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -7211,15 +7298,15 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 6,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
-            "replay_sqlite_rows_exactly_linked_and_used": 203,
-            "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 203 previously captured SQLite rows with exact capture-run lineage",
+            "replay_sqlite_rows_exactly_linked_and_used": 0,
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -7236,15 +7323,15 @@
             "role": "DAILY_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 1,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
-            "replay_sqlite_rows_exactly_linked_and_used": 90,
-            "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 90 previously captured SQLite rows with exact capture-run lineage",
+            "replay_sqlite_rows_exactly_linked_and_used": 0,
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_ONLY",
             "replay_api_records_used": false,
@@ -7262,14 +7349,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 6,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 6,
+            "collector_latest_run_inserted_rows": 270,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -7287,14 +7374,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 6,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 6,
+            "collector_latest_run_inserted_rows": 270,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -7312,14 +7399,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 32,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 32,
+            "collector_latest_run_inserted_rows": 1348,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 32 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -7337,14 +7424,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 12,
-            "collector_state": "PARTIALLY_SELECTED_FROM_SQLITE",
-            "collector_replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN",
-            "collector_linked_sqlite_rows": 6,
-            "collector_sqlite_rows_selected": 4,
-            "collector_sqlite_rows_shadowed_by_api": 2,
+            "collector_latest_run_inserted_rows": 540,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
+            "collector_sqlite_rows_selected": 0,
+            "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "SQLite selected 4/6 linked rows; API shadowed 2",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -7361,15 +7448,15 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-            "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 3,
+            "collector_state": "API_ONLY_DATABASE_INSERT_NOT_CONSUMED",
+            "collector_replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Not established by exact row-selection evidence",
+            "collector_consumption_evidence": "Replay used API data; this Collector database insert was not consumed",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API",
             "replay_api_records_used": true,
@@ -7386,10 +7473,10 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-            "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 23,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
@@ -7411,10 +7498,10 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-            "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 23,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
@@ -7458,14 +7545,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 2,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 2,
+          "collector_latest_run_inserted_rows": 90,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 2 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -7482,15 +7569,15 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 23,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
-          "replay_sqlite_rows_exactly_linked_and_used": 816,
-          "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 816 previously captured SQLite rows with exact capture-run lineage",
+          "replay_sqlite_rows_exactly_linked_and_used": 0,
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -7507,15 +7594,15 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 6,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
-          "replay_sqlite_rows_exactly_linked_and_used": 203,
-          "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 203 previously captured SQLite rows with exact capture-run lineage",
+          "replay_sqlite_rows_exactly_linked_and_used": 0,
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -7532,15 +7619,15 @@
           "role": "DAILY_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 1,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
-          "replay_sqlite_rows_exactly_linked_and_used": 90,
-          "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 90 previously captured SQLite rows with exact capture-run lineage",
+          "replay_sqlite_rows_exactly_linked_and_used": 0,
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_ONLY",
           "replay_api_records_used": false,
@@ -7558,14 +7645,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 6,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 6,
+          "collector_latest_run_inserted_rows": 270,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -7583,14 +7670,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 6,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 6,
+          "collector_latest_run_inserted_rows": 270,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -7608,14 +7695,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 32,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 32,
+          "collector_latest_run_inserted_rows": 1348,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 32 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -7633,14 +7720,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 12,
-          "collector_state": "PARTIALLY_SELECTED_FROM_SQLITE",
-          "collector_replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN",
-          "collector_linked_sqlite_rows": 6,
-          "collector_sqlite_rows_selected": 4,
-          "collector_sqlite_rows_shadowed_by_api": 2,
+          "collector_latest_run_inserted_rows": 540,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
+          "collector_sqlite_rows_selected": 0,
+          "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "SQLite selected 4/6 linked rows; API shadowed 2",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -7657,15 +7744,15 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-          "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 3,
+          "collector_state": "API_ONLY_DATABASE_INSERT_NOT_CONSUMED",
+          "collector_replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Not established by exact row-selection evidence",
+          "collector_consumption_evidence": "Replay used API data; this Collector database insert was not consumed",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API",
           "replay_api_records_used": true,
@@ -7682,10 +7769,10 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-          "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 23,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
@@ -7707,10 +7794,10 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-          "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 23,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
@@ -7730,13 +7817,18 @@
     },
     "database_manifest_freshness_audit": {
       "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
-      "status": "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC",
+      "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
       "replay_selected_end_utc": "2026-12-25T14:56:50.669000+00:00",
-      "manifest_updated_at_utc": "2026-12-25T14:42:38.050779+00:00",
-      "manifest_update_minus_replay_cutoff_minutes": -14.21,
-      "manifest_updated_after_replay_cutoff": false,
-      "latest_partition_sync_at_utc": "2026-12-25T14:42:37.498138+00:00",
-      "partitions_synced_after_replay_cutoff": [],
+      "manifest_updated_at_utc": "2026-12-26T13:08:18.525147+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": 1331.46,
+      "manifest_updated_after_replay_cutoff": true,
+      "latest_partition_sync_at_utc": "2026-12-26T13:08:17.982845+00:00",
+      "partitions_synced_after_replay_cutoff": [
+        {
+          "month": "2026-12",
+          "synced_at_utc": "2026-12-26T13:08:17.982845+00:00"
+        }
+      ],
       "data_available_after_replay_cutoff": "UNKNOWN",
       "database_input_lineage_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
       "database_input_row_reconciliation_status": "PASS",
@@ -7854,23 +7946,26 @@
     "replay_source_fingerprint_audit": {
       "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
       "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
-      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "status": "FAIL",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "entry_stop_logic_changed": false,
       "source_revision": "LOCAL_SHA256:f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
       "source_revision_kind": "LOCAL_SOURCE_SHA256",
       "source_revision_check": {
-        "status": "MATCH",
+        "status": "MISMATCH",
         "recorded_local_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
-        "current_main_source_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1"
+        "current_main_source_sha256": "f21bd6ecd0be39ad41593e4ab0fe2b3350d4fa762771cac0c95cf7d12ec46dc2"
       },
       "source_count": 4,
-      "matched_source_count": 3,
-      "consumed_source_mismatch_count": 0,
+      "matched_source_count": 1,
+      "consumed_source_mismatch_count": 2,
       "unknown_use_mismatch_count": 0,
       "unused_source_mismatch_count": 1,
-      "consumed_source_mismatches": [],
+      "consumed_source_mismatches": [
+        "binance_1_0_py_sha256",
+        "binance_decision_engine_py_sha256"
+      ],
       "unknown_use_mismatches": [],
       "unused_source_mismatches": [
         "binance_vision_archive_py_sha256"
@@ -7881,18 +7976,18 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
-          "actual_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "f21bd6ecd0be39ad41593e4ab0fe2b3350d4fa762771cac0c95cf7d12ec46dc2",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_decision_engine_py_sha256": {
           "label": "Decision Engine V2",
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "94eedd96a9dfb77a9c8bb21ec21e78ea3536b4781b8301d920563b855d8871ba",
-          "actual_sha256": "94eedd96a9dfb77a9c8bb21ec21e78ea3536b4781b8301d920563b855d8871ba",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "6a21df7af208c20d7bd223911b0fc8532a52865453f0784aba52093c569a9131",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_market_database_py_sha256": {
           "label": "Market Database",
@@ -7916,7 +8011,7 @@
       "embedded_replay_engine": {
         "expected_sha256": "742182cefc69f3a0d87f76147b6a9a8ead7db8008eff6e639dac84689ada4551",
         "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
-        "covered_by_main_source_match": true
+        "covered_by_main_source_match": false
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
     },
@@ -770769,11 +770864,11 @@
     },
     "collector_freshness_audit": {
       "version": "BINANCE_COLLECTOR_FRESHNESS_AUDIT_1.0",
-      "status": "STALE_SUCCESS",
-      "freshness_status": "STALE",
+      "status": "FRESH_SUCCESS",
+      "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
-      "captured_at_utc": "2026-12-25T14:39:55.450000+00:00",
-      "age_minutes": 193.0,
+      "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
+      "age_minutes": 21.1,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -770782,7 +770877,7 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -770790,7 +770885,7 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -770798,7 +770893,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -770806,7 +770901,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -770814,56 +770909,74 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:15m",
           "status": "READY",
-          "inserted": 2,
+          "inserted": 90,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1h",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:4h",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 6,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1d",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "funding_rate",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "open_interest",
           "status": "READY",
-          "inserted": 12,
+          "inserted": 540,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "top_trader_positions",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "top_trader_accounts",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         }
       ],
-      "inserted_row_count": 90,
+      "inserted_row_count": 3945,
       "inserted_datasets": [
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -770871,7 +770984,7 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -770879,7 +770992,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -770887,7 +771000,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -770895,7 +771008,39 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:15m",
           "status": "READY",
-          "inserted": 2,
+          "inserted": 90,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1h",
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:4h",
+          "status": "READY",
+          "inserted": 6,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "BINANCE_USDM_FUTURES:1d",
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "funding_rate",
+          "status": "READY",
+          "inserted": 3,
           "months": [
             "2026-12"
           ]
@@ -770903,7 +771048,23 @@
         {
           "dataset": "open_interest",
           "status": "READY",
-          "inserted": 12,
+          "inserted": 540,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_positions",
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
+        },
+        {
+          "dataset": "top_trader_accounts",
+          "status": "READY",
+          "inserted": 23,
           "months": [
             "2026-12"
           ]
@@ -770916,7 +771077,7 @@
       "failure_class_counts": {},
       "failure_pattern_counts": {},
       "action_run_id": "UNAVAILABLE",
-      "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+      "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
       "collector_record_source": "DATABASE_MANIFEST",
       "collector": "LOCAL_WINDOWS",
       "runtime": {
@@ -770926,7 +771087,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-25T17:52:54.493000+00:00",
+      "as_of_utc": "2026-12-26T13:29:03.464000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -770937,19 +771098,19 @@
         "replay_engine_rerun": false,
         "entry_stop_logic_changed": false,
         "dataset_count": 12,
-        "inserted_dataset_count": 6,
+        "inserted_dataset_count": 12,
         "replay_relevance_counts": {
           "NOT_IN_REPLAY_INPUTS": 1,
-          "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED": 4,
-          "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS": 3,
-          "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED": 3,
-          "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1
+          "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN": 6,
+          "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN": 1,
+          "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED": 1,
+          "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN": 3
         },
         "datasets": [
           {
             "dataset": "BINANCE_SPOT:1m",
             "collector_status": "READY",
-            "inserted_rows": 32,
+            "inserted_rows": 1348,
             "source_kind": "OHLCV",
             "replay_source_key": "SPOT:1m",
             "replay_relevance": "NOT_IN_REPLAY_INPUTS"
@@ -770957,135 +771118,156 @@
           {
             "dataset": "BINANCE_SPOT:5m",
             "collector_status": "READY",
-            "inserted_rows": 6,
+            "inserted_rows": 270,
             "source_kind": "OHLCV",
             "replay_source_key": "SPOT:5m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 6,
-            "latest_collector_run_linked_dataset": "BINANCE_SPOT:5m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:1m",
             "collector_status": "READY",
-            "inserted_rows": 32,
+            "inserted_rows": 1348,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:1m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 32,
-            "latest_collector_run_linked_dataset": "BINANCE_USDM_FUTURES:1m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:5m",
             "collector_status": "READY",
-            "inserted_rows": 6,
+            "inserted_rows": 270,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:5m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 6,
-            "latest_collector_run_linked_dataset": "BINANCE_USDM_FUTURES:5m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:15m",
             "collector_status": "READY",
-            "inserted_rows": 2,
+            "inserted_rows": 90,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:15m",
             "source_status": "UNKNOWN",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 2,
-            "latest_collector_run_linked_dataset": "BINANCE_USDM_FUTURES:15m",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:1h",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
+            "collector_status": "READY",
+            "inserted_rows": 23,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:1h",
             "source_status": "UNKNOWN",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
             "latest_collector_run_linked_sqlite_rows": 0,
             "latest_collector_run_linked_dataset": null,
-            "latest_collector_run_link_status": "NO_NEW_ROWS_THIS_RUN",
-            "replay_sqlite_rows_exactly_linked_and_used": 816,
-            "replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:4h",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
+            "collector_status": "READY",
+            "inserted_rows": 6,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:4h",
             "source_status": "UNKNOWN",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
             "latest_collector_run_linked_sqlite_rows": 0,
             "latest_collector_run_linked_dataset": null,
-            "latest_collector_run_link_status": "NO_NEW_ROWS_THIS_RUN",
-            "replay_sqlite_rows_exactly_linked_and_used": 203,
-            "replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "BINANCE_USDM_FUTURES:1d",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
+            "collector_status": "READY",
+            "inserted_rows": 1,
             "source_kind": "OHLCV",
             "replay_source_key": "FUTURES:1d",
             "source_status": "UNKNOWN",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
             "latest_collector_run_linked_sqlite_rows": 0,
             "latest_collector_run_linked_dataset": null,
-            "latest_collector_run_link_status": "NO_NEW_ROWS_THIS_RUN",
-            "replay_sqlite_rows_exactly_linked_and_used": 90,
-            "replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS"
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "funding_rate",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
-            "replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            "collector_status": "READY",
+            "inserted_rows": 3,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_funding",
+            "source_status": "READY",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
+            "database_capture_provenance_status": "NOT_APPLICABLE_NO_SQLITE_ROWS",
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED"
           },
           {
             "dataset": "open_interest",
             "collector_status": "READY",
-            "inserted_rows": 12,
+            "inserted_rows": 540,
             "source_kind": "METRIC",
             "replay_source_key": "historical_open_interest",
             "source_status": "READY",
-            "collector_capture_run_id": "b678813702fd4517bf8c687aed491ab1",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
             "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_run_linked_sqlite_rows": 6,
-            "latest_collector_run_linked_dataset": "open_interest",
-            "latest_collector_run_link_status": "EXACT_CAPTURE_RUN_LINKAGE",
-            "latest_collector_metric_rows_selected_from_database": 4,
-            "latest_collector_metric_rows_shadowed_by_api": 2,
-            "metric_source_selection_audit_status": "PASS",
-            "replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN"
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_positions",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
-            "replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            "collector_status": "READY",
+            "inserted_rows": 23,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.positions",
+            "source_status": "READY",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
+            "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
           },
           {
             "dataset": "top_trader_accounts",
-            "collector_status": "NO_NEW_ROWS",
-            "inserted_rows": 0,
-            "replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED"
+            "collector_status": "READY",
+            "inserted_rows": 23,
+            "source_kind": "METRIC",
+            "replay_source_key": "historical_top_trader_positioning.accounts",
+            "source_status": "READY",
+            "collector_capture_run_id": "a1082271857b4aeaae3c030b8c25f498",
+            "database_capture_provenance_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
+            "latest_collector_run_linked_sqlite_rows": 0,
+            "latest_collector_run_linked_dataset": null,
+            "latest_collector_run_link_status": "NO_EXACT_REPLAY_ROW_LINKAGE",
+            "replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN"
           }
         ],
         "scope_note": "This maps Collector datasets to Replay inputs and joins each Collector run to exact SQLite row provenance embedded in the Replay report. For OHLCV, a matching latest capture_run_id proves that newly inserted Collector rows were part of the database-primary Replay input; when the latest run inserts zero rows, historical SQLite rows are marked consumed only if all Replay-used SQLite rows reconcile to exact capture-run links. This does not attribute historical rows to the latest Collector run; API fills cover only missing timestamps. For historical metrics, exact DB capture linkage is combined with the metric source-selection audit, matching Collector run ID, and row-count reconciliation to distinguish rows selected from SQLite from rows shadowed by API-first timestamp precedence. Only selected SQLite rows are classified as consumed; API-shadowed rows are explicitly not consumed. Missing or inconsistent selection evidence remains unproven. Collector freshness is independent of whether previously captured rows were consumed."
@@ -771115,14 +771297,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 2,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 2,
+            "collector_latest_run_inserted_rows": 90,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 2 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -771139,15 +771321,15 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 23,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
-            "replay_sqlite_rows_exactly_linked_and_used": 816,
-            "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 816 previously captured SQLite rows with exact capture-run lineage",
+            "replay_sqlite_rows_exactly_linked_and_used": 0,
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -771164,15 +771346,15 @@
             "role": "CORE_STRUCTURE",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 6,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
-            "replay_sqlite_rows_exactly_linked_and_used": 203,
-            "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 203 previously captured SQLite rows with exact capture-run lineage",
+            "replay_sqlite_rows_exactly_linked_and_used": 0,
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -771189,15 +771371,15 @@
             "role": "DAILY_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 1,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
-            "replay_sqlite_rows_exactly_linked_and_used": 90,
-            "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 90 previously captured SQLite rows with exact capture-run lineage",
+            "replay_sqlite_rows_exactly_linked_and_used": 0,
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_ONLY",
             "replay_api_records_used": false,
@@ -771215,14 +771397,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 6,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 6,
+            "collector_latest_run_inserted_rows": 270,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -771240,14 +771422,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 6,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 6,
+            "collector_latest_run_inserted_rows": 270,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -771265,14 +771447,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 32,
-            "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-            "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-            "collector_linked_sqlite_rows": 32,
+            "collector_latest_run_inserted_rows": 1348,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Exact SQLite lineage: 32 rows consumed",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "DATABASE_PLUS_API_FILL",
             "replay_api_records_used": true,
@@ -771290,14 +771472,14 @@
             "applicable_to_replay": true,
             "collector_configured": true,
             "collector_latest_run_status": "READY",
-            "collector_latest_run_inserted_rows": 12,
-            "collector_state": "PARTIALLY_SELECTED_FROM_SQLITE",
-            "collector_replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN",
-            "collector_linked_sqlite_rows": 6,
-            "collector_sqlite_rows_selected": 4,
-            "collector_sqlite_rows_shadowed_by_api": 2,
+            "collector_latest_run_inserted_rows": 540,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
+            "collector_linked_sqlite_rows": 0,
+            "collector_sqlite_rows_selected": 0,
+            "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "SQLite selected 4/6 linked rows; API shadowed 2",
+            "collector_consumption_evidence": "Not established by exact row-selection evidence",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API+DATABASE",
             "replay_api_records_used": true,
@@ -771314,15 +771496,15 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-            "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 3,
+            "collector_state": "API_ONLY_DATABASE_INSERT_NOT_CONSUMED",
+            "collector_replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
             "replay_sqlite_rows_exactly_linked_and_used": 0,
-            "collector_consumption_evidence": "Not established by exact row-selection evidence",
+            "collector_consumption_evidence": "Replay used API data; this Collector database insert was not consumed",
             "replay_snapshot_status": "READY",
             "replay_source_mode": "API",
             "replay_api_records_used": true,
@@ -771339,10 +771521,10 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-            "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 23,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
@@ -771364,10 +771546,10 @@
             "role": "OPTIONAL_METRIC_CONTEXT",
             "applicable_to_replay": true,
             "collector_configured": true,
-            "collector_latest_run_status": "NO_NEW_ROWS",
-            "collector_latest_run_inserted_rows": 0,
-            "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-            "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+            "collector_latest_run_status": "READY",
+            "collector_latest_run_inserted_rows": 23,
+            "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+            "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
             "collector_linked_sqlite_rows": 0,
             "collector_sqlite_rows_selected": 0,
             "collector_sqlite_rows_shadowed_by_api": 0,
@@ -771411,14 +771593,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 2,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 2,
+          "collector_latest_run_inserted_rows": 90,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 2 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -771435,15 +771617,15 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 23,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
-          "replay_sqlite_rows_exactly_linked_and_used": 816,
-          "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 816 previously captured SQLite rows with exact capture-run lineage",
+          "replay_sqlite_rows_exactly_linked_and_used": 0,
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -771460,15 +771642,15 @@
           "role": "CORE_STRUCTURE",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 6,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
-          "replay_sqlite_rows_exactly_linked_and_used": 203,
-          "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 203 previously captured SQLite rows with exact capture-run lineage",
+          "replay_sqlite_rows_exactly_linked_and_used": 0,
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -771485,15 +771667,15 @@
           "role": "DAILY_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_COLLECTOR_ROWS_EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "EXISTING_SQLITE_HISTORY_EXACTLY_LINKED_AND_CONSUMED_NO_NEW_COLLECTOR_ROWS",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 1,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
-          "replay_sqlite_rows_exactly_linked_and_used": 90,
-          "collector_consumption_evidence": "Collector inserted 0 new rows this run; Replay consumed 90 previously captured SQLite rows with exact capture-run lineage",
+          "replay_sqlite_rows_exactly_linked_and_used": 0,
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_ONLY",
           "replay_api_records_used": false,
@@ -771511,14 +771693,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 6,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 6,
+          "collector_latest_run_inserted_rows": 270,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -771536,14 +771718,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 6,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 6,
+          "collector_latest_run_inserted_rows": 270,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 6 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -771561,14 +771743,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 32,
-          "collector_state": "EXACT_SQLITE_ROWS_LINKED_AND_CONSUMED",
-          "collector_replay_relevance": "LATEST_COLLECTOR_SQLITE_ROWS_EXACTLY_LINKED_AND_CONSUMED",
-          "collector_linked_sqlite_rows": 32,
+          "collector_latest_run_inserted_rows": 1348,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "LOCAL_DATABASE_PRIMARY_WITH_API_FILL_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Exact SQLite lineage: 32 rows consumed",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "DATABASE_PLUS_API_FILL",
           "replay_api_records_used": true,
@@ -771586,14 +771768,14 @@
           "applicable_to_replay": true,
           "collector_configured": true,
           "collector_latest_run_status": "READY",
-          "collector_latest_run_inserted_rows": 12,
-          "collector_state": "PARTIALLY_SELECTED_FROM_SQLITE",
-          "collector_replay_relevance": "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN",
-          "collector_linked_sqlite_rows": 6,
-          "collector_sqlite_rows_selected": 4,
-          "collector_sqlite_rows_shadowed_by_api": 2,
+          "collector_latest_run_inserted_rows": 540,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
+          "collector_linked_sqlite_rows": 0,
+          "collector_sqlite_rows_selected": 0,
+          "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "SQLite selected 4/6 linked rows; API shadowed 2",
+          "collector_consumption_evidence": "Not established by exact row-selection evidence",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API+DATABASE",
           "replay_api_records_used": true,
@@ -771610,15 +771792,15 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-          "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 3,
+          "collector_state": "API_ONLY_DATABASE_INSERT_NOT_CONSUMED",
+          "collector_replay_relevance": "API_ONLY_REPLAY_DATABASE_INSERT_NOT_CONSUMED",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
           "replay_sqlite_rows_exactly_linked_and_used": 0,
-          "collector_consumption_evidence": "Not established by exact row-selection evidence",
+          "collector_consumption_evidence": "Replay used API data; this Collector database insert was not consumed",
           "replay_snapshot_status": "READY",
           "replay_source_mode": "API",
           "replay_api_records_used": true,
@@ -771635,10 +771817,10 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-          "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 23,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
@@ -771660,10 +771842,10 @@
           "role": "OPTIONAL_METRIC_CONTEXT",
           "applicable_to_replay": true,
           "collector_configured": true,
-          "collector_latest_run_status": "NO_NEW_ROWS",
-          "collector_latest_run_inserted_rows": 0,
-          "collector_state": "NO_NEW_ROWS_EXISTING_HISTORY_UNVERIFIED",
-          "collector_replay_relevance": "NO_NEW_ROWS_THIS_RUN_EXISTING_HISTORY_UNVERIFIED",
+          "collector_latest_run_status": "READY",
+          "collector_latest_run_inserted_rows": 23,
+          "collector_state": "ROWS_INSERTED_THIS_RUN_CONSUMPTION_UNPROVEN",
+          "collector_replay_relevance": "DATABASE_FALLBACK_USED_ROW_LINKAGE_UNPROVEN",
           "collector_linked_sqlite_rows": 0,
           "collector_sqlite_rows_selected": 0,
           "collector_sqlite_rows_shadowed_by_api": 0,
@@ -771683,13 +771865,18 @@
     },
     "database_manifest_freshness_audit": {
       "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
-      "status": "REPLAY_CUTOFF_AT_OR_AFTER_MANIFEST_SYNC",
+      "status": "MANIFEST_SYNC_AFTER_REPLAY_CUTOFF",
       "replay_selected_end_utc": "2026-12-25T14:56:50.669000+00:00",
-      "manifest_updated_at_utc": "2026-12-25T14:42:38.050779+00:00",
-      "manifest_update_minus_replay_cutoff_minutes": -14.21,
-      "manifest_updated_after_replay_cutoff": false,
-      "latest_partition_sync_at_utc": "2026-12-25T14:42:37.498138+00:00",
-      "partitions_synced_after_replay_cutoff": [],
+      "manifest_updated_at_utc": "2026-12-26T13:08:18.525147+00:00",
+      "manifest_update_minus_replay_cutoff_minutes": 1331.46,
+      "manifest_updated_after_replay_cutoff": true,
+      "latest_partition_sync_at_utc": "2026-12-26T13:08:17.982845+00:00",
+      "partitions_synced_after_replay_cutoff": [
+        {
+          "month": "2026-12",
+          "synced_at_utc": "2026-12-26T13:08:17.982845+00:00"
+        }
+      ],
       "data_available_after_replay_cutoff": "UNKNOWN",
       "database_input_lineage_status": "FULL_EXACT_CAPTURE_RUN_LINKAGE",
       "database_input_row_reconciliation_status": "PASS",
@@ -771807,23 +771994,26 @@
     "replay_source_fingerprint_audit": {
       "version": "REPLAY_SOURCE_FINGERPRINT_AUDIT_1.0",
       "method": "SHA256_CURRENT_CHECKOUT_FILES_VS_ORIGINAL_REPLAY_SOURCE_FINGERPRINTS",
-      "status": "PASS_WITH_UNUSED_MISMATCH",
+      "status": "FAIL",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "entry_stop_logic_changed": false,
       "source_revision": "LOCAL_SHA256:f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
       "source_revision_kind": "LOCAL_SOURCE_SHA256",
       "source_revision_check": {
-        "status": "MATCH",
+        "status": "MISMATCH",
         "recorded_local_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
-        "current_main_source_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1"
+        "current_main_source_sha256": "f21bd6ecd0be39ad41593e4ab0fe2b3350d4fa762771cac0c95cf7d12ec46dc2"
       },
       "source_count": 4,
-      "matched_source_count": 3,
-      "consumed_source_mismatch_count": 0,
+      "matched_source_count": 1,
+      "consumed_source_mismatch_count": 2,
       "unknown_use_mismatch_count": 0,
       "unused_source_mismatch_count": 1,
-      "consumed_source_mismatches": [],
+      "consumed_source_mismatches": [
+        "binance_1_0_py_sha256",
+        "binance_decision_engine_py_sha256"
+      ],
       "unknown_use_mismatches": [],
       "unused_source_mismatches": [
         "binance_vision_archive_py_sha256"
@@ -771834,18 +772024,18 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
-          "actual_sha256": "f297fdc07613e6e67285f89b9c53971f28bbdff16994ddc3aa883513df3900c1",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "f21bd6ecd0be39ad41593e4ab0fe2b3350d4fa762771cac0c95cf7d12ec46dc2",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_decision_engine_py_sha256": {
           "label": "Decision Engine V2",
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "94eedd96a9dfb77a9c8bb21ec21e78ea3536b4781b8301d920563b855d8871ba",
-          "actual_sha256": "94eedd96a9dfb77a9c8bb21ec21e78ea3536b4781b8301d920563b855d8871ba",
-          "comparison": "MATCH",
-          "status": "MATCH"
+          "actual_sha256": "6a21df7af208c20d7bd223911b0fc8532a52865453f0784aba52093c569a9131",
+          "comparison": "MISMATCH",
+          "status": "MISMATCH_USED"
         },
         "binance_market_database_py_sha256": {
           "label": "Market Database",
@@ -771869,7 +772059,7 @@
       "embedded_replay_engine": {
         "expected_sha256": "742182cefc69f3a0d87f76147b6a9a8ead7db8008eff6e639dac84689ada4551",
         "verification_status": "NOT_RECOMPUTED_BY_RENDERER",
-        "covered_by_main_source_match": true
+        "covered_by_main_source_match": false
       },
       "scope_note": "Hashes the current repository checkout and compares it with the fingerprints saved by the original local Replay. A mismatch in a source marked NOT_USED is reported but does not invalidate the consumed Replay inputs. This audit does not rerun the engine, inspect local SQLite bytes, or prove which database rows were consumed."
     },
