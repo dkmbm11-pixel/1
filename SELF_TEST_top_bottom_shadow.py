@@ -7,9 +7,14 @@ import tempfile
 from pathlib import Path
 
 from audit_top_bottom_shadow import run_audit
+from top_bottom_detector_shadow import run_self_test
 
 
 def run():
+    detector_tests = run_self_test()
+    assert detector_tests.get('rearm_after_reclaimed_micro_break') == 'PASS', detector_tests
+    assert detector_tests.get('bounded_rearm_window') == 'PASS', detector_tests
+    print(f"detector_unit_tests: PASS ({len(detector_tests)} cases)")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         db = root / "vision.sqlite3"
