@@ -1,9 +1,10 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.3
+# BTCUSDT — General Top/Bottom Recognition System v0.4
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
 - Selected-7 execution-path cases: 2026-12-05 LONG bottom, later 47.4k SHORT setup (2026-12-10 UTC / 2026-12-11 Vietnam time), 2026-12-16 LONG bottom.\n- Separate 10 Dec Vietnam-local top audit: 51,104.4 USD at 2026-12-09 17:11 UTC / 2026-12-10 00:11 ICT; source: `BTCUSDT_51K_REVERSAL_AUDIT.html`.
 - Source chart: `BTCUSDT_TOP_BOTTOM_7_SETUP.html`
+- Shadow detector prototype: `top_bottom_detector_shadow.py` (separate from Engine V2.0.2).
 - Source schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
 - Source Replay engine snapshot: Binance Decision Engine V2.0.2; this document does not modify it.
 - No-lookahead policy: a state can only be emitted after its source candle is closed; Entry is the next eligible candle / observed pullback touch, never the signal candle's intrabar hindsight.
@@ -136,8 +137,60 @@ Use a two-speed output:
 
 Thresholds should be normalized by ATR / local swing range and calibrated only on training dates. Do not tune each case independently.
 
-## 7. Current conclusion
+## 7. Improvement — 1M micro-break + closed-15M acceptance (shadow only)
 
-The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases and the separate 51k local-time top audit support this as a useful research architecture, but not yet as a validated strategy or replacement for Engine V2.0.2. The later 47.4k SHORT is a different case and is not evidence of capturing the 51k top.
+### 7.1 Why the 51k top was missed by the current 15M lane
 
-No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.3 corrects the 10 Dec Vietnam-local 51k top scope and separates it from the later 47.4k SHORT; it is not a production detector.
+The existing V2.0.2 reversal lane did identify a bearish UTAD/Sweep-Reclaim event, but its follow-through test uses the low of the full 15M event candle as the SHORT trigger.
+
+| Time UTC | As-of evidence | Existing / shadow interpretation |
+|---|---|---|
+| 09 Dec 17:14:59 | 15M O/H/L/C = 50,660.0 / 51,104.4 / 50,590.7 / 50,938.4; event type `BEARISH_UTAD_RECLAIM`; state `SWEEP_RECLAIM_WATCH` | The top event was recognized; 15M event-candle low 50,590.7 became the old follow-through edge. |
+| 09 Dec 17:18 close | 1M close 50,817.2 below immediately prior 1M low 50,916.9 by 99.7 | New shadow branch records an early micro-break and freezes 50,916.9 as the micro-edge. |
+| 09 Dec 17:29:59 | 15M close 50,651.0, below the new edge 50,916.9 but still 60.3 above the old event-candle low 50,590.7; Flow 3/4 bearish | New branch confirms on the first closed 15M acceptance; the existing event-candle-low trigger remains unbroken, explaining its `WAIT_NO_VALID_ENTRY`. |
+
+All times above are UTC; add seven hours for Vietnam time. The 1M peak itself was 51,104.4 at 17:11 UTC on 09 Dec (00:11 ICT on 10 Dec). The proposed branch would therefore create an early warning at the 17:18 1M close and a confirmed state only after the 17:29 15M close. A confirmed Entry is not backdated: it is eligible no earlier than the next 1M open after that 15M close. The exact next-minute open and its TP/SL outcome still need to be recomputed from the complete raw 1M path.
+
+### 7.2 The false-break control and the pending lane
+
+The same acceptance rule must reject a break that quickly fails:
+
+| Case | First 1M break | Subsequent evidence | New shadow state |
+|---|---|---|---|
+| 09 Dec SHORT near 48.5k | 1M close below candidate edge 48,504 at 11:19 UTC | 1M reclaim at 11:23; first 15M close 11:29 at 48,669.4, still above the edge and about 0.844R adverse against the saved Entry/Stop plan | `DEFENSIVE_REVIEW`; no confirmed reversal Entry |
+| 05 Dec LONG | Candidate edge 42,430 later broken on 1M | First 15M close was not accepted and was only 0.151R adverse; second 15M close at +30m accepted | `PENDING_15M_ACCEPTANCE`, then `CONFIRMED` |
+| 27 Nov SHORT | Candidate edge 61,670 later broken on 1M | First 15M close was not accepted but was 0.064R favourable; second close at +30m accepted | `PENDING_15M_ACCEPTANCE`, then `CONFIRMED` |
+
+The first post-candidate 15M close must not be a universal hard gate: the 27 Nov and 05 Dec cases show why a modest first-bar non-acceptance may remain pending. Conversely, the 09 Dec failure shows why a quick 1M break alone is not enough. The 0.75R adverse threshold in the prototype is a provisional defensive-review threshold taken from this diagnostic comparison; it is not statistically calibrated and must not become an automatic live exit or veto.
+
+### 7.3 Updated staged detector
+
+1. **Location / event arm:** accept an existing as-of 15M Sweep-Reclaim / failed-breakout event and freeze its event extreme. This module does not invent an event from future pivot labels.
+2. **Early micro-break:** after the event, a fully closed 1M candle closes beyond the immediately prior 1M low (SHORT) or high (LONG), or beyond an already frozen candidate edge. This is an alert/candidate, not an Entry.
+3. **15M acceptance:** require a later fully closed 15M close beyond that frozen micro-edge. If the first 15M close does not accept but adverse R remains below the provisional 0.75R review band, allow one more 15M close. A materially adverse non-acceptance becomes `DEFENSIVE_REVIEW`; two non-accepting closes expire the candidate.
+4. **Confirmed Entry:** only the next eligible 1M open after the 15M acceptance. Do not backdate an Entry to the earlier 1M break or use the same 1M candle's intrabar hindsight.
+5. **Episode control:** one primary position per campaign/episode. The 18:57 UTC second-peak signal B occurred while A's position was still active in the same falling leg; classify B as a retest/management observation, not a second independent full-risk trade. Re-entry is allowed only after the prior attempt has ended and a distinct new episode is formed.
+6. **Context:** Flow/OI/Funding/Top Trader remain confidence and management context, not hard gates. At the first 51k 15M acceptance, Flow was 3/4 bearish; this supports the candidate but does not create it.
+7. **Risk:** retain the original plan's frozen invalidation for shadow comparison. Do not promote the diagnostic 51,250 stop or a new ATR buffer as a universal stop until a broader sensitivity test is complete.
+
+### 7.4 Broader audit context
+
+The current Replay JSON's retrospective Major-extreme audit records 10 confirmed 4H Major pivots and 82 reversal candidates; 3 candidates are within the audit's provisional 24h / 1 ATR matching rule (30% pivot coverage; 3.66% candidate-to-near-pivot match rate). This is a location-coverage diagnostic, not a precision or win-rate statistic. The 51k case has no near-pivot candidate under that rule; its nearest prior directional candidate is materially distant and stopped before TP1. The 4H pivot label is timestamped at the 4H bar close, whereas the separate 1M audit identifies the actual wick high at 17:11 UTC; do not treat those timestamps as the same instant.
+
+The fixed seven-case candidate-edge audit remains the useful small control set: 6/7 cases received 15M acceptance on the first or second post-candidate close; 09 Dec was the sole case without acceptance before Stop. The sample is selected and small, so these observations justify a shadow test, not a claimed accuracy rate.
+
+### 7.5 Prototype and verification status
+
+- Added `top_bottom_detector_shadow.py`: a standalone state observer with LONG/SHORT symmetry, frozen micro-edge, closed-bar/server-time checks, duplicate/out-of-order checks, missing-minute detection, pending/defensive/expiry states and one-active-episode guard.
+- Deterministic self-tests cover the 51k micro-break/15M acceptance sequence, the 09 Dec reclaim failure, the 05 Dec pending-then-accept sequence, the LONG mirror, duplicate-episode prevention and data-integrity guards. These are state-machine tests using known audit milestones, not a full historical scan.
+- The prototype is not imported by `binance_decision_engine.py`, is not connected to AUTO/live UI, and does not place orders.
+- Still required: run the detector across the complete chronological 1M archive, generate all candidate episodes (including failed and no-trade periods), compare exact confirmed Entry/SL/TP with ambiguous OHLC rules, and report precision, recall, missed turns, lead time, MAE/MFE and false alerts.
+- No Engine V2.0.2, live signal authority, official Entry, Stop or TP was changed.
+
+---
+
+## 8. Current conclusion
+
+The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases, the later 47.4k SHORT execution-path case, and the separate 51k local-time top audit now sit in distinct test groups. The 1M micro-break + 15M acceptance branch is a promising shadow improvement because it explains the 51k miss and rejects the 09 Dec false break, but it is not yet a validated strategy or replacement for Engine V2.0.2.
+
+No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.4 adds a standalone shadow state-machine prototype and the 1M micro-break + 15M acceptance rule; it is not a production detector.
