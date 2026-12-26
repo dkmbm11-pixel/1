@@ -178,7 +178,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertNotIn("Expected=", updater)
         self.assertIn("Invoke-WebRequest", updater)
         self.assertIn(
-            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2','ENGINE_VERSION = \"2.0.3\"','TOP_BOTTOM_RECOGNITION_SHADOW_1.0','_top_bottom_recognition_shadow')",
+            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2','ENGINE_VERSION = \"2.0.4\"','TOP_BOTTOM_RECOGNITION_SHADOW_1.0','_top_bottom_recognition_shadow')",
             updater,
         )
         self.assertIn(
@@ -606,7 +606,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
     def test_v2_engine_has_independent_identity_and_single_authority(self):
         result = DecisionEngineV2.analyze({"candles": {}, "price": 100.0})
         self.assertEqual(result["engine_id"], "BINANCE_DECISION_ENGINE_V2")
-        self.assertEqual(result["engine_version"], "2.0.3")
+        self.assertEqual(result["engine_version"], "2.0.4")
         self.assertTrue(result["audit"]["closed_ohlc_only"])
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
         self.assertIn("FALLBACK_WATCH_ONLY", result["audit"]["tp1_target_policy"])
