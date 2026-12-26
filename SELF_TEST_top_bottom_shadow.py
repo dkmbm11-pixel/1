@@ -73,7 +73,7 @@ def run():
                 "decision_engine_v2_reversal_short_sweep_extreme": "",
             })
 
-        report = run_audit(replay, db, 899_999, 899_999, 0.5)
+        report = run_audit(replay, db, 899_999, 900_000, 0.5)
         assert report["event_count"] == 1, report
         assert report["archive_1m_rows"] == 16, report
         assert report["episodes"][0]["final_state"] == "CONFIRMED", report["episodes"][0]
