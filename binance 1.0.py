@@ -30201,6 +30201,7 @@ renderEventHistory();
         event_fields = {
             side: {
                 "event": f"decision_engine_v2_top_bottom_{side.lower()}_event_time_ms",
+                "type": f"decision_engine_v2_top_bottom_{side.lower()}_event_type",
                 "trigger": f"decision_engine_v2_top_bottom_{side.lower()}_trigger_time_ms",
                 "confirmation": f"decision_engine_v2_top_bottom_{side.lower()}_confirmation_time_ms",
                 "edge": f"decision_engine_v2_top_bottom_{side.lower()}_micro_edge",
@@ -30232,6 +30233,7 @@ renderEventHistory();
                     "side": side,
                     "event_time_ms": event_ms,
                     "last_state": state,
+                    "event_type": row.get(fields["type"]),
                     "states_seen": set(),
                     "trigger_time_ms": None,
                     "confirmation_time_ms": None,
@@ -30267,6 +30269,7 @@ renderEventHistory();
                 "side": item["side"],
                 "event_time_ms": item["event_time_ms"],
                 "last_state": item["last_state"],
+                "event_type": item["event_type"],
                 "states_seen": sorted(item["states_seen"]),
                 "trigger_time_ms": item["trigger_time_ms"],
                 "confirmation_time_ms": item["confirmation_time_ms"],
@@ -30281,9 +30284,12 @@ renderEventHistory();
             if isinstance(item, dict) and item.get("event_type") == "TOP_BOTTOM_RECOGNITION_SHADOW"
         )
         final_state_counts = {}
+        event_type_counts = {}
         for item in episode_list:
             state = str(item.get("last_state") or "UNKNOWN")
             final_state_counts[state] = final_state_counts.get(state, 0) + 1
+            event_type = str(item.get("event_type") or "UNKNOWN")
+            event_type_counts[event_type] = event_type_counts.get(event_type, 0) + 1
 
         coverage_status = str(coverage.get("status") or "UNKNOWN").upper()
         status = (
@@ -30309,6 +30315,7 @@ renderEventHistory();
             "confirmed_episode_count": sum(1 for item in episode_list if item["confirmed"]),
             "data_gap_episode_count": sum(1 for item in episode_list if item["data_gap"]),
             "final_episode_state_counts": dict(sorted(final_state_counts.items())),
+            "event_type_counts": dict(sorted(event_type_counts.items())),
             "state_transition_event_count": event_count,
             "episodes": episode_list,
             "limitations": [
@@ -31477,8 +31484,9 @@ renderEventHistory();
                     state = str(watch.get("state") or "UNKNOWN")
                     if state not in {"NO_RECENT_CLOSED_15M_FAILURE_EVENT", "UNKNOWN"}:
                         details.append(
-                            f"{watch_side} {state} · event {watch.get('event_time_ms')} · "
-                            f"micro-edge {watch.get('micro_edge')} · trigger {watch.get('trigger_time_ms')} · "
+                            f"{watch_side} {state} · {watch.get('event_type') or 'UNKNOWN_EVENT'} · "
+                            f"event {watch.get('event_time_ms')} · micro-edge {watch.get('micro_edge')} · "
+                            f"trigger {watch.get('trigger_time_ms')} · "
                             f"15M confirmation {watch.get('confirmation_time_ms')}"
                         )
                 if details or top_bottom.get("status") not in {"NO_RECENT_EVENT", "INSUFFICIENT_DATA"}:
@@ -33102,6 +33110,7 @@ class App:
         lines.append(
             "TOP/BOTTOM SHADOW · DIAGNOSTIC ONLY: "
             f"{top_bottom_audit.get('unique_episode_count', 0)} unique episodes · "
+            f"event types {top_bottom_audit.get('event_type_counts', {}) or '—'} · "
             f"{top_bottom_audit.get('micro_break_episode_count', 0)} 1M micro-breaks · "
             f"{top_bottom_audit.get('confirmed_episode_count', 0)} closed-15M confirmations · "
             f"{top_bottom_audit.get('data_gap_episode_count', 0)} data-gap episodes · "
@@ -37181,6 +37190,7 @@ class App:
             if shadow_state not in {"NO_RECENT_EVENT", "NO_RECENT_CLOSED_15M_FAILURE_EVENT", "UNKNOWN"}:
                 detail += (
                     f" · 1M/15M SHADOW {shadow_state} · "
+                    f"{shadow.get('event_type') or 'UNKNOWN_EVENT'} · "
                     f"1M {fmt_shadow_time(shadow.get('trigger_time_ms'))} · "
                     f"15M confirm {fmt_shadow_time(shadow.get('confirmation_time_ms'))} · DIAGNOSTIC ONLY"
                 )
