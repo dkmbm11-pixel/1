@@ -224,6 +224,12 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
             highs[-1]["price"] if side == "SHORT" and highs else None
         )
         if reference is not None:
+            if side == "LONG":
+                wick = min(candle["open"], candle["close"]) - candle["low"]
+                close_position = (candle["close"] - candle["low"]) / span
+            else:
+                wick = candle["high"] - max(candle["open"], candle["close"])
+                close_position = (candle["high"] - candle["close"]) / span
             sweep = (
                 candle["low"] < reference - threshold
                 if side == "LONG" else candle["high"] > reference + threshold
