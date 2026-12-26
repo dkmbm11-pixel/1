@@ -264,7 +264,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
                 "missing_minutes": (int(cur["open_time_ms"]) -
                                     int(prev["open_time_ms"])) // INTERVAL_1M - 1,
             })
-    location_available = [x for x in outcomes if x.get("prior_range_location")]
+    location_available = [x for x in outcomes if any(v is not None for v in (x.get("prior_range_location") or {}).values())]
     def edge_count(label: str) -> int:
         return sum(1 for x in location_available
                    if x["prior_range_location"].get(label)
