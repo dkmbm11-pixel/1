@@ -1,0 +1,34 @@
+name: Validate 51k Local Audit Updater
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "UPDATE_Binance_1.0.bat"
+      - "build_51k_reversal_audit.py"
+      - "RUN_51K_REVERSAL_AUDIT_LOCAL.bat"
+      - "SELF_TEST_51k_updater_validation.py"
+      - ".github/workflows/validate-51k-audit-updater.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-local-audit-updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile 51k audit builder
+        run: python -m py_compile build_51k_reversal_audit.py
+
+      - name: Validate updater markers against builder and launcher
+        run: python SELF_TEST_51k_updater_validation.py
