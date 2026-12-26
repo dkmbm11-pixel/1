@@ -4,9 +4,9 @@
 - Market: Binance USD-M Futures BTCUSDT.
 - Selected-7 execution-path cases: 2026-12-05 LONG bottom, later 47.4k SHORT setup (2026-12-10 UTC / 2026-12-11 Vietnam time), 2026-12-16 LONG bottom.\n- Separate 10 Dec Vietnam-local top audit: 51,104.4 USD at 2026-12-09 17:11 UTC / 2026-12-10 00:11 ICT; source: `BTCUSDT_51K_REVERSAL_AUDIT.html`.
 - Source chart: `BTCUSDT_TOP_BOTTOM_7_SETUP.html`
-- Shadow detector prototype: `top_bottom_detector_shadow.py` (separate from Engine V2.0.2).
+- Shadow detector prototype: `top_bottom_detector_shadow.py`; initially developed separately, then connected as a diagnostic-only module in Decision Engine V2.0.3.
 - Source schema: `SELECTED_7_USDM_1M_OHLC_PATH_EXPORT_1.1`
-- Source Replay engine snapshot: Binance Decision Engine V2.0.2; this document does not modify it.
+- Original Selected-7 source Replay snapshot: Binance Decision Engine V2.0.2. Section 8 documents the later V2.0.3 diagnostic-only integration; original Entry authority is unchanged.
 - No-lookahead policy: a state can only be emitted after its source candle is closed; Entry is the next eligible candle / observed pullback touch, never the signal candle's intrabar hindsight.
 
 ## 1. Objective
@@ -184,7 +184,7 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 - Added `top_bottom_detector_shadow.py`: a standalone state observer with LONG/SHORT symmetry, frozen micro-edge, closed-bar/server-time checks, duplicate/out-of-order checks, missing-minute detection, pending/defensive/expiry states and one-active-episode guard.
 - Deterministic self-tests cover the 51k micro-break/15M acceptance sequence, the 09 Dec reclaim failure, the 05 Dec pending-then-accept sequence, the LONG mirror, duplicate-episode prevention and data-integrity guards. These are state-machine tests using known audit milestones, not a full historical scan.
 - GitHub Actions validation: **PASS** on commit `f5e0b96f40d0826186a8ccad80d0fcf89bf9cf15`; Python 3.12 compile succeeded and all 7 deterministic self-tests passed: 51k early break/acceptance, 09 Dec false-break/reclaim, 05 Dec pending/acceptance, LONG mirror, duplicate episode guard, 1M data-integrity guard, and missing-15M guard. [Run #51877266015](https://github.com/dkmbm11-pixel/1/actions/runs/51877266015).
-- The prototype is not imported by `binance_decision_engine.py`, is not connected to AUTO/live UI, and does not place orders.
+- At the initial prototype stage it was standalone. As of Engine V2.0.3, the module is imported by `binance_decision_engine.py` as a diagnostic-only shadow and displayed in the live/Replay watch UI; it remains outside AUTO, cannot create Entry, and does not place orders.
 
 - Added `audit_top_bottom_shadow.py`: chronological runner that reads the private Binance Vision `klines` SQLite cache (FUTURES/BTCUSDT/1m) and the historical Replay CSV's closed 15M reversal-event rows. It seeds the immediately prior 1M candle, processes only later closed 1M bars, synchronizes closed 15M acceptance, and writes episode states/transitions plus source coverage and detected 1M gaps to JSON.
 - Added `SELF_TEST_top_bottom_shadow.py`: integration fixture with a temporary SQLite archive and Replay CSV. It verifies that a 1M micro-break is timestamped at its real close and is confirmed only on the subsequent closed 15M candle.
