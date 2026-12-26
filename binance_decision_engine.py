@@ -216,95 +216,6 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
         threshold = max((atr_event or price * 0.0015) * 0.025, price * 0.00005)
         body = abs(candle["close"] - candle["open"])
         span = max(candle["high"] - candle["low"], 1e-9)
-        # First branch: a single closed candle sweeps and reclaims a prior confirmed pivot.
-        prior = candles[:index]
-        highs, lows = _pivots(prior)
-        reference = (
-            lows[-1]["price"] if side == "LONG" and lows else
-            highs[-1]["price"] if side == "SHORT" and highs else None
-        )
-        if reference is not None:
-            if side == "LONG":
-                wick = min(candle["open"], candle["close"]) - candle["low"]
-                close_position = (candle["close"] - candle["low"]) / span
-            else:
-                wick = candle["high"] - max(candle["open"], candle["close"])
-                close_position = (candle["high"] - candle["close"]) / span
-            sweep = (
-                candle["low"] < reference - threshold
-                if side == "LONG" else candle["high"] > reference + threshold
-            )
-            reclaim = (
-                candle["close"] > reference
-                if side == "LONG" else candle["close"] < reference
-            )
-            rejection = wick >= max(body * 0.8, (atr_event or price * 0.0015) * 0.07)
-            if sweep and reclaim and rejection and close_position >= 0.58:
-                return {
-                    "index": index,
-                    "age_15m_bars": len(candles) - 1 - index,
-                    "event_time_ms": candle.get("close_time_ms"),
-                    "event_extreme": candle["low"] if side == "LONG" else candle["high"],
-                    "reference": reference,
-                    "wick": wick,
-                    "atr_at_event": atr_event,
-                    "event_type": "BULLISH_SPRING_RECLAIM" if side == "LONG" else "BEARISH_UTAD_RECLAIM",
-                }
-
-        # Second branch: require a breakout close first, then a distinct later candle
-        # to reject the same reference. The breakout candle is excluded from pivot
-        # construction so the level was knowable before the attempted break.
-        if index < 25:
-            continue
-        pre_attempt = candles[:index - 1]
-        prior_highs, prior_lows = _pivots(pre_attempt)
-        failed_reference = (
-            prior_lows[-1]["price"] if side == "LONG" and prior_lows else
-            prior_highs[-1]["price"] if side == "SHORT" and prior_highs else None
-        )
-        if failed_reference is None:
-            continue
-        breakout = candles[index - 1]
-        breakout_close = _num(breakout.get("close"))
-        if breakout_close is None:
-            continue
-        failed_close = candle["close"]
-        if side == "LONG":
-            attempted_break = breakout_close < failed_reference - threshold
-            reclaimed_inside = failed_close > failed_reference
-            failure_wick = min(candle["open"], candle["close"]) - candle["low"]
-            failure_close_position = (candle["close"] - candle["low"]) / span
-            still_not_a_new_sweep = candle["low"] >= failed_reference - threshold
-            event_extreme = min(float(breakout["low"]), float(candle["low"]))
-        else:
-            attempted_break = breakout_close > failed_reference + threshold
-            reclaimed_inside = failed_close < failed_reference
-            failure_wick = candle["high"] - max(candle["open"], candle["close"])
-            failure_close_position = (candle["high"] - candle["close"]) / span
-            still_not_a_new_sweep = candle["high"] <= failed_reference + threshold
-            event_extreme = max(float(breakout["high"]), float(candle["high"]))
-        failure_body = abs(candle["close"] - candle["open"])
-        failure_rejection = failure_wick >= max(
-            failure_body * 0.8, (atr_event or price * 0.0015) * 0.07,
-        )
-        if (
-            attempted_break and reclaimed_inside and still_not_a_new_sweep
-            and failure_rejection and failure_close_position >= 0.58
-        ):
-            return {
-                "index": index,
-                "age_15m_bars": len(candles) - 1 - index,
-                "event_time_ms": candle.get("close_time_ms"),
-                "event_extreme": event_extreme,
-                "reference": failed_reference,
-                "wick": failure_wick,
-                "atr_at_event": atr_event,
-                "event_type": (
-                    "BULLISH_FAILED_BREAKOUT_RECLAIM"
-                    if side == "LONG" else "BEARISH_FAILED_BREAKOUT_RECLAIM"
-                ),
-                "breakout_attempt_time_ms": breakout.get("close_time_ms"),
-            }
         # Third branch: exhaustion rejection after a fresh local extreme.
         # The extreme candle is NOT timestamped as an event until a distinct,
         # later closed candle confirms rejection. This prevents lookahead/backdating.
@@ -434,6 +345,95 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
                     "extreme_candle_time_ms": extreme.get("close_time_ms"),
                 }
 
+        # First branch: a single closed candle sweeps and reclaims a prior confirmed pivot.
+        prior = candles[:index]
+        highs, lows = _pivots(prior)
+        reference = (
+            lows[-1]["price"] if side == "LONG" and lows else
+            highs[-1]["price"] if side == "SHORT" and highs else None
+        )
+        if reference is not None:
+            if side == "LONG":
+                wick = min(candle["open"], candle["close"]) - candle["low"]
+                close_position = (candle["close"] - candle["low"]) / span
+            else:
+                wick = candle["high"] - max(candle["open"], candle["close"])
+                close_position = (candle["high"] - candle["close"]) / span
+            sweep = (
+                candle["low"] < reference - threshold
+                if side == "LONG" else candle["high"] > reference + threshold
+            )
+            reclaim = (
+                candle["close"] > reference
+                if side == "LONG" else candle["close"] < reference
+            )
+            rejection = wick >= max(body * 0.8, (atr_event or price * 0.0015) * 0.07)
+            if sweep and reclaim and rejection and close_position >= 0.58:
+                return {
+                    "index": index,
+                    "age_15m_bars": len(candles) - 1 - index,
+                    "event_time_ms": candle.get("close_time_ms"),
+                    "event_extreme": candle["low"] if side == "LONG" else candle["high"],
+                    "reference": reference,
+                    "wick": wick,
+                    "atr_at_event": atr_event,
+                    "event_type": "BULLISH_SPRING_RECLAIM" if side == "LONG" else "BEARISH_UTAD_RECLAIM",
+                }
+
+        # Second branch: require a breakout close first, then a distinct later candle
+        # to reject the same reference. The breakout candle is excluded from pivot
+        # construction so the level was knowable before the attempted break.
+        if index < 25:
+            continue
+        pre_attempt = candles[:index - 1]
+        prior_highs, prior_lows = _pivots(pre_attempt)
+        failed_reference = (
+            prior_lows[-1]["price"] if side == "LONG" and prior_lows else
+            prior_highs[-1]["price"] if side == "SHORT" and prior_highs else None
+        )
+        if failed_reference is None:
+            continue
+        breakout = candles[index - 1]
+        breakout_close = _num(breakout.get("close"))
+        if breakout_close is None:
+            continue
+        failed_close = candle["close"]
+        if side == "LONG":
+            attempted_break = breakout_close < failed_reference - threshold
+            reclaimed_inside = failed_close > failed_reference
+            failure_wick = min(candle["open"], candle["close"]) - candle["low"]
+            failure_close_position = (candle["close"] - candle["low"]) / span
+            still_not_a_new_sweep = candle["low"] >= failed_reference - threshold
+            event_extreme = min(float(breakout["low"]), float(candle["low"]))
+        else:
+            attempted_break = breakout_close > failed_reference + threshold
+            reclaimed_inside = failed_close < failed_reference
+            failure_wick = candle["high"] - max(candle["open"], candle["close"])
+            failure_close_position = (candle["high"] - candle["close"]) / span
+            still_not_a_new_sweep = candle["high"] <= failed_reference + threshold
+            event_extreme = max(float(breakout["high"]), float(candle["high"]))
+        failure_body = abs(candle["close"] - candle["open"])
+        failure_rejection = failure_wick >= max(
+            failure_body * 0.8, (atr_event or price * 0.0015) * 0.07,
+        )
+        if (
+            attempted_break and reclaimed_inside and still_not_a_new_sweep
+            and failure_rejection and failure_close_position >= 0.58
+        ):
+            return {
+                "index": index,
+                "age_15m_bars": len(candles) - 1 - index,
+                "event_time_ms": candle.get("close_time_ms"),
+                "event_extreme": event_extreme,
+                "reference": failed_reference,
+                "wick": failure_wick,
+                "atr_at_event": atr_event,
+                "event_type": (
+                    "BULLISH_FAILED_BREAKOUT_RECLAIM"
+                    if side == "LONG" else "BEARISH_FAILED_BREAKOUT_RECLAIM"
+                ),
+                "breakout_attempt_time_ms": breakout.get("close_time_ms"),
+            }
     return None
 
 
