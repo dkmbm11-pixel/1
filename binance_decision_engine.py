@@ -10,8 +10,13 @@ from __future__ import annotations
 import math
 from typing import Any
 
+try:
+    from top_bottom_detector_shadow import ReversalWatch as _ReversalWatch
+except Exception:
+    _ReversalWatch = None
+
 ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"
-ENGINE_VERSION = "2.0.2"
+ENGINE_VERSION = "2.0.3"
 MIN_EXECUTABLE_RR = 1.50
 TARGET_POLICY = "STRUCTURAL_OR_LIQUIDITY_TARGET_REQUIRED_FOR_ENTRY_R_MULTIPLE_FALLBACK_WATCH_ONLY"
 TIMEFRAMES = ("15m", "1h", "4h", "1d")
@@ -42,6 +47,10 @@ def _bars(values, as_of_ms=None):
             except (TypeError, ValueError, OverflowError):
                 continue
         candle = {
+            "open_time_ms": (
+                int(item.get("open_time_ms"))
+                if item.get("open_time_ms") is not None else None
+            ),
             "open": _num(item.get("open")),
             "high": _num(item.get("high")),
             "low": _num(item.get("low")),
@@ -174,6 +183,251 @@ def _reversal_choch_evidence(side, candles15, event_index, atr15):
         "choch_evaluation_state": "WAITING_FOR_CLOSED_15M_SWING_BREAK",
     })
     return result
+
+
+def _latest_location_failure_event(side, candles15, max_age_bars=4):
+    """Find a just-closed 15M sweep/reclaim using only pivots confirmed before it."""
+    side = str(side or "").strip().upper()
+    candles = list(candles15 or [])
+    if side not in {"LONG", "SHORT"} or len(candles) < 25:
+        return None
+    first_index = max(24, len(candles) - 1 - int(max_age_bars))
+    for index in range(len(candles) - 1, first_index - 1, -1):
+        prior = candles[:index]
+        highs, lows = _pivots(prior)
+        reference = (
+            lows[-1]["price"] if side == "LONG" and lows else
+            highs[-1]["price"] if side == "SHORT" and highs else None
+        )
+        if reference is None:
+            continue
+        candle = candles[index]
+        atr_event = _atr(candles[:index + 1])
+        price = _num(candle.get("close"))
+        if price is None or price <= 0:
+            continue
+        threshold = max((atr_event or price * 0.0015) * 0.025, price * 0.00005)
+        body = abs(candle["close"] - candle["open"])
+        span = max(candle["high"] - candle["low"], 1e-9)
+        if side == "LONG":
+            wick = min(candle["open"], candle["close"]) - candle["low"]
+            sweep = candle["low"] < reference - threshold
+            reclaim = candle["close"] > reference
+            close_position = (candle["close"] - candle["low"]) / span
+        else:
+            wick = candle["high"] - max(candle["open"], candle["close"])
+            sweep = candle["high"] > reference + threshold
+            reclaim = candle["close"] < reference
+            close_position = (candle["high"] - candle["close"]) / span
+        rejection = wick >= max(body * 0.8, (atr_event or price * 0.0015) * 0.07)
+        if sweep and reclaim and rejection and close_position >= 0.58:
+            return {
+                "index": index,
+                "age_15m_bars": len(candles) - 1 - index,
+                "event_time_ms": candle.get("close_time_ms"),
+                "event_extreme": candle["low"] if side == "LONG" else candle["high"],
+                "reference": reference,
+                "wick": wick,
+                "atr_at_event": atr_event,
+                "event_type": "BULLISH_SPRING_RECLAIM" if side == "LONG" else "BEARISH_UTAD_RECLAIM",
+            }
+    return None
+
+
+def _shadow_bar_row(candle, interval_ms):
+    """Restore interval-aligned open times when historical fixtures only retain close time."""
+    row = dict(candle)
+    close_ms = _num(row.get("close_time_ms"))
+    if close_ms is None:
+        raise ValueError("closed candle has no close_time_ms")
+    close_ms = int(close_ms)
+    open_ms = row.get("open_time_ms")
+    if open_ms is None:
+        open_ms = close_ms + 1 - int(interval_ms)
+    row["open_time_ms"] = int(open_ms)
+    return row
+
+
+def _top_bottom_recognition_shadow(candles15, candles1m, analysis_as_of_ms, minute_as_of_ms):
+    """Diagnostic top/bottom recognition: closed 15M location-failure + 1M break + 15M acceptance.
+
+    This output never creates a candidate or changes the authoritative Entry/SL/TP path.
+    1M bars are bounded by minute_as_of_ms; 15M acceptance bars are bounded by
+    analysis_as_of_ms. The two clocks are intentionally separate for live early warnings.
+    """
+    output = {
+        "schema": "TOP_BOTTOM_RECOGNITION_SHADOW_1.0",
+        "status": "INSUFFICIENT_DATA",
+        "diagnostic_only": True,
+        "affects_candidate_eligibility": False,
+        "affects_candidate_priority": False,
+        "affects_entry_authority": False,
+        "analysis_as_of_ms": analysis_as_of_ms,
+        "minute_as_of_ms": minute_as_of_ms,
+        "entry_policy": "next eligible 1M open after later closed 15M acceptance; never backdate to micro-break",
+        "sides": {"LONG": {}, "SHORT": {}},
+    }
+    if _ReversalWatch is None:
+        output["status"] = "MODULE_UNAVAILABLE"
+        output["reason"] = "top_bottom_detector_shadow.py is not installed; authoritative V2 path is unchanged."
+        return output
+    try:
+        analysis_as_of = int(analysis_as_of_ms) if analysis_as_of_ms is not None else None
+        minute_as_of = int(minute_as_of_ms) if minute_as_of_ms is not None else analysis_as_of
+    except (TypeError, ValueError, OverflowError):
+        output["status"] = "INVALID_TIMESTAMP"
+        return output
+    if analysis_as_of is None or minute_as_of is None:
+        output["status"] = "WAIT_TIME_ALIGNMENT"
+        return output
+
+    minute_rows = []
+    for item in candles1m or []:
+        if not isinstance(item, dict):
+            continue
+        close_ms = _num(item.get("close_time_ms"))
+        if close_ms is None or int(close_ms) > minute_as_of:
+            continue
+        try:
+            minute_rows.append(_shadow_bar_row(item, 60_000))
+        except (TypeError, ValueError, OverflowError):
+            continue
+    minute_rows.sort(key=lambda item: (int(item["close_time_ms"]), int(item["open_time_ms"])))
+
+    overall_states = []
+    for side in ("LONG", "SHORT"):
+        event = _latest_location_failure_event(side, candles15, max_age_bars=4)
+        if event is None:
+            output["sides"][side] = {
+                "state": "NO_RECENT_CLOSED_15M_FAILURE_EVENT",
+                "event_time_ms": None,
+                "trigger_time_ms": None,
+                "confirmation_time_ms": None,
+                "reason": "No closed 15M sweep/reclaim candidate in the active four-bar window.",
+            }
+            overall_states.append("NO_RECENT_EVENT")
+            continue
+        event_time = int(event["event_time_ms"])
+        side_output = {
+            "side": side,
+            "event_type": event["event_type"],
+            "event_time_ms": event_time,
+            "event_age_15m_bars": event["age_15m_bars"],
+            "event_reference": round(float(event["reference"]), 8),
+            "event_extreme": round(float(event["event_extreme"]), 8),
+            "event_wick": round(float(event["wick"]), 8),
+        }
+        side_minutes = [
+            item for item in minute_rows
+            if int(item["close_time_ms"]) > event_time
+        ]
+        expected_first_open = event_time + 1
+        if not side_minutes:
+            side_output.update({
+                "state": "WAIT_1M_AFTER_EVENT",
+                "trigger_time_ms": None,
+                "confirmation_time_ms": None,
+                "reason": "The 15M location/failure event is closed; waiting for subsequent closed 1M candles.",
+            })
+            output["sides"][side] = side_output
+            overall_states.append("WAIT_1M_AFTER_EVENT")
+            continue
+        if int(side_minutes[0]["open_time_ms"]) != expected_first_open:
+            side_output.update({
+                "state": "DATA_GAP",
+                "trigger_time_ms": None,
+                "confirmation_time_ms": None,
+                "expected_first_1m_open_ms": expected_first_open,
+                "observed_first_1m_open_ms": int(side_minutes[0]["open_time_ms"]),
+                "reason": "1M archive/API does not begin immediately after the frozen 15M event; no trigger is inferred.",
+            })
+            output["sides"][side] = side_output
+            overall_states.append("DATA_GAP")
+            continue
+        if int(side_minutes[-1]["close_time_ms"]) < minute_as_of:
+            side_output.update({
+                "state": "MINUTE_STREAM_LAG",
+                "last_1m_close_time_ms": int(side_minutes[-1]["close_time_ms"]),
+                "trigger_time_ms": None,
+                "confirmation_time_ms": None,
+                "reason": "Latest complete 1M candle is older than minute_as_of_ms; wait rather than infer a missing candle.",
+            })
+            output["sides"][side] = side_output
+            overall_states.append("MINUTE_STREAM_LAG")
+            continue
+        event_atr = _num(event.get("atr_at_event"), 0.0) or 0.0
+        one_minute_atr = _atr(side_minutes, 14) or (float(event["event_extreme"]) * 0.0005)
+        break_buffer = max(one_minute_atr * 0.02, float(event["event_extreme"]) * 0.00001)
+        acceptance_buffer = max(event_atr * 0.025, float(event["event_extreme"]) * 0.00005)
+        watch = _ReversalWatch(
+            episode_id=f"{side}:{event_time}",
+            side=side,
+            event_time_ms=event_time,
+            event_extreme=float(event["event_extreme"]),
+            break_buffer=break_buffer,
+            acceptance_buffer=acceptance_buffer,
+            last_15m_close_ms=event_time,
+        )
+        side_15m = []
+        for item in candles15 or []:
+            close_ms = _num(item.get("close_time_ms"))
+            if close_ms is None or int(close_ms) <= event_time or int(close_ms) > analysis_as_of:
+                continue
+            try:
+                side_15m.append(_shadow_bar_row(item, 15 * 60_000))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        timeline = []
+        timeline.extend((int(item["close_time_ms"]), 0, "1m", item) for item in side_minutes)
+        timeline.extend((int(item["close_time_ms"]), 1, "15m", item) for item in side_15m)
+        timeline.sort(key=lambda item: (item[0], item[1]))
+        try:
+            for close_ms, _priority, timeframe, bar in timeline:
+                if timeframe == "1m":
+                    watch.process_1m(bar, minute_as_of + 1)
+                else:
+                    watch.process_15m(bar, analysis_as_of + 1)
+                if watch.state in {"DATA_GAP", "INVALIDATED", "EXPIRED", "DEFENSIVE_REVIEW"}:
+                    # Continue no further once the event is terminal.
+                    break
+            state = watch.state
+            snapshot = watch.snapshot()
+            side_output.update({
+                "state": state,
+                "micro_edge": snapshot.get("micro_edge"),
+                "trigger_time_ms": snapshot.get("trigger_time_ms"),
+                "trigger_close": snapshot.get("trigger_close"),
+                "confirmation_time_ms": snapshot.get("confirmation_time_ms"),
+                "confirmation_close": snapshot.get("confirmation_close"),
+                "entry_not_before_ms": snapshot.get("entry_not_before_ms"),
+                "one_minute_reclaimed": snapshot.get("one_minute_reclaimed"),
+                "non_accepting_15m_closes": snapshot.get("non_accepting_15m_closes"),
+                "reason": snapshot.get("reason"),
+                "diagnostic_only": True,
+            })
+        except (TypeError, ValueError, OverflowError) as exc:
+            side_output.update({
+                "state": "DATA_INVALID",
+                "trigger_time_ms": None,
+                "confirmation_time_ms": None,
+                "reason": f"{type(exc).__name__}: {exc}",
+            })
+        output["sides"][side] = side_output
+        overall_states.append(str(side_output.get("state") or "UNKNOWN"))
+
+    if any(state == "CONFIRMED" for state in overall_states):
+        output["status"] = "CONFIRMED"
+    elif any(state == "EARLY_MICRO_BREAK" for state in overall_states):
+        output["status"] = "EARLY_MICRO_BREAK"
+    elif any(state in {"PENDING_15M_ACCEPTANCE", "RECLAIMED_UNCONFIRMED", "WAIT_1M_AFTER_EVENT"} for state in overall_states):
+        output["status"] = "PENDING"
+    elif any(state in {"DATA_GAP", "DATA_INVALID", "MINUTE_STREAM_LAG", "MODULE_UNAVAILABLE"} for state in overall_states):
+        output["status"] = "DATA_LIMITED"
+    elif all(state == "NO_RECENT_EVENT" for state in overall_states):
+        output["status"] = "NO_RECENT_EVENT"
+    else:
+        output["status"] = "WATCHING"
+    return output
 
 
 def _structure(candles):
@@ -1373,6 +1627,11 @@ class DecisionEngineV2:
             tf: _bars((snapshot.get("candles") or {}).get(tf), as_of_ms)
             for tf in TIMEFRAMES
         }
+        minute_as_of_ms = snapshot.get("minute_as_of_ms", as_of_ms)
+        candles_1m = _bars(
+            (snapshot.get("candles") or {}).get("1m"),
+            minute_as_of_ms,
+        )
         price = _num(snapshot.get("price"))
         if price is None and candles["15m"]:
             price = candles["15m"][-1]["close"]
@@ -1401,6 +1660,15 @@ class DecisionEngineV2:
                 },
                 "flow": flow, "market_context": market_context,
                 "reversal": {"LONG": {}, "SHORT": {}},
+                "top_bottom_recognition": {
+                    "schema": "TOP_BOTTOM_RECOGNITION_SHADOW_1.0",
+                    "status": "INSUFFICIENT_OHLC",
+                    "diagnostic_only": True,
+                    "affects_candidate_eligibility": False,
+                    "affects_candidate_priority": False,
+                    "affects_entry_authority": False,
+                    "sides": {"LONG": {"state": "INSUFFICIENT_15M"}, "SHORT": {"state": "INSUFFICIENT_15M"}},
+                },
                 "breakout": {"state": "INSUFFICIENT_OHLC"},
                 "trend": {"state": "INSUFFICIENT_OHLC"},
                 "entry_decision": {
@@ -1420,6 +1688,9 @@ class DecisionEngineV2:
                 },
                 "audit": {
                     "closed_ohlc_only": True,
+                "top_bottom_recognition_is_diagnostic_only": True,
+                "top_bottom_recognition_affects_entry_authority": False,
+                "minute_ohlc_as_of_ms": minute_as_of_ms,
                     "daily_is_context_not_reversal_veto": True,
                     "major_wave_context_cannot_create_entry": True,
                     "major_wave_context_cannot_change_market_bias": True,
@@ -1439,6 +1710,9 @@ class DecisionEngineV2:
             )
             for side in ("LONG", "SHORT")
         }
+        top_bottom_recognition = _top_bottom_recognition_shadow(
+            candles["15m"], candles_1m, as_of_ms, minute_as_of_ms,
+        )
         breakout = _breakout_analysis(
             candles["15m"], candles["1h"], structures, flow, liquidation,
             price, live_quote_valid,
@@ -1720,6 +1994,7 @@ class DecisionEngineV2:
             "market_context": market_context,
             "reversal": reversals,
             "reversal_states": reversal_states,
+            "top_bottom_recognition": top_bottom_recognition,
             "breakout": breakout,
             "trend": trend,
             "entry_decision": entry_decision,
