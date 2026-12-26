@@ -178,7 +178,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertNotIn("Expected=", updater)
         self.assertIn("Invoke-WebRequest", updater)
         self.assertIn(
-            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2','ENGINE_VERSION = \"2.0.4\"','TOP_BOTTOM_RECOGNITION_SHADOW_1.0','_top_bottom_recognition_shadow')",
+            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2','ENGINE_VERSION = ','2.0.5','TOP_BOTTOM_RECOGNITION_SHADOW_1.0','_top_bottom_recognition_shadow')
             updater,
         )
         self.assertIn(
@@ -606,7 +606,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
     def test_v2_engine_has_independent_identity_and_single_authority(self):
         result = DecisionEngineV2.analyze({"candles": {}, "price": 100.0})
         self.assertEqual(result["engine_id"], "BINANCE_DECISION_ENGINE_V2")
-        self.assertEqual(result["engine_version"], "2.0.4")
+        self.assertEqual(result["engine_version"], "2.0.5")
         self.assertTrue(result["audit"]["closed_ohlc_only"])
         self.assertTrue(result["audit"]["daily_is_context_not_reversal_veto"])
         self.assertIn("FALLBACK_WATCH_ONLY", result["audit"]["tp1_target_policy"])
@@ -679,6 +679,104 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertEqual(event["event_time_ms"], failure_close)
         self.assertEqual(event["breakout_attempt_time_ms"], next_close - 1)
         self.assertEqual(event["reference"], reference)
+
+    def test_v2_top_bottom_detects_short_exhaustion_rejection_after_new_peak(self):
+        interval = 15 * 60 * 1000
+        base = self._trend_candles(30, interval)
+        peak_close = base[-1]["close_time_ms"] + interval
+        peak = {
+            "open": 110.0, "high": 120.0, "low": 108.0, "close": 114.0,
+            "volume": 250.0, "close_time_ms": peak_close - 1,
+        }
+        reject_close = peak_close + interval - 1
+        rejection = {
+            "open": 114.0, "high": 116.0, "low": 107.0, "close": 108.0,
+            "volume": 280.0, "close_time_ms": reject_close,
+        }
+        event = V2_CORE._latest_location_failure_event(
+            "SHORT", base + [peak, rejection],
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["event_type"], "BEARISH_EXHAUSTION_REJECTION")
+        self.assertEqual(event["event_time_ms"], reject_close)
+        self.assertEqual(event["extreme_candle_time_ms"], peak_close - 1)
+        self.assertEqual(event["event_extreme"], 120.0)
+        self.assertGreater(event["event_time_ms"], event["extreme_candle_time_ms"])
+
+        # A peak without its later closed rejection candle must not be labelled early.
+        self.assertIsNone(V2_CORE._latest_location_failure_event("SHORT", base + [peak]))
+
+    def test_v2_top_bottom_detects_long_exhaustion_rejection_mirror(self):
+        interval = 15 * 60 * 1000
+        base = self._trend_candles(30, interval, down=True)
+        trough_close = base[-1]["close_time_ms"] + interval
+        trough = {
+            "open": 90.0, "high": 92.0, "low": 80.0, "close": 86.0,
+            "volume": 250.0, "close_time_ms": trough_close - 1,
+        }
+        reject_close = trough_close + interval - 1
+        rejection = {
+            "open": 86.0, "high": 93.0, "low": 84.0, "close": 92.0,
+            "volume": 280.0, "close_time_ms": reject_close,
+        }
+        event = V2_CORE._latest_location_failure_event(
+            "LONG", base + [trough, rejection],
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["event_type"], "BULLISH_EXHAUSTION_REJECTION")
+        self.assertEqual(event["event_time_ms"], reject_close)
+        self.assertEqual(event["extreme_candle_time_ms"], trough_close - 1)
+        self.assertEqual(event["event_extreme"], 80.0)
+
+    def test_v2_top_bottom_exhaustion_event_then_1m_break_and_15m_acceptance(self):
+        interval = 15 * 60 * 1000
+        base = self._trend_candles(30, interval)
+        peak_close = base[-1]["close_time_ms"] + interval
+        peak = {
+            "open": 110.0, "high": 120.0, "low": 108.0, "close": 114.0,
+            "volume": 250.0, "close_time_ms": peak_close - 1,
+        }
+        event_close = peak_close + interval - 1
+        rejection = {
+            "open": 114.0, "high": 116.0, "low": 107.0, "close": 108.0,
+            "volume": 280.0, "close_time_ms": event_close,
+        }
+        candles15 = base + [peak, rejection]
+        minute_bars = []
+        first_open = event_close + 1
+        for index in range(15):
+            open_ms = first_open + index * 60_000
+            if index == 0:
+                o, h, lo, cl = 109.0, 110.0, 108.0, 109.0
+            elif index == 1:
+                o, h, lo, cl = 109.0, 109.5, 106.0, 107.0
+            else:
+                o, h, lo, cl = 107.0, 107.5, 105.0, 106.0
+            minute_bars.append({
+                "open_time_ms": open_ms,
+                "close_time_ms": open_ms + 59_999,
+                "open": o, "high": h, "low": lo, "close": cl,
+                "volume": 10.0,
+            })
+        acceptance = {
+            "open_time_ms": event_close + 1,
+            "close_time_ms": event_close + interval,
+            "open": 107.0, "high": 108.0, "low": 105.0, "close": 106.0,
+            "volume": 300.0,
+        }
+        analysis_as_of = int(acceptance["close_time_ms"])
+        minute_as_of = int(minute_bars[-1]["close_time_ms"])
+        result = V2_CORE._top_bottom_recognition_shadow(
+            candles15 + [acceptance], minute_bars, analysis_as_of, minute_as_of,
+        )
+        short = result["sides"]["SHORT"]
+        self.assertEqual(short["event_type"], "BEARISH_EXHAUSTION_REJECTION")
+        self.assertEqual(short["event_time_ms"], event_close)
+        self.assertEqual(short["state"], "CONFIRMED")
+        self.assertGreater(short["trigger_time_ms"], event_close)
+        self.assertEqual(short["confirmation_time_ms"], analysis_as_of)
+        self.assertTrue(result["diagnostic_only"])
+        self.assertFalse(result["affects_entry_authority"])
 
     def test_v2_top_bottom_shadow_early_micro_break_precedes_15m_acceptance(self):
         candles15, minute_bars, _acceptance, event_close, _reference = self._top_bottom_short_fixture()
