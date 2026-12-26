@@ -10,6 +10,7 @@ on:
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
+# Shadow audit diagnostics are informational and must remain no-lookahead.
 permissions:
   contents: read
 
