@@ -31364,8 +31364,8 @@ renderEventHistory();
                 watch = top_bottom_sides.get(watch_side) or {}
                 prefix = "decision_engine_v2_top_bottom_" + watch_side.lower()
                 for field in (
-                    "state", "event_type", "event_time_ms", "event_age_15m_bars",
-                    "event_reference", "event_extreme", "micro_edge",
+                    "state", "event_type", "event_time_ms", "extreme_candle_time_ms",
+                    "event_age_15m_bars", "event_reference", "event_extreme", "micro_edge",
                     "trigger_time_ms", "trigger_close", "confirmation_time_ms",
                     "confirmation_close", "entry_not_before_ms", "reason",
                 ):
