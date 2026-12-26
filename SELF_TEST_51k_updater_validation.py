@@ -9,11 +9,13 @@ ROOT = Path(__file__).resolve().parent
 UPDATER = ROOT / "UPDATE_Binance_1.0.bat"
 BUILDER = ROOT / "build_51k_reversal_audit.py"
 LAUNCHER = ROOT / "RUN_51K_REVERSAL_AUDIT_LOCAL.bat"
+REPAIR = ROOT / "REPAIR_UPDATE_Binance_1.0.bat"
 
 def main() -> None:
     updater = UPDATER.read_text(encoding="utf-8")
     builder = BUILDER.read_text(encoding="utf-8")
     launcher = LAUNCHER.read_text(encoding="utf-8")
+    repair = REPAIR.read_text(encoding="utf-8")
 
     match = re.search(
         r"Name='51k 1m audit builder';Url=.*?;File='build_51k_reversal_audit\.py';Markers=@\((.*?)\)\}",
@@ -43,6 +45,31 @@ def main() -> None:
     if missing_from_builder:
         raise SystemExit("FAIL: markers absent from current builder: " + ", ".join(missing_from_builder))
 
+    repair_match = re.search(
+        r"Name='Updater self-repair helper';Url=.*?;File='REPAIR_UPDATE_Binance_1\\.0\\.bat';Markers=@\\((.*?)\\)\\}",
+        updater,
+        flags=re.DOTALL,
+    )
+    if not repair_match:
+        raise SystemExit("FAIL: updater repair-helper item or marker array was not found")
+
+    repair_markers = re.findall(r"'([^']*)'", repair_match.group(1))
+    required_repair = {
+        "UPDATE_Binance_1.0.bat",
+        "BTCUSDT_51K_REVERSAL_AUDIT_",
+        "pre_repair.bak",
+        "Updater repaired and verified",
+        "REPAIR FAILED",
+    }
+    missing_repair = sorted(required_repair - set(repair_markers))
+    if missing_repair:
+        raise SystemExit("FAIL: updater repair-helper marker list missing: " + ", ".join(missing_repair))
+    missing_from_repair = sorted(marker for marker in repair_markers if marker not in repair)
+    if missing_from_repair:
+        raise SystemExit("FAIL: repair-helper markers absent from downloaded source: " + ", ".join(missing_from_repair))
+    if "BTCUSDT_51K_REVERSAL_AUDIT_1.1_LOCAL_ONLY" in repair:
+        raise SystemExit("FAIL: repair helper contains an obsolete 1.1 version pin")
+
     if "build_51k_reversal_audit.py" not in launcher:
         raise SystemExit("FAIL: local launcher does not call the audit builder")
     if "local_replay_reports" not in launcher:
@@ -52,6 +79,7 @@ def main() -> None:
     print("PASS: updater markers match the current local-only 51k audit builder")
     print("PASS: no version-pinned 1.1 marker remains")
     print("PASS: local launcher points to the builder and local report output")
+    print("PASS: updater installs a tested self-repair helper for future stale local copies")
 
 if __name__ == "__main__":
     main()
