@@ -1,4 +1,4 @@
-# BTCUSDT — General Top/Bottom Recognition System v0.9
+# BTCUSDT — General Top/Bottom Recognition System v0.10
 
 - Research only; built from the existing Selected-7 Replay snapshot.
 - Market: Binance USD-M Futures BTCUSDT.
@@ -243,3 +243,11 @@ The output declares \`diagnostic_only=true\`, \`affects_candidate_eligibility=fa
 - Re-run the selected-seven Replay with complete 1M coverage, inspect each chosen episode and its false-positive controls, then calculate next-eligible-1M Entry, structural Stop, TP1/TP2, MAE/MFE and ambiguous OHLC handling.
 - The 51k audit's retrospective A/B entries are not proof that this hybrid sequence produces those same fills. Its 1M trigger and 15M confirmation timestamps must be re-evaluated with next-bar execution after the confirmation close.
 - The private/local Binance Vision archive and Windows installation are not changed by GitHub CI. A local update and full Replay run are still required to validate the data available on that machine.
+
+### 8.5 Replay episode audit and chart visibility
+
+- Replay now groups repeated 15M rows by `(side, source 15M event timestamp)` so the same active reversal episode is counted once rather than once per candle.
+- The saved summary includes unique episodes, episodes with a 1M micro-break, episodes with a later 15M confirmation, data-gap episodes, final episode-state counts and the exact 1M execution-coverage object.
+- A 15M confirmation is deliberately not counted as an Entry fill or as a TP result. Execution and outcome scoring remain a separate next-stage audit.
+- Chart Replay has a dedicated `TOP_BOTTOM` event category and its own overlay toggle, separate from generic `OTHER`; the Windows Replay event list also highlights these events.
+- CI regression tests cover repeated-snapshot deduplication, data-gap/confirmation separation and the dedicated chart category. Live private/local archive coverage is still required before interpreting any real episode counts.
