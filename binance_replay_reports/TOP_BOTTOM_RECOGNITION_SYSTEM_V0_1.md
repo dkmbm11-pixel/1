@@ -200,32 +200,32 @@ The fixed seven-case candidate-edge audit remains the useful small control set: 
 
 ---
 
-## 8. Current conclusion
+## 8. Research conclusion from the initial Selected-7 sample
 
-The common method is **Location → Failure → Control Shift → Executable Trigger → Management**, not “every top must form a lower high” or “every bottom must form a Spring.” The two Selected-7 bottom cases, the later 47.4k SHORT execution-path case, and the separate 51k local-time top audit now sit in distinct test groups. The 1M micro-break + 15M acceptance branch is a promising shadow improvement because it explains the 51k miss and rejects the 09 Dec false break, but it is not yet a validated strategy or replacement for Engine V2.0.2.
+The common research framework remains **Location → Failure → Control Shift → Executable Trigger → Management**. The initial Selected-7 sample, later 47.4k SHORT and separate 51k local-time top are distinct evidence groups; a reversal candidate is not automatically a TP-winning trade.
 
-No Engine, live signal authority, selected setup ID, Entry, Stop or TP was changed. This file records a research framework and retrospective case audit only. Version 0.8 adds the local updater delivery path and records passing updater validation; the full local archive audit remains pending, and the branch is still not a production detector.
+This paragraph records the research conclusion before the code integration described below. The following sections document the subsequent V2.0.3 diagnostic integration and the V2.0.4 failed-breakout extension. The 1M/15M shadow remains diagnostic-only: it does not change Entry authority, AUTO, selected setup IDs, Stop or TP. Full local archive Replay and outcome scoring are still pending.
 
 
-## 8. Engine V2.0.4 integration — diagnostic shadow only
+## 9. Engine V2.0.3 integration and V2.0.4 extension — diagnostic shadow only
 
-The staged recognizer is now exposed through the actual Binance 1.0 live analysis and walk-forward Replay paths, without changing the authoritative Entry resolver.
+The original shadow state machine was connected to Binance 1.0 Live Analysis and walk-forward Replay in V2.0.3. V2.0.4 adds failed-breakout reclaim as a second closed-15M event branch. Both versions leave the authoritative Entry resolver unchanged.
 
-### 8.1 Live analysis input policy
+### 9.1 Live analysis input policy
 
-- \`OHLCDataProvider\` requests a separate optional 1M USD-M Futures stream (up to 180 closed candles, at least 60 candles, max lag 5 minutes).
+- `OHLCDataProvider\` requests a separate optional 1M USD-M Futures stream (up to 180 closed candles, at least 60 candles, max lag 5 minutes).
 - 15M/1H/4H/1D structure and reversal lanes remain bounded by the latest closed 15M timestamp (\`as_of_ms\`).
 - The separate 1M stream is bounded by its own latest closed minute (\`minute_as_of_ms\`), which may be later than the latest 15M close. This allows an early 1M warning without exposing future 15M structure.
 - If 1M is missing or stale, the base V2 analysis remains available; the shadow reports an unavailable / waiting / data-limited state rather than fabricating a signal.
 
-### 8.2 Replay no-lookahead policy
+### 9.2 Replay no-lookahead policy
 
 - \`HistoricalReplayEngine.run\` advances the 1M execution-candle cursor only while \`close_time_ms <= current 15M Replay timestamp\`.
 - Each 15M snapshot passes only the 1M candles available at that exact timestamp. 1M bars after the Replay timestamp are not visible to the detector.
 - Replay exports the shadow status, LONG/SHORT states, event time, frozen micro-edge, 1M trigger time/close, 15M confirmation time/close and \`entry_not_before_ms\`.
 - State changes are also emitted as \`TOP_BOTTOM_RECOGNITION_SHADOW\` events. These are diagnostics, not executable trades.
 
-### 8.3 Output and authority boundary
+### 9.3 Output and authority boundary
 
 - \`NO_RECENT_CLOSED_15M_FAILURE_EVENT\`: no recent closed-candle location/failure candidate.
 - \`WAIT_1M_AFTER_EVENT\` / \`ARMED\`: an event is closed but no eligible 1M micro-break has occurred.
@@ -236,25 +236,33 @@ The staged recognizer is now exposed through the actual Binance 1.0 live analysi
 
 The output declares \`diagnostic_only=true\`, \`affects_candidate_eligibility=false\`, \`affects_candidate_priority=false\` and \`affects_entry_authority=false\`. The original V2 reversal, breakout, trend and single Entry/SL/TP resolver remain authoritative. This update does not activate AUTO, place orders, create a shadow-derived Entry, or change the original selected-seven trade plans.
 
-### 8.4 Validation still required before production promotion
+### 9.4 Validation still required before production promotion
 
 - Deterministic state-machine tests must prove 1M Early → later 15M Confirmed, LONG/SHORT symmetry, missing-minute rejection, minute-as-of filtering and identical authoritative \`entry_decision\` with or without the optional 1M input.
-- Existing full Binance 1.0 regression tests and updater source-marker checks must pass.
+- Full Binance 1.0 regression tests passed 454/454 on 2026-12-26 (GitHub Actions run #807 and #808). Updater syntax/marker validation passed in run #10; these CI results validate repository code and fixtures, not a local Windows installation or the private historical archive.
 - Re-run the selected-seven Replay with complete 1M coverage, inspect each chosen episode and its false-positive controls, then calculate next-eligible-1M Entry, structural Stop, TP1/TP2, MAE/MFE and ambiguous OHLC handling.
 - The 51k audit's retrospective A/B entries are not proof that this hybrid sequence produces those same fills. Its 1M trigger and 15M confirmation timestamps must be re-evaluated with next-bar execution after the confirmation close.
 - The private/local Binance Vision archive and Windows installation are not changed by GitHub CI. A local update and full Replay run are still required to validate the data available on that machine.
 
-### 8.5 Replay episode audit and chart visibility
+### 9.5 Replay episode audit and chart visibility
 
 - Replay now groups repeated 15M rows by `(side, source 15M event timestamp)` so the same active reversal episode is counted once rather than once per candle.
 - The saved summary includes unique episodes, episodes with a 1M micro-break, episodes with a later 15M confirmation, data-gap episodes, final episode-state counts and the exact 1M execution-coverage object.
 - A 15M confirmation is deliberately not counted as an Entry fill or as a TP result. Execution and outcome scoring remain a separate next-stage audit.
 - Chart Replay has a dedicated `TOP_BOTTOM` event category and its own overlay toggle, separate from generic `OTHER`; the Windows Replay event list also highlights these events.
 - CI regression tests cover repeated-snapshot deduplication, data-gap/confirmation separation and the dedicated chart category. Live private/local archive coverage is still required before interpreting any real episode counts.
-### 8.6 Failed-breakout reclaim branch (V2.0.4)
+### 9.6 Failed-breakout reclaim branch (V2.0.4)
 
 - The 15M event finder now supports a second failure branch besides same-candle sweep/reclaim: a prior closed 15M candle closes beyond a previously confirmed swing, then the next closed 15M candle rejects and closes back inside the same reference.
 - The breakout attempt candle is excluded from the swing-reference calculation, so the reference must already be confirmed before the attempted break.
 - The episode timestamp is the later reclaim/rejection candle close. The earlier breakout candle is retained as `breakout_attempt_time_ms`; it is not retroactively treated as the trigger or an Entry.
 - LONG uses failed downside break + reclaim above the prior swing low; SHORT uses failed upside break + reclaim below the prior swing high. The existing 1M micro-break and later 15M acceptance sequence remains unchanged.
-- This is not a complete exhaustion/retest taxonomy yet. Other failure branches remain research candidates until they have explicit closed-candle definitions and independent false-positive controls.
+- Implemented event branches are `SWEEP_RECLAIM` (Spring / UTAD) and `FAILED_BREAKOUT_RECLAIM` (distinct breakout close followed by later rejection close). This is not yet a complete exhaustion/retest taxonomy: independent exhaustion-rejection and failed-retest branches remain unimplemented until they have explicit closed-candle definitions and separate false-positive controls.
+### 9.7 Version, validation and deployment state
+
+- Decision Engine source version: `2.0.4`.
+- Main application now loads optional closed 1M candles for Live Analysis and consumes 1M candles causally in Replay. The Replay summary deduplicates shadow episodes and retains event type, event/trigger/confirmation times, micro-edge, data-gap state and 1M coverage.
+- Full Binance 1.0 regression: **454/454 PASS** in GitHub Actions runs #807 and #808.
+- Updater and 51k updater validation passed in runs #10 and #12. The updater requires Engine `2.0.4` and the Replay top/bottom audit markers; the startup bootstrap also rejects older companion Engine modules.
+- GitHub source is updated; this does not update the user's Windows installation or private SQLite archive. A local updater run followed by the selected-seven Replay remains required.
+- No real selected-seven Replay result is claimed from CI. No live AUTO, order execution, or authoritative Entry/SL/TP path is changed.
