@@ -201,23 +201,23 @@
       "month": "2026-12",
       "release_tag": "binance-market-db-2026-12",
       "asset_name": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-      "asset_id": 941105574,
-      "asset_size_bytes": 4826537,
-      "compressed_sha256": "431492f61bd059d43c17eab993ec5e1574d43b6f8aada7d7c969a3c217ef2aef",
-      "local_db_size_bytes": 22499328,
+      "asset_id": 946521504,
+      "asset_size_bytes": 5116522,
+      "compressed_sha256": "ed16a9be9005673abb7cf3caed3acba3199fd67fbba3537bada4ab79aa29c35e",
+      "local_db_size_bytes": 23683072,
       "status": "SYNCED",
-      "synced_at_utc": "2026-12-25T14:42:37.498138+00:00",
+      "synced_at_utc": "2026-12-26T13:08:17.982845+00:00",
       "remote_merge": {
         "restored": true,
         "asset": "BINANCE_MARKET_HISTORY_2026-12.db.gz",
-        "size_bytes": 4826535
+        "size_bytes": 4826537
       }
     }
   },
-  "updated_at_utc": "2026-12-25T14:42:38.050779+00:00",
+  "updated_at_utc": "2026-12-26T13:08:18.525147+00:00",
   "latest_collector_run": {
-    "run_id": "b678813702fd4517bf8c687aed491ab1",
-    "captured_at_ms": 1798209595450,
+    "run_id": "a1082271857b4aeaae3c030b8c25f498",
+    "captured_at_ms": 1798290475715,
     "status": "COLLECTOR_SUCCESS",
     "details": {
       "collector": "LOCAL_WINDOWS",
@@ -234,7 +234,7 @@
         {
           "dataset": "BINANCE_SPOT:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -242,7 +242,7 @@
         {
           "dataset": "BINANCE_SPOT:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -250,7 +250,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:1m",
           "status": "READY",
-          "inserted": 32,
+          "inserted": 1348,
           "months": [
             "2026-12"
           ]
@@ -258,7 +258,7 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:5m",
           "status": "READY",
-          "inserted": 6,
+          "inserted": 270,
           "months": [
             "2026-12"
           ]
@@ -266,48 +266,66 @@
         {
           "dataset": "BINANCE_USDM_FUTURES:15m",
           "status": "READY",
-          "inserted": 2,
+          "inserted": 90,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1h",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:4h",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 6,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "BINANCE_USDM_FUTURES:1d",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 1,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "funding_rate",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 3,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "open_interest",
           "status": "READY",
-          "inserted": 12,
+          "inserted": 540,
           "months": [
             "2026-12"
           ]
         },
         {
           "dataset": "top_trader_positions",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         },
         {
           "dataset": "top_trader_accounts",
-          "status": "NO_NEW_ROWS",
-          "inserted": 0
+          "status": "READY",
+          "inserted": 23,
+          "months": [
+            "2026-12"
+          ]
         }
       ],
       "restored_months": [
