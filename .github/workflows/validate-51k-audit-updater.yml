@@ -7,6 +7,7 @@ on:
       - "UPDATE_Binance_1.0.bat"
       - "build_51k_reversal_audit.py"
       - "RUN_51K_REVERSAL_AUDIT_LOCAL.bat"
+      - "REPAIR_UPDATE_Binance_1.0.bat"
       - "SELF_TEST_51k_updater_validation.py"
       - ".github/workflows/validate-51k-audit-updater.yml"
   workflow_dispatch:
