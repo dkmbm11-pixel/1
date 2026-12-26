@@ -360,7 +360,7 @@ def run_self_test() -> dict[str, str]:
     w.process_1m(q, q["close_time_ms"]+1)
     r = _bar(t+120_000, 99.5, 100.5, 99.2, 100.2)
     w.process_1m(r, r["close_time_ms"]+1)
-    for n in (1, 2):
+    for n in (0, 1):
         m = _bar(t+n*900_000, 100.0, 101.0, 99.0, 100.0, 15*60_000)
         state = w.process_15m(m, m["close_time_ms"]+1)
     assert state["state"] == "EXPIRED", state
