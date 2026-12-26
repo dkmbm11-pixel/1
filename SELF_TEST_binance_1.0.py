@@ -202,7 +202,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertIn("def inspect_database_inventory", MARKET_DB.__file__ and Path(MARKET_DB.__file__).read_text(encoding="utf-8"))
 
         self.assertIn(
-            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import','class App:','def main():','def _summarize_top_bottom_recognition_shadow','data-event-category=\"TOP_BOTTOM\"','TOP/BOTTOM SHADOW')",
+            "File='binance 1.0.py';Markers=@('APP_VERSION =','from binance_decision_engine import','class App:','def main():','def _summarize_top_bottom_recognition_shadow','data-event-category=','TOP_BOTTOM','TOP/BOTTOM SHADOW')",
             updater,
         )
         self.assertIn("Get-CimInstance -ClassName Win32_Process", updater)
@@ -686,9 +686,9 @@ class DecisionEngineV2Tests(unittest.TestCase):
         peak_close = base[-1]["close_time_ms"] + interval
         peak = {
             "open": 110.0, "high": 120.0, "low": 108.0, "close": 114.0,
-            "volume": 250.0, "close_time_ms": peak_close - 1,
+            "volume": 250.0, "close_time_ms": peak_close,
         }
-        reject_close = peak_close + interval - 1
+        reject_close = peak_close + interval
         rejection = {
             "open": 114.0, "high": 116.0, "low": 107.0, "close": 108.0,
             "volume": 280.0, "close_time_ms": reject_close,
@@ -712,9 +712,9 @@ class DecisionEngineV2Tests(unittest.TestCase):
         trough_close = base[-1]["close_time_ms"] + interval
         trough = {
             "open": 90.0, "high": 92.0, "low": 80.0, "close": 86.0,
-            "volume": 250.0, "close_time_ms": trough_close - 1,
+            "volume": 250.0, "close_time_ms": trough_close,
         }
-        reject_close = trough_close + interval - 1
+        reject_close = trough_close + interval
         rejection = {
             "open": 86.0, "high": 93.0, "low": 84.0, "close": 92.0,
             "volume": 280.0, "close_time_ms": reject_close,
@@ -735,9 +735,9 @@ class DecisionEngineV2Tests(unittest.TestCase):
         peak_close = base[-1]["close_time_ms"] + interval
         peak = {
             "open": 110.0, "high": 120.0, "low": 108.0, "close": 114.0,
-            "volume": 250.0, "close_time_ms": peak_close - 1,
+            "volume": 250.0, "close_time_ms": peak_close,
         }
-        event_close = peak_close + interval - 1
+        event_close = peak_close + interval
         rejection = {
             "open": 114.0, "high": 116.0, "low": 107.0, "close": 108.0,
             "volume": 280.0, "close_time_ms": event_close,
