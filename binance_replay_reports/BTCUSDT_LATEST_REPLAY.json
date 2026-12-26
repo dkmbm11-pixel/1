@@ -6769,7 +6769,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_FULLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-26T15:45:23.045000+00:00"
+        "as_of_utc": "2026-12-26T16:09:21.296000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7058,7 +7058,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
-      "age_minutes": 157.5,
+      "age_minutes": 181.4,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -7277,7 +7277,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-26T15:45:23.045000+00:00",
+      "as_of_utc": "2026-12-26T16:09:21.296000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -789132,7 +789132,7 @@
       "freshness_status": "STALE",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
-      "age_minutes": 157.5,
+      "age_minutes": 181.4,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -789351,7 +789351,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-26T15:45:23.045000+00:00",
+      "as_of_utc": "2026-12-26T16:09:21.296000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -906295,15 +906295,15 @@
       "visualization_only": true,
       "source": "PERSISTED_REPLAY_JSON_EXECUTION_CASES_AND_FULL_15M_REPLAY_CSV",
       "unit_of_selection": "ONE_SELECTED_SETUP_PER_PROBABLE_EPISODE, EXCEPT DISTINCT PRE_CUTOFF TP1/TP2 EPISODES",
-      "selected_entry_count": 7,
+      "selected_entry_count": 5,
       "source_execution_case_count": 138,
-      "excluded_unselected_case_count": 131,
+      "excluded_unselected_case_count": 133,
       "candle_timeframe": "4H",
       "candle_count_in_source": 190,
       "verified_fill_count": 0,
       "entry_price_policy": "PERSISTED estimated_fill_price CONSERVATIVE OHLC PROXY; never described as verified exchange fill",
       "outcome_policy": "Historical closed-1M OHLC outcomes are shown as TP2, TP1-only, Stop-before-TP1 or unresolved. Planned TP/SL levels remain visible even when not reached.",
-      "date_scope_policy": "Only the seven explicit setup IDs in SELECTED are plotted. No other Replay setup or calendar-day candle window is included.",
+      "date_scope_policy": "Only the five explicit setup IDs in SELECTED are plotted. The 09-Dec and 10-Dec SHORT setups are excluded from this cohort. No other Replay setup or calendar-day candle window is included.",
       "selected_cases": [
         {
           "setup_id": "REVERSAL:LONG:1796477399999",
@@ -906323,44 +906323,6 @@
           "take_profit_2": 46479.04,
           "verified_fill": false,
           "selection_reason": "Earliest/lower Entry of the two candidates in one probable reversal episode; outcome remains unresolved within the 8H observation horizon."
-        },
-        {
-          "setup_id": "REVERSAL:SHORT:1796813999999",
-          "group": "SHORT · 09 DEC 2026 UTC",
-          "candidate_time_utc": "2026-12-09T11:14:59.999000+00:00",
-          "side": "SHORT",
-          "source": "REVERSAL_EARLY",
-          "outcome": "STOP_BEFORE_TP1",
-          "outcome_label": "STOP BEFORE TP1",
-          "estimated_entry_price": 48481.53,
-          "entry_zone": [
-            48481.53,
-            48549.07
-          ],
-          "stop_loss": 48704.06,
-          "take_profit_1": 47282.6,
-          "take_profit_2": 47093.84,
-          "verified_fill": false,
-          "selection_reason": "Reversal candidate selected over the same-day Trend candidate; preserve the observed Stop-before-TP1 outcome visibly."
-        },
-        {
-          "setup_id": "REVERSAL:SHORT:1796934599999",
-          "group": "SHORT · 10 DEC 2026 UTC",
-          "candidate_time_utc": "2026-12-10T20:44:59.999000+00:00",
-          "side": "SHORT",
-          "source": "REVERSAL_EARLY",
-          "outcome": "TP2_REACHED_AFTER_TP1",
-          "outcome_label": "TP2 REACHED",
-          "estimated_entry_price": 47385.39,
-          "entry_zone": [
-            47385.39,
-            47431.41
-          ],
-          "stop_loss": 47624.51,
-          "take_profit_1": 46815.1,
-          "take_profit_2": 46598.99,
-          "verified_fill": false,
-          "selection_reason": "Best of the repeated Early candidates in the same reversal episode: TP2 reached and higher candidate-time R/R than the earlier duplicate."
         },
         {
           "setup_id": "REVERSAL:SHORT:1795768199999",
