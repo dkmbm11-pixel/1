@@ -46,7 +46,7 @@ def main() -> None:
         raise SystemExit("FAIL: markers absent from current builder: " + ", ".join(missing_from_builder))
 
     repair_match = re.search(
-        r"Name='Updater self-repair helper';Url=.*?;File='REPAIR_UPDATE_Binance_1\\.0\\.bat';Markers=@\\((.*?)\\)\\}",
+        r"Name='Updater self-repair helper';Url=.*?;File='REPAIR_UPDATE_Binance_1\.0\.bat';Markers=@\((.*?)\)\}",
         updater,
         flags=re.DOTALL,
     )
@@ -60,6 +60,7 @@ def main() -> None:
         "pre_repair.bak",
         "Updater repaired and verified",
         "REPAIR FAILED",
+        "backupCreated -and (Test-Path -LiteralPath $backup)",
     }
     missing_repair = sorted(required_repair - set(repair_markers))
     if missing_repair:
