@@ -46,7 +46,7 @@ def finite(value: Any) -> float | None:
         return None
 
 
-def load_replay(path: Path, start_ms: int, end_ms: int):
+def load_replay(path: Path, start_ms: int, event_end_ms: int, data_end_ms: int):
     rows: dict[int, dict[str, Any]] = {}
     events: dict[tuple[str, int, str], dict[str, Any]] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
@@ -59,7 +59,7 @@ def load_replay(path: Path, start_ms: int, end_ms: int):
                 close_ms = int(row["close_time_ms"])
             except (TypeError, ValueError):
                 continue
-            if start_ms <= close_ms <= end_ms:
+            if start_ms <= close_ms <= data_end_ms:
                 rows[close_ms] = row
             for side in ("long", "short"):
                 prefix = f"decision_engine_v2_reversal_{side}_"
@@ -70,7 +70,7 @@ def load_replay(path: Path, start_ms: int, end_ms: int):
                 if event_ms is None or not event_type:
                     continue
                 event_ms = int(event_ms)
-                if not start_ms <= event_ms <= end_ms:
+                if not start_ms <= event_ms <= event_end_ms:
                     continue
                 key = (side.upper(), event_ms, event_type)
                 # Keep the event's own 15M candle row, not later repeated state rows.
@@ -109,9 +109,10 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         raise FileNotFoundError(f"Replay CSV not found: {replay_csv}")
     if not archive_db.is_file():
         raise FileNotFoundError(f"Binance Vision archive DB not found: {archive_db}")
-    replay_15m, events = load_replay(replay_csv, start_ms, end_ms)
+    horizon_ms = int(horizon_hours * 3_600_000)
+    replay_15m, events = load_replay(replay_csv, start_ms, end_ms, end_ms + horizon_ms)
     one_minute, archive_status = load_1m_archive(
-        archive_db, start_ms, end_ms + int(horizon_hours * 3_600_000)
+        archive_db, start_ms, end_ms + horizon_ms
     )
     one_by_close = {int(x["close_time_ms"]): x for x in one_minute}
     one_by_open = {int(x["open_time_ms"]): x for x in one_minute}
@@ -182,8 +183,13 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
                 })
                 last_state = result["state"]
             close_ms = int(bar["close_time_ms"])
-            if close_ms % INTERVAL_15M == INTERVAL_15M - 1 and close_ms in fifteen:
-                result = watch.process_15m(fifteen[close_ms], close_ms + 1)
+            if close_ms % INTERVAL_15M == INTERVAL_15M - 1:
+                if close_ms not in fifteen:
+                    watch.state = "DATA_GAP"
+                    watch.reason = "missing 15M Replay candle; do not infer acceptance"
+                    result = watch.snapshot()
+                else:
+                    result = watch.process_15m(fifteen[close_ms], close_ms + 1)
                 if result["state"] != last_state:
                     seen_transitions.append({
                         "time_ms": close_ms,
