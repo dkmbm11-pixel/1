@@ -319,6 +319,44 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
         extreme_span = max(float(extreme["high"]) - float(extreme["low"]), 1e-9)
         rejection_body = abs(float(candle["close"]) - float(candle["open"]))
         rejection_span = max(float(candle["high"]) - float(candle["low"]), 1e-9)
+        # Do not relabel an already-valid same-candle sweep/reclaim as a
+        # two-candle exhaustion event on the following bar.
+        peak_is_sweep_reclaim = False
+        peak_prior_highs, peak_prior_lows = _pivots(candles[:index - 1])
+        if side == "SHORT" and peak_prior_highs:
+            peak_reference = float(peak_prior_highs[-1]["price"])
+            peak_upper_wick = float(extreme["high"]) - max(
+                float(extreme["open"]), float(extreme["close"]),
+            )
+            peak_short_close_position = (
+                float(extreme["high"]) - float(extreme["close"])
+            ) / extreme_span
+            peak_is_sweep_reclaim = (
+                float(extreme["high"]) > peak_reference + extreme_threshold
+                and float(extreme["close"]) < peak_reference
+                and peak_upper_wick >= max(
+                    abs(float(extreme["close"]) - float(extreme["open"])) * 0.8,
+                    extreme_atr * 0.07,
+                )
+                and peak_short_close_position >= 0.58
+            )
+        elif side == "LONG" and peak_prior_lows:
+            peak_reference = float(peak_prior_lows[-1]["price"])
+            peak_lower_wick = min(
+                float(extreme["open"]), float(extreme["close"]),
+            ) - float(extreme["low"])
+            peak_long_close_position = (
+                float(extreme["close"]) - float(extreme["low"])
+            ) / extreme_span
+            peak_is_sweep_reclaim = (
+                float(extreme["low"]) < peak_reference - extreme_threshold
+                and float(extreme["close"]) > peak_reference
+                and peak_lower_wick >= max(
+                    abs(float(extreme["close"]) - float(extreme["open"])) * 0.8,
+                    extreme_atr * 0.07,
+                )
+                and peak_long_close_position >= 0.58
+            )
         if side == "SHORT":
             prior_extreme = max(float(item["high"]) for item in prior_extreme_window)
             upper_wick = float(extreme["high"]) - max(
@@ -343,7 +381,7 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
                 (float(candle["high"]) - float(candle["close"])) / rejection_span >= 0.65
             )
             if (
-                fresh_extreme and wick_exhaustion and extreme_close_position <= 0.80
+                not peak_is_sweep_reclaim and fresh_extreme and wick_exhaustion and extreme_close_position <= 0.80
                 and lower_high and rejection_close and directional_body
                 and close_at_rejection_side
             ):
@@ -380,7 +418,7 @@ def _latest_location_failure_event(side, candles15, max_age_bars=4):
                 (float(candle["close"]) - float(candle["low"])) / rejection_span >= 0.65
             )
             if (
-                fresh_extreme and wick_exhaustion and extreme_close_position >= 0.20
+                not peak_is_sweep_reclaim and fresh_extreme and wick_exhaustion and extreme_close_position >= 0.20
                 and higher_low and rejection_close and directional_body
                 and close_at_rejection_side
             ):
