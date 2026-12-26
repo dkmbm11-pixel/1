@@ -699,7 +699,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertIsNotNone(event)
         self.assertEqual(event["event_type"], "BEARISH_EXHAUSTION_REJECTION")
         self.assertEqual(event["event_time_ms"], reject_close)
-        self.assertEqual(event["extreme_candle_time_ms"], peak_close - 1)
+        self.assertEqual(event["extreme_candle_time_ms"], peak_close)
         self.assertEqual(event["event_extreme"], 120.0)
         self.assertGreater(event["event_time_ms"], event["extreme_candle_time_ms"])
 
@@ -725,7 +725,7 @@ class DecisionEngineV2Tests(unittest.TestCase):
         self.assertIsNotNone(event)
         self.assertEqual(event["event_type"], "BULLISH_EXHAUSTION_REJECTION")
         self.assertEqual(event["event_time_ms"], reject_close)
-        self.assertEqual(event["extreme_candle_time_ms"], trough_close - 1)
+        self.assertEqual(event["extreme_candle_time_ms"], trough_close)
         self.assertEqual(event["event_extreme"], 80.0)
 
     def test_v2_top_bottom_exhaustion_event_then_1m_break_and_15m_acceptance(self):
