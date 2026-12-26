@@ -6778,7 +6778,7 @@
           "LATEST_COLLECTOR_METRIC_ROWS_PARTIALLY_SELECTED_API_FIRST_PROVEN": 1,
           "LATEST_COLLECTOR_METRIC_ROWS_ALL_API_SHADOWED_NOT_CONSUMED": 2
         },
-        "as_of_utc": "2026-12-26T14:20:42.413000+00:00"
+        "as_of_utc": "2026-12-26T14:25:32.265000+00:00"
       },
       "database_manifest_freshness_audit": {
         "version": "BINANCE_DATABASE_MANIFEST_FRESHNESS_AUDIT_1.0",
@@ -7067,7 +7067,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
-      "age_minutes": 72.8,
+      "age_minutes": 77.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -7286,7 +7286,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-26T14:20:42.413000+00:00",
+      "as_of_utc": "2026-12-26T14:25:32.265000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -8206,7 +8206,7 @@
       "source_revision_check": {
         "status": "MISMATCH",
         "recorded_local_sha256": "cef372674a84b0c329ecbe20b6d51aa35c9401db6e24dcc5c32c630ac955f18b",
-        "current_main_source_sha256": "ea8b8fb8b0a1f9675a311461ef82fe8d369d57525359388bddb7967387883938"
+        "current_main_source_sha256": "7ca6083bc94840c7dce5f3092841fdb0c324595f034c89a4062a9de8b9eb6c79"
       },
       "source_count": 4,
       "matched_source_count": 1,
@@ -8227,7 +8227,7 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "cef372674a84b0c329ecbe20b6d51aa35c9401db6e24dcc5c32c630ac955f18b",
-          "actual_sha256": "ea8b8fb8b0a1f9675a311461ef82fe8d369d57525359388bddb7967387883938",
+          "actual_sha256": "7ca6083bc94840c7dce5f3092841fdb0c324595f034c89a4062a9de8b9eb6c79",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -8236,7 +8236,7 @@
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "a988067f6f27f51866c27d586a83df6290fc3ceec102994c56b8b0dd9f9107aa",
-          "actual_sha256": "5345f78650260742fb6fa2091e65fea823cc6c45b35eee17ba3fff6c90f8aaf1",
+          "actual_sha256": "6cf986a0caba97fac7e411a5925c845d6e2d6c38e6852347b2d166b7afefafb1",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -500823,9 +500823,9 @@
                   "The walk-forward uses one Replay window and is not an independent external out-of-sample test.",
                   "All labels come from 1M OHLC path touch proxies, not verified exchange fills; fees, spread and slippage are not modeled."
                 ],
-                "source_fingerprint_status": "PASS_WITH_UNUSED_MISMATCH",
-                "consumed_source_mismatch_count": 0,
-                "replay_engine_source_matches_saved_report": true
+                "source_fingerprint_status": "FAIL",
+                "consumed_source_mismatch_count": 2,
+                "replay_engine_source_matches_saved_report": false
               },
               "base_filter_hard_case_audit": {
                 "version": "EARLY_REVERSAL_BASE_FILTER_HARD_CASES_1.0",
@@ -787307,7 +787307,7 @@
       "freshness_status": "FRESH",
       "collector_status": "COLLECTOR_SUCCESS",
       "captured_at_utc": "2026-12-26T13:07:55.715000+00:00",
-      "age_minutes": 72.8,
+      "age_minutes": 77.6,
       "stale_after_minutes": 90,
       "failed_dataset_count": 0,
       "failed_datasets": [],
@@ -787526,7 +787526,7 @@
         "runner_environment": "LOCAL",
         "runner_os": "Windows"
       },
-      "as_of_utc": "2026-12-26T14:20:42.413000+00:00",
+      "as_of_utc": "2026-12-26T14:25:32.265000+00:00",
       "diagnostic_only": true,
       "replay_engine_rerun": false,
       "scope_note": "This audit prefers a newer compact collector record from database/manifest.json; otherwise it uses the latest collector run embedded in the Replay snapshot. The HTML render step does not query the live SQLite database. Embedded row-level capture_run_id provenance is used separately to prove which exact Collector OHLCV rows entered the database-primary Replay input. Historical metric rows remain API-first, so linked DB rows are not called consumed without timestamp-precedence evidence. A PARTIAL Collector run may have successful datasets while failed datasets remain unavailable; no ANALYZE_SUCCESS snapshot is substituted for a Collector run.",
@@ -788446,7 +788446,7 @@
       "source_revision_check": {
         "status": "MISMATCH",
         "recorded_local_sha256": "cef372674a84b0c329ecbe20b6d51aa35c9401db6e24dcc5c32c630ac955f18b",
-        "current_main_source_sha256": "ea8b8fb8b0a1f9675a311461ef82fe8d369d57525359388bddb7967387883938"
+        "current_main_source_sha256": "7ca6083bc94840c7dce5f3092841fdb0c324595f034c89a4062a9de8b9eb6c79"
       },
       "source_count": 4,
       "matched_source_count": 1,
@@ -788467,7 +788467,7 @@
           "path": "binance 1.0.py",
           "use_status": "USED",
           "expected_sha256": "cef372674a84b0c329ecbe20b6d51aa35c9401db6e24dcc5c32c630ac955f18b",
-          "actual_sha256": "ea8b8fb8b0a1f9675a311461ef82fe8d369d57525359388bddb7967387883938",
+          "actual_sha256": "7ca6083bc94840c7dce5f3092841fdb0c324595f034c89a4062a9de8b9eb6c79",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -788476,7 +788476,7 @@
           "path": "binance_decision_engine.py",
           "use_status": "USED",
           "expected_sha256": "a988067f6f27f51866c27d586a83df6290fc3ceec102994c56b8b0dd9f9107aa",
-          "actual_sha256": "5345f78650260742fb6fa2091e65fea823cc6c45b35eee17ba3fff6c90f8aaf1",
+          "actual_sha256": "6cf986a0caba97fac7e411a5925c845d6e2d6c38e6852347b2d166b7afefafb1",
           "comparison": "MISMATCH",
           "status": "MISMATCH_USED"
         },
@@ -793430,9 +793430,9 @@
                   "The walk-forward uses one Replay window and is not an independent external out-of-sample test.",
                   "All labels come from 1M OHLC path touch proxies, not verified exchange fills; fees, spread and slippage are not modeled."
                 ],
-                "source_fingerprint_status": "PASS_WITH_UNUSED_MISMATCH",
-                "consumed_source_mismatch_count": 0,
-                "replay_engine_source_matches_saved_report": true
+                "source_fingerprint_status": "FAIL",
+                "consumed_source_mismatch_count": 2,
+                "replay_engine_source_matches_saved_report": false
               },
               "base_filter_hard_case_audit": {
                 "version": "EARLY_REVERSAL_BASE_FILTER_HARD_CASES_1.0",
