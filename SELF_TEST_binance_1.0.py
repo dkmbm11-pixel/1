@@ -3175,6 +3175,7 @@ class MajorExtremeEntryScorecardTests(unittest.TestCase):
 class HistoricalReplayTests(unittest.TestCase):
     def test_top_bottom_shadow_audit_deduplicates_repeated_snapshots_by_episode(self):
         base = {
+            "decision_engine_v2_top_bottom_long_event_type": "BEARISH_FAILED_BREAKOUT_RECLAIM",
             "decision_engine_v2_top_bottom_long_event_time_ms": 1_800_000_000_000,
             "decision_engine_v2_top_bottom_long_trigger_time_ms": None,
             "decision_engine_v2_top_bottom_long_confirmation_time_ms": None,
@@ -3205,6 +3206,8 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(audit["confirmed_episode_count"], 1)
         self.assertEqual(audit["state_transition_event_count"], 2)
         self.assertEqual(audit["episodes"][0]["last_state"], "CONFIRMED")
+        self.assertEqual(audit["episodes"][0]["event_type"], "BEARISH_FAILED_BREAKOUT_RECLAIM")
+        self.assertEqual(audit["event_type_counts"], {"BEARISH_FAILED_BREAKOUT_RECLAIM": 1})
         self.assertFalse(audit["affects_entry_authority"])
 
     def test_top_bottom_shadow_audit_keeps_data_gaps_separate_from_confirmations(self):
