@@ -178,7 +178,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
         self.assertNotIn("Expected=", updater)
         self.assertIn("Invoke-WebRequest", updater)
         self.assertIn(
-            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2','ENGINE_VERSION = ','2.0.5','TOP_BOTTOM_RECOGNITION_SHADOW_1.0','_top_bottom_recognition_shadow')
+            "File='binance_decision_engine.py';Markers=@('ENGINE_ID','class DecisionEngineV2','ENGINE_VERSION = ','2.0.5','TOP_BOTTOM_RECOGNITION_SHADOW_1.0','_top_bottom_recognition_shadow')",
             updater,
         )
         self.assertIn(
