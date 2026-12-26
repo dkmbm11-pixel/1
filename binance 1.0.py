@@ -57,7 +57,7 @@ def _bootstrap_decision_engine_module():
             payload = response.read()
         required_markers = (
             b'ENGINE_ID = "BINANCE_DECISION_ENGINE_V2"',
-            b'ENGINE_VERSION = "2.0.3"',
+            b'ENGINE_VERSION = "2.0.4"',
             b"class DecisionEngineV2",
             b"TOP_BOTTOM_RECOGNITION_SHADOW_1.0",
             b"_top_bottom_recognition_shadow",
