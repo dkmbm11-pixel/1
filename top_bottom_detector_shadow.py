@@ -67,6 +67,7 @@ class ReversalWatch:
     state: str = "ARMED"
     previous_1m: Optional[Bar] = None
     last_1m_close_ms: Optional[int] = None
+    # Seed from the last observed closed 15M timestamp at arm time.
     last_15m_close_ms: Optional[int] = None
     micro_edge: Optional[float] = None
     trigger_time_ms: Optional[int] = None
@@ -120,6 +121,8 @@ class ReversalWatch:
 
     def process_1m(self, row: dict[str, Any], server_time_ms: int) -> dict[str, Any]:
         b = Bar.read(row)
+        if b.open_time_ms % 60_000 != 0 or b.close_time_ms + 1 != b.open_time_ms + 60_000:
+            raise ValueError("1M candle is not aligned to a complete 60-second interval")
         if b.close_time_ms >= int(server_time_ms):
             raise ValueError("1M candle is not closed as of exchange server time")
         if b.close_time_ms <= self.event_time_ms:
@@ -174,10 +177,18 @@ class ReversalWatch:
 
     def process_15m(self, row: dict[str, Any], server_time_ms: int) -> dict[str, Any]:
         b = Bar.read(row)
+        if b.open_time_ms % 900_000 != 0 or b.close_time_ms + 1 != b.open_time_ms + 900_000:
+            raise ValueError("15M candle is not aligned to a complete 900-second interval")
         if b.close_time_ms >= int(server_time_ms):
             raise ValueError("15M candle is not closed as of exchange server time")
-        if self.last_15m_close_ms is not None and b.close_time_ms <= self.last_15m_close_ms:
-            raise ValueError("duplicate/out-of-order 15M candle")
+        if self.last_15m_close_ms is not None:
+            if b.close_time_ms <= self.last_15m_close_ms:
+                raise ValueError("duplicate/out-of-order 15M candle")
+            if b.close_time_ms - self.last_15m_close_ms != 900_000:
+                self.state = "DATA_GAP"
+                self.reason = "missing/non-contiguous 15M candle; do not confirm across a data gap"
+                self.last_15m_close_ms = b.close_time_ms
+                return self.snapshot()
         self.last_15m_close_ms = b.close_time_ms
 
         active = {"EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE", "RECLAIMED_UNCONFIRMED"}
