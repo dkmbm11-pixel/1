@@ -350,7 +350,7 @@ def run_self_test() -> dict[str, str]:
     tests["rearm_after_reclaimed_micro_break"] = "PASS"
 
     # A campaign cannot remain armed indefinitely after reclaim.
-    t = 4_800_000
+    t = 5_400_000
     w = ReversalWatch("rearm-timeout", "SHORT", t-5*60_000, 110.0,
                       candidate_edge=100.0, max_rearm_15m_closes=2,
                       last_15m_close_ms=t-1)
