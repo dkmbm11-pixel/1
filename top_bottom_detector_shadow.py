@@ -206,12 +206,20 @@ class ReversalWatch:
         self.last_15m_close_ms = b.close_time_ms
 
         if self.state == "RECLAIMED_UNCONFIRMED":
-            self.rearm_15m_closes += 1
-            if self.rearm_15m_closes >= self.max_rearm_15m_closes:
-                self.state = "EXPIRED"
-                self.reason = "no fresh 1M micro-break inside bounded re-arm window"
+            # A reclaim is not permission to ignore adverse 15M closes. Apply
+            # the same defensive-risk gate before allowing another micro-break.
+            adverse_r = self._adverse_r(b.close)
+            self.last_15m_adverse_r = adverse_r
+            if adverse_r is not None and adverse_r >= self.defensive_review_r:
+                self.state = "DEFENSIVE_REVIEW"
+                self.reason = f"reclaimed setup has {adverse_r:.3f}R adverse 15M close; review/cancel, no auto action"
             else:
-                self.reason = "failed micro-break retained; monitoring for a fresh local 1M structure break"
+                self.rearm_15m_closes += 1
+                if self.rearm_15m_closes >= self.max_rearm_15m_closes:
+                    self.state = "EXPIRED"
+                    self.reason = "no fresh 1M micro-break inside bounded re-arm window"
+                else:
+                    self.reason = "failed micro-break retained; monitoring for a fresh local 1M structure break"
             return self.snapshot()
         if self.state not in {"EARLY_MICRO_BREAK", "PENDING_15M_ACCEPTANCE"} or self.micro_edge is None or self.trigger_time_ms is None:
             return self.snapshot()
