@@ -1,0 +1,103 @@
+name: Validate Pre-Breakout Watch Quality Audit
+
+on:
+  pull_request:
+    paths:
+      - "build_prebreakout_watch_quality_audit.py"
+      - "SELF_TEST_prebreakout_watch_quality_audit.py"
+      - ".github/workflows/validate-prebreakout-watch-quality.yml"
+      - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
+      - "TOP_BOTTOM_EXECUTION_AUDIT.json"
+  push:
+    branches: [main]
+    paths:
+      - "build_prebreakout_watch_quality_audit.py"
+      - "SELF_TEST_prebreakout_watch_quality_audit.py"
+      - ".github/workflows/validate-prebreakout-watch-quality.yml"
+      - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
+      - "TOP_BOTTOM_EXECUTION_AUDIT.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run synthetic tests
+        run: python -m unittest -v SELF_TEST_prebreakout_watch_quality_audit.py
+
+      - name: Build Watch quality audit
+        run: |
+          python build_prebreakout_watch_quality_audit.py
+
+      - name: Validate frozen Replay cohort and audit classifications
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("binance_replay_reports/BTCUSDT_PREBREAKOUT_WATCH_QUALITY_AUDIT.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          summary = report["summary"]
+
+          assert report["schema_version"] == "1.0"
+          assert report["data_cutoff_utc"].startswith("2026-12-25T23:59:59.999")
+          assert report["post_cutoff_market_candles_used"] is False
+          assert report["source"]["replay_rows_excluded_after_cutoff"] > 0
+          assert summary["watch_count"] == 38, summary
+          assert summary["watch_reached_core_count"] == 9, summary
+          assert summary["early_tier_bar_count"] == 260, summary
+          assert summary["core_tier_bar_count"] == 66, summary
+          assert summary["direct_breakout_match_event_count"] == 17, summary
+          assert summary["direct_match_event_count_by_watch_tier"] == {
+              "CORE": 1,
+              "EARLY": 16,
+          }, summary
+          assert summary["direct_match_lead_hours_median_by_tier"] == {
+              "CORE": 2.25,
+              "EARLY": 1.0,
+          }, summary
+          classes = summary["breakout_audit_class_counts"]
+          assert classes.get("MATCHED_PRE_BREAKOUT_WATCH") == 17, classes
+          assert classes.get("SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_2H") == 3, classes
+          assert classes.get("SAME_EDGE_BREAKOUT_AFTER_WATCH_END_WITHIN_24H") == 5, classes
+          assert classes.get("PRIOR_SAME_DIRECTION_WATCH_OUTSIDE_MAX_LEAD") == 11, classes
+          assert classes.get("NO_PRIOR_SAME_DIRECTION_WATCH") == 2, classes
+          assert classes.get("REPEAT_SAME_LEVEL_DETECTION") == 3, classes
+          assert summary["unique_breakout_events_excluding_repeat_detections"] == 38, summary
+          assert summary["additional_watch_ids_with_same_edge_breakout_after_end"] == 3, summary
+          core = summary["core_watch_outcome_counts"]
+          assert core.get("DIRECT_BREAKOUT_MATCH") == 1, core
+          assert core.get("SAME_EDGE_BREAKOUT_HANDED_TO_SUCCESSOR_WATCH") == 4, core
+          assert core.get("SAME_EDGE_BREAKOUT_AFTER_WATCH_END") == 1, core
+          assert core.get("NO_SAME_EDGE_BREAKOUT_IN_WATCH_AUDIT") == 3, core
+          assert len(report["watch_records"]) == 38
+
+          print(
+              "PREBREAKOUT WATCH QUALITY: PASS | "
+              f"{summary['watch_count']} watches / "
+              f"{summary['watch_reached_core_count']} CORE / "
+              f"{summary['direct_breakout_match_event_count']} direct matches / "
+              f"{summary['unique_breakout_events_excluding_repeat_detections']} unique breakout events"
+          )
+          PY
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcusdt-prebreakout-watch-quality-audit
+          path: |
+            binance_replay_reports/BTCUSDT_PREBREAKOUT_WATCH_QUALITY_AUDIT.json
+            binance_replay_reports/BTCUSDT_PREBREAKOUT_WATCH_QUALITY_AUDIT.md
+          if-no-files-found: error
+          retention-days: 30
