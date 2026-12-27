@@ -214,6 +214,7 @@ def simulate_confirmed_trade(
     one_by_open: dict[int, dict[str, Any]],
     horizon_hours: float,
     stop_buffer_multiple: float,
+    data_cutoff_ms: int | None = None,
 ) -> dict[str, Any]:
     """Benchmark trade: next 1M open after 15M acceptance, SL beyond sweep extreme.
 
@@ -262,14 +263,20 @@ def simulate_confirmed_trade(
     tp1 = entry + direction * risk
     tp2 = entry + direction * 2.0 * risk
     path_end = entry_time_ms + int(float(horizon_hours) * 3_600_000)
+    observed_end = path_end if data_cutoff_ms is None else min(path_end, int(data_cutoff_ms) + 1)
     path = [x for x in one_minute
-            if entry_time_ms <= int(x["open_time_ms"]) < path_end]
+            if entry_time_ms <= int(x["open_time_ms"]) < observed_end]
     result.update({
         "entry_price": entry, "stop_price": stop,
         "tp1_price": tp1, "tp2_price": tp2,
         "risk_price": risk, "median_prior_1m_range": median_range,
         "stop_buffer": buffer, "horizon_end_time_ms": path_end,
+        "observation_cutoff_time_ms": data_cutoff_ms,
+        "observation_end_exclusive_ms": observed_end,
     })
+    if data_cutoff_ms is not None and entry_time_ms > int(data_cutoff_ms):
+        result.update({"outcome": "ENTRY_AFTER_DATA_CUTOFF"})
+        return result
     if not path or int(path[0]["open_time_ms"]) != entry_time_ms:
         result.update({"outcome": "MISSING_NEXT_1M_ENTRY_BAR"})
         return result
@@ -385,7 +392,8 @@ def summarize_execution_tests(episodes: list[dict[str, Any]], multipliers: list[
 
 def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
               horizon_hours: float = 6.0,
-              stop_buffer_multipliers: tuple[float, ...] = (1.0, 2.0, 3.0)):
+              stop_buffer_multipliers: tuple[float, ...] = (1.0, 2.0, 3.0),
+              data_cutoff_ms: int | None = None):
     if end_ms <= start_ms:
         raise ValueError("end must be after start")
     if not replay_csv.is_file():
@@ -395,9 +403,14 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
     if not stop_buffer_multipliers or any(float(x) <= 0 for x in stop_buffer_multipliers):
         raise ValueError("stop buffer multipliers must be positive")
     horizon_ms = int(horizon_hours * 3_600_000)
-    replay_15m, events = load_replay(replay_csv, start_ms, end_ms, end_ms + horizon_ms)
+    if data_cutoff_ms is None:
+        data_cutoff_ms = end_ms + horizon_ms
+    data_cutoff_ms = int(data_cutoff_ms)
+    if data_cutoff_ms < end_ms:
+        raise ValueError("data cutoff must be at or after the event scan end")
+    replay_15m, events = load_replay(replay_csv, start_ms, end_ms, data_cutoff_ms)
     one_minute, archive_status = load_1m_archive(
-        archive_db, start_ms, end_ms + horizon_ms
+        archive_db, start_ms, data_cutoff_ms
     )
     one_by_close = {int(x["close_time_ms"]): x for x in one_minute}
     one_by_open = {int(x["open_time_ms"]): x for x in one_minute}
@@ -452,7 +465,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         watch.previous_1m = Bar.read(prior_1m)
         watch.last_1m_close_ms = int(prior_1m["close_time_ms"])
 
-        horizon_end = min(end_ms + int(horizon_hours * 3_600_000),
+        horizon_end = min(data_cutoff_ms,
                           event_ms + int(horizon_hours * 3_600_000))
         relevant_1m = [x for x in one_minute
                        if event_ms < int(x["close_time_ms"]) <= horizon_end]
@@ -510,6 +523,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
                 simulate_confirmed_trade(
                     side, extreme, int(snap["confirmation_time_ms"]),
                     one_minute, one_by_open, horizon_hours, multiple,
+                    data_cutoff_ms=data_cutoff_ms,
                 )
                 for multiple in stop_buffer_multipliers
             ]
@@ -544,6 +558,9 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
             "definition": "SHORT extreme in top 20% or LONG extreme in bottom 20% of the prior closed-bar range; event candle and future bars excluded",
         },
         "start_time_ms": start_ms, "end_time_ms": end_ms,
+        "data_cutoff_ms": data_cutoff_ms,
+        "data_cutoff_utc": datetime.fromtimestamp(data_cutoff_ms / 1000, timezone.utc).isoformat(),
+        "post_cutoff_market_candles_used": False,
         "horizon_hours": horizon_hours,
         "replay_15m_rows": len(replay_15m),
         "archive_1m_rows": len(one_minute),
@@ -562,6 +579,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
             "A missing 1M or 15M bar is not interpolated; the affected episode is marked as a data gap or missing source.",
             "Initial micro-edge uses the immediately preceding 1M low/high; after a reclaim, a fresh local 1M edge is used for a new attempt.",
             "Re-arm is shadow-only and bounded by eight closed 15M candles; this does not alter Entry, SL, TP, AUTO or live order authority.",
+            "Market candles after the explicit data cutoff are excluded. Confirmed-trade horizons that reach the cutoff are marked truncated; no next-day candles are inferred or fetched.",
         ],
         "episodes": outcomes,
         "detected_1m_gaps": gaps[:500],
@@ -576,6 +594,8 @@ def main(argv=None):
     parser.add_argument("--start", required=True, help="UTC ISO date/time")
     parser.add_argument("--end", required=True, help="UTC ISO date/time")
     parser.add_argument("--horizon-hours", type=float, default=6.0)
+    parser.add_argument("--data-cutoff", default=None,
+                        help="inclusive UTC data cutoff; caps Replay candles, 1M candles, and execution observation")
     parser.add_argument("--stop-buffer-multipliers", default="1,2,3",
                         help="comma-separated positive multiples of prior 15-bar median 1M range")
     parser.add_argument("--output", type=Path, default=Path("TOP_BOTTOM_SHADOW_AUDIT.json"))
@@ -587,7 +607,8 @@ def main(argv=None):
         raise SystemExit(f"Invalid --stop-buffer-multipliers: {exc}")
     report = run_audit(args.replay_csv, args.archive_db,
                        parse_utc_ms(args.start), parse_utc_ms(args.end),
-                       args.horizon_hours, multipliers)
+                       args.horizon_hours, multipliers,
+                       parse_utc_ms(args.data_cutoff) if args.data_cutoff else None)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     trades_csv = args.trades_csv or args.output.with_name(args.output.stem + "_trades.csv")
