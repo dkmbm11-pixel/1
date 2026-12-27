@@ -28804,7 +28804,6 @@ renderEventHistory();
         ])
         missing_context = [
             (
-                "Binance historical OI coverage: "            (
                 "Binance historical OI coverage: " + str(oi_coverage.get("status") or "MISSING")
                 + "; exact-window deltas are used only when both timestamps exist."
             ),
@@ -28816,14 +28815,13 @@ renderEventHistory();
                 "Binance historical Top Trader coverage: " + str(top_trader_coverage.get("status") or "MISSING")
                 + "; public endpoints are queried without requiring an API key and expose only the latest 30d."
             ),
-            "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
+            "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not an anchored cumulative CVD series.",
             "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
         ]
         source_warnings = list(dataset.get("warnings") or [])
         source_warnings.extend(
             item for item in missing_context
             if any(token in item for token in ("MISSING", "PARTIAL", "NOT_REQUESTED", "UNAVAILABLE", "OUTSIDE_API"))
-            or item.startswith("CoinGlass")
             or item.startswith("Replay flow")
             or item.startswith("Replay is")
         )
