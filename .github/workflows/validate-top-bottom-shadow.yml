@@ -470,7 +470,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
-          assert report["schema_version"] == "1.7"
+          assert report["schema_version"] == "1.8"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
@@ -593,6 +593,78 @@ jobs:
                       assert block["bootstrap_replicates"] == 4000
                   else:
                       assert block["early_minus_confirmed_difference_ci_95"] is None
+
+          price_advantage = clustered["paired_entry_price_advantage"]
+          assert price_advantage["status"] == "available"
+          expected_price_pairs = sum(
+              x.get("final_state") == "CONFIRMED"
+              and any(
+                  abs(float(t.get("stop_buffer_multiple", -999)) - 2.0) <= 1e-9
+                  and t.get("entry_price") is not None
+                  and t.get("risk_price") is not None
+                  and t.get("median_prior_1m_range") is not None
+                  for t in (x.get("early_trigger_execution_tests") or [])
+              )
+              and any(
+                  abs(float(t.get("stop_buffer_multiple", -999)) - 2.0) <= 1e-9
+                  and t.get("entry_price") is not None
+                  for t in (x.get("execution_tests") or [])
+              )
+              for x in broad["episodes"]
+          )
+          assert price_advantage["matched_episode_count"] == expected_price_pairs
+          assert price_advantage["missing_price_or_early_normalizer_count"] == 0
+          overall_price = price_advantage["overall"]
+          assert (
+              overall_price["early_price_more_favourable_count"]
+              + overall_price["confirmed_price_more_favourable_count"]
+              + overall_price["equal_entry_price_count"]
+          ) == expected_price_pairs
+          for metric_key in (
+              "early_price_advantage_in_early_r",
+              "early_price_advantage_in_early_prior_15_1m_median_ranges",
+          ):
+              for block_key, block in overall_price[metric_key]["bootstrap_intervals_by_block_length_days"].items():
+                  if block["status"] == "available":
+                      ci = block["median_ci_95"]
+                      assert ci is not None
+                      assert ci["lower_95"] <= ci["upper_95"]
+                      assert block["bootstrap_replicates"] == 4000
+                  else:
+                      assert block["median_ci_95"] is None
+
+          selected_price_rows = report["selected_episode_cross_check"]
+          assert len(selected_price_rows) == 6
+          broad_by_key = {
+              (x["side"], int(x["event_time_ms"])): x
+              for x in broad["episodes"]
+          }
+          for selected_row in selected_price_rows:
+              key = (selected_row["side"], int(selected_row["event_time_ms"]))
+              episode = broad_by_key[key]
+              early = next(
+                  t for t in episode["early_trigger_execution_tests"]
+                  if abs(float(t["stop_buffer_multiple"]) - 2.0) <= 1e-9
+              )
+              confirmed = next(
+                  t for t in episode["execution_tests"]
+                  if abs(float(t["stop_buffer_multiple"]) - 2.0) <= 1e-9
+              )
+              direction = 1.0 if selected_row["side"] == "LONG" else -1.0
+              expected_advantage = (float(confirmed["entry_price"]) - float(early["entry_price"])) * direction
+              detail = selected_row["entry_timing_price_advantage_2x"]
+              assert detail["status"] == "available"
+              assert abs(detail["early_price_advantage_in_trade_direction_usdt"] - expected_advantage) <= 1e-6
+              assert detail["positive_means_early_entry_more_favourable"] is True
+          assert {
+              row["event_time_utc"]
+              for row in selected_price_rows
+              if row["setup_id"] == "LONG_2026-12-16"
+          } == {
+              "2026-12-16T16:44:59.999000Z",
+              "2026-12-16T18:29:59.999000Z",
+          }
+
           major = report["major_move_quality_interaction"]
           confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
           assert major["conditioned_on"] == "final_state_CONFIRMED_only"

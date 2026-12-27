@@ -8,7 +8,10 @@ from pathlib import Path
 
 from analyze_reversal_quality_shadow import (
     _calendar_block_bootstrap_interval,
+    _calendar_block_bootstrap_median_interval,
+    _daily_cluster_bootstrap_median,
     _daily_cluster_bootstrap_rate,
+    _entry_price_timing_detail,
     _paired_rate_difference_bootstrap,
     build_reversal_quality_report,
 )
@@ -27,6 +30,9 @@ def _episode(
         if state == "CONFIRMED":
             tests.append({
                 "stop_buffer_multiple": multiple,
+                "entry_time_ms": event_ms + 15 * 60_000 + 1,
+                "entry_price": 101.0,
+                "risk_price": 15.0,
                 "median_prior_1m_range": 10.0,
                 "outcome": (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
             })
@@ -39,6 +45,8 @@ def _episode(
                 "signal_close_time_ms": first_trigger_ms,
                 "entry_time_ms": first_trigger_ms + 1,
                 "entry_price": 100.0,
+                "risk_price": 5.0,
+                "median_prior_1m_range": 10.0,
                 "outcome": (early_outcomes or {}).get(
                     multiple,
                     (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
@@ -164,6 +172,16 @@ def run() -> None:
     assert paired_clustered["metrics"]["tp2_reached_2x"]["bootstrap_intervals_by_block_length_days"]["3"]["status"] == "insufficient_calendar_span"
     assert clustered["first_trigger_cohort"]["metrics"]["tp2_reached_rate_2x"]["calendar_block_bootstrap_95"]["3d"]["status"] == "insufficient_calendar_span"
 
+    price_advantage = clustered["paired_entry_price_advantage"]
+    assert price_advantage["status"] == "available"
+    assert price_advantage["matched_episode_count"] == 3
+    assert price_advantage["overall"]["early_price_more_favourable_count"] == 3
+    assert price_advantage["overall"]["early_price_advantage_usdt"]["median"] == 1.0
+    assert price_advantage["overall"]["early_price_advantage_in_early_r"]["median"] == 0.2
+    assert price_advantage["overall"]["early_price_advantage_in_early_prior_15_1m_median_ranges"]["median"] == 0.1
+    assert price_advantage["overall"]["early_price_advantage_in_early_r"]["bootstrap_intervals_by_block_length_days"]["1"]["status"] == "insufficient_event_day_clusters"
+    assert price_advantage["overall"]["early_price_advantage_in_early_r"]["bootstrap_intervals_by_block_length_days"]["3"]["status"] == "insufficient_calendar_span"
+
     timing = report["entry_timing_comparison"]
     assert timing["status"] == "available"
     assert timing["trigger_bearing_episode_count"] == 4
@@ -218,6 +236,8 @@ def run() -> None:
     assert selected_rows[0]["micro_break_attempts"] == 1
     assert selected_rows[0]["execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
     assert selected_rows[0]["early_trigger_execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
+    assert selected_rows[0]["entry_timing_price_advantage_2x"]["early_price_advantage_in_trade_direction_usdt"] == 1.0
+    assert selected_rows[0]["entry_timing_price_advantage_2x"]["advantage_in_early_r"] == 0.2
     assert selected_rows[0]["first_trigger_context"]["signal_close_time_ms"] == 2_060_000
     assert selected_rows[0]["first_trigger_to_confirmation_minutes"] == 14
     assert selected_rows[0]["prior_4h_directional_edge"] == "edge"
@@ -437,6 +457,41 @@ def run() -> None:
     assert paired_ci["calendar_day_count"] == 10
     assert paired_ci["bootstrap_replicates"] == 4000
     assert paired_ci["early_minus_confirmed_difference_ci_95"]["lower_95"] <= paired_ci["early_minus_confirmed_difference_ci_95"]["upper_95"]
+
+    # Median price-advantage bootstraps are deterministic and preserve event-day clusters.
+    median_observations = [
+        (base_ms + day_index * 86_400_000, float(day_index - 4))
+        for day_index in range(10)
+    ]
+    daily_median_ci = _daily_cluster_bootstrap_median(
+        median_observations, seed_offset=401
+    )
+    assert daily_median_ci == _daily_cluster_bootstrap_median(
+        median_observations, seed_offset=401
+    )
+    assert daily_median_ci["status"] == "available"
+    assert daily_median_ci["event_day_cluster_count"] == 10
+    assert daily_median_ci["bootstrap_replicates"] == 4000
+    block_median_ci = _calendar_block_bootstrap_median_interval(
+        median_observations, 3, seed_offset=403
+    )
+    assert block_median_ci == _calendar_block_bootstrap_median_interval(
+        median_observations, 3, seed_offset=403
+    )
+    assert block_median_ci["status"] == "available"
+    assert block_median_ci["calendar_day_count"] == 10
+    assert block_median_ci["bootstrap_replicates"] == 4000
+    assert block_median_ci["median_ci_95"]["lower_95"] <= block_median_ci["median_ci_95"]["upper_95"]
+
+    # Price advantage sign follows trade direction for LONG and SHORT.
+    long_price = _entry_price_timing_detail(episodes[1])
+    assert long_price["early_price_advantage_in_trade_direction_usdt"] == 1.0
+    short_episode = _episode(6_000_000, "CONFIRMED", 1, 0)
+    short_episode["side"] = "SHORT"
+    for test in short_episode["execution_tests"]:
+        test["entry_price"] = 99.0
+    short_price = _entry_price_timing_detail(short_episode)
+    assert short_price["early_price_advantage_in_trade_direction_usdt"] == 1.0
 
     print("reversal_quality_diagnostics_synthetic_tests: PASS")
 
