@@ -16,6 +16,8 @@ on:
       - "summarize_selected_sweep_reclaim.py"
       - "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json"
       - "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat"
+      - "BTCUSDT_SELECTED_SETUP_AUDIT.json"
+      - "BTCUSDT_SELECTED_SETUP_TRADES.csv"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -86,4 +88,66 @@ jobs:
           assert "2026-12-16T18:29:59.999Z" in cohort
           assert "preserved_additional_episode" in selected_builder
           print("local_execution_audit_wiring: PASS")
+          PY
+
+      - name: Validate uploaded selected report JSON and CSV artifacts
+        run: |
+          python - <<'PY'
+          import csv
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("BTCUSDT_SELECTED_SETUP_AUDIT.json").read_text(encoding="utf-8-sig"))
+          cohort = json.loads(Path("BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json").read_text(encoding="utf-8-sig"))
+          broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
+
+          assert report["schema_version"] == "1.1"
+          assert report["selected_setup_count"] == 5
+          assert report["selected_episode_count"] == 6
+          assert report["input_audit"]["data_cutoff_utc"] == "2026-12-25T23:59:59.999000+00:00"
+          assert report["input_audit"]["post_cutoff_market_candles_used"] is False
+
+          expected_times = {
+              "2026-12-16T16:44:59.999000Z",
+              "2026-12-16T18:29:59.999000Z",
+          }
+          long16 = next(x for x in report["selected_setups"] if x["setup_id"] == "LONG_2026-12-16")
+          anchors = next(x for x in cohort["setups"] if x["setup_id"] == "LONG_2026-12-16")
+          assert set(anchors["include_event_times_utc"]) == {
+              "2026-12-16T16:44:59.999Z",
+              "2026-12-16T18:29:59.999Z",
+          }
+          assert len(long16["episodes"]) == 2
+          assert {x["event_time_utc"] for x in long16["episodes"]} == expected_times
+          assert {x["episode_role"] for x in long16["episodes"]} == {
+              "primary_reference_match", "preserved_additional_episode"
+          }
+          assert all(x["final_state"] == "CONFIRMED" for x in long16["episodes"])
+          assert all(
+              [test["outcome"] for test in x["execution_tests"]] == [
+                  "TP2_REACHED_AFTER_TP1",
+                  "TP2_REACHED_AFTER_TP1",
+                  "TP2_REACHED_AFTER_TP1",
+              ]
+              for x in long16["episodes"]
+          )
+          selected_trace = [x for x in long16["candidate_trace"] if x["selected"]]
+          assert {x["event_time_utc"] for x in selected_trace} == expected_times
+
+          broad_times = {int(x["event_time_ms"]) for x in broad["episodes"]}
+          assert {1797439499999, 1797445799999}.issubset(broad_times)
+
+          with Path("BTCUSDT_SELECTED_SETUP_TRADES.csv").open(encoding="utf-8-sig", newline="") as handle:
+              rows = list(csv.DictReader(handle))
+          assert len(rows) == 18, len(rows)
+          long16_rows = [x for x in rows if x["setup_id"] == "LONG_2026-12-16"]
+          assert len(long16_rows) == 6, len(long16_rows)
+          assert {x["event_time_utc"] for x in long16_rows} == expected_times
+          assert {x["stop_buffer_multiple"] for x in long16_rows} == {"1.0", "2.0", "3.0"}
+          assert all(x["outcome"] == "TP2_REACHED_AFTER_TP1" for x in long16_rows)
+
+          assert report["stop_buffer_sensitivity"]["1x"]["selected_setups"] == 5
+          assert report["episode_level_stop_buffer_sensitivity"]["1x"]["episode_rows"] == 6
+          assert "not an independent-trade sample" in report["episode_level_stop_buffer_sensitivity"]["1x"]["independence_note"]
+          print("selected_report_artifact_integrity: PASS (5 setup groups / 6 episodes / 18 trade rows)")
           PY
