@@ -261,7 +261,7 @@ def _range_position_bucket(episode: dict[str, Any], timeframe: str) -> str:
     return "over_40pct"
 
 
-def _initial_edge_overshoot_r(episode: dict[str, Any]) -> float | None:
+def _initial_edge_overshoot_range_units(episode: dict[str, Any]) -> float | None:
     """Confirmation close beyond the original event 1M edge, normalized by prior 15x1M median range.
 
     This is measured at the closed 15M confirmation, before the simulated Entry.
@@ -288,18 +288,18 @@ def _initial_edge_overshoot_r(episode: dict[str, Any]) -> float | None:
 
 
 def _initial_edge_overshoot_bucket(episode: dict[str, Any]) -> str:
-    value = _initial_edge_overshoot_r(episode)
+    value = _initial_edge_overshoot_range_units(episode)
     if value is None:
         return "missing"
     if value <= 0:
         return "at_or_inside_original_edge"
     if value <= 0.5:
-        return "0_to_0_5R"
+        return "0_to_0_5_range"
     if value <= 1.0:
-        return "0_5_to_1R"
+        return "0_5_to_1_range"
     if value <= 2.0:
-        return "1_to_2R"
-    return "over_2R"
+        return "1_to_2_range"
+    return "over_2_ranges"
 
 
 def _single_dimension_diagnostics(
@@ -402,7 +402,7 @@ def _selected_episode_rows(
                 "prior_24h_directional_edge": _edge_bucket(broad, "24h"),
                 "prior_4h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "4h"),
                 "prior_24h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "24h"),
-                "confirmation_overshoot_vs_original_1m_edge_r": _initial_edge_overshoot_r(broad),
+                "confirmation_overshoot_vs_original_1m_edge_range_units": _initial_edge_overshoot_range_units(broad),
                 "execution_outcomes": {
                     f"{multiple:g}x": next(
                         (
@@ -602,7 +602,7 @@ def build_reversal_quality_report(
             },
             "confirmation_overshoot_vs_original_1m_edge": {
                 "formula": "signed favorable distance from original event candidate_edge_1m to closed 15M confirmation_close / median range of prior 15x1M candles",
-                "buckets": ["at_or_inside_original_edge", "0_to_0_5R", "0_5_to_1R", "1_to_2R", "over_2R", "missing"],
+                "buckets": ["at_or_inside_original_edge", "0_to_0_5_range", "0_5_to_1_range", "1_to_2_range", "over_2_ranges", "missing"],
                 "source": "confirmation close and 15 preceding 1M candles, all before next-1M-open Entry",
                 "rearmed_episode_note": "Always measured relative to the original event edge; it is not a reconstruction of the later re-armed micro-edge",
             },
