@@ -8,6 +8,7 @@ from build_prebreakout_watch_1m_audit import analyze_watch_cohort
 
 
 BASE = int(datetime(2026, 12, 1, 0, 14, 59, 999000, tzinfo=timezone.utc).timestamp() * 1000)
+INTERVAL_15M = 15 * 60_000
 CUTOFF = BASE + 60 * 60 * 1000
 
 
