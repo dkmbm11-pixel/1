@@ -4994,13 +4994,27 @@ class HistoricalReplayTests(unittest.TestCase):
             "BULLISH",
         )
 
-    def test_replay_range_is_limited_to_180_days(self):
+    def test_replay_range_accepts_june_to_december_and_caps_at_240_days(self):
         start_ms = 1_700_000_000_000
-        too_long = start_ms + 181 * 24 * 60 * 60 * 1000
-        with self.assertRaisesRegex(ValueError, "tối đa 180 ngày"):
-            HistoricalReplayProvider.validate_range(
-                start_ms, too_long, now_ms=too_long + 1000
+        day_ms = 24 * 60 * 60 * 1000
+        june_to_december = start_ms + 210 * day_ms
+
+        # Both the standalone helper and the embedded desktop app accept the
+        # requested 01-Jun through 27-Dec window and allow a 240-day maximum.
+        for provider in (HistoricalReplayProvider, APP.HistoricalReplayProvider):
+            self.assertEqual(provider.MAX_REPLAY_DAYS, 240)
+            self.assertEqual(provider.MAX_EXECUTION_TAPE_DAYS, 240)
+            self.assertEqual(
+                provider.validate_range(
+                    start_ms, june_to_december, now_ms=june_to_december + 1000
+                ),
+                (start_ms, june_to_december),
             )
+            too_long = start_ms + 241 * day_ms
+            with self.assertRaisesRegex(ValueError, "tối đa 240 ngày"):
+                provider.validate_range(
+                    start_ms, too_long, now_ms=too_long + 1000
+                )
 
     def test_replay_input_fingerprint_is_deterministic_and_covers_consumed_inputs(self):
         dataset = {
