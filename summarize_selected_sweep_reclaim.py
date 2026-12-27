@@ -34,6 +34,50 @@ def _entry_test(episode: dict[str, Any], multiple: float) -> dict[str, Any] | No
     return None
 
 
+def _truth(value: Any) -> bool:
+    return value is True or str(value).strip().lower() in {"true", "1", "yes", "y"}
+
+
+def _commonality_summary(selected: list[dict[str, Any]]) -> dict[str, Any]:
+    total = len(selected)
+    edge4 = 0
+    edge24 = 0
+    reclaimed = 0
+    triggered = 0
+    confirmed = 0
+    delays = []
+    for setup in selected:
+        episode = setup["episode"]
+        location = episode.get("prior_range_location") or {}
+        if _truth((location.get("4h") or {}).get("directional_edge_20pct")):
+            edge4 += 1
+        if _truth((location.get("24h") or {}).get("directional_edge_20pct")):
+            edge24 += 1
+        if _truth(episode.get("one_minute_reclaimed")):
+            reclaimed += 1
+        trigger_ms = episode.get("trigger_time_ms")
+        confirmation_ms = episode.get("confirmation_time_ms")
+        if trigger_ms is not None:
+            triggered += 1
+        if confirmation_ms is not None:
+            confirmed += 1
+        if trigger_ms is not None and confirmation_ms is not None:
+            delays.append((int(confirmation_ms) - int(trigger_ms)) / 60_000)
+    return {
+        "selected_setups": total,
+        "prior_4h_directional_edge_20pct": {"count": edge4, "total": total, "all_five": edge4 == total},
+        "prior_24h_directional_edge_20pct": {"count": edge24, "total": total, "all_five": edge24 == total},
+        "one_minute_reclaimed": {"count": reclaimed, "total": total, "all_five": reclaimed == total},
+        "micro_break_trigger_recorded": {"count": triggered, "total": total, "all_five": triggered == total},
+        "15m_confirmation_recorded": {"count": confirmed, "total": total, "all_five": confirmed == total},
+        "trigger_to_15m_confirmation_delay_minutes": {
+            "values": delays,
+            "mean": (sum(delays) / len(delays)) if delays else None,
+            "max": max(delays) if delays else None,
+        },
+    }
+
+
 def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     setups = config.get("setups")
     policy = config.get("selection_policy") or {}
@@ -204,6 +248,7 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
             "one_minute_gap_count": audit.get("one_minute_gap_count"),
         },
         "selected_setup_count": len(selected),
+        "commonality_summary": _commonality_summary(selected),
         "stop_buffer_sensitivity": {
             key: {"selected_setups": sum(counts.values()), "outcome_counts": dict(counts)}
             for key, counts in sorted(sensitivity.items(), key=lambda item: float(item[0][:-1]))
