@@ -91,7 +91,7 @@ def test_selected_setup_cohort_filter():
     long16_report = next(x for x in report["selected_setups"] if x["setup_id"] == "LONG_2026-12-16")
     assert len(long16_report["episodes"]) == 2, long16_report
     assert [x["event_time_utc"] for x in long16_report["episodes"]] == [
-        "2026-12-16T16:44:59.999Z", "2026-12-16T18:29:59.999Z"
+        "2026-12-16T16:44:59.999000Z", "2026-12-16T18:29:59.999000Z"
     ], long16_report["episodes"]
     assert {x["episode_role"] for x in long16_report["episodes"]} == {
         "primary_reference_match", "preserved_additional_episode"
