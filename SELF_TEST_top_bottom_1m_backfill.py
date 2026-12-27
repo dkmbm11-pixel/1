@@ -89,10 +89,32 @@ def test_conflict_aborts_before_write():
         assert count == 1, count
     print("existing_ohlc_conflict_protection: PASS")
 
+
+def test_tail_backfill_execution_window_contract():
+    start = parse_utc_ms("2026-12-26T13:07:00Z")
+    end = parse_utc_ms("2026-12-26T21:38:00Z")
+    assert len(expected_open_times(start, end)) == 511
+
+    root = Path(__file__).resolve().parent
+    launcher = (root / "BACKFILL_TOP_BOTTOM_1M_TAIL_LOCAL.bat").read_text(encoding="utf-8")
+    for marker in (
+        "2026-12-26 13:07",
+        "2026-12-26 21:38",
+        '--start "2026-12-26T13:07:00Z"',
+        '--end-exclusive "2026-12-26T21:38:00Z"',
+        "TOP_BOTTOM_1M_TAIL_BACKFILL_REPORT.json",
+    ):
+        assert marker in launcher, marker
+
+    updater = (root / "UPDATE_Binance_1.0.ps1").read_text(encoding="utf-8")
+    assert "BACKFILL_TOP_BOTTOM_1M_TAIL_LOCAL.bat" in updater
+    print("tail_backfill_execution_window_contract: PASS")
+
 def main():
     test_range_helpers()
     test_backfill_and_idempotency()
     test_conflict_aborts_before_write()
+    test_tail_backfill_execution_window_contract()
     print("TOP-BOTTOM 1M BACKFILL SELF-TEST PASSED")
 
 if __name__ == "__main__":
