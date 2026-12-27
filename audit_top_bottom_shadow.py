@@ -215,18 +215,21 @@ def simulate_confirmed_trade(
     horizon_hours: float,
     stop_buffer_multiple: float,
     data_cutoff_ms: int | None = None,
+    entry_signal_label: str = "closed 15M confirmation",
 ) -> dict[str, Any]:
-    """Benchmark trade: next 1M open after 15M acceptance, SL beyond sweep extreme.
+    """Benchmark a signal-close entry: next 1M open, frozen event extreme Stop.
 
     TP1/TP2 are transparent 1R/2R comparison barriers, not claimed structural
     liquidity targets. Intrabar stop/target ambiguity is classified conservatively.
+    The same function is used for first closed 1M micro-break and later 15M confirmation.
     """
     side = str(side).upper()
     entry_time_ms = int(confirmation_time_ms) + 1
     result: dict[str, Any] = {
         "stop_buffer_multiple": float(stop_buffer_multiple),
+        "signal_close_time_ms": int(confirmation_time_ms),
         "entry_time_ms": entry_time_ms,
-        "entry_policy": "next 1M open strictly after closed 15M confirmation",
+        "entry_policy": f"next 1M open strictly after {entry_signal_label}",
         "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
     }
 
@@ -523,6 +526,22 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
             "last_15m_adverse_r": snap["last_15m_adverse_r"],
             "transitions": seen_transitions,
         }
+        # Counterfactual EARLY entry: next 1M open after the first ever closed
+        # micro-break. Run on confirmed AND later-invalidated episodes so the
+        # early signal can be evaluated without conditioning on future confirmation.
+        if snap["first_trigger_time_ms"] is not None:
+            episode["early_trigger_execution_tests"] = [
+                simulate_confirmed_trade(
+                    side, extreme, int(snap["first_trigger_time_ms"]),
+                    one_minute, one_by_open, horizon_hours, multiple,
+                    data_cutoff_ms=data_cutoff_ms,
+                    entry_signal_label="first closed 1M micro-break",
+                )
+                for multiple in stop_buffer_multipliers
+            ]
+        else:
+            episode["early_trigger_execution_tests"] = []
+
         if snap["state"] == "CONFIRMED" and snap["confirmation_time_ms"] is not None:
             episode["execution_tests"] = [
                 simulate_confirmed_trade(
@@ -566,6 +585,15 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         "data_cutoff_ms": data_cutoff_ms,
         "data_cutoff_utc": datetime.fromtimestamp(data_cutoff_ms / 1000, timezone.utc).isoformat(),
         "post_cutoff_market_candles_used": False,
+        "early_entry_benchmark_version": "1.0",
+        "early_entry_benchmark_policy": {
+            "signal": "first ever closed 1M micro-break trigger",
+            "entry": "next exact 1M open after that trigger close",
+            "stop": "beyond the frozen event extreme by the selected multiple of the prior 15 closed 1M-bar median range",
+            "targets": "TP1=1R and TP2=2R recalculated from the Early Entry and its corresponding Stop",
+            "horizon": "same configured duration from each entry; observation capped by the hard data cutoff",
+            "cohort": "all episodes with a recorded first_trigger_time_ms, including episodes later INVALIDATED or not confirmed",
+        },
         "horizon_hours": horizon_hours,
         "replay_15m_rows": len(replay_15m),
         "archive_1m_rows": len(one_minute),
@@ -580,7 +608,9 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         "execution_summary": execution_summary,
         "scope_limitations": [
             "Only reversal events already emitted in the historical 15M Replay are armed; this does not measure events the upstream event detector never emitted.",
-            "Execution outcomes are hypothetical OHLC touch proxies: Entry is the next 1M open after 15M confirmation; Stop uses a prior-15-bar median-range buffer; TP1/TP2 are fixed 1R/2R benchmarks, not structural market targets.",
+            "Execution outcomes are hypothetical OHLC touch proxies. Confirmed Entry uses the next 1M open after closed 15M acceptance; Early Entry uses the next 1M open after the first ever closed 1M micro-break. Each variant applies the same Stop/TP formula and horizon from its own Entry; price levels therefore differ between variants.",
+            "Early Entry is simulated for every episode with a recorded first trigger, including those later INVALIDATED; do not condition Early performance on future confirmation when evaluating the Early signal.",
+            "Early-versus-Confirmed paired outcomes are conditional on episodes that eventually CONFIRMED and are therefore a timing comparison, not an unconditional Early signal quality estimate.",
             "A missing 1M or 15M bar is not interpolated; the affected episode is marked as a data gap or missing source.",
             "Initial micro-edge uses the immediately preceding 1M low/high; after a reclaim, a fresh local 1M edge is used for a new attempt.",
             "Re-arm is shadow-only and bounded by eight closed 15M candles; this does not alter Entry, SL, TP, AUTO or live order authority.",

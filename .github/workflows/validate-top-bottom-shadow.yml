@@ -16,6 +16,7 @@ on:
       - "summarize_selected_sweep_reclaim.py"
       - "analyze_reversal_quality_shadow.py"
       - "SELF_TEST_reversal_quality_shadow.py"
+      - "SELF_TEST_early_entry_benchmark.py"
       - "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json"
       - "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat"
       - "BTCUSDT_SELECTED_SETUP_AUDIT.json"
@@ -45,7 +46,7 @@ jobs:
           python-version: "3.12"
 
       - name: Compile shadow detector and quality diagnostics
-        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py analyze_reversal_quality_shadow.py SELF_TEST_reversal_quality_shadow.py
+        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py SELF_TEST_early_entry_benchmark.py analyze_reversal_quality_shadow.py SELF_TEST_reversal_quality_shadow.py
 
       - name: Run deterministic no-lookahead and data-integrity tests
         run: python top_bottom_detector_shadow.py
@@ -57,6 +58,9 @@ jobs:
 
       - name: Run reversal quality diagnostics synthetic tests
         run: python SELF_TEST_reversal_quality_shadow.py
+
+      - name: Run Early versus confirmation entry benchmark tests
+        run: python SELF_TEST_early_entry_benchmark.py
 
       - name: Validate local launcher and updater wiring
         run: |
@@ -91,6 +95,9 @@ jobs:
           assert "first_trigger_time_ms" in detector_script
           assert "first_trigger_preserved_across_rearm" in detector_script
           assert "first_trigger_time_ms" in audit_script
+          assert "early_trigger_execution_tests" in audit_script
+          assert "early_entry_benchmark_version" in audit_script
+          assert "entry_signal_label" in audit_script
           assert "first_trigger_timestamp_export" in Path("SELF_TEST_top_bottom_shadow.py").read_text(encoding="utf-8")
           assert "BTCUSDT_SELECTED_SETUP_AUDIT.json" in Path("RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
           selected_builder = Path("summarize_selected_sweep_reclaim.py").read_text(encoding="utf-8")
@@ -459,7 +466,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
-          assert report["schema_version"] == "1.3"
+          assert report["schema_version"] == "1.4"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
@@ -512,6 +519,22 @@ jobs:
           for period in stability["periods"]:
               assert sum(row["episode_count"] for row in period["by_micro_break_attempts"].values()) == period["episode_count"]
               assert sum(row["episode_count"] for row in period["by_prior_24h_directional_edge"].values()) == period["episode_count"]
+          timing = report["entry_timing_comparison"]
+          if broad.get("early_entry_benchmark_version") == "1.0":
+              expected_triggered = sum(x.get("first_trigger_time_ms") is not None for x in broad["episodes"])
+              assert timing["status"] == "available"
+              assert timing["trigger_bearing_episode_count"] == expected_triggered
+              assert timing["early_simulated_episode_count"] == expected_triggered
+              assert timing["missing_early_simulation_count"] == 0
+              assert timing["paired_confirmed_timing_comparison"]["matched_confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
+              for state, group in timing["early_entry_outcomes_by_terminal_state"].items():
+                  for buffer in ("1x", "2x", "3x"):
+                      metrics = group["outcomes_by_stop_buffer"][buffer]
+                      assert metrics["sample_count"] + metrics["missing_execution_count"] == group["episode_count"], (state, buffer)
+              for buffer in ("1x", "2x", "3x"):
+                  assert timing["paired_confirmed_timing_comparison"]["by_stop_buffer"][buffer]["matched_episode_count"] == broad["final_states"]["CONFIRMED"]
+          else:
+              assert timing["status"] == "awaiting_local_replay_refresh"
           major = report["major_move_quality_interaction"]
           confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
           assert major["conditioned_on"] == "final_state_CONFIRMED_only"

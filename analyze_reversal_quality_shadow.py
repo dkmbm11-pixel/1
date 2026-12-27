@@ -79,12 +79,16 @@ def _wilson_interval(successes: int, total: int) -> dict[str, float] | None:
     }
 
 
-def _outcome_metrics(episodes: list[dict[str, Any]], multiple: float) -> dict[str, Any]:
+def _outcome_metrics(
+    episodes: list[dict[str, Any]],
+    multiple: float,
+    tests_field: str = "execution_tests",
+) -> dict[str, Any]:
     counts: Counter[str] = Counter()
     missing_execution = 0
 
     for episode in episodes:
-        tests = episode.get("execution_tests") or []
+        tests = episode.get(tests_field) or []
         test = next(
             (item for item in tests
              if abs(float(item.get("stop_buffer_multiple", -999)) - multiple) <= 1e-9),
@@ -122,10 +126,223 @@ def _outcome_metrics(episodes: list[dict[str, Any]], multiple: float) -> dict[st
     }
 
 
-def _execution_by_buffer(episodes: list[dict[str, Any]]) -> dict[str, Any]:
+def _execution_by_buffer(
+    episodes: list[dict[str, Any]],
+    tests_field: str = "execution_tests",
+) -> dict[str, Any]:
     return {
-        f"{multiple:g}x": _outcome_metrics(episodes, multiple)
+        f"{multiple:g}x": _outcome_metrics(episodes, multiple, tests_field)
         for multiple in STOP_BUFFERS
+    }
+
+
+def _find_execution_test(
+    episode: dict[str, Any],
+    tests_field: str,
+    multiple: float,
+) -> dict[str, Any] | None:
+    return next(
+        (
+            item for item in (episode.get(tests_field) or [])
+            if abs(float(item.get("stop_buffer_multiple", -999)) - multiple) <= 1e-9
+        ),
+        None,
+    )
+
+
+def _paired_flag_counts(
+    pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+    *,
+    success_outcomes: set[str],
+) -> dict[str, Any]:
+    both = early_only = confirmation_only = neither = 0
+    early_success = confirmation_success = 0
+    for early, confirmed in pairs:
+        early_ok = str(early.get("outcome")) in success_outcomes
+        confirmed_ok = str(confirmed.get("outcome")) in success_outcomes
+        early_success += int(early_ok)
+        confirmation_success += int(confirmed_ok)
+        if early_ok and confirmed_ok:
+            both += 1
+        elif early_ok:
+            early_only += 1
+        elif confirmed_ok:
+            confirmation_only += 1
+        else:
+            neither += 1
+    return {
+        "matched_pair_count": len(pairs),
+        "early_success_count": early_success,
+        "confirmation_success_count": confirmation_success,
+        "both_success": both,
+        "early_only_success": early_only,
+        "confirmation_only_success": confirmation_only,
+        "neither_success": neither,
+    }
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return round(ordered[middle], 6)
+    return round((ordered[middle - 1] + ordered[middle]) / 2.0, 6)
+
+
+def _entry_timing_comparison(
+    episodes: list[dict[str, Any]],
+    benchmark_version: str | None,
+) -> dict[str, Any]:
+    trigger_bearing = [
+        item for item in episodes if item.get("first_trigger_time_ms") is not None
+    ]
+    if benchmark_version != "1.0":
+        existing_early = sum(bool(item.get("early_trigger_execution_tests")) for item in episodes)
+        return {
+            "status": "awaiting_local_replay_refresh",
+            "benchmark_version": None,
+            "trigger_bearing_episode_count": len(trigger_bearing),
+            "early_simulated_episode_count": existing_early,
+            "missing_early_simulation_count": max(0, len(trigger_bearing) - existing_early),
+            "message": "The uploaded Broad Audit predates Early Entry simulation. Update the local app, rerun RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat, then upload the refreshed TOP_BOTTOM_EXECUTION_AUDIT.json.",
+            "method": "No Early Entry outcomes are inferred from the existing confirmation-only results.",
+        }
+
+    early_triggered = []
+    for episode in trigger_bearing:
+        tests = episode.get("early_trigger_execution_tests") or []
+        if not tests:
+            raise ValueError(
+                f"Early Entry benchmark missing for triggered episode: "
+                f"{(episode.get('side'), episode.get('event_time_ms'))}"
+            )
+        for test in tests:
+            if int(test.get("signal_close_time_ms", -1)) != int(episode["first_trigger_time_ms"]):
+                raise ValueError("Early Entry signal timestamp does not match first_trigger_time_ms")
+            if int(test.get("entry_time_ms", -1)) != int(episode["first_trigger_time_ms"]) + 1:
+                raise ValueError("Early Entry must use the next 1M open after the first trigger close")
+        early_triggered.append(episode)
+
+    state_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    side_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for episode in early_triggered:
+        state_groups[str(episode.get("final_state") or "MISSING").upper()].append(episode)
+        side_groups[str(episode.get("side") or "MISSING").upper()].append(episode)
+
+    early_by_state = {
+        state: {
+            "episode_count": len(group),
+            "outcomes_by_stop_buffer": _execution_by_buffer(
+                group, "early_trigger_execution_tests"
+            ),
+        }
+        for state, group in sorted(state_groups.items())
+    }
+    early_by_side = {
+        side: {
+            "episode_count": len(group),
+            "outcomes_by_stop_buffer": _execution_by_buffer(
+                group, "early_trigger_execution_tests"
+            ),
+        }
+        for side, group in sorted(side_groups.items())
+    }
+
+    paired_confirmed = [
+        item for item in early_triggered
+        if str(item.get("final_state") or "").upper() == "CONFIRMED"
+        and item.get("confirmation_time_ms") is not None
+        and item.get("execution_tests")
+    ]
+    delays = [
+        (int(item["confirmation_time_ms"]) - int(item["first_trigger_time_ms"])) / 60_000
+        for item in paired_confirmed
+    ]
+    if any(value < 0 for value in delays):
+        raise ValueError("15M confirmation precedes first 1M micro-break trigger")
+
+    paired_by_buffer = {}
+    for multiple in STOP_BUFFERS:
+        key = f"{multiple:g}x"
+        pairs = []
+        slippage = []
+        for episode in paired_confirmed:
+            early_test = _find_execution_test(episode, "early_trigger_execution_tests", multiple)
+            confirmed_test = _find_execution_test(episode, "execution_tests", multiple)
+            if early_test is None or confirmed_test is None:
+                continue
+            pairs.append((early_test, confirmed_test))
+            if early_test.get("entry_price") is not None and confirmed_test.get("entry_price") is not None:
+                direction = 1.0 if str(episode.get("side")).upper() == "LONG" else -1.0
+                # Positive = waiting for confirmation made the entry price worse in the trade direction.
+                slippage.append(
+                    (float(confirmed_test["entry_price"]) - float(early_test["entry_price"]))
+                    * direction
+                )
+        paired_by_buffer[key] = {
+            "matched_episode_count": len(pairs),
+            "early_entry_outcomes": _outcome_metrics(
+                [
+                    {"early_trigger_execution_tests": [early]}
+                    for early, _ in pairs
+                ],
+                multiple,
+                "early_trigger_execution_tests",
+            ),
+            "confirmation_entry_outcomes": _outcome_metrics(
+                [{"execution_tests": [confirmed]} for _, confirmed in pairs],
+                multiple,
+            ),
+            "tp1_pairing": _paired_flag_counts(pairs, success_outcomes=TP1_OUTCOMES),
+            "tp2_pairing": _paired_flag_counts(pairs, success_outcomes=TP2_OUTCOMES),
+            "stop_before_tp1_count": {
+                "early_entry": sum(
+                    str(early.get("outcome")) in STOP_BEFORE_TP1_OUTCOMES
+                    for early, _ in pairs
+                ),
+                "confirmation_entry": sum(
+                    str(confirmed.get("outcome")) in STOP_BEFORE_TP1_OUTCOMES
+                    for _, confirmed in pairs
+                ),
+            },
+            "confirmation_entry_adverse_price_drift_in_trade_direction": {
+                "matched_price_count": len(slippage),
+                "median": _median(slippage),
+                "positive_means_waiting_worsened_entry": True,
+            },
+        }
+
+    return {
+        "status": "available",
+        "benchmark_version": benchmark_version,
+        "trigger_bearing_episode_count": len(trigger_bearing),
+        "early_simulated_episode_count": len(early_triggered),
+        "missing_early_simulation_count": len(trigger_bearing) - len(early_triggered),
+        "early_entry_policy": "next exact 1M open after the first ever closed 1M micro-break trigger",
+        "confirmation_entry_policy": "next exact 1M open after the closed 15M acceptance",
+        "same_method": "Both variants use the frozen event extreme, the selected multiple of prior-15-closed-1M-bar median range for Stop buffer, TP1=1R, TP2=2R, the same horizon from their own Entry, conservative Stop-first OHLC ambiguity, and the same hard data cutoff. Stop and TP prices are recalculated from each variant's Entry and prior 15-bar median.",
+        "early_entry_outcomes_by_terminal_state": early_by_state,
+        "early_entry_outcomes_by_side": early_by_side,
+        "paired_confirmed_timing_comparison": {
+            "conditioning": "Episodes that later reached CONFIRMED and therefore have both an Early and a confirmation Entry benchmark; this is conditional timing analysis, not an unconditional Early signal success rate.",
+            "matched_confirmed_episode_count": len(paired_confirmed),
+            "first_trigger_to_confirmation_delay_minutes": {
+                "count": len(delays),
+                "min": min(delays) if delays else None,
+                "median": _median(delays),
+                "max": max(delays) if delays else None,
+            },
+            "by_stop_buffer": paired_by_buffer,
+        },
+        "interpretation_limits": [
+            "Early outcomes for INVALIDATED episodes are shown separately and must not be dropped from evaluation of the Early signal.",
+            "The paired comparison is conditional on eventual CONFIRMED state and cannot be used alone to assess Early entry quality.",
+            "The two variants recalculate their own median-range Stop and 1R/2R levels; they test entry-timing policies, not identical absolute price barriers.",
+            "Each entry receives its own configured forward horizon, both capped by the same audit data cutoff.",
+            "No future information is used to select an Early Entry; the signal is the first closed 1M micro-break and Entry is the following 1M open.",
+        ],
     }
 
 
@@ -493,6 +710,22 @@ def _selected_episode_rows(
                 "prior_4h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "4h"),
                 "prior_24h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "24h"),
                 "confirmation_overshoot_vs_original_1m_edge_range_units": _initial_edge_overshoot_range_units(broad),
+                "early_trigger_execution_outcomes": {
+                    f"{multiple:g}x": next(
+                        (
+                            item.get("outcome")
+                            for item in (broad.get("early_trigger_execution_tests") or [])
+                            if abs(float(item.get("stop_buffer_multiple", -999)) - multiple) <= 1e-9
+                        ),
+                        None,
+                    )
+                    for multiple in STOP_BUFFERS
+                },
+                "first_trigger_to_confirmation_minutes": (
+                    (int(broad["confirmation_time_ms"]) - int(broad["first_trigger_time_ms"])) / 60_000
+                    if broad.get("confirmation_time_ms") is not None
+                    and broad.get("first_trigger_time_ms") is not None else None
+                ),
                 "major_move_quality_profile": {
                     "period": _fixed_calendar_period(broad),
                     "prior_24h_range_position_bucket": _range_position_bucket(broad, "24h"),
@@ -543,6 +776,13 @@ def build_reversal_quality_report(
         item for item in episodes
         if str(item.get("final_state") or "").upper() == "CONFIRMED"
     ]
+
+    benchmark_version = audit.get("early_entry_benchmark_version")
+    entry_timing_comparison = _entry_timing_comparison(episodes, benchmark_version)
+    if benchmark_version == "1.0":
+        expected_triggered = sum(item.get("first_trigger_time_ms") is not None for item in episodes)
+        if entry_timing_comparison["early_simulated_episode_count"] != expected_triggered:
+            raise ValueError("Early Entry simulation coverage does not match all first-trigger episodes")
 
     attempt_groups = _group_episodes(episodes, _attempt_bucket)
     attempt_diagnostics = {}
@@ -652,7 +892,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.3",
+        "schema_version": "1.4",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -664,6 +904,8 @@ def build_reversal_quality_report(
             "episode_count": len(episodes),
             "final_state_counts": dict(sorted(state_counts.items())),
             "confirmed_episode_count": len(confirmed),
+            "early_entry_benchmark_version": benchmark_version,
+            "trigger_bearing_episode_count": entry_timing_comparison["trigger_bearing_episode_count"],
             "selected_episode_count": len(selected_rows),
             "selected_setup_count": (
                 selected_report.get("selected_setup_count")
@@ -712,6 +954,7 @@ def build_reversal_quality_report(
         "directional_range_position_by_side": directional_range_position_diagnostics,
         "confirmed_initial_edge_overshoot_by_side": initial_edge_overshoot_diagnostics,
         "major_move_quality_interaction": _major_move_quality_interaction(confirmed),
+        "entry_timing_comparison": entry_timing_comparison,
         "chronological_stability": chronological_stability,
         "selected_episode_cross_check": selected_rows,
         "interpretation_limits": [
@@ -724,6 +967,8 @@ def build_reversal_quality_report(
             "Directional range-position bins are continuous location descriptors, not evidence of a universal edge threshold.",
             "Confirmation overshoot is computed at the closed confirmation candle before Entry; it is not an independent predictor from the confirmation process.",
             "The Dec 11 chronological split checks descriptive stability only and is not a statistically powered out-of-sample test.",
+            "Early-versus-15M-confirmation entry results use separate forward horizons and recalculated risk/target levels under the same formula; they do not compare identical absolute Stop/TP prices.",
+            "If entry_timing_comparison.status is awaiting_local_replay_refresh, no Early Entry outcomes have been generated from the old confirmation-only audit.",
         ],
     }
 
