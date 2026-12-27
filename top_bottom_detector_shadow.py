@@ -71,6 +71,8 @@ class ReversalWatch:
     # Seed from the last observed closed 15M timestamp at arm time.
     last_15m_close_ms: Optional[int] = None
     micro_edge: Optional[float] = None
+    first_trigger_time_ms: Optional[int] = None
+    # trigger_time_ms remains the latest micro-break attempt for compatibility.
     trigger_time_ms: Optional[int] = None
     trigger_close: Optional[float] = None
     one_minute_reclaimed: bool = False
@@ -162,6 +164,8 @@ class ReversalWatch:
                 )
                 if broke:
                     self.micro_edge = edge
+                    if self.first_trigger_time_ms is None:
+                        self.first_trigger_time_ms = b.close_time_ms
                     self.trigger_time_ms = b.close_time_ms
                     self.trigger_close = b.close
                     self.non_accepting_15m_closes = 0
@@ -355,7 +359,10 @@ def run_self_test() -> dict[str, str]:
     state = w.process_1m(b, b["close_time_ms"]+1)
     assert state["state"] == "EARLY_MICRO_BREAK", state
     assert state["micro_edge"] == 99.2 and state["micro_break_attempts"] == 2, state
+    assert state["first_trigger_time_ms"] == bars[1]["close_time_ms"], state
+    assert state["trigger_time_ms"] == b["close_time_ms"], state
     tests["rearm_after_reclaimed_micro_break"] = "PASS"
+    tests["first_trigger_preserved_across_rearm"] = "PASS"
 
     # A campaign cannot remain armed indefinitely after reclaim.
     t = 5_400_000
