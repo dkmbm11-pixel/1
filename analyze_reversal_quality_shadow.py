@@ -1077,11 +1077,13 @@ def _event_day_clustered_uncertainty(
             include_confirmation_rate=False,
         ),
         "paired_entry_timing_comparison": _paired_entry_timing_block_bootstrap(confirmed),
+        "paired_entry_price_advantage": _paired_entry_price_advantage_diagnostics(confirmed),
         "interpretation_limits": [
             "UTC event date is a practical dependence check, not a guarantee that episodes on different dates are independent or that every episode on one date belongs to one campaign.",
             "Intervals are descriptive uncertainty ranges; this is not a significance test or out-of-sample validation.",
             "The early cohort includes every recorded first-trigger episode, including those later INVALIDATED; confirmation is a future outcome label, not an Early Entry input.",
             "Execution rates use the 2x stop-buffer benchmark only; 1x and 3x sensitivities remain in the existing outcome tables.",
+            "Paired entry-price advantage is a conditional next-open price comparison on eventual CONFIRMED episodes; it excludes fees, spread, slippage, and execution constraints.",
         ],
     }
 
@@ -1262,6 +1264,297 @@ def _paired_rate_difference_bootstrap(
         "bootstrap_replicates": len(differences),
         "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED + seed_offset,
         "method": "Matched-episode non-circular moving-block bootstrap over consecutive UTC event days; the same sampled episode clusters contribute to both entry variants.",
+    }
+
+
+def _numeric_quantile(values: list[float], probability: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(float(value) for value in values)
+    position = (len(ordered) - 1) * probability
+    lower_index = int(math.floor(position))
+    upper_index = int(math.ceil(position))
+    weight = position - lower_index
+    return ordered[lower_index] + (ordered[upper_index] - ordered[lower_index]) * weight
+
+
+def _daily_cluster_bootstrap_median(
+    observations: list[tuple[int, float]],
+    *,
+    seed_offset: int,
+) -> dict[str, Any]:
+    """Median interval from resampling UTC event dates as intact episode clusters."""
+    by_day: dict[str, list[float]] = defaultdict(list)
+    for event_time_ms, value in observations:
+        by_day[_utc_event_day(event_time_ms)].append(float(value))
+    day_keys = sorted(by_day)
+    day_count = len(day_keys)
+    if day_count < 2:
+        return {
+            "status": "insufficient_event_day_clusters" if day_count else "no_observations",
+            "event_day_cluster_count": day_count,
+            "median_ci_95": None,
+            "bootstrap_replicates": 0,
+        }
+
+    day_values = [by_day[day] for day in day_keys]
+    rng = random.Random(CLUSTER_BOOTSTRAP_SEED + seed_offset)
+    bootstrap_medians: list[float] = []
+    for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
+        sample = [
+            value
+            for _ in range(day_count)
+            for value in day_values[rng.randrange(day_count)]
+        ]
+        if sample:
+            median = _median(sample)
+            if median is not None:
+                bootstrap_medians.append(float(median))
+
+    interval = None
+    if bootstrap_medians:
+        interval = {
+            "lower_95": round(_numeric_quantile(bootstrap_medians, 0.025), 6),
+            "upper_95": round(_numeric_quantile(bootstrap_medians, 0.975), 6),
+        }
+    return {
+        "status": "available" if interval is not None else "no_bootstrap_samples",
+        "event_day_cluster_count": day_count,
+        "median_ci_95": interval,
+        "bootstrap_replicates": len(bootstrap_medians),
+        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED + seed_offset,
+        "method": "Resample UTC event dates with replacement and retain all eligible episode values from each selected date.",
+    }
+
+
+def _calendar_block_bootstrap_median_interval(
+    observations: list[tuple[int, float]],
+    block_length_days: int,
+    *,
+    seed_offset: int,
+) -> dict[str, Any]:
+    """Median interval from non-circular moving blocks of consecutive UTC calendar days."""
+    by_day: dict[str, list[float]] = defaultdict(list)
+    for event_time_ms, value in observations:
+        by_day[_utc_event_day(event_time_ms)].append(float(value))
+    if not by_day:
+        return {
+            "status": "no_observations",
+            "calendar_day_count": 0,
+            "expected_block_length_days": block_length_days,
+            "median_ci_95": None,
+            "bootstrap_replicates": 0,
+        }
+
+    first = datetime.fromisoformat(min(by_day)).date()
+    last = datetime.fromisoformat(max(by_day)).date()
+    calendar_day_count = (last - first).days + 1
+    if calendar_day_count <= block_length_days:
+        return {
+            "status": "insufficient_calendar_span",
+            "calendar_day_count": calendar_day_count,
+            "expected_block_length_days": block_length_days,
+            "median_ci_95": None,
+            "bootstrap_replicates": 0,
+        }
+
+    day_values: list[list[float]] = []
+    current = first
+    while current <= last:
+        day_values.append(by_day.get(current.isoformat(), []))
+        current += timedelta(days=1)
+
+    rng = random.Random(CLUSTER_BOOTSTRAP_SEED + seed_offset)
+    block_count = math.ceil(calendar_day_count / block_length_days)
+    bootstrap_medians: list[float] = []
+    for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
+        sampled_indices: list[int] = []
+        for _ in range(block_count):
+            start = rng.randrange(0, calendar_day_count - block_length_days + 1)
+            sampled_indices.extend(range(start, start + block_length_days))
+        sampled_indices = sampled_indices[:calendar_day_count]
+        sample = [
+            value
+            for day_index in sampled_indices
+            for value in day_values[day_index]
+        ]
+        if sample:
+            median = _median(sample)
+            if median is not None:
+                bootstrap_medians.append(float(median))
+
+    interval = None
+    if bootstrap_medians:
+        interval = {
+            "lower_95": round(_numeric_quantile(bootstrap_medians, 0.025), 6),
+            "upper_95": round(_numeric_quantile(bootstrap_medians, 0.975), 6),
+        }
+    return {
+        "status": "available" if interval is not None else "no_bootstrap_samples",
+        "calendar_day_count": calendar_day_count,
+        "expected_block_length_days": block_length_days,
+        "median_ci_95": interval,
+        "bootstrap_replicates": len(bootstrap_medians),
+        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED + seed_offset,
+        "method": "Non-circular moving-block bootstrap over consecutive UTC calendar days; all eligible episode values from sampled days remain together.",
+    }
+
+
+def _entry_price_timing_detail(episode: dict[str, Any]) -> dict[str, Any] | None:
+    """Signed Early-versus-Confirmed 2x entry-price comparison for one episode."""
+    early = _find_execution_test(episode, "early_trigger_execution_tests", 2.0)
+    confirmed = _find_execution_test(episode, "execution_tests", 2.0)
+    if early is None or confirmed is None:
+        return None
+    early_price = early.get("entry_price")
+    confirmed_price = confirmed.get("entry_price")
+    if early_price is None or confirmed_price is None:
+        return {
+            "status": "unavailable_missing_entry_price",
+            "positive_means_early_entry_more_favourable": True,
+        }
+    early_entry_ms = early.get("entry_time_ms")
+    confirmed_entry_ms = confirmed.get("entry_time_ms")
+    if early_entry_ms is not None and confirmed_entry_ms is not None:
+        if int(early_entry_ms) >= int(confirmed_entry_ms):
+            raise ValueError("Early Entry must precede the Confirmed Entry for price comparison")
+    side = str(episode.get("side") or "").upper()
+    if side not in {"LONG", "SHORT"}:
+        return {
+            "status": "unavailable_missing_or_invalid_side",
+            "positive_means_early_entry_more_favourable": True,
+        }
+    direction = 1.0 if side == "LONG" else -1.0
+    advantage = (float(confirmed_price) - float(early_price)) * direction
+    if abs(advantage) < 1e-6:
+        advantage = 0.0
+    early_risk = early.get("risk_price")
+    early_median_range = early.get("median_prior_1m_range")
+    normalized_r = (
+        advantage / float(early_risk)
+        if early_risk is not None and float(early_risk) > 0 else None
+    )
+    normalized_range = (
+        advantage / float(early_median_range)
+        if early_median_range is not None and float(early_median_range) > 0 else None
+    )
+    return {
+        "status": "available",
+        "stop_buffer_multiple": 2.0,
+        "early_entry_price": round(float(early_price), 8),
+        "confirmed_entry_price": round(float(confirmed_price), 8),
+        "early_price_advantage_in_trade_direction_usdt": round(advantage, 8),
+        "advantage_in_early_r": round(normalized_r, 8) if normalized_r is not None else None,
+        "advantage_in_early_prior_15_1m_median_ranges": round(normalized_range, 8) if normalized_range is not None else None,
+        "positive_means_early_entry_more_favourable": True,
+    }
+
+
+def _paired_entry_price_advantage_diagnostics(
+    confirmed_episodes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    observations: list[dict[str, Any]] = []
+    missing_comparison_count = 0
+    for episode in confirmed_episodes:
+        detail = _entry_price_timing_detail(episode)
+        if detail is None or detail.get("status") != "available":
+            missing_comparison_count += 1
+            continue
+        if (
+            detail.get("advantage_in_early_r") is None
+            or detail.get("advantage_in_early_prior_15_1m_median_ranges") is None
+        ):
+            missing_comparison_count += 1
+            continue
+        observations.append({
+            "event_time_ms": int(episode["event_time_ms"]),
+            "side": str(episode.get("side") or "").upper(),
+            "advantage_usdt": float(detail["early_price_advantage_in_trade_direction_usdt"]),
+            "advantage_early_r": float(detail["advantage_in_early_r"]),
+            "advantage_early_range": float(detail["advantage_in_early_prior_15_1m_median_ranges"]),
+        })
+
+    def summarize(rows: list[dict[str, Any]], *, include_intervals: bool) -> dict[str, Any]:
+        raw = [row["advantage_usdt"] for row in rows]
+        risk = [row["advantage_early_r"] for row in rows]
+        normalized_range = [row["advantage_early_range"] for row in rows]
+        result: dict[str, Any] = {
+            "matched_episode_count": len(rows),
+            "early_price_more_favourable_count": sum(value > 0 for value in raw),
+            "confirmed_price_more_favourable_count": sum(value < 0 for value in raw),
+            "equal_entry_price_count": sum(value == 0 for value in raw),
+            "early_price_advantage_usdt": {
+                "median": _median(raw),
+                "p25": _numeric_quantile(raw, 0.25),
+                "p75": _numeric_quantile(raw, 0.75),
+                "positive_means_early_entry_more_favourable": True,
+            },
+            "early_price_advantage_in_early_r": {
+                "median": _median(risk),
+                "p25": _numeric_quantile(risk, 0.25),
+                "p75": _numeric_quantile(risk, 0.75),
+            },
+            "early_price_advantage_in_early_prior_15_1m_median_ranges": {
+                "median": _median(normalized_range),
+                "p25": _numeric_quantile(normalized_range, 0.25),
+                "p75": _numeric_quantile(normalized_range, 0.75),
+            },
+        }
+        if include_intervals:
+            risk_observations = [
+                (row["event_time_ms"], row["advantage_early_r"]) for row in rows
+            ]
+            range_observations = [
+                (row["event_time_ms"], row["advantage_early_range"]) for row in rows
+            ]
+            result["early_price_advantage_in_early_r"]["bootstrap_intervals_by_block_length_days"] = {
+                "1": _daily_cluster_bootstrap_median(
+                    risk_observations, seed_offset=301
+                ),
+                "3": _calendar_block_bootstrap_median_interval(
+                    risk_observations, 3, seed_offset=303
+                ),
+                "7": _calendar_block_bootstrap_median_interval(
+                    risk_observations, 7, seed_offset=307
+                ),
+            }
+            result["early_price_advantage_in_early_prior_15_1m_median_ranges"]["bootstrap_intervals_by_block_length_days"] = {
+                "1": _daily_cluster_bootstrap_median(
+                    range_observations, seed_offset=311
+                ),
+                "3": _calendar_block_bootstrap_median_interval(
+                    range_observations, 3, seed_offset=313
+                ),
+                "7": _calendar_block_bootstrap_median_interval(
+                    range_observations, 7, seed_offset=317
+                ),
+            }
+        return result
+
+    by_side = {
+        side: summarize(
+            [row for row in observations if row["side"] == side],
+            include_intervals=False,
+        )
+        for side in ("LONG", "SHORT")
+    }
+    return {
+        "status": "available" if observations else "no_matched_price_comparisons",
+        "conditioned_on": "the same episodes that eventually reached CONFIRMED; not an unconditional Early-entry signal quality estimate",
+        "stop_buffer_multiple": 2.0,
+        "matched_episode_count": len(observations),
+        "expected_confirmed_episode_count": len(confirmed_episodes),
+        "missing_price_or_early_normalizer_count": missing_comparison_count,
+        "positive_means_early_entry_more_favourable": True,
+        "method": "For each matched episode, (Confirmed next-1M-open price minus Early next-1M-open price) multiplied by trade direction. Normalize by that episode's Early risk_price and Early prior-15-bar median 1M range. Bootstrap medians by intact UTC event days and 3/7-day moving calendar blocks.",
+        "overall": summarize(observations, include_intervals=True),
+        "by_side": by_side,
+        "interpretation_limits": [
+            "This compares simulated next-open prices only; it is not realized slippage, net execution quality, or PnL.",
+            "Early and Confirmed each keep their own prior-15-bar median range, Stop, TP1, TP2, and forward horizon; normalized price advantage is not a same-price-level outcome comparison.",
+            "The cohort is conditional on eventual CONFIRMED status and excludes invalidated Early candidates.",
+            "Intervals are descriptive sensitivity ranges, not significance tests or out-of-sample evidence.",
+        ],
     }
 
 
@@ -1451,6 +1744,7 @@ def _selected_episode_rows(
                 "prior_24h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "24h"),
                 "confirmation_overshoot_vs_original_1m_edge_range_units": _initial_edge_overshoot_range_units(broad),
                 "first_trigger_context": broad.get("first_trigger_context"),
+                "entry_timing_price_advantage_2x": _entry_price_timing_detail(broad),
                 "early_trigger_execution_outcomes": {
                     f"{multiple:g}x": next(
                         (
@@ -1638,7 +1932,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.7",
+        "schema_version": "1.8",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
