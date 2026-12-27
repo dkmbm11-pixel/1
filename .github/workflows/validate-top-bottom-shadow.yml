@@ -470,7 +470,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
-          assert report["schema_version"] == "1.6"
+          assert report["schema_version"] == "1.7"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
@@ -566,6 +566,33 @@ jobs:
                       assert 0 <= ci["lower_95"] <= ci["upper_95"] <= 1
                   else:
                       assert metric["cluster_bootstrap_95"] is None
+                  for block_key in ("3d", "7d"):
+                      block = metric["calendar_block_bootstrap_95"][block_key]
+                      if block["status"] == "available":
+                          ci = block["cluster_bootstrap_95"]
+                          assert ci is not None
+                          assert 0 <= ci["lower_95"] <= ci["upper_95"] <= 1
+                          assert block["bootstrap_replicates"] == 4000
+                      else:
+                          assert block["cluster_bootstrap_95"] is None
+          paired = clustered["paired_entry_timing_comparison"]
+          expected_paired = sum(
+              x.get("final_state") == "CONFIRMED"
+              and any(abs(float(t.get("stop_buffer_multiple", -999)) - 2.0) <= 1e-9 for t in (x.get("early_trigger_execution_tests") or []))
+              and any(abs(float(t.get("stop_buffer_multiple", -999)) - 2.0) <= 1e-9 for t in (x.get("execution_tests") or []))
+              for x in broad["episodes"]
+          )
+          assert paired["matched_episode_count"] == expected_paired
+          for metric in paired["metrics"].values():
+              assert metric["matched_episode_count"] == expected_paired
+              for block_key, block in metric["bootstrap_intervals_by_block_length_days"].items():
+                  if block["status"] == "available":
+                      ci = block["early_minus_confirmed_difference_ci_95"]
+                      assert ci is not None
+                      assert -1 <= ci["lower_95"] <= ci["upper_95"] <= 1
+                      assert block["bootstrap_replicates"] == 4000
+                  else:
+                      assert block["early_minus_confirmed_difference_ci_95"] is None
           major = report["major_move_quality_interaction"]
           confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
           assert major["conditioned_on"] == "final_state_CONFIRMED_only"
