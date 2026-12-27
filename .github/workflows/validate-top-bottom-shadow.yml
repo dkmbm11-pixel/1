@@ -115,7 +115,13 @@ jobs:
           assert "def _micro_breaks" in watch_1m_builder
           assert "first_three_consecutive_1m_closes_beyond_time_ms" in watch_1m_builder
           assert "retrospective_direct_match" in watch_1m_builder
-          assert "test_first_gap_stops_sequence_and_is_not_interpolated" in watch_1m_test
+          assert "def _milestone_execution" in watch_1m_builder
+          assert '"milestone_execution": milestone_execution' in watch_1m_builder
+          assert "test_milestone_entries_use_next_1m_open_after_closed_trigger" in watch_1m_test
+          assert "test_milestone_is_not_executable_without_next_one_minute_candle" in watch_1m_test
+          assert "executable_milestone_execution" in sequence_builder
+          assert "test_executable_milestone_entries_have_separate_price_outcomes" in sequence_test
+          assert "test_old_input_report_explicitly_marks_stage_execution_unavailable" in sequence_test
           assert "backfill_top_bottom_1m.py" in updater
           assert "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat" in updater
           assert "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat" in updater
@@ -352,7 +358,10 @@ jobs:
           assert direct["ordered_full_sequence_within_minutes"]["60"] == 7
           assert non_direct["ordered_sequence_count"] == 14
           assert non_direct["ordered_full_sequence_within_minutes"]["60"] == 1
-          print("prebreakout_sequence_report_integrity: PASS (38 Watch IDs / ordered 27 / fast <=60m 8 / direct 7 / non-direct 1)")
+          execution = report["summary"]["all_watches"]["executable_milestone_execution"]
+          assert execution["available"] is False
+          assert "rerun RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat" in execution["reason_unavailable"]
+          print("prebreakout_sequence_report_integrity: PASS (38 Watch IDs / ordered 27 / fast <=60m 8 / require fresh local source report for stage prices)")
           PY
 
       - name: Validate uploaded broad execution audit JSON and CSV artifacts
