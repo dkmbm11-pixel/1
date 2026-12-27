@@ -107,9 +107,10 @@ def load_replay(path: Path, start_ms: int, event_end_ms: int, data_end_ms: int):
                 if not start_ms <= event_ms <= event_end_ms:
                     continue
                 key = (side.upper(), event_ms, event_type)
-                # Keep the event's own 15M candle row, not later repeated state rows.
-                if close_ms == event_ms:
-                    events[key] = dict(row)
+                # The closed-event flag is emitted on the first Replay row after
+                # the event candle. Resolve OHLC by event_ms from the 15M row map;
+                # retain only the first notification for each immutable event key.
+                events.setdefault(key, dict(row))
     return rows, events
 
 
