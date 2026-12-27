@@ -904,6 +904,8 @@ def build_reversal_quality_report(
             "episode_count": len(episodes),
             "final_state_counts": dict(sorted(state_counts.items())),
             "confirmed_episode_count": len(confirmed),
+            "early_entry_benchmark_version": benchmark_version,
+            "trigger_bearing_episode_count": entry_timing_comparison["trigger_bearing_episode_count"],
             "selected_episode_count": len(selected_rows),
             "selected_setup_count": (
                 selected_report.get("selected_setup_count")
