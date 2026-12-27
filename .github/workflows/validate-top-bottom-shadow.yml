@@ -65,6 +65,9 @@ jobs:
       - name: Run Pre-Breakout Watch 1M path audit tests
         run: python -m unittest -v SELF_TEST_prebreakout_watch_1m_audit.py
 
+      - name: Run chronological Pre-Breakout sequence audit tests
+        run: python -m unittest -v SELF_TEST_prebreakout_sequence_audit.py
+
       - name: Run reversal quality diagnostics synthetic tests
         run: python SELF_TEST_reversal_quality_shadow.py
 
