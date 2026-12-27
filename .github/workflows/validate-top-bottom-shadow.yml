@@ -470,7 +470,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
-          assert report["schema_version"] == "1.8"
+          assert report["schema_version"] == "1.9"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
@@ -664,6 +664,30 @@ jobs:
               "2026-12-16T16:44:59.999000Z",
               "2026-12-16T18:29:59.999000Z",
           }
+
+          setup_summary = report["selected_setup_group_summary"]
+          assert setup_summary["status"] == "available"
+          assert setup_summary["setup_group_count"] == 5
+          assert setup_summary["episode_count"] == 6
+          groups = {row["setup_id"]: row for row in setup_summary["setup_groups"]}
+          assert set(groups) == expected_setup_ids
+          assert {key: value["episode_count"] for key, value in groups.items()} == {
+              "SHORT_2026-11-27": 1,
+              "SHORT_2026-11-30_0414": 1,
+              "SHORT_2026-11-30_1344": 1,
+              "LONG_2026-12-05": 1,
+              "LONG_2026-12-16": 2,
+          }
+          assert sum(row["episode_count"] for row in groups.values()) == 6
+          assert groups["LONG_2026-12-16"]["event_times_utc"] == [
+              "2026-12-16T16:44:59.999000Z",
+              "2026-12-16T18:29:59.999000Z",
+          ]
+          assert all(
+              row["entry_price_advantage_2x"]["matched_episode_count"] == row["episode_count"]
+              for row in groups.values()
+          )
+          assert "no confidence interval" in " ".join(setup_summary["interpretation_limits"]).lower()
 
           major = report["major_move_quality_interaction"]
           confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
