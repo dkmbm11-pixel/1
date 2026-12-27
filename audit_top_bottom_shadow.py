@@ -458,9 +458,9 @@ def build_first_trigger_context(
         "prior_15_closed_1m_median_range": (
             round(median_range, 8) if median_range is not None else None
         ),
-        "edge_break_strength_in_prior_15m_ranges": relative(edge_distance),
-        "trigger_range_in_prior_15m_ranges": relative(candle_range),
-        "distance_from_sweep_extreme_in_prior_15m_ranges": relative(sweep_distance),
+        "edge_break_strength_in_prior_15x1m_median_ranges": relative(edge_distance),
+        "trigger_range_in_prior_15x1m_median_ranges": relative(candle_range),
+        "distance_from_sweep_extreme_in_prior_15x1m_median_ranges": relative(sweep_distance),
         "feature_availability": (
             "complete_15_bar_baseline"
             if contiguous and median_range is not None and median_range > 0
