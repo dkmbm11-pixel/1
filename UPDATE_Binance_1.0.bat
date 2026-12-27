@@ -74,7 +74,8 @@ echo   REPAIR_UPDATE_Binance_1.0.bat
 echo   top_bottom_detector_shadow.py
 echo   audit_top_bottom_shadow.py
 echo   SELF_TEST_top_bottom_shadow.py
-echo   SELF_TEST_top_bottom_shadow.bat\necho   RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat
+echo   SELF_TEST_top_bottom_shadow.bat
+echo   RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat
 echo.
 echo Backup files, when previous files existed:
 echo   *.pre_update.bak
