@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Guard against stale local-only 51k audit source markers in the Windows updater."""
+"""Guard 51k audit source markers in the standalone Windows updater script."""
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-UPDATER = ROOT / "UPDATE_Binance_1.0.bat"
+UPDATER = ROOT / "UPDATE_Binance_1.0.ps1"
+BATCH_UPDATER = ROOT / "UPDATE_Binance_1.0.bat"
 BUILDER = ROOT / "build_51k_reversal_audit.py"
 LAUNCHER = ROOT / "RUN_51K_REVERSAL_AUDIT_LOCAL.bat"
 REPAIR = ROOT / "REPAIR_UPDATE_Binance_1.0.bat"
 
 def main() -> None:
     updater = UPDATER.read_text(encoding="utf-8")
+    batch_updater = BATCH_UPDATER.read_text(encoding="utf-8")
     builder = BUILDER.read_text(encoding="utf-8")
     launcher = LAUNCHER.read_text(encoding="utf-8")
     repair = REPAIR.read_text(encoding="utf-8")
@@ -70,6 +72,9 @@ def main() -> None:
         raise SystemExit("FAIL: repair-helper markers absent from downloaded source: " + ", ".join(missing_from_repair))
     if "BTCUSDT_51K_REVERSAL_AUDIT_1.1_LOCAL_ONLY" not in repair:
         raise SystemExit("FAIL: repair helper does not reject the obsolete 1.1 updater source")
+
+    if "UPDATE_Binance_1.0.ps1" not in batch_updater:
+        raise SystemExit("FAIL: batch bootstrap does not download the standalone updater script")
 
     if "build_51k_reversal_audit.py" not in launcher:
         raise SystemExit("FAIL: local launcher does not call the audit builder")
