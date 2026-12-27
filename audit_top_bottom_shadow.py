@@ -113,35 +113,285 @@ def load_replay(path: Path, start_ms: int, event_end_ms: int, data_end_ms: int):
 
 
 def load_1m_archive(path: Path, start_ms: int, end_ms: int):
-    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
-    conn.row_factory = sqlite3.Row
-    try:
-        status = conn.execute("""
-            SELECT status, COUNT(*) AS files, SUM(row_count) AS declared_rows
-            FROM archive_files
-            WHERE market='FUTURES' AND symbol='BTCUSDT' AND interval='1m'
-            GROUP BY status
-        """).fetchall()
-        rows = conn.execute("""
-            SELECT open_time_ms, close_time_ms, open, high, low, close
-            FROM klines
-            WHERE market='FUTURES' AND symbol='BTCUSDT' AND interval='1m'
-              AND open_time_ms >= ? AND open_time_ms <= ?
-            ORDER BY open_time_ms
-        """, (start_ms - INTERVAL_1M, end_ms)).fetchall()
-        return [dict(r) for r in rows], [dict(r) for r in status]
-    finally:
-        conn.close()
+    """Read 1M Futures candles from either legacy archive DBs or monthly app DBs.
+
+    A directory is accepted and searched recursively for monthly SQLite partitions.
+    Rows are deduplicated by open timestamp; gaps are never interpolated.
+    """
+    if not path.exists():
+        raise FileNotFoundError(f"1M database path not found: {path}")
+    if path.is_file():
+        candidates = [path]
+    else:
+        candidates = sorted(path.rglob("*.db"))
+    if not candidates:
+        raise FileNotFoundError(f"No SQLite .db files found under: {path}")
+
+    by_open: dict[int, dict[str, Any]] = {}
+    status_rows: list[dict[str, Any]] = []
+    for db_path in candidates:
+        try:
+            uri = db_path.resolve().as_uri() + "?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, timeout=15)
+            conn.row_factory = sqlite3.Row
+        except sqlite3.Error as exc:
+            status_rows.append({"database": str(db_path), "status": "OPEN_FAILED", "error": str(exc)})
+            continue
+        try:
+            tables = {str(r[0]) for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()}
+
+            # Current Binance 1.0 monthly partition schema.
+            if "ohlcv_candles" in tables:
+                try:
+                    rows = conn.execute("""
+                        SELECT open_time_ms, close_time_ms, open, high, low, close
+                        FROM ohlcv_candles
+                        WHERE symbol='BTCUSDT' AND interval='1m'
+                          AND (upper(market) LIKE '%FUTURES%' OR upper(market) LIKE '%USDM%')
+                          AND open_time_ms >= ? AND open_time_ms <= ?
+                        ORDER BY open_time_ms
+                    """, (start_ms - INTERVAL_1M, end_ms)).fetchall()
+                    for row in rows:
+                        item = dict(row)
+                        by_open.setdefault(int(item["open_time_ms"]), item)
+                    status_rows.append({
+                        "database": str(db_path), "table": "ohlcv_candles",
+                        "rows_loaded": len(rows), "status": "READ",
+                    })
+                except sqlite3.Error as exc:
+                    status_rows.append({
+                        "database": str(db_path), "table": "ohlcv_candles",
+                        "status": "READ_FAILED", "error": str(exc),
+                    })
+
+            # Backward compatibility with the earlier Binance Vision audit DB.
+            if "klines" in tables:
+                try:
+                    rows = conn.execute("""
+                        SELECT open_time_ms, close_time_ms, open, high, low, close
+                        FROM klines
+                        WHERE market='FUTURES' AND symbol='BTCUSDT' AND interval='1m'
+                          AND open_time_ms >= ? AND open_time_ms <= ?
+                        ORDER BY open_time_ms
+                    """, (start_ms - INTERVAL_1M, end_ms)).fetchall()
+                    for row in rows:
+                        item = dict(row)
+                        by_open.setdefault(int(item["open_time_ms"]), item)
+                    status_rows.append({
+                        "database": str(db_path), "table": "klines",
+                        "rows_loaded": len(rows), "status": "READ",
+                    })
+                    if "archive_files" in tables:
+                        status = conn.execute("""
+                            SELECT status, COUNT(*) AS files, SUM(row_count) AS declared_rows
+                            FROM archive_files
+                            WHERE market='FUTURES' AND symbol='BTCUSDT' AND interval='1m'
+                            GROUP BY status
+                        """).fetchall()
+                        status_rows.extend({
+                            "database": str(db_path), "table": "archive_files", **dict(row)
+                        } for row in status)
+                except sqlite3.Error as exc:
+                    status_rows.append({
+                        "database": str(db_path), "table": "klines",
+                        "status": "READ_FAILED", "error": str(exc),
+                    })
+        finally:
+            conn.close()
+
+    return sorted(by_open.values(), key=lambda x: int(x["open_time_ms"])), status_rows
+
+
+def simulate_confirmed_trade(
+    side: str,
+    event_extreme: float,
+    confirmation_time_ms: int,
+    one_minute: list[dict[str, Any]],
+    one_by_open: dict[int, dict[str, Any]],
+    horizon_hours: float,
+    stop_buffer_multiple: float,
+) -> dict[str, Any]:
+    """Benchmark trade: next 1M open after 15M acceptance, SL beyond sweep extreme.
+
+    TP1/TP2 are transparent 1R/2R comparison barriers, not claimed structural
+    liquidity targets. Intrabar stop/target ambiguity is classified conservatively.
+    """
+    side = str(side).upper()
+    entry_time_ms = int(confirmation_time_ms) + 1
+    result: dict[str, Any] = {
+        "stop_buffer_multiple": float(stop_buffer_multiple),
+        "entry_time_ms": entry_time_ms,
+        "entry_policy": "next 1M open strictly after closed 15M confirmation",
+        "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+    }
+
+    prior = [x for x in one_minute
+             if confirmation_time_ms - 15 * INTERVAL_1M < int(x["close_time_ms"]) <= confirmation_time_ms]
+    if len(prior) != 15 or any(
+        int(b["open_time_ms"]) - int(a["open_time_ms"]) != INTERVAL_1M
+        for a, b in zip(prior, prior[1:])
+    ) or not prior or int(prior[-1]["close_time_ms"]) != int(confirmation_time_ms):
+        result.update({"outcome": "INSUFFICIENT_CONTIGUOUS_1M_STOP_BUFFER_HISTORY"})
+        return result
+
+    entry_bar = one_by_open.get(entry_time_ms)
+    if entry_bar is None:
+        result.update({"outcome": "MISSING_NEXT_1M_ENTRY_BAR"})
+        return result
+
+    ranges = sorted(float(x["high"]) - float(x["low"]) for x in prior)
+    median_range = ranges[len(ranges) // 2]
+    buffer = median_range * float(stop_buffer_multiple)
+    entry = float(entry_bar["open"])
+    extreme = float(event_extreme)
+    stop = extreme + buffer if side == "SHORT" else extreme - buffer
+    if (side == "SHORT" and stop <= entry) or (side == "LONG" and stop >= entry):
+        result.update({
+            "outcome": "ENTRY_OPEN_ALREADY_BEYOND_SWEEP_STOP",
+            "entry_price": entry, "stop_price": stop,
+            "median_prior_1m_range": median_range, "stop_buffer": buffer,
+        })
+        return result
+
+    risk = abs(entry - stop)
+    direction = -1.0 if side == "SHORT" else 1.0
+    tp1 = entry + direction * risk
+    tp2 = entry + direction * 2.0 * risk
+    path_end = entry_time_ms + int(float(horizon_hours) * 3_600_000)
+    path = [x for x in one_minute
+            if entry_time_ms <= int(x["open_time_ms"]) <= path_end]
+    result.update({
+        "entry_price": entry, "stop_price": stop,
+        "tp1_price": tp1, "tp2_price": tp2,
+        "risk_price": risk, "median_prior_1m_range": median_range,
+        "stop_buffer": buffer, "horizon_end_time_ms": path_end,
+    })
+    if not path or int(path[0]["open_time_ms"]) != entry_time_ms:
+        result.update({"outcome": "MISSING_NEXT_1M_ENTRY_BAR"})
+        return result
+
+    tp1_seen = False
+    tp1_time_ms = None
+    previous_open = entry_time_ms - INTERVAL_1M
+    bars_held = 0
+    last_close_ms = entry_time_ms - 1
+    for bar in path:
+        open_ms = int(bar["open_time_ms"])
+        if open_ms != previous_open + INTERVAL_1M:
+            result.update({
+                "outcome": "TP1_THEN_DATA_GAP" if tp1_seen else "DATA_GAP_BEFORE_TP1",
+                "bars_held": bars_held, "tp1_time_ms": tp1_time_ms,
+                "last_observed_close_ms": last_close_ms,
+                "missing_before_open_ms": open_ms,
+            })
+            return result
+        previous_open = open_ms
+        last_close_ms = int(bar["close_time_ms"])
+        bars_held += 1
+        high, low = float(bar["high"]), float(bar["low"])
+        if side == "SHORT":
+            stop_hit = high >= stop
+            tp1_hit = low <= tp1
+            tp2_hit = low <= tp2
+        else:
+            stop_hit = low <= stop
+            tp1_hit = high >= tp1
+            tp2_hit = high >= tp2
+
+        target_hit = tp2_hit or tp1_hit
+        if stop_hit and target_hit:
+            result.update({
+                "outcome": (
+                    "TP1_THEN_AMBIGUOUS_STOP_TP2_SAME_1M_STOP_FIRST"
+                    if tp1_seen and tp2_hit else
+                    "TP1_THEN_AMBIGUOUS_STOP_TP1_SAME_1M_STOP_FIRST"
+                    if tp1_seen else
+                    "AMBIGUOUS_STOP_AND_TARGET_SAME_1M_STOP_FIRST"
+                ),
+                "first_barrier_time_ms": last_close_ms,
+                "tp1_time_ms": tp1_time_ms,
+                "bars_held": bars_held,
+                "ambiguity_policy": "conservative_stop_first_when_same_1M_OHLC_touches_stop_and_target",
+            })
+            return result
+        if stop_hit:
+            result.update({
+                "outcome": "TP1_THEN_STOP_BEFORE_TP2" if tp1_seen else "STOP_BEFORE_TP1",
+                "first_barrier_time_ms": last_close_ms,
+                "tp1_time_ms": tp1_time_ms, "bars_held": bars_held,
+            })
+            return result
+        if tp2_hit:
+            result.update({
+                "outcome": "TP2_REACHED_AFTER_TP1",
+                "first_barrier_time_ms": last_close_ms,
+                "tp1_time_ms": tp1_time_ms or last_close_ms,
+                "tp2_time_ms": last_close_ms, "bars_held": bars_held,
+            })
+            return result
+        if tp1_hit and not tp1_seen:
+            tp1_seen = True
+            tp1_time_ms = last_close_ms
+
+    horizon_complete = last_close_ms >= path_end - 1
+    if tp1_seen:
+        outcome = "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON" if horizon_complete else "TP1_REACHED_TP2_UNREACHED_HORIZON_TRUNCATED"
+    else:
+        outcome = "NO_TP1_OR_STOP_WITHIN_HORIZON" if horizon_complete else "NO_TP1_OR_STOP_HORIZON_TRUNCATED"
+    result.update({
+        "outcome": outcome, "tp1_time_ms": tp1_time_ms,
+        "bars_held": bars_held, "last_observed_close_ms": last_close_ms,
+        "horizon_complete": horizon_complete,
+    })
+    return result
+
+
+def summarize_execution_tests(episodes: list[dict[str, Any]], multipliers: list[float]) -> dict[str, Any]:
+    by_multiple: dict[str, Any] = {}
+    confirmed = [e for e in episodes if e.get("final_state") == "CONFIRMED"]
+    for multiple in multipliers:
+        key = f"{multiple:g}x"
+        counts = Counter()
+        side_counts = {"LONG": Counter(), "SHORT": Counter()}
+        for episode in confirmed:
+            tests = episode.get("execution_tests") or []
+            match = next((x for x in tests if float(x.get("stop_buffer_multiple", -1)) == float(multiple)), None)
+            if match is None:
+                counts["MISSING_SIMULATION"] += 1
+                continue
+            counts[str(match.get("outcome", "UNKNOWN"))] += 1
+            side_counts[episode["side"]][str(match.get("outcome", "UNKNOWN"))] += 1
+        by_multiple[key] = {
+            "confirmed_episodes": len(confirmed),
+            "outcome_counts": dict(counts),
+            "long_outcome_counts": dict(side_counts["LONG"]),
+            "short_outcome_counts": dict(side_counts["SHORT"]),
+        }
+    return {
+        "purpose": "research-only execution benchmark across all detected episodes; not live authority",
+        "entry_policy": "next exact 1M open after a later closed 15M confirmation",
+        "stop_policy": "beyond the frozen sweep extreme by 1x/2x/3x median range of the prior 15 closed 1M bars",
+        "target_policy": "TP1=1R and TP2=2R fixed benchmark barriers; not structural/liquidity target selection",
+        "ambiguous_ohlc_policy": "when one 1M bar touches Stop and a target, classify conservatively as Stop-first ambiguity",
+        "costs": "fees, spread, slippage, queue position and partial fills are not included",
+        "confirmed_episode_count": len(confirmed),
+        "stop_buffer_sensitivity": by_multiple,
+    }
 
 
 def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
-              horizon_hours: float = 6.0):
+              horizon_hours: float = 6.0,
+              stop_buffer_multipliers: tuple[float, ...] = (1.0, 2.0, 3.0)):
     if end_ms <= start_ms:
         raise ValueError("end must be after start")
     if not replay_csv.is_file():
         raise FileNotFoundError(f"Replay CSV not found: {replay_csv}")
-    if not archive_db.is_file():
-        raise FileNotFoundError(f"Binance Vision archive DB not found: {archive_db}")
+    if not archive_db.exists():
+        raise FileNotFoundError(f"Local 1M market database path not found: {archive_db}")
+    if not stop_buffer_multipliers or any(float(x) <= 0 for x in stop_buffer_multipliers):
+        raise ValueError("stop buffer multipliers must be positive")
     horizon_ms = int(horizon_hours * 3_600_000)
     replay_15m, events = load_replay(replay_csv, start_ms, end_ms, end_ms + horizon_ms)
     one_minute, archive_status = load_1m_archive(
@@ -237,7 +487,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         snap = watch.snapshot()
         transitions[snap["state"]] += 1
         location_context = range_location_context(fifteen, event_ms, side, extreme)
-        outcomes.append({
+        episode = {
             "side": side, "event_time_ms": event_ms, "event_type": event_type,
             "prior_range_location": location_context,
             "event_extreme": extreme, "candidate_edge_1m": edge,
@@ -252,7 +502,18 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
             "non_accepting_15m_closes": snap["non_accepting_15m_closes"],
             "last_15m_adverse_r": snap["last_15m_adverse_r"],
             "transitions": seen_transitions,
-        })
+        }
+        if snap["state"] == "CONFIRMED" and snap["confirmation_time_ms"] is not None:
+            episode["execution_tests"] = [
+                simulate_confirmed_trade(
+                    side, extreme, int(snap["confirmation_time_ms"]),
+                    one_minute, one_by_open, horizon_hours, multiple,
+                )
+                for multiple in stop_buffer_multipliers
+            ]
+        else:
+            episode["execution_tests"] = []
+        outcomes.append(episode)
 
     gaps = []
     ordered = sorted(one_minute, key=lambda x: int(x["open_time_ms"]))
@@ -269,6 +530,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         return sum(1 for x in location_available
                    if x["prior_range_location"].get(label)
                    and x["prior_range_location"][label]["directional_edge_20pct"])
+    execution_summary = summarize_execution_tests(outcomes, list(stop_buffer_multipliers))
     summary = {
         "symbol": "BTCUSDT", "market": "USD-M FUTURES",
         "location_diagnostics": {
@@ -289,9 +551,10 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         "missing_pre_event_1m": missing_pre_1m,
         "one_minute_gap_count": len(gaps),
         "archive_file_status": archive_status,
+        "execution_summary": execution_summary,
         "scope_limitations": [
             "Only reversal events already emitted in the historical 15M Replay are armed; this does not measure events the upstream event detector never emitted.",
-            "This audit measures state recognition and timing, not fills, PnL, TP/SL, fees, spread or slippage.",
+            "Execution outcomes are hypothetical OHLC touch proxies: Entry is the next 1M open after 15M confirmation; Stop uses a prior-15-bar median-range buffer; TP1/TP2 are fixed 1R/2R benchmarks, not structural market targets.",
             "A missing 1M or 15M bar is not interpolated; the affected episode is marked as a data gap or missing source.",
             "Initial micro-edge uses the immediately preceding 1M low/high; after a reclaim, a fresh local 1M edge is used for a new attempt.",
             "Re-arm is shadow-only and bounded by eight closed 15M candles; this does not alter Entry, SL, TP, AUTO or live order authority.",
@@ -309,15 +572,41 @@ def main(argv=None):
     parser.add_argument("--start", required=True, help="UTC ISO date/time")
     parser.add_argument("--end", required=True, help="UTC ISO date/time")
     parser.add_argument("--horizon-hours", type=float, default=6.0)
+    parser.add_argument("--stop-buffer-multipliers", default="1,2,3",
+                        help="comma-separated positive multiples of prior 15-bar median 1M range")
     parser.add_argument("--output", type=Path, default=Path("TOP_BOTTOM_SHADOW_AUDIT.json"))
+    parser.add_argument("--trades-csv", type=Path, default=None)
     args = parser.parse_args(argv)
+    try:
+        multipliers = tuple(float(x.strip()) for x in args.stop_buffer_multipliers.split(",") if x.strip())
+    except ValueError as exc:
+        raise SystemExit(f"Invalid --stop-buffer-multipliers: {exc}")
     report = run_audit(args.replay_csv, args.archive_db,
                        parse_utc_ms(args.start), parse_utc_ms(args.end),
-                       args.horizon_hours)
+                       args.horizon_hours, multipliers)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    trades_csv = args.trades_csv or args.output.with_name(args.output.stem + "_trades.csv")
+    trades_csv.parent.mkdir(parents=True, exist_ok=True)
+    trade_fields = [
+        "side", "event_time_ms", "event_type", "final_state", "confirmation_time_ms",
+        "stop_buffer_multiple", "outcome", "entry_time_ms", "entry_price", "stop_price",
+        "tp1_price", "tp2_price", "risk_price", "stop_buffer", "tp1_time_ms",
+        "tp2_time_ms", "first_barrier_time_ms", "bars_held", "horizon_complete",
+    ]
+    with trades_csv.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=trade_fields, extrasaction="ignore")
+        writer.writeheader()
+        for episode in report["episodes"]:
+            tests = episode.get("execution_tests") or []
+            for test in tests:
+                row = dict(episode)
+                row.update(test)
+                writer.writerow(row)
     print(json.dumps({k: v for k, v in report.items() if k != "episodes" and k != "detected_1m_gaps"},
                      ensure_ascii=False, indent=2))
     print(f"Saved: {args.output}")
+    print(f"Saved: {trades_csv}")
     return 0
 
 
