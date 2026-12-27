@@ -3,12 +3,15 @@
 """Rebuild every monthly Binance 1.0 Release database using schema 5 (Binance only)."""
 from __future__ import annotations
 
+import base64
 import gzip
+import hashlib
 import json
 import os
 import sqlite3
 import tempfile
 from pathlib import Path
+from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
@@ -266,12 +269,97 @@ def _rebuild_partition(repository: str, release: dict, month: str,
     return {
         "month": month,
         "status": "REBUILT_SCHEMA_5_BINANCE_ONLY",
+        "release_tag": release.get("tag_name"),
         "source_asset": source.get("name"),
         "asset": final_asset.get("name"),
-        "compressed_bytes": int(final_asset.get("size") or 0),
+        "asset_id": int(final_asset.get("id")),
+        "asset_size_bytes": int(final_asset.get("size") or 0),
+        "compressed_sha256": hashlib.sha256(rebuilt_gzip).hexdigest(),
+        "local_db_size_bytes": len(rebuilt_bytes),
+        "synced_at_utc": datetime.now(timezone.utc).isoformat(),
         "candles_preserved": candle_count,
         "binance_metrics_preserved": metric_count,
         "capture_runs_preserved": run_count,
+    }
+
+
+def _update_remote_manifest(repository: str, token: str, results: list[dict]):
+    path = "database/manifest.json"
+    url = f"{API_ROOT}/repos/{repository}/contents/{path}"
+    try:
+        current = _api_json("GET", url + "?ref=main", token)
+    except RuntimeError as exc:
+        if "HTTP 404" not in str(exc):
+            raise
+        current = {}
+
+    manifest = {}
+    current_sha = current.get("sha")
+    encoded = current.get("content")
+    if encoded:
+        try:
+            manifest = json.loads(base64.b64decode(encoded).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            raise RuntimeError("Remote database manifest exists but cannot be decoded safely.") from None
+    if not isinstance(manifest, dict):
+        raise RuntimeError("Remote database manifest has an invalid structure.")
+
+    partitions = manifest.get("partitions")
+    if isinstance(partitions, list):
+        partitions = {
+            str(item.get("month")): item
+            for item in partitions if isinstance(item, dict) and item.get("month")
+        }
+    elif not isinstance(partitions, dict):
+        partitions = {}
+
+    updated = 0
+    for result in results:
+        if result.get("status") != "REBUILT_SCHEMA_5_BINANCE_ONLY":
+            continue
+        month = str(result["month"])
+        entry = dict(partitions.get(month) or {})
+        entry.update({
+            "month": month,
+            "release_tag": result["release_tag"],
+            "asset_name": result["asset"],
+            "asset_id": result["asset_id"],
+            "asset_size_bytes": result["asset_size_bytes"],
+            "compressed_sha256": result["compressed_sha256"],
+            "local_db_size_bytes": result["local_db_size_bytes"],
+            "status": "SYNCED",
+            "synced_at_utc": result["synced_at_utc"],
+        })
+        partitions[month] = entry
+        updated += 1
+
+    manifest.pop("heatmap_storage", None)
+    manifest.pop("key_liquidation_levels_storage", None)
+    manifest.update({
+        "schema_version": DATABASE_SCHEMA_VERSION,
+        "symbol": "BTCUSDT",
+        "partitioning": "UTC_CALENDAR_MONTH",
+        "database_scope": "BINANCE_API_ONLY_NO_HEATMAP",
+        "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "partitions": partitions,
+    })
+    payload = {
+        "message": "Rebuild Binance market database manifest without Heatmap",
+        "content": base64.b64encode(
+            json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+        ).decode("ascii"),
+        "branch": "main",
+    }
+    if current_sha:
+        payload["sha"] = current_sha
+    response = _api_json("PUT", url, token, payload)
+    commit_sha = ((response.get("commit") or {}).get("sha"))
+    if not commit_sha:
+        raise RuntimeError("GitHub did not confirm the cleaned database manifest commit.")
+    return {
+        "updated_partitions": updated,
+        "manifest_commit": commit_sha,
+        "schema_version": DATABASE_SCHEMA_VERSION,
     }
 
 
@@ -299,6 +387,7 @@ def main():
         results.append(result)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
 
+    manifest_result = _update_remote_manifest(repository, token, results)
     counts = {
         status: sum(1 for item in results if item.get("status") == status)
         for status in sorted({str(item.get("status")) for item in results})
@@ -308,6 +397,7 @@ def main():
         "database_scope": "BINANCE_API_ONLY_NO_HEATMAP",
         "release_partitions_seen": len(results),
         "results_by_status": counts,
+        "manifest": manifest_result,
         "results": results,
     }, ensure_ascii=False, indent=2))
     failed = [item for item in results if item.get("status") not in (
