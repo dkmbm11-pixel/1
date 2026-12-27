@@ -27291,8 +27291,6 @@ renderEventHistory();
                 "time_utc": datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(),
                 "close_time_ms": stamp,
                 "price": round(price, 2),
-                    ensure_ascii=False, separators=(",", ":"),
-                ),
                 "replay_open": round(float(current15["open"]), 2),
                 "replay_high": round(float(current15["high"]), 2),
                 "replay_low": round(float(current15["low"]), 2),
