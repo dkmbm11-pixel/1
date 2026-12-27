@@ -121,15 +121,15 @@ def run() -> None:
     assert selected_rows[0]["event_to_confirmation_minutes"] == 15
     assert selected_rows[0]["prior_4h_range_position_from_directional_edge"] == 0.2
     assert selected_rows[0]["prior_24h_range_position_from_directional_edge"] == 0.35
-    assert selected_rows[0]["confirmation_overshoot_vs_original_1m_edge_r"] == 0.2
+    assert selected_rows[0]["confirmation_overshoot_vs_original_1m_edge_range_units"] == 0.2
 
     range_diag = report["directional_range_position_by_side"]
     assert range_diag["4h"]["LONG"]["10_to_20pct"]["episode_count"] == 5
     assert range_diag["24h"]["LONG"]["20_to_40pct"]["episode_count"] == 5
     assert range_diag["4h"]["LONG"]["10_to_20pct"]["confirmation_rate_wilson_95"]["lower_95"] > 0
     overshoot = report["confirmed_initial_edge_overshoot_by_side"]["LONG"]
-    assert overshoot["0_to_0_5R"]["episode_count"] == 3
-    assert overshoot["0_to_0_5R"]["post_entry_outcomes"]["2x"]["tp2_reached_wilson_95"]["upper_95"] <= 1
+    assert overshoot["0_to_0_5_range"]["episode_count"] == 3
+    assert overshoot["0_to_0_5_range"]["post_entry_outcomes"]["2x"]["tp2_reached_wilson_95"]["upper_95"] <= 1
     stability = report["chronological_stability"]
     assert stability["split_utc"] == "2026-12-11T00:00:00Z"
     assert stability["periods"][0]["episode_count"] == 5
