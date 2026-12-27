@@ -16,6 +16,7 @@ on:
       - "summarize_selected_sweep_reclaim.py"
       - "analyze_reversal_quality_shadow.py"
       - "SELF_TEST_reversal_quality_shadow.py"
+      - "SELF_TEST_early_entry_benchmark.py"
       - "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json"
       - "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat"
       - "BTCUSDT_SELECTED_SETUP_AUDIT.json"
@@ -526,6 +527,12 @@ jobs:
               assert timing["early_simulated_episode_count"] == expected_triggered
               assert timing["missing_early_simulation_count"] == 0
               assert timing["paired_confirmed_timing_comparison"]["matched_confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
+              for state, group in timing["early_entry_outcomes_by_terminal_state"].items():
+                  for buffer in ("1x", "2x", "3x"):
+                      metrics = group["outcomes_by_stop_buffer"][buffer]
+                      assert metrics["sample_count"] + metrics["missing_execution_count"] == group["episode_count"], (state, buffer)
+              for buffer in ("1x", "2x", "3x"):
+                  assert timing["paired_confirmed_timing_comparison"]["by_stop_buffer"][buffer]["matched_episode_count"] == broad["final_states"]["CONFIRMED"]
           else:
               assert timing["status"] == "awaiting_local_replay_refresh"
           major = report["major_move_quality_interaction"]
