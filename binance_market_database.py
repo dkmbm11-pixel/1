@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Monthly SQLite history store for Binance data and sparse CoinGlass Key Levels snapshots.
-
-Only the displayed Key Liquidation Levels rows are persisted; full heatmap images/maps
-and other CoinGlass panels are intentionally excluded.
-"""
+"""Monthly SQLite history store for Binance-only market data; heatmap data is unsupported."""
 from __future__ import annotations
 
 import base64
@@ -23,13 +19,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-DATABASE_SCHEMA_VERSION = 3
+DATABASE_SCHEMA_VERSION = 4
 DATABASE_DIRECTORY_NAME = "market_database_local"
 DATABASE_REPOSITORY = "dkmbm11-pixel/1"
 DATABASE_BRANCH = "main"
 DATABASE_MANIFEST_PATH = "database/manifest.json"
 DATABASE_RELEASE_TAG_PREFIX = "binance-market-db-"
 DATABASE_ASSET_PREFIX = "BINANCE_MARKET_HISTORY_"
+HEATMAP_TABLES = ("key_liquidation_observations", "key_liquidation_snapshots")
 EXCLUDED_METRIC_TOKENS = ("heatmap", "liquidation", "key_level", "liquidation_level")
 
 
@@ -82,6 +79,158 @@ def _safe_metric_payload(row):
     return {key: row.get(key) for key in allowed if key in row}
 
 
+
+def _strip_heatmap_capture_details(value):
+    if isinstance(value, dict):
+        return {
+            key: _strip_heatmap_capture_details(item)
+            for key, item in value.items()
+            if not any(token in str(key).lower() for token in (
+                "heatmap", "coinglass", "key_liquidation", "key_level",
+            ))
+        }
+    if isinstance(value, list):
+        return [_strip_heatmap_capture_details(item) for item in value]
+    return value
+
+
+def purge_heatmap_sqlite_file(database_path):
+    """Drop legacy Key Levels tables and purge CoinGlass/heatmap metric payloads."""
+    path = Path(database_path)
+    if not path.is_file():
+        return {"changed": False, "tables_dropped": [], "metric_rows_deleted": 0}
+    conn = sqlite3.connect(str(path), timeout=30)
+    conn.execute("PRAGMA busy_timeout=30000")
+    tables_dropped = []
+    metric_rows_deleted = 0
+    capture_rows_updated = 0
+    try:
+        tables = {
+            str(row[0]) for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        for table in HEATMAP_TABLES:
+            if table in tables:
+                conn.execute('DROP TABLE IF EXISTS "' + table + '"')
+                tables_dropped.append(table)
+        if "metric_snapshots" in tables:
+            before = conn.total_changes
+            conn.execute("""
+                DELETE FROM metric_snapshots
+                WHERE lower(metric_id) LIKE '%heatmap%'
+                   OR lower(metric_id) LIKE '%liquidation%'
+                   OR lower(metric_id) LIKE '%key_level%'
+                   OR lower(metric_id) LIKE '%coinglass%'
+                   OR lower(source) LIKE '%coinglass%'
+                   OR lower(source) LIKE '%heatmap%'
+            """)
+            metric_rows_deleted = conn.total_changes - before
+        if "capture_runs" in tables:
+            rows = conn.execute(
+                "SELECT run_id,details_json FROM capture_runs"
+            ).fetchall()
+            for run_id, details_json in rows:
+                try:
+                    original = json.loads(details_json or "{}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    original = {}
+                cleaned = _strip_heatmap_capture_details(original)
+                cleaned_json = _safe_json(cleaned)
+                if cleaned_json != str(details_json or "{}"):
+                    conn.execute(
+                        "UPDATE capture_runs SET details_json=? WHERE run_id=?",
+                        (cleaned_json, str(run_id)),
+                    )
+                    capture_rows_updated += 1
+        if "schema_metadata" in tables:
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_metadata(key,value) VALUES('schema_version',?)",
+                (str(DATABASE_SCHEMA_VERSION),),
+            )
+        conn.commit()
+        changed = bool(tables_dropped or metric_rows_deleted or capture_rows_updated)
+        if changed:
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error:
+                pass
+            conn.execute("VACUUM")
+            conn.commit()
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error:
+                pass
+        return {
+            "changed": changed,
+            "tables_dropped": tables_dropped,
+            "metric_rows_deleted": metric_rows_deleted,
+            "capture_rows_updated": capture_rows_updated,
+        }
+    finally:
+        conn.close()
+
+
+def purge_heatmap_artifacts(project_root):
+    """Remove the old local heatmap browser profile, captures and ROI mapping only."""
+    root = Path(project_root).resolve()
+    removed = []
+    for name in ("binance_heatmap_captures", "binance_heatmap_profile"):
+        path = root / name
+        if path.is_dir():
+            import shutil
+            shutil.rmtree(path)
+            removed.append(name)
+    region_file = root / "binance_key_levels_region.json"
+    if region_file.is_file():
+        region_file.unlink()
+        removed.append(region_file.name)
+    return {"removed": removed}
+
+
+def purge_heatmap_storage(project_root):
+    """Clean all local monthly databases and queue sanitized partitions for backup."""
+    root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
+    root.mkdir(parents=True, exist_ok=True)
+    changed_months, partitions = [], []
+    for path in sorted(root.glob("*/*.db")):
+        result = purge_heatmap_sqlite_file(path)
+        month = path.stem.rsplit("_", 1)[-1]
+        if result.get("changed"):
+            if re.fullmatch(r"\\d{4}-\\d{2}", month):
+                changed_months.append(month)
+            partitions.append({"month": month, **result})
+    if changed_months:
+        pending_path = root / "pending_sync.json"
+        try:
+            state = json.loads(pending_path.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                state = {}
+        except (OSError, ValueError, TypeError):
+            state = {}
+        valid_month = lambda value: bool(re.fullmatch(r"\\d{4}-\\d{2}", str(value)))
+        months = set(str(item) for item in state.get("months", []) if valid_month(item))
+        months.update(changed_months)
+        versions = state.get("month_versions") if isinstance(state.get("month_versions"), dict) else {}
+        stamp = utc_now_ms()
+        for month in changed_months:
+            versions[month] = max(stamp, int(versions.get(month, 0) or 0) + 1)
+        temp = pending_path.with_suffix(".tmp")
+        temp.write_text(json.dumps({
+            "months": sorted(months),
+            "month_versions": versions,
+            "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp, pending_path)
+    artifacts = purge_heatmap_artifacts(project_root)
+    return {
+        "status": "PURGED" if changed_months or artifacts["removed"] else "ALREADY_CLEAN",
+        "changed_months": sorted(set(changed_months)),
+        "partitions_changed": partitions,
+        "local_artifacts_removed": artifacts["removed"],
+    }
+
+
 class MonthlyMarketDatabase:
     """Append-only-by-observation-time monthly SQLite partitions."""
 
@@ -90,6 +239,7 @@ class MonthlyMarketDatabase:
         self.root = self.project_root / DATABASE_DIRECTORY_NAME
         self.symbol = str(symbol or "BTCUSDT").upper()
         self.root.mkdir(parents=True, exist_ok=True)
+        purge_heatmap_storage(self.project_root)
 
     def db_path(self, month):
         month = str(month)
@@ -108,6 +258,8 @@ class MonthlyMarketDatabase:
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA busy_timeout=30000")
         conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("DROP TABLE IF EXISTS key_liquidation_observations")
+        conn.execute("DROP TABLE IF EXISTS key_liquidation_snapshots")
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS schema_metadata (
                 key TEXT PRIMARY KEY,
@@ -152,34 +304,7 @@ class MonthlyMarketDatabase:
             );
             CREATE INDEX IF NOT EXISTS idx_metric_time
                 ON metric_snapshots(symbol, metric_id, observed_at_ms);
-            CREATE TABLE IF NOT EXISTS key_liquidation_snapshots (
-                symbol TEXT NOT NULL,
-                range_code TEXT NOT NULL CHECK(range_code IN ('24h','3d','7d')),
-                captured_at_ms INTEGER NOT NULL,
-                last_seen_at_ms INTEGER NOT NULL,
-                observation_count INTEGER NOT NULL DEFAULT 1,
-                fingerprint TEXT NOT NULL,
-                row_count INTEGER NOT NULL,
-                validation_status TEXT NOT NULL,
-                range_label_validation TEXT,
-                refresh_status TEXT,
-                payload_json TEXT NOT NULL,
-                source TEXT NOT NULL DEFAULT 'COINGLASS_LEGEND_KEY_LIQUIDATION_LEVELS',
-                PRIMARY KEY(symbol, range_code, captured_at_ms, fingerprint)
-            );
-            CREATE INDEX IF NOT EXISTS idx_key_liquidation_time
-                ON key_liquidation_snapshots(symbol, range_code, captured_at_ms);
-            CREATE TABLE IF NOT EXISTS key_liquidation_observations (
-                symbol TEXT NOT NULL,
-                range_code TEXT NOT NULL CHECK(range_code IN ('24h','3d','7d')),
-                observed_at_ms INTEGER NOT NULL,
-                snapshot_captured_at_ms INTEGER NOT NULL,
-                fingerprint TEXT NOT NULL,
-                PRIMARY KEY(symbol, range_code, observed_at_ms, fingerprint)
-            );
-            CREATE INDEX IF NOT EXISTS idx_key_liquidation_observation_time
-                ON key_liquidation_observations(symbol, range_code, observed_at_ms);
-            CREATE TABLE IF NOT EXISTS source_watermarks (
+            CREATE TABLE IF NOT EXISTS source_watermarks (            CREATE TABLE IF NOT EXISTS source_watermarks (
                 source TEXT NOT NULL,
                 dataset TEXT NOT NULL,
                 symbol TEXT NOT NULL,
@@ -213,17 +338,8 @@ class MonthlyMarketDatabase:
                 details_json TEXT NOT NULL DEFAULT '{}'
             );
         """)
-        # Backfill one exact-time observation for each legacy full snapshot. This
-        # preserves old Replay coverage while future unchanged reads get their own
-        # lightweight observation row without duplicating the full payload.
-        conn.execute("""
-            INSERT OR IGNORE INTO key_liquidation_observations(
-                symbol,range_code,observed_at_ms,snapshot_captured_at_ms,fingerprint
-            )
-            SELECT symbol,range_code,captured_at_ms,captured_at_ms,fingerprint
-            FROM key_liquidation_snapshots
-        """)
         conn.execute(
+            "INSERT OR REPLACE INTO schema_metadata(key, value) VALUES('schema_version', ?)",        conn.execute(
             "INSERT OR REPLACE INTO schema_metadata(key, value) VALUES('schema_version', ?)",
             (str(DATABASE_SCHEMA_VERSION),),
         )
@@ -391,154 +507,12 @@ class MonthlyMarketDatabase:
         return {"inserted": inserted, "rejected": rejected, "months": sorted(set(changed_months))}
 
 
-    def save_key_liquidation_levels(self, liquidation_results, *, captured_at_ms=None):
-        """Persist changed full snapshots plus every validated observation timestamp.
-
-        Full level payloads remain deduplicated by consecutive content. Repeated
-        unchanged DOM reads create small observation rows that point to the stored
-        payload, allowing Replay to use the true observation time without relying
-        on last_seen_at_ms or fabricating/interpolating levels.
-        """
-        captured_at_ms = int(captured_at_ms or utc_now_ms())
-        results = liquidation_results if isinstance(liquidation_results, dict) else {}
-        inserted = refreshed = unchanged = observations_recorded = rejected = 0
-        changed_months = []
-        for range_code in ("24h", "3d", "7d"):
-            source_payload = results.get(range_code)
-            if not isinstance(source_payload, dict):
-                continue
-            raw_levels = source_payload.get("levels")
-            if not isinstance(raw_levels, list) or not raw_levels:
-                continue
-            levels = [dict(row) if isinstance(row, dict) else {"raw_row": str(row)}
-                      for row in raw_levels]
-            captured = _iso_to_ms(source_payload.get("captured_at_local")) or captured_at_ms
-            if captured <= 0:
-                rejected += 1
-                continue
-            month = month_key(captured)
-            levels_json = _safe_json(levels)
-            fingerprint = hashlib.sha256(
-                (range_code + "|" + levels_json).encode("utf-8")
-            ).hexdigest()
-            dom_validation = source_payload.get("dom_validation")
-            dom_validation = dom_validation if isinstance(dom_validation, dict) else {}
-            refresh = source_payload.get("refresh")
-            refresh = refresh if isinstance(refresh, dict) else {}
-            refresh_status = (
-                source_payload.get("refresh_verification")
-                or ("CLICKED" if refresh.get("clicked") else "UNKNOWN")
-            )
-            stored_payload = {
-                "schema_version": source_payload.get("schema_version", "1.1"),
-                "symbol": source_payload.get("symbol", "BTC"),
-                "range_code": range_code,
-                "range_label": source_payload.get("range_label"),
-                "captured_at_local": source_payload.get("captured_at_local"),
-                "capture_batch_id": source_payload.get("capture_batch_id"),
-                "capture_mode": source_payload.get("capture_mode"),
-                "row_count": len(levels),
-                "levels": levels,
-                "dom_validation": dom_validation,
-                "range_label_validation": source_payload.get("range_label_validation"),
-                "expected_range_label": source_payload.get("expected_range_label"),
-                "detected_range_label": source_payload.get("detected_range_label"),
-                "range_label_checked_at_local": source_payload.get("range_label_checked_at_local"),
-                "refresh": refresh,
-                "refresh_verification": refresh_status,
-                "raw_key_liquidation_levels_text": source_payload.get(
-                    "raw_key_liquidation_levels_text"
-                ),
-                "notes": source_payload.get("notes") or [],
-            }
-            validation_status = str(dom_validation.get("status") or "UNKNOWN").upper()
-            range_label_validation = str(
-                source_payload.get("range_label_validation") or "UNKNOWN"
-            ).upper()
-            conn = self._connect(month)
-            try:
-                latest = conn.execute("""
-                    SELECT captured_at_ms,last_seen_at_ms,observation_count,fingerprint
-                    FROM key_liquidation_snapshots
-                    WHERE symbol=? AND range_code=?
-                    ORDER BY captured_at_ms DESC LIMIT 1
-                """, (self.symbol, range_code)).fetchone()
-                snapshot_captured_at = captured
-                if latest and str(latest[3]) == fingerprint:
-                    # Never attach a newly received observation to a snapshot whose
-                    # original capture time is later than the observation being stored.
-                    if captured < int(latest[0]):
-                        rejected += 1
-                        continue
-                    snapshot_captured_at = int(latest[0])
-                    before_observation = conn.total_changes
-                    conn.execute("""
-                        INSERT OR IGNORE INTO key_liquidation_observations(
-                            symbol,range_code,observed_at_ms,snapshot_captured_at_ms,fingerprint
-                        ) VALUES(?,?,?,?,?)
-                    """, (
-                        self.symbol, range_code, captured, snapshot_captured_at, fingerprint,
-                    ))
-                    observation_added = conn.total_changes > before_observation
-                    if observation_added:
-                        observations_recorded += 1
-                        changed_months.append(month)
-
-                    last_seen = int(latest[1] or latest[0])
-                    if captured >= last_seen + 60 * 60 * 1000:
-                        conn.execute("""
-                            UPDATE key_liquidation_snapshots
-                            SET last_seen_at_ms=?, observation_count=observation_count+1
-                            WHERE symbol=? AND range_code=? AND captured_at_ms=? AND fingerprint=?
-                        """, (
-                            captured, self.symbol, range_code, snapshot_captured_at, fingerprint,
-                        ))
-                        refreshed += 1
-                        changed_months.append(month)
-                    else:
-                        unchanged += 1
-                    conn.commit()
-                    continue
-
-                conn.execute("""
-                    INSERT INTO key_liquidation_snapshots(
-                        symbol,range_code,captured_at_ms,last_seen_at_ms,observation_count,
-                        fingerprint,row_count,validation_status,range_label_validation,
-                        refresh_status,payload_json,source
-                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                """, (
-                    self.symbol, range_code, captured, captured, 1, fingerprint,
-                    len(levels), validation_status, range_label_validation,
-                    str(refresh_status), _safe_json(stored_payload),
-                    "COINGLASS_LEGEND_KEY_LIQUIDATION_LEVELS",
-                ))
-                conn.execute("""
-                    INSERT OR IGNORE INTO key_liquidation_observations(
-                        symbol,range_code,observed_at_ms,snapshot_captured_at_ms,fingerprint
-                    ) VALUES(?,?,?,?,?)
-                """, (self.symbol, range_code, captured, captured, fingerprint))
-                conn.commit()
-                inserted += 1
-                observations_recorded += 1
-                changed_months.append(month)
-            except sqlite3.Error:
-                conn.rollback()
-                rejected += 1
-            finally:
-                conn.close()
+    def save_key_liquidation_levels(self, *_args, **_kwargs):
+        """Compatibility shim: Heatmap/Key Levels persistence is permanently disabled."""
         return {
-            "inserted": inserted,
-            "refreshed": refreshed,
-            "unchanged_skipped": unchanged,
-            "observations_recorded": observations_recorded,
-            "rejected": rejected,
-            "ranges_received": sum(
-                1 for code in ("24h", "3d", "7d")
-                if isinstance(results.get(code), dict)
-                and isinstance(results[code].get("levels"), list)
-                and bool(results[code].get("levels"))
-            ),
-            "months": sorted(set(changed_months)),
+            "inserted": 0, "refreshed": 0, "unchanged_skipped": 0,
+            "observations_recorded": 0, "rejected": 0, "ranges_received": 0,
+            "months": [], "status": "DISABLED_NO_HEATMAP",
         }
 
     def update_watermark(self, *, source, dataset, market, interval="", last_open_time_ms=None,
@@ -871,8 +845,7 @@ class MonthlyMarketDatabase:
             "schema_version": DATABASE_SCHEMA_VERSION,
             "symbol": self.symbol,
             "partitioning": "UTC_CALENDAR_MONTH",
-            "heatmap_storage": "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP",
-            "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
+            "market_context_policy": "BINANCE_ONLY_NO_HEATMAP"
             "partitions": partitions,
             "latest_collector_run": self.latest_collector_run(),
             "storage_mode": (
@@ -897,8 +870,8 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
-def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation_results=None):
-    """Persist Binance API/OHLC plus sparse complete CoinGlass Key Levels snapshots."""
+def record_analysis_snapshot(project_root, indicators, ohlc_context):
+    """Persist Binance API metrics and closed Binance Futures OHLC only."""
     manager = MonthlyMarketDatabase(project_root)
     captured_at = utc_now_ms()
     context = ohlc_context if isinstance(ohlc_context, dict) else {}
@@ -914,25 +887,13 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
             item["market"] = "BINANCE_USDM_FUTURES"
             candles.append(item)
     candle_result = manager.save_candles(
-        candles, source="BINANCE_USDM_PUBLIC_KLINES", default_market="BINANCE_USDM_FUTURES",
-        captured_at_ms=captured_at,
+        candles, source="BINANCE_USDM_PUBLIC_KLINES",
+        default_market="BINANCE_USDM_FUTURES", captured_at_ms=captured_at,
     )
     metric_result = manager.save_metrics(indicators or [], captured_at_ms=captured_at)
-    key_levels_result = manager.save_key_liquidation_levels(
-        liquidation_results or {}, captured_at_ms=captured_at,
-    )
     details = {
         "ohlc_status": context.get("status", "UNAVAILABLE"),
         "ohlc_source": context.get("source", "Binance USD-M Futures public Klines"),
-        "heatmap_persisted": False,
-        "liquidation_results_received": bool(liquidation_results),
-        "key_liquidation_levels": {
-            "snapshots_inserted": key_levels_result["inserted"],
-            "observations_recorded": key_levels_result["observations_recorded"],
-            "observations_refreshed": key_levels_result["refreshed"],
-            "unchanged_skipped": key_levels_result["unchanged_skipped"],
-            "ranges_received": key_levels_result["ranges_received"],
-        },
     }
     run_id = manager.record_capture_run(
         captured_at_ms=captured_at,
@@ -941,10 +902,9 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
         details=details,
     )
     months = sorted(
-        set(candle_result["months"]) | set(metric_result["months"])
-        | set(key_levels_result["months"]) | {month_key(captured_at)}
+        set(candle_result["months"]) | set(metric_result["months"]) | {month_key(captured_at)}
     )
-    manifest = manager.write_local_manifest()
+    manager.write_local_manifest()
     return {
         "status": "LOCAL_SAVED_LOCAL_ONLY",
         "storage_mode": "LOCAL_ONLY",
@@ -953,28 +913,10 @@ def record_analysis_snapshot(project_root, indicators, ohlc_context, liquidation
         "months": months,
         "candle_rows_inserted": candle_result["inserted"],
         "metric_rows_inserted": metric_result["inserted"],
-        "key_liquidation_snapshots_inserted": key_levels_result["inserted"],
-        "key_liquidation_observations_refreshed": key_levels_result["refreshed"],
-        "key_liquidation_unchanged_skipped": key_levels_result["unchanged_skipped"],
-        "key_liquidation_ranges_received": key_levels_result["ranges_received"],
-        "key_liquidation_rejected": key_levels_result["rejected"],
-        "key_liquidation_levels_saved": bool(
-            key_levels_result["inserted"]
-            or key_levels_result["refreshed"]
-            or key_levels_result["unchanged_skipped"]
-        ),
-        "key_liquidation_status": (
-            "NEW_SNAPSHOT" if key_levels_result["inserted"] else
-            "UNCHANGED_REFRESHED" if key_levels_result["refreshed"] else
-            "UNCHANGED_DEDUPLICATED" if key_levels_result["unchanged_skipped"] else
-            "NO_LEVEL_ROWS" if not key_levels_result["ranges_received"] else
-            "SAVE_ERROR"
-        ),
         "rejected_candles": candle_result["rejected"],
         "rejected_metrics": metric_result["rejected"],
-        "heatmap_saved": False,
         "local_root": str(manager.root),
-        "pending_sync_months": [],
+        "pending_sync_months": manager.pending_months(),
     }
 
 
@@ -1053,6 +995,7 @@ def merge_sqlite_databases(target_path, incoming_path):
     target_path, incoming_path = Path(target_path), Path(incoming_path)
     if not incoming_path.is_file() or target_path.resolve() == incoming_path.resolve():
         return 0
+    purge_heatmap_sqlite_file(incoming_path)
     month_match = re.search(r"_(\d{4}-\d{2})\.db$", target_path.name)
     if not month_match:
         raise ValueError("Target monthly database name is invalid.")
@@ -1080,27 +1023,6 @@ def merge_sqlite_databases(target_path, incoming_path):
             column_sql = ",".join('"' + name + '"' for name in columns)
             before = target.total_changes
             target.execute(f"INSERT OR IGNORE INTO main.{table}({column_sql}) SELECT {column_sql} FROM incoming.{table}")
-            inserted += target.total_changes - before
-
-        if "key_liquidation_snapshots" in incoming_tables:
-            before = target.total_changes
-            target.execute("""
-                INSERT INTO main.key_liquidation_snapshots(
-                    symbol,range_code,captured_at_ms,last_seen_at_ms,observation_count,
-                    fingerprint,row_count,validation_status,range_label_validation,
-                    refresh_status,payload_json,source
-                )
-                SELECT symbol,range_code,captured_at_ms,last_seen_at_ms,observation_count,
-                       fingerprint,row_count,validation_status,range_label_validation,
-                       refresh_status,payload_json,source
-                FROM incoming.key_liquidation_snapshots
-                WHERE 1
-                ON CONFLICT(symbol,range_code,captured_at_ms,fingerprint) DO UPDATE SET
-                    last_seen_at_ms=MAX(key_liquidation_snapshots.last_seen_at_ms,
-                                        excluded.last_seen_at_ms),
-                    observation_count=MAX(key_liquidation_snapshots.observation_count,
-                                          excluded.observation_count)
-            """)
             inserted += target.total_changes - before
 
         rows = target.execute("SELECT source,dataset,symbol,market,interval,last_open_time_ms,last_fetch_at_ms,status,error FROM incoming.source_watermarks").fetchall()
@@ -1178,10 +1100,13 @@ def restore_release_month(project_root, token, repository, month):
                 raise RuntimeError("Remote SQLite integrity check failed.")
         finally:
             check.close()
+        purge_heatmap_sqlite_file(temp_path)
         if target.exists():
             merge_sqlite_databases(target, temp_path)
         else:
             os.replace(temp_path, target)
+            purge_heatmap_sqlite_file(target)
+            manager.mark_pending([month])
     finally:
         if temp_path.exists():
             temp_path.unlink()
@@ -1220,8 +1145,7 @@ def _update_remote_manifest(repository, token, branch, month, partition, latest_
     current = _github_json("GET", url + "?" + urlencode({"ref": branch}), token, allow_404=True)
     manifest = {"schema_version": DATABASE_SCHEMA_VERSION, "symbol": "BTCUSDT",
                 "partitioning": "UTC_CALENDAR_MONTH",
-                "heatmap_storage": "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP",
-            "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
+                "market_context_policy": "BINANCE_ONLY_NO_HEATMAP"
             "partitions": {}, "latest_collector_run": None}
     sha = None
     if current:
@@ -1611,93 +1535,9 @@ def read_ohlcv_range(project_root, market, interval, start_ms, end_ms):
     return [result_by_open[key] for key in sorted(result_by_open)]
 
 
-def read_key_liquidation_snapshots(project_root, start_ms, end_ms):
-    """Read complete Key Levels snapshots in a timestamp-bounded Replay window."""
-    root = Path(project_root).resolve() / DATABASE_DIRECTORY_NAME
-    start_ms, end_ms = int(start_ms), int(end_ms)
-    if start_ms <= 0 or end_ms < start_ms:
-        return []
-    output = []
-    for path in sorted(root.glob("*/*.db")):
-        if not path.is_file():
-            continue
-        try:
-            conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
-            try:
-                tables = {
-                    str(row[0]) for row in conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type='table'"
-                    ).fetchall()
-                }
-                if "key_liquidation_snapshots" not in tables:
-                    continue
-                if "key_liquidation_observations" in tables:
-                    rows = conn.execute("""
-                        SELECT s.range_code,o.observed_at_ms,o.snapshot_captured_at_ms,
-                               s.last_seen_at_ms,s.observation_count,s.row_count,
-                               s.validation_status,s.range_label_validation,
-                               s.refresh_status,s.payload_json
-                        FROM key_liquidation_observations o
-                        JOIN key_liquidation_snapshots s
-                          ON s.symbol=o.symbol
-                         AND s.range_code=o.range_code
-                         AND s.captured_at_ms=o.snapshot_captured_at_ms
-                         AND s.fingerprint=o.fingerprint
-                        WHERE o.symbol=? AND o.observed_at_ms>=? AND o.observed_at_ms<=?
-                        ORDER BY o.observed_at_ms,o.range_code
-                    """, ("BTCUSDT", start_ms, end_ms)).fetchall()
-                    rows = list(rows)
-                    # Preserve the original capture timestamp from older partitions if
-                    # an observation row was not backfilled into that database yet.
-                    legacy_rows = conn.execute("""
-                        SELECT s.range_code,s.captured_at_ms,s.captured_at_ms,
-                               s.last_seen_at_ms,s.observation_count,s.row_count,
-                               s.validation_status,s.range_label_validation,
-                               s.refresh_status,s.payload_json
-                        FROM key_liquidation_snapshots s
-                        WHERE s.symbol=? AND s.captured_at_ms>=? AND s.captured_at_ms<=?
-                          AND NOT EXISTS (
-                              SELECT 1 FROM key_liquidation_observations o
-                              WHERE o.symbol=s.symbol AND o.range_code=s.range_code
-                                AND o.observed_at_ms=s.captured_at_ms
-                                AND o.snapshot_captured_at_ms=s.captured_at_ms
-                                AND o.fingerprint=s.fingerprint
-                          )
-                        ORDER BY s.captured_at_ms,s.range_code
-                    """, ("BTCUSDT", start_ms, end_ms)).fetchall()
-                    rows.extend(legacy_rows)
-                else:
-                    rows = conn.execute("""
-                        SELECT range_code,captured_at_ms,captured_at_ms,last_seen_at_ms,
-                               observation_count,row_count,validation_status,
-                               range_label_validation,refresh_status,payload_json
-                        FROM key_liquidation_snapshots
-                        WHERE symbol=? AND captured_at_ms>=? AND captured_at_ms<=?
-                        ORDER BY captured_at_ms,range_code
-                    """, ("BTCUSDT", start_ms, end_ms)).fetchall()
-                for row in rows:
-                    try:
-                        payload = json.loads(row[9])
-                    except (TypeError, ValueError):
-                        payload = {}
-                    output.append({
-                        "range_code": row[0],
-                        "captured_at_ms": int(row[1]),
-                        "snapshot_captured_at_ms": int(row[2]),
-                        "last_seen_at_ms": int(row[3]),
-                        "observation_count": int(row[4]),
-                        "row_count": int(row[5]),
-                        "validation_status": row[6],
-                        "range_label_validation": row[7],
-                        "refresh_status": row[8],
-                        "payload": payload,
-                    })
-            finally:
-                conn.close()
-        except sqlite3.Error:
-            continue
-    return sorted(output, key=lambda item: (item["captured_at_ms"], item["range_code"]))
-
+def read_key_liquidation_snapshots(*_args, **_kwargs):
+    """Compatibility stub: no Heatmap/Key Levels history is supported."""
+    return []
 
 
 def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
@@ -1719,8 +1559,7 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
         start_month = end_month = None
 
     table_names = (
-        "ohlcv_candles", "metric_snapshots", "key_liquidation_snapshots",
-        "key_liquidation_observations", "source_watermarks", "collection_gaps",
+        "ohlcv_candles", "metric_snapshots", "source_watermarks", "collection_gaps",
         "capture_runs",
     )
     months = []
@@ -1795,32 +1634,6 @@ def inspect_database_inventory(project_root, start_ms=None, end_ms=None):
                     """).fetchall()
                     item["metrics_by_id"] = {
                         str(metric_id): int(count) for metric_id, count in rows
-                    }
-                if "key_liquidation_snapshots" in tables:
-                    rows = conn.execute("""
-                        SELECT range_code,COUNT(*),SUM(row_count)
-                        FROM key_liquidation_snapshots
-                        WHERE symbol='BTCUSDT'
-                        GROUP BY range_code
-                        ORDER BY range_code
-                    """).fetchall()
-                    item["key_liquidation_by_range"] = {
-                        str(code): {
-                            "snapshots": int(count),
-                            "level_rows": int(row_count or 0),
-                        }
-                        for code, count, row_count in rows
-                    }
-                if "key_liquidation_observations" in tables:
-                    rows = conn.execute("""
-                        SELECT range_code,COUNT(*)
-                        FROM key_liquidation_observations
-                        WHERE symbol='BTCUSDT'
-                        GROUP BY range_code
-                        ORDER BY range_code
-                    """).fetchall()
-                    item["key_liquidation_observations_by_range"] = {
-                        str(code): int(count) for code, count in rows
                     }
                 if "source_watermarks" in tables:
                     rows = conn.execute("""
