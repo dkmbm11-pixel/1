@@ -6,7 +6,8 @@ import tempfile
 from pathlib import Path
 
 from backfill_top_bottom_1m import (
-    expected_open_times, group_missing_minutes, parse_utc_ms, run_backfill,
+    DEFAULT_START, DEFAULT_END_EXCLUSIVE, expected_open_times,
+    group_missing_minutes, parse_utc_ms, run_backfill,
 )
 
 def fake_fetcher(bases, path, params, *, timestamp_field=0, limit=1000, max_pages=250):
@@ -24,6 +25,14 @@ def fake_fetcher(bases, path, params, *, timestamp_field=0, limit=1000, max_page
         ])
         stamp += 60_000
     return rows, 1
+
+def test_incremental_dec25_scope_defaults():
+    assert DEFAULT_START == "2026-12-17T00:46:00Z", DEFAULT_START
+    assert DEFAULT_END_EXCLUSIVE == "2026-12-26T00:00:00Z", DEFAULT_END_EXCLUSIVE
+    end_ms = parse_utc_ms(DEFAULT_END_EXCLUSIVE)
+    # Exclusive end is midnight at the start of Dec 26; no Dec 26 candle is fetched.
+    assert end_ms == parse_utc_ms("2026-12-25T23:59:00Z") + 60_000
+    print("dec25_incremental_backfill_scope_only: PASS")
 
 def test_range_helpers():
     start = parse_utc_ms("2026-11-25T00:00:00Z")
@@ -103,6 +112,7 @@ def test_github_blob_base64_fallback_regex():
 
 
 def main():
+    test_incremental_dec25_scope_defaults()
     test_range_helpers()
     test_backfill_and_idempotency()
     test_conflict_aborts_before_write()
