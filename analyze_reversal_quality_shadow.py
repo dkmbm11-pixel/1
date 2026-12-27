@@ -134,6 +134,38 @@ def _group_episodes(
     return dict(groups)
 
 
+def _joint_group_diagnostics(
+    episodes: list[dict[str, Any]],
+    first_dimension: str,
+    first_bucket_fn,
+    second_dimension: str,
+    second_bucket_fn,
+    *,
+    confirmed_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Cross-tab two pre-entry features; keep state quality separate from trade outcomes."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for episode in episodes:
+        if confirmed_only and str(episode.get("final_state") or "").upper() != "CONFIRMED":
+            continue
+        key = (str(first_bucket_fn(episode)), str(second_bucket_fn(episode)))
+        groups[key].append(episode)
+
+    rows = []
+    for (first_bucket, second_bucket), group in sorted(groups.items()):
+        confirmed_group = [
+            item for item in group
+            if str(item.get("final_state") or "").upper() == "CONFIRMED"
+        ]
+        rows.append({
+            first_dimension: first_bucket,
+            second_dimension: second_bucket,
+            **_state_group(group),
+            "post_entry_outcomes": _execution_by_buffer(confirmed_group),
+        })
+    return rows
+
+
 def _event_to_confirmation_bucket(episode: dict[str, Any]) -> str:
     event_ms = episode.get("event_time_ms")
     confirmation_ms = episode.get("confirmation_time_ms")
@@ -200,6 +232,12 @@ def _selected_episode_rows(
                 "first_trigger_time_ms": broad.get("first_trigger_time_ms"),
                 "trigger_time_ms": broad.get("trigger_time_ms"),
                 "confirmation_time_ms": broad.get("confirmation_time_ms"),
+                "event_to_confirmation_minutes": (
+                    (int(broad["confirmation_time_ms"]) - int(broad["event_time_ms"])) / 60_000
+                    if broad.get("confirmation_time_ms") is not None else None
+                ),
+                "prior_4h_directional_edge": _edge_bucket(broad, "4h"),
+                "prior_24h_directional_edge": _edge_bucket(broad, "24h"),
                 "execution_outcomes": {
                     f"{multiple:g}x": next(
                         (
@@ -300,6 +338,35 @@ def build_reversal_quality_report(
             for bucket, group in sorted(groups.items())
         }
 
+    joint_diagnostics = {
+        "prior_4h_edge_x_micro_break_attempts": _joint_group_diagnostics(
+            episodes, "prior_4h_directional_edge", lambda item: _edge_bucket(item, "4h"),
+            "micro_break_attempts", _attempt_bucket,
+        ),
+        "prior_24h_edge_x_micro_break_attempts": _joint_group_diagnostics(
+            episodes, "prior_24h_directional_edge", lambda item: _edge_bucket(item, "24h"),
+            "micro_break_attempts", _attempt_bucket,
+        ),
+        "prior_24h_edge_x_reclaim_count": _joint_group_diagnostics(
+            episodes, "prior_24h_directional_edge", lambda item: _edge_bucket(item, "24h"),
+            "reclaim_count", _reclaim_bucket,
+        ),
+        "side_x_micro_break_attempts": _joint_group_diagnostics(
+            episodes, "side", lambda item: str(item.get("side") or "missing").upper(),
+            "micro_break_attempts", _attempt_bucket,
+        ),
+        "micro_break_attempts_x_confirmation_delay": _joint_group_diagnostics(
+            confirmed, "micro_break_attempts", _attempt_bucket,
+            "event_to_confirmation", _event_to_confirmation_bucket,
+            confirmed_only=True,
+        ),
+        "prior_24h_edge_x_confirmation_delay": _joint_group_diagnostics(
+            confirmed, "prior_24h_directional_edge", lambda item: _edge_bucket(item, "24h"),
+            "event_to_confirmation", _event_to_confirmation_bucket,
+            confirmed_only=True,
+        ),
+    }
+
     selected_rows = _selected_episode_rows(selected_report, indexed)
     state_counts = Counter(
         str(item.get("final_state") or "MISSING").upper() for item in episodes
@@ -349,6 +416,7 @@ def build_reversal_quality_report(
         "candidate_confirmation_by_micro_break_attempts": attempt_diagnostics,
         "candidate_confirmation_by_reclaim_count": reclaim_diagnostics,
         "post_entry_outcomes_by_dimension": dimensions,
+        "joint_feature_diagnostics": joint_diagnostics,
         "selected_episode_cross_check": selected_rows,
         "interpretation_limits": [
             "This report groups existing audit outcomes; it does not recalculate signals or change Entry, Stop, TP1, or TP2.",
