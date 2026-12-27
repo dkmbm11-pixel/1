@@ -38,6 +38,102 @@ def _truth(value: Any) -> bool:
     return value is True or str(value).strip().lower() in {"true", "1", "yes", "y"}
 
 
+def _episode_timing_diagnostics(episode: dict[str, Any]) -> dict[str, Any]:
+    """Resolve first trigger without guessing across legacy multi-attempt episodes."""
+    event_ms = int(episode["event_time_ms"])
+    latest_raw = episode.get("trigger_time_ms")
+    latest_ms = int(latest_raw) if latest_raw is not None else None
+    first_raw = episode.get("first_trigger_time_ms")
+    first_ms = int(first_raw) if first_raw is not None else None
+    source = "detector_first_trigger_field" if first_ms is not None else None
+
+    if first_ms is None:
+        for transition in episode.get("transitions") or []:
+            if str(transition.get("to") or "") == "EARLY_MICRO_BREAK":
+                transition_ms = transition.get("time_ms")
+                if transition_ms is not None:
+                    first_ms = int(transition_ms)
+                    source = "first_early_micro_break_transition"
+                    break
+
+    attempts = int(episode.get("micro_break_attempts") or 0)
+    if first_ms is None and attempts <= 1 and latest_ms is not None:
+        first_ms = latest_ms
+        source = "single_attempt_legacy_fallback"
+
+    if first_ms is not None:
+        if first_ms <= event_ms:
+            raise ValueError("first micro-break trigger must occur after the event candle")
+        if latest_ms is not None and first_ms > latest_ms:
+            raise ValueError("first micro-break trigger cannot be after the latest trigger")
+
+    confirm_raw = episode.get("confirmation_time_ms")
+    confirm_ms = int(confirm_raw) if confirm_raw is not None else None
+
+    def minutes_between(end_ms: int | None, start_ms: int | None) -> float | None:
+        if end_ms is None or start_ms is None:
+            return None
+        if end_ms < start_ms:
+            raise ValueError("episode timing is not chronological")
+        return (end_ms - start_ms) / 60_000
+
+    return {
+        "first_trigger_time_ms": first_ms,
+        "first_trigger_time_utc": utc_stamp(first_ms),
+        "first_trigger_source": source,
+        "event_to_first_trigger_minutes": minutes_between(first_ms, event_ms),
+        "first_to_latest_trigger_minutes": minutes_between(latest_ms, first_ms),
+        "latest_trigger_to_confirmation_minutes": minutes_between(confirm_ms, latest_ms),
+        "event_to_confirmation_minutes": minutes_between(confirm_ms, event_ms),
+    }
+
+
+def _episode_timing_summary(selected: list[dict[str, Any]]) -> dict[str, Any]:
+    rows = []
+    for setup in selected:
+        for episode in setup.get("episodes") or [setup["episode"]]:
+            rows.append({
+                "setup_id": setup["setup_id"],
+                "side": setup["side"],
+                "event_time_utc": episode["event_time_utc"],
+                "episode_index": episode.get("episode_index", 1),
+                "episode_role": episode.get("episode_role", "primary_reference_match"),
+                "event_to_first_trigger_minutes": episode.get("event_to_first_trigger_minutes"),
+                "first_to_latest_trigger_minutes": episode.get("first_to_latest_trigger_minutes"),
+                "latest_trigger_to_confirmation_minutes": episode.get("latest_trigger_to_confirmation_minutes"),
+                "event_to_confirmation_minutes": episode.get("event_to_confirmation_minutes"),
+                "micro_break_attempts": episode.get("micro_break_attempts"),
+                "reclaim_count": episode.get("reclaim_count"),
+                "first_trigger_source": episode.get("first_trigger_source"),
+                "independence_note": "Episode rows may belong to the same broader market move and are not independent trades.",
+            })
+
+    def stats(field: str) -> dict[str, Any]:
+        values = [float(row[field]) for row in rows if row.get(field) is not None]
+        return {
+            "count": len(values),
+            "values": values,
+            "mean": (sum(values) / len(values)) if values else None,
+            "min": min(values) if values else None,
+            "max": max(values) if values else None,
+        }
+
+    source_counts = Counter(str(row["first_trigger_source"] or "UNAVAILABLE") for row in rows)
+    return {
+        "scope": "all selected episode records, retaining both LONG 2026-12-16 episodes separately",
+        "episode_rows": len(rows),
+        "episodes_with_first_trigger_time": sum(row["event_to_first_trigger_minutes"] is not None for row in rows),
+        "episodes_with_multiple_micro_break_attempts": sum(int(row.get("micro_break_attempts") or 0) > 1 for row in rows),
+        "first_trigger_source_counts": dict(source_counts),
+        "event_to_first_trigger_minutes": stats("event_to_first_trigger_minutes"),
+        "first_to_latest_trigger_minutes": stats("first_to_latest_trigger_minutes"),
+        "latest_trigger_to_confirmation_minutes": stats("latest_trigger_to_confirmation_minutes"),
+        "event_to_confirmation_minutes": stats("event_to_confirmation_minutes"),
+        "per_episode": rows,
+        "interpretation": "Timing diagnostics only; they do not filter, rank, or authorize Entry and do not establish statistical expectancy.",
+    }
+
+
 def _commonality_summary(selected: list[dict[str, Any]]) -> dict[str, Any]:
     total = len(selected)
     edge4 = 0
@@ -93,6 +189,7 @@ def _parse_utc_anchor_ms(value: Any, setup_id: str) -> int:
 
 def _episode_record(candidate: dict[str, Any], episode_index: int, episode_role: str) -> dict[str, Any]:
     episode = candidate["episode"]
+    timing = _episode_timing_diagnostics(episode)
     tests = sorted(
         [dict(x) for x in (episode.get("execution_tests") or [])],
         key=lambda x: float(x.get("stop_buffer_multiple", 0)),
@@ -108,6 +205,13 @@ def _episode_record(candidate: dict[str, Any], episode_index: int, episode_role:
         "event_type": episode.get("event_type"),
         "final_state": episode.get("final_state"),
         "reason": episode.get("reason"),
+        "first_trigger_time_ms": timing["first_trigger_time_ms"],
+        "first_trigger_time_utc": timing["first_trigger_time_utc"],
+        "first_trigger_source": timing["first_trigger_source"],
+        "event_to_first_trigger_minutes": timing["event_to_first_trigger_minutes"],
+        "first_to_latest_trigger_minutes": timing["first_to_latest_trigger_minutes"],
+        "latest_trigger_to_confirmation_minutes": timing["latest_trigger_to_confirmation_minutes"],
+        "event_to_confirmation_minutes": timing["event_to_confirmation_minutes"],
         "trigger_time_ms": episode.get("trigger_time_ms"),
         "trigger_time_utc": utc_stamp(episode.get("trigger_time_ms")),
         "confirmation_time_ms": episode.get("confirmation_time_ms"),
@@ -322,6 +426,7 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
         "selected_episode_count": selected_episode_count,
         "representative_setup_summary_note": "The legacy setup-level commonality and stop-buffer summary count one reference-matched representative episode per setup group. Additional preserved episodes are reported separately below.",
         "commonality_summary": _commonality_summary(selected),
+        "episode_timing_summary": _episode_timing_summary(selected),
         "stop_buffer_sensitivity": {
             key: {"selected_setups": sum(counts.values()), "outcome_counts": dict(counts)}
             for key, counts in sorted(representative_sensitivity.items(), key=lambda item: float(item[0][:-1]))
@@ -349,7 +454,10 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
 def write_trades_csv(report: dict[str, Any], output: Path) -> None:
     fields = [
         "setup_id", "date_utc", "side", "episode_index", "episode_role",
-        "episode_count_for_setup", "event_time_utc", "confirmation_time_utc",
+        "episode_count_for_setup", "event_time_utc", "first_trigger_time_utc",
+        "event_to_first_trigger_minutes", "first_to_latest_trigger_minutes",
+        "latest_trigger_to_confirmation_minutes", "event_to_confirmation_minutes",
+        "micro_break_attempts", "reclaim_count", "one_minute_reclaimed", "confirmation_time_utc",
         "reference_entry_price", "selection_entry_price", "selection_entry_deviation_pct",
         "stop_buffer_multiple", "entry_price", "stop_price", "tp1_price", "tp2_price",
         "risk_price", "stop_buffer", "outcome", "tp1_time_ms", "tp2_time_ms",
@@ -371,6 +479,14 @@ def write_trades_csv(report: dict[str, Any], output: Path) -> None:
                         "episode_role": episode.get("episode_role", "primary_reference_match"),
                         "episode_count_for_setup": len(group_episodes),
                         "event_time_utc": episode["event_time_utc"],
+                        "first_trigger_time_utc": episode.get("first_trigger_time_utc"),
+                        "event_to_first_trigger_minutes": episode.get("event_to_first_trigger_minutes"),
+                        "first_to_latest_trigger_minutes": episode.get("first_to_latest_trigger_minutes"),
+                        "latest_trigger_to_confirmation_minutes": episode.get("latest_trigger_to_confirmation_minutes"),
+                        "event_to_confirmation_minutes": episode.get("event_to_confirmation_minutes"),
+                        "micro_break_attempts": episode.get("micro_break_attempts"),
+                        "reclaim_count": episode.get("reclaim_count"),
+                        "one_minute_reclaimed": episode.get("one_minute_reclaimed"),
                         "confirmation_time_utc": episode["confirmation_time_utc"],
                         "reference_entry_price": setup["reference_entry_price"],
                         "selection_entry_price": episode.get("selection_entry_price", setup["selection_entry_price"]),
