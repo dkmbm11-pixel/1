@@ -41,7 +41,7 @@ def _episode(
             })
     first_trigger_context = None
     if first_trigger_ms is not None:
-        strength = 0.75 if attempts >= 3 else 0.4 if attempts == 2 else 0.15
+        strength = 0.75 if attempts == 3 else 0.4 if attempts == 2 else 0.15
         first_trigger_context = {
             "signal_close_time_ms": first_trigger_ms,
             "entry_not_before_time_ms": first_trigger_ms + 1,
