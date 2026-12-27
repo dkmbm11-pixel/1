@@ -19,6 +19,17 @@ echo Close Binance 1.0 before writing to the local database.
 echo Press Ctrl+C to cancel, or any key to continue.
 pause >nul
 echo.
+echo Running offline safety self-test...
+py -3 "SELF_TEST_top_bottom_1m_backfill.py"
+if errorlevel 1 (
+  echo.
+  echo [ERROR] Backfill self-test failed. No historical data was fetched.
+  pause
+  popd
+  exit /b 1
+)
+echo.
+echo Downloading and validating missing historical 1M candles...
 py -3 "backfill_top_bottom_1m.py" --root "%CD%"
 if errorlevel 1 (
   echo.
