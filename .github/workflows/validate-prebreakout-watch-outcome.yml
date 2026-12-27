@@ -1,0 +1,87 @@
+name: Validate Pre-Breakout Watch Price Outcome Audit
+
+on:
+  pull_request:
+    paths:
+      - "build_prebreakout_watch_outcome_audit.py"
+      - "SELF_TEST_prebreakout_watch_outcome_audit.py"
+      - ".github/workflows/validate-prebreakout-watch-outcome.yml"
+      - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
+      - "TOP_BOTTOM_EXECUTION_AUDIT.json"
+  push:
+    branches: [main]
+    paths:
+      - "build_prebreakout_watch_outcome_audit.py"
+      - "SELF_TEST_prebreakout_watch_outcome_audit.py"
+      - ".github/workflows/validate-prebreakout-watch-outcome.yml"
+      - "binance_replay_reports/BTCUSDT_LATEST_REPLAY.csv"
+      - "TOP_BOTTOM_EXECUTION_AUDIT.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run synthetic tests
+        run: python -m unittest -v SELF_TEST_prebreakout_watch_outcome_audit.py
+      - name: Build price outcome audit
+        run: python build_prebreakout_watch_outcome_audit.py
+      - name: Validate frozen Replay window and outcome audit
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("binance_replay_reports/BTCUSDT_PREBREAKOUT_WATCH_OUTCOME_AUDIT.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          summary = report["summary"]
+          assert report["schema_version"] == "1.0"
+          assert report["data_cutoff_utc"].startswith("2026-12-25T23:59:59.999")
+          assert report["post_cutoff_market_candles_used"] is False
+          assert report["source"]["replay_rows_included"] == 2976
+          assert report["source"]["replay_rows_excluded_after_cutoff"] == 62
+          assert summary["watch_count"] == 38, summary
+          assert summary["direct_breakout_match_watch_count"] == 17, summary
+          assert summary["reached_core_watch_count"] == 9, summary
+          assert summary["early_only_watch_count"] == 29, summary
+          all_outcomes = summary["all_watch_outcomes"]
+          direct = summary["direct_match_watch_outcomes"]
+          non_direct = summary["non_direct_match_watch_outcomes"]
+          early_only = summary["early_only_lifecycle_outcomes"]
+          reached_core = summary["reached_core_lifecycle_outcomes"]
+          assert all_outcomes["4h"]["complete_directional_windows"] == 37
+          assert direct["4h"]["complete_directional_windows"] == 16
+          assert non_direct["4h"]["complete_directional_windows"] == 21
+          assert direct["4h"]["frozen_range_close_break_count"] == 16
+          assert non_direct["4h"]["frozen_range_close_break_count"] == 6
+          assert early_only["4h"]["frozen_range_close_break_count"] == 20
+          assert reached_core["4h"]["frozen_range_close_break_count"] == 2
+          quality = all_outcomes["four_hour_quality_proxy"]
+          assert quality["eligible_watch_count"] == 37
+          assert quality["qualifying_watch_count"] == 13
+          assert direct["four_hour_quality_proxy"]["qualifying_watch_count"] == 11
+          assert non_direct["four_hour_quality_proxy"]["qualifying_watch_count"] == 2
+          print(
+              "PREBREAKOUT WATCH OUTCOME AUDIT: PASS | "
+              f"{summary['watch_count']} watches / "
+              f"{summary['direct_breakout_match_watch_count']} direct matches / "
+              f"{quality['qualifying_watch_count']} four-hour quality-proxy cases"
+          )
+          PY
+      - name: Upload outcome audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcusdt-prebreakout-watch-outcome-audit
+          path: |
+            binance_replay_reports/BTCUSDT_PREBREAKOUT_WATCH_OUTCOME_AUDIT.json
+            binance_replay_reports/BTCUSDT_PREBREAKOUT_WATCH_OUTCOME_AUDIT.md
+          if-no-files-found: error
+          retention-days: 30
