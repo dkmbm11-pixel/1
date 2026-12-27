@@ -473,7 +473,26 @@ jobs:
               for buffer in ("1x", "2x", "3x"):
                   metrics = group["post_entry_outcomes"][buffer]
                   assert metrics["sample_count"] + metrics["missing_execution_count"] == confirmed
-          print("reversal_quality_diagnostics_artifact: PASS (full broad cohort + selected 6-episode cross-check)")
+          joint = report["joint_feature_diagnostics"]
+          for name in (
+              "prior_4h_edge_x_micro_break_attempts",
+              "prior_24h_edge_x_micro_break_attempts",
+              "prior_24h_edge_x_reclaim_count",
+              "side_x_micro_break_attempts",
+          ):
+              assert sum(row["episode_count"] for row in joint[name]) == len(broad["episodes"]), name
+          for name in (
+              "micro_break_attempts_x_confirmation_delay",
+              "prior_24h_edge_x_confirmation_delay",
+          ):
+              assert all(row["confirmed_count"] == row["episode_count"] for row in joint[name]), name
+          selected_rows = report["selected_episode_cross_check"]
+          assert len(selected_rows) == 6
+          assert {row["event_time_utc"] for row in selected_rows if row["setup_id"] == "LONG_2026-12-16"} == {
+              "2026-12-16T16:44:59.999000Z",
+              "2026-12-16T18:29:59.999000Z",
+          }
+          print("reversal_quality_diagnostics_artifact: PASS (broad joint cohorts + selected 6-episode cross-check)")
           PY
 
       - name: Upload reversal quality diagnostics report

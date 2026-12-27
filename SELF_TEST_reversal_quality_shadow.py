@@ -112,6 +112,22 @@ def run() -> None:
     assert selected_rows[0]["setup_id"] == "LONG_TEST"
     assert selected_rows[0]["micro_break_attempts"] == 1
     assert selected_rows[0]["execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
+    assert selected_rows[0]["prior_4h_directional_edge"] == "edge"
+    assert selected_rows[0]["prior_24h_directional_edge"] == "not_edge"
+    assert selected_rows[0]["event_to_confirmation_minutes"] == 15
+
+    joint = report["joint_feature_diagnostics"]
+    assert sum(x["episode_count"] for x in joint["prior_24h_edge_x_micro_break_attempts"]) == 5
+    edge_attempt = next(
+        x for x in joint["prior_24h_edge_x_micro_break_attempts"]
+        if x["prior_24h_directional_edge"] == "edge" and x["micro_break_attempts"] == "1"
+    )
+    assert edge_attempt["confirmed_count"] == 1
+    assert edge_attempt["post_entry_outcomes"]["2x"]["tp2_reached_count"] == 1
+    assert sum(x["episode_count"] for x in joint["side_x_micro_break_attempts"]) == 5
+    delay_rows = joint["micro_break_attempts_x_confirmation_delay"]
+    assert sum(x["episode_count"] for x in delay_rows) == 3
+    assert all(x["confirmed_count"] == x["episode_count"] for x in delay_rows)
 
     # Future-dated events and selected references absent from Broad Audit must fail closed.
     future_audit = dict(audit)
