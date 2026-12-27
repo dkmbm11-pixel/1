@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from audit_top_bottom_shadow import run_audit, range_location_context
+from audit_top_bottom_shadow import (run_audit, range_location_context,\n                                     load_1m_archive, simulate_confirmed_trade)
 from top_bottom_detector_shadow import run_self_test
 
 
@@ -70,6 +70,18 @@ def run():
                 "INSERT INTO klines VALUES(?,?,?,?,?,?,?,?,?)",
                 ("FUTURES", "BTCUSDT", "1m", open_ms, close_ms, o, h, lo, cl),
             )
+        # Complete the confirmation candle, then provide the post-confirmation
+        # next-open Entry and enough price action to hit the benchmark targets.
+        for j, (o, h, lo, cl) in enumerate([
+            (100.0, 101.0, 99.0, 100.0),
+            (100.0, 101.0, 91.0, 92.0),
+            (92.0, 94.0, 83.0, 84.0),
+        ]):
+            open_ms = 1_800_000 + j * 60_000
+            conn.execute(
+                "INSERT INTO klines VALUES(?,?,?,?,?,?,?,?,?)",
+                ("FUTURES", "BTCUSDT", "1m", open_ms, open_ms + 59_999, o, h, lo, cl),
+            )
         conn.commit()
         conn.close()
 
@@ -102,12 +114,58 @@ def run():
 
         report = run_audit(replay, db, 899_999, 900_000, 0.5)
         assert report["event_count"] == 1, report
-        assert report["archive_1m_rows"] == 16, report
+        assert report["archive_1m_rows"] == 19, report
         assert report["episodes"][0]["final_state"] == "CONFIRMED", report["episodes"][0]
         assert report["episodes"][0]["trigger_time_ms"] == 959_999, report["episodes"][0]
         assert report["episodes"][0]["confirmation_time_ms"] == 1_799_999, report["episodes"][0]
         assert report["location_diagnostics"]["episodes_with_context"] == 0, report["location_diagnostics"]
-        print("chronological_shadow_audit_integration: PASS")
+        tests = report["episodes"][0]["execution_tests"]
+        assert len(tests) == 3, tests
+        assert all(x["outcome"] == "TP2_REACHED_AFTER_TP1" for x in tests), tests
+        assert report["execution_summary"]["confirmed_episode_count"] == 1
+        print("chronological_shadow_and_execution_audit_integration: PASS")
+
+        # Current app monthly DB partitions must also be readable.
+        monthly_root = root / "monthly_db"
+        month_db = monthly_root / "2026" / "BTCUSDT_2026-12.db"
+        month_db.parent.mkdir(parents=True)
+        conn = sqlite3.connect(month_db)
+        conn.execute("""
+            CREATE TABLE ohlcv_candles (
+                symbol TEXT, market TEXT, interval TEXT, open_time_ms INTEGER,
+                close_time_ms INTEGER, open REAL, high REAL, low REAL, close REAL
+            )
+        """)
+        conn.execute(
+            "INSERT INTO ohlcv_candles VALUES(?,?,?,?,?,?,?,?,?)",
+            ("BTCUSDT", "BINANCE_USDM_FUTURES", "1m", 0, 59_999, 100, 101, 99, 100),
+        )
+        conn.commit()
+        conn.close()
+        monthly_rows, monthly_status = load_1m_archive(monthly_root, 0, 60_000)
+        assert len(monthly_rows) == 1 and monthly_rows[0]["open"] == 100, monthly_rows
+        assert any(x.get("table") == "ohlcv_candles" for x in monthly_status), monthly_status
+        print("monthly_market_database_loader: PASS")
+
+        # Same-minute Stop and target touches are never presented as an unambiguous win.
+        confirmation_ms = 899_999
+        path = []
+        for i in range(15):
+            open_ms = i * 60_000
+            path.append({
+                "open_time_ms": open_ms, "close_time_ms": open_ms + 59_999,
+                "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+            })
+        path.append({
+            "open_time_ms": 900_000, "close_time_ms": 959_999,
+            "open": 100.0, "high": 109.0, "low": 80.0, "close": 90.0,
+        })
+        path_by_open = {x["open_time_ms"]: x for x in path}
+        ambiguous = simulate_confirmed_trade(
+            "SHORT", 105.0, confirmation_ms, path, path_by_open, 0.1, 1.0
+        )
+        assert ambiguous["outcome"] == "AMBIGUOUS_STOP_AND_TARGET_SAME_1M_STOP_FIRST", ambiguous
+        print("conservative_same_1m_ohlc_ambiguity: PASS")
 
 
 if __name__ == "__main__":
