@@ -190,10 +190,61 @@ jobs:
               assert key not in episode_by_key, key
               episode_by_key[key] = episode
               assert int(episode["event_time_ms"]) <= cutoff_ms
+              trigger_ms = episode.get("trigger_time_ms")
+              confirmation_ms = episode.get("confirmation_time_ms")
+              if trigger_ms is not None:
+                  assert int(trigger_ms) > int(episode["event_time_ms"]), (key, "trigger must follow event")
+              if confirmation_ms is not None and trigger_ms is not None:
+                  assert int(confirmation_ms) > int(trigger_ms), (key, "confirmation must follow trigger")
+
               if episode["final_state"] == "CONFIRMED":
                   tests = episode["execution_tests"]
                   assert {float(test["stop_buffer_multiple"]) for test in tests} == {1.0, 2.0, 3.0}
                   assert len(tests) == 3
+                  assert trigger_ms is not None and confirmation_ms is not None, key
+                  assert int(confirmation_ms) <= cutoff_ms, key
+
+                  direction = -1.0 if episode["side"] == "SHORT" else 1.0
+                  horizon_ms = round(float(report["horizon_hours"]) * 3_600_000)
+                  for test in tests:
+                      multiple = float(test["stop_buffer_multiple"])
+                      entry_ms = int(test["entry_time_ms"])
+                      assert entry_ms == int(confirmation_ms) + 1, (key, multiple, "entry must be next 1M open")
+                      assert int(test["horizon_end_time_ms"]) == entry_ms + horizon_ms, (key, multiple, "wrong horizon")
+                      assert int(test["observation_cutoff_time_ms"]) == cutoff_ms, (key, multiple, "wrong cutoff")
+                      expected_end = min(int(test["horizon_end_time_ms"]), cutoff_ms + 1)
+                      assert int(test["observation_end_exclusive_ms"]) == expected_end, (key, multiple, "wrong observation end")
+
+                      median_range = float(test["median_prior_1m_range"])
+                      entry = float(test["entry_price"])
+                      stop = float(test["stop_price"])
+                      risk = abs(entry - stop)
+                      extreme = float(episode["event_extreme"])
+                      assert median_range > 0, (key, multiple, "non-positive prior 1M median range")
+                      expected_stop = extreme + median_range * multiple if episode["side"] == "SHORT" else extreme - median_range * multiple
+                      assert abs(stop - expected_stop) <= 1e-6, (key, multiple, "Stop does not match sweep extreme + range buffer")
+                      assert abs(risk - float(test["risk_price"])) <= 1e-6, (key, multiple, "risk calculation mismatch")
+                      assert abs(float(test["tp1_price"]) - (entry + direction * risk)) <= 1e-6, (key, multiple, "TP1 is not 1R")
+                      assert abs(float(test["tp2_price"]) - (entry + direction * 2.0 * risk)) <= 1e-6, (key, multiple, "TP2 is not 2R")
+
+                      for time_field in ("tp1_time_ms", "tp2_time_ms", "first_barrier_time_ms", "last_observed_close_ms"):
+                          observed_ms = test.get(time_field)
+                          if observed_ms is not None:
+                              assert entry_ms <= int(observed_ms) <= cutoff_ms, (key, multiple, time_field, observed_ms)
+                      tp1_ms = test.get("tp1_time_ms")
+                      tp2_ms = test.get("tp2_time_ms")
+                      first_barrier_ms = test.get("first_barrier_time_ms")
+                      outcome = test["outcome"]
+                      if outcome == "TP2_REACHED_AFTER_TP1":
+                          assert tp1_ms is not None and tp2_ms is not None and int(tp1_ms) <= int(tp2_ms), (key, multiple, outcome)
+                      elif outcome == "TP1_THEN_STOP_BEFORE_TP2":
+                          assert tp1_ms is not None and first_barrier_ms is not None and int(tp1_ms) <= int(first_barrier_ms), (key, multiple, outcome)
+                      elif outcome == "STOP_BEFORE_TP1":
+                          assert tp1_ms is None and first_barrier_ms is not None, (key, multiple, outcome)
+                      elif outcome in ("TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON", "TP1_REACHED_TP2_UNREACHED_HORIZON_TRUNCATED"):
+                          assert tp1_ms is not None and tp2_ms is None, (key, multiple, outcome)
+                      elif outcome in ("NO_TP1_OR_STOP_WITHIN_HORIZON", "NO_TP1_OR_STOP_HORIZON_TRUNCATED"):
+                          assert tp1_ms is None and tp2_ms is None and first_barrier_ms is None, (key, multiple, outcome)
               else:
                   assert not episode.get("execution_tests")
 
@@ -256,5 +307,5 @@ jobs:
               expected_counts = report["execution_summary"]["stop_buffer_sensitivity"][f"{int(buffer)}x"]["outcome_counts"]
               assert dict(csv_outcomes[buffer]) == expected_counts, (buffer, dict(csv_outcomes[buffer]), expected_counts)
 
-          print("broad_execution_artifact_integrity: PASS (194 episodes / 117 confirmed / 351 matched execution rows)")
+          print("broad_execution_artifact_integrity: PASS (194 episodes / 117 confirmed / 351 matched rows; chronological Entry/SL/TP invariants verified)")
           PY
