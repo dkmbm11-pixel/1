@@ -36,6 +36,20 @@ def _median(values):
     return round(statistics.median(values), 6) if values else None
 
 
+def _execution_stage_stats(rows, stage_name):
+    available=[row["milestone_execution"][stage_name] for row in rows if isinstance(row.get("milestone_execution"),dict) and isinstance(row["milestone_execution"].get(stage_name),dict)]
+    if not available:
+        return {"data_available":False,"attempted_milestone_count":None,"executable_entry_count":None,"no_next_1m_candle_count":None,"median_entry_price":None,"horizons":{}}
+    attempted=[x for x in available if x.get("status")!="NOT_REACHED"]
+    executable=[x for x in available if x.get("status")=="EXECUTABLE_NEXT_1M_OPEN" and isinstance(x.get("entry_open_price"),(int,float))]
+    horizons={}
+    for label in ("4h","12h","24h"):
+        complete=[x.get("horizon_outcomes",{}).get(label,{}) for x in executable if isinstance(x.get("horizon_outcomes"),dict) and x.get("horizon_outcomes",{}).get(label,{}).get("complete") is True]
+        quality=[x for x in complete if isinstance(x.get("directional_mfe_pct"),(int,float)) and isinstance(x.get("directional_mae_pct"),(int,float)) and x["directional_mfe_pct"]>=1.0 and x["directional_mae_pct"]<=0.5]
+        horizons[label]={"complete_windows":len(complete),"median_directional_mfe_pct":_median([x.get("directional_mfe_pct") for x in complete]),"median_directional_mae_pct":_median([x.get("directional_mae_pct") for x in complete]),"median_directional_close_return_pct":_median([x.get("directional_close_return_pct") for x in complete]),"mfe_ge_1pct_mae_le_0_5pct_count":len(quality),"mfe_ge_1pct_mae_le_0_5pct_rate":round(len(quality)/len(complete),6) if complete else None}
+    return {"data_available":True,"attempted_milestone_count":len(attempted),"executable_entry_count":len(executable),"no_next_1m_candle_count":sum(x.get("status")=="NO_NEXT_1M_CANDLE_AT_EXECUTION" for x in available),"median_entry_price":_median([x.get("entry_open_price") for x in executable]),"entry_policy":"Next eligible 1M open strictly after the trigger candle close; no same-candle fills.","horizons":horizons}
+
+
 def _stats(rows):
     valid = [x for x in rows if x["direction_valid"]]
     ordered = [x for x in valid if x["ordered_sequence"]]
@@ -100,6 +114,12 @@ def _stats(rows):
             "24h_complete_directional_windows": len(h24),
             "24h_median_close_return_pct": _median([x.get("directional_close_return_pct") for x in h24]),
             "anchor": "All price outcomes start at the next 1M open after the first Watch 15M bar, not at a later sequence milestone.",
+        },
+        "executable_milestone_execution": {
+            "available_watch_rows": sum(isinstance(x.get("milestone_execution"),dict) for x in valid),
+            "available": any(isinstance(x.get("milestone_execution"),dict) for x in valid),
+            "reason_unavailable": None if any(isinstance(x.get("milestone_execution"),dict) for x in valid) else "Input report predates milestone execution fields; rerun RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat after updating.",
+            "stages": {stage:_execution_stage_stats(valid,stage) for stage in ("first_1m_range_close","three_consecutive_1m_closes","first_15m_acceptance")},
         },
     }
 
@@ -187,12 +207,14 @@ def analyze_report(source):
             "retest_relation": relation,
             "micro_break_attempt_count": watch.get("micro_break_attempt_count"),
             "micro_reclaim_count": watch.get("micro_reclaim_count"),
+            "milestone_execution": watch.get("milestone_execution") if isinstance(watch.get("milestone_execution"),dict) else None,
             "watch_start_outcomes": {k: outcomes.get(k, {}) for k in ("4h", "12h", "24h")},
         })
 
     direct = [x for x in rows if x["retrospective_direct_match"]]
     non_direct = [x for x in rows if not x["retrospective_direct_match"]]
     source_meta = source.get("source") if isinstance(source.get("source"), dict) else {}
+    milestone_execution_available = any(isinstance(x.get("milestone_execution"),dict) for x in rows)
     return {
         "schema_version": "1.0",
         "purpose": "Offline chronology funnel audit: 1M frozen-range close -> three consecutive 1M closes outside -> later 15M acceptance.",
@@ -207,6 +229,7 @@ def analyze_report(source):
             "archive_1m_rows_loaded": source_meta.get("archive_1m_rows_loaded"),
             "archive_1m_coverage_start_utc": source_meta.get("archive_1m_coverage_start_utc"),
             "archive_1m_coverage_end_utc": source_meta.get("archive_1m_coverage_end_utc"),
+            "milestone_execution_data_available": milestone_execution_available,
         },
         "sequence_definition": {
             "stage_1": "First closed 1M close beyond the frozen directional range edge recorded at Watch start.",
@@ -215,6 +238,8 @@ def analyze_report(source):
             "ordered_sequence": "signal close < first 1M range close < third consecutive 1M close < first 15M acceptance.",
             "fast_windows": "Completion within 15, 30, or 60 minutes from Watch-start signal close.",
             "retrospective_direct_match": "Post-hoc cohort split only; never used to define sequence classification.",
+            "executable_entry": "Fill assumption is the next eligible 1M open after the decision candle closes; same-candle fills are prohibited.",
+            "price_outcomes": "4h/12h/24h MFE, MAE and close return start from that next 1M open using subsequent 1M OHLC only.",
         },
         "summary": {
             "all_watches": _stats(rows),
@@ -224,7 +249,7 @@ def analyze_report(source):
         "limitations": [
             "Watch IDs may be consecutive observations of one move and are not independent trades.",
             "Direct-match is retrospective and unavailable as a predictor at Watch initiation.",
-            "The input does not retain 1M OHLC/next-open prices at each range-close or three-close milestone. This report measures sequence timing, not executable stage entries or their returns.",
+            *([] if milestone_execution_available else ["Input report predates executable milestone OHLC/next-open fields; rerun RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat after updating to compute stage entries and returns."]),
             "All price outcome context is anchored to the next 1M open after the Watch-start 15M bar, not to a later sequence milestone.",
             "Only the first retest is retained; later retest/reclaim cycles cannot be reconstructed.",
             "One historical Replay window only; no out-of-sample validation, transaction costs, slippage, confidence intervals, or proof of independent signals.",

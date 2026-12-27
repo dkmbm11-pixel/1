@@ -24,6 +24,11 @@ def watch(wid="W1", direction="BULLISH", close=1_060_000, triple=1_180_000,
             "12h": {"complete": True, "directional_mfe_pct": 1.8, "directional_mae_pct": 0.4, "directional_close_return_pct": 1.1},
             "24h": {"complete": True, "directional_mfe_pct": 2.4, "directional_mae_pct": 0.6, "directional_close_return_pct": 1.3},
         },
+        "milestone_execution": {
+            "first_1m_range_close": {"status":"EXECUTABLE_NEXT_1M_OPEN","entry_open_price":101.0,"horizon_outcomes":{"4h":{"complete":True,"directional_mfe_pct":1.2,"directional_mae_pct":0.3,"directional_close_return_pct":0.7},"12h":{"complete":True,"directional_mfe_pct":1.8,"directional_mae_pct":0.4,"directional_close_return_pct":1.1},"24h":{"complete":True,"directional_mfe_pct":2.4,"directional_mae_pct":0.6,"directional_close_return_pct":1.3}}},
+            "three_consecutive_1m_closes": {"status":"EXECUTABLE_NEXT_1M_OPEN","entry_open_price":102.0,"horizon_outcomes":{"4h":{"complete":True,"directional_mfe_pct":0.8,"directional_mae_pct":0.7,"directional_close_return_pct":0.2}}},
+            "first_15m_acceptance": {"status":"NO_NEXT_1M_CANDLE_AT_EXECUTION","entry_open_price":None,"horizon_outcomes":{}},
+        },
     }
 
 
@@ -77,6 +82,26 @@ class PrebreakoutSequenceAuditTests(unittest.TestCase):
     def test_duplicate_watch_ids_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "duplicate Watch ID"):
             analyze_report(source([watch(), watch()]))
+
+    def test_executable_milestone_entries_have_separate_price_outcomes(self):
+        summary=analyze_report(source([watch()]))["summary"]["all_watches"]["executable_milestone_execution"]
+        self.assertTrue(summary["available"])
+        first=summary["stages"]["first_1m_range_close"]
+        self.assertEqual(first["executable_entry_count"],1)
+        self.assertEqual(first["median_entry_price"],101.0)
+        self.assertEqual(first["horizons"]["4h"]["complete_windows"],1)
+        self.assertEqual(first["horizons"]["4h"]["mfe_ge_1pct_mae_le_0_5pct_count"],1)
+        third=summary["stages"]["three_consecutive_1m_closes"]
+        self.assertEqual(third["executable_entry_count"],1)
+        self.assertEqual(third["horizons"]["4h"]["complete_windows"],1)
+        self.assertEqual(third["horizons"]["12h"]["complete_windows"],0)
+        self.assertEqual(summary["stages"]["first_15m_acceptance"]["no_next_1m_candle_count"],1)
+
+    def test_old_input_report_explicitly_marks_stage_execution_unavailable(self):
+        item=watch(); item.pop("milestone_execution")
+        summary=analyze_report(source([item]))["summary"]["all_watches"]["executable_milestone_execution"]
+        self.assertFalse(summary["available"])
+        self.assertIn("rerun RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat",summary["reason_unavailable"])
 
     def test_price_context_is_not_mislabelled_as_sequence_entry(self):
         context = analyze_report(source([watch()]))["summary"]["all_watches"]["watch_start_price_context_not_sequence_entry"]

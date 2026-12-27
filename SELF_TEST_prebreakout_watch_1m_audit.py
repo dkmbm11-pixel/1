@@ -71,6 +71,36 @@ class PrebreakoutWatch1MAuditTests(unittest.TestCase):
         self.assertEqual(watch["first_15m_close_acceptance_beyond_frozen_range_time_ms"], BASE + INTERVAL_15M)
         self.assertFalse(watch["outcomes_from_next_1m_open"]["4h"]["complete"])
 
+    def test_milestone_entries_use_next_1m_open_after_closed_trigger(self):
+        start = BASE + 1
+        previous = minute(start - 60_000, 100.0, 100.2, 99.8, 100.0)
+        bars = [minute(start,100,102,99.9,101.5), minute(start+60_000,101.5,101.9,101.1,101.6),
+                minute(start+120_000,101.6,101.7,100.8,101.3), minute(start+180_000,101.3,101.8,101.2,101.5),
+                minute(BASE+INTERVAL_15M+1,102,102.2,101.8,102.1)]
+        rows=[replay_row(BASE,"W_EXEC"),replay_row(BASE+INTERVAL_15M,replay_close="102",replay_open="101.5",replay_high="102.1",replay_low="101.4")]
+        watch=analyze_watch_cohort(rows,[previous]+bars,CUTOFF)["watch_records"][0]
+        stages=watch["milestone_execution"]
+        first=stages["first_1m_range_close"]
+        self.assertEqual(first["status"],"EXECUTABLE_NEXT_1M_OPEN")
+        self.assertEqual(first["decision_time_ms"],BASE+60_000)
+        self.assertEqual(first["entry_open_time_ms"],BASE+60_001)
+        self.assertEqual(first["entry_open_price"],101.5)
+        self.assertEqual(first["trigger_candle"]["timeframe"],"1m")
+        third=stages["three_consecutive_1m_closes"]
+        self.assertEqual(third["entry_open_time_ms"],BASE+180_001)
+        self.assertEqual(third["entry_open_price"],101.3)
+        accept=stages["first_15m_acceptance"]
+        self.assertEqual(accept["entry_open_time_ms"],BASE+INTERVAL_15M+1)
+        self.assertEqual(accept["entry_open_price"],102.0)
+        self.assertEqual(accept["trigger_candle"]["timeframe"],"15m")
+
+    def test_milestone_is_not_executable_without_next_one_minute_candle(self):
+        start=BASE+1
+        watch=analyze_watch_cohort([replay_row(BASE,"W_NO_NEXT")],[minute(start-60_000,100,100.2,99.8,100),minute(start,100,102,99.9,101.5)],CUTOFF)["watch_records"][0]
+        stage=watch["milestone_execution"]["first_1m_range_close"]
+        self.assertEqual(stage["status"],"NO_NEXT_1M_CANDLE_AT_EXECUTION")
+        self.assertIsNone(stage["entry_open_price"])
+
     def test_micro_reclaim_allows_fresh_local_edge_attempt(self):
         start = BASE + 1
         previous = minute(start - 60_000, 100.0, 100.2, 99.8, 100.0)

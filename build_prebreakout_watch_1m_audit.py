@@ -309,6 +309,44 @@ def _horizon_outcomes(
     return outcomes
 
 
+def _snapshot_1m(bar: dict[str, Any] | None) -> dict[str, Any] | None:
+    if bar is None:
+        return None
+    return {"timeframe": "1m", "open_time_ms": int(bar["open_time_ms"]), "close_time_ms": int(bar["close_time_ms"]),
+            "open": float(bar["open"]), "high": float(bar["high"]), "low": float(bar["low"]), "close": float(bar["close"])}
+
+
+def _snapshot_15m(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    try:
+        close_ms = int(float(row["close_time_ms"]))
+        values = {key: float(row[f"replay_{key}"]) for key in ("open", "high", "low", "close")}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    return {"timeframe": "15m", "open_time_ms": close_ms - INTERVAL_15M + 1, "close_time_ms": close_ms, **values}
+
+
+def _milestone_execution(decision_time_ms, all_bars_by_open, cutoff_ms, direction, trigger_candle):
+    if decision_time_ms is None:
+        return {"status": "NOT_REACHED", "decision_time_ms": None, "decision_time_utc": None,
+                "entry_rule": "Next eligible 1M candle open strictly after the closed decision candle.",
+                "entry_open_time_ms": None, "entry_open_time_utc": None, "entry_open_price": None,
+                "trigger_candle": None, "entry_candle": None, "horizon_outcomes": {}}
+    decision_time_ms = int(decision_time_ms)
+    entry_open_ms = decision_time_ms + 1
+    entry_bar = all_bars_by_open.get(entry_open_ms)
+    return {
+        "status": "EXECUTABLE_NEXT_1M_OPEN" if entry_bar is not None else "NO_NEXT_1M_CANDLE_AT_EXECUTION",
+        "decision_time_ms": decision_time_ms, "decision_time_utc": _iso_ms(decision_time_ms),
+        "entry_rule": "Next eligible 1M candle open strictly after the closed decision candle.",
+        "entry_open_time_ms": entry_open_ms, "entry_open_time_utc": _iso_ms(entry_open_ms),
+        "entry_open_price": float(entry_bar["open"]) if entry_bar is not None else None,
+        "trigger_candle": trigger_candle, "entry_candle": _snapshot_1m(entry_bar),
+        "horizon_outcomes": _horizon_outcomes(all_bars_by_open, entry_open_ms, cutoff_ms, direction),
+    }
+
+
 def analyze_watch_cohort(
     replay_rows: list[dict[str, Any]],
     minute_rows: list[dict[str, Any]],
@@ -319,6 +357,11 @@ def analyze_watch_cohort(
     watches = _watch_starts(replay_rows, cutoff_ms)
     minutes = _valid_minute_rows(minute_rows, cutoff_ms)
     by_open = {int(row["open_time_ms"]): row for row in minutes}
+    replay_by_close: dict[int, dict[str, Any]] = {}
+    for replay_row in replay_rows:
+        close_ms = _number(replay_row.get("close_time_ms"))
+        if close_ms is not None:
+            replay_by_close[int(close_ms)] = replay_row
     records: list[dict[str, Any]] = []
 
     for watch in watches:
@@ -365,6 +408,16 @@ def analyze_watch_cohort(
             _first_15m_acceptance(replay_rows, signal_close, float(range_edge), direction)
             if range_edge is not None and direction in {"BULLISH", "BEARISH"} else None
         )
+        first_range_close = range_data["first_close_beyond_time_ms"]
+        third_close = range_data["first_three_consecutive_1m_closes_beyond_time_ms"]
+        first_range_trigger = by_open.get(int(first_range_close) - INTERVAL_1M + 1) if first_range_close is not None else None
+        third_close_trigger = by_open.get(int(third_close) - INTERVAL_1M + 1) if third_close is not None else None
+        acceptance_trigger = replay_by_close.get(int(next_15m_accept)) if next_15m_accept is not None else None
+        milestone_execution = {
+            "first_1m_range_close": _milestone_execution(first_range_close, by_open, cutoff_ms, direction, _snapshot_1m(first_range_trigger)),
+            "three_consecutive_1m_closes": _milestone_execution(third_close, by_open, cutoff_ms, direction, _snapshot_1m(third_close_trigger)),
+            "first_15m_acceptance": _milestone_execution(next_15m_accept, by_open, cutoff_ms, direction, _snapshot_15m(acceptance_trigger)),
+        }
         gaps = max(0, len(observed) - len(sequence))
         records.append({
             **watch,
@@ -384,6 +437,7 @@ def analyze_watch_cohort(
             "range_path": range_data,
             "first_15m_close_acceptance_beyond_frozen_range_time_ms": next_15m_accept,
             "first_15m_close_acceptance_beyond_frozen_range_time_utc": _iso_ms(next_15m_accept),
+            "milestone_execution": milestone_execution,
             "outcomes_from_next_1m_open": _horizon_outcomes(by_open, entry_open, cutoff_ms, direction),
         })
 
