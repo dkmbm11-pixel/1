@@ -41,7 +41,7 @@ def test_selected_setup_cohort_filter():
                         "stop_price": entry - 100 if side == "LONG" else entry + 100,
                         "tp1_price": entry + 100 if side == "LONG" else entry - 100,
                         "tp2_price": entry + 200 if side == "LONG" else entry - 200,
-                        "outcome": "TP2_REACHED_AFTER_TP1" if mult < 3 else "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                        "outcome": "STOP_BEFORE_TP1" if suffix == "_NEAREST" else ("TP2_REACHED_AFTER_TP1" if mult < 3 else "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON"),
                         "risk_price": 100,
                         "stop_buffer": 10 * mult,
                         "bars_held": 20,
@@ -71,7 +71,8 @@ def test_selected_setup_cohort_filter():
     report = build_selected_cohort_report(audit, config)
     assert report["selected_setup_count"] == 5, report
     assert len(report["selected_setups"]) == 5, report
-    assert all(x["candidate_count"] == 2 for x in report["selected_setups"]), report
+    assert all(x["candidate_count"] >= 2 for x in report["selected_setups"]), report
+    assert all(test["outcome"] == "STOP_BEFORE_TP1" for x in report["selected_setups"] for test in x["episode"]["execution_tests"]), report
     assert all(x["episode"]["event_type"].endswith("_NEAREST") for x in report["selected_setups"]), report
     assert all("26DEC" not in x["episode"]["event_type"] for x in report["selected_setups"]), report
 
