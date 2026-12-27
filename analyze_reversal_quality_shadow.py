@@ -12,7 +12,7 @@ import argparse
 import json
 import math
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -946,6 +946,18 @@ def _daily_cluster_bootstrap_rate(
         "cluster_bootstrap_95": ci,
         "bootstrap_replicates": CLUSTER_BOOTSTRAP_REPLICATES if day_count >= 2 else 0,
         "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED,
+        "calendar_block_bootstrap_95": {
+            "3d": _calendar_block_bootstrap_interval(
+                _calendar_day_groups_from_observations(observations),
+                3,
+                seed_offset=31,
+            ),
+            "7d": _calendar_block_bootstrap_interval(
+                _calendar_day_groups_from_observations(observations),
+                7,
+                seed_offset=71,
+            ),
+        },
     }
 
 
@@ -1064,11 +1076,327 @@ def _event_day_clustered_uncertainty(
             tests_field="execution_tests",
             include_confirmation_rate=False,
         ),
+        "paired_entry_timing_comparison": _paired_entry_timing_block_bootstrap(confirmed),
         "interpretation_limits": [
             "UTC event date is a practical dependence check, not a guarantee that episodes on different dates are independent or that every episode on one date belongs to one campaign.",
             "Intervals are descriptive uncertainty ranges; this is not a significance test or out-of-sample validation.",
             "The early cohort includes every recorded first-trigger episode, including those later INVALIDATED; confirmation is a future outcome label, not an Early Entry input.",
             "Execution rates use the 2x stop-buffer benchmark only; 1x and 3x sensitivities remain in the existing outcome tables.",
+        ],
+    }
+
+
+
+
+
+def _calendar_block_bootstrap_interval(
+    day_values: list[list[bool]],
+    block_length_days: int,
+    *,
+    seed_offset: int = 0,
+) -> dict[str, Any]:
+    """Moving-block bootstrap across consecutive calendar days, preserving day clusters."""
+    day_count = len(day_values)
+    if day_count <= block_length_days:
+        return {
+            "status": "insufficient_calendar_span",
+            "calendar_day_count": day_count,
+            "expected_block_length_days": block_length_days,
+            "cluster_bootstrap_95": None,
+            "bootstrap_replicates": 0,
+        }
+
+    rng = random.Random(CLUSTER_BOOTSTRAP_SEED + seed_offset)
+    bootstrap_rates: list[float] = []
+    block_count = math.ceil(day_count / block_length_days)
+    for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
+        sampled_day_indices: list[int] = []
+        for _ in range(block_count):
+            start = rng.randrange(0, day_count - block_length_days + 1)
+            sampled_day_indices.extend(
+                range(start, start + block_length_days)
+            )
+        sampled_day_indices = sampled_day_indices[:day_count]
+        sample = [
+            outcome
+            for day_index in sampled_day_indices
+            for outcome in day_values[day_index]
+        ]
+        if sample:
+            bootstrap_rates.append(sum(sample) / len(sample))
+
+    bootstrap_rates.sort()
+
+    def percentile(probability: float) -> float:
+        position = (len(bootstrap_rates) - 1) * probability
+        lower_index = int(math.floor(position))
+        upper_index = int(math.ceil(position))
+        weight = position - lower_index
+        return (
+            bootstrap_rates[lower_index] * (1.0 - weight)
+            + bootstrap_rates[upper_index] * weight
+        )
+
+    ci = None
+    if bootstrap_rates:
+        ci = {
+            "lower_95": round(max(0.0, percentile(0.025)), 6),
+            "upper_95": round(min(1.0, percentile(0.975)), 6),
+        }
+    return {
+        "status": "available" if ci is not None else "no_bootstrap_samples",
+        "calendar_day_count": day_count,
+        "expected_block_length_days": block_length_days,
+        "cluster_bootstrap_95": ci,
+        "bootstrap_replicates": len(bootstrap_rates),
+        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED + seed_offset,
+        "method": "Non-circular moving-block bootstrap over consecutive UTC calendar days; keep all eligible episode outcomes from each sampled day together.",
+    }
+
+
+def _calendar_day_groups_from_observations(
+    observations: list[tuple[int, bool]],
+) -> list[list[bool]]:
+    by_day: dict[str, list[bool]] = defaultdict(list)
+    for event_time_ms, outcome in observations:
+        by_day[_utc_event_day(event_time_ms)].append(bool(outcome))
+    if not by_day:
+        return []
+    first = datetime.fromisoformat(min(by_day)).date()
+    last = datetime.fromisoformat(max(by_day)).date()
+    day_values: list[list[bool]] = []
+    current = first
+    while current <= last:
+        day_values.append(by_day.get(current.isoformat(), []))
+        current += timedelta(days=1)
+    return day_values
+
+
+def _paired_rate_difference_bootstrap(
+    observations: list[tuple[int, bool, bool]],
+    block_length_days: int,
+    *,
+    seed_offset: int,
+) -> dict[str, Any]:
+    """Bootstrap Early-minus-Confirmed success-rate difference on matched episodes."""
+    by_day: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
+    for event_time_ms, early_success, confirmed_success in observations:
+        by_day[_utc_event_day(event_time_ms)].append(
+            (bool(early_success), bool(confirmed_success))
+        )
+    day_keys = sorted(by_day)
+    event_day_cluster_count = len(day_keys)
+    if not day_keys:
+        return {
+            "status": "no_observations",
+            "event_day_cluster_count": 0,
+            "calendar_day_count": 0,
+            "expected_block_length_days": block_length_days,
+            "early_minus_confirmed_difference_ci_95": None,
+            "bootstrap_replicates": 0,
+        }
+    first_day = datetime.fromisoformat(day_keys[0]).date()
+    last_day = datetime.fromisoformat(day_keys[-1]).date()
+    calendar_day_count = (last_day - first_day).days + 1
+    if calendar_day_count <= block_length_days:
+        return {
+            "status": "insufficient_calendar_span",
+            "event_day_cluster_count": event_day_cluster_count,
+            "calendar_day_count": calendar_day_count,
+            "expected_block_length_days": block_length_days,
+            "early_minus_confirmed_difference_ci_95": None,
+            "bootstrap_replicates": 0,
+        }
+
+    by_day_indices = {
+        (datetime.fromisoformat(day).date() - first_day).days: values
+        for day, values in by_day.items()
+    }
+    rng = random.Random(CLUSTER_BOOTSTRAP_SEED + seed_offset)
+    day_values = [
+        by_day_indices.get(day_index, [])
+        for day_index in range(calendar_day_count)
+    ]
+    block_count = math.ceil(calendar_day_count / block_length_days)
+    differences: list[float] = []
+    for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
+        sampled_indices: list[int] = []
+        for _ in range(block_count):
+            start = rng.randrange(0, calendar_day_count - block_length_days + 1)
+            sampled_indices.extend(range(start, start + block_length_days))
+        sampled_indices = sampled_indices[:calendar_day_count]
+        sample = [
+            pair
+            for day_index in sampled_indices
+            for pair in day_values[day_index]
+        ]
+        if sample:
+            early_rate = sum(pair[0] for pair in sample) / len(sample)
+            confirmed_rate = sum(pair[1] for pair in sample) / len(sample)
+            differences.append(early_rate - confirmed_rate)
+
+    differences.sort()
+
+    def percentile(probability: float) -> float:
+        position = (len(differences) - 1) * probability
+        lower_index = int(math.floor(position))
+        upper_index = int(math.ceil(position))
+        weight = position - lower_index
+        return (
+            differences[lower_index] * (1.0 - weight)
+            + differences[upper_index] * weight
+        )
+
+    interval = None
+    if differences:
+        interval = {
+            "lower_95": round(percentile(0.025), 6),
+            "upper_95": round(percentile(0.975), 6),
+        }
+    return {
+        "status": "available" if interval is not None else "no_bootstrap_samples",
+        "event_day_cluster_count": event_day_cluster_count,
+        "calendar_day_count": calendar_day_count,
+        "expected_block_length_days": block_length_days,
+        "early_minus_confirmed_difference_ci_95": interval,
+        "bootstrap_replicates": len(differences),
+        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED + seed_offset,
+        "method": "Matched-episode non-circular moving-block bootstrap over consecutive UTC event days; the same sampled episode clusters contribute to both entry variants.",
+    }
+
+
+def _paired_entry_timing_block_bootstrap(
+    episodes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    observations: list[tuple[int, dict[str, bool]]] = []
+    for episode in episodes:
+        early = _find_execution_test(episode, "early_trigger_execution_tests", 2.0)
+        confirmed = _find_execution_test(episode, "execution_tests", 2.0)
+        if early is None or confirmed is None:
+            continue
+        early_outcome = str(early.get("outcome") or "")
+        confirmed_outcome = str(confirmed.get("outcome") or "")
+        if not early_outcome or not confirmed_outcome:
+            continue
+        observations.append((
+            int(episode["event_time_ms"]),
+            {
+                "early_tp2": early_outcome in TP2_OUTCOMES,
+                "confirmed_tp2": confirmed_outcome in TP2_OUTCOMES,
+                "early_stop": early_outcome in STOP_BEFORE_TP1_OUTCOMES,
+                "confirmed_stop": confirmed_outcome in STOP_BEFORE_TP1_OUTCOMES,
+            },
+        ))
+
+    day_coverage = _event_day_coverage([
+        {"event_time_ms": event_time_ms} for event_time_ms, _ in observations
+    ])
+    metric_specs = {
+        "tp2_reached_2x": ("early_tp2", "confirmed_tp2"),
+        "stop_before_tp1_2x": ("early_stop", "confirmed_stop"),
+    }
+    metrics: dict[str, Any] = {}
+    for metric_index, (name, (early_key, confirmed_key)) in enumerate(metric_specs.items()):
+        matched = [
+            (event_time_ms, flags[early_key], flags[confirmed_key])
+            for event_time_ms, flags in observations
+        ]
+        n = len(matched)
+        early_count = sum(row[1] for row in matched)
+        confirmed_count = sum(row[2] for row in matched)
+        both = sum(row[1] and row[2] for row in matched)
+        early_only = sum(row[1] and not row[2] for row in matched)
+        confirmed_only = sum(not row[1] and row[2] for row in matched)
+        neither = sum(not row[1] and not row[2] for row in matched)
+
+        intervals = {}
+        for block_length in (1, 3, 7):
+            if block_length == 1:
+                # Day-cluster resampling; retain the existing event-day bootstrap definition.
+                grouped: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
+                for event_time_ms, early_ok, confirmed_ok in matched:
+                    grouped[_utc_event_day(event_time_ms)].append((early_ok, confirmed_ok))
+                days = [grouped[day] for day in sorted(grouped)]
+                day_count = len(days)
+                if day_count < 2:
+                    result = {
+                        "status": "insufficient_event_day_clusters",
+                        "event_day_cluster_count": day_count,
+                        "early_minus_confirmed_difference_ci_95": None,
+                        "bootstrap_replicates": 0,
+                    }
+                else:
+                    rng = random.Random(CLUSTER_BOOTSTRAP_SEED + 101 + metric_index)
+                    deltas: list[float] = []
+                    for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
+                        sample = [
+                            pair
+                            for _ in range(day_count)
+                            for pair in days[rng.randrange(day_count)]
+                        ]
+                        early_rate = sum(pair[0] for pair in sample) / len(sample)
+                        confirmed_rate = sum(pair[1] for pair in sample) / len(sample)
+                        deltas.append(early_rate - confirmed_rate)
+                    deltas.sort()
+
+                    def percentile(probability: float) -> float:
+                        position = (len(deltas) - 1) * probability
+                        lower_index = int(math.floor(position))
+                        upper_index = int(math.ceil(position))
+                        weight = position - lower_index
+                        return (
+                            deltas[lower_index] * (1.0 - weight)
+                            + deltas[upper_index] * weight
+                        )
+
+                    result = {
+                        "status": "available",
+                        "event_day_cluster_count": day_count,
+                        "early_minus_confirmed_difference_ci_95": {
+                            "lower_95": round(percentile(0.025), 6),
+                            "upper_95": round(percentile(0.975), 6),
+                        },
+                        "bootstrap_replicates": len(deltas),
+                        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED + 101 + metric_index,
+                        "method": "Resample UTC event days with replacement; keep matched Early/Confirmed outcomes paired within each sampled day.",
+                    }
+            else:
+                result = _paired_rate_difference_bootstrap(
+                    matched,
+                    block_length,
+                    seed_offset=201 + metric_index * 17 + block_length,
+                )
+            result["block_length_days"] = block_length
+            intervals[str(block_length)] = result
+
+        metrics[name] = {
+            "matched_episode_count": n,
+            "early_success_count": early_count,
+            "early_success_rate": _rate(early_count, n),
+            "confirmed_success_count": confirmed_count,
+            "confirmed_success_rate": _rate(confirmed_count, n),
+            "early_minus_confirmed_difference": _rate(early_count, n) - _rate(confirmed_count, n) if n else None,
+            "paired_outcome_counts": {
+                "both_success": both,
+                "early_only_success": early_only,
+                "confirmed_only_success": confirmed_only,
+                "neither_success": neither,
+            },
+            "bootstrap_intervals_by_block_length_days": intervals,
+        }
+
+    return {
+        "status": "available" if observations else "no_matched_executions",
+        "conditioned_on": "same episodes that eventually reached CONFIRMED; not an unconditional Early-entry signal comparison",
+        "stop_buffer_multiple": 2.0,
+        "matched_episode_count": len(observations),
+        "event_day_coverage": day_coverage,
+        "metrics": metrics,
+        "interpretation_limits": [
+            "Early and Confirmed variants are paired on the same event episodes but use their own next-1M-open Entry, forward horizon, and recalculated fixed-R barriers; they are not evaluated at identical absolute price levels.",
+            "The matched cohort is conditioned on eventual CONFIRMED status and cannot estimate the unconditional quality of all Early candidates.",
+            "Block lengths of 1, 3, and 7 calendar days are sensitivity checks; they do not identify true multi-day market campaigns.",
+            "Confidence intervals are descriptive and do not establish statistical significance or out-of-sample superiority.",
         ],
     }
 
@@ -1310,7 +1638,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.6",
+        "schema_version": "1.7",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -1394,6 +1722,8 @@ def build_reversal_quality_report(
             "First-trigger quality groups use only the first closed 1M trigger candle and the 15 preceding closed 1M candles; later reclaim/attempt/confirmation details are excluded from feature inputs.",
             "If first_trigger_quality_diagnostics.status is awaiting_local_replay_refresh, no candle-shape or normalized first-trigger statistics are inferred from the older audit.",
             "Event-day cluster-bootstrap intervals resample UTC event dates as intact clusters; they do not prove independence across dates or identify true campaign boundaries.",
+            "Three- and seven-day moving-block bootstrap intervals preserve consecutive UTC date blocks as sensitivity checks; they are not true market-campaign identifiers.",
+            "Paired Early-versus-Confirmed clustered intervals use only the same episodes that eventually CONFIRMED and remain conditional timing comparisons.",
         ],
     }
 

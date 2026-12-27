@@ -7,7 +7,9 @@ import tempfile
 from pathlib import Path
 
 from analyze_reversal_quality_shadow import (
+    _calendar_block_bootstrap_interval,
     _daily_cluster_bootstrap_rate,
+    _paired_rate_difference_bootstrap,
     build_reversal_quality_report,
 )
 
@@ -151,6 +153,16 @@ def run() -> None:
     assert clustered["first_trigger_cohort"]["metrics"]["tp2_reached_rate_2x"]["status"] == "insufficient_event_day_clusters"
     assert clustered["first_trigger_cohort"]["metrics"]["tp2_reached_rate_2x"]["cluster_bootstrap_95"] is None
     assert clustered["confirmed_entry_cohort"]["episode_count"] == 3
+
+    paired_clustered = clustered["paired_entry_timing_comparison"]
+    assert paired_clustered["status"] == "available"
+    assert paired_clustered["matched_episode_count"] == 3
+    assert paired_clustered["metrics"]["tp2_reached_2x"]["early_success_count"] == 2
+    assert paired_clustered["metrics"]["tp2_reached_2x"]["confirmed_success_count"] == 2
+    assert paired_clustered["metrics"]["tp2_reached_2x"]["early_minus_confirmed_difference"] == 0
+    assert paired_clustered["metrics"]["tp2_reached_2x"]["bootstrap_intervals_by_block_length_days"]["1"]["status"] == "insufficient_event_day_clusters"
+    assert paired_clustered["metrics"]["tp2_reached_2x"]["bootstrap_intervals_by_block_length_days"]["3"]["status"] == "insufficient_calendar_span"
+    assert clustered["first_trigger_cohort"]["metrics"]["tp2_reached_rate_2x"]["calendar_block_bootstrap_95"]["3d"]["status"] == "insufficient_calendar_span"
 
     timing = report["entry_timing_comparison"]
     assert timing["status"] == "available"
@@ -368,6 +380,63 @@ def run() -> None:
     assert one_day["status"] == "insufficient_event_day_clusters"
     assert one_day["event_day_cluster_count"] == 1
     assert one_day["cluster_bootstrap_95"] is None
+
+    # Multi-day moving blocks are deterministic and retain consecutive day samples.
+    day_values = [
+        [True, False],
+        [True, True],
+        [False, False],
+        [True, False],
+        [True, True],
+        [False, True],
+        [False, False],
+        [True, True],
+        [False, True],
+        [True, False],
+    ]
+    block_ci = _calendar_block_bootstrap_interval(
+        day_values, 3, seed_offset=31
+    )
+    assert block_ci == _calendar_block_bootstrap_interval(
+        day_values, 3, seed_offset=31
+    )
+    assert block_ci["status"] == "available"
+    assert block_ci["calendar_day_count"] == 10
+    assert block_ci["expected_block_length_days"] == 3
+    assert block_ci["bootstrap_replicates"] == 4000
+    assert block_ci["cluster_bootstrap_95"]["lower_95"] <= block_ci["cluster_bootstrap_95"]["upper_95"]
+
+    insufficient_blocks = _calendar_block_bootstrap_interval(
+        day_values[:3], 3, seed_offset=31
+    )
+    assert insufficient_blocks["status"] == "insufficient_calendar_span"
+    assert insufficient_blocks["cluster_bootstrap_95"] is None
+
+    # Paired Early-minus-Confirmed block bootstrap uses the same event episodes.
+    from datetime import datetime, timezone
+    paired_observations = []
+    base_ms = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    for day_index, (early_ok, confirmed_ok) in enumerate([
+        (True, False), (False, False), (True, True), (False, True),
+        (True, True), (False, False), (True, False), (False, True),
+        (True, True), (False, False),
+    ]):
+        paired_observations.append((
+            base_ms + day_index * 86_400_000,
+            early_ok,
+            confirmed_ok,
+        ))
+    paired_ci = _paired_rate_difference_bootstrap(
+        paired_observations, 3, seed_offset=218
+    )
+    assert paired_ci == _paired_rate_difference_bootstrap(
+        paired_observations, 3, seed_offset=218
+    )
+    assert paired_ci["status"] == "available"
+    assert paired_ci["event_day_cluster_count"] == 10
+    assert paired_ci["calendar_day_count"] == 10
+    assert paired_ci["bootstrap_replicates"] == 4000
+    assert paired_ci["early_minus_confirmed_difference_ci_95"]["lower_95"] <= paired_ci["early_minus_confirmed_difference_ci_95"]["upper_95"]
 
     print("reversal_quality_diagnostics_synthetic_tests: PASS")
 
