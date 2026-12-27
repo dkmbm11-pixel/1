@@ -28788,7 +28788,7 @@ renderEventHistory();
         funding_coverage = historical_metric_coverage.get("historical_funding") or {"status": "MISSING"}
         top_trader_coverage = historical_metric_coverage.get("historical_top_trader_positioning") or {"status": "MISSING"}
         unavailable_historical_inputs = []
-        for label, record in (        for label, record in (
+        for label, record in (
             ("Historical Open Interest", oi_coverage),
             ("Historical Funding", funding_coverage),
             ("Historical Top Trader positioning", top_trader_coverage),
