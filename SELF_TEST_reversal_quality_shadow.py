@@ -122,6 +122,32 @@ def run() -> None:
     assert selected_rows[0]["prior_4h_range_position_from_directional_edge"] == 0.2
     assert selected_rows[0]["prior_24h_range_position_from_directional_edge"] == 0.35
     assert selected_rows[0]["confirmation_overshoot_vs_original_1m_edge_range_units"] == 0.2
+    assert selected_rows[0]["major_move_quality_profile"] == {
+        "period": "early_window_before_2026-12-11",
+        "prior_24h_range_position_bucket": "20_to_40pct",
+        "confirmation_overshoot_bucket": "0_to_0_5_range",
+    }
+
+    major = report["major_move_quality_interaction"]
+    assert major["conditioned_on"] == "final_state_CONFIRMED_only"
+    assert major["coverage"]["confirmed_episode_count"] == 3
+    assert major["coverage"]["episodes_with_both_features"] == 3
+    assert sum(row["confirmed_episode_count"] for row in major["overall"]) == 3
+    assert sum(
+        row["confirmed_episode_count"]
+        for rows in major["by_period"].values()
+        for row in rows
+    ) == 3
+    matching = next(
+        row for row in major["overall"]
+        if row["side"] == "LONG"
+        and row["prior_24h_range_position_bucket"] == "20_to_40pct"
+        and row["confirmation_overshoot_bucket"] == "0_to_0_5_range"
+    )
+    assert matching["confirmed_episode_count"] == 3
+    assert matching["post_entry_outcomes_by_stop_buffer"]["2x"]["tp2_reached_count"] == 2
+    assert matching["post_entry_outcomes_by_stop_buffer"]["2x"]["tp2_reached_wilson_95"] is not None
+    assert major["by_period"]["later_window_from_2026-12-11"] == []
 
     range_diag = report["directional_range_position_by_side"]
     assert range_diag["4h"]["LONG"]["10_to_20pct"]["episode_count"] == 5
