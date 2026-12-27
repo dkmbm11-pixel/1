@@ -9,6 +9,7 @@ on:
       - "SELF_TEST_top_bottom_shadow.py"
       - "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat"
       - "UPDATE_Binance_1.0.bat"
+      - "UPDATE_Binance_1.0.ps1"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -42,10 +43,12 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           runner = Path("RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
-          updater = Path("UPDATE_Binance_1.0.bat").read_text(encoding="utf-8")
+          updater = Path("UPDATE_Binance_1.0.ps1").read_text(encoding="utf-8")
+          batch_updater = Path("UPDATE_Binance_1.0.bat").read_text(encoding="utf-8")
           for marker in ("market_database_local", "--stop-buffer-multipliers", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
               assert marker in runner, marker
           assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
+          assert "UPDATE_Binance_1.0.ps1" in batch_updater
           assert "def simulate_confirmed_trade" in Path("audit_top_bottom_shadow.py").read_text(encoding="utf-8")
           print("local_execution_audit_wiring: PASS")
           PY
