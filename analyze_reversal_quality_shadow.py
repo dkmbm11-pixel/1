@@ -1185,19 +1185,39 @@ def _paired_rate_difference_bootstrap(
             (bool(early_success), bool(confirmed_success))
         )
     day_keys = sorted(by_day)
-    day_count = len(day_keys)
-    if day_count <= block_length_days:
+    event_day_cluster_count = len(day_keys)
+    if not day_keys:
+        return {
+            "status": "no_observations",
+            "event_day_cluster_count": 0,
+            "calendar_day_count": 0,
+            "expected_block_length_days": block_length_days,
+            "early_minus_confirmed_difference_ci_95": None,
+            "bootstrap_replicates": 0,
+        }
+    first_day = datetime.fromisoformat(day_keys[0]).date()
+    last_day = datetime.fromisoformat(day_keys[-1]).date()
+    calendar_day_count = (last_day - first_day).days + 1
+    if calendar_day_count <= block_length_days:
         return {
             "status": "insufficient_calendar_span",
-            "event_day_cluster_count": day_count,
+            "event_day_cluster_count": event_day_cluster_count,
+            "calendar_day_count": calendar_day_count,
             "expected_block_length_days": block_length_days,
             "early_minus_confirmed_difference_ci_95": None,
             "bootstrap_replicates": 0,
         }
 
+    by_day_indices = {
+        (datetime.fromisoformat(day).date() - first_day).days: values
+        for day, values in by_day.items()
+    }
     rng = random.Random(CLUSTER_BOOTSTRAP_SEED + seed_offset)
-    day_values = [by_day[key] for key in day_keys]
-    block_count = math.ceil(day_count / block_length_days)
+    day_values = [
+        by_day_indices.get(day_index, [])
+        for day_index in range(calendar_day_count)
+    ]
+    block_count = math.ceil(calendar_day_count / block_length_days)
     differences: list[float] = []
     for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
         sampled_indices: list[int] = []
