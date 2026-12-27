@@ -320,6 +320,96 @@ def _single_dimension_diagnostics(
     return rows
 
 
+def _fixed_calendar_period(episode: dict[str, Any]) -> str:
+    split_ms = int(datetime(2026, 12, 11, tzinfo=timezone.utc).timestamp() * 1000)
+    return (
+        "early_window_before_2026-12-11"
+        if int(episode["event_time_ms"]) < split_ms
+        else "later_window_from_2026-12-11"
+    )
+
+
+def _major_move_quality_interaction(
+    confirmed_episodes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Cross-tab 24H sweep location with confirmation strength after confirmation only."""
+    def build_rows(items: list[dict[str, Any]], include_period: bool) -> list[dict[str, Any]]:
+        groups: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
+        for episode in items:
+            key = (
+                str(episode.get("side") or "missing").upper(),
+                _range_position_bucket(episode, "24h"),
+                _initial_edge_overshoot_bucket(episode),
+            )
+            if include_period:
+                key = (_fixed_calendar_period(episode),) + key
+            groups[key].append(episode)
+
+        rows = []
+        for key, group in sorted(groups.items()):
+            if include_period:
+                period, side, position_bucket, strength_bucket = key
+            else:
+                side, position_bucket, strength_bucket = key
+                period = None
+            row = {
+                "side": side,
+                "prior_24h_range_position_bucket": position_bucket,
+                "confirmation_overshoot_bucket": strength_bucket,
+                "confirmed_episode_count": len(group),
+                "post_entry_outcomes_by_stop_buffer": _execution_by_buffer(group),
+            }
+            if period is not None:
+                row["period"] = period
+            rows.append(row)
+        return rows
+
+    missing_position = sum(
+        _directional_range_position_fraction(item, "24h") is None
+        for item in confirmed_episodes
+    )
+    missing_strength = sum(
+        _initial_edge_overshoot_range_units(item) is None
+        for item in confirmed_episodes
+    )
+    period_names = (
+        "early_window_before_2026-12-11",
+        "later_window_from_2026-12-11",
+    )
+    period_rows = {
+        period: build_rows(
+            [item for item in confirmed_episodes if _fixed_calendar_period(item) == period],
+            True,
+        )
+        for period in period_names
+    }
+    return {
+        "conditioned_on": "final_state_CONFIRMED_only",
+        "timing": "both features are measurable no later than the closed 15M confirmation candle; simulated Entry occurs at the next 1M open",
+        "location_definition": "directional event-extreme position from the prior 24H closed-candle range edge",
+        "confirmation_strength_definition": "signed favorable distance from the original event 1M candidate edge to the closed 15M confirmation close, divided by the median range of the preceding 15 closed 1M candles",
+        "coverage": {
+            "confirmed_episode_count": len(confirmed_episodes),
+            "missing_24h_location_count": missing_position,
+            "missing_confirmation_strength_count": missing_strength,
+            "episodes_with_both_features": sum(
+                1 for item in confirmed_episodes
+                if _directional_range_position_fraction(item, "24h") is not None
+                and _initial_edge_overshoot_range_units(item) is not None
+            ),
+        },
+        "overall": build_rows(confirmed_episodes, False),
+        "by_period": period_rows,
+        "interpretation_limits": [
+            "This is conditional on CONFIRMED and does not measure how often an unconfirmed candidate would have passed a signal gate.",
+            "Small cells are descriptive only; inspect sample_count and Wilson intervals before interpreting a rate.",
+            "No threshold, weight, or score is fitted from this same historical cohort.",
+            "Episodes may belong to one broader campaign and stop-buffer variants are sensitivity tests, not independent trades.",
+            "The confirmation-strength measure refers to the original event edge even if a later micro-break was re-armed.",
+        ],
+    }
+
+
 def _chronological_stability(episodes: list[dict[str, Any]]) -> dict[str, Any]:
     """Fixed calendar split to expose regime instability; it does not train a filter."""
     split = datetime(2026, 12, 11, tzinfo=timezone.utc)
@@ -403,6 +493,11 @@ def _selected_episode_rows(
                 "prior_4h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "4h"),
                 "prior_24h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "24h"),
                 "confirmation_overshoot_vs_original_1m_edge_range_units": _initial_edge_overshoot_range_units(broad),
+                "major_move_quality_profile": {
+                    "period": _fixed_calendar_period(broad),
+                    "prior_24h_range_position_bucket": _range_position_bucket(broad, "24h"),
+                    "confirmation_overshoot_bucket": _initial_edge_overshoot_bucket(broad),
+                },
                 "execution_outcomes": {
                     f"{multiple:g}x": next(
                         (
@@ -557,7 +652,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -616,6 +711,7 @@ def build_reversal_quality_report(
         "joint_feature_diagnostics": joint_diagnostics,
         "directional_range_position_by_side": directional_range_position_diagnostics,
         "confirmed_initial_edge_overshoot_by_side": initial_edge_overshoot_diagnostics,
+        "major_move_quality_interaction": _major_move_quality_interaction(confirmed),
         "chronological_stability": chronological_stability,
         "selected_episode_cross_check": selected_rows,
         "interpretation_limits": [
