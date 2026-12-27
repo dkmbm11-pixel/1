@@ -239,6 +239,13 @@ def simulate_confirmed_trade(
         result.update({"outcome": "INSUFFICIENT_CONTIGUOUS_1M_STOP_BUFFER_HISTORY"})
         return result
 
+    if data_cutoff_ms is not None and entry_time_ms > int(data_cutoff_ms):
+        result.update({
+            "outcome": "ENTRY_AFTER_DATA_CUTOFF",
+            "observation_cutoff_time_ms": int(data_cutoff_ms),
+        })
+        return result
+
     entry_bar = one_by_open.get(entry_time_ms)
     if entry_bar is None:
         result.update({"outcome": "MISSING_NEXT_1M_ENTRY_BAR"})
@@ -274,9 +281,6 @@ def simulate_confirmed_trade(
         "observation_cutoff_time_ms": data_cutoff_ms,
         "observation_end_exclusive_ms": observed_end,
     })
-    if data_cutoff_ms is not None and entry_time_ms > int(data_cutoff_ms):
-        result.update({"outcome": "ENTRY_AFTER_DATA_CUTOFF"})
-        return result
     if not path or int(path[0]["open_time_ms"]) != entry_time_ms:
         result.update({"outcome": "MISSING_NEXT_1M_ENTRY_BAR"})
         return result
