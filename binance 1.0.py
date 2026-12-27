@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Binance 1.0
-Binance Spot + USD-M Futures REST metrics with CoinGlass Liquidation Heatmap only.
-The existing BTC structure, reversal, continuation and Sideway Breakout engine is retained.
-No metric OCR is used in this variant; CoinGlass is used only for 24H/3D/7D Key Levels.
+Binance Spot + USD-M Futures REST metrics and historical OHLC only.
+The BTC structure, reversal, continuation and breakout engines use Binance data.
+CoinGlass Heatmap and Key Liquidation Levels are not collected, stored or used.
 """
 from __future__ import annotations
 
@@ -103,7 +103,6 @@ try:
         record_analysis_snapshot,
         read_ohlcv_range,
         read_historical_metric_context,
-        read_key_liquidation_snapshots,
         inspect_database_inventory,
         restore_database_range,
         sync_monthly_databases,
@@ -117,7 +116,7 @@ except (ModuleNotFoundError, ImportError) as import_error:
         isinstance(import_error, ImportError)
         and any(
             name in str(import_error)
-            for name in ("DATABASE_REPOSITORY", "read_key_liquidation_snapshots", "inspect_database_inventory")
+            for name in ("DATABASE_REPOSITORY", "purge_legacy_liquidation_storage", "inspect_database_inventory")
         )
     )
     if not (missing_module or missing_new_database_api):
@@ -138,7 +137,7 @@ except (ModuleNotFoundError, ImportError) as import_error:
         required_database_markers = (
             b"class MonthlyMarketDatabase",
             b"def record_analysis_snapshot",
-            b"def read_key_liquidation_snapshots",
+            b"def purge_legacy_liquidation_storage",
             b"def inspect_database_inventory",
             b"def restore_database_range",
             b"def sync_monthly_databases",
@@ -159,7 +158,6 @@ except (ModuleNotFoundError, ImportError) as import_error:
             "record_analysis_snapshot",
             "read_ohlcv_range",
             "read_historical_metric_context",
-            "read_key_liquidation_snapshots",
             "inspect_database_inventory",
             "restore_database_range",
             "sync_monthly_databases",
@@ -172,7 +170,6 @@ except (ModuleNotFoundError, ImportError) as import_error:
         record_analysis_snapshot = database_module.record_analysis_snapshot
         read_ohlcv_range = database_module.read_ohlcv_range
         read_historical_metric_context = database_module.read_historical_metric_context
-        read_key_liquidation_snapshots = database_module.read_key_liquidation_snapshots
         inspect_database_inventory = database_module.inspect_database_inventory
         restore_database_range = database_module.restore_database_range
         sync_monthly_databases = database_module.sync_monthly_databases
@@ -308,9 +305,7 @@ def _vision_archive_cache_status():
 APP_VERSION = "1.0"
 APP_NAME = "Binance 1.0"
 CHART_URL = "https://www.coinglass.com/legend/qnXuVckQ"
-LIQUIDATION_URL = "https://www.coinglass.com/LiquidationHeatMap/BTC"
 CHART_WINDOW_MARKER = "CG_LEGEND_CHART_MONITOR_2215"
-LIQUIDATION_WINDOW_MARKER = "CG_BTC_KEY_LIQUIDATION_LEVELS_2217"
 ROOT_DIR = Path(__file__).resolve().parent
 PROFILE_DIR = ROOT_DIR / "binance_browser_profile"
 LIQUIDATION_PROFILE_DIR = ROOT_DIR / "binance_heatmap_profile"
@@ -329,7 +324,6 @@ DEFAULT_AUTO_INTERVAL_MINUTES = 5
 MIN_AUTO_INTERVAL_MINUTES = 1
 MAX_AUTO_INTERVAL_MINUTES = 1440
 KEY_LEVELS_REGION_FILE = ROOT_DIR / "binance_key_levels_region.json"
-LIQUIDATION_RANGES = (("24 hour", "24h"), ("3 day", "3d"), ("1 week", "7d"))
 STARTUP_AUTO_OPEN_DELAY_MS = 3000  # Delay between Chart window creation and Liquidation window creation.
 CONFIG_FILE = ROOT_DIR / "binance_metric_config.json"
 LEGACY_MAPPING_BACKUP_FILE = ROOT_DIR / "binance_retired_mapping_backup.json"
@@ -443,47 +437,6 @@ def source_revision_identity(app_path=None, git_sha=None):
     }
 
 
-def summarize_key_liquidation_observation_timing(snapshots):
-    """Describe actual capture cadence by Range without interpolating observations."""
-    result = {}
-    rows = [item for item in (snapshots or []) if isinstance(item, dict)]
-    for code in ("24h", "3d", "7d"):
-        stamps = []
-        for item in rows:
-            if str(item.get("range_code") or "").lower() != code:
-                continue
-            try:
-                stamp = int(item.get("captured_at_ms") or item.get("observed_at_ms") or 0)
-            except (TypeError, ValueError, OverflowError):
-                continue
-            if stamp > 0:
-                stamps.append(stamp)
-        unique_stamps = sorted(set(stamps))
-        intervals = sorted(
-            current - previous
-            for previous, current in zip(unique_stamps, unique_stamps[1:])
-            if current > previous
-        )
-        if intervals:
-            mid = len(intervals) // 2
-            median_interval = (
-                intervals[mid] if len(intervals) % 2
-                else (intervals[mid - 1] + intervals[mid]) // 2
-            )
-        else:
-            median_interval = None
-        result[code] = {
-            "observation_count": len(stamps),
-            "unique_observation_times": len(unique_stamps),
-            "first_observed_at_ms": unique_stamps[0] if unique_stamps else None,
-            "last_observed_at_ms": unique_stamps[-1] if unique_stamps else None,
-            "interval_count": len(intervals),
-            "median_interval_ms": median_interval,
-            "max_interval_ms": max(intervals) if intervals else None,
-            "status": "OBSERVATION_TIMING_AVAILABLE" if unique_stamps else "NO_OBSERVATIONS",
-        }
-    return result
-
 def backup_retired_indicator_mappings(saved_rows, backup_path=None):
     """Persist retired indicator mappings once, without changing the active config."""
     backup_path = Path(backup_path or LEGACY_MAPPING_BACKUP_FILE)
@@ -550,38 +503,6 @@ def reversal_plan_quality_note(item):
     return "Chất lượng kế hoạch chưa được xác nhận; không coi là Entry."
 
 
-def heatmap_range_validation_message(failures):
-    """Build the blocking popup for a missing/closed Heatmap tab or invalid Range."""
-    expected_by_code = {"24H": "24 hour", "3D": "3 day", "7D": "1 week"}
-    lines = [
-        "ANALYZE đã dừng vì tab/Range CoinGlass Heatmap không hợp lệ hoặc không khả dụng.",
-        "Tool không refresh tab nào, không dùng dữ liệu Heatmap cũ/sai và không tạo báo cáo mới.",
-        "",
-        "Range bắt buộc: tab 24H = 24 hour · tab 3D = 3 day · tab 7D = 1 week.",
-    ]
-    for failure in failures or []:
-        code = str(failure.get("range_code") or "UNKNOWN").upper()
-        expected = failure.get("expected_range_label") or expected_by_code.get(code, "không xác định")
-        detected = failure.get("detected_range_label")
-        failure_type = str(failure.get("failure_type") or "").upper()
-        error = str(failure.get("error") or "").strip()
-        if failure_type == "RANGE_TAB_MISSING":
-            detail = "tab bị thiếu hoặc đã đóng"
-        elif detected is not None:
-            detail = f"đang là {detected}"
-        elif error:
-            detail = error
-        else:
-            detail = f"đang là {detected or 'không đọc được'}"
-        lines.append(f"• {code}: {detail} · yêu cầu {expected}")
-    lines += [
-        "",
-        "Mở lại tab Heatmap bị thiếu/đóng hoặc chọn đúng Range thủ công trên từng tab.",
-        "Sau đó bấm ANALYZE lại. Cửa sổ Chromium vẫn mở để bạn sửa lựa chọn nếu còn hoạt động.",
-    ]
-    return "\n".join(lines)
-
-
 def compose_full_report_text(summary_text, engine_report_text) -> str:
     """Join the BTC Decision Summary and full Analysis Engine report in copy order."""
     sections = []
@@ -606,7 +527,7 @@ def summarize_v2_tp1_quality(entry_decision) -> str:
     selected = decision.get("selected") or {}
     plan = selected.get("plan") or {} if isinstance(selected, dict) else {}
     parts = [
-        "TP1 POLICY · Entry requires a 1H/4H/1D swing or verified liquidation target; "
+        "TP1 POLICY · Entry requires a qualifying 1H/4H/1D swing target; "
         "fixed-R fallback is WATCH_ONLY and never grants Entry; minimum effective RR=1.50R."
     ]
     if fallback_only_count:
@@ -2571,7 +2492,7 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
             "pre_reversal_alert_scope": "SEPARATE_INTRADAY_15M_EARLY_WARNING_NOT_ADDED",
             "decision_code": "WAIT_DAILY_CONTEXT",
             "decision_label": "CHƯA ĐỦ DỮ LIỆU DAILY / SWING",
-            "next_action": "Cần Daily structure hoặc active swing leg đủ rõ; không suy diễn xu hướng từ Heatmap.",
+            "next_action": "Cần Daily structure hoặc active swing leg đủ rõ; không suy diễn xu hướng từ dữ liệu ngoài Binance.",
             "trend_evidence": [],
             "reversal_evidence": ["Chưa có hướng Daily/active leg đủ điều kiện để định lượng rủi ro đảo chiều."],
             "score_note": "Điểm là thước đo bằng chứng, không phải xác suất.",
@@ -2915,7 +2836,7 @@ def build_trend_reversal_assessment(daily_swing, major_reversal=None):
         "next_action": next_action,
         "trend_evidence": trend_evidence[:8],
         "reversal_evidence": reversal_evidence[:8],
-        "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất; Heatmap proximity đơn lẻ không cộng Reversal Risk.",
+        "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất; không có thành phần Heatmap.",
     }
 
 
@@ -3911,7 +3832,7 @@ class BinanceMetricDataProvider:
             "values": values,
             "errors": errors,
             "flow_calculation_note": (
-                "CVD là period-flow proxy theo base asset từ nến 1m đã đóng, không phải anchored cumulative CVD của CoinGlass. "
+                "CVD là period-flow proxy theo base asset từ nến 1m đã đóng, không phải anchored cumulative CVD. "
                 "Spot Taker Delta dùng quote asset (USDT); Futures Taker Delta dùng buyVol-sellVol (BTC)."
             ),
             "fetch_duration_ms": round((time.perf_counter() - started) * 1000, 1),
@@ -3919,7 +3840,7 @@ class BinanceMetricDataProvider:
 
 
 class BTCAnalysisEngine:
-    """Rule-based BTC analysis for 15 active CoinGlass metrics + 24H/3D/7D Key Levels.
+    """Rule-based BTC analysis for active Binance API metrics and closed Binance OHLC.
 
     Separates data quality, directional flow, positioning risk and liquidation targets.
     Scores are rule-confluence rankings, NOT probabilities or trade recommendations.
@@ -3941,17 +3862,10 @@ class BTCAnalysisEngine:
         "spot_cvd_4h": 300, "open_interest_delta_4h": 300,
         "open_interest_4h": 300, "funding_4h": 15,
     }
-    MAX_LIQUIDATION_AGE_MIN = 60
-    MAX_SAMPLE_SPREAD_MIN = 45  # Applied only to the 24H/3D/7D CoinGlass capture-time spread.
     # Groups with less than a 10% weighted edge are reported as MIXED, not Lean.
     MIXED_DIRECTIONAL_EDGE_PCT = 10.0
     # A liquidity zone must fit entirely inside the same 0.30% band used for
     # cross-range overlap checks. This prevents transitive chaining of distant levels.
-    CONFLUENCE_EPS_PCT = 0.30
-    ZONE_MAX_GAP_PCT = CONFLUENCE_EPS_PCT
-    ZONE_MAX_SPAN_PCT = CONFLUENCE_EPS_PCT
-    NEAR_LIQUIDITY_ALERT_PCT = 0.50  # Alert when a major/confluent pool is within 0.5% of BTC.
-    NEAR_LIQUIDITY_WATCH_PCT = 1.00  # Keep the next level visible as a watch candidate.
     # One setup remains eligible for four CLOSED 15M candles, including its event candle.
     MAX_REVERSAL_EVENT_LIFETIME_BARS = 4
     NUMERIC_STATUSES = {"PARSED", "PARSED_COLOR", "MULTI_VALUE"}
@@ -3970,51 +3884,23 @@ class BTCAnalysisEngine:
         "open_interest_delta_4h": 180,
     }
 
-    @staticmethod
-    def _range_label_audit_passed(payload, range_code):
-        """Accept Heatmap levels only when the correct visible Range was verified at ANALYZE time."""
-        if not isinstance(payload, dict):
-            return False
-        expected = {code: label for label, code in LIQUIDATION_RANGES}.get(str(range_code or "").lower())
-        return bool(
-            expected
-            and payload.get("range_label_validation") == "VERIFIED_AT_ANALYSIS"
-            and payload.get("expected_range_label") == expected
-            and payload.get("detected_range_label") == expected
-        )
-
-    @staticmethod
-    def _coordinate_audit_passed(status, matched_rows, dom_rows, parsed_rows):
-        """Accept legacy ROI MATCH and screenshot-free DOM_VALIDATED with exact row parity."""
-        try:
-            matched_rows, dom_rows, parsed_rows = int(matched_rows), int(dom_rows), int(parsed_rows)
-        except (TypeError, ValueError, OverflowError):
-            return False
-        return (
-            str(status or "").upper() in {"MATCH", "DOM_VALIDATED"}
-            and dom_rows > 0
-            and matched_rows == dom_rows == parsed_rows
-        )
-
     @classmethod
-    def _timing_quality_audit(cls, metric_observation_spread_minutes, range_capture_spread_minutes):
-        """Metric timestamps span different candle cadences; only range-capture spread gates quality."""
+    def _timing_quality_audit(cls, metric_observation_spread_minutes):
+        """Different Binance metric cadences are diagnostic only, never a Heatmap gate."""
         try:
-            metric_spread = (float(metric_observation_spread_minutes)
-                             if metric_observation_spread_minutes is not None else None)
+            metric_spread = (
+                float(metric_observation_spread_minutes)
+                if metric_observation_spread_minutes is not None else None
+            )
         except (TypeError, ValueError, OverflowError):
             metric_spread = None
-        try:
-            range_spread = (float(range_capture_spread_minutes)
-                            if range_capture_spread_minutes is not None else None)
-        except (TypeError, ValueError, OverflowError):
-            range_spread = None
         return {
-            "metric_observation_spread_minutes": round(metric_spread, 1) if metric_spread is not None else None,
-            "range_capture_spread_minutes": round(range_spread, 1) if range_spread is not None else None,
+            "metric_observation_spread_minutes": (
+                round(metric_spread, 1) if metric_spread is not None else None
+            ),
             "metric_observation_spread_is_diagnostic": True,
-            "warning": bool(range_spread is not None and range_spread > cls.MAX_SAMPLE_SPREAD_MIN),
-            "warning_basis": "COINGLASS_RANGE_CAPTURE_SPREAD_ONLY",
+            "warning": False,
+            "warning_basis": "BINANCE_METRIC_TIMESTAMP_SPREAD_DIAGNOSTIC_ONLY",
         }
 
     METRIC_NAMES = {
@@ -4720,329 +4606,16 @@ class BTCAnalysisEngine:
         return f"${value:,.1f}" if value < 100000 else f"${value:,.0f}"
 
     @classmethod
-    def _parse_level_row(cls, row, code, btc_price):
-        side = str(row.get("side", "UNKNOWN")).upper().strip()
-        price_raw = row.get("price") or row.get("price_display")
-        distance_raw = row.get("distance_pct") or row.get("distance_display")
-        value_raw = row.get("value_display") or row.get("value")
-        pt, dt, vt = cls._num_tokens(price_raw), cls._num_tokens(distance_raw), cls._num_tokens(value_raw)
-        price = pt[0]["number"] if len(pt) == 1 else None
-        distance = dt[0]["number"] if len(dt) == 1 else None
-        value = vt[0]["number"] if len(vt) == 1 else None
-        if price is None:
-            return None
-        derived_side = "SHORT" if btc_price is not None and price > btc_price else ("LONG" if btc_price is not None and price < btc_price else "UNKNOWN")
-        if side not in ("SHORT", "LONG"):
-            side = derived_side
-        mismatch = bool(derived_side in ("SHORT", "LONG") and side in ("SHORT", "LONG") and side != derived_side)
-        source_distance = distance
-        source_distance_display = distance_raw or (f"{source_distance:+.2f}%" if source_distance is not None else "")
-        # One ANALYZE run uses exactly one BTC Price reference for every Key Level
-        # and every liquidity zone. Preserve the source percentage for audit only.
-        if btc_price is not None and math.isfinite(float(btc_price)) and float(btc_price) > 0:
-            distance = (price / float(btc_price) - 1.0) * 100.0
-        row_coord = str(row.get("coordinate_status", "")).upper()
-        complete = bool(side in ("SHORT", "LONG") and value is not None and distance is not None and not mismatch)
+    def _liquidation_map(cls, btc_price=None):
+        """External CoinGlass data is retired; return an empty compatibility structure."""
         return {
-            "side": side, "price": price, "price_display": row.get("price_display") or str(price),
-            "value_display": value_raw or "", "value_num": value, "distance_pct": distance,
-            "source_distance_pct": source_distance, "source_distance_display": source_distance_display,
-            "distance_display": f"{distance:+.2f}%" if distance is not None else source_distance_display,
-            "coordinate_status": row_coord or "NOT MAPPED", "range": code,
-            "row_complete": complete, "side_price_mismatch": mismatch,
-            "raw_row": row.get("raw_row", ""),
-        }
-
-    @classmethod
-    def _cluster_levels(cls, levels, btc_price):
-        """Create compact price bands. Both adjacent gap and total band spread are capped at 0.30%.
-
-        The total-span cap prevents transitive clustering (A near B, B near C) from
-        merging A and C when the overall zone is too wide. No USD values are summed.
-        """
-        zones = []
-        for side in ("SHORT", "LONG"):
-            # A liquidation pool is a forward target only while it remains on the
-            # appropriate side of the current BTC price. Crossed levels stay in the
-            # per-range audit table but are not ranked as future magnets.
-            rows = sorted([
-                x for x in levels
-                if x.get("side") == side and x.get("price") is not None
-                and (btc_price is None or (side == "SHORT" and x["price"] > btc_price)
-                     or (side == "LONG" and x["price"] < btc_price))
-            ], key=lambda x: x["price"])
-            groups, current = [], []
-            for item in rows:
-                if not current:
-                    current = [item]; continue
-                prev = current[-1]
-                gap = (item["price"] - prev["price"]) / max(prev["price"], 1) * 100.0
-                span = (item["price"] - current[0]["price"]) / max(current[0]["price"], 1) * 100.0
-                if gap <= cls.ZONE_MAX_GAP_PCT and span <= cls.ZONE_MAX_SPAN_PCT:
-                    current.append(item)
-                else:
-                    groups.append(current); current = [item]
-            if current: groups.append(current)
-            for group in groups:
-                prices = [x["price"] for x in group]
-                low, high = min(prices), max(prices)
-                center = sorted(prices)[len(prices)//2] if len(prices) % 2 else (sorted(prices)[len(prices)//2-1] + sorted(prices)[len(prices)//2]) / 2
-                near_edge = low if side == "SHORT" else high
-                signed_dist = ((near_edge / btc_price) - 1.0) * 100.0 if btc_price else None
-                range_codes = sorted(set(x["range"] for x in group), key=lambda x: ("24h", "3d", "7d").index(x))
-                value_by_range = {}
-                for code in range_codes:
-                    vals = [x["value_num"] for x in group if x["range"] == code and x.get("value_num") is not None]
-                    if vals: value_by_range[code] = max(vals)
-                strongest = max(group, key=lambda x: x.get("value_num") or 0)
-                zones.append({
-                    "side": side, "min_price": round(low, 2), "max_price": round(high, 2),
-                    "center_price": round(center, 2), "nearest_edge_price": round(near_edge, 2),
-                    "distance_pct": round(signed_dist, 3) if signed_dist is not None else None,
-                    "distance_abs_pct": abs(signed_dist) if signed_dist is not None else None,
-                    "span_pct": round((high-low)/max(low, 1)*100, 3),
-                "cluster_tolerance_pct": cls.ZONE_MAX_SPAN_PCT,
-                    "ranges": range_codes, "range_count": len(range_codes), "row_count": len(group),
-                    "value_by_range": value_by_range,
-                    "max_value_num": max(value_by_range.values()) if value_by_range else None,
-                    "max_value_display": strongest.get("value_display"),
-                    "strongest_level_price": strongest.get("price"),
-                    "levels": group,
-                })
-        # Within each source range, normalize levels to that range's visible maximum.
-        max_by_range = {}
-        for code in ("24h", "3d", "7d"):
-            vals = [x.get("value_num") for x in levels if x.get("range") == code and x.get("value_num") is not None]
-            max_by_range[code] = max(vals) if vals else None
-        for zone in zones:
-            relative_scores = []
-            for code in zone["ranges"]:
-                val = zone["value_by_range"].get(code)
-                ceiling = max_by_range.get(code)
-                if val is not None and ceiling and ceiling > 0:
-                    relative_scores.append(min(1.0, max(0.0, val / ceiling)))
-            strength = sum(relative_scores)/len(relative_scores) if relative_scores else 0.0
-            coverage = zone["range_count"] / 3.0
-            density = min(1.0, max(0.0, (zone["row_count"]-1)/4.0))
-            dist = zone.get("distance_abs_pct")
-            proximity = math.exp(-dist/5.0) if dist is not None else 0.0
-            verified_ranges = len({x["range"] for x in zone["levels"] if x.get("range_verified")})
-            verification = verified_ranges / max(1, zone["range_count"])
-            zone["verified_range_count"] = verified_ranges
-            score = 30*coverage + 25*strength + 15*density + 20*proximity + 10*verification
-            zone["score"] = round(score, 1)
-            zone["score_components"] = {"timeframe_coverage": round(30*coverage,1), "relative_value_strength": round(25*strength,1),
-                                        "level_density": round(15*density,1), "proximity": round(20*proximity,1),
-                                        "data_coverage": round(10*verification,1)}
-            zone["confluence_label"] = "3 KHUNG" if zone["range_count"] == 3 else ("2 KHUNG" if zone["range_count"] == 2 else "1 KHUNG")
-        zones.sort(key=lambda z: (z["side"], z.get("distance_abs_pct") if z.get("distance_abs_pct") is not None else 999, -z["score"]))
-        return zones
-
-    @classmethod
-    def _exact_overlap_clusters(cls, levels):
-        found = []
-        for side in ("SHORT", "LONG"):
-            rows = sorted([x for x in levels if x.get("side") == side], key=lambda x: x["price"])
-            used = set()
-            for i, seed in enumerate(rows):
-                if i in used: continue
-                group = [seed]; used.add(i)
-                for j in range(i+1, len(rows)):
-                    candidate = rows[j]
-                    if abs(candidate["price"]-seed["price"])/max(seed["price"],1)*100 <= cls.CONFLUENCE_EPS_PCT:
-                        group.append(candidate); used.add(j)
-                ranges = sorted(set(x["range"] for x in group), key=lambda x:("24h","3d","7d").index(x))
-                if len(ranges) >= 2:
-                    found.append({"side":side,"price":round(sum(x["price"] for x in group)/len(group),2),
-                                  "min_price":min(x["price"] for x in group),"max_price":max(x["price"] for x in group),
-                                  "ranges":ranges,"count":len(group)})
-        found.sort(key=lambda x:(-len(x["ranges"]),-x["count"],x["price"]))
-        return found
-
-    @classmethod
-    def _liquidation_map(cls, liquidation_results, btc_price):
-        per_range, all_levels, range_timestamps = {}, [], []
-        now = datetime.now().astimezone()
-        def as_int(value, default=0):
-            try: return int(value)
-            except Exception: return default
-        for label, code in (("24H","24h"),("3D","3d"),("7D","7d")):
-            payload = liquidation_results.get(code) or {}
-            stamp = cls._timestamp(payload.get("captured_at_local"))
-            age = max(0.0,(now-stamp.astimezone()).total_seconds()/60.0) if stamp else None
-            fresh = stamp is not None and age is not None and age <= cls.MAX_LIQUIDATION_AGE_MIN
-            if stamp: range_timestamps.append(stamp)
-            levels = payload.get("levels") or []
-            normalized = [x for x in (cls._parse_level_row(row, code, btc_price) for row in levels) if x]
-            dom_check = payload.get("dom_validation")
-            coord = dom_check or payload.get("coordinate_match") or {}
-            coord_state = str(coord.get("status","NOT MAPPED")).upper()
-            matched = as_int(coord.get("valid_row_count", coord.get("matched_rows",0)))
-            dom = as_int(coord.get("row_count", coord.get("dom_rows",len(levels))))
-            ocr = as_int(coord.get("ocr_rows",len(payload.get("coordinate_ocr_rows") or [])))
-            dom_validated = bool(dom_check and coord_state == "DOM_VALIDATED"
-                                 and matched == dom == len(levels) and dom > 0)
-            legacy_coord_full = bool(not dom_check and coord_state == "MATCH"
-                                     and dom > 0 and matched == dom == len(levels))
-            coord_full = bool(dom_validated or legacy_coord_full)
-            range_label_verified = cls._range_label_audit_passed(payload, code)
-            refresh = payload.get("refresh") or {}
-            refresh_clicked = bool(refresh.get("clicked"))
-            if not refresh:
-                refresh_clicked = str(payload.get("refresh_verification"," ")).upper() in ("VERIFIED","CLICKED_STABLE_PANEL_TIMESTAMP_UNCHANGED")
-            usable = [x for x in normalized if x.get("row_complete")]
-            sides = {x.get("side") for x in usable}
-            rows_usable = bool(usable and {"SHORT","LONG"}.issubset(sides))
-            dom_gate = (dom_validated if dom_check is not None else True)
-            eligible = bool(fresh and range_label_verified and refresh_clicked and rows_usable and dom_gate)
-            # A wrong/unverified Range can point to a completely different liquidity horizon.
-            # Keep raw rows for audit, but never let them enter zones, targets or scoring.
-            analysis_rows = usable if fresh and range_label_verified else []
-            for analysis_row in analysis_rows:
-                analysis_row["range_verified"] = bool(eligible)
-                analysis_row["range_fresh"] = bool(fresh)
-            reasons = []
-            if not fresh: reasons.append("STALE" if stamp else "AGE_UNKNOWN")
-            if not range_label_verified: reasons.append("RANGE_LABEL_UNVERIFIED")
-            if not refresh_clicked: reasons.append("REFRESH_NOT_CONFIRMED")
-            if not rows_usable: reasons.append("ROWS_INCOMPLETE")
-            if dom_check is not None and not dom_validated: reasons.append("DOM_VALIDATION_FAILED")
-            if eligible: validation = "READY" if len(usable)==len(normalized) else f"PARTIAL_ROWS_USED:{len(usable)}/{len(normalized)}"
-            else: validation = ",".join(reasons) or "CHECK"
-            short = [x for x in analysis_rows if x["side"]=="SHORT" and (btc_price is None or x["price"]>btc_price)]
-            long = [x for x in analysis_rows if x["side"]=="LONG" and (btc_price is None or x["price"]<btc_price)]
-            short.sort(key=lambda x:abs(x["distance_pct"]) if x["distance_pct"] is not None else abs(x["price"]-(btc_price or x["price"])))
-            long.sort(key=lambda x:abs(x["distance_pct"]) if x["distance_pct"] is not None else abs(x["price"]-(btc_price or x["price"])))
-            strongest_short = max(short,key=lambda x:x.get("value_num") if x.get("value_num") is not None else -1,default=None)
-            strongest_long = max(long,key=lambda x:x.get("value_num") if x.get("value_num") is not None else -1,default=None)
-            per_range[code] = {
-                "label":label,"freshness":"FRESH" if fresh else ("STALE" if stamp else "AGE_UNKNOWN"),
-                "age_minutes":round(age,1) if age is not None else None,"row_count":len(levels),
-                "usable_row_count":len(analysis_rows),
-                "coordinate_status":"DOM_VALIDATED" if dom_validated else ("MATCH" if legacy_coord_full else coord_state),
-                "coordinate_matched_rows":matched,"coordinate_dom_rows":dom,"coordinate_ocr_rows":ocr,
-                "dom_validation_status":coord_state if dom_check is not None else "LEGACY_OCR_AUDIT",
-                "range_label_verified":range_label_verified,
-                "range_label_validation":payload.get("range_label_validation"),
-                "expected_range_label":payload.get("expected_range_label"),
-                "detected_range_label":payload.get("detected_range_label"),
-                "refresh_confirmed":refresh_clicked,"rows_complete":bool(normalized and all(x["row_complete"] for x in normalized)),
-                "side_price_mismatch_rows":sum(1 for x in normalized if x.get("side_price_mismatch")),
-                "analysis_eligible":eligible,"validation_status":validation,
-                "nearest_short":short[0] if short else None,"nearest_long":long[0] if long else None,
-                "strongest_short":strongest_short,"strongest_long":strongest_long,
-                "raw_rows":normalized,"analysis_rows":analysis_rows,
-            }
-            all_levels.extend(analysis_rows)
-        range_spread = ((max(range_timestamps)-min(range_timestamps)).total_seconds()/60.0 if len(range_timestamps)==3 else None)
-        zones = cls._cluster_levels(all_levels, btc_price)
-        overlap = cls._exact_overlap_clusters(all_levels)
-        short_zones = sorted([z for z in zones if z["side"]=="SHORT"],key=lambda z:(z.get("distance_abs_pct") if z.get("distance_abs_pct") is not None else 999,-z["score"]))
-        long_zones = sorted([z for z in zones if z["side"]=="LONG"],key=lambda z:(z.get("distance_abs_pct") if z.get("distance_abs_pct") is not None else 999,-z["score"]))
-        return {
-            "per_range":per_range,"zones":zones,"short_zones":short_zones,"long_zones":long_zones,
-            "nearest_short_zones":short_zones[:3],"nearest_long_zones":long_zones[:3],
-            "strongest_short_zones":sorted([z for z in zones if z["side"]=="SHORT"],key=lambda z:-z["score"])[:3],
-            "strongest_long_zones":sorted([z for z in zones if z["side"]=="LONG"],key=lambda z:-z["score"])[:3],
-            "overlap_clusters":overlap[:12],"sample_spread_minutes":round(range_spread,1) if range_spread is not None else None,
-            "eligible_range_count":sum(1 for x in per_range.values() if x["analysis_eligible"]),
-            "fresh_range_count":sum(1 for x in per_range.values() if x["freshness"]=="FRESH" and x["usable_row_count"]>0),
-            "total_usable_levels":len(all_levels),
-            "scoring_note":"Zone score is a relative rule ranking, not a probability; cross-window liquidation values are not summed.",
-        }
-
-    @classmethod
-    def _near_liquidity_watch(cls, price, liquidation):
-        """Flag high-confluence liquidation pools near the current BTC price.
-
-        This is an attention alert, not a directional signal: a LONG pool below
-        price can lead to either a bullish sweep/reclaim or bearish breakdown;
-        a SHORT pool above price can lead to either bearish rejection or bullish
-        breakout/acceptance.
-        """
-        if price is None or not math.isfinite(float(price)) or float(price) <= 0:
-            return {
-                "state": "NO_PRICE", "threshold_pct": cls.NEAR_LIQUIDITY_ALERT_PCT,
-                "watch_threshold_pct": cls.NEAR_LIQUIDITY_WATCH_PCT,
-                "near_zones": [], "watch_zones": [],
-                "message": "Chưa có BTC Price hợp lệ để tính khoảng cách tới cụm thanh khoản.",
-            }
-
-        candidates = []
-        for side, key in (("LONG", "long_zones"), ("SHORT", "short_zones")):
-            for zone in (liquidation.get(key) or []):
-                try:
-                    lo = float(zone.get("min_price"))
-                    hi = float(zone.get("max_price"))
-                    edge = float(zone.get("nearest_edge_price") or (hi if side == "LONG" else lo))
-                    score = float(zone.get("score") or 0.0)
-                    range_count = int(zone.get("range_count") or len(zone.get("ranges") or []))
-                except (TypeError, ValueError):
-                    continue
-                # Only surface major pools: cross-window confluence or a strong
-                # relative score. A single weak row must not create noisy alerts.
-                major = range_count >= 2 or score >= 60.0
-                if not major:
-                    continue
-                # Keep only forward pools on the correct side of current price.
-                if side == "LONG" and not edge < float(price):
-                    continue
-                if side == "SHORT" and not edge > float(price):
-                    continue
-                distance = abs((edge / float(price) - 1.0) * 100.0)
-                item = {
-                    "side": side,
-                    "min_price": round(lo, 2), "max_price": round(hi, 2),
-                    "nearest_edge_price": round(edge, 2),
-                    "distance_pct": round(distance, 3),
-                    "range_count": range_count,
-                    "ranges": list(zone.get("ranges") or []),
-                    "score": round(score, 1),
-                    "max_value_display": zone.get("max_value_display"),
-                    "confluence_label": zone.get("confluence_label") or f"{range_count} RANGE(S)",
-                    "sweep_scenario": (
-                        "LONG pool below: nếu quét xuống rồi reclaim và có CHoCH tăng 15M, theo dõi Long; "
-                        "nếu đóng dưới pool và retest thất bại, theo dõi Short tiếp diễn."
-                    ) if side == "LONG" else (
-                        "SHORT pool above: nếu quét lên rồi bị từ chối và có CHoCH giảm 15M, theo dõi Short; "
-                        "nếu đóng trên pool và retest giữ được, theo dõi Long tiếp diễn."
-                    ),
-                }
-                candidates.append(item)
-
-        candidates.sort(key=lambda item: (item["distance_pct"], -item["score"]))
-        near = [item for item in candidates if item["distance_pct"] <= cls.NEAR_LIQUIDITY_ALERT_PCT]
-        watch = [item for item in candidates if item["distance_pct"] <= cls.NEAR_LIQUIDITY_WATCH_PCT]
-        if near:
-            state = "NEAR_LIQUIDITY"
-            descriptions = [
-                f"{item['side']} pool {cls._fmt_price(item['min_price'])}–{cls._fmt_price(item['max_price'])} "
-                f"({item['distance_pct']:.2f}%, {item['confluence_label']})"
-                for item in near[:2]
-            ]
-            scenario_text = near[0].get("sweep_scenario") or "Chờ phản ứng giá và xác nhận dòng tiền."
-            message = "NEAR LIQUIDITY · " + " | ".join(descriptions) + " · " + scenario_text
-        elif watch:
-            state = "WATCHING"
-            item = watch[0]
-            message = (f"WATCHING · cụm {item['side']} gần nhất {cls._fmt_price(item['min_price'])}–"
-                       f"{cls._fmt_price(item['max_price'])}, cách {item['distance_pct']:.2f}% "
-                       f"({item['confluence_label']}); chưa vào ngưỡng cảnh báo 0.50%.")
-        elif candidates:
-            state = "CLEAR"
-            item = candidates[0]
-            message = (f"Chưa có cụm hội tụ trong 1.00%; cụm gần nhất {item['side']} cách "
-                       f"{item['distance_pct']:.2f}%.")
-        else:
-            state = "NO_QUALIFYING_ZONE"
-            message = "Chưa có cụm thanh khoản hội tụ đủ điều kiện để Near Liquidity Watch."
-        return {
-            "state": state,
-            "threshold_pct": cls.NEAR_LIQUIDITY_ALERT_PCT,
-            "watch_threshold_pct": cls.NEAR_LIQUIDITY_WATCH_PCT,
-            "near_zones": near,
-            "watch_zones": watch[:4],
-            "message": message,
+            "per_range": {}, "zones": [], "short_zones": [], "long_zones": [],
+            "nearest_short_zones": [], "nearest_long_zones": [],
+            "strongest_short_zones": [], "strongest_long_zones": [],
+            "overlap_clusters": [], "sample_spread_minutes": None,
+            "eligible_range_count": 0, "fresh_range_count": 0,
+            "total_usable_levels": 0,
+            "scoring_note": "External Heatmap/Key Liquidation inputs are disabled.",
         }
 
     @classmethod
@@ -5050,7 +4623,7 @@ class BTCAnalysisEngine:
         return group.get("direction")
 
     @classmethod
-    def analyze(cls, indicators, liquidation_results, ohlc_data=None):
+    def analyze(cls, indicators, ohlc_data=None):
         # Ignore the retired 4H Order Book Depth even when an older config/report supplies it.
         active_rows = [row for row in indicators if row.get("id") not in RETIRED_INDICATOR_IDS]
         rows_by_id = {row.get("id"):row for row in active_rows}
@@ -5095,8 +4668,7 @@ class BTCAnalysisEngine:
         ohlc_context["chart_price_snapshot"] = price
         price_sync = cls._price_sync_context(price_metric, ohlc_context)
         ohlc_context["price_sync"] = price_sync
-        liq = cls._liquidation_map(liquidation_results or {},price)
-        near_liquidity_watch = cls._near_liquidity_watch(price, liq)
+        liq = cls._liquidation_map(price)
         oi = by_id["open_interest_delta_1h"]
         oi_state = oi.get("direction") if oi.get("status") in cls.DIRECTIONAL_STATUSES and oi.get("freshness")=="FRESH" else None
         oi_15m = by_id["open_interest_delta_15m"]
@@ -5261,18 +4833,17 @@ class BTCAnalysisEngine:
         parsed_numeric = sum(1 for m in metrics if m.get("status") in cls.DIRECTIONAL_STATUSES and m.get("value") is not None)
         expected_metric_count = len(cls.METRIC_NAMES)
         stale_count = sum(1 for m in metrics if m.get("freshness")=="STALE" or m.get("status")=="STALE")
-        ranges_ok = liq["eligible_range_count"]
         flow_core_ready = price_fresh and spot["available_count"]>=2 and futures["available_count"]>=2
         metric_captured_times = [cls._timestamp(m.get("captured_at")) for m in metrics if m.get("captured_at")]
         metric_captured_times = [x for x in metric_captured_times if x]
         # Diagnostic only: 15m/1h/4h observations naturally sit on different interval boundaries.
         sample_spread = ((max(metric_captured_times)-min(metric_captured_times)).total_seconds()/60.0
                          if len(metric_captured_times)>=2 else None)
-        range_spread = liq.get("sample_spread_minutes")
-        timing_audit = cls._timing_quality_audit(sample_spread, range_spread)
-        timing_bad = timing_audit["warning"]
+        range_spread = None
+        timing_audit = cls._timing_quality_audit(sample_spread)
+        timing_bad = False
         if not price_fresh or (spot["available_count"]==0 and futures["available_count"]==0): data_quality="INCOMPLETE"
-        elif flow_core_ready and numeric_fresh == len(metrics) and ranges_ok == 3 and not timing_bad: data_quality="READY"
+        elif flow_core_ready and numeric_fresh == len(metrics) and not timing_bad: data_quality="READY"
         else: data_quality="PARTIAL"
 
         cross_metric_issues = cls.cross_metric_check_issues(active_rows)
@@ -5290,32 +4861,16 @@ class BTCAnalysisEngine:
             if m.get("status") not in cls.DIRECTIONAL_STATUSES or m.get("value") is None or m.get("freshness")!="FRESH":
                 reason=m.get("status") if (m.get("status") not in cls.DIRECTIONAL_STATUSES or m.get("value") is None) else m.get("freshness")
                 metric_issues.append(f"{m['name']} ({reason})")
-        range_issues=[]
-        coordinate_issues=[]
+        range_issues = []
+        coordinate_issues = []
         coordinate_audit_ok = True
-        for code in ("24h","3d","7d"):
-            r=liq["per_range"][code]
-            if not r["analysis_eligible"]:
-                range_issues.append(f"Key Levels {r['label']} ({r['validation_status']})")
-            coord_ok = cls._coordinate_audit_passed(
-                r.get("coordinate_status"),
-                r.get("coordinate_matched_rows", 0),
-                r.get("coordinate_dom_rows", 0),
-                r.get("row_count", 0),
-            )
-            if not coord_ok:
-                coordinate_audit_ok = False
-                coordinate_issues.append(
-                    f"Key Levels {r['label']} coordinate audit {r.get('coordinate_status')} "
-                    f"{r.get('coordinate_matched_rows', 0)}/{r.get('coordinate_dom_rows', 0)}"
-                )
         for metric_id, issue in cross_metric_issues.items():
             metric_issues.append(f"{cls.METRIC_NAMES.get(metric_id, metric_id)} ({issue})")
-        missing=metric_issues+range_issues+coordinate_issues
+        missing=metric_issues
         if timing_bad: missing.append("Thời gian các mẫu quá cách nhau; hạ độ tin cậy")
-        data_complete = bool(numeric_fresh == expected_metric_count and ranges_ok == 3)
-        data_validated = bool(data_complete and not metric_issues and not range_issues
-                              and not coordinate_issues and not timing_bad and not cross_metric_issues)
+        data_complete = bool(numeric_fresh == expected_metric_count)
+        data_validated = bool(data_complete and not metric_issues
+                              and not timing_bad and not cross_metric_issues)
         completeness_state = "DATA_COMPLETE" if data_complete else "DATA_INCOMPLETE"
         validation_state = "DATA_VALIDATED" if data_validated else "DATA_WARNING"
 
@@ -5399,7 +4954,7 @@ class BTCAnalysisEngine:
             alt = "Chưa có kịch bản đối lập ưu tiên; chờ dòng tiền hai nhóm giảm xung đột."
         else:
             primary = (f"Chưa đủ đồng thuận dòng tiền để chọn hướng. Vùng thanh khoản gần nhất phía trên {cls._zone_text(liq['nearest_short_zones'][0] if liq['nearest_short_zones'] else None)}; phía dưới {cls._zone_text(liq['nearest_long_zones'][0] if liq['nearest_long_zones'] else None)}.")
-            alt = "Chờ bổ sung CVD/Taker fresh và xác nhận lại ba khung Key Levels."
+            alt = "Chờ bổ sung CVD/Taker fresh và xác nhận lại cấu trúc OHLC."
 
         if data_quality=="INCOMPLETE": stage="WAIT_CORE_DATA"
         elif bias=="CONFLICT": stage="WAIT_FLOW_CONFLICT"
@@ -5412,8 +4967,8 @@ class BTCAnalysisEngine:
         result={
             "schema_version":"2.16","app_version":APP_VERSION,"rules_version":cls.RULES_VERSION,
             "created_at_local":datetime.now().astimezone().isoformat(timespec="milliseconds"),
-            "source":{"instrument":"BTC","market_scope":"Coin","chart_url":CHART_URL,"liquidation_model":"Model 2 (user-selected; not independently verified by this capture app)",
-                      "ranges":["24H","3D","7D"],"indicators_expected":expected_metric_count,
+            "source":{"instrument":"BTC","market_scope":"Coin","chart_url":CHART_URL,
+                       "indicators_expected":expected_metric_count,
                       "retired_indicators": sorted(RETIRED_INDICATOR_IDS)},
             "data_quality":{"status":data_quality,"raw_indicators":sum(1 for m in metrics if m.get("raw")),
                             "parsed_indicators":parsed_numeric,"fresh_parsed_indicators":numeric_fresh,
@@ -5422,21 +4977,17 @@ class BTCAnalysisEngine:
                             "fresh_metrics":numeric_fresh,"expected_metrics":expected_metric_count,
                             "fresh_context_only_indicators":0,
                             "expected_indicators":expected_metric_count,"stale_indicators":stale_count,
-                            "fresh_liquidation_ranges":liq["fresh_range_count"],"verified_liquidation_ranges":ranges_ok,
-                            "missing_or_ambiguous":missing,"metric_issues":metric_issues,"context_only_metrics":context_only_metrics,"range_issues":range_issues,
+                             "missing_or_ambiguous":missing,"metric_issues":metric_issues,"context_only_metrics":context_only_metrics,
                             "cross_metric_issues":cross_metric_issues,
                             "data_complete":data_complete,"data_validated":data_validated,
                             "completeness_state":completeness_state,"validation_state":validation_state,
-                            "coordinate_audit_ok":coordinate_audit_ok,
-                            "coordinate_issues":coordinate_issues,
                             "spot_flow_coverage_pct":spot["coverage_pct"],"futures_flow_coverage_pct":futures["coverage_pct"],
                             "flow_groups_complete":spot["complete"] and futures["complete"],
                             "sample_spread_minutes":round(sample_spread,1) if sample_spread is not None else None,
-                            "liquidation_sample_spread_minutes":range_spread,
                             "sample_spread_warning":bool(timing_bad),
                             "metric_observation_spread_is_diagnostic":True,
                             "timing_audit":timing_audit,
-                            "analysis_gate_note":"Directional flow is not hard-blocked by missing non-core indicators or one unverified Key Levels range; quality and confidence are shown separately."},
+                            "analysis_gate_note":"Data completeness and validation use Binance metrics and closed Binance OHLC only; no external Heatmap or Key Liquidation inputs are required."},
             "btc_price":price,
             "flow":{"bias":bias,"preliminary_bias":candidate,"confluence":alignment,"stage":stage,
                     "spot":spot,"futures":futures,"directional_flow_agrees":aligned,
@@ -5481,7 +5032,6 @@ class BTCAnalysisEngine:
                            "order_book_depth_ratio_1h_tilt":ob_ratio_tilt,
                            "orderbook_supports_bias":orderbook_supports},
             "liquidation":liq,
-            "near_liquidity_watch":near_liquidity_watch,
             "scenarios":{"primary":primary,"alternative":alt,
                           "entry_status":trade_setup.get("status"),
                           "structure_status":trade_setup.get("structure_status")},
@@ -5503,22 +5053,22 @@ class BTCAnalysisEngine:
                 "OI expansion/contraction is participation and risk context only; it contributes zero points to the directional Flow score because OI alone does not identify the initiating side.",
                 "Top Trader ratios and Funding are positioning/crowding context, not standalone directional signals.",
                 "Order Book Depth and Bid/Ask Delta are not part of the active reversal score; passive liquidity can be cancelled and overlaps with executed flow data.",
-                "Liquidation zones combine price-nearby Key Levels; values across 24H/3D/7D are not added because windows overlap.",
-                "Zone score ranks multi-range confluence, relative displayed value, density, proximity and data coverage; it is not probability.",
+                
+                
                 "Fresh parsed coverage counts only one usable numeric value per indicator; dual-color values without an identified primary value remain MULTI_VALUE and do not inflate directional coverage.",
-                "Coordinate MATCH/CHECK is audit metadata; complete fresh DOM rows are not discarded solely due to OCR coordinate mismatch.",
+                
                 "OHLC and live execution ticker are fetched from Binance USD-M Futures BTCUSDT public endpoints (no API key); only closed 15m/1H/4H candles are used.",
                 "Price synchronization uses capture timestamps and a fresh Binance ticker; live-vs-last-closed-15m numeric deviation is not a source-mismatch gate because the quote and candle close represent different times.",
                 "Confirmed flow requires Spot >=2/4 with Spot CVD 1H or 4H aligned, and Futures >=2/3 with Futures CVD 1H aligned; price structure and risk gates remain separate.",
-                "Pre-Reversal Alert is independent of trend bias: it ranks proximity to major liquidity/swing zones plus closed-candle rejection, body contraction, flow divergence and OI context; it is a watch alert, not an Entry or probability.",
+                "Pre-Reversal Alert is independent of trend bias: it ranks swing-zone proximity plus closed-candle rejection, body contraction, flow divergence and OI context; it is a watch alert, not an Entry or probability.",
                 "Absorption/Exhaustion are directional OHLC + signed-flow proxies; Taker has no retained historical magnitude baseline, so labels are candidate evidence, not direct order-flow absorption measurements. Sweep/Reclaim or CHoCH and the Daily gate remain mandatory before Entry.",
                 "Spring/UTAD labels are candidate-like sweep/reclaim patterns, not claims of a complete Wyckoff accumulation/distribution structure.",
                 "Reversal scanner remains independent of trend bias: 15m sweep/reclaim or CHoCH can publish an early retest zone; confirmed entry additionally requires aligned 1H structure, 4H non-opposition and fresh Spot+Futures flow support.",
-                "Prediction Radar adds separate Major Reversal and Pre-Breakout watches from closed 15M/1H/4H candles, verified Coin liquidity zones and fresh flow/OI context; it never grants Entry/SL/TP.",
+                "Prediction Radar adds separate Major Reversal and Pre-Breakout watches from closed 15M/1H/4H candles, swing structure and fresh Binance flow/OI context; it never grants Entry/SL/TP.",
                 "Major Reversal Radar ranks proximity, closed-candle rejection/exhaustion, flow participation, OI and positioning context; scores are not probabilities.",
                 "Breakout Radar evaluates independent 24/48/72 closed 1H rolling ranges; it selects the shortest qualified compression window, reports all available windows, and requires matching edge pressure plus Spot/Futures flow for directional pre-alerts. 4H is context, not a delay gate.",
                 "Prediction Radar levels are observation triggers and hypothesis invalidations only; the structural Entry/SL/TP gates remain unchanged.",
-                "Liquidity levels are targets only; a conditional Entry is not an executed order and must be revalidated at trigger time.",
+                "Swing levels are contextual targets only; a conditional Entry is not an executed order and must be revalidated at trigger time.",
             ]}
         legacy_entry_decision = resolve_trade_entry_candidates(
             result.get("trade_setup"), result.get("reversal_setups")
@@ -5556,10 +5106,6 @@ class BTCAnalysisEngine:
                 "candles": v2_frames,
                 "flow": {"spot": spot_direction_map, "futures": futures_direction_map},
                 "metrics": metrics,
-                "liquidation": {
-                    "long_zones": liq.get("long_zones") or liq.get("nearest_long_zones") or [],
-                    "short_zones": liq.get("short_zones") or liq.get("nearest_short_zones") or [],
-                },
             })
             result["decision_engine_v2"] = v2_result
             result["decision_engine_authority"] = "V2"
@@ -6384,155 +5930,34 @@ class BTCAnalysisEngine:
         return result
 
     @classmethod
-    def _pre_alerts_without_ohlc(cls, price, liquidation, metrics, block_reason):
-        """Build conservative CoinGlass-only observation/alert watches when OHLC is unavailable.
-
-        This path intentionally uses the captured Binance chart price, verified liquidation
-        zones and fresh parsed Spot/Futures/OI metrics. It NEVER infers wick rejection,
-        absorption, exhaustion, Sweep, CHoCH or an Entry without valid closed candle data.
-        It preserves location/flow warnings when the OHLC fetch itself is unavailable.
-        """
-        price_value = float(price) if price is not None else None
-        metric_map = {m.get("id"): m for m in (metrics or []) if isinstance(m, dict)}
-
-        def direction(metric_id):
-            item = metric_map.get(metric_id) or {}
-            if item.get("freshness") != "FRESH" or item.get("status") not in cls.DIRECTIONAL_STATUSES:
-                return None
-            return item.get("direction")
-
-        spot_ids = ("spot_cvd_15m", "spot_cvd_1h", "spot_cvd_4h", "spot_taker_delta_15m")
-        futures_ids = ("futures_cvd_15m", "futures_cvd_1h", "futures_taker_delta_15m")
-        spot = {key: direction(key) for key in spot_ids}
-        futures = {key: direction(key) for key in futures_ids}
-        oi_15m = direction("open_interest_delta_15m")
-        long_zones = list((liquidation or {}).get("long_zones") or (liquidation or {}).get("nearest_long_zones") or [])
-        short_zones = list((liquidation or {}).get("short_zones") or (liquidation or {}).get("nearest_short_zones") or [])
-
+    def _pre_alerts_without_ohlc(cls, price, liquidation=None, metrics=None, block_reason="OHLC_UNAVAILABLE"):
+        """Without closed Binance candles, do not infer a location or create an external-liquidity watch."""
         def build(side):
-            zones = long_zones if side == "LONG" else short_zones
-            candidates = []
-            if price_value is not None and price_value > 0:
-                for zone in zones:
-                    # Do not promote unverified coordinates into a PRE-ALERT.
-                    # A fresh row is not sufficient if the CoinGlass ROI audit failed.
-                    if int(zone.get("verified_range_count") or 0) <= 0:
-                        continue
-                    lo, hi = zone.get("min_price"), zone.get("max_price")
-                    if lo is None or hi is None:
-                        continue
-                    lo, hi = sorted((float(lo), float(hi)))
-                    # A future magnet must remain on its expected side of the live price.
-                    if side == "LONG":
-                        if lo > price_value:
-                            continue
-                        edge = min(hi, price_value)
-                        dist = max(0.0, (price_value-edge) / price_value * 100.0)
-                    else:
-                        if hi < price_value:
-                            continue
-                        edge = max(lo, price_value)
-                        dist = max(0.0, (edge-price_value) / price_value * 100.0)
-                    if dist <= 1.50:
-                        candidates.append((dist, edge, zone))
-            if not candidates:
-                return {
-                    "state": "WAIT_LOCATION", "side": side, "level": None,
-                    "level_source": "COINGLASS_LIQUIDATION_ONLY", "distance_pct": None,
-                    "score": 0, "absorption": None, "exhaustion": None,
-                    "rejection": None, "candle_evidence_available": False,
-                    "spring_utad_watch": None, "evidence": [block_reason,
-                        "Không có cụm thanh khoản cùng phía trong phạm vi 1.50% để tạo cảnh báo."],
-                    "message": "Chưa có vị trí thanh khoản phù hợp; Entry vẫn bị khóa.",
-                }
-            distance, level, zone = min(candidates, key=lambda x: x[0])
-            coverage = int(zone.get("range_count") or len(zone.get("ranges") or []) or 1)
-            zone_score = float(zone.get("score") or 0)
-            flow_context = classify_pre_reversal_flow_context(
-                side, {"spot": spot, "futures": futures},
-                price_rejection=False, price_exhaustion=False,
-            )
-            # Without closed OHLC there can be flow disagreement/context, but never
-            # price-confirmed reversal divergence or candle/absorption evidence.
-            divergence = False
-            evidence = [f"Giá CoinGlass cách cụm thanh khoản {distance:.2f}%"]
-            if coverage >= 3:
-                evidence.append("Heatmap hội tụ 3 khung")
-            elif coverage == 2:
-                evidence.append("Heatmap hội tụ 2 khung")
-            if zone_score >= 70:
-                evidence.append(f"Zone score {zone_score:.0f}/100")
-            if flow_context["state"] == "FLOW_DISAGREEMENT":
-                evidence.append(
-                    f"FLOW DISAGREEMENT: Spot {flow_context['venue_bias']['spot']} vs Futures "
-                    f"{flow_context['venue_bias']['futures']}; không phải Reversal Divergence."
-                )
-            else:
-                evidence.append(
-                    f"Flow context {flow_context['state']}; chưa có nến đóng nên không xác nhận phân kỳ đảo chiều."
-                )
-            if oi_15m == "CONTRACTING":
-                evidence.append("OI Delta 15m co lại; chưa xác định bên đóng vị thế")
-            elif oi_15m == "EXPANDING":
-                evidence.append("OI Delta 15m mở rộng; chưa xác định bên mở vị thế")
-            evidence.append(block_reason)
-            evidence.append("Không có OHLC cùng nền giá: không kết luận wick, absorption, exhaustion, Sweep hay CHoCH.")
-            approach_score = (35 if distance <= .50 else 27 if distance <= .75 else
-                              18 if distance <= 1.00 else 8)
-            if coverage >= 3:
-                approach_score += 15
-            elif coverage == 2:
-                approach_score += 10
-            if zone_score >= 70:
-                approach_score += 5
-            # Flow disagreement and OI are descriptive only in this fallback path.
-            # No OHLC means no reversal-flow points and no directional OI points.
-            flow_context_score = 0
-            reversal_evidence_score = 0
-            score = min(55, approach_score)
-            if distance <= 1.00:
-                state = "OBSERVATION_ZONE"
-            else:
-                state = "WATCHING"
-            display_label = cls._pre_alert_display_label({"state": state})
             return {
-                "state": state, "classification": state, "side": side,
-                "level": round(float(level), 2),
-                "level_source": "COINGLASS_LIQUIDATION_ONLY",
-                "distance_pct": round(distance, 3), "score": score,
-                "approach_score": min(100, approach_score),
-                "reversal_evidence_score": reversal_evidence_score,
-                "flow_context_score": min(100, flow_context_score),
-                "score_type": "SEPARATED_APPROACH_ONLY_NO_CANDLE_OR_REVERSAL_FLOW_POINTS",
+                "state": "WAIT_OHLC", "classification": "WAIT_OHLC", "side": side,
+                "level": None, "level_source": "NONE", "distance_pct": None, "score": 0,
                 "absorption": None, "exhaustion": None, "rejection": None,
                 "candle_evidence_available": False, "spring_utad_watch": None,
-                "confluence_ranges": list(zone.get("ranges") or []),
-                "confluence_count": coverage, "evidence": evidence,
-                "flow_divergence": False,
-                "flow_disagreement": bool(flow_context["venue_disagreement"]),
-                "flow_context_state": flow_context["state"],
-                "flow_venue_bias": dict(flow_context["venue_bias"]),
-                "oi_15m_state": oi_15m,
-                "message": (f"{display_label} {side}: vùng thanh khoản CoinGlass "
-                            f"{cls._fmt_price(level)} cách giá {distance:.2f}% · "
-                            f"approach {approach_score}/55 · flow {flow_context_score}/10; "
-                            "chưa có bằng chứng nến đảo chiều, chưa phải Entry."),
-                "score_note": "Fallback không có OHLC: chỉ chấm vị trí. Flow disagreement và OI chỉ là bối cảnh, không cộng điểm đảo chiều; không phải xác suất.",
+                "evidence": [
+                    str(block_reason),
+                    "Không sử dụng Heatmap/Key Liquidation; cần nến Binance đã đóng để đánh giá cấu trúc và vị trí.",
+                ],
+                "message": "Chờ OHLC Binance đã đóng; không tạo cảnh báo vị trí khi thiếu dữ liệu nến.",
+                "score_note": "No OHLC, no location-only alert. External Heatmap/Key Liquidation inputs are disabled.",
             }
-
         return {"LONG": build("LONG"), "SHORT": build("SHORT")}
 
     @classmethod
     def _set_pre_alert_only_mode(cls, result, status, entry_status, reason, price, liquidation, metrics):
-        """Set explicit non-entry state while preserving CoinGlass-only observation/pre-alert zones."""
+        """Set a no-entry state when valid closed Binance OHLC is unavailable."""
         pre_alerts = cls._pre_alerts_without_ohlc(price, liquidation, metrics, reason)
         for side in ("LONG", "SHORT"):
             result[side] = {
                 "status": "WAIT_ENTRY_VALIDATION", "lifecycle": "WAIT_SETUP",
                 "signal": None, "level": pre_alerts[side].get("level"),
                 "early": None, "confirmed": None,
-                "reason": ("Observation Zone / Pre-Alert vẫn hoạt động từ chart/Heatmap; không xác nhận Sweep/CHoCH/Entry "
-                           "khi OHLC thiếu hoặc không hợp lệ."),
+                "reason": ("Không có OHLC Binance hợp lệ; không tạo Observation Zone/Heatmap Pre-Alert "
+                           "và không xác nhận Sweep/CHoCH/Entry."),
             }
         result.update(
             prediction_radar=cls._build_prediction_radar([], [], [], price, [], [], {}, {}, []),
@@ -6549,12 +5974,12 @@ class BTCAnalysisEngine:
                     "side": None, "role": "NONE", "score": 0,
                     "distance_to_next_action_pct": None, "next_action": "WAIT_ENTRY_VALIDATION"},
                 "ranking": [], "watch_only": [], "conflicting_setups": False,
-                "conflict_text": "Không tạo setup Entry khi OHLC thiếu/lệch; Observation Zone / Pre-Alert CoinGlass được hiển thị riêng.",
+                "conflict_text": "Không tạo setup Entry hoặc cảnh báo vị trí khi thiếu OHLC Binance hợp lệ.",
                 "nearest_pre_alert": cls._nearest_pre_alert(pre_alerts),
                 "expiry_policy": f"Event age window {cls.MAX_REVERSAL_EVENT_LIFETIME_BARS}: event candle age 0; ages 0–{cls.MAX_REVERSAL_EVENT_LIFETIME_BARS-1} eligible; age {cls.MAX_REVERSAL_EVENT_LIFETIME_BARS} EXPIRED",
             },
             active_directions=[], conflicting_setups=False,
-            reason=reason + " Observation Zone / Pre-Alert CoinGlass vẫn hoạt động; CHoCH/Sweep candle và Entry chính thức bị khóa.",
+            reason=reason + " Heatmap không được sử dụng; CHoCH/Sweep candle và Entry chính thức bị khóa.",
         )
         return result
 
@@ -8974,7 +8399,7 @@ class BTCAnalysisEngine:
             score = min(100, sum(components.values()))
             evidence = [f"{loc['source']} {cls._fmt_price(level)} · cách {dist:.2f}%"]
             if loc["coverage"] >= 2:
-                evidence.append(f"Coin Heatmap hội tụ {loc['coverage']} khung")
+                evidence.append(f"Swing-zone confluence {loc['coverage']} source(s)")
             if rejection:
                 evidence.append("Nến 15M đã đóng có wick rejection gần vùng")
             if exhaustion:
@@ -9062,7 +8487,7 @@ class BTCAnalysisEngine:
                         "futures_opposing_votes": futures_opp_count,
                     },
                     "structure_4h": s4h.get("state"), "entry_permission": "NEVER_FROM_RADAR",
-                    "invalidation_note": "Mức vô hiệu hóa cố định ngoài biên swing/Heatmap; KHÔNG phải Stop Loss.",
+                    "invalidation_note": "Mức vô hiệu hóa cố định ngoài biên swing; KHÔNG phải Stop Loss.",
                     "score_note": "Điểm xếp hạng bằng chứng, không phải xác suất."}
 
         rev_long, rev_short = reversal_side("LONG"), reversal_side("SHORT")
@@ -9434,7 +8859,7 @@ class BTCAnalysisEngine:
             "state": "WAIT_DATA", "side": None, "level": None, "level_source": None,
             "distance_pct": None, "score": 0, "absorption": False, "exhaustion": False,
             "spring_utad_watch": None, "evidence": [],
-            "message": "Chờ OHLC 15M/1H/4H và Key Levels hợp lệ.",
+            "message": "Chờ OHLC 15M/1H/4H và xác nhận cấu trúc giá hợp lệ.",
         }
         result = {"LONG": dict(empty_side), "SHORT": dict(empty_side),
                   "pre_alerts": {"LONG": dict(empty_pre_alert), "SHORT": dict(empty_pre_alert)},
@@ -9444,21 +8869,21 @@ class BTCAnalysisEngine:
                   "fetched_at_local": (ohlc_data or {}).get("fetched_at_local"),
                   "data_status": "WAIT_OHLC"}
         if not ohlc_data or ohlc_data.get("status") != "READY":
-            block_reason = "OHLC không khả dụng; PRE-ALERT chỉ dùng CoinGlass price/Heatmap/metric. Entry và xác nhận cấu trúc bị khóa."
+            block_reason = "OHLC không khả dụng; PRE-ALERT chỉ dùng Binance price/metrics. Entry và xác nhận cấu trúc bị khóa."
             return cls._set_pre_alert_only_mode(
                 result, "PRE_ALERT_ONLY_OHLC_UNAVAILABLE", "WAIT_OHLC", block_reason,
                 price, liquidation, metrics)
 
         frames = ohlc_data.get("timeframes") or {}
         if any(not (frames.get(tf) or {}).get("candles") for tf in ("15m", "1h", "4h")):
-            block_reason = "Thiếu OHLC một trong ba khung 15M/1H/4H; PRE-ALERT chỉ dùng CoinGlass. Entry bị khóa."
+            block_reason = "Thiếu OHLC một trong ba khung 15M/1H/4H; PRE-ALERT chỉ dùng Binance metrics. Entry bị khóa."
             return cls._set_pre_alert_only_mode(
                 result, "PRE_ALERT_ONLY_OHLC_INCOMPLETE", "WAIT_OHLC_INCOMPLETE", block_reason,
                 price, liquidation, metrics)
         c15, c1h, c4h = (frames[tf]["candles"] for tf in ("15m", "1h", "4h"))
         c1d = (frames.get("1d") or {}).get("candles") or []
         if len(c15) < 40 or len(c1h) < 40 or len(c4h) < 40:
-            block_reason = "OHLC chưa đủ 40 nến mỗi khung; PRE-ALERT chỉ dùng CoinGlass. Entry bị khóa."
+            block_reason = "OHLC chưa đủ 40 nến mỗi khung; PRE-ALERT chỉ dùng Binance metrics. Entry bị khóa."
             return cls._set_pre_alert_only_mode(
                 result, "PRE_ALERT_ONLY_OHLC_WARMUP", "WAIT_OHLC_WARMUP", block_reason,
                 price, liquidation, metrics)
@@ -9681,9 +9106,9 @@ class BTCAnalysisEngine:
             else:
                 approach_score += 8; evidence.append(f"Giá cách vùng {distance:.2f}%")
             if is_liquidity and coverage >= 3:
-                approach_score += 15; evidence.append("Heatmap hội tụ 3 khung")
+                approach_score += 15; evidence.append("Historical external liquidity confluence 3 sources")
             elif is_liquidity and coverage == 2:
-                approach_score += 10; evidence.append("Heatmap hội tụ 2 khung")
+                approach_score += 10; evidence.append("Historical external liquidity confluence 2 sources")
             if zone_score >= 70:
                 approach_score += 5; evidence.append(f"Zone confluence score {zone_score:.0f}/100")
             # These are overlapping descriptions of one 15M candle/auction event.
@@ -10628,9 +10053,6 @@ class BTCAnalysisEngine:
             else:
                 share_text = ""
             return f"{g['state']} · Bull {g['bullish_count']} / Bear {g['bearish_count']} / Fresh {g['available_count']}/{g['total_count']} · coverage {g['coverage_pct']:.0f}%{share_text}"
-        def level_text(x):
-            if not x: return "—"
-            return f"{x.get('price_display','—')} · {x.get('value_display','—')} · {x.get('distance_display','—')}"
         sync = (report.get("ohlc_data_status") or {}).get("price_sync") or {}
         live_close_delta = sync.get("live_vs_last_closed_15m_pct")
         live_close_delta_text = f"{live_close_delta:+.3f}%" if live_close_delta is not None else "—"
@@ -10639,7 +10061,7 @@ class BTCAnalysisEngine:
         lines=[
             "BINANCE "+APP_VERSION+" · BTC ANALYSIS ENGINE",
             "Thời điểm phân tích: "+report["created_at_local"],
-            f"DATA QUALITY: {quality['status']} · {quality.get('completeness_state', 'DATA_INCOMPLETE')} / {quality.get('validation_state', 'DATA_WARNING')} · fresh metrics {quality.get('fresh_metrics', quality.get('fresh_directional_indicators', quality['fresh_parsed_indicators']))}/{quality.get('expected_metrics', quality.get('expected_indicators', EXPECTED_INDICATOR_COUNT))} · Key Levels verified {quality['verified_liquidation_ranges']}/3 · usable rows {liq['total_usable_levels']}",
+            f"DATA QUALITY: {quality['status']} · {quality.get('completeness_state', 'DATA_INCOMPLETE')} / {quality.get('validation_state', 'DATA_WARNING')} · fresh Binance metrics {quality.get('fresh_metrics', quality.get('fresh_directional_indicators', quality['fresh_parsed_indicators']))}/{quality.get('expected_metrics', quality.get('expected_indicators', EXPECTED_INDICATOR_COUNT))}",
             f"BTC Price (chart snapshot): {cls._fmt_price(report.get('btc_price'))}",
             (f"OHLC SYNC: {report.get('ohlc_data_status', {}).get('price_sync', {}).get('status', 'TIME_UNKNOWN')} · "
              f"capture→OHLC skew {report.get('ohlc_data_status', {}).get('price_sync', {}).get('capture_to_ohlc_skew_seconds') if report.get('ohlc_data_status', {}).get('price_sync', {}).get('capture_to_ohlc_skew_seconds') is not None else '—'}s"),
@@ -10673,7 +10095,6 @@ class BTCAnalysisEngine:
             f"Funding: {pos.get('funding_value') or '—'} · {pos.get('funding_level') or 'UNKNOWN'}",
             "Crowding risk: "+pos["crowding_risk"]+" · "+pos["crowding_interpretation"],
             "",
-            "3) KEY LIQUIDATION LEVELS BY RANGE · MODEL 2 / COIN",
         ]
         raw_audit_lines = [
             "", "1B) RAW METRICS AUDIT · ACTIVE METRICS",
@@ -10682,48 +10103,6 @@ class BTCAnalysisEngine:
         ]
         audit_insert_at = lines.index("2) DERIVATIVES / POSITIONING / RISK")
         lines[audit_insert_at:audit_insert_at] = raw_audit_lines
-        for code in ("24h","3d","7d"):
-            r=liq["per_range"][code]
-            lines.append(
-                f"{r['label']} [{r['freshness']} · {r['validation_status']} · "
-                f"Range label {r.get('range_label_validation') or 'UNVERIFIED'} · "
-                f"refresh {r['refresh_confirmed']} · coordinate audit "
-                f"{r['coordinate_status']} {r['coordinate_matched_rows']}/{r['coordinate_dom_rows']}]"
-            )
-            lines.append(f"  Nearest SHORT: {level_text(r['nearest_short'])} | Nearest LONG: {level_text(r['nearest_long'])}")
-            lines.append(f"  Strongest shown SHORT: {level_text(r['strongest_short'])} | LONG: {level_text(r['strongest_long'])}")
-            if r.get("side_price_mismatch_rows"):
-                lines.append(f"  WARNING: {r['side_price_mismatch_rows']} row(s) có side không cùng phía với BTC hiện tại; không dùng làm target phía trước.")
-        lines += ["", "4) LIQUIDITY ZONES / TARGET RANKING", "Phía trên giá – Short liquidation pools (candidate upward magnets):"]
-        if liq["nearest_short_zones"]:
-            for i,z in enumerate(liq["nearest_short_zones"],1): lines.append(f"  {i}. {cls._zone_text(z)} · ranges {','.join(x.upper() for x in z['ranges'])} · strongest shown {z.get('max_value_display') or '—'}")
-        else: lines.append("  Chưa có cụm Short hợp lệ.")
-        lines.append("Phía dưới giá – Long liquidation pools (candidate downward magnets):")
-        if liq["nearest_long_zones"]:
-            for i,z in enumerate(liq["nearest_long_zones"],1): lines.append(f"  {i}. {cls._zone_text(z)} · ranges {','.join(x.upper() for x in z['ranges'])} · strongest shown {z.get('max_value_display') or '—'}")
-        else: lines.append("  Chưa có cụm Long hợp lệ.")
-        lines.append("Strongest zones by relative score:")
-        for side, zones in (("SHORT",liq["strongest_short_zones"]),("LONG",liq["strongest_long_zones"])):
-            for z in zones[:2]: lines.append(f"  {side}: {cls._zone_text(z)} · {','.join(x.upper() for x in z['ranges'])}")
-        if liq["overlap_clusters"]:
-            lines.append("Exact cross-range overlaps (tolerance 0.30%):")
-            for c in liq["overlap_clusters"][:8]: lines.append(f"  {c['side']} {cls._fmt_price(c['min_price'])}–{cls._fmt_price(c['max_price'])} · {','.join(x.upper() for x in c['ranges'])} · {c['count']} rows")
-        else: lines.append("Exact overlap: chưa có mức giá trùng gần nhau giữa ít nhất hai Range.")
-        lines.append(f"Zone clustering: max adjacent gap và total spread đều ≤ {cls.ZONE_MAX_SPAN_PCT:.2f}%; không nối chuỗi vượt giới hạn.")
-        lines.append("Zone score = timeframe coverage + relative displayed value + density + proximity + data coverage; không phải xác suất.")
-        lines.append("Chỉ xếp làm mục tiêu tương lai các cụm SHORT còn nằm trên BTC và LONG còn nằm dưới BTC; mức đã bị giá vượt qua không được coi là nam châm phía trước.")
-        lines.append("Không cộng tổng value 24H + 3D + 7D vì các cửa sổ thời gian chồng lấn.")
-        lines.append(f"Key Levels: fresh ranges {liq['fresh_range_count']}/3 · verified {liq['eligible_range_count']}/3 · time spread {liq['sample_spread_minutes']} phút")
-        watch = report.get("near_liquidity_watch") or {}
-        lines += ["", "4B) NEAR LIQUIDITY WATCH",
-                  f"State: {watch.get('state', 'UNKNOWN')} · alert threshold {watch.get('threshold_pct', cls.NEAR_LIQUIDITY_ALERT_PCT):.2f}% · "
-                  f"watch threshold {watch.get('watch_threshold_pct', cls.NEAR_LIQUIDITY_WATCH_PCT):.2f}%",
-                  str(watch.get("message") or "Chưa có dữ liệu Near Liquidity Watch.")]
-        for item in (watch.get("near_zones") or watch.get("watch_zones") or [])[:4]:
-            lines.append(f"  {item['side']} {cls._fmt_price(item['min_price'])}–{cls._fmt_price(item['max_price'])} · "
-                         f"distance {item['distance_pct']:.2f}% · {item['confluence_label']} · score {item['score']}/100")
-            lines.append("    " + str(item.get("sweep_scenario") or "Chờ phản ứng giá và xác nhận dòng tiền."))
-        lines.append("Near Liquidity Watch chỉ cảnh báo giá đang gần cụm lớn; cần chờ Sweep/Reclaim hoặc Break/Retest và xác nhận CVD/Taker trước khi tạo Entry.")
         setup = report.get("trade_setup") or {}
         def px(value): return cls._fmt_price(value) if value is not None else "—"
         setup_lines = [
@@ -10866,13 +10245,13 @@ class BTCAnalysisEngine:
             f"REVERSAL RISK: {assessment.get('reversal_risk', 'UNAVAILABLE')} · "
             f"{assessment.get('reversal_side') or '—'} · "
             f"{assessment.get('reversal_risk_score', 0)}/100",
-            "REVERSAL RISK SCOPE: Daily swing/major-liquidity radar + 4H/1H structure + Daily flow context.",
+            "REVERSAL RISK SCOPE: Daily swing structure + 4H/1H structure + Daily flow context.",
             "INTRADAY PRE-REVERSAL SCOPE: 15M early-warning lane is separate and is NOT added to Daily Reversal Risk.",
             f"REVERSAL REFERENCE: {assessment.get('reversal_reference_direction', assessment.get('trend_direction', 'UNRESOLVED'))} · "
             f"BASIS {assessment.get('reversal_reference_basis', 'UNAVAILABLE')}",
             f"UNIFIED DECISION: {assessment.get('decision_label', 'WAIT')} · "
             f"{assessment.get('decision_code', 'WAIT')} · {assessment.get('next_action', '—')}",
-            "Trend Strength và Reversal Risk được chấm độc lập; score không phải xác suất. Heatmap proximity đơn lẻ không làm tăng Reversal Risk.",
+            "Trend Strength và Reversal Risk được chấm độc lập; score không phải xác suất. External Heatmap không được sử dụng trong Reversal Risk.",
         ])
         if assessment.get("trend_evidence"):
             lines.append("  TREND EVIDENCE: " + "; ".join(str(x) for x in assessment.get("trend_evidence")[:6]))
@@ -11090,7 +10469,7 @@ class BTCAnalysisEngine:
         if str(reversal.get("data_status", "")).startswith("PRE_ALERT_ONLY"):
             lines.append(
                 f"OBSERVATION / PRE-ALERT MODE: ACTIVE · Entry validation: {reversal.get('entry_validation_status', 'BLOCKED')} · "
-                "Cảnh báo chỉ dùng price/Heatmap/fresh metrics; candle rejection, absorption, exhaustion, Sweep/CHoCH và Entry không được suy diễn khi OHLC thiếu hoặc không hợp lệ."
+                "Cảnh báo chỉ dùng price và fresh Binance metrics; candle rejection, absorption, exhaustion, Sweep/CHoCH và Entry không được suy diễn khi OHLC thiếu hoặc không hợp lệ."
             )
         management = reversal.get("setup_management") or {}
         priority = management.get("active_setup_priority") or {}
@@ -11227,7 +10606,7 @@ class BTCAnalysisEngine:
                 "EARLY REVERSAL CANDIDATE độc lập Directional Flow Score và full swing CHoCH: cần vùng thanh khoản/swing được chạm, phản ứng nến 15M đã đóng, ngữ cảnh flow/OI và micro-range break; đây là candidate sớm, không phải xác nhận xu hướng lớn.",
                 "Micro trigger chỉ dùng để sàng lọc Early Candidate; thiếu OHLC 15M hợp lệ thì candidate bị khóa, Observation Zone vẫn hiển thị riêng. Total score gồm Approach + Candle Reversal Evidence + Flow Context; Early Candidate vẫn cần phản ứng nến 15M đã đóng + micro-range break + TP/RR hợp lệ, nên vùng gần thanh khoản không đồng nghĩa có Entry.",
                 "LAST_ELIGIBLE_BAR được hiển thị khi event age = 3 (ba nến 15M đã đóng sau nến sự kiện); setup hết hạn tại age = 4 nếu không có trigger/retest hợp lệ trước đó.",
-                "LEGACY BASELINE ONLY: RR fallback 1.5R/2.5R chỉ là mốc tham khảo, không cấp quyền Entry; V2 bắt buộc TP1 từ swing 1H/4H/1D hoặc liquidation target đã xác thực, fallback chỉ WATCH_ONLY.",
+                "LEGACY BASELINE ONLY: RR fallback 1.5R/2.5R chỉ là mốc tham khảo, không cấp quyền Entry; V2 bắt buộc TP1 từ swing 1H/4H/1D, fallback chỉ WATCH_ONLY.",
                       "", "7) CONDITIONAL SCENARIOS", "Ưu tiên: "+report["scenarios"]["primary"], "Đối lập: "+report["scenarios"]["alternative"],
                       "Entry/SL/TP là kế hoạch có điều kiện; không phải lệnh đã khớp. Nếu trạng thái WAIT_RETEST thì không đuổi giá; chờ giá quay lại vùng Entry.",
                       "", "8) DATA QUALITY / LIMITATIONS"])
@@ -11235,12 +10614,9 @@ class BTCAnalysisEngine:
         else: lines.append("Không phát hiện thiếu trường theo các rule đang bật.")
         lines += [
             f"Flow coverage: Spot {quality['spot_flow_coverage_pct']:.0f}% · Futures {quality['futures_flow_coverage_pct']:.0f}% · mixed-timeframe observation span {quality['sample_spread_minutes']} phút (diagnostic only; freshness checked per metric)",
-            f"Khoảng cách Key Levels được chuẩn hóa theo BTC Price phiên này ({cls._fmt_price(report.get('btc_price'))}); khoảng cách nguồn CoinGlass được giữ riêng trong JSON audit.",
-            "Coordinate CHECK không tự loại DOM row nếu giá/value/distance đọc đầy đủ; chỉ là metadata kiểm tra ROI.",
             "Signed metric: dấu trừ = âm; không có dấu trừ = dương. Hai số màu được giữ riêng, không tự chọn hoặc cộng.",
-            "Liquidity zones là vùng thanh khoản hiển thị, không đồng nghĩa lệnh thanh lý thực tế hay giá chắc chắn sẽ chạm.",
-            "Order Book Depth/Bid-Ask panels are excluded from the active reversal engine because passive liquidity can be cancelled and overlaps with executed flow.",
-            "OHLC chỉ dùng nến đã đóng từ Binance USD-M Futures BTCUSDT. Khi OHLC thiếu/không hợp lệ, PRE-ALERT vẫn chạy riêng từ chart price/Heatmap/fresh metrics; candle pattern và Entry chính thức bị khóa. Nếu chart snapshot và ticker mới đều stale/không có timestamp hợp lệ, Entry giữ WAIT_LIVE_PRICE_REVALIDATION.",
+                        "Order Book Depth/Bid-Ask panels are excluded from the active reversal engine because passive liquidity can be cancelled and overlaps with executed flow.",
+            "OHLC chỉ dùng nến đã đóng từ Binance USD-M Futures BTCUSDT. Khi OHLC thiếu/không hợp lệ, PRE-ALERT chỉ dùng chart price/fresh Binance metrics; candle pattern và Entry chính thức bị khóa. Nếu chart snapshot và ticker mới đều stale/không có timestamp hợp lệ, Entry giữ WAIT_LIVE_PRICE_REVALIDATION.",
         ]
         legacy_decision = report.get("legacy_entry_decision") or {}
         lines.append("")
@@ -11877,2352 +11253,6 @@ class BrowserWorker(threading.Thread):
           if (html) html.style.scrollBehavior = oldHtmlBehavior;
           if (body) body.style.scrollBehavior = oldBodyBehavior;
         }""", state)
-class LiquidationWorker(threading.Thread):
-    """Independent async Chromium profile for CoinGlass Key Liquidation Levels.
-
-    Three persistent Range tabs are refreshed concurrently. Once all panels stabilize,
-    viewport screenshots and DOM snapshots are requested concurrently, then audited
-    JSON/CSV/text files are written for each range. No paid API or Market Overview.
-    """
-    def __init__(self, events: queue.Queue):
-        super().__init__(daemon=True)
-        self.events = events
-        self.commands: queue.Queue = queue.Queue()
-        self.stop_event = threading.Event()
-        self.page = None
-        self.context = None
-        self.loop = None
-        self.range_pages = {}  # one persistent tab per Range: 24H / 3D / 7D
-        self.range_selection_status = {}
-        self.ocr_engine = None  # sequential UI/menu OCR on the Playwright owner thread
-        self.ocr_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="LiquidationOCR")
-        self._last_capture_timings_ms = {}
-
-    def send(self, command: str, data=None):
-        self.commands.put((command, data))
-
-    def request_stop(self):
-        """Stop workers and interrupt an in-progress Playwright navigation/capture."""
-        self.stop_event.set()
-        self.send("close")
-        loop, context = self.loop, self.context
-        if loop and context and loop.is_running():
-            try:
-                asyncio.run_coroutine_threadsafe(context.close(), loop)
-            except Exception:
-                pass
-
-    def run(self):
-        try:
-            asyncio.run(self._run_async())
-        except Exception as exc:
-            if not self.stop_event.is_set():
-                self.events.put(("liquidation_browser_error", f"{type(exc).__name__}: {exc}"))
-        finally:
-            self.loop = None
-            self.context = None
-            self.ocr_executor.shutdown(wait=True, cancel_futures=True)
-
-    async def _async_range_menu_snapshot(self, page):
-        """Read the exact CoinGlass menu labels: 24 hour, 3 day and 1 week."""
-        return await page.evaluate(r"""() => {
-          const aliases = new Map([
-            ['24 hour','24 hour'],['24 hours','24 hour'],['24h','24 hour'],['1 day','24 hour'],['1d','24 hour'],
-            ['3 day','3 day'],['3 days','3 day'],['3d','3 day'],
-            ['1 week','1 week'],['7 day','1 week'],['7 days','1 week'],['7d','1 week'],['1w','1 week']
-          ]);
-          const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
-          const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-            return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-              s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-          const matches=[];
-          for(const el of document.querySelectorAll('body *')){
-            if(!visible(el))continue;
-            const label=aliases.get(norm(el.innerText||el.textContent||''));
-            if(!label)continue;
-            let row=el;
-            for(let i=0;i<5&&row.parentElement;i++){
-              const r=row.getBoundingClientRect();
-              if(r.height>=22&&r.height<=64&&r.width>=65&&r.width<=460)break;
-              row=row.parentElement;
-            }
-            const r=row.getBoundingClientRect();
-            if(r.width<65||r.width>460||r.height<20||r.height>68)continue;
-            let selected=false,reason='';
-            for(let a=row,depth=0;a&&depth<5;a=a.parentElement,depth++){
-              const cls=String(a.className||'').toLowerCase();
-              const state=[a.getAttribute('aria-selected'),a.getAttribute('aria-checked'),a.getAttribute('data-state'),a.getAttribute('aria-current')]
-                .filter(Boolean).join(' ').toLowerCase();
-              if(/selected|active|checked|current|true/.test(state)||/selected|active|checked|is-current/.test(cls)){
-                selected=true;reason='attribute/class';break;
-              }
-            }
-            if(!selected){
-              const icons=[...row.querySelectorAll('svg,[data-icon],[class*=check],[aria-label*=check i]')];
-              if(icons.length){selected=true;reason='check-icon';}
-            }
-            if(!selected&&/[✓✔☑]/.test(row.innerText||row.textContent||'')){selected=true;reason='check-glyph';}
-            matches.push({label,selected,reason,text:norm(row.innerText||row.textContent||''),
-              x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),
-              role:row.getAttribute('role')||'',cls:String(row.className||'').slice(0,100)});
-          }
-          const unique=new Map();
-          for(const item of matches){
-            const key=item.label,prev=unique.get(key);
-            const popup=/menu|listbox|popover|dropdown/i.test(item.role+' '+item.cls);
-            const prevPopup=prev&&/menu|listbox|popover|dropdown/i.test((prev.role||'')+' '+(prev.cls||''));
-            const area=item.w*item.h,prevArea=prev?prev.w*prev.h:Infinity;
-            if(!prev||(popup&&!prevPopup)||(popup===prevPopup&&area<prevArea)||(item.selected&&!prev.selected))unique.set(key,item);
-          }
-          return [...unique.values()].sort((a,b)=>a.y-b.y||a.x-b.x);
-        }""");
-
-    async def _async_range_menu_is_open(self, page, menu=None):
-        """Require a real popup/menu signal; toolbar text alone is not proof the menu is open."""
-        menu = menu if menu is not None else await self._async_range_menu_snapshot(page)
-        labels = {item.get("label") for item in menu if item.get("label")}
-        semantic = [
-            item for item in menu
-            if re.search(
-                r"menu|listbox|popover|dropdown|menuitem|option|select-option",
-                str(item.get("role") or "") + " " + str(item.get("cls") or ""),
-                re.I,
-            )
-        ]
-        if len({item.get("label") for item in semantic}) >= 2:
-            return True
-
-        # Some CoinGlass builds expose menu rows as plain divs without menu/listbox roles
-        # or dropdown class names. A real Range popup still presents multiple same-column
-        # rows with matching dimensions; detect that layout from DOM geometry before OCR.
-        geometric = [
-            item for item in menu
-            if item.get("label")
-            and 65 <= float(item.get("w") or 0) <= 460
-            and 20 <= float(item.get("h") or 0) <= 68
-            and -10 <= float(item.get("y") or -9999) <= 700
-        ]
-        for anchor in geometric:
-            ax = float(anchor.get("x") or 0) + float(anchor.get("w") or 0) / 2
-            ay = float(anchor.get("y") or 0) + float(anchor.get("h") or 0) / 2
-            aw = float(anchor.get("w") or 0)
-            clustered = []
-            for item in geometric:
-                if item.get("label") == anchor.get("label"):
-                    continue
-                ix = float(item.get("x") or 0) + float(item.get("w") or 0) / 2
-                iy = float(item.get("y") or 0) + float(item.get("h") or 0) / 2
-                iw = float(item.get("w") or 0)
-                if abs(ix - ax) <= max(55.0, min(aw, iw) * 0.65) and 14.0 <= abs(iy - ay) <= 110.0:
-                    clustered.append(item)
-            if clustered:
-                return True
-
-        # CoinGlass sometimes paints the dropdown into a canvas or unlabelled popup.
-        # In that case, OCR confirms that multiple choices are actually visible together.
-        try:
-            lines, _debug = await self._async_ocr_viewport_lines(page, "range_menu_probe")
-            visual = [
-                line for line in lines
-                if self._canonical_range_text(line.get("text")) in {"24 hour", "3 day", "1 week"}
-                and line.get("cy", 9999) < 900
-            ]
-            visual_labels = {self._canonical_range_text(line.get("text")) for line in visual}
-            if len(visual_labels) >= 2:
-                ys = [float(line.get("cy", 0)) for line in visual]
-                xs = [float(line.get("cx", 0)) for line in visual]
-                if max(ys) - min(ys) <= 360 and max(xs) - min(xs) <= 620:
-                    return True
-        except Exception:
-            pass
-        # Do not treat labels found elsewhere in the document as an open dropdown.
-        return False
-
-    async def _async_read_display_range(self, page):
-        """Read the currently active Range chip from visible controls across the whole viewport."""
-        candidates = await page.evaluate(r"""() => {
-          const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
-          const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-            return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-              s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-          const selector='button,[role=button],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i],[class*=dropdown i]';
-          const out=[];
-          for(const el of document.querySelectorAll(selector)){
-            if(!visible(el))continue;
-            const r=el.getBoundingClientRect();
-            // Range is a toolbar control; ignore chart annotations, legends and lower-page text.
-            if(r.top < -10 || r.top > 420)continue;
-            const text=norm(el.innerText||el.textContent||'');
-            const aria=norm(el.getAttribute('aria-label')||'');
-            const title=norm(el.getAttribute('title')||'');
-            const cls=String(el.className||'').toLowerCase();
-            const combined=[text,aria,title].join(' ');
-            if(!/\brange\b|24\s*(?:hours?|h)\b|3\s*days?\b|1\s*week\b|7\s*days?\b/.test(combined) &&
-               !/range|dropdown|select/.test(cls))continue;
-            out.push({text,aria,title,cls,x:Math.round(r.x),y:Math.round(r.y),
-              w:Math.round(r.width),h:Math.round(r.height),area:Math.round(r.width*r.height)});
-          }
-          return out;
-        }""");
-        scored = []
-        for item in candidates or []:
-            raw = " ".join(str(item.get(key) or "") for key in ("text", "aria", "title"))
-            label = self._canonical_range_text(raw)
-            if not label:
-                continue
-            explicit = 0 if re.search(r"\brange\b", raw, re.I) else 1
-            scored.append((explicit, int(item.get("area") or 999999),
-                           int(item.get("y") or 999), int(item.get("x") or 999), label))
-        return sorted(scored)[0][-1] if scored else None
-
-    async def _async_wait_heatmap_ready(self, page, range_label, range_code,
-                                          timeout_ms=60000):
-        """Wait for the Heatmap page load; Range labels are intentionally not inspected."""
-        try:
-            await page.wait_for_load_state("load", timeout=timeout_ms)
-        except Exception as exc:
-            raise RuntimeError(
-                f"Trang Heatmap {range_code.upper()} chưa phát sự kiện load hoàn tất "
-                f"sau {timeout_ms} ms: {type(exc).__name__}: {exc}"
-            ) from exc
-
-        try:
-            ready_state = await page.evaluate("() => document.readyState")
-        except Exception:
-            ready_state = "unknown"
-        if ready_state not in ("complete", "unknown"):
-            raise RuntimeError(
-                f"Trang Heatmap {range_code.upper()} chưa ở readyState=complete "
-                f"(readyState={ready_state})."
-            )
-
-        # The page load event alone may precede CoinGlass chart hydration.
-        # Keep this post-load settling delay, but do not read or validate the Range chip.
-        post_load_wait_ms = 1800
-        await page.wait_for_timeout(post_load_wait_ms)
-        return {
-            "range_code": range_code,
-            "manual_range_label_hint": range_label,
-            "document_ready_state": ready_state,
-            "load_event": "FIRED",
-            "post_load_wait_ms": post_load_wait_ms,
-            "range_label_checked": False,
-        }
-
-    async def _async_click_range_control(self, page):
-        """Open the Range dropdown with a real mouse click; use viewport OCR only as fallback."""
-        menu = await self._async_range_menu_snapshot(page)
-        if await self._async_range_menu_is_open(page, menu):
-            return True
-        clicked = await page.evaluate(r"""() => {
-          const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
-          const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-            return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-              s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-          const rangeText=s=>/^(?:range(?:\s*[:：-]\s*)?)?(?:24\s*(?:hours?|h)|1\s*day|1d|3\s*days?|3d|1\s*week|7\s*days?|7d|12\s*hours?|12h|48\s*hours?|48h)$/.test(norm(s));
-          const selector='button,[role=button],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i],[class*=dropdown i]';
-          const candidates=[];
-          for(const el of document.querySelectorAll(selector)){
-            if(!visible(el))continue;
-            const r=el.getBoundingClientRect();
-            const text=norm(el.innerText||el.textContent||'');
-            const aria=norm(el.getAttribute('aria-label')||'');
-            const title=norm(el.getAttribute('title')||'');
-            const cls=String(el.className||'').toLowerCase();
-            const combined=[text,aria,title].join(' ');
-            const exact=rangeText(text)||rangeText(aria)||rangeText(title);
-            const explicit=/\brange\b/.test(combined)||/range/.test(cls);
-            if(!exact&&!explicit)continue;
-            if(r.height>110||r.width>620)continue;
-            const score=(explicit?0:20)+(exact?0:8)+(r.width*r.height)/10000+(r.top>420?30:0);
-            candidates.push({el,score});
-          }
-          candidates.sort((a,b)=>a.score-b.score);
-          if(candidates.length){
-            let target=candidates[0].el;
-            let clickable=target;
-            for(let n=0;n<4&&clickable.parentElement;n++){
-              const role=clickable.getAttribute('role'),tag=clickable.tagName.toLowerCase(),cs=getComputedStyle(clickable);
-              if(tag==='button'||role==='button'||role==='combobox'||clickable.hasAttribute('aria-haspopup')||cs.cursor==='pointer')break;
-              clickable=clickable.parentElement;
-            }
-            const r=clickable.getBoundingClientRect();
-            return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),method:'DOM_RANGE_CONTROL'};
-          }
-          for(const el of document.querySelectorAll('body *')){
-            if(!visible(el)||norm(el.textContent||'')!=='range')continue;
-            let target=el;
-            for(let n=0;n<5&&target.parentElement;n++){
-              const cs=getComputedStyle(target);
-              if(target.tagName==='BUTTON'||target.getAttribute('role')==='button'||cs.cursor==='pointer')break;
-              target=target.parentElement;
-            }
-            const r=target.getBoundingClientRect();
-            return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),method:'DOM_RANGE_LABEL'};
-          }
-          return null;
-        }""");
-        if clicked:
-            await page.mouse.click(clicked["x"], clicked["y"])
-            await page.wait_for_timeout(300)
-            menu = await self._async_range_menu_snapshot(page)
-            if await self._async_range_menu_is_open(page, menu):
-                return True
-
-        # CoinGlass can render the Range trigger as canvas/custom graphics; OCR is a last resort.
-        try:
-            lines, debug = await self._async_ocr_viewport_lines(page, "range_trigger")
-            candidates = []
-            for line in lines:
-                text_value = re.sub(r"\s+", " ", str(line.get("text", ""))).strip()
-                low = text_value.casefold()
-                canonical = self._canonical_range_text(text_value)
-                exact_range = low == "range" or low.startswith("range ") or low.startswith("range:")
-                if (not exact_range and canonical is None) or line.get("cy", 9999) > 420:
-                    continue
-                score = (0 if exact_range else 10) + abs(line.get("cy", 0) - 180) / 50
-                candidates.append((score, line))
-            if candidates:
-                candidates.sort(key=lambda item: item[0])
-                target = candidates[0][1]
-                vw, vh = await page.evaluate("() => [window.innerWidth,window.innerHeight]")
-                iw, ih = debug.get("image_size") or [vw, vh]
-                await page.mouse.click(target["cx"] * vw / max(1, iw), target["cy"] * vh / max(1, ih))
-                await page.wait_for_timeout(350)
-                menu = await self._async_range_menu_snapshot(page)
-                if await self._async_range_menu_is_open(page, menu):
-                    return True
-        except Exception:
-            pass
-        return False
-
-    async def _async_ocr_viewport_lines(self, page, debug_tag="range_scan"):
-        """OCR a temporary viewport only for the Range selector fallback, then delete it."""
-        session = LIQUIDATION_CAPTURE_DIR / "range_diagnostics"
-        session.mkdir(parents=True, exist_ok=True)
-        shot = session / f"{debug_tag}_{now_stamp()}_{threading.get_ident()}.png"
-        try:
-            await page.screenshot(path=str(shot), full_page=False, animations="disabled", timeout=30000)
-            if self.ocr_engine is None:
-                from rapidocr import RapidOCR
-                self.ocr_engine = RapidOCR()
-            output = self.ocr_engine(str(shot))
-            txts = getattr(output, "txts", None)
-            boxes = getattr(output, "boxes", None)
-            if txts is None or boxes is None:
-                raise RuntimeError("RapidOCR không trả text/boxes cho Range selector.")
-            from PIL import Image
-            with Image.open(shot) as im:
-                image_w, image_h = im.size
-            tokens = []
-            for index, raw in enumerate(txts):
-                text_value = self._text_from_rapid_item(raw)
-                if not text_value or index >= len(boxes):
-                    continue
-                coords = self._flatten_numeric(boxes[index])
-                if len(coords) < 4:
-                    continue
-                xs, ys = coords[0::2], coords[1::2]
-                if not xs or not ys:
-                    continue
-                tokens.append({
-                    "text": text_value, "x1": min(xs), "y1": min(ys),
-                    "x2": max(xs), "y2": max(ys),
-                    "cx": (min(xs)+max(xs))/2, "cy": (min(ys)+max(ys))/2,
-                    "h": max(1.0, max(ys)-min(ys)),
-                })
-            tokens.sort(key=lambda item: (item["cy"], item["cx"]))
-            groups = []
-            for token in tokens:
-                group = None
-                for candidate in reversed(groups[-3:]):
-                    cy = sum(item["cy"] for item in candidate) / len(candidate)
-                    tolerance = max(7.0, min(22.0, (candidate[0]["h"]+token["h"])*0.75))
-                    if abs(token["cy"]-cy) <= tolerance:
-                        group = candidate
-                        break
-                if group is None:
-                    groups.append([token])
-                else:
-                    group.append(token)
-            lines = []
-            for group in groups:
-                group.sort(key=lambda item: item["cx"])
-                lines.append({
-                    "text": " ".join(item["text"] for item in group).strip(),
-                    "x1": min(item["x1"] for item in group), "y1": min(item["y1"] for item in group),
-                    "x2": max(item["x2"] for item in group), "y2": max(item["y2"] for item in group),
-                    "cx": sum(item["cx"] for item in group)/len(group),
-                    "cy": sum(item["cy"] for item in group)/len(group),
-                })
-            return lines, {"image_size": [image_w, image_h]}
-        finally:
-            try:
-                shot.unlink(missing_ok=True)
-            except OSError:
-                pass
-
-    async def _async_select_range(self, page, target_label, range_code):
-        """Select and positively verify the requested Range on one persistent Heatmap tab.
-
-        CoinGlass renders part of this control with an interactive canvas/custom menu on some
-        builds. Activate the target tab before sending mouse input; background-tab clicks can
-        otherwise be lost or delivered while another page owns the shared Chromium window.
-        """
-        if target_label not in {"24 hour", "3 day", "1 week"}:
-            raise ValueError(f"Range không hỗ trợ: {target_label}")
-        # Range selection is retained only as a legacy helper. Do not steal foreground focus.
-        await page.wait_for_timeout(250)
-        current = await self._async_read_display_range(page)
-        menu = await self._async_range_menu_snapshot(page)
-        menu_open = await self._async_range_menu_is_open(page, menu)
-        if current == target_label:
-            if menu_open:
-                await page.keyboard.press("Escape")
-                await page.wait_for_timeout(120)
-            await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-            return {"range_code": range_code, "target": target_label, "verified": True, "method": "ALREADY_SELECTED"}
-
-        if not menu_open:
-            if not await self._async_click_range_control(page):
-                raise RuntimeError(f"Không mở được dropdown Range cho tab {range_code.upper()}.")
-            menu = await self._async_range_menu_snapshot(page)
-            menu_open = await self._async_range_menu_is_open(page, menu)
-            if not menu_open:
-                raise RuntimeError(
-                    f"Đã click nút Range nhưng không xác nhận được popup đang mở cho {range_code.upper()}. "
-                    f"Options DOM: {menu}"
-                )
-        selected = [item for item in menu if item.get("label") == target_label and item.get("selected")]
-        if selected:
-            await page.keyboard.press("Escape")
-            await page.wait_for_timeout(150)
-            current_after = await self._async_read_display_range(page)
-            if current_after not in (None, target_label):
-                raise RuntimeError(f"Dropdown đánh dấu {target_label} nhưng chip đang hiển thị {current_after}.")
-            await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-            return {"range_code": range_code, "target": target_label, "verified": True, "method": "MENU_CHECKED"}
-
-        option = next((item for item in menu if item.get("label") == target_label), None)
-        method = "DOM_MENU_ROW"
-        if option:
-            await page.mouse.click(option["x"] + option["w"]/2, option["y"] + option["h"]/2)
-        else:
-            lines, debug = await self._async_ocr_viewport_lines(page, "range_options")
-            visual = next((line for line in lines
-                           if self._canonical_range_text(line.get("text")) == target_label
-                           and line.get("cy", 9999) < 900), None)
-            if not visual:
-                raise RuntimeError(
-                    f"Menu Range đã mở nhưng không tìm thấy lựa chọn {target_label}. "
-                    f"DOM options={menu}; OCR lines={lines[:40]}"
-                )
-            vw, vh = await page.evaluate("() => [window.innerWidth,window.innerHeight]")
-            iw, ih = debug.get("image_size") or [vw, vh]
-            await page.mouse.click(visual["cx"]*vw/max(1,iw), visual["cy"]*vh/max(1,ih))
-            method = "VIEWPORT_OCR"
-        await page.wait_for_timeout(900)
-
-        # Verify the selected checkmark first, then the active toolbar chip. Retry observation,
-        # not the click, to avoid accidentally toggling the already-selected menu item.
-        for _attempt in range(7):
-            menu_after = await self._async_range_menu_snapshot(page)
-            checked = [item for item in menu_after if item.get("label") == target_label and item.get("selected")]
-            current_after = await self._async_read_display_range(page)
-            if checked or current_after == target_label:
-                if await self._async_range_menu_is_open(page, menu_after):
-                    await page.keyboard.press("Escape")
-                    await page.wait_for_timeout(150)
-                await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-                return {
-                    "range_code": range_code, "target": target_label, "verified": True,
-                    "method": method, "display_range": current_after,
-                    "menu_checked": bool(checked),
-                }
-            await page.wait_for_timeout(350)
-        raise RuntimeError(
-            f"Không xác minh được Range {target_label} cho tab {range_code.upper()}; "
-            f"chip={current_after or 'UNKNOWN'}; menu={menu_after}"
-        )
-
-    async def _async_save_range_diagnostic(self, page, range_label, range_code, error):
-        """Persist local UI evidence when Range cannot be selected; do not upload it."""
-        folder = LIQUIDATION_CAPTURE_DIR / "range_diagnostics"
-        folder.mkdir(parents=True, exist_ok=True)
-        stamp = now_stamp()
-        payload = {
-            "created_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-            "range_label": range_label,
-            "range_code": range_code,
-            "error": f"{type(error).__name__}: {error}",
-            "url": "",
-            "title": "",
-            "display_range": None,
-            "menu_options": [],
-            "visible_controls": [],
-        }
-        try:
-            payload["url"] = page.url
-            payload["title"] = await page.title()
-            # Startup diagnostics must not inspect the selected Range; that check is
-            # intentionally deferred until the user starts ANALYZE.
-            payload["display_range"] = None
-            payload["range_label_check"] = "DEFERRED_UNTIL_ANALYSIS"
-            payload["menu_options"] = await self._async_range_menu_snapshot(page)
-            payload["visible_controls"] = await page.evaluate(r"""() => {
-              const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-                return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-                  s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-              return [...document.querySelectorAll('button,[role=button],[role=menuitem],[role=option],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i]')]
-                .filter(visible).map(el=>{
-                  const r=el.getBoundingClientRect();
-                  return {tag:el.tagName.toLowerCase(),role:el.getAttribute('role')||'',
-                    text:(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim().slice(0,120),
-                    aria:el.getAttribute('aria-label')||'',title:el.getAttribute('title')||'',
-                    cls:String(el.className||'').slice(0,100),
-                    x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)};
-                }).slice(0,100);
-            }""")
-        except Exception as diagnostic_error:
-            payload["diagnostic_error"] = f"{type(diagnostic_error).__name__}: {diagnostic_error}"
-        screenshot = folder / f"range_{range_code}_{stamp}.png"
-        try:
-            await page.screenshot(path=str(screenshot), full_page=False, animations="disabled", timeout=15000)
-            payload["screenshot"] = str(screenshot)
-        except Exception as screenshot_error:
-            payload["screenshot_error"] = f"{type(screenshot_error).__name__}: {screenshot_error}"
-        path = folder / f"range_{range_code}_{stamp}.json"
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        return path
-
-    async def _run_async(self):
-        """Own an async Playwright context so 24H/3D/7D can refresh and screenshot concurrently."""
-        self.loop = asyncio.get_running_loop()
-        if self.stop_event.is_set():
-            return
-        from playwright.async_api import async_playwright
-        LIQUIDATION_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-        async with async_playwright() as p:
-            context = await p.chromium.launch_persistent_context(
-                user_data_dir=str(LIQUIDATION_PROFILE_DIR),
-                headless=False,
-                no_viewport=True,
-                args=chromium_window_launch_args(),
-            )
-            self.context = context
-            if self.stop_event.is_set():
-                await context.close()
-                return
-            self.events.put(("liquidation_window_created", {"window": "liquidation"}))
-            existing_pages = list(context.pages)
-            first_page = existing_pages[0] if existing_pages else await context.new_page()
-            for extra_page in existing_pages[1:]:
-                try:
-                    await extra_page.close()
-                except Exception:
-                    pass
-            self.range_pages = {}
-            pages = []
-            for index, (range_label, range_code) in enumerate(LIQUIDATION_RANGES):
-                page = first_page if index == 0 else await new_background_page_async(context)
-                self.range_pages[range_code] = page
-                pages.append((range_label, range_code, page))
-            # Open the three persistent manual Range tabs without activating background tabs.
-            nav_results = await asyncio.gather(
-                *(page.goto(LIQUIDATION_URL, wait_until="domcontentloaded", timeout=90000) for _label, _code, page in pages),
-                return_exceptions=True,
-            )
-            for (range_label, range_code, page), nav_result in zip(pages, nav_results):
-                if isinstance(nav_result, Exception):
-                    self.events.put(("liquidation_browser_error", f"Không mở được tab {range_code.upper()}: {nav_result}"))
-                    continue
-                await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-            # Wait for full page load and a short chart-hydration delay only.
-            # Range selection is manual; no visible Range label is read or checked.
-            ready_results = []
-            for range_label, range_code, page in pages:
-                try:
-                    # Keep the foreground tab stable. Page readiness checks do not require activation.
-                    ready = await self._async_wait_heatmap_ready(page, range_label, range_code)
-                    ready_results.append(ready)
-                    self.events.put(("liquidation_range_page_ready", ready))
-                except Exception as exc:
-                    diagnostic_path = None
-                    try:
-                        diagnostic_path = await self._async_save_range_diagnostic(
-                            page, range_label, range_code, exc
-                        )
-                    except Exception:
-                        pass
-                    detail = f"{type(exc).__name__}: {exc}"
-                    if diagnostic_path:
-                        detail += f" · chẩn đoán: {diagnostic_path}"
-                    self.range_selection_status[range_code] = {
-                        "page_loaded": False, "manual_required": True,
-                        "range_label_check": "DISABLED", "error": detail,
-                    }
-                    self.events.put(("liquidation_browser_error",
-                                     f"Heatmap {range_code.upper()} chưa tải xong: {detail}"))
-                    raise RuntimeError(
-                        f"Heatmap {range_code.upper()} chưa tải xong: {detail}"
-                    ) from exc
-
-            # Keep each tab assigned to its manual 24H/3D/7D slot without changing foreground focus.
-            self.range_selection_status = {
-                code: {
-                    "verified": None,
-                    "page_loaded": True,
-                    "manual_required": True,
-                    "target": label,
-                    "range_label_check": "DISABLED",
-                    "post_load_wait_ms": ready.get("post_load_wait_ms"),
-                }
-                for (label, code, _page), ready in zip(pages, ready_results)
-            }
-            self.page = self.range_pages.get("24h")
-            # Do not activate any Heatmap tab here; keep whichever tab Chromium already shows.
-            self.events.put(("liquidation_browser_ready", {
-                "url": self.page.url if self.page else LIQUIDATION_URL,
-                "title": await self.page.title() if self.page else "",
-                "profile": str(LIQUIDATION_PROFILE_DIR),
-                "manual_range_required": True,
-                "tabs": [{
-                    "range_code": code, "range_label": label, "url": page.url,
-                    "range_verified": None,
-                    "range_manual_required": True,
-                    "range_label_check": "DISABLED",
-                } for label, code, page in pages],
-                "setup_note": (
-                    "Hãy tự chọn Range trên từng tab: tab 24h = 24 hour, tab 3d = 3 day, "
-                    "tab 7d = 1 week. Tool không đọc hoặc kiểm tra nhãn Range; ANALYZE capture "
-                    "theo tab đã gán, nên hãy chọn đúng Range trước khi chạy."
-                ),
-            }))
-
-            while not self.stop_event.is_set():
-                try:
-                    command, data = self.commands.get_nowait()
-                except queue.Empty:
-                    await asyncio.sleep(0.10)
-                    continue
-                if command == "close":
-                    break
-                if command == "capture_all_ranges":
-                    try:
-                        await self._capture_all_ranges_parallel(data or {})
-                    except Exception as exc:
-                        self.events.put(("liquidation_range_validation_failed", {
-                            "failures": [{
-                                "range_code": "ALL",
-                                "failure_type": "CAPTURE_FATAL",
-                                "error": f"{type(exc).__name__}: {exc}",
-                            }]
-                        }))
-                elif command in ("capture_one_range", "test_one_range"):
-                    is_test = command == "test_one_range"
-                    try:
-                        result = await self._capture_single_range_parallel(data or {})
-                        self.events.put(("liquidation_test_done" if is_test else "liquidation_range_done", result))
-                    except Exception as exc:
-                        self.events.put(("liquidation_test_error" if is_test else "liquidation_range_error", {
-                            "range_label": (data or {}).get("range_label", "?"),
-                            "error": f"{type(exc).__name__}: {exc}",
-                        }))
-            await context.close()
-            self.events.put(("liquidation_browser_closed", {"window": "liquidation"}))
-
-    async def _set_window_marker_async(self, marker: str, page=None):
-        page = page or self.page
-        if page is None:
-            return
-        await page.evaluate("""(marker) => {
-          const setTitle = () => { if (document.title !== marker) document.title = marker; };
-          setTitle();
-          if (!window.__cgTitleObserver) {
-            const observer = new MutationObserver(setTitle);
-            if (document.head) observer.observe(document.head, {subtree:true, childList:true, characterData:true});
-            window.__cgTitleObserver = observer;
-          }
-        }""", marker)
-
-    async def _async_updated_marker(self, page):
-        try:
-            return await page.evaluate(r"""() => {
-              const body = document.body ? (document.body.innerText || '') : '';
-              const m = body.match(/Updated\s*[:\-]?\s*(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)/i);
-              return m ? m[0].replace(/\s+/g, ' ').trim() : '';
-            }""") or ""
-        except Exception:
-            return ""
-
-    async def _async_extract_key_section(self, page):
-        body = await page.locator("body").inner_text(timeout=10000)
-        lower = body.casefold()
-        start = lower.find("key liquidation levels")
-        if start < 0:
-            raise RuntimeError("Không tìm thấy mục 'Key liquidation levels'. Kiểm tra trang BTC đã tải xong và đăng nhập nếu cần.")
-        end = lower.find("market overview", start)
-        if end < 0:
-            end = lower.find("related tools", start)
-        if end < 0:
-            end = min(len(body), start + 12000)
-        section = body[start:end].strip()
-        if len(section) < 25:
-            raise RuntimeError("Mục Key Liquidation Levels đang rỗng hoặc chưa tải xong.")
-        return section
-
-    async def _async_find_refresh_control(self, page):
-        return await page.evaluate(r"""() => {
-          const visible = el => {
-            if (!el || !el.getBoundingClientRect) return false;
-            const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-            return r.width >= 7 && r.height >= 7 && r.bottom > 0 && r.right > 0 &&
-              r.top < innerHeight && r.left < innerWidth && s.display !== 'none' &&
-              s.visibility !== 'hidden' && Number(s.opacity || 1) > 0.01;
-          };
-          const textOf = el => (el.innerText || el.textContent || '').replace(/\s+/g,' ').trim();
-          const nodes = [...document.querySelectorAll('body *')].filter(el => {
-            if (!visible(el)) return false;
-            const t = textOf(el);
-            return /^Updated\s*[:\-]?\s*\d{1,2}:\d{2}/i.test(t) && t.length < 70;
-          }).sort((a,b) => textOf(a).length - textOf(b).length);
-          const label = nodes[0] || null;
-          const lr = label ? label.getBoundingClientRect() : null;
-          const labelCenter = lr ? {x:lr.left+lr.width/2,y:lr.top+lr.height/2} : {x:innerWidth*0.75,y:innerHeight*0.25};
-          const direct = [...document.querySelectorAll('button,[role="button"],[aria-label],[title]')]
-            .filter(visible).map(el => {
-              const r=el.getBoundingClientRect();
-              const attrs=[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-testid')].filter(Boolean).join(' ');
-              const txt=textOf(el);
-              const exact=/^refresh(?:\s+(?:data|levels|list))?$/i.test(txt);
-              const named=/\brefresh\b/i.test(attrs);
-              if ((!exact && !named) || r.width>120 || r.height>80) return null;
-              const x=r.left+r.width/2, y=r.top+r.height/2;
-              return {x,y,w:r.width,h:r.height,tag:el.tagName.toLowerCase(),label:(attrs+' '+txt).trim().slice(0,100),
-                method:exact?'exact-refresh-text':'refresh-accessibility',score:Math.hypot(x-labelCenter.x,y-labelCenter.y)};
-            }).filter(Boolean).sort((a,b)=>a.score-b.score);
-          if (direct.length) return {ok:true,...direct[0],updated:lr?{x:lr.x,y:lr.y,w:lr.width,h:lr.height}:null};
-          if (!label) return {ok:false,reason:'UPDATED_LABEL_AND_REFRESH_BUTTON_NOT_FOUND'};
-          const pool=[...document.querySelectorAll('button,[role="button"],a,[tabindex],svg,[aria-label],[title]')];
-          const candidates=[];
-          const add=(raw,why,bonus=0)=>{
-            if(!raw||!visible(raw)) return;
-            let target=raw; const clickable=raw.closest&&raw.closest('button,[role="button"],[tabindex]');
-            if(clickable&&visible(clickable)) target=clickable;
-            const r=target.getBoundingClientRect();
-            const labelText=[target.getAttribute('aria-label'),target.getAttribute('title'),target.getAttribute('data-testid'),textOf(target)].filter(Boolean).join(' ');
-            if(/Updated/i.test(labelText)||r.width>95||r.height>75) return;
-            const dx=r.left-lr.right, dy=Math.abs((r.top+r.height/2)-(lr.top+lr.height/2));
-            if(dx < -12 || dx > 160 || dy > 42) return;
-            const iconLike=!!target.querySelector?.('svg')||target.tagName.toLowerCase()==='svg'||!!raw.querySelector?.('svg')||/refresh|reload|sync|update/i.test(labelText);
-            if(!iconLike&&r.width>54) return;
-            candidates.push({x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height,tag:target.tagName.toLowerCase(),
-              label:labelText.slice(0,100),method:why,score:Math.max(0,dx)+dy*2-bonus});
-          };
-          for(const el of pool){
-            const attrs=[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-testid')].filter(Boolean).join(' ');
-            if(/refresh|reload|sync/i.test(attrs)) add(el,'icon-accessibility',100); else add(el,'adjacent-icon',0);
-          }
-          candidates.sort((a,b)=>a.score-b.score);
-          return candidates.length?{ok:true,...candidates[0],updated:{x:lr.x,y:lr.y,w:lr.width,h:lr.height}}:{ok:false,reason:'NO_REFRESH_BUTTON_OR_ADJACENT_ICON'};
-        }""")
-
-    async def _async_refresh_and_wait(self, page, range_label, range_code):
-        """Click all tabs' refresh controls concurrently and wait for each panel to stabilize."""
-        before_updated = await self._async_updated_marker(page)
-        try:
-            before_section = await self._async_extract_key_section(page)
-        except Exception:
-            before_section = ""
-        target = await self._async_find_refresh_control(page)
-        if not target or not target.get("ok"):
-            diag = LIQUIDATION_CAPTURE_DIR / "refresh_diagnostics"
-            diag.mkdir(parents=True, exist_ok=True)
-            stamp = now_stamp()
-            try:
-                (diag / f"{range_code}_{stamp}_refresh_not_found.json").write_text(
-                    json.dumps({"before_updated": before_updated, "target": target, "url": page.url}, ensure_ascii=False, indent=2),
-                    encoding="utf-8")
-            except Exception:
-                pass
-            raise RuntimeError(f"Không tìm thấy nút Refresh cạnh nhãn Updated ở tab {range_code.upper()}. Chi tiết: {target}")
-        responses = []
-        def _on_response(response):
-            try:
-                req = response.request
-                if req.resource_type in ("xhr", "fetch"):
-                    responses.append({"url": response.url[:260], "status": response.status, "type": req.resource_type})
-            except Exception:
-                pass
-        page.on("response", _on_response)
-        click_at = datetime.now().astimezone().isoformat(timespec="milliseconds")
-        click_result = await page.evaluate(r"""(p) => {
-          const hit = document.elementFromPoint(Number(p.x), Number(p.y));
-          if (!hit) return {ok:false, reason:'NO_ELEMENT_AT_REFRESH_POINT'};
-          const target = hit.closest('button,[role="button"],[tabindex],a') || hit;
-          if (typeof target.click !== 'function') return {ok:false, reason:'ELEMENT_NOT_CLICKABLE'};
-          target.click();
-          return {ok:true, tag:target.tagName.toLowerCase(), text:(target.innerText||target.textContent||'').trim().slice(0,80)};
-        }""", {"x": target["x"], "y": target["y"]})
-        if not click_result or not click_result.get("ok"):
-            try: page.remove_listener("response", _on_response)
-            except Exception: pass
-            raise RuntimeError(f"Không kích hoạt được nút Refresh trong nền ở tab {range_code.upper()}: {click_result}")
-        # User-requested fixed wait: keep exactly 2,000 ms on every Liquidation tab.
-        # This sleep and the subsequent stability polling run concurrently across all three tabs.
-        await page.wait_for_timeout(LIQUIDATION_FIXED_WAIT_MS)
-        deadline = time.monotonic() + 22.0
-        last_compact = None
-        stable_count = 0
-        section = ""
-        rows = []
-        last_error = None
-        while time.monotonic() < deadline:
-            try:
-                candidate = await self._async_extract_key_section(page)
-                candidate_rows = self.parse_key_levels(candidate)
-                if candidate_rows:
-                    compact = self._normalize_text(candidate)
-                    if compact == last_compact:
-                        stable_count += 1
-                    else:
-                        stable_count = 0
-                        last_compact = compact
-                    section, rows = candidate, candidate_rows
-                    if stable_count >= 1:
-                        break
-            except Exception as exc:
-                last_error = exc
-            await page.wait_for_timeout(LIQUIDATION_STABILITY_POLL_MS)
-        try:
-            page.remove_listener("response", _on_response)
-        except Exception:
-            pass
-        if not rows:
-            detail = f" Chi tiết: {last_error}" if last_error else ""
-            raise RuntimeError(f"Key Liquidation Levels {range_code.upper()} không có dòng dữ liệu hợp lệ sau refresh.{detail}")
-        after_updated = await self._async_updated_marker(page)
-        refresh_info = {
-            "method": "CoinGlass in-panel refresh button (parallel async DOM click)",
-            "clicked": True,
-            "click_result": click_result,
-            "click_at_local": click_at,
-            "control": {k: target.get(k) for k in ("x", "y", "w", "h", "tag", "label", "method")},
-            "updated_before": before_updated,
-            "updated_after": after_updated,
-            "timestamp_changed": bool(before_updated and after_updated and before_updated != after_updated),
-            "data_changed": bool(before_section and section and self._normalize_text(before_section) != self._normalize_text(section)),
-            "xhr_fetch_responses": responses[-12:],
-            "refresh_signal_seen": bool((before_updated and after_updated and before_updated != after_updated) or
-                                         (before_section and section and self._normalize_text(before_section) != self._normalize_text(section)) or responses),
-            "parallel_batch": True,
-        }
-        await self._set_window_marker_async(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}", page)
-        return {"page": page, "range_label": range_label, "range_code": range_code,
-                "section": section, "rows": rows, "refresh": refresh_info}
-
-    def _crop_async_viewport_image(self, viewport_path, crop_path, region_box, metrics, client, screen_size):
-        from PIL import Image, ImageDraw
-        vw, vh = int(metrics["viewport_w"]), int(metrics["viewport_h"])
-        relative = region_box.get("_viewport_relative") if isinstance(region_box, dict) else None
-        if relative and all(k in relative for k in ("x", "y", "w", "h")):
-            x1 = int(round(float(relative["x"]) * vw))
-            y1 = int(round(float(relative["y"]) * vh))
-            x2 = int(round((float(relative["x"]) + float(relative["w"])) * vw))
-            y2 = int(round((float(relative["y"]) + float(relative["h"])) * vh))
-            coordinate_source = "viewport_relative_saved_at_mapping"
-        else:
-            sx = vw / max(1, int(client["client_w"]))
-            sy = vh / max(1, int(client["client_h"]))
-            x1 = int(round((float(region_box["x"]) - client["x"]) * sx))
-            y1 = int(round((float(region_box["y"]) - client["y"]) * sy))
-            x2 = int(round((float(region_box["x"]) + float(region_box["w"]) - client["x"]) * sx))
-            y2 = int(round((float(region_box["y"]) + float(region_box["h"]) - client["y"]) * sy))
-            coordinate_source = "legacy_screen_absolute_fallback"
-        x1, y1 = max(0, min(vw - 1, x1)), max(0, min(vh - 1, y1))
-        x2, y2 = max(x1 + 1, min(vw, x2)), max(y1 + 1, min(vh, y2))
-        if x2 - x1 < 60 or y2 - y1 < 60:
-            raise RuntimeError(f"Vùng Key Levels quá nhỏ hoặc nằm ngoài cửa sổ Liquidation: CSS=({x1},{y1},{x2},{y2})")
-        full = Image.open(viewport_path).convert("RGB")
-        if full.size != (vw, vh):
-            rx, ry = full.width / vw, full.height / vh
-            px1, py1 = int(round(x1 * rx)), int(round(y1 * ry))
-            px2, py2 = int(round(x2 * rx)), int(round(y2 * ry))
-        else:
-            px1, py1, px2, py2 = x1, y1, x2, y2
-        px1, py1 = max(0, px1), max(0, py1)
-        px2, py2 = min(full.width, px2), min(full.height, py2)
-        crop = full.crop((px1, py1, px2, py2))
-        if crop.width < 30 or crop.height < 30:
-            raise RuntimeError("Không tạo được ảnh vùng Key Levels; hãy quét lại tọa độ.")
-        crop.save(crop_path)
-        annotated = full.copy()
-        ImageDraw.Draw(annotated).rectangle((px1, py1, px2, py2), outline="#ff3030", width=4)
-        annotated.save(viewport_path)
-        return {
-            "roi_path": str(crop_path), "viewport_path": str(viewport_path),
-            "roi_css": [x1, y1, x2, y2], "roi_pixels": [px1, py1, px2, py2],
-            "viewport_size": [vw, vh], "screenshot_size": [full.width, full.height],
-            "client_window": client, "screen_box": {k: region_box.get(k) for k in ("x", "y", "w", "h")},
-            "coordinate_source": coordinate_source, "viewport_relative_at_mapping": relative,
-            "screen_size_at_mapping": screen_size,
-        }
-
-    async def _capture_range_viewport_async(self, prepared, session, region_box, screen_size, client):
-        page = prepared["page"]
-        code = prepared["range_code"]
-        captured_at = datetime.now().astimezone().isoformat(timespec="milliseconds")
-        # DOM text and viewport image are fetched in the same concurrent phase for all tabs.
-        section_task = asyncio.create_task(self._async_extract_key_section(page))
-        if not region_box:
-            section = await section_task
-            return {"range_code": code, "captured_at": captured_at, "section": section, "roi_capture": None}
-        metrics = await page.evaluate("""() => ({viewport_w: innerWidth, viewport_h: innerHeight,
-            dpr: devicePixelRatio || 1, url: location.href})""")
-        viewport_path = session / f"key_levels_{code}_viewport.png"
-        crop_path = session / f"key_levels_{code}_roi.png"
-        screenshot_task = asyncio.create_task(page.screenshot(path=str(viewport_path), full_page=False,
-                                                               animations="disabled", timeout=30000))
-        await asyncio.gather(screenshot_task, section_task)
-        section = section_task.result()
-        roi_capture = await asyncio.to_thread(self._crop_async_viewport_image, viewport_path, crop_path,
-                                              region_box, metrics, client, screen_size)
-        return {"range_code": code, "captured_at": captured_at, "section": section, "roi_capture": roi_capture}
-
-    @staticmethod
-    def _validate_dom_key_levels_rows(rows):
-        """Validate DOM-extracted rows without relying on screenshots or OCR."""
-        side_counts = {"SHORT": 0, "LONG": 0}
-        valid_count = 0
-        issues = []
-        for index, row in enumerate(rows or [], start=1):
-            side = str(row.get("side", "")).strip().upper()
-            try:
-                price = float(str(row.get("price", row.get("price_display", ""))).replace(",", ""))
-            except (TypeError, ValueError):
-                price = float("nan")
-            value = re.sub(r"\s+", "", str(row.get("value_display", "")).strip())
-            distance = str(row.get("distance_pct", "")).strip().replace("−", "-").replace(" ", "")
-            value_ok = bool(re.fullmatch(r"\d+(?:\.\d+)?[KMB]?", value, re.I))
-            distance_ok = bool(re.fullmatch(r"[+\-]\d+(?:\.\d+)?%", distance))
-            valid = side in ("SHORT", "LONG") and math.isfinite(price) and price > 0 and value_ok and distance_ok
-            row["coordinate_status"] = "DOM_VALIDATED" if valid else "DOM_CHECK"
-            if valid:
-                side_counts[side] += 1
-                valid_count += 1
-            else:
-                issues.append({
-                    "row": index, "side": side or "UNKNOWN",
-                    "price_ok": bool(math.isfinite(price) and price > 0),
-                    "value_ok": value_ok, "distance_ok": distance_ok,
-                })
-        complete = bool(rows and valid_count == len(rows)
-                        and side_counts["SHORT"] > 0 and side_counts["LONG"] > 0)
-        if rows and not side_counts["SHORT"]:
-            issues.append({"missing_side": "SHORT"})
-        if rows and not side_counts["LONG"]:
-            issues.append({"missing_side": "LONG"})
-        return {
-            "status": "DOM_VALIDATED" if complete else "DOM_CHECK",
-            "row_count": len(rows or []), "valid_row_count": valid_count,
-            "short_rows": side_counts["SHORT"], "long_rows": side_counts["LONG"],
-            "issues": issues, "method": "VISIBLE_DOM_TEXT_PARSE",
-        }
-
-    async def _build_range_result_async(self, prepared, capture_info, session, capture_batch_id,
-                                        precomputed_roi_ocr=None, batch_timings_ms=None):
-        page = prepared["page"]
-        label, code = prepared["range_label"], prepared["range_code"]
-        section = prepared["section"]
-        # Production Key Levels capture reads visible DOM text only; no screenshot or OCR.
-        section = capture_info.get("section") or prepared["section"]
-        rows = self.parse_key_levels(section)
-        if not rows:
-            raise RuntimeError(f"Key Levels {code.upper()} không còn dòng DOM hợp lệ sau refresh.")
-        dom_validation = self._validate_dom_key_levels_rows(rows)
-        roi_capture = capture_info.get("roi_capture")
-        roi_rows = []
-        captured_at = capture_info.get("captured_at") or datetime.now().astimezone().isoformat(timespec="milliseconds")
-        payload = {
-            "schema_version": "1.1", "captured_at_local": captured_at,
-            "capture_batch_id": capture_batch_id,
-            "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
-            "batch_timings_ms": dict(batch_timings_ms or {}),
-            "range_label": label, "range_code": code, "symbol": "BTC",
-            "range_label_validation": "VERIFIED_AT_ANALYSIS",
-            "expected_range_label": label,
-            "detected_range_label": (self.range_selection_status.get(code) or {}).get("detected_label"),
-            "range_label_checked_at_local": (self.range_selection_status.get(code) or {}).get("checked_at_local"),
-            "source_url": page.url, "page_title": await page.title(), "row_count": len(rows), "levels": rows,
-            "dom_validation": dom_validation,
-            "coordinate_region_capture": None,
-            "coordinate_images_saved": False,
-            "coordinate_ocr_rows": [],
-            "coordinate_match": {
-                "status": "NOT_USED_DOM_ONLY",
-                "matched_rows": dom_validation["valid_row_count"],
-                "dom_rows": len(rows), "ocr_rows": 0,
-                "message": "Coordinate OCR is disabled; Key Levels are validated from visible DOM text.",
-            },
-            "raw_key_liquidation_levels_text": section,
-            "refresh": prepared["refresh"],
-            "refresh_verification": "VERIFIED" if (prepared["refresh"].get("timestamp_changed") or
-                prepared["refresh"].get("data_changed") or prepared["refresh"].get("xhr_fetch_responses"))
-                else "CLICKED_STABLE_PANEL_TIMESTAMP_UNCHANGED",
-            "notes": [
-                "Only Key liquidation levels section is collected; Market overview is excluded.",
-                "Displayed value is preserved as shown and is not assumed to be an executed liquidation amount or USD amount.",
-                "The visible Range label was verified at ANALYZE time, immediately before refresh; startup does not inspect Range labels.",
-                "All three Range tabs were refreshed concurrently; Key Levels were parsed and validated from visible DOM text only (no screenshot/OCR).",
-                "Liquidation refresh retains the fixed 2,000 ms wait before stability polling.",
-            ],
-        }
-        json_path = session / f"key_levels_{code}.json"
-        text_path = session / f"key_levels_{code}_raw.txt"
-        csv_path = session / f"key_levels_{code}.csv"
-        json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        text_path.write_text(section, encoding="utf-8")
-        with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:
-            writer = csv.DictWriter(handle, fieldnames=["side", "price_display", "value_display", "distance_pct", "coordinate_status", "raw_row"], extrasaction="ignore")
-            writer.writeheader(); writer.writerows(rows)
-        return {"payload": payload, "json_path": str(json_path), "csv_path": str(csv_path),
-                "raw_path": str(text_path), "session_dir": str(session),
-                "roi_path": (roi_capture or {}).get("roi_path"),
-                "viewport_path": (roi_capture or {}).get("viewport_path")}
-
-    def _manual_range_pages_for_capture(self, range_codes):
-        """Assign user-managed tabs while preserving missing/closed slots for fail-closed validation."""
-        requested = set(range_codes or [])
-        selected = [
-            (label, code, self.range_pages.get(code))
-            for label, code in LIQUIDATION_RANGES
-            if code in requested
-        ]
-        for label, code, page in selected:
-            try:
-                missing = page is None or page.is_closed()
-            except Exception:
-                missing = True
-            if missing:
-                self.range_selection_status[code] = {
-                    "verified": False,
-                    "manual_required": True,
-                    "target": label,
-                    "detected_label": None,
-                    "range_label_check": "FAILED_AT_ANALYSIS",
-                    "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
-                    "failure_type": "RANGE_TAB_MISSING",
-                    "error": f"Tab Heatmap {code.upper()} bị thiếu hoặc đã đóng.",
-                }
-            else:
-                self.range_selection_status[code] = {
-                    "verified": None,
-                    "manual_required": True,
-                    "target": label,
-                    "range_label_check": "DISABLED",
-                    "method": "MANUAL_TAB_ASSIGNMENT",
-                }
-        return selected
-
-    async def _validate_manual_range_pages_for_analysis(self, selected):
-        """Check the visible Range label only when ANALYZE starts, before refreshing any tab."""
-        async def inspect(label, code, page):
-            try:
-                if page is None or page.is_closed():
-                    return label, code, None, f"Tab Heatmap {code.upper()} bị thiếu hoặc đã đóng."
-                detected = await self._async_read_display_range(page)
-                if page.is_closed():
-                    return label, code, None, f"Tab Heatmap {code.upper()} đã đóng trong lúc kiểm tra Range."
-                error = None
-            except Exception as exc:
-                detected = None
-                error = f"{type(exc).__name__}: {exc}"
-            return label, code, detected, error
-
-        inspected = await asyncio.gather(
-            *(inspect(label, code, page) for label, code, page in selected),
-            return_exceptions=False,
-        )
-        failures = []
-        checked_at = datetime.now().astimezone().isoformat(timespec="milliseconds")
-        for label, code, detected, error in inspected:
-            expected = self._canonical_range_text(label)
-            verified = bool(not error and detected == expected)
-            tab_missing = bool(error and "tab heatmap" in error.lower()
-                                and ("thiếu" in error.lower() or "đóng" in error.lower()))
-            self.range_selection_status[code] = {
-                "verified": verified,
-                "manual_required": not verified,
-                "target": expected or label,
-                "detected_label": detected,
-                "checked_at_local": checked_at,
-                "range_label_check": "VERIFIED_AT_ANALYSIS" if verified else "FAILED_AT_ANALYSIS",
-                "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
-                "failure_type": "RANGE_TAB_MISSING" if tab_missing else "RANGE_VALIDATION",
-                "error": error or (None if verified else
-                    f"Range trên tab đang là {detected or 'không đọc được'}, cần {expected or label}."),
-            }
-            if not verified:
-                failures.append(f"{code.upper()}: {self.range_selection_status[code]['error']}")
-        if failures:
-            raise RuntimeError(
-                "Heatmap Range không khớp; chưa refresh và không dùng dữ liệu Heatmap. "
-                "Hãy chọn đúng Range trên từng tab rồi bấm ANALYZE lại. " + " | ".join(failures)
-            )
-        return inspected
-
-    async def _capture_ranges_concurrently(self, range_codes, data):
-        session = Path(data.get("session_dir") or (LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())))
-        session.mkdir(parents=True, exist_ok=True)
-        region_box, screen_size = data.get("region_box"), data.get("screen_size")
-        selected = self._manual_range_pages_for_capture(range_codes)
-        try:
-            await self._validate_manual_range_pages_for_analysis(selected)
-        except Exception as exc:
-            failures = []
-            for label, code, _page in selected:
-                status = self.range_selection_status.get(code) or {}
-                if status.get("verified") is not True:
-                    failures.append({
-                        "range_label": label, "range_code": code,
-                        "error": status.get("error") or f"{type(exc).__name__}: {exc}",
-                        "failure_type": status.get("failure_type") or "RANGE_VALIDATION",
-                        "expected_range_label": status.get("target"),
-                        "detected_range_label": status.get("detected_label"),
-                        "range_label_check": status.get("range_label_check"),
-                    })
-            if not failures:
-                failures.append({"range_code": "ALL", "error": f"{type(exc).__name__}: {exc}"})
-            return [], failures, session
-        range_failures = []
-        batch_started_perf = time.perf_counter()
-        batch_id = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
-        batch_started = datetime.now().astimezone().isoformat(timespec="milliseconds")
-        # Phase 1: all three refresh buttons are clicked and stability waits run concurrently.
-        prepared_results = await asyncio.gather(
-            *(self._async_refresh_and_wait(page, label, code) for label, code, page in selected),
-            return_exceptions=True,
-        )
-        prepared, failures = [], list(range_failures)
-        for (label, code, page), result in zip(selected, prepared_results):
-            if isinstance(result, Exception):
-                try:
-                    tab_closed = page is None or page.is_closed()
-                except Exception:
-                    tab_closed = True
-                failure = {
-                    "range_label": label, "range_code": code,
-                    "error": f"{type(result).__name__}: {result}",
-                }
-                if tab_closed:
-                    failure.update({
-                        "failure_type": "RANGE_TAB_MISSING",
-                        "expected_range_label": label,
-                        "detected_range_label": None,
-                        "range_label_check": "FAILED_AT_ANALYSIS",
-                    })
-                    self.range_selection_status[code] = {
-                        "verified": False, "manual_required": True, "target": label,
-                        "detected_label": None, "range_label_check": "FAILED_AT_ANALYSIS",
-                        "method": "VISIBLE_RANGE_LABEL_AT_ANALYSIS",
-                        "failure_type": "RANGE_TAB_MISSING",
-                        "error": f"Tab Heatmap {code.upper()} đã đóng trong lúc refresh.",
-                    }
-                failures.append(failure)
-            else:
-                prepared.append(result)
-        if any(item.get("failure_type") in ("RANGE_VALIDATION", "RANGE_TAB_MISSING") for item in failures):
-            return [], failures, session
-        if not prepared:
-            return [], failures, session
-
-        # Resolve the shared Chromium client rectangle once (legacy absolute mappings only).
-        client = None
-        if region_box and not (isinstance(region_box, dict) and region_box.get("_viewport_relative")):
-            client = BrowserWorker._find_chromium_client_rect(self, LIQUIDATION_WINDOW_MARKER)
-        elif region_box:
-            try:
-                client = BrowserWorker._find_chromium_client_rect(self, LIQUIDATION_WINDOW_MARKER)
-            except Exception:
-                client = {"title": "viewport-relative", "x": 0, "y": 0, "client_w": 0, "client_h": 0}
-
-        refresh_done = time.perf_counter()
-
-        # Phase 2: read visible DOM snapshots for every refreshed tab. With region_box=None,
-        # _capture_range_viewport_async returns before requesting any screenshot.
-        dom_started = time.perf_counter()
-        screenshot_results = await asyncio.gather(
-            *(self._capture_range_viewport_async(item, session, region_box, screen_size, client) for item in prepared),
-            return_exceptions=True,
-        )
-        dom_done = time.perf_counter()
-        captures_by_code = {}
-        for item, captured in zip(prepared, screenshot_results):
-            if isinstance(captured, Exception):
-                page = item.get("page")
-                try:
-                    tab_closed = page is None or page.is_closed()
-                except Exception:
-                    tab_closed = True
-                failure = {
-                    "range_label": item["range_label"], "range_code": item["range_code"],
-                    "error": f"{type(captured).__name__}: {captured}",
-                }
-                if tab_closed:
-                    failure.update({
-                        "failure_type": "RANGE_TAB_MISSING",
-                        "expected_range_label": item["range_label"],
-                        "detected_range_label": None,
-                        "range_label_check": "FAILED_AT_ANALYSIS",
-                    })
-                failures.append(failure)
-            else:
-                captures_by_code[item["range_code"]] = captured
-        if any(item.get("failure_type") in ("RANGE_VALIDATION", "RANGE_TAB_MISSING") for item in failures):
-            return [], failures, session
-
-        # Phase 3: OCR the three mapped Key Levels crops concurrently. Each executor
-        # thread owns a persistent RapidOCR engine via thread-local storage.
-        ocr_started = time.perf_counter()
-        loop = asyncio.get_running_loop()
-        ocr_futures = {}
-        for item in prepared:
-            code = item["range_code"]
-            capture_info = captures_by_code.get(code)
-            roi_capture = capture_info.get("roi_capture") if capture_info else None
-            if roi_capture and roi_capture.get("roi_path"):
-                ocr_futures[code] = loop.run_in_executor(
-                    self.ocr_executor, self._ocr_key_levels_region, roi_capture["roi_path"])
-        ocr_codes = list(ocr_futures)
-        ocr_values = await asyncio.gather(*(ocr_futures[code] for code in ocr_codes), return_exceptions=True)
-        ocr_by_code = {}
-        for code, value in zip(ocr_codes, ocr_values):
-            if isinstance(value, Exception):
-                ocr_by_code[code] = ([], f"OCR pool lỗi: {type(value).__name__}: {value}")
-            else:
-                ocr_by_code[code] = value
-        ocr_done = time.perf_counter()
-
-        # Phase 4: assemble/write the independent reports concurrently (OCR is already done).
-        timings = {
-            "refresh_and_stability": round((refresh_done - batch_started_perf) * 1000, 1),
-            "dom_snapshot_and_optional_image": round((dom_done - dom_started) * 1000, 1),
-            "roi_ocr_optional": round((ocr_done - ocr_started) * 1000, 1),
-        }
-        build_started = time.perf_counter()
-        async def build_one(item):
-            code = item["range_code"]
-            capture_info = captures_by_code.get(code)
-            if capture_info is None:
-                return None
-            return await self._build_range_result_async(
-                item, capture_info, session, batch_id,
-                precomputed_roi_ocr=ocr_by_code.get(code), batch_timings_ms=timings)
-        build_results = await asyncio.gather(*(build_one(item) for item in prepared), return_exceptions=True)
-        successes = []
-        for item, result in zip(prepared, build_results):
-            if result is None:
-                continue
-            if isinstance(result, Exception):
-                failures.append({"range_label": item["range_label"], "range_code": item["range_code"],
-                                 "error": f"{type(result).__name__}: {result}"})
-            else:
-                result["payload"]["capture_batch_started_at_local"] = batch_started
-                result["payload"]["capture_batch_id"] = batch_id
-                successes.append(result)
-        build_done = time.perf_counter()
-        timings["report_build_and_write"] = round((build_done - build_started) * 1000, 1)
-        timings["total"] = round((build_done - batch_started_perf) * 1000, 1)
-        self._last_capture_timings_ms = dict(timings)
-        for result in successes:
-            result["payload"]["batch_timings_ms"] = dict(timings)
-            # Persist the complete timing object, including report-build duration,
-            # after the concurrent OCR/build stage has finished.
-            json_path = result.get("json_path")
-            if json_path:
-                Path(json_path).write_text(
-                    json.dumps(result["payload"], ensure_ascii=False, indent=2), encoding="utf-8")
-        return successes, failures, session
-
-    async def _capture_all_ranges_parallel(self, data):
-        successes, failures, session = await self._capture_ranges_concurrently(["24h", "3d", "7d"], data)
-        validation_failures = [
-            dict(item) for item in failures
-            if item.get("failure_type") in ("RANGE_VALIDATION", "RANGE_TAB_MISSING")
-        ]
-        if validation_failures:
-            self.events.put(("liquidation_range_validation_failed", {"failures": validation_failures}))
-        for result in successes:
-            self.events.put(("liquidation_range_done", result))
-        for failure in failures:
-            self.events.put(("liquidation_range_error", failure))
-        bundle = {
-            "schema_version": "1.1",
-            "created_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-            "symbol": "BTC",
-            "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
-            "ranges": [item["payload"] for item in successes], "failures": failures,
-            "batch_timings_ms": dict(self._last_capture_timings_ms),
-            "range_label_validation": (
-                "VERIFIED_AT_ANALYSIS"
-                if all((self.range_selection_status.get(code) or {}).get("verified") is True
-                       for _label, code in LIQUIDATION_RANGES)
-                else "FAILED_OR_INCOMPLETE"
-            ),
-            "note": "Range tabs are loaded at startup without label inspection. When ANALYZE starts, the tool verifies that the visible labels are 24 hour / 3 day / 1 week before refreshing or using Key Levels. A mismatch blocks Heatmap capture. Production Key Levels capture reads visible DOM text only (no screenshot/OCR). Fixed refresh wait: 2,000 ms.",
-        }
-        bundle_path = session / "key_levels_bundle.json"
-        bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
-        self.page = self.range_pages.get("24h", self.page)
-        self.events.put(("liquidation_all_done", {
-            "success_count": len(successes), "failure_count": len(failures),
-            "session_dir": str(session), "bundle_path": str(bundle_path),
-        }))
-
-    async def _capture_single_range_parallel(self, data):
-        range_label = data.get("range_label")
-        match = next(((label, code) for label, code in LIQUIDATION_RANGES if label == range_label), None)
-        if not match:
-            raise ValueError(f"Range không hỗ trợ: {range_label}")
-        _label, code = match
-        successes, failures, _session = await self._capture_ranges_concurrently([code], data)
-        if failures:
-            raise RuntimeError(failures[0]["error"])
-        if not successes:
-            raise RuntimeError(f"Không capture được Key Levels {code.upper()}.")
-        return successes[0]
-
-    def _set_window_marker(self, marker: str):
-        self.page.evaluate("""(marker) => {
-          const setTitle = () => { if (document.title !== marker) document.title = marker; };
-          setTitle();
-          if (!window.__cgTitleObserver) {
-            const observer = new MutationObserver(setTitle);
-            if (document.head) observer.observe(document.head, {subtree:true, childList:true, characterData:true});
-            window.__cgTitleObserver = observer;
-          }
-        }""", marker)
-
-    @staticmethod
-    def _normalize_text(value: str) -> str:
-        return re.sub(r"\s+", " ", str(value or "")).strip()
-
-    def _visible_exact_texts(self, label: str):
-        locator = self.page.get_by_text(label, exact=True)
-        found = []
-        try:
-            count = locator.count()
-        except Exception:
-            return found
-        for index in range(count):
-            item = locator.nth(index)
-            try:
-                if item.is_visible():
-                    box = item.bounding_box()
-                    found.append((box or {"x": 99999, "y": 99999}, item))
-            except Exception:
-                continue
-        return found
-
-    @staticmethod
-    def _canonical_range_text(value: str | None):
-        """Map UI labels (including labels with chevron text) to one supported Range."""
-        text = re.sub(r"\s+", " ", str(value or "")).casefold().strip()
-        text = re.sub(r"(?:keyboard|expand|chevron|arrow)[ _-]*(?:up|down|more|less)?", " ", text)
-        text = re.sub(r"[⌃⌄⌄▾▴▼▲˅˄]+", " ", text)
-        text = re.sub(r"\s+", " ", text).strip(" :-|·")
-        compact = re.sub(r"[^a-z0-9]", "", text)
-        if re.search(r"(?<![a-z0-9])24\s*(?:hours?|h)(?![a-z0-9])", text) or compact in ("24hour", "24hours", "24h", "1day", "1d"):
-            return "24 hour"
-        if re.search(r"(?<![a-z0-9])3\s*(?:days?|d)(?![a-z0-9])", text) or compact in ("3day", "3days", "3d"):
-            return "3 day"
-        if (re.search(r"(?<![a-z0-9])1\s*week(?![a-z0-9])", text)
-                or re.search(r"(?<![a-z0-9])7\s*(?:days?|d)(?![a-z0-9])", text)
-                or compact in ("1week", "7day", "7days", "7d", "1w")):
-            return "1 week"
-        return None
-
-    def _range_control_snapshot(self):
-        """Inspect Range-related controls across the FULL viewport (not just left 900px).
-
-        CoinGlass may place the Range chip to the right of the BTC market selector. Older
-        builds incorrectly constrained discovery to x < 900 and therefore saw only BTC.
-        """
-        try:
-            return self.page.evaluate(r"""() => {
-              const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
-              const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-                return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-                  s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-              const selector='button,[role=button],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i],[class*=dropdown i]';
-              const nodes=[...document.querySelectorAll(selector)];
-              const out=[];
-              for(const el of nodes){
-                if(!visible(el))continue;
-                const r=el.getBoundingClientRect();
-                const text=norm(el.innerText||el.textContent||'');
-                const aria=norm(el.getAttribute('aria-label')||'');
-                const title=norm(el.getAttribute('title')||'');
-                const cls=String(el.className||'').toLowerCase();
-                const combined=[text,aria,title].join(' ');
-                if(!/\brange\b|24\s*(?:hours?|h)\b|3\s*days?\b|1\s*week\b|7\s*days?\b/.test(combined) && !/range|dropdown|select/.test(cls))continue;
-                const cs=getComputedStyle(el);
-                out.push({text,aria,title,tag:el.tagName,role:el.getAttribute('role')||'',cls:cls.slice(0,100),
-                  x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),
-                  cursor:cs.cursor,area:Math.round(r.width*r.height)});
-              }
-              return out.sort((a,b)=>{
-                const ar=/\brange\b/.test(a.text+' '+a.aria+' '+a.title)?0:1;
-                const br=/\brange\b/.test(b.text+' '+b.aria+' '+b.title)?0:1;
-                return ar-br || a.area-b.area || a.y-b.y || a.x-b.x;
-              }).slice(0,60);
-            }""") or []
-        except Exception:
-            return []
-
-    def _read_display_range(self):
-        """Read active range trigger from anywhere along the top toolbar."""
-        try:
-            candidates = self._range_control_snapshot()
-            scored = []
-            for item in candidates:
-                raw = " ".join(str(item.get(k) or "") for k in ("text", "aria", "title"))
-                label = self._canonical_range_text(raw)
-                if not label:
-                    continue
-                # Explicit Range chip wins; exact range text is the next-best signal.
-                explicit = 0 if re.search(r"\brange\b", raw, re.I) else 1
-                area = int(item.get("area") or 999999)
-                scored.append((explicit, area, item.get("y", 999), item.get("x", 999), label))
-            if scored:
-                scored.sort()
-                return scored[0][-1]
-        except Exception:
-            pass
-        # Fallback over visible exact labels across the full viewport.
-        candidates = []
-        for label in ("24 hour", "24 hours", "24h", "3 day", "3 days", "3d", "1 week", "7 day", "7 days", "7d"):
-            for box, locator in self._visible_exact_texts(label):
-                if box.get("y", 99999) < 360:
-                    canonical = self._canonical_range_text(label)
-                    if canonical:
-                        candidates.append((box.get("width", 999), box.get("y", 999), box.get("x", 999), canonical))
-        if candidates:
-            candidates.sort()
-            return candidates[0][3]
-        return None
-
-    def _range_menu_snapshot(self):
-        """Return visible Range menu rows anywhere in the viewport, regardless of x position."""
-        try:
-            return self.page.evaluate(r"""() => {
-              const aliases = new Map([
-                ['24 hour','24 hour'],['24 hours','24 hour'],['24h','24 hour'],['1 day','24 hour'],['1d','24 hour'],
-                ['3 day','3 day'],['3 days','3 day'],['3d','3 day'],
-                ['1 week','1 week'],['7 day','1 week'],['7 days','1 week'],['7d','1 week'],['1w','1 week']
-              ]);
-              const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
-              const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-                return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-                  s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-              const nodes=[...document.querySelectorAll('body *')];
-              const matches=[];
-              for(const el of nodes){
-                if(!visible(el))continue;
-                const label=aliases.get(norm(el.innerText||el.textContent||''));
-                if(!label)continue;
-                let row=el;
-                for(let i=0;i<5&&row.parentElement;i++){
-                  const r=row.getBoundingClientRect();
-                  if(r.height>=22&&r.height<=64&&r.width>=65&&r.width<=460)break;
-                  row=row.parentElement;
-                }
-                const r=row.getBoundingClientRect();
-                if(r.width<65||r.width>460||r.height<20||r.height>68)continue;
-                let selected=false,reason='';
-                for(let a=row,depth=0;a&&depth<5;a=a.parentElement,depth++){
-                  const cls=String(a.className||'').toLowerCase();
-                  const state=[a.getAttribute('aria-selected'),a.getAttribute('aria-checked'),a.getAttribute('data-state'),a.getAttribute('aria-current')]
-                    .filter(Boolean).join(' ').toLowerCase();
-                  if(/selected|active|checked|current|true/.test(state)||/selected|active|checked|is-current/.test(cls)){
-                    selected=true;reason='attribute/class';break;
-                  }
-                }
-                if(!selected){
-                  const icons=[...row.querySelectorAll('svg,[data-icon],[class*=check],[aria-label*=check i]')];
-                  if(icons.length){selected=true;reason='check-icon';}
-                }
-                if(!selected&&/[✓✔☑]/.test(row.innerText||row.textContent||'')){selected=true;reason='check-glyph';}
-                matches.push({label,selected,reason,text:norm(row.innerText||row.textContent||''),
-                  x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),
-                  role:row.getAttribute('role')||'',cls:String(row.className||'').slice(0,100)});
-              }
-              // Prefer rows that belong to a menu/listbox popup, otherwise keep compact unique rows.
-              const unique=new Map();
-              for(const item of matches){
-                const key=item.label;
-                const prev=unique.get(key);
-                const popup=/menu|listbox|popover|dropdown/i.test(item.role+' '+item.cls);
-                const prevPopup=prev&&/menu|listbox|popover|dropdown/i.test((prev.role||'')+' '+(prev.cls||''));
-                const area=item.w*item.h,prevArea=prev?prev.w*prev.h:Infinity;
-                if(!prev||(popup&&!prevPopup)||(popup===prevPopup&&area<prevArea)||(item.selected&&!prev.selected))unique.set(key,item);
-              }
-              return [...unique.values()].sort((a,b)=>a.y-b.y||a.x-b.x);
-            }""") or []
-        except Exception:
-            return []
-
-    def _ocr_viewport_lines(self, debug_tag="range_scan"):
-        """OCR a temporary viewport image for menu fallback, then delete it immediately."""
-        session = LIQUIDATION_CAPTURE_DIR / "range_diagnostics"
-        session.mkdir(parents=True, exist_ok=True)
-        shot = session / f"{debug_tag}_{now_stamp()}.png"
-        try:
-            self.page.screenshot(path=str(shot), full_page=False, animations="disabled", timeout=30000)
-            if self.ocr_engine is None:
-                from rapidocr import RapidOCR
-                self.ocr_engine = RapidOCR()
-            output = self.ocr_engine(str(shot))
-            txts = getattr(output, "txts", None)
-            boxes = getattr(output, "boxes", None)
-            if txts is None or boxes is None:
-                return [], {"screenshot": None, "image_saved": False, "ocr_output": str(output)[:1200]}
-
-            image_w = image_h = None
-            try:
-                from PIL import Image
-                with Image.open(shot) as im:
-                    image_w, image_h = im.size
-            except Exception:
-                pass
-            tokens=[]
-            for i, raw in enumerate(txts):
-                text=self._text_from_rapid_item(raw)
-                if not text or i>=len(boxes):
-                    continue
-                coords=self._flatten_numeric(boxes[i])
-                if len(coords)<4:
-                    continue
-                xs=coords[0::2]; ys=coords[1::2]
-                if not xs or not ys:
-                    continue
-                tokens.append({"text":text,"x1":min(xs),"y1":min(ys),"x2":max(xs),"y2":max(ys),
-                               "cx":(min(xs)+max(xs))/2,"cy":(min(ys)+max(ys))/2,
-                               "h":max(1.0,max(ys)-min(ys))})
-            tokens.sort(key=lambda t:(t["cy"],t["cx"]))
-            groups=[]
-            for tok in tokens:
-                group=None
-                for candidate in reversed(groups[-3:]):
-                    cy=sum(t["cy"] for t in candidate)/len(candidate)
-                    tol=max(7.0,min(22.0,(candidate[0]["h"]+tok["h"])*0.75))
-                    if abs(tok["cy"]-cy)<=tol:
-                        group=candidate; break
-                if group is None:
-                    groups.append([tok])
-                else:
-                    group.append(tok)
-            lines=[]
-            for group in groups:
-                group.sort(key=lambda t:t["cx"])
-                lines.append({"text":" ".join(t["text"] for t in group).strip(),
-                              "x1":min(t["x1"] for t in group),"y1":min(t["y1"] for t in group),
-                              "x2":max(t["x2"] for t in group),"y2":max(t["y2"] for t in group),
-                              "cx":sum(t["cx"] for t in group)/len(group),
-                              "cy":sum(t["cy"] for t in group)/len(group)})
-            return lines, {"screenshot":None,"image_saved":False,"image_size":[image_w,image_h],"ocr_tokens":len(tokens),
-                           "lines":[{k:v for k,v in line.items() if k in ("text","x1","y1","x2","y2")} for line in lines[:100]]}
-        finally:
-            try:
-                shot.unlink(missing_ok=True)
-            except Exception:
-                pass
-
-    def _visual_menu_options(self, lines=None):
-        """Return 24h/3d/7d choices found by OCR in a visually rendered dropdown."""
-        if lines is None:
-            lines, _ = self._ocr_viewport_lines("range_menu")
-        found=[]
-        for line in lines:
-            label=self._canonical_range_text(line.get("text"))
-            if label and line.get("cy",9999)<900:
-                found.append({"label":label,"x":line["cx"],"y":line["cy"],
-                              "w":max(1,line["x2"]-line["x1"]),"h":max(1,line["y2"]-line["y1"]),
-                              "text":line["text"]})
-        # Keep one best visual row for each canonical option. Dropdown options normally cluster.
-        unique={}
-        for item in found:
-            prev=unique.get(item["label"])
-            if prev is None or item["w"]*item["h"]<prev["w"]*prev["h"]:
-                unique[item["label"]]=item
-        return list(unique.values())
-
-    def _visual_click_range_trigger(self):
-        """Find and click Range trigger through screenshot OCR when the control is not in DOM."""
-        lines, debug = self._ocr_viewport_lines("range_trigger")
-        candidates=[]
-        for line in lines:
-            text=re.sub(r"\s+"," ",str(line.get("text", ""))).strip()
-            low=text.casefold()
-            canonical=self._canonical_range_text(text)
-            exact_range=(low=="range" or low.startswith("range ") or low.startswith("range:"))
-            # A current range label may itself be the visible trigger (e.g. 24 hour + chevron).
-            if not exact_range and canonical is None:
-                continue
-            if line.get("cy",9999)>420:
-                continue
-            score=(0 if exact_range else 10) + abs(line.get("cy",0)-180)/50
-            candidates.append((score,line))
-        if not candidates:
-            raise RuntimeError("Không thấy nhãn Range trong viewport OCR. Ảnh tạm đã xóa sau OCR. "
-                               f"OCR lines: {debug.get('lines', [])[:35]}")
-        candidates.sort(key=lambda item:item[0])
-        target=candidates[0][1]
-        # Scale screenshot pixels back to Playwright CSS viewport coordinates.
-        vw,vh=self.page.evaluate("() => [window.innerWidth,window.innerHeight]")
-        iw,ih=(debug.get("image_size") or [vw,vh])
-        x=target["cx"]*vw/max(1,iw); y=target["cy"]*vh/max(1,ih)
-        self.page.mouse.click(x,y)
-        self.page.wait_for_timeout(350)
-        return {"x":x,"y":y,"text":target["text"],"screenshot":debug.get("screenshot")}
-
-    def _click_visual_range_option(self, target_label):
-        lines, debug = self._ocr_viewport_lines("range_options")
-        options=self._visual_menu_options(lines)
-        target=next((o for o in options if o["label"]==target_label),None)
-        if not target:
-            raise RuntimeError(f"Menu đã mở nhưng OCR chưa tìm thấy lựa chọn {target_label}. "
-                               f"Ảnh menu: {debug.get('screenshot')}; các dòng đọc được: {debug.get('lines', [])[:60]}")
-        vw,vh=self.page.evaluate("() => [window.innerWidth,window.innerHeight]")
-        iw,ih=(debug.get("image_size") or [vw,vh])
-        x=target["x"]*vw/max(1,iw); y=target["y"]*vh/max(1,ih)
-        self.page.mouse.click(x,y)
-        self.page.wait_for_timeout(900)
-        return {"clicked":target,"x":x,"y":y,"screenshot":debug.get("screenshot")}
-
-    def _range_menu_open(self):
-        snapshot = self._range_menu_snapshot()
-        if len({item.get("label") for item in snapshot}) >= 2:
-            return True
-        try:
-            options=self._visual_menu_options()
-            return len({item.get("label") for item in options}) >= 2
-        except Exception:
-            return False
-
-    def _checked_range_in_menu(self):
-        selected = [item.get("label") for item in self._range_menu_snapshot() if item.get("selected")]
-        selected = list(dict.fromkeys(selected))
-        return selected[0] if len(selected) == 1 else None
-
-    def _close_range_menu(self):
-        try:
-            self.page.keyboard.press("Escape")
-            self.page.wait_for_timeout(180)
-        except Exception:
-            pass
-
-    def _click_range_control(self):
-        """Click the Range chip across the full viewport, including non-button custom divs."""
-        if self._range_menu_open():
-            return True
-        try:
-            clicked = self.page.evaluate(r"""() => {
-              const norm=s=>(s||'').replace(/\s+/g,' ').trim().toLowerCase();
-              const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-                return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&
-                  s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};
-              const rangeText=s=>/^(?:range(?:\s*[:：-]\s*)?)?(?:24\s*(?:hours?|h)|1\s*day|1d|3\s*days?|3d|1\s*week|7\s*days?|7d|12\s*hours?|12h|48\s*hours?|48h)$/.test(norm(s));
-              const selector='button,[role=button],[role=combobox],[aria-haspopup],[tabindex],[class*=range i],[class*=select i],[class*=dropdown i]';
-              const all=[...document.querySelectorAll(selector)].filter(visible);
-              const candidates=[];
-              for(const el of all){
-                const r=el.getBoundingClientRect();
-                const text=norm(el.innerText||el.textContent||'');
-                const aria=norm(el.getAttribute('aria-label')||'');
-                const title=norm(el.getAttribute('title')||'');
-                const cls=String(el.className||'').toLowerCase();
-                const combined=[text,aria,title].join(' ');
-                const exact=rangeText(text)||rangeText(aria)||rangeText(title);
-                const explicit=/\brange\b/.test(combined)||/range/.test(cls);
-                if(!exact&&!explicit)continue;
-                // Keep only toolbar-sized controls, but do not assume they are on the left side.
-                if(r.height>110||r.width>620)continue;
-                const score=(explicit?0:20)+(exact?0:8)+(r.width*r.height)/10000+(r.top>420?30:0);
-                candidates.push({el,score,text:combined.slice(0,100),x:r.x,y:r.y});
-              }
-              candidates.sort((a,b)=>a.score-b.score);
-              if(candidates.length){
-                const target=candidates[0].el;
-                // Click the smallest actionable ancestor; some builds put the label in a span.
-                let clickable=target;
-                for(let n=0;n<4&&clickable.parentElement;n++){
-                  const role=clickable.getAttribute('role');
-                  const tag=clickable.tagName.toLowerCase();
-                  const cs=getComputedStyle(clickable);
-                  if(tag==='button'||role==='button'||role==='combobox'||clickable.hasAttribute('aria-haspopup')||cs.cursor==='pointer')break;
-                  clickable=clickable.parentElement;
-                }
-                const cr=clickable.getBoundingClientRect();
-                return {ok:true,text:candidates[0].text,x:Math.round(cr.x+cr.width/2),y:Math.round(cr.y+cr.height/2),tag:clickable.tagName};
-              }
-              // Last fallback: locate a visible standalone Range label and click its nearest pointer ancestor.
-              for(const el of [...document.querySelectorAll('body *')]){
-                if(!visible(el))continue;
-                const t=norm(el.textContent||'');
-                if(t!=='range')continue;
-                let target=el;
-                for(let n=0;n<5&&target.parentElement;n++){
-                  const cs=getComputedStyle(target);
-                  if(target.tagName==='BUTTON'||target.getAttribute('role')==='button'||cs.cursor==='pointer')break;
-                  target=target.parentElement;
-                }
-                const r=target.getBoundingClientRect();
-                return {ok:true,text:'range-label',x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),tag:target.tagName};
-              }
-              return null;
-            }""")
-            if clicked:
-                # Use Playwright's real mouse events (pointer/mouse down/up), not JS HTMLElement.click().
-                self.page.mouse.click(clicked["x"], clicked["y"])
-                self.page.wait_for_timeout(260)
-                return True
-        except Exception:
-            pass
-        # CoinGlass sometimes draws the Range trigger on canvas/custom graphics and exposes
-        # only the BTC market selector to Playwright. Use viewport OCR + real mouse click.
-        try:
-            self._visual_click_range_trigger()
-            return True
-        except Exception as visual_exc:
-            self._last_visual_range_error = str(visual_exc)
-        return False
-
-    def _find_range_option(self, target_label: str):
-        """Find a target row by matching visible menu-row geometry, not screen x/y constants."""
-        snapshot = self._range_menu_snapshot()
-        menu_item = next((item for item in snapshot if item.get("label") == target_label), None)
-        if not menu_item:
-            return None
-        variants = {
-            "24 hour": ("24 hour", "24 hours", "24h", "1 day", "1d"),
-            "3 day": ("3 day", "3 days", "3d"),
-            "1 week": ("1 week", "7 day", "7 days", "7d", "1w"),
-        }.get(target_label, (target_label,))
-        candidates = []
-        for variant in variants:
-            locator = self.page.get_by_text(variant, exact=True)
-            try:
-                count = locator.count()
-            except Exception:
-                continue
-            for index in range(count):
-                item = locator.nth(index)
-                try:
-                    if not item.is_visible():
-                        continue
-                    box = item.bounding_box() or {}
-                    x, y = box.get("x", 99999), box.get("y", -1)
-                    width, height = box.get("width", 99999), box.get("height", 99999)
-                    # Match the menu option's row rectangle from the DOM snapshot.
-                    sx, sy = menu_item.get("x", -9999), menu_item.get("y", -9999)
-                    sw, sh = menu_item.get("w", 0), menu_item.get("h", 0)
-                    if (abs(x-sx) <= max(18, sw*0.25) and abs(y-sy) <= max(14, sh*0.35)
-                            and width <= max(460, sw+30) and height <= max(68, sh+20)):
-                        area = max(1, width * height)
-                        candidates.append((area, item))
-                except Exception:
-                    continue
-        if not candidates:
-            # The snapshot row itself is still usable; coordinate click is a safe final fallback.
-            x = menu_item["x"] + menu_item["w"] / 2
-            y = menu_item["y"] + menu_item["h"] / 2
-            self.page.mouse.click(x, y)
-            return "__CLICKED_BY_COORDINATE__"
-        candidates.sort(key=lambda row: row[0])
-        return candidates[0][1]
-
-    def _select_range(self, target_label: str):
-        """Select a Range and verify the checked dropdown option, not just duplicate text."""
-        if target_label not in {"24 hour", "3 day", "1 week"}:
-            raise ValueError(f"Range không hỗ trợ: {target_label}")
-
-        current = self._read_display_range()
-        if current == target_label:
-            # A previous failed attempt may have left the dropdown open.
-            if self._range_menu_open():
-                self._close_range_menu()
-            return
-
-        if not self._click_range_control():
-            try:
-                toolbar_text = {"range_candidates": self._range_control_snapshot(),
-                                "visible_controls": self.page.evaluate(r"""() => [...document.querySelectorAll('button,[role=button],[role=combobox],[aria-haspopup],[tabindex]')]
-                  .map(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el); return {t:(el.innerText||el.textContent||el.getAttribute('aria-label')||'').trim().slice(0,90),x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),v:r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'};})
-                  .filter(x=>x.v&&x.y<420).slice(0,80)""")}
-            except Exception:
-                toolbar_text = []
-            visual_error = getattr(self, "_last_visual_range_error", "")
-            raise RuntimeError("Không mở được menu Range trên CoinGlass bằng DOM hoặc OCR viewport. "
-                               f"Các control đang thấy: {toolbar_text}. Visual OCR: {visual_error}")
-
-        self.page.wait_for_timeout(300)
-        checked = self._checked_range_in_menu()
-        if checked == target_label:
-            # CoinGlass already has this range selected (checkmark in dropdown).
-            # Clicking the already-checked option can leave the menu open and cause a false error.
-            self._close_range_menu()
-            return
-
-        option = self._find_range_option(target_label)
-        if option is None:
-            try:
-                visual_click = self._click_visual_range_option(target_label)
-                # A real mouse click on the OCR-detected menu row is authoritative for this
-                # canvas-rendered menu. Wait for the chart/table to refresh, then continue.
-                self.page.wait_for_timeout(1100)
-                after_options = self._visual_menu_options()
-                if len({item.get("label") for item in after_options}) >= 2:
-                    # Some versions keep the popup open after selection. Dismiss it without
-                    # toggling the selected row a second time.
-                    self._close_range_menu()
-                return
-            except Exception as visual_exc:
-                snapshot = self._range_menu_snapshot()
-                raise RuntimeError(f"Menu Range đã mở nhưng không tìm thấy '{target_label}' qua DOM/OCR. "
-                                   f"DOM: {snapshot}; OCR: {visual_exc}")
-        if option == "__CLICKED_BY_COORDINATE__":
-            pass
-        else:
-            option.click(timeout=7000, force=True)
-        self.page.wait_for_timeout(650)
-
-        # Some CoinGlass builds keep the menu open after selecting a row. Check its checkmark first.
-        if self._range_menu_open():
-            checked = self._checked_range_in_menu()
-            if checked == target_label:
-                self._close_range_menu()
-                self.page.wait_for_timeout(450)
-                return
-            # If still open and no selection changed, close it and reopen once for a clean state check.
-            self._close_range_menu()
-        else:
-            active = self._read_display_range()
-            if active == target_label:
-                self.page.wait_for_timeout(450)
-                return
-
-        # Re-open the selector to read which option CoinGlass marks as selected.
-        if not self._click_range_control():
-            active = self._read_display_range()
-            if active == target_label:
-                return
-            raise RuntimeError(f"Đã click '{target_label}' nhưng không xác minh được Range. Range chip hiện tại: {active or 'chưa đọc được'}.")
-        self.page.wait_for_timeout(250)
-        checked = self._checked_range_in_menu()
-        snapshot = self._range_menu_snapshot()
-        self._close_range_menu()
-        if checked != target_label:
-            active = self._read_display_range()
-            if active != target_label:
-                raise RuntimeError(f"Đã click '{target_label}' nhưng CoinGlass chưa đánh dấu lựa chọn này. "
-                                   f"Đang chọn: {checked or active or 'không xác định'}. Menu: {snapshot}")
-        self.page.wait_for_timeout(650)
-
-    def _extract_key_section(self):
-        body = self.page.locator("body").inner_text(timeout=10000)
-        lower = body.casefold()
-        start = lower.find("key liquidation levels")
-        if start < 0:
-            raise RuntimeError("Không tìm thấy mục 'Key liquidation levels'. Kiểm tra trang BTC đã tải xong và đã đăng nhập nếu cần.")
-        end = lower.find("market overview", start)
-        if end < 0:
-            end = lower.find("related tools", start)
-        if end < 0:
-            end = min(len(body), start + 12000)
-        section = body[start:end].strip()
-        if len(section) < 25:
-            raise RuntimeError("Mục Key Liquidation Levels đang rỗng hoặc chưa tải xong.")
-        return section
-
-    @staticmethod
-    def parse_key_levels(section_text: str):
-        """Parse the visible rows only; display value is preserved verbatim, never assumed USD."""
-        text = str(section_text or "")
-        row_pattern = re.compile(
-            r"(?P<price>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s+"
-            r"(?P<value>\d+(?:\.\d+)?\s*[KMB]?)\s+"
-            r"(?P<distance>[+\-−]\s*\d+(?:\.\d+)?\s*%)",
-            re.IGNORECASE,
-        )
-        side_markers = []
-        for match in re.finditer(r"above[^\n]{0,80}short|short[^\n]{0,80}above", text, re.I):
-            side_markers.append((match.start(), "SHORT"))
-        for match in re.finditer(r"below[^\n]{0,80}long|long[^\n]{0,80}below", text, re.I):
-            side_markers.append((match.start(), "LONG"))
-        side_markers.sort(key=lambda item: item[0])
-        rows = []
-        for match in row_pattern.finditer(text):
-            side = "UNKNOWN"
-            for marker_pos, marker_side in side_markers:
-                if marker_pos <= match.start():
-                    side = marker_side
-                else:
-                    break
-            rows.append({
-                "side": side,
-                "price": match.group("price").replace(",", ""),
-                "price_display": match.group("price"),
-                "value_display": re.sub(r"\s+", "", match.group("value")),
-                "distance_pct": match.group("distance").replace(" ", "").replace("−", "-"),
-                "raw_row": match.group(0).strip(),
-            })
-        # The same row can appear twice in nested accessible text. Remove exact duplicates.
-        unique, seen = [], set()
-        for row in rows:
-            key = (row["side"], row["price_display"], row["value_display"], row["distance_pct"])
-            if key not in seen:
-                seen.add(key)
-                unique.append(row)
-        return unique
-
-    def _wait_for_stable_panel(self, timeout_ms=22000):
-        deadline = time.monotonic() + timeout_ms / 1000.0
-        last = None
-        stable_count = 0
-        last_section = ""
-        last_error = None
-        while time.monotonic() < deadline:
-            try:
-                section = self._extract_key_section()
-                rows = self.parse_key_levels(section)
-                if rows:
-                    compact = self._normalize_text(section)
-                    if compact == last:
-                        stable_count += 1
-                    else:
-                        stable_count = 0
-                        last = compact
-                    last_section = section
-                    if stable_count >= 1:
-                        return section, rows
-            except Exception as exc:
-                last_error = exc
-            self.page.wait_for_timeout(850)
-        if last_section:
-            rows = self.parse_key_levels(last_section)
-            if rows:
-                return last_section, rows
-        detail = f" Chi tiết: {last_error}" if last_error else ""
-        raise RuntimeError("Key Liquidation Levels chưa có dòng dữ liệu đọc được sau khi đổi Range. Có thể cần đăng nhập hoặc bảng chưa tải." + detail)
-
-    @staticmethod
-    def _text_from_rapid_item(item):
-        if isinstance(item, (tuple, list)):
-            item = item[0] if item else ""
-        return str(item or "").strip()
-
-    @staticmethod
-    def _flatten_numeric(value):
-        if hasattr(value, "tolist"):
-            value = value.tolist()
-        if isinstance(value, (tuple, list)):
-            result = []
-            for item in value:
-                result.extend(LiquidationWorker._flatten_numeric(item))
-            return result
-        try:
-            return [float(value)]
-        except Exception:
-            return []
-
-    def _capture_key_levels_roi(self, region_box, session: Path, range_code: str, screen_size=None):
-        """Capture the mapped Key Levels rectangle using viewport-relative geometry.
-
-        New mappings store normalized coordinates relative to the Chromium page-renderer
-        surface. This makes the preview/crop stable if the browser is moved behind the tool.
-        Legacy mappings fall back to screen coordinates and should be remapped once.
-        """
-        if not region_box:
-            return None
-        from PIL import Image, ImageDraw
-        metrics = self.page.evaluate("""() => ({
-            viewport_w: window.innerWidth, viewport_h: window.innerHeight,
-            dpr: window.devicePixelRatio || 1, url: location.href
-        })""")
-        client = BrowserWorker._find_chromium_client_rect(self, LIQUIDATION_WINDOW_MARKER)
-        vw, vh = int(metrics["viewport_w"]), int(metrics["viewport_h"])
-        relative = region_box.get("_viewport_relative") if isinstance(region_box, dict) else None
-        if relative and all(k in relative for k in ("x", "y", "w", "h")):
-            x1 = int(round(float(relative["x"]) * vw))
-            y1 = int(round(float(relative["y"]) * vh))
-            x2 = int(round((float(relative["x"]) + float(relative["w"])) * vw))
-            y2 = int(round((float(relative["y"]) + float(relative["h"])) * vh))
-            coordinate_source = "viewport_relative_saved_at_mapping"
-        else:
-            # Backward-compatible fallback for mappings made before v2.21.9.
-            sx = vw / max(1, int(client["client_w"]))
-            sy = vh / max(1, int(client["client_h"]))
-            x1 = int(round((float(region_box["x"]) - client["x"]) * sx))
-            y1 = int(round((float(region_box["y"]) - client["y"]) * sy))
-            x2 = int(round((float(region_box["x"]) + float(region_box["w"]) - client["x"]) * sx))
-            y2 = int(round((float(region_box["y"]) + float(region_box["h"]) - client["y"]) * sy))
-            coordinate_source = "legacy_screen_absolute_fallback"
-        x1, y1 = max(0, min(vw - 1, x1)), max(0, min(vh - 1, y1))
-        x2, y2 = max(x1 + 1, min(vw, x2)), max(y1 + 1, min(vh, y2))
-        if x2 - x1 < 60 or y2 - y1 < 60:
-            raise RuntimeError(f"Vùng Key Levels quá nhỏ hoặc nằm ngoài cửa sổ Liquidation: CSS=({x1},{y1},{x2},{y2})")
-
-        viewport_path = session / f"key_levels_{range_code}_viewport.png"
-        crop_path = session / f"key_levels_{range_code}_roi.png"
-        self.page.screenshot(path=str(viewport_path), full_page=False,
-                             animations="disabled", timeout=30000)
-        full = Image.open(viewport_path).convert("RGB")
-        if full.size != (vw, vh):
-            rx, ry = full.width / vw, full.height / vh
-            px1, py1 = int(round(x1 * rx)), int(round(y1 * ry))
-            px2, py2 = int(round(x2 * rx)), int(round(y2 * ry))
-        else:
-            px1, py1, px2, py2 = x1, y1, x2, y2
-        px1, py1 = max(0, px1), max(0, py1)
-        px2, py2 = min(full.width, px2), min(full.height, py2)
-        crop = full.crop((px1, py1, px2, py2))
-        if crop.width < 30 or crop.height < 30:
-            raise RuntimeError("Không tạo được ảnh vùng Key Levels; hãy quét lại tọa độ.")
-        crop.save(crop_path)
-        annotated = full.copy()
-        draw = ImageDraw.Draw(annotated)
-        draw.rectangle((px1, py1, px2, py2), outline="#ff3030", width=4)
-        annotated.save(viewport_path)
-        return {
-            "roi_path": str(crop_path), "viewport_path": str(viewport_path),
-            "roi_css": [x1, y1, x2, y2], "roi_pixels": [px1, py1, px2, py2],
-            "viewport_size": [vw, vh], "screenshot_size": [full.width, full.height],
-            "client_window": client, "screen_box": {k: region_box.get(k) for k in ("x", "y", "w", "h")},
-            "coordinate_source": coordinate_source,
-            "viewport_relative_at_mapping": relative,
-            "screen_size_at_mapping": screen_size,
-        }
-
-    def _ocr_key_levels_region(self, image_path: str):
-        """Recognize all table rows in the single mapped panel ROI and group tokens by y-coordinate."""
-        try:
-            engine = getattr(_LIQUIDATION_OCR_THREAD_LOCAL, "engine", None)
-            if engine is None:
-                from rapidocr import RapidOCR
-                engine = RapidOCR()
-                _LIQUIDATION_OCR_THREAD_LOCAL.engine = engine
-            result = engine(str(image_path))
-            txts = getattr(result, "txts", None)
-            boxes = getattr(result, "boxes", None)
-            if txts is None or boxes is None:
-                return [], "RapidOCR không tìm thấy text/boxes trong vùng đã quét."
-            tokens = []
-            for idx, item in enumerate(txts):
-                text = self._text_from_rapid_item(item)
-                if not text or idx >= len(boxes):
-                    continue
-                coords = self._flatten_numeric(boxes[idx])
-                if len(coords) < 4:
-                    continue
-                xs, ys = coords[0::2], coords[1::2]
-                if not xs or not ys:
-                    continue
-                tokens.append({
-                    "text": text,
-                    "cx": (min(xs) + max(xs)) / 2,
-                    "cy": (min(ys) + max(ys)) / 2,
-                    "height": max(1.0, max(ys) - min(ys)),
-                })
-            if not tokens:
-                return [], "RapidOCR không phát hiện được dòng dữ liệu trong ROI."
-
-            # Group OCR boxes on the same visual line. Table rows are separated by more
-            # than a text-height; tokens in the left and right columns share y centers.
-            tokens.sort(key=lambda t: (t["cy"], t["cx"]))
-            groups = []
-            for token in tokens:
-                target = None
-                for group in reversed(groups[-3:]):
-                    center = sum(t["cy"] for t in group) / len(group)
-                    tolerance = max(7.0, min(16.0, (group[0]["height"] + token["height"]) * 0.62))
-                    if abs(token["cy"] - center) <= tolerance:
-                        target = group
-                        break
-                if target is None:
-                    groups.append([token])
-                else:
-                    target.append(token)
-
-            price_re = re.compile(r"(?<![\d.])(?:\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.\d+)?(?![\d.])")
-            value_re = re.compile(r"\b\d+(?:\.\d+)?\s*[KMB]\b", re.I)
-            distance_re = re.compile(r"[+\-−]\s*\d+(?:\.\d+)?\s*%")
-            side = "UNKNOWN"
-            rows = []
-            for group in groups:
-                group.sort(key=lambda t: t["cx"])
-                combined = " ".join(t["text"] for t in group)
-                lower = combined.casefold()
-                if "above" in lower or "short liquid" in lower or lower.strip() == "short":
-                    side = "SHORT"
-                    continue
-                if "below" in lower or "long liquid" in lower or lower.strip() == "long":
-                    side = "LONG"
-                    continue
-                price_match = price_re.search(combined)
-                value_match = value_re.search(combined)
-                distance_match = distance_re.search(combined)
-                if not (price_match or value_match or distance_match):
-                    continue
-                # Avoid interpreting percentages as distances unless all expected row fields exist.
-                rows.append({
-                    "side": side,
-                    "price_display": price_match.group(0) if price_match else "",
-                    "value_display": re.sub(r"\s+", "", value_match.group(0)).upper() if value_match else "",
-                    "distance_pct": re.sub(r"\s+", "", distance_match.group(0)).replace("−", "-") if distance_match else "",
-                    "ocr_line": combined,
-                    "roi_y": round(sum(t["cy"] for t in group) / len(group), 1),
-                })
-            rows = [r for r in rows if r["price_display"] or r["value_display"] or r["distance_pct"]]
-            return rows, ""
-        except Exception as exc:
-            return [], f"OCR ROI lỗi: {type(exc).__name__}: {exc}"
-
-    @staticmethod
-    def _normalize_level_value(value):
-        return re.sub(r"[\s,]", "", str(value or "")).replace("−", "-").upper()
-
-    def _match_roi_to_dom(self, dom_rows, roi_rows):
-        """Align OCR values to the DOM rows by vertical order and mark exact field matches."""
-        output = []
-        same_count = len(dom_rows) == len(roi_rows) and bool(dom_rows)
-        for index, dom_row in enumerate(dom_rows):
-            row = dict(dom_row)
-            ocr_row = roi_rows[index] if index < len(roi_rows) else None
-            if ocr_row:
-                if ocr_row.get("side") in ("SHORT", "LONG") and ocr_row["side"] != dom_row.get("side"):
-                    same_count = False
-                comparisons = []
-                for field in ("price_display", "value_display", "distance_pct"):
-                    a = self._normalize_level_value(dom_row.get(field))
-                    b = self._normalize_level_value(ocr_row.get(field))
-                    comparisons.append(bool(a and b and a == b))
-                matched = all(comparisons) and (ocr_row.get("side") in ("UNKNOWN", dom_row.get("side")))
-                row["coordinate_status"] = "MATCH" if matched else "CHECK"
-                row["coordinate_ocr"] = ocr_row
-                row["coordinate_fields_match"] = comparisons
-                if not matched:
-                    same_count = False
-            else:
-                row["coordinate_status"] = "MISSING"
-                row["coordinate_ocr"] = None
-                row["coordinate_fields_match"] = [False, False, False]
-                same_count = False
-            output.append(row)
-        if len(roi_rows) != len(dom_rows):
-            same_count = False
-        return output, same_count
-
-    def _read_updated_marker(self):
-        """Read the visible 'Updated HH:MM' label next to CoinGlass' in-panel refresh icon."""
-        try:
-            return self.page.evaluate(r"""() => {
-              const body = document.body ? (document.body.innerText || '') : '';
-              const m = body.match(/Updated\s*[:\-]?\s*(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)/i);
-              return m ? m[0].replace(/\s+/g, ' ').trim() : '';
-            }""") or ''
-        except Exception:
-            return ''
-
-    def _find_updated_refresh_control(self):
-        """Find the visible in-page Refresh button near the Updated marker.
-
-        CoinGlass may expose the control as a real button with the text "Refresh"
-        even when its SVG icon is not adjacent to the smallest Updated text node.
-        Prefer that explicit control first; then fall back to the nearby-icon search.
-        """
-        return self.page.evaluate(r"""() => {
-          const visible = el => {
-            if (!el || !el.getBoundingClientRect) return false;
-            const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-            return r.width >= 7 && r.height >= 7 && r.bottom > 0 && r.right > 0 &&
-              r.top < innerHeight && r.left < innerWidth && s.display !== 'none' &&
-              s.visibility !== 'hidden' && Number(s.opacity || 1) > 0.01;
-          };
-          const textOf = el => (el.innerText || el.textContent || '').replace(/\s+/g,' ').trim();
-          const nodes = [...document.querySelectorAll('body *')].filter(el => {
-            if (!visible(el)) return false;
-            const t = textOf(el);
-            return /^Updated\s*[:\-]?\s*\d{1,2}:\d{2}/i.test(t) && t.length < 70;
-          }).sort((a,b) => textOf(a).length - textOf(b).length);
-          const label = nodes[0] || null;
-          const lr = label ? label.getBoundingClientRect() : null;
-          const labelCenter = lr ? {x:lr.left+lr.width/2,y:lr.top+lr.height/2} : {x:innerWidth*0.75,y:innerHeight*0.25};
-
-          // Pass 1: explicit visible Refresh button/control. Do not reject it merely
-          // because a wide Updated wrapper makes it appear >125 px away.
-          const direct = [...document.querySelectorAll('button,[role="button"],[aria-label],[title]')]
-            .filter(visible).map(el => {
-              const r=el.getBoundingClientRect();
-              const attrs=[el.getAttribute('aria-label'),el.getAttribute('title'),
-                el.getAttribute('data-testid')].filter(Boolean).join(' ');
-              const txt=textOf(el);
-              const exact=/^refresh(?:\s+(?:data|levels|list))?$/i.test(txt);
-              const named=/\brefresh\b/i.test(attrs);
-              if ((!exact && !named) || r.width>120 || r.height>80) return null;
-              const x=r.left+r.width/2, y=r.top+r.height/2;
-              const d=Math.hypot(x-labelCenter.x,y-labelCenter.y);
-              return {x,y,w:r.width,h:r.height,tag:el.tagName.toLowerCase(),
-                label:(attrs+' '+txt).trim().slice(0,100),method:exact?'exact-refresh-text':'refresh-accessibility',score:d};
-            }).filter(Boolean).sort((a,b)=>a.score-b.score);
-          if (direct.length) return {ok:true,...direct[0],updated:lr?{x:lr.x,y:lr.y,w:lr.width,h:lr.height}:null};
-
-          // Pass 2: legacy icon-adjacent detection, kept for icon-only builds.
-          if (!label) return {ok:false,reason:'UPDATED_LABEL_AND_REFRESH_BUTTON_NOT_FOUND',nearby:[...document.querySelectorAll('button,[role="button"],svg,[aria-label],[title]')]
-            .filter(visible).map(el=>{const r=el.getBoundingClientRect();return {tag:el.tagName.toLowerCase(),
-              text:textOf(el).slice(0,60),x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)}}).slice(0,50)};
-          const pool=[...document.querySelectorAll('button,[role="button"],a,[tabindex],svg,[aria-label],[title]')];
-          const candidates=[];
-          const add=(raw,why,bonus=0)=>{
-            if(!raw||!visible(raw)) return;
-            let target=raw;
-            const clickable=raw.closest&&raw.closest('button,[role="button"],[tabindex]');
-            if(clickable&&visible(clickable)) target=clickable;
-            const r=target.getBoundingClientRect();
-            const labelText=[target.getAttribute('aria-label'),target.getAttribute('title'),target.getAttribute('data-testid'),textOf(target)].filter(Boolean).join(' ');
-            if(/Updated/i.test(labelText)||r.width>95||r.height>75) return;
-            const dx=r.left-lr.right, dy=Math.abs((r.top+r.height/2)-(lr.top+lr.height/2));
-            if(dx < -12 || dx > 160 || dy > 42) return;
-            const iconLike=!!target.querySelector?.('svg')||target.tagName.toLowerCase()==='svg'||
-              !!raw.querySelector?.('svg')||/refresh|reload|sync|update/i.test(labelText);
-            if(!iconLike&&r.width>54) return;
-            candidates.push({x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height,
-              tag:target.tagName.toLowerCase(),label:labelText.slice(0,100),method:why,score:Math.max(0,dx)+dy*2-bonus});
-          };
-          for(const el of pool){
-            const attrs=[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-testid')].filter(Boolean).join(' ');
-            if(/refresh|reload|sync/i.test(attrs)) add(el,'icon-accessibility',100);
-            else add(el,'adjacent-icon',0);
-          }
-          candidates.sort((a,b)=>a.score-b.score);
-          if(!candidates.length) return {ok:false,reason:'NO_REFRESH_BUTTON_OR_ADJACENT_ICON',
-            updated:{x:lr.x,y:lr.y,w:lr.width,h:lr.height},nearby:[...document.querySelectorAll('button,[role="button"],svg,[aria-label],[title]')]
-              .filter(visible).map(el=>{const r=el.getBoundingClientRect();return {tag:el.tagName.toLowerCase(),text:textOf(el).slice(0,60),
-                x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)}})
-              .filter(x=>Math.abs((x.y+x.h/2)-(lr.y+lr.height/2))<65).slice(0,40)};
-          return {ok:true,...candidates[0],updated:{x:lr.x,y:lr.y,w:lr.width,h:lr.height}};
-        }""")
-
-    def _refresh_range_tab(self, range_code: str):
-        """Click CoinGlass' own circular-arrow refresh beside 'Updated', never F5.
-
-        The refresh timestamp is checked before/after. The Key Levels panel is then
-        required to become stable before any values are captured.
-        """
-        page = self.range_pages.get(range_code)
-        if page is None:
-            raise RuntimeError(
-                f"Chưa mở tab Liquidation cho {range_code.upper()}. "
-                "Bấm OPEN LIQUIDATION (BACKGROUND) để tạo đủ ba tab."
-            )
-        try:
-            if page.is_closed():
-                raise RuntimeError("Tab trình duyệt đã bị đóng.")
-        except AttributeError:
-            pass
-        self.page = page
-        # Keep the browser tab in the background. The selected tab can be refreshed/read in
-        # the background using DOM/CDP, leaving the Tk tool window in front.
-        before_updated = self._read_updated_marker()
-        try:
-            before_section = self._extract_key_section()
-        except Exception:
-            before_section = ''
-
-        target = self._find_updated_refresh_control()
-        if not target or not target.get('ok'):
-            # Keep lightweight JSON diagnostics only; do not retain screenshots.
-            diag = LIQUIDATION_CAPTURE_DIR / 'refresh_diagnostics'
-            diag.mkdir(parents=True, exist_ok=True)
-            stamp = now_stamp()
-            try:
-                (diag / f'{range_code}_{stamp}_refresh_not_found.json').write_text(
-                    json.dumps({'before_updated':before_updated,'target':target,'url':page.url},ensure_ascii=False,indent=2),
-                    encoding='utf-8')
-            except Exception:
-                pass
-            raise RuntimeError(
-                "Không tìm thấy nút Refresh cạnh nhãn Updated. "
-                f"Timestamp hiện tại: {before_updated or 'không đọc được'}. "
-                f"Chi tiết: {target}. JSON chẩn đoán: {diag}"
-            )
-
-        responses = []
-        def _on_response(response):
-            try:
-                req = response.request
-                if req.resource_type in ('xhr','fetch'):
-                    responses.append({'url':response.url[:260],'status':response.status,'type':req.resource_type})
-            except Exception:
-                pass
-        try:
-            page.on('response', _on_response)
-        except Exception:
-            pass
-        click_at = datetime.now().astimezone().isoformat(timespec='milliseconds')
-        # Trigger the located control inside the page DOM. This avoids OS-level mouse
-        # activation/focus changes that could raise the Chromium window above the tool.
-        click_result = page.evaluate(r"""(p) => {
-          const hit = document.elementFromPoint(Number(p.x), Number(p.y));
-          if (!hit) return {ok:false, reason:'NO_ELEMENT_AT_REFRESH_POINT'};
-          const target = hit.closest('button,[role="button"],[tabindex],a') || hit;
-          if (typeof target.click !== 'function') return {ok:false, reason:'ELEMENT_NOT_CLICKABLE'};
-          target.click();
-          return {ok:true, tag:target.tagName.toLowerCase(), text:(target.innerText||target.textContent||'').trim().slice(0,80)};
-        }""", {"x": target['x'], "y": target['y']})
-        if not click_result or not click_result.get('ok'):
-            raise RuntimeError(f"Không kích hoạt được nút Refresh trong nền: {click_result}")
-
-        # CoinGlass in-panel Refresh is asynchronous. User-requested fixed wait:
-        # wait exactly 2 seconds after click, then let the existing stable-panel
-        # checker validate that Key Liquidation Levels rows are ready.
-        page.wait_for_timeout(2000)
-        after_updated = self._read_updated_marker()
-        try:
-            after_section = self._extract_key_section()
-        except Exception:
-            after_section = ''
-        signal = bool(
-            (after_updated and before_updated and after_updated != before_updated) or
-            (after_section and before_section and self._normalize_text(after_section) != self._normalize_text(before_section)) or
-            responses
-        )
-
-        try:
-            page.remove_listener('response', _on_response)
-        except Exception:
-            pass
-
-        self._set_window_marker(f"{LIQUIDATION_WINDOW_MARKER}_{range_code.upper()}")
-        refresh_info = {
-            'method':'CoinGlass in-panel refresh button (background DOM click)',
-            'clicked':True,
-            'click_result': click_result,
-            'click_at_local':click_at,
-            'control':{k:target.get(k) for k in ('x','y','w','h','tag','label','method')},
-            'updated_before':before_updated,
-            'updated_after':after_updated,
-            'timestamp_changed':bool(before_updated and after_updated and before_updated != after_updated),
-            'data_changed':bool(before_section and after_section and self._normalize_text(before_section) != self._normalize_text(after_section)),
-            'xhr_fetch_responses':responses[-12:],
-            'refresh_signal_seen':bool(signal),
-        }
-        # Do not fail merely because the visible clock has minute precision. The caller
-        # performs the stable Key Levels validation next and records verification status.
-        return refresh_info
-
-
-
 class MovableOverlay(tk.Toplevel):
     """Transparent crop frame. Drag its edges to move; resize only with the tiny bottom-right grip.
 
@@ -14397,26 +11427,6 @@ class MovableOverlay(tk.Toplevel):
             "h": int(max(1, self.height - 10)),
         }
 
-
-
-class LiquidationRegionOverlay(MovableOverlay):
-    """One large ROI selector for the entire Key Liquidation Levels panel."""
-    def __init__(self, master, app, x=220, y=150, width=760, height=420):
-        super().__init__(master, app, x=x, y=y, width=width, height=height)
-        self.bind("<Escape>", lambda _e: self.app.close_liquidation_region_overlay())
-
-    def _confirm(self):
-        if self._confirming:
-            return
-        self._confirming = True
-        self.confirm_button.configure(state="disabled")
-        self.app.status.set("Đang lưu vùng Key Liquidation Levels…")
-        try:
-            self.app.confirm_liquidation_region(self.get_capture_box())
-        except Exception as exc:
-            self._confirming = False
-            self.reset_confirm_button()
-            self.app.status.set(f"Không lưu được vùng Key Levels: {type(exc).__name__}: {exc}")
 
 
 class IndicatorTable(ttk.Frame):
@@ -16456,43 +13466,6 @@ class HistoricalReplayProvider:
             database_fallback_callback=database_fallback_callback,
         )
         warnings.extend(historical_context.get("warnings") or [])
-        key_levels_start_ms = max(1, int(start_ms) - 7 * 24 * 60 * 60 * 1000)
-        # CoinGlass Key Levels have no Binance equivalent; load this archive after
-        # API-first Binance collection, separately from Binance market-data fallbacks.
-        if database_fallback_callback is not None:
-            try:
-                database_fallback_callback("COINGLASS_KEY_LEVELS_NON_API_ARCHIVE")
-            except Exception as exc:
-                warnings.append(
-                    "Monthly database restore for CoinGlass Key Levels failed: "
-                    + type(exc).__name__ + ": " + str(exc)
-                )
-        try:
-            historical_key_liquidation = read_key_liquidation_snapshots(
-                ROOT_DIR, key_levels_start_ms, end_ms,
-            )
-        except Exception as exc:
-            historical_key_liquidation = []
-            warnings.append(
-                "Historical CoinGlass Key Levels database read failed: "
-                + type(exc).__name__ + ": " + str(exc)
-            )
-        key_level_observation_counts = {
-            code: sum(1 for item in historical_key_liquidation
-                      if str(item.get("range_code") or "").lower() == code)
-            for code in ("24h", "3d", "7d")
-        }
-        key_level_snapshot_counts = {
-            code: len({
-                int(item.get("snapshot_captured_at_ms") or item.get("captured_at_ms") or 0)
-                for item in historical_key_liquidation
-                if str(item.get("range_code") or "").lower() == code
-            })
-            for code in ("24h", "3d", "7d")
-        }
-        key_level_observation_timing = summarize_key_liquidation_observation_timing(
-            historical_key_liquidation
-        )
         return {
             "symbol": cls.SYMBOL,
             "market": "BINANCE_USDM_FUTURES",
@@ -16516,26 +13489,7 @@ class HistoricalReplayProvider:
                 "api_complete_dataset_uses_database": True,
                 "database_api_overlap_policy": "QUERY_API_ONLY_FOR_DB_MISSING_TIMESTAMPS; RETAIN_DB_ROWS; FAIL_ON_UNEXPECTED_CONFLICT",
                 "api_and_database_complete_dataset_uses_vision": False,
-                "coinglass_key_levels_role": "DATABASE_ARCHIVE_NON_API_SOURCE",
-            },
-            "historical_key_liquidation_snapshots": historical_key_liquidation,
-            "historical_key_liquidation_coverage": {
-                "status": "SPARSE_SNAPSHOTS_AVAILABLE" if historical_key_liquidation else "UNAVAILABLE",
-                "snapshot_count": sum(key_level_snapshot_counts.values()),
-                "observation_count": len(historical_key_liquidation),
-                "snapshot_counts_by_range": key_level_snapshot_counts,
-                "observation_counts_by_range": key_level_observation_counts,
-                "observation_timing_by_range": key_level_observation_timing,
-                "query_start_ms": key_levels_start_ms,
-                "query_end_ms": int(end_ms),
-                "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
-                "observation_time_field": "captured_at_ms",
-                "max_age_ms": {
-                    "24h": 24 * 60 * 60 * 1000,
-                    "3d": 3 * 24 * 60 * 60 * 1000,
-                    "7d": 7 * 24 * 60 * 60 * 1000,
                 },
-            },
             "flow_source": "Binance Spot + USD-M Futures 5M Klines · taker-buy quote-volume delta proxy",
             "warnings": warnings,
             "data_quality": "READY" if not warnings else "PARTIAL_MARKET_CONTEXT",
@@ -16564,7 +13518,6 @@ class HistoricalReplayEngine:
             "spot_5m_flow": flow.get("spot") or [],
             "futures_5m_flow": flow.get("futures") or [],
             "historical_metrics": dataset.get("historical_metrics") or {},
-            "key_liquidation_snapshots": dataset.get("historical_key_liquidation_snapshots") or [],
             "futures_1m_execution": dataset.get("execution_candles_1m") or [],
             "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
         }
@@ -16651,7 +13604,7 @@ class HistoricalReplayEngine:
             "status": "READY",
             "algorithm": "SHA256_CANONICAL_SORTED_JSON_PER_CONSUMED_INPUT_COMPONENT",
             "fingerprint_scope": (
-                "Exact in-memory OHLCV, flow, historical metrics, Key Levels and execution "
+                "Exact in-memory OHLCV, flow, historical Binance metrics and execution "
                 "inputs supplied to HistoricalReplayEngine.run. Does not hash SQLite files, "
                 "prove database/API origin, or include renderer-only diagnostics."
             ),
@@ -16666,17 +13619,6 @@ class HistoricalReplayEngine:
             "replay_engine_rerun": True,
             "entry_stop_logic_changed": False,
         }
-
-    KEY_LEVEL_MAX_AGE_MS = {
-        "24h": 24 * 60 * 60 * 1000,
-        "3d": 3 * 24 * 60 * 60 * 1000,
-        "7d": 7 * 24 * 60 * 60 * 1000,
-    }
-    KEY_LEVEL_EXPECTED_LABELS = {
-        "24h": "24 hour",
-        "3d": "3 day",
-        "7d": "1 week",
-    }
 
     @staticmethod
     def _four_hour_swing_timeline_fields(swing_map):
@@ -17917,9 +14859,6 @@ class HistoricalReplayEngine:
             "intermediate_zone_low": "intermediate_replay_zone_low",
             "intermediate_zone_high": "intermediate_replay_zone_high",
             "intermediate_v2_blocker": "intermediate_replay_v2_blocker",
-            "key_liquidation_usable_ranges": "key_liquidation_usable_ranges",
-            "key_liquidation_long_zone_count": "key_liquidation_long_zone_count",
-            "key_liquidation_short_zone_count": "key_liquidation_short_zone_count",
             "candidate_setup_bars_seen": "entry_decision_candidate_setup_bars_seen",
         }
         for alias, source_key in fields.items():
@@ -21071,156 +18010,19 @@ renderEventHistory();
         }
 
     @classmethod
-    def _historical_liquidation_context(cls, active_snapshots, as_of_ms, price, engine_cls):
-        """Build liquidation zones only from validated snapshots already captured as-of this bar.
-
-        last_seen_at_ms is deliberately ignored: it can be refreshed by a later
-        ANALYZE and therefore cannot safely establish historical availability.
-        """
-        active_snapshots = active_snapshots if isinstance(active_snapshots, dict) else {}
-        parsed_levels = []
-        used_ranges = []
-        used_snapshots = []
-        rejected = {}
-        for code in ("24h", "3d", "7d"):
-            snapshot = active_snapshots.get(code)
-            if not isinstance(snapshot, dict):
-                continue
-            try:
-                captured_at_ms = int(snapshot.get("captured_at_ms"))
-            except (TypeError, ValueError, OverflowError):
-                rejected[code] = "INVALID_CAPTURE_TIMESTAMP"
-                continue
-            age_ms = int(as_of_ms) - captured_at_ms
-            if age_ms < 0:
-                rejected[code] = "FUTURE_SNAPSHOT_BLOCKED"
-                continue
-            if age_ms > cls.KEY_LEVEL_MAX_AGE_MS[code]:
-                rejected[code] = "SNAPSHOT_EXPIRED"
-                continue
-
-            payload = snapshot.get("payload")
-            payload = payload if isinstance(payload, dict) else {}
-            expected_label = cls.KEY_LEVEL_EXPECTED_LABELS[code]
-            dom = payload.get("dom_validation")
-            dom = dom if isinstance(dom, dict) else {}
-            if str(snapshot.get("validation_status") or "").upper() != "DOM_VALIDATED":
-                rejected[code] = "DOM_NOT_VALIDATED"
-                continue
-            if str(snapshot.get("range_label_validation") or "").upper() != "VERIFIED_AT_ANALYSIS":
-                rejected[code] = "RANGE_LABEL_NOT_VERIFIED"
-                continue
-            if (
-                str(payload.get("range_label_validation") or "").upper() != "VERIFIED_AT_ANALYSIS"
-                or str(payload.get("expected_range_label") or "").strip().casefold() != expected_label
-                or str(payload.get("detected_range_label") or "").strip().casefold() != expected_label
-            ):
-                rejected[code] = "RANGE_LABEL_MISMATCH"
-                continue
-            if str(dom.get("status") or "").upper() != "DOM_VALIDATED":
-                rejected[code] = "DOM_PAYLOAD_NOT_VALIDATED"
-                continue
-
-            rows = payload.get("levels")
-            if not isinstance(rows, list) or not rows:
-                rejected[code] = "NO_LEVEL_ROWS"
-                continue
-            try:
-                expected_rows = int(snapshot.get("row_count") or payload.get("row_count") or len(rows))
-                valid_dom_rows = int(dom.get("valid_row_count") or dom.get("row_count") or expected_rows)
-            except (TypeError, ValueError, OverflowError):
-                rejected[code] = "INVALID_ROW_COUNT"
-                continue
-            if expected_rows != len(rows) or valid_dom_rows != len(rows):
-                rejected[code] = "ROW_COUNT_MISMATCH"
-                continue
-
-            range_levels = []
-            parser = getattr(engine_cls, "_parse_level_row", None)
-            if not callable(parser):
-                rejected[code] = "LIVE_LEVEL_PARSER_UNAVAILABLE"
-                continue
-            for raw_row in rows:
-                if not isinstance(raw_row, dict):
-                    continue
-                try:
-                    parsed = parser(raw_row, code, float(price))
-                except Exception:
-                    parsed = None
-                if not isinstance(parsed, dict):
-                    continue
-                if (
-                    parsed.get("side") in ("LONG", "SHORT")
-                    and parsed.get("price") is not None
-                    and parsed.get("value_num") is not None
-                    and math.isfinite(float(parsed["price"]))
-                    and float(parsed["price"]) > 0
-                ):
-                    range_levels.append(parsed)
-            if not range_levels:
-                rejected[code] = "NO_VALID_PARSED_LEVELS"
-                continue
-            parsed_levels.extend(range_levels)
-            used_ranges.append(code)
-            used_snapshots.append({
-                "range_code": code,
-                "captured_at_ms": captured_at_ms,
-                "age_ms": age_ms,
-                "row_count": len(range_levels),
-                "snapshot_row_count": len(rows),
-                "validation_status": "DOM_VALIDATED",
-            })
-
-        clusterer = getattr(engine_cls, "_cluster_levels", None)
-        zones = clusterer(parsed_levels, float(price)) if callable(clusterer) and parsed_levels else []
-        long_zones = sorted(
-            [dict(zone) for zone in zones if str(zone.get("side") or "").upper() == "LONG"],
-            key=lambda zone: (
-                float(zone.get("distance_abs_pct"))
-                if zone.get("distance_abs_pct") is not None else float("inf")
-            ),
-        )
-        short_zones = sorted(
-            [dict(zone) for zone in zones if str(zone.get("side") or "").upper() == "SHORT"],
-            key=lambda zone: (
-                float(zone.get("distance_abs_pct"))
-                if zone.get("distance_abs_pct") is not None else float("inf")
-            ),
-        )
+    def _historical_liquidation_context(cls, active_snapshots=None, as_of_ms=None, price=None, engine_cls=None):
+        """Retired: Replay never reads or reconstructs Heatmap/Key Liquidation data."""
         return {
-            "long_zones": long_zones,
-            "short_zones": short_zones,
-            "nearest_long_zones": long_zones,
-            "nearest_short_zones": short_zones,
-            "source": "COINGLASS_KEY_LEVELS_HISTORICAL_AS_OF",
-            "as_of_ms": int(as_of_ms),
-            "usable_ranges": used_ranges,
-            "snapshots_used": used_snapshots,
-            "rejected_ranges": rejected,
+            "long_zones": [], "short_zones": [],
+            "nearest_long_zones": [], "nearest_short_zones": [],
+            "source": "NOT_USED",
+            "as_of_ms": int(as_of_ms) if as_of_ms is not None else None,
+            "usable_ranges": [], "snapshots_used": [], "rejected_ranges": {},
         }
 
     @staticmethod
-    def _execution_input_audit_fields(historical_liquidation):
-        """Separate per-bar unavailable inputs from execution-model limitations.
-
-        Key Levels are available only when a validated as-of snapshot was actually
-        admitted by _historical_liquidation_context for this Replay bar. A missing
-        snapshot is not the same thing as an unresolved intrabar fill sequence.
-        """
-        context = historical_liquidation if isinstance(historical_liquidation, dict) else {}
-        usable_ranges = context.get("usable_ranges")
-        snapshots_used = context.get("snapshots_used")
-        has_asof_key_levels = bool(
-            isinstance(usable_ranges, (list, tuple))
-            and usable_ranges
-            and isinstance(snapshots_used, (list, tuple))
-            and snapshots_used
-        )
-
-        missing_inputs = ["HISTORICAL_EXECUTABLE_TICKER"]
-        if not has_asof_key_levels:
-            missing_inputs.append("COINGLASS_LIQUIDATION_SNAPSHOTS")
-
+    def _execution_input_audit_fields(historical_liquidation=None):
+        """Report only genuine historical execution-data limitations."""
         execution_limitations = [
             "INTRABAR_FILL_ORDER_UNRESOLVED_WHEN_TOUCHES_SHARE_1M_CANDLE",
             "SPREAD_SLIPPAGE_FEES_NOT_SIMULATED",
@@ -21228,11 +18030,8 @@ renderEventHistory();
             "PNL_NOT_SIMULATED",
         ]
         return {
-            "entry_decision_missing_inputs": ";".join(missing_inputs),
-            "entry_decision_liquidation_context_status": (
-                "AS_OF_KEY_LEVEL_SNAPSHOTS_AVAILABLE"
-                if has_asof_key_levels else "NO_VALID_AS_OF_KEY_LEVEL_SNAPSHOTS"
-            ),
+            "entry_decision_missing_inputs": "HISTORICAL_EXECUTABLE_TICKER",
+            "entry_decision_liquidation_context_status": "NOT_USED",
             "entry_decision_execution_limitations": ";".join(execution_limitations),
         }
 
@@ -30155,12 +26954,11 @@ renderEventHistory();
             )
             plan["replay_structural_ready"] = structural_ready
             plan["replay_execution_status"] = (
-                "STRUCTURALLY_READY_WAIT_HISTORICAL_EXECUTION_AND_LIQUIDITY"
+                "STRUCTURALLY_READY_WAIT_HISTORICAL_EXECUTION"
                 if structural_ready else "WAIT_BREAKOUT_STRUCTURAL_CONDITIONS"
             )
             plan["replay_execution_blockers"] = [
                 "NO_HISTORICAL_EXECUTABLE_TICKER",
-                "NO_HISTORICAL_COINGLASS_LIQUIDATION_SNAPSHOT",
                 "NO_INTRABAR_FILL_ORDER_MODEL",
             ]
             plans[route] = plan
@@ -30341,18 +27139,6 @@ renderEventHistory();
         flow_data = dataset.get("flow_5m") or {}
         spot_all = flow_data.get("spot") or []
         futures_all = flow_data.get("futures") or []
-        key_level_snapshots = sorted(
-            [
-                item for item in (dataset.get("historical_key_liquidation_snapshots") or [])
-                if isinstance(item, dict)
-            ],
-            key=lambda item: int(item.get("captured_at_ms") or 0),
-        )
-        key_level_position = 0
-        active_key_level_snapshots = {}
-        key_level_bars_by_range = {"24h": 0, "3d": 0, "7d": 0}
-        key_level_bars_with_any = 0
-        key_level_zone_bars = {"long": 0, "short": 0}
         start_ms, end_ms = int(dataset["start_ms"]), int(dataset["end_ms"])
         timeline, events = [], []
         positions = {"1m": 0, "1h": 0, "4h": 0, "1d": 0, "spot": 0, "futures": 0}
@@ -30421,30 +27207,9 @@ renderEventHistory();
                 for item in historical_context_metrics if isinstance(item, dict)
             }
             oi_snapshot = {"15m": "UNKNOWN", "1h": "UNKNOWN", "4h": "UNKNOWN"}
-            while key_level_position < len(key_level_snapshots):
-                next_snapshot = key_level_snapshots[key_level_position]
-                try:
-                    next_stamp = int(next_snapshot.get("captured_at_ms") or 0)
-                except (TypeError, ValueError, OverflowError):
-                    next_stamp = 0
-                if next_stamp > stamp:
-                    break
-                code = str(next_snapshot.get("range_code") or "").lower()
-                if code in ("24h", "3d", "7d"):
-                    active_key_level_snapshots[code] = next_snapshot
-                key_level_position += 1
             historical_liquidation = cls._historical_liquidation_context(
-                active_key_level_snapshots, stamp, price, engine_cls,
+                {}, stamp, price, engine_cls,
             )
-            usable_key_ranges = list(historical_liquidation.get("usable_ranges") or [])
-            if usable_key_ranges:
-                key_level_bars_with_any += 1
-                for code in usable_key_ranges:
-                    key_level_bars_by_range[code] += 1
-            if historical_liquidation.get("long_zones"):
-                key_level_zone_bars["long"] += 1
-            if historical_liquidation.get("short_zones"):
-                key_level_zone_bars["short"] += 1
             radar = engine_cls._build_prediction_radar(
                 c15, c1h, c4h, price,
                 historical_liquidation["long_zones"],
@@ -30475,10 +27240,6 @@ renderEventHistory();
                 "candles": {"1m": c1m, "15m": c15, "1h": c1h, "4h": c4h, "1d": c1d},
                 "flow": flow_snapshot,
                 "metrics": metrics,
-                "liquidation": {
-                    "long_zones": historical_liquidation["long_zones"],
-                    "short_zones": historical_liquidation["short_zones"],
-                },
             })
             reversal = engine_cls._detect_reversal_setups(
                 price, ohlc_data, historical_liquidation, metrics
@@ -30530,13 +27291,6 @@ renderEventHistory();
                 "time_utc": datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(),
                 "close_time_ms": stamp,
                 "price": round(price, 2),
-                "key_liquidation_usable_ranges": ",".join(usable_key_ranges),
-                "key_liquidation_snapshot_times_json": json.dumps(
-                    historical_liquidation.get("snapshots_used") or [],
-                    ensure_ascii=False, separators=(",", ":"),
-                ),
-                "key_liquidation_long_zone_count": len(historical_liquidation.get("long_zones") or []),
-                "key_liquidation_short_zone_count": len(historical_liquidation.get("short_zones") or []),
                 "replay_open": round(float(current15["open"]), 2),
                 "replay_high": round(float(current15["high"]), 2),
                 "replay_low": round(float(current15["low"]), 2),
@@ -31723,33 +28477,6 @@ renderEventHistory();
                 1 for item in timeline if item.get("decision_engine_v2_top_trader_accounts_ratio") is not None
             ),
         }
-        key_level_coverage = {
-            "snapshot_count_loaded": len({
-                (
-                    str(item.get("range_code") or "").lower(),
-                    int(item.get("snapshot_captured_at_ms") or item.get("captured_at_ms") or 0),
-                )
-                for item in key_level_snapshots
-            }),
-            "observation_count_loaded": len(key_level_snapshots),
-            "observations_by_range": {
-                code: sum(1 for item in key_level_snapshots
-                          if str(item.get("range_code") or "").lower() == code)
-                for code in ("24h", "3d", "7d")
-            },
-            "observation_timing_by_range": (
-                (dataset.get("historical_key_liquidation_coverage") or {}).get(
-                    "observation_timing_by_range"
-                ) or {}
-            ),
-            "bars_with_any_valid_range": key_level_bars_with_any,
-            "bars_by_range": dict(key_level_bars_by_range),
-            "bars_with_long_zones": key_level_zone_bars["long"],
-            "bars_with_short_zones": key_level_zone_bars["short"],
-            "max_age_ms_by_range": dict(cls.KEY_LEVEL_MAX_AGE_MS),
-            "as_of_policy": "OBSERVED_AT_ONLY_NO_FUTURE_LAST_SEEN",
-            "lookahead_control": "Only observations with captured_at_ms <= replay bar close are eligible.",
-        }
         four_hour_swing_events = [
             event for event in events if event.get("event_type") == "4H_SWING_CONFIRMED"
         ]
@@ -31815,7 +28542,6 @@ renderEventHistory();
             "four_hour_swing_hierarchy": four_hour_swing_hierarchy_summary,
             "major_extreme_entry_scorecard": major_extreme_entry_scorecard,
             "historical_context_available_bars": historical_context_available_bars,
-            "historical_key_liquidation_coverage": key_level_coverage,
             "historical_metric_coverage": dataset.get("historical_metric_coverage") or {},
             "decision_engine": DECISION_ENGINE_ID,
             "decision_engine_version": DECISION_ENGINE_VERSION,
@@ -32062,14 +28788,6 @@ renderEventHistory();
         funding_coverage = historical_metric_coverage.get("historical_funding") or {"status": "MISSING"}
         top_trader_coverage = historical_metric_coverage.get("historical_top_trader_positioning") or {"status": "MISSING"}
         unavailable_historical_inputs = []
-        if not key_level_bars_with_any:
-            unavailable_historical_inputs.append(
-                "No validated CoinGlass Key Levels snapshots were usable within their 24H/3D/7D age limits; no liquidation zones were fabricated."
-            )
-        else:
-            unavailable_historical_inputs.append(
-                "Sparse validated CoinGlass Key Levels snapshots were applied as-of their capture times; full heatmap maps/images are not stored."
-            )
         for label, record in (
             ("Historical Open Interest", oi_coverage),
             ("Historical Funding", funding_coverage),
@@ -32086,11 +28804,6 @@ renderEventHistory();
         ])
         missing_context = [
             (
-                "Validated historical CoinGlass Key Levels coverage is SPARSE: "
-                + str(key_level_bars_with_any) + "/" + str(len(timeline))
-                + " Replay bars had at least one as-of 24H/3D/7D snapshot."
-            ),
-            (
                 "Binance historical OI coverage: " + str(oi_coverage.get("status") or "MISSING")
                 + "; exact-window deltas are used only when both timestamps exist."
             ),
@@ -32102,14 +28815,13 @@ renderEventHistory();
                 "Binance historical Top Trader coverage: " + str(top_trader_coverage.get("status") or "MISSING")
                 + "; public endpoints are queried without requiring an API key and expose only the latest 30d."
             ),
-            "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
+            "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not an anchored cumulative CVD series.",
             "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
         ]
         source_warnings = list(dataset.get("warnings") or [])
         source_warnings.extend(
             item for item in missing_context
             if any(token in item for token in ("MISSING", "PARTIAL", "NOT_REQUESTED", "UNAVAILABLE", "OUTSIDE_API"))
-            or item.startswith("CoinGlass")
             or item.startswith("Replay flow")
             or item.startswith("Replay is")
         )
@@ -32147,8 +28859,6 @@ renderEventHistory();
                 "inventory": dataset.get("market_database_inventory") or {
                     "status": "NOT_AUDITED", "partition_count": 0, "months": [],
                 },
-                "key_liquidation_history": dataset.get("historical_key_liquidation_coverage") or {},
-                "heatmap_storage": "SPARSE_VALIDATED_KEY_LEVELS_ONLY_FULL_MAPS_NOT_STORED",
                 "ohlc_source": "BINANCE_MONTHLY_SQLITE_FIRST_WITH_API_FILL_THEN_PRIVATE_VISION_LOCAL_FILL",
                 "ohlcv_source_audit": dataset.get("ohlcv_source_audit") or {},
                 "execution_1m_coverage": dataset.get("execution_1m_coverage") or {},
@@ -32194,10 +28904,6 @@ renderEventHistory();
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
                 "binance_5m_signed_quote_delta_proxy": "READY",
-                "coinglass_liquidation_heatmap_24h_3d_7d": "FULL_MAPS_NOT_STORED",
-                "coinglass_key_liquidation_levels_as_of": (
-                    "SPARSE_VALIDATED_SNAPSHOTS" if key_level_bars_with_any else "UNAVAILABLE"
-                ),
                 "monthly_market_database": str((dataset.get("market_database_restore") or {}).get("status") or "LOCAL_DATABASE_OR_API_ONLY"),
                 "monthly_market_database_integrity": str(
                     (dataset.get("market_database_inventory") or {}).get("status") or "NOT_AUDITED"
@@ -32255,14 +28961,14 @@ renderEventHistory();
                 "Trend setup identity is anchored to the closed 15M pullback extreme across an 8-bar window, not the latest candidate timestamp.",
                 "V2 reversal Early/Confirmed lanes use sweep/reclaim, rejection, follow-through, flow and timeframe structure; Daily is context, not a Reversal veto.",
                 "V2 breakout distinguishes directional compression watch from closed breakout, retest and no-retest continuation; extension gates prevent chasing.",
-                "Key Liquidation Levels use only DOM_VALIDATED snapshots with VERIFIED_AT_ANALYSIS Range labels; each range expires after its 24H/3D/7D age limit and last_seen_at_ms is never used for historical availability.",
-                "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing or verified liquidation level is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
+                "External Heatmap and Key Liquidation data are disabled and are not inputs to Replay or Entry.",
+                "TP1 target quality is mandatory for Entry: a qualifying 1H/4H/1D swing target is required; fixed-R projection is watch-only guidance and cannot authorize Entry.",
                 "The single V2 Entry resolver admits only market-validated TP1 plans with effective risk/reward of at least 1.50R; fallback target guidance remains non-executable.",
                 "Entry execution audit scans up to 32 subsequent closed 15M intervals using 1M Futures OHLC when available (up to 480 minute candles); otherwise it falls back to 15M OHLC.",
                 "The candidate signal candle is excluded from Entry-zone tests; any Entry/SL/TP touch in the same execution candle remains explicitly AMBIGUOUS.",
                 "No queue position, spread, slippage, fees, partial fills, automatic stop movement or PnL are simulated.",
             ],
-            "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp and validated Key Levels snapshots with captured_at_ms <= replay timestamp are supplied; last_seen_at_ms is never used.",
+            "lookahead_control": "At each 15M close, only Binance 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp and Binance historical metrics with observed_at_ms <= replay timestamp are supplied.",
             "missing_historical_inputs": unavailable_historical_inputs,
         }
         return {
@@ -32431,15 +29137,24 @@ class App:
         self.table_row_height = max(30, min(42, int((screen_h - 265) / max(1, len(DEFAULT_INDICATORS)))))
         self.events: queue.Queue = queue.Queue()
         self.browser: BrowserWorker | None = None
-        self.liquidation_browser: LiquidationWorker | None = None
-        self.liquidation_results = {code: None for _label, code in LIQUIDATION_RANGES}
-        self.liquidation_results_window = None
-        self.liquidation_result_trees = {}
-        self.liquidation_result_status = None  # No persistent bottom Test Result panel.
-        self.key_levels_test_window = None
-        self.key_levels_test_image_refs = {}
-        self.liquidation_region_overlay = None
-        self.key_levels_region = self._load_key_levels_region()
+        # Opening the manager runs the schema migration over all monthly local DB files.
+        self.database_migration_manager = MonthlyMarketDatabase(ROOT_DIR)
+        self.database_migration = self.database_migration_manager.legacy_migration_report
+        self.local_database_manifest = self.database_migration_manager.write_local_manifest()
+        self.legacy_heatmap_artifacts_removed = 0
+        for legacy_path in (LIQUIDATION_CAPTURE_DIR, LIQUIDATION_PROFILE_DIR):
+            try:
+                if legacy_path.exists() and legacy_path.is_dir():
+                    shutil.rmtree(legacy_path)
+                    self.legacy_heatmap_artifacts_removed += 1
+            except OSError as exc:
+                raise RuntimeError(
+                    f"Không xóa được dữ liệu Heatmap cũ {legacy_path}: {exc}"
+                ) from exc
+        try:
+            KEY_LEVELS_REGION_FILE.unlink(missing_ok=True)
+        except OSError as exc:
+            raise RuntimeError(f"Không xóa được cấu hình vùng Heatmap cũ: {exc}") from exc
         self.overlay: MovableOverlay | None = None
         self._mapping_target_id: str | None = None
         self.config_load_error: str | None = None
@@ -32474,10 +29189,8 @@ class App:
         self._replay_result = None
         self._capture_both_active = False
         self._capture_both_indicators_done = False
-        self._capture_both_liquidation_done = False
         self._capture_both_errors = []
         self._capture_both_warnings = []
-        self._capture_both_liquidation_success_count = None
         self.indicators = self._load_config()
         self.selected_id: str | None = None
         self.pending_capture: list[str] = []
@@ -32495,7 +29208,6 @@ class App:
         self.preview_refs = {}
         self._closing = False
         self._startup_auto_open = True
-        self._auto_liquidation_scheduled = False
         mapped_count = sum(1 for row in self.indicators if row.get("mapped") and row.get("box"))
         btc_row = next((row for row in self.indicators if row.get("id") == "btc_price"), None)
         btc_state = "đã khôi phục tọa độ" if btc_row and btc_row.get("mapped") and btc_row.get("box") else "chưa gán tọa độ"
@@ -32503,21 +29215,18 @@ class App:
         backup_warning = (f" · CẢNH BÁO sao lưu mapping cũ: {self._retired_mapping_backup_warning}"
                           if getattr(self, "_retired_mapping_backup_warning", None) else "")
         migration_note = " · đã sao lưu mapping indicator cũ không còn dùng" if getattr(self, "_retired_mapping_migrated", False) else ""
-        self.status = tk.StringVar(value=f"Binance 1.0 · {EXPECTED_INDICATOR_COUNT} metric API · CoinGlass Heatmap · API Key: {'SET' if self._binance_api_key else 'NOT SET'}{startup_note}")
+        self.status = tk.StringVar(value=f"Binance 1.0 · {EXPECTED_INDICATOR_COUNT} Binance metrics · API Key: {'SET' if self._binance_api_key else 'NOT SET'}{startup_note}")
         # Start with clean captures/reports from the previous app session.
-        # Mappings, ROI files, browser profiles, app settings and trade-entry history are retained.
+        # Indicator mappings, app settings and trade-entry history are retained.
         self.previous_session_items_removed = cleanup_previous_session_data(
-            CAPTURE_DIR, LIQUIDATION_CAPTURE_DIR, ANALYSIS_REPORT_DIR
+            CAPTURE_DIR, ANALYSIS_REPORT_DIR
         )
         self._reset_previous_session_readings()
         self.status.set(self.status.get() + f" · đã dọn {self.previous_session_items_removed} mục captures/reports phiên trước")
         self._build_ui()
         self._refresh_table()
-        self._load_latest_liquidation_results()
         self.root.after(150, self._poll_events)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
-        # This variant opens only the CoinGlass Heatmap browser; it never starts the CoinGlass Chart.
-        self.root.after(600, self._startup_open_liquidation)
 
     def _binance_api_key_button_text(self):
         return "BINANCE API KEY · " + ("SET" if getattr(self, "_binance_api_key", None) else "NOT SET")
@@ -32553,8 +29262,7 @@ class App:
             "BINANCE 1.0 · DATA SOURCES",
             "BINANCE SPOT: Spot CVD/Flow 15m, 1h, 4h và Spot Taker Delta 15m.\n"
             "BINANCE USD-M FUTURES: Futures CVD/Flow 15m, 1h; Futures Taker Delta 15m; OI/OI Delta; Funding; Top Trader; BTC Price và OHLC.\n"
-            "COINGLASS: chỉ capture Key Liquidation Levels / Heatmap 24H, 3D, 7D.\n\n"
-            "CVD ở đây là period-flow proxy từ nến 1m đóng, không phải anchored cumulative CVD của CoinGlass.\n"
+            "CVD ở đây là period-flow proxy từ nến 1m đóng, không phải anchored cumulative CVD.\n"
             "Top Trader sử dụng public Binance market-data endpoints; API Key là tùy chọn. "
             "Nếu endpoint không trả metric hợp lệ, CHECK vẫn chặn ANALYZE và dữ liệu thiếu không được tự suy diễn."
         )
@@ -32775,7 +29483,7 @@ class App:
             text=(
                 "Walk-forward từng nến 15M đóng · dùng lại Prediction Radar, Breakout Lifecycle và "
                 "Reversal Scanner của BTCAnalysisEngine. Spot/Futures CVD được tính lại từ Binance 5M "
-                "Klines theo signed quote-volume delta. Không có snapshot CoinGlass Heatmap lịch sử, "
+                "Klines theo signed quote-volume delta. Không sử dụng Heatmap/Key Liquidation; "
                 "OI/Funding/Top Trader lịch sử; Replay không xác nhận Entry khớp lệnh và không cấp lệnh."
             ),
             justify="left", wraplength=1200, foreground="#6b4f16",
@@ -33300,16 +30008,6 @@ class App:
             ))
         else:
             lines.append("PRE-BREAKOUT → LIVE TOUCH: chưa ghi nhận lần chạm ngưỡng nào.")
-        key_coverage = summary.get("historical_key_liquidation_coverage") or {}
-        key_bars = int(key_coverage.get("bars_with_any_valid_range") or 0)
-        replay_bars = int(summary.get("replay_bars_15m") or 0)
-        lines.append(
-            "KEY LIQUIDATION AS-OF: "
-            f"{key_bars}/{replay_bars} bars · by Range {key_coverage.get('bars_by_range', {}) or '—'} · "
-            f"Long-zone bars {key_coverage.get('bars_with_long_zones', 0)} · "
-            f"Short-zone bars {key_coverage.get('bars_with_short_zones', 0)} · "
-            "future snapshots and expired/invalid rows are excluded."
-        )
         db_audit = (metadata.get("market_database") or {}).get("inventory") or {}
         lines.append(
             "MONTHLY DB AUDIT: "
@@ -33387,7 +30085,7 @@ class App:
             if str((metric_coverage.get(key) or {}).get("status") or "MISSING").upper() != "READY"
         ]
         limitations = [
-            "full CoinGlass heatmap maps/images are not archived",
+            "CoinGlass Heatmap and Key Liquidation levels are not collected or used",
             "OHLC touch audit is not a verified order fill",
             "fees, slippage and PnL are not simulated",
         ]
@@ -33442,12 +30140,10 @@ class App:
         ttk.Label(top, text=APP_NAME, font=("Segoe UI", 13, "bold")).pack(side="left")
         self.binance_api_key_btn = ttk.Button(top, text=self._binance_api_key_button_text(), command=self.configure_binance_api_key)
         self.binance_api_key_btn.pack(side="right", padx=3)
-        self.liquidation_toggle_btn = ttk.Button(top, text="OPEN COINGLASS HEATMAP", command=self.open_liquidation_browser)
-        self.liquidation_toggle_btn.pack(side="right", padx=3)
 
         helpbox = ttk.Frame(self.root, padding=(8, 0))
         helpbox.pack(fill="x", padx=6, pady=(0, 2))
-        ttk.Label(helpbox, text=f"{EXPECTED_INDICATOR_COUNT} Binance metrics via REST API + CoinGlass Heatmap 24H/3D/7D · không cần map ROI metric.",
+        ttk.Label(helpbox, text=f"{EXPECTED_INDICATOR_COUNT} Binance metrics via REST API · OHLC and historical context from Binance sources only.",
                   foreground="#315b85", font=("Segoe UI", 8)).pack(anchor="w")
 
         body = ttk.Frame(self.root, padding=(6, 3))
@@ -33462,11 +30158,11 @@ class App:
         indicator_actions.pack(fill="x", pady=(0, 4))
         self.overlay_toggle_btn = ttk.Button(indicator_actions, text="CONFIGURE API KEY", command=self.configure_binance_api_key)
         self.overlay_toggle_btn.pack(side="left", padx=(0, 5))
-        self.test_selected_btn = ttk.Button(indicator_actions, text="REFRESH METRICS + HEATMAP", command=self.capture_both_and_analyze)
+        self.test_selected_btn = ttk.Button(indicator_actions, text="REFRESH BINANCE METRICS", command=self.capture_both_and_analyze)
         self.test_selected_btn.pack(side="left", padx=5)
         self.test_all_mapped_btn = ttk.Button(indicator_actions, text="DATA SOURCE INFO", command=self.show_binance_source_info)
         self.test_all_mapped_btn.pack(side="left", padx=5)
-        ttk.Label(indicator_actions, text="Metric: Binance API · Heatmap/Key Levels: CoinGlass · CHECK khóa phân tích nếu thiếu hoặc quá hạn.",
+        ttk.Label(indicator_actions, text="Nguồn: Binance REST API · CHECK khóa phân tích nếu metric thiếu hoặc quá hạn.",
                   foreground="#5b6570").pack(side="left", padx=12)
         left = ttk.LabelFrame(indicator_page, text=f"BTC INDICATORS · {EXPECTED_INDICATOR_COUNT} ROWS", padding=3)
         left.pack(fill="both", expand=True)
@@ -33480,53 +30176,6 @@ class App:
         self.result_image_ref = {}
         self.audit = None
 
-        levels_page = ttk.Frame(self.main_notebook, padding=6)
-        self.key_levels_page = levels_page
-        self.main_notebook.add(levels_page, text="KEY LIQUIDATION LEVELS")
-        levels_actions = ttk.Frame(levels_page)
-        levels_actions.pack(fill="x", pady=(0, 5))
-        ttk.Label(
-            levels_actions,
-            text="DOM ONLY · Refresh + đọc trực tiếp Key Liquidation Levels · Không cần MAP, screenshot hoặc OCR.",
-            foreground="#315b85",
-        ).pack(side="left", padx=(2, 4))
-        self.key_levels_region_status = tk.StringVar(
-            value="Nguồn: CoinGlass Key Liquidation Levels DOM · kiểm tra đủ SHORT/LONG, Price, Value và Distance."
-        )
-        ttk.Label(levels_page, textvariable=self.key_levels_region_status, foreground="#315b85").pack(anchor="w", pady=(0, 5))
-        self.key_levels_notebook = ttk.Notebook(levels_page)
-        self.key_levels_notebook.pack(fill="both", expand=True)
-        self.liquidation_result_trees = {}
-        self.key_levels_preview_labels = {}
-        self.key_levels_preview_info = {}
-        self.key_levels_preview_refs = {}
-        self.key_levels_preview_paths = {}
-        self.key_levels_full_image_buttons = {}
-        for range_label, range_code in LIQUIDATION_RANGES:
-            frame = ttk.Frame(self.key_levels_notebook, padding=5)
-            self.key_levels_notebook.add(frame, text=range_code.upper())
-            frame.columnconfigure(0, weight=1)
-            frame.rowconfigure(0, weight=1)
-            table_card = ttk.LabelFrame(frame, text=f"KEY LIQUIDATION LEVELS · {range_code.upper()}", padding=4)
-            table_card.grid(row=0, column=0, sticky="nsew")
-            table_card.rowconfigure(0, weight=1)
-            table_card.columnconfigure(0, weight=1)
-            columns = ("side", "price", "value", "distance", "coordinate")
-            tree = ttk.Treeview(table_card, columns=columns, show="headings", height=14)
-            tree.heading("side", text="SIDE")
-            tree.heading("price", text="PRICE")
-            tree.heading("value", text="LIQUIDATION VALUE")
-            tree.heading("distance", text="DISTANCE")
-            tree.heading("coordinate", text="DOM VALIDATION")
-            tree.column("side", width=100, anchor="center")
-            tree.column("price", width=145, anchor="e")
-            tree.column("value", width=180, anchor="e")
-            tree.column("distance", width=130, anchor="e")
-            tree.column("coordinate", width=120, anchor="center")
-            tree.tag_configure("SHORT", foreground="#c23b52")
-            tree.tag_configure("LONG", foreground="#16804a")
-            tree.grid(row=0, column=0, sticky="nsew")
-            self.liquidation_result_trees[range_code] = tree
         # BTC Analysis page: deterministic local rules, no remote model/API.
         analysis_page = ttk.Frame(self.main_notebook, padding=6)
         self.analysis_page = analysis_page
@@ -33574,7 +30223,7 @@ class App:
         self.auto_button = ttk.Button(analysis_top, text="START AUTO", command=self.toggle_auto_analysis)
         self.auto_button.pack(side="left", padx=(0, 5))
         ttk.Label(analysis_top, textvariable=self.auto_status_var, foreground="#8a5a16").pack(side="left", padx=(0, 8))
-        self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE lấy {EXPECTED_INDICATOR_COUNT} metric Binance API và capture 3 khung CoinGlass Heatmap")
+        self.analysis_status_var = tk.StringVar(value=f"Sẵn sàng · ANALYZE lấy {EXPECTED_INDICATOR_COUNT} metric Binance API và Futures OHLC")
         ttk.Label(analysis_top, textvariable=self.analysis_status_var, foreground="#315b85").pack(side="left", padx=8)
         self.analysis_error_var = tk.StringVar(value="")
         self.analysis_error_label = ttk.Label(
@@ -33952,12 +30601,6 @@ class App:
         # setup_management_label is created below; appending it before construction
         # caused AttributeError during App.__init__ on startup (v2.38).
         self._trade_detail_labels = [self.trade_setup_structure_label, self.trade_setup_reason_label]
-        self.near_liquidity_watch_var = tk.StringVar(value="NEAR LIQUIDITY WATCH: Chưa phân tích")
-        self.near_liquidity_watch_label = ttk.Label(
-            trade_box, textvariable=self.near_liquidity_watch_var, wraplength=700,
-            justify="left", foreground="#8a5a16")
-        self.near_liquidity_watch_label.pack(anchor="w", fill="x", padx=3, pady=(4, 1))
-        self._trade_detail_labels.append(self.near_liquidity_watch_label)
         self.setup_management_var = tk.StringVar(value="ACTIVE SETUP PRIORITY: Chưa có setup · CONFLICTING SETUPS: NO")
         self.setup_management_label = ttk.Label(
             trade_box, textvariable=self.setup_management_var, wraplength=700,
@@ -34087,9 +30730,6 @@ class App:
         # Analysis is the landing tab; the two operational tabs follow it.
         self.main_notebook.insert(0, analysis_page)
         self.main_notebook.select(analysis_page)
-
-        # Capture images are retained by session; CLEAR DATA only removes analysis reports.
-        self.liquidation_result_status = None
 
         ttk.Label(self.root, textvariable=self.status, relief="sunken", padding=(4, 2)).pack(fill="x", side="bottom")
 
@@ -34703,31 +31343,6 @@ class App:
                 "automatic": bool(automatic),
             }))
 
-    def _load_latest_liquidation_results(self):
-        """Restore the newest saved three-range bundle so analysis survives app restarts."""
-        try:
-            bundles = list(LIQUIDATION_CAPTURE_DIR.glob("session_*/key_levels_bundle.json"))
-            if not bundles:
-                return
-            latest = max(bundles, key=lambda p: p.stat().st_mtime)
-            bundle = json.loads(latest.read_text(encoding="utf-8"))
-            for payload in bundle.get("ranges", []):
-                code = payload.get("range_code")
-                if code not in self.liquidation_results:
-                    continue
-                capture = payload.get("coordinate_region_capture") or {}
-                payload["_roi_path"] = capture.get("roi_path")
-                payload["_viewport_path"] = capture.get("viewport_path")
-                payload["_session_dir"] = str(latest.parent)
-                self.liquidation_results[code] = payload
-                self._populate_liquidation_tree(code)
-                self._set_key_levels_thumbnail(code, payload.get("_roi_path"), payload.get("captured_at_local", ""))
-            loaded = sum(1 for value in self.liquidation_results.values() if value)
-            if loaded:
-                self.status.set(self.status.get() + f" · Khôi phục Key Levels {loaded}/3 Range từ phiên gần nhất")
-        except Exception as exc:
-            self.status.set(self.status.get() + f" · Không khôi phục được Key Levels cũ: {type(exc).__name__}: {exc}")
-
     def open_analysis_folder(self):
         ANALYSIS_REPORT_DIR.mkdir(parents=True, exist_ok=True)
         try:
@@ -34747,7 +31362,7 @@ class App:
             "• Các báo cáo BTC Analysis (JSON/TXT).\n"
             "• Lịch sử tín hiệu Engine: engine_entry_history.csv.\n"
             "• Lịch sử khớp lệnh cũ: trade_entries.csv.\n\n"
-            "GIỮ NGUYÊN: ảnh chụp, dữ liệu OCR/indicator, Key Levels/Heatmap, tọa độ ROI, cấu hình và browser profiles.\n\n"
+            "GIỮ NGUYÊN: cấu hình indicator, Binance API key và app settings.\n\n"
             "Thao tác này không thể hoàn tác."
         )
         if not confirmed:
@@ -34836,8 +31451,6 @@ class App:
                                "stop":"SL: —", "tp1":"TP1: —", "tp2":"TP2: —", "rr":"RR1: —",
                                "structure":"Structure: —", "reason":"Chưa có dữ liệu OHLC và xác nhận nến."}.items():
                 self.trade_setup_vars[key].set(value)
-        if hasattr(self, "near_liquidity_watch_var"):
-            self.near_liquidity_watch_var.set("NEAR LIQUIDITY WATCH: Chưa phân tích")
         if hasattr(self, "setup_management_var"):
             self.setup_management_var.set("ACTIVE SETUP PRIORITY: Chưa có setup · CONFLICTING SETUPS: NO")
         if hasattr(self, "swing_position_state_var"):
@@ -34853,10 +31466,10 @@ class App:
         if hasattr(self, "trade_history_note_var"):
             self.trade_history_note_var.set("Đã xóa toàn bộ lịch sử vào lệnh ENGINE và FILLED.")
         self.analysis_status_var.set(
-            "Đã xóa báo cáo phân tích + lịch sử vào lệnh · ảnh và dữ liệu capture/Key Levels được giữ nguyên")
+            "Đã xóa báo cáo phân tích + lịch sử vào lệnh.")
         self.status.set(
             f"CLEAR DATA hoàn tất · {removed_reports} mục báo cáo và {removed_history_files}/2 file lịch sử đã xóa · "
-            "không xóa ảnh chụp, dữ liệu OCR hoặc cấu hình ROI."
+            "cấu hình indicator và dữ liệu Binance còn lại được giữ nguyên."
         )
 
 
@@ -35237,45 +31850,25 @@ class App:
         try:
             active_ohlc_context = getattr(self, "_capture_both_ohlc_data", None)
             report = BTCAnalysisEngine.analyze(
-                self.indicators, self.liquidation_results, ohlc_data=active_ohlc_context
+                self.indicators, ohlc_data=active_ohlc_context
             )
             market_database_capture = None
             try:
-                # Save Binance metrics/OHLC and full parsed Key Levels rows for 24H/3D/7D.
-                # Full Heatmap imagery/maps and other CoinGlass panels remain excluded.
+                # Persist only Binance API metrics and Binance Futures OHLC.
                 market_database_capture = record_analysis_snapshot(
-                    ROOT_DIR, self.indicators, active_ohlc_context, self.liquidation_results,
+                    ROOT_DIR, self.indicators, active_ohlc_context,
                 )
                 report["market_database"] = {
                     "status": market_database_capture.get("status"),
                     "months": market_database_capture.get("months", []),
                     "candle_rows_inserted": market_database_capture.get("candle_rows_inserted", 0),
                     "metric_rows_inserted": market_database_capture.get("metric_rows_inserted", 0),
-                    "key_liquidation_snapshots_inserted": market_database_capture.get(
-                        "key_liquidation_snapshots_inserted", 0
-                    ),
-                    "key_liquidation_observations_refreshed": market_database_capture.get(
-                        "key_liquidation_observations_refreshed", 0
-                    ),
-                    "key_liquidation_unchanged_skipped": market_database_capture.get(
-                        "key_liquidation_unchanged_skipped", 0
-                    ),
-                    "key_liquidation_ranges_received": market_database_capture.get(
-                        "key_liquidation_ranges_received", 0
-                    ),
-                    "key_liquidation_levels_saved": market_database_capture.get(
-                        "key_liquidation_levels_saved", False
-                    ),
-                    "key_liquidation_status": market_database_capture.get(
-                        "key_liquidation_status", "UNKNOWN"
-                    ),
-                    "heatmap_saved": False,
+                    "data_scope": "BINANCE_API_ONLY_NO_HEATMAP",
                 }
             except Exception as database_exc:
                 report["market_database"] = {
                     "status": "LOCAL_CAPTURE_ERROR",
                     "error": f"{type(database_exc).__name__}: {database_exc}",
-                    "heatmap_saved": False,
                 }
             position_management = self._update_swing_position_from_report(
                 report, active_ohlc_context
@@ -35315,7 +31908,6 @@ class App:
                      if item.get("period_status") else "") +
                     " | " + str(item["basis"])
                 )
-            audit_lines.append("HEATMAP SOURCE | COINGLASS | 24H / 3D / 7D")
             audit_lines.append("FLOW NOTE | CVD is base-asset period delta from closed 1m klines; Spot Taker Delta is quote-asset delta; not anchored cumulative CVD.")
             report["metric_source_audit"] = source_audit
             report["report_text"] = str(report.get("report_text") or "") + "\n\n" + "\n".join(audit_lines)
@@ -35374,7 +31966,7 @@ class App:
         self.analysis_stage_var.set(f"STAGE: {stage}")
         self.analysis_quality_var.set(
             f"DATA {quality['status']} · {quality.get('fresh_metrics', quality.get('fresh_parsed_indicators', 0))}/"
-            f"{quality.get('expected_metrics', EXPECTED_INDICATOR_COUNT)} · LEVELS {quality['verified_liquidation_ranges']}/3"
+            f"{quality.get('expected_metrics', EXPECTED_INDICATOR_COUNT)}"
         )
         v2 = report.get("decision_engine_v2") or {}
         entry_decision_v2 = report.get("entry_decision") or {}
@@ -35422,15 +32014,6 @@ class App:
         if shadow_label:
             reason_text += " · " + shadow_label + " (diagnostic only)"
         self.trade_setup_vars["reason"].set(reason_text)
-        watch = report.get("near_liquidity_watch") or {}
-        if hasattr(self, "near_liquidity_watch_var"):
-            self.near_liquidity_watch_var.set(
-                f"NEAR LIQUIDITY WATCH [{watch.get('state', 'UNKNOWN')}] · "
-                f"{watch.get('message') or 'Chưa có dữ liệu.'}"
-            )
-            if hasattr(self, "near_liquidity_watch_label"):
-                color = "#b45309" if watch.get("state") == "NEAR_LIQUIDITY" else "#8a5a16"
-                self.near_liquidity_watch_label.configure(foreground=color)
         v2_reversals_display = v2.get("reversal") or {}
         daily_bias_v2 = (v2.get("market_location") or {}).get("daily_bias", "UNKNOWN")
 
@@ -37678,20 +34261,6 @@ class App:
         self.status.set("Khởi động tự động: đang mở Chart Chromium trước…")
         self.open_browser()
 
-    def _schedule_startup_liquidation(self):
-        if self._closing or not self._startup_auto_open or self._auto_liquidation_scheduled:
-            return
-        self._auto_liquidation_scheduled = True
-        self.status.set("Đang mở CoinGlass Heatmap 24H/3D/7D…")
-        self.root.after(STARTUP_AUTO_OPEN_DELAY_MS, self._startup_open_liquidation)
-
-    def _startup_open_liquidation(self):
-        if self._closing or not self._startup_auto_open:
-            return
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            self.status.set("Đang mở CoinGlass Heatmap Chromium…")
-            self.open_liquidation_browser()
-
     def open_browser(self):
         """Toggle Chart Chromium without raising either browser or the tool."""
         if self.browser and self.browser.is_alive():
@@ -37707,15 +34276,9 @@ class App:
         if hasattr(self, "chart_toggle_btn"):
             running = bool(self.browser and self.browser.is_alive())
             self.chart_toggle_btn.configure(text="CLOSE CHART" if running else "OPEN CHART")
-        if hasattr(self, "liquidation_toggle_btn"):
-            running = bool(self.liquidation_browser and self.liquidation_browser.is_alive())
-            self.liquidation_toggle_btn.configure(text="CLOSE COINGLASS HEATMAP" if running else "OPEN COINGLASS HEATMAP")
 
     def _auto_prerequisite_error(self):
-        # Top Trader is queried from public Binance market-data endpoints.
-        # AUTO only requires the CoinGlass capture browser; API keys are optional.
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            return "CoinGlass Heatmap Chromium chưa sẵn sàng. Hãy mở OPEN COINGLASS HEATMAP."
+        """AUTO uses Binance public endpoints only; no external browser is required."""
         return ""
 
     def toggle_auto_analysis(self):
@@ -37797,7 +34360,7 @@ class App:
         self.capture_both_and_analyze(silent=True, auto_trigger=True)
 
     def capture_both_and_analyze(self, silent=False, auto_trigger=False):
-        """Fetch 15 Binance metrics + Binance OHLC, and capture CoinGlass Heatmap only."""
+        """Fetch Binance REST metrics and Futures OHLC only; Heatmap is not used."""
         if getattr(self, "_local_collector_sync_active", False):
             if auto_trigger:
                 self.stop_auto_analysis()
@@ -37809,64 +34372,33 @@ class App:
                 )
             return
         if self._analysis_run_active or getattr(self, "_capture_both_active", False):
-            self.status.set("ANALYZE đang chạy · đợi lượt Binance + Heatmap hiện tại hoàn tất.")
+            self.status.set("ANALYZE đang chạy · đợi lượt Binance metrics/OHLC hiện tại hoàn tất.")
             return
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            if not silent:
-                messagebox.showwarning(
-                    "ANALYZE",
-                    "CoinGlass Heatmap Chromium chưa sẵn sàng. Mở OPEN COINGLASS HEATMAP và đợi đủ 3 tab 24H/3D/7D."
-                )
-            self.status.set("ANALYZE chưa chạy · CoinGlass Heatmap Chromium chưa sẵn sàng.")
-            if auto_trigger:
-                self.stop_auto_analysis()
-            return
-        # DOM-only Key Levels collection does not depend on mapped screen coordinates.
         if self._auto_enabled and self._auto_after_id is not None:
             try:
                 self.root.after_cancel(self._auto_after_id)
             except Exception:
                 pass
             self._auto_after_id = None
-
         self._mark_analysis_report_stale(
             "Lượt ANALYZE mới đang chạy; report cũ chỉ dùng để đối chiếu."
         )
         self._capture_both_silent = bool(silent)
         self._clear_analysis_error()
-        self.session_dir = CAPTURE_DIR / ("session_" + now_stamp())
-        self.session_dir.mkdir(parents=True, exist_ok=True)
         self._capture_both_aborted = False
         self._analysis_run_active = True
         self._capture_both_active = True
         self._capture_both_indicators_done = False
-        self._capture_both_liquidation_done = False
         self._capture_both_errors = []
         self._capture_both_warnings = []
-        self._capture_both_liquidation_success_count = None
         self._capture_both_ohlc_done = False
         self._capture_both_ohlc_data = None
         self._binance_metrics_payload = None
-        self.analysis_button.configure(state="disabled", text="FETCH BINANCE + HEATMAP…")
+        self.analysis_button.configure(state="disabled", text="FETCH BINANCE DATA…")
         self.clear_data_button.configure(state="disabled")
-        self.analysis_status_var.set("Đang lấy Binance metrics/OHLC và refresh CoinGlass Heatmap 24H/3D/7D…")
-        self.status.set("ANALYZE: Binance Spot + USD-M Futures + CoinGlass Heatmap song song; không chụp/OCR metric.")
+        self.analysis_status_var.set("Đang lấy Binance metrics và Futures OHLC…")
+        self.status.set("ANALYZE: Binance Spot + USD-M Futures REST API và OHLC; không dùng Heatmap.")
         self.main_notebook.select(self.analysis_page)
-
-        for code in self.liquidation_results:
-            self.liquidation_results[code] = None
-            tree = self.liquidation_result_trees.get(code)
-            if tree and tree.winfo_exists():
-                tree.delete(*tree.get_children())
-            self._set_key_levels_thumbnail(code, None, "")
-
-        liq_session = LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())
-        liq_session.mkdir(parents=True, exist_ok=True)
-        self.liquidation_browser.send("capture_all_ranges", {
-            "session_dir": str(liq_session),
-            "region_box": None,
-            "screen_size": None,
-        })
         api_key = self._binance_api_key
         threading.Thread(
             target=self._fetch_binance_metrics_for_analysis,
@@ -37909,425 +34441,46 @@ class App:
         if status_text:
             self.analysis_status_var.set(status_text)
 
-    def _abort_analysis_for_heatmap_range(self, payload):
-        """Fail the whole analysis cycle closed and show a blocking Range warning."""
-        failures = payload.get("failures") or []
-        message = heatmap_range_validation_message(failures)
-        self._mark_analysis_report_stale(
-            "Lượt ANALYZE bị dừng do Heatmap tab/Range không hợp lệ."
-        )
-        was_active = bool(
-            getattr(self, "_capture_both_active", False) or
-            getattr(self, "_analysis_run_active", False)
-        )
-        self._capture_both_aborted = True
-        self._capture_both_active = False
-        self._analysis_run_active = False
-        self._capture_both_errors = ["CoinGlass Heatmap Range validation failed"]
-        if getattr(self, "_auto_enabled", False):
-            self.stop_auto_analysis()
-        if was_active:
-            self._set_analysis_button_idle("ĐÃ DỪNG · Heatmap Range sai/không đọc được · chỉnh Range rồi ANALYZE lại.")
-        if hasattr(self, "analysis_status_var"):
-            self.analysis_status_var.set("ĐÃ DỪNG · Heatmap Range không hợp lệ · không tạo báo cáo.")
-        self.status.set("ANALYZE DỪNG · CoinGlass Heatmap Range sai/không đọc được · không dùng dữ liệu sai.")
-        try:
-            self.main_notebook.select(self.analysis_page)
-        except Exception:
-            pass
-        messagebox.showwarning("ANALYZE · HEATMAP RANGE", message)
-
     def _maybe_finish_capture_both(self):
         if (not getattr(self, "_capture_both_active", False) or
                 getattr(self, "_capture_both_aborted", False)):
             return
-        if self._capture_both_indicators_done and self._capture_both_liquidation_done and getattr(self, "_capture_both_ohlc_done", True):
+        if self._capture_both_indicators_done and getattr(self, "_capture_both_ohlc_done", True):
             self._capture_both_active = False
             if self._capture_both_errors:
                 detail = " · ".join(self._capture_both_errors)
-                self.status.set("ANALYZE dừng vì lỗi CoinGlass Heatmap capture: " + detail)
-                self._set_analysis_button_idle("Heatmap capture thất bại · chưa chạy phân tích trên dữ liệu cũ.")
+                self.status.set("ANALYZE dừng do lỗi fetch Binance: " + detail)
+                self._set_analysis_button_idle("Fetch Binance/OHLC thất bại · xem lỗi trước khi chạy lại.")
                 self.main_notebook.select(self.analysis_page)
                 self._schedule_auto_next_cycle()
                 return
-            count = self._capture_both_liquidation_success_count
-            count_text = f"Key Levels {count}/3 range" if count is not None else "Key Levels đã capture"
-            self.status.set(f"Binance metrics + {count_text} hoàn tất · đang kiểm tra dữ liệu…")
             if self._block_analysis_for_indicator_checks(silent=self._auto_enabled):
-                self._capture_both_active = False
                 self._schedule_auto_next_cycle()
                 return
             ohlc_status = (getattr(self, "_capture_both_ohlc_data", None) or {}).get("status", "UNAVAILABLE")
-            self.analysis_status_var.set(f"CHECK PASS · Binance metrics · OHLC {ohlc_status} · đang chạy BTC Analysis…")
+            self.analysis_status_var.set(
+                f"CHECK PASS · Binance metrics · OHLC {ohlc_status} · đang chạy BTC Analysis…"
+            )
             self.root.after(250, self._finish_full_analysis_run)
 
     def _finish_full_analysis_run(self):
         if getattr(self, "_capture_both_aborted", False):
             return
         ok = self.analyze_btc_now(silent=True)
-        count = self._capture_both_liquidation_success_count
-        count_text = f"Key Levels {count}/3" if count is not None else "Key Levels —/3"
         if ok:
-            warnings = list(self._capture_both_warnings)
-            if count is not None and count < 3:
-                warnings.insert(0, f"chỉ capture được {count}/3 khung Liquidation")
-            suffix = (" · CẢNH BÁO: " + "; ".join(warnings)) if warnings else ""
-            self._set_analysis_button_idle(f"Hoàn tất · {EXPECTED_INDICATOR_COUNT}/{EXPECTED_INDICATOR_COUNT} Binance metrics · {count_text}{suffix}")
-            self.status.set(f"ANALYZE hoàn tất · báo cáo đã lưu · {count_text}{suffix}")
+            self._set_analysis_button_idle(
+                f"Hoàn tất · {EXPECTED_INDICATOR_COUNT}/{EXPECTED_INDICATOR_COUNT} Binance metrics."
+            )
+            self.status.set("ANALYZE hoàn tất · báo cáo đã lưu.")
         else:
             detail = getattr(self, "_last_analysis_error", None) or (
-                "ANALYZE chưa hoàn tất. Kiểm tra các dòng CHECK ở BINANCE METRICS "
-                "hoặc lỗi capture Binance/OHLC/CoinGlass."
+                "ANALYZE chưa hoàn tất. Kiểm tra các dòng CHECK ở BINANCE METRICS hoặc trạng thái OHLC."
             )
             self._set_analysis_button_idle("ANALYZE lỗi · xem chi tiết ngay bên dưới.")
             self._show_analysis_error(detail)
             self.status.set("ANALYZE BTC lỗi · " + str(detail)[:500])
         self.main_notebook.select(self.analysis_page)
         self._schedule_auto_next_cycle()
-
-    def _key_levels_region_label(self):
-        if not self.key_levels_region:
-            return "Vùng tọa độ Key Levels: CHƯA GÁN · bấm MAP KEY LEVELS REGION và quét trọn bảng (cả Short + Long)."
-        box = self.key_levels_region.get("box", {})
-        return (f"Vùng Key Levels: ĐÃ GÁN · {box.get('w', 0)}×{box.get('h', 0)} px · "
-                f"{self.key_levels_region.get('mapped_at', '')} · quét trọn phần Above/Short và Below/Long.")
-
-    def map_key_levels_region(self):
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            messagebox.showwarning("KEY LEVELS REGION", "Hãy mở cửa sổ Liquidation và đợi bảng Key Liquidation Levels hiển thị trước.")
-            return
-        # Leave the Liquidation Chromium in the background; the ROI overlay is topmost.
-        self.root.after(150, self._create_liquidation_region_overlay)
-
-    def _create_liquidation_region_overlay(self):
-        if self.liquidation_region_overlay and self.liquidation_region_overlay.winfo_exists():
-            self.liquidation_region_overlay.deiconify()
-            self.liquidation_region_overlay.lift()
-            return
-        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        if self.key_levels_region and self.key_levels_region.get("box"):
-            old = self.key_levels_region["box"]
-            x, y = int(old.get("x", 80)), int(old.get("y", 80))
-            w, h = int(old.get("w", sw * .58)), int(old.get("h", sh * .55))
-        else:
-            w, h = int(sw * .62), int(sh * .58)
-            x, y = max(5, (sw - w)//2), max(35, (sh - h)//2)
-        w = max(MIN_OVERLAY_WIDTH, min(sw - x, w))
-        h = max(MIN_OVERLAY_HEIGHT, min(sh - y, h))
-        self.liquidation_region_overlay = LiquidationRegionOverlay(self.root, self, x=x, y=y, width=w, height=h)
-        self.liquidation_region_overlay.lift()
-        self.liquidation_region_overlay.focus_force()
-        self.status.set("Kéo khung xanh bao trọn bảng Key Liquidation Levels: tiêu đề Short, toàn bộ dòng Short, tiêu đề Long và toàn bộ dòng Long. Bấm ✓ để lưu.")
-
-    def close_liquidation_region_overlay(self):
-        if self.liquidation_region_overlay and self.liquidation_region_overlay.winfo_exists():
-            self.liquidation_region_overlay.destroy()
-        self.liquidation_region_overlay = None
-        self.root.deiconify()
-        self.root.lift()
-        self.status.set("Đã đóng khung chọn vùng Key Levels.")
-
-    def confirm_liquidation_region(self, box):
-        if box.get("w", 0) < 180 or box.get("h", 0) < 120:
-            raise ValueError("Vùng phải bao trọn bảng Key Levels; tối thiểu 180×120 px.")
-        saved_box = dict(box)
-        relative_box = None
-        mapping_client = None
-        try:
-            mapping_client = BrowserWorker._find_chromium_client_rect(self, LIQUIDATION_WINDOW_MARKER)
-            cw = max(1, int(mapping_client["client_w"]))
-            ch = max(1, int(mapping_client["client_h"]))
-            relative_box = {
-                "x": (float(box["x"]) - float(mapping_client["x"])) / cw,
-                "y": (float(box["y"]) - float(mapping_client["y"])) / ch,
-                "w": float(box["w"]) / cw,
-                "h": float(box["h"]) / ch,
-            }
-            if not (-0.05 <= relative_box["x"] <= 1.0 and -0.05 <= relative_box["y"] <= 1.0
-                    and 0 < relative_box["w"] <= 1.05 and 0 < relative_box["h"] <= 1.05):
-                relative_box = None
-        except Exception:
-            mapping_client = None
-            relative_box = None
-        if relative_box is not None:
-            saved_box["_viewport_relative"] = relative_box
-        self.key_levels_region = {
-            "box": saved_box,
-            "viewport_relative": relative_box,
-            "mapping_client": ({k: mapping_client.get(k) for k in ("x", "y", "client_w", "client_h", "title", "pid")}
-                                if mapping_client else None),
-            "screen_size": [self.root.winfo_screenwidth(), self.root.winfo_screenheight()],
-            "mapped_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "description": "Whole Key Liquidation Levels panel ROI; includes Above/Short and Below/Long rows. Stored relative to the Chromium viewport.",
-        }
-        self._save_key_levels_region()
-        if self.liquidation_region_overlay and self.liquidation_region_overlay.winfo_exists():
-            self.liquidation_region_overlay.destroy()
-        self.liquidation_region_overlay = None
-        self.key_levels_region_status.set(self._key_levels_region_label())
-        map_mode = "tọa độ viewport-relative" if relative_box is not None else "tọa độ màn hình cũ; hãy MAP lại nếu ảnh preview lệch"
-        self.status.set(f"Đã lưu vùng Key Levels ({map_mode}). Capture không đưa Chromium lên trước tool.")
-
-    def _validated_key_levels_region(self, silent=False):
-        if not self.key_levels_region or not self.key_levels_region.get("box"):
-            if not silent:
-                messagebox.showwarning("KEY LEVELS", "Cần bấm MAP KEY LEVELS REGION và quét toàn bộ bảng trước khi Capture.")
-            return None
-        expected = self.key_levels_region.get("screen_size")
-        actual = [self.root.winfo_screenwidth(), self.root.winfo_screenheight()]
-        if expected and list(expected) != actual:
-            if not silent:
-                messagebox.showwarning("KEY LEVELS", f"Độ phân giải màn hình thay đổi từ {expected} sang {actual}. Hãy quét lại vùng tọa độ.")
-            return None
-        return self.key_levels_region
-
-    def open_liquidation_browser(self):
-        """Toggle the independent Liquidation Chromium window."""
-        if self.liquidation_browser and self.liquidation_browser.is_alive():
-            self.liquidation_browser.send("close")
-            self.status.set("Đang đóng cửa sổ Liquidation Chromium…")
-            return
-        self.liquidation_browser = LiquidationWorker(self.events)
-        self.liquidation_browser.start()
-        self.status.set("Đang mở CoinGlass Heatmap ở nền; không tự đưa cửa sổ lên trước.")
-        self._refresh_browser_toggle_labels()
-
-    def test_selected_liquidation_range(self):
-        """Refresh and validate the selected Key Levels range from DOM text only."""
-        self._capture_both_aborted = False
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            messagebox.showwarning("KEY LEVELS TEST", "Hãy mở cửa sổ Liquidation và đợi bảng Key Liquidation Levels tải xong.")
-            return
-        try:
-            tab_index = self.key_levels_notebook.index(self.key_levels_notebook.select())
-        except Exception:
-            tab_index = 0
-        tab_index = max(0, min(tab_index, len(LIQUIDATION_RANGES) - 1))
-        range_label, range_code = LIQUIDATION_RANGES[tab_index]
-        session = LIQUIDATION_CAPTURE_DIR / (f"test_{range_code}_" + now_stamp())
-        session.mkdir(parents=True, exist_ok=True)
-        self.liquidation_browser.send("test_one_range", {
-            "range_label": range_label, "session_dir": str(session),
-            "region_box": None, "screen_size": None
-        })
-        self.status.set(f"Đang REFRESH tab {range_code.upper()} và validate Key Levels bằng DOM…")
-
-    def _show_key_levels_test_preview(self, result):
-        """Open a compact evidence window with the full viewport and exact OCR crop side by side."""
-        payload = result.get("payload", {})
-        viewport_path = result.get("viewport_path")
-        roi_path = result.get("roi_path")
-        if not viewport_path or not roi_path or not Path(viewport_path).exists() or not Path(roi_path).exists():
-            coord = payload.get("coordinate_match", {})
-            messagebox.showinfo(
-                "KEY LEVELS TEST",
-                f"OCR hoàn tất · {coord.get('matched_rows', 0)}/{coord.get('dom_rows', 0)} dòng MATCH · "
-                "Ảnh capture đã được xoá sau OCR theo cấu hình. Dữ liệu bảng vẫn được giữ."
-            )
-            return
-        try:
-            from PIL import Image, ImageOps, ImageTk
-        except Exception as exc:
-            messagebox.showerror("KEY LEVELS TEST", f"Không mở được ảnh đối chiếu: {exc}")
-            return
-
-        if self.key_levels_test_window is not None and self.key_levels_test_window.winfo_exists():
-            self.key_levels_test_window.destroy()
-        win = tk.Toplevel(self.root)
-        self.key_levels_test_window = win
-        win.title(f"Key Levels TEST · {payload.get('range_code', '').upper()} · Image Check")
-        win.geometry("1160x650")
-        win.minsize(900, 520)
-        win.transient(self.root)
-        win.protocol("WM_DELETE_WINDOW", lambda: self._close_key_levels_test_preview())
-        self.key_levels_test_image_refs = {}
-
-        coord = payload.get("coordinate_match", {})
-        status = coord.get("status", "CHECK")
-        matched = coord.get("matched_rows", 0)
-        dom_count = coord.get("dom_rows", payload.get("row_count", 0))
-        ocr_count = coord.get("ocr_rows", 0)
-        summary = ttk.Frame(win, padding=(10, 8))
-        summary.pack(fill="x")
-        ttk.Label(
-            summary,
-            text=f"{payload.get('range_label', '')} · {payload.get('captured_at_local', '')} · "
-                 f"{matched}/{dom_count} dòng MATCH · OCR rows: {ocr_count} · {status}",
-            font=("Segoe UI", 10, "bold")
-        ).pack(side="left", fill="x", expand=True)
-        ttk.Button(summary, text="OPEN SESSION FOLDER", command=lambda p=result.get("session_dir"): self._open_specific_folder(p)).pack(side="right")
-
-        images = ttk.Frame(win, padding=(8, 0, 8, 8))
-        images.pack(fill="both", expand=True)
-        images.columnconfigure(0, weight=1)
-        images.columnconfigure(1, weight=1)
-        images.rowconfigure(0, weight=1)
-
-        cards = [
-            ("VIEWPORT · Khung đỏ là vùng được quét", viewport_path, "viewport"),
-            ("CROP ROI · Ảnh thực tế gửi vào RapidOCR", roi_path, "roi"),
-        ]
-        for col, (caption, path, key) in enumerate(cards):
-            card = ttk.LabelFrame(images, text=caption, padding=6)
-            card.grid(row=0, column=col, sticky="nsew", padx=5, pady=5)
-            card.rowconfigure(0, weight=1)
-            card.columnconfigure(0, weight=1)
-            try:
-                image = Image.open(path).convert("RGB")
-                image = ImageOps.contain(image, (535, 445), method=Image.Resampling.LANCZOS)
-                photo = ImageTk.PhotoImage(image)
-                self.key_levels_test_image_refs[key] = photo
-                label = ttk.Label(card, image=photo, anchor="center")
-                label.grid(row=0, column=0, sticky="nsew")
-            except Exception as exc:
-                ttk.Label(card, text=f"Không hiển thị được ảnh: {exc}").grid(row=0, column=0, sticky="nsew")
-            ttk.Label(card, text=Path(path).name, foreground="#555555").grid(row=1, column=0, sticky="w")
-
-        footer = ttk.Frame(win, padding=(10, 4))
-        footer.pack(fill="x")
-        coord_message = coord.get("message", "")
-        ttk.Label(footer, text=coord_message, wraplength=1100).pack(anchor="w")
-        ttk.Label(footer, text=f"Dữ liệu đã lưu: {result.get('session_dir', '')}", foreground="#315b85").pack(anchor="w")
-
-    def _close_key_levels_test_preview(self):
-        if self.key_levels_test_window is not None and self.key_levels_test_window.winfo_exists():
-            self.key_levels_test_window.destroy()
-        self.key_levels_test_window = None
-        self.key_levels_test_image_refs = {}
-
-    def _open_specific_folder(self, folder_path):
-        if not folder_path:
-            return
-        path = Path(folder_path)
-        path.mkdir(parents=True, exist_ok=True)
-        try:
-            os.startfile(str(path))
-        except Exception:
-            filedialog.askdirectory(initialdir=str(path), title="Chọn thư mục phiên")
-
-    def capture_liquidation_all(self):
-        """Refresh 24H/3D/7D and read Key Liquidation Levels directly from DOM."""
-        self._capture_both_aborted = False
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            self.open_liquidation_browser()
-            self.status.set("Đã mở CoinGlass Heatmap. Đăng nhập và mở Key Liquidation Levels; tool đọc DOM, không cần MAP/chụp ảnh.")
-            return
-        session = LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())
-        session.mkdir(parents=True, exist_ok=True)
-        self.liquidation_browser.send("capture_all_ranges", {
-            "session_dir": str(session), "region_box": None, "screen_size": None
-        })
-        self.status.set("Đang refresh và validate DOM Key Liquidation Levels: 24H → 3D → 7D…")
-
-    def open_liquidation_folder(self):
-        LIQUIDATION_CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
-        try:
-            os.startfile(str(LIQUIDATION_CAPTURE_DIR))
-        except Exception:
-            filedialog.askdirectory(initialdir=str(LIQUIDATION_CAPTURE_DIR), title="Chọn thư mục Key Liquidation Levels")
-
-    def capture_liquidation_one(self, range_label: str):
-        self._capture_both_aborted = False
-        if not self.liquidation_browser or not self.liquidation_browser.is_alive():
-            messagebox.showwarning("LIQUIDATION", "Hãy mở cửa sổ Liquidation trước.")
-            return
-        session = LIQUIDATION_CAPTURE_DIR / ("session_" + now_stamp())
-        session.mkdir(parents=True, exist_ok=True)
-        self.liquidation_browser.send("capture_one_range", {
-            "range_label": range_label, "session_dir": str(session),
-            "region_box": None, "screen_size": None
-        })
-        self.status.set(f"Đang đọc Key Liquidation Levels {range_label} từ DOM…")
-
-    def show_liquidation_results(self):
-        """Select the integrated Key Liquidation Levels page in the main tool."""
-        try:
-            self.main_notebook.select(self.key_levels_page)
-        except Exception:
-            pass
-
-    def _set_key_levels_thumbnail(self, range_code, image_path, captured_at=""):
-        """Display the latest captured ROI beside the corresponding Key Levels table."""
-        label = self.key_levels_preview_labels.get(range_code)
-        if not label or not label.winfo_exists():
-            return
-        path = Path(image_path) if image_path else None
-        if not path or not path.exists():
-            label.configure(image="", text="Chưa có ảnh\nChạy ANALYZE")
-            self.key_levels_preview_refs.pop(range_code, None)
-            self.key_levels_preview_paths.pop(range_code, None)
-            self.key_levels_full_image_buttons[range_code].configure(state="disabled")
-            self.key_levels_preview_info[range_code].set("Ảnh chưa có trong phiên này")
-            return
-        try:
-            from PIL import Image, ImageTk
-            image = Image.open(path).convert("RGB")
-            original_size = image.size
-            image.thumbnail((260, 560), Image.Resampling.LANCZOS)
-            photo = ImageTk.PhotoImage(image)
-            label.configure(image=photo, text="")
-            self.key_levels_preview_refs[range_code] = photo
-            self.key_levels_preview_paths[range_code] = str(path)
-            self.key_levels_full_image_buttons[range_code].configure(state="normal")
-            stamp = captured_at or datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
-            self.key_levels_preview_info[range_code].set(f"{stamp}\n{original_size[0]} × {original_size[1]}px · ROI")
-        except Exception as exc:
-            label.configure(image="", text=f"Không hiển thị ảnh:\n{exc}")
-            self.key_levels_preview_info[range_code].set(str(path))
-
-    def _open_key_levels_inline_preview(self, range_code):
-        payload = self.liquidation_results.get(range_code) or {}
-        roi_path = self.key_levels_preview_paths.get(range_code)
-        if not roi_path:
-            return
-        result = {
-            "payload": payload,
-            "roi_path": roi_path,
-            "viewport_path": payload.get("_viewport_path"),
-            "session_dir": payload.get("_session_dir"),
-        }
-        self._show_key_levels_test_preview(result)
-
-    def _populate_liquidation_tree(self, range_code):
-        tree = self.liquidation_result_trees.get(range_code)
-        if not tree or not tree.winfo_exists():
-            return
-        tree.delete(*tree.get_children())
-        result = self.liquidation_results.get(range_code)
-        if not result:
-            return
-        counts = {"SHORT": 0, "LONG": 0}
-        for row in result.get("levels", []):
-            side = row.get("side", "UNKNOWN")
-            counts[side] = counts.get(side, 0) + 1
-            side_label = f"{side} {counts[side]}"
-            coord = row.get("coordinate_status", "NOT MAPPED")
-            tree.insert("", "end", values=(side_label, row.get("price_display", ""),
-                                             row.get("value_display", ""), row.get("distance_pct", ""), coord),
-                        tags=(side,))
-
-    def _handle_liquidation_range_done(self, result):
-        payload = result.get("payload", {})
-        code = payload.get("range_code")
-        if code not in self.liquidation_results:
-            return
-        payload["_roi_path"] = result.get("roi_path") or payload.get("_roi_path")
-        payload["_viewport_path"] = result.get("viewport_path") or payload.get("_viewport_path")
-        payload["_session_dir"] = result.get("session_dir") or payload.get("_session_dir")
-        self.liquidation_results[code] = payload
-        self._populate_liquidation_tree(code)
-        self._set_key_levels_thumbnail(code, payload.get("_roi_path"), payload.get("captured_at_local", ""))
-        dom = payload.get("dom_validation", {})
-        dom_text = f" · DOM {dom.get('valid_row_count', 0)}/{dom.get('row_count', payload.get('row_count', 0))} {dom.get('status', 'DOM_CHECK')}"
-        if self.liquidation_result_status is not None:
-            self.liquidation_result_status.set(
-                f"{payload.get('range_label')} · {payload.get('row_count')} dòng{dom_text} · "
-                f"{payload.get('captured_at_local')} · {result.get('session_dir')}"
-            )
-        self.status.set(
-            f"Đã đọc Key Liquidation Levels {payload.get('range_label')}: "
-            f"{payload.get('row_count')} dòng{dom_text} · DOM-only, không screenshot/OCR."
-        )
 
     def overlay_title(self):
         target_id = self._mapping_target_id or self.selected_id
@@ -39242,91 +35395,14 @@ class App:
                         messagebox.showerror("UPLOAD REPORT · FAILED", error_text)
                 elif kind == "browser_window_created":
                     self._schedule_startup_liquidation()
-                elif kind == "liquidation_window_created":
-                    # Keep the current desktop focus; Chromium is opened independently.
-                    pass
                 elif kind == "browser_ready":
                     self._refresh_browser_toggle_labels()
                     self.status.set("Chart Monitor đã mở trong cửa sổ Chromium hiển thị.")
                 elif kind == "browser_error":
                     self.status.set("Chart Chromium: " + str(payload))
-                    self._schedule_startup_liquidation()
-                    if getattr(self, "_capture_both_active", False):
-                        self._capture_both_errors.append("Chart Chromium: " + str(payload))
-                        self._capture_both_indicators_done = True
-                        self._maybe_finish_capture_both()
-                elif kind == "liquidation_browser_ready":
+                elif kind == "browser_closed":
                     self._refresh_browser_toggle_labels()
-                    self.status.set(
-                        "CoinGlass Heatmap đã mở và hiển thị. Hãy tự chọn Range từng tab: "
-                        "24h = 24 hour · 3d = 3 day · 7d = 1 week. ANALYZE chỉ kiểm tra, không tự đổi."
-                    )
-                elif kind == "liquidation_browser_error":
-                    self.status.set("Liquidation Chromium: " + str(payload))
-                    if getattr(self, "_capture_both_active", False):
-                        self._capture_both_errors.append("Liquidation Chromium: " + str(payload))
-                        self._capture_both_liquidation_done = True
-                        self._maybe_finish_capture_both()
-                elif kind in ("browser_closed", "liquidation_browser_closed"):
-                    self._refresh_browser_toggle_labels()
-                    self.status.set("Đã đóng cửa sổ " + ("Chart" if kind == "browser_closed" else "CoinGlass Heatmap") + ".")
-                    if getattr(self, "_capture_both_active", False):
-                        if kind == "browser_closed":
-                            self._capture_both_errors.append("Chart Chromium đã đóng giữa lượt chạy")
-                            self._capture_both_indicators_done = True
-                        else:
-                            self._capture_both_errors.append("Liquidation Chromium đã đóng giữa lượt chạy")
-                            self._capture_both_liquidation_done = True
-                        self._maybe_finish_capture_both()
-                elif kind == "liquidation_range_validation_failed":
-                    self._abort_analysis_for_heatmap_range(payload)
-                elif kind == "liquidation_range_done":
-                    self._handle_liquidation_range_done(payload)
-                elif kind == "liquidation_test_done":
-                    self._handle_liquidation_range_done(payload)
-                    p = payload.get("payload", {})
-                    self.status.set(
-                        f"TEST {p.get('range_code', '').upper()} hoàn tất · "
-                        f"{p.get('coordinate_match', {}).get('matched_rows', 0)}/"
-                        f"{p.get('coordinate_match', {}).get('dom_rows', 0)} dòng MATCH · "
-                        "ảnh phiên được giữ để đối chiếu; dữ liệu bảng vẫn được giữ."
-                    )
-                elif kind == "liquidation_test_error":
-                    messagebox.showerror(
-                        "KEY LEVELS TEST",
-                        f"TEST {payload.get('range_label', '')} lỗi: {payload.get('error', 'Không rõ lỗi')}"
-                    )
-                    self.status.set(f"TEST Key Levels lỗi: {payload.get('error', '')}")
-                elif kind == "liquidation_range_error":
-                    if getattr(self, "_capture_both_aborted", False):
-                        continue
-                    self.status.set(f"Key Levels {payload.get('range_label')} lỗi: {payload.get('error')}")
-                    if getattr(self, "_capture_both_active", False):
-                        self._capture_both_warnings.append(f"{payload.get('range_label')}: {payload.get('error')}")
-                    if self.liquidation_result_status is not None:
-                        self.liquidation_result_status.set(self.status.get())
-                elif kind == "liquidation_all_done":
-                    if getattr(self, "_capture_both_aborted", False):
-                        continue
-                    if payload.get("error"):
-                        self._abort_analysis_for_heatmap_range({
-                            "failures": [{
-                                "range_code": "ALL",
-                                "failure_type": "CAPTURE_FATAL",
-                                "error": str(payload.get("error")),
-                            }]
-                        })
-                        continue
-                    if getattr(self, "_capture_both_active", False):
-                        self._capture_both_liquidation_done = True
-                        self._capture_both_liquidation_success_count = int(payload.get("success_count") or 0)
-                        self._maybe_finish_capture_both()
-                    self.status.set(
-                        f"Hoàn tất Key Levels: {payload.get('success_count')}/3 range · "
-                        f"Lưu tại {payload.get('session_dir')}"
-                    )
-                    if self.liquidation_result_status is not None:
-                        self.liquidation_result_status.set(self.status.get())
+                    self.status.set("Đã đóng cửa sổ Chart Chromium.")
                 elif kind == "binance_metrics_done":
                     if getattr(self, "_capture_both_aborted", False):
                         continue
@@ -39437,7 +35513,7 @@ class App:
             self._auto_after_id = None
 
         # Close Playwright contexts first; this also interrupts startup navigation or a capture.
-        workers = (self.browser, self.liquidation_browser)
+        workers = (self.browser,)
         for worker in workers:
             if worker:
                 try:
@@ -39467,8 +35543,6 @@ class App:
 
         if self.overlay and self.overlay.winfo_exists():
             self.overlay.destroy()
-        if self.liquidation_region_overlay and self.liquidation_region_overlay.winfo_exists():
-            self.liquidation_region_overlay.destroy()
         self.root.destroy()
 
 

@@ -4,6 +4,7 @@ import csv
 import io
 import asyncio
 import importlib.util
+import inspect
 import math
 import sqlite3
 import tempfile
@@ -189,7 +190,7 @@ class UpdaterIntegrityTests(unittest.TestCase):
             updater,
         )
         self.assertIn(
-            "File='binance_market_database.py';Markers=@('class MonthlyMarketDatabase','def record_analysis_snapshot','def read_key_liquidation_snapshots','def inspect_database_inventory','def restore_database_range','def sync_monthly_databases')",
+            "File='binance_market_database.py';Markers=@('class MonthlyMarketDatabase','def record_analysis_snapshot','def purge_legacy_liquidation_storage','def inspect_database_inventory','def restore_database_range','def sync_monthly_databases')",
             updater,
         )
         self.assertIn(
@@ -1243,24 +1244,6 @@ class DecisionEngineV2Tests(unittest.TestCase):
             identity = APP.source_revision_identity(source, git_sha=commit)
             self.assertEqual(identity["source_revision"], commit)
             self.assertEqual(identity["source_revision_kind"], "GITHUB_COMMIT")
-
-    def test_key_liquidation_observation_timing_reports_real_capture_intervals(self):
-        rows = [
-            {"range_code": "24h", "captured_at_ms": 1000},
-            {"range_code": "24h", "captured_at_ms": 2000},
-            {"range_code": "24h", "captured_at_ms": 5000},
-            {"range_code": "24h", "captured_at_ms": 5000},
-            {"range_code": "3d", "captured_at_ms": 3000},
-            {"range_code": "3d", "captured_at_ms": 9000},
-        ]
-        result = APP.summarize_key_liquidation_observation_timing(rows)
-        self.assertEqual(result["24h"]["observation_count"], 4)
-        self.assertEqual(result["24h"]["unique_observation_times"], 3)
-        self.assertEqual(result["24h"]["median_interval_ms"], 2000)
-        self.assertEqual(result["24h"]["max_interval_ms"], 3000)
-        self.assertEqual(result["24h"]["first_observed_at_ms"], 1000)
-        self.assertEqual(result["24h"]["last_observed_at_ms"], 5000)
-        self.assertEqual(result["7d"]["status"], "NO_OBSERVATIONS")
 
     def test_v2_does_not_authorize_entry_when_ohlc_is_missing(self):
         result = DecisionEngineV2.analyze({
@@ -3384,48 +3367,58 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(chart["system_events"][0]["category"], "TOP_BOTTOM")
         self.assertEqual(chart["event_group_counts"]["TOP_BOTTOM"], 1)
 
-    def test_execution_input_audit_separates_asof_snapshot_from_fill_limitations(self):
-        with_key_levels = APP.HistoricalReplayEngine._execution_input_audit_fields({
-            "usable_ranges": ["24h"],
-            "snapshots_used": [{
-                "range_code": "24h",
-                "validation_status": "DOM_VALIDATED",
-                "captured_at_ms": 1_800_000_000_000,
-            }],
-            "rejected_ranges": {"3d": "SNAPSHOT_EXPIRED"},
+    def test_execution_input_audit_does_not_require_heatmap_data(self):
+        audit = APP.HistoricalReplayEngine._execution_input_audit_fields({
+            "usable_ranges": ["24h", "3d", "7d"],
+            "snapshots_used": [{"range_code": "24h"}],
         })
-        missing_with_key_levels = with_key_levels["entry_decision_missing_inputs"].split(";")
-        self.assertEqual(missing_with_key_levels, ["HISTORICAL_EXECUTABLE_TICKER"])
         self.assertEqual(
-            with_key_levels["entry_decision_liquidation_context_status"],
-            "AS_OF_KEY_LEVEL_SNAPSHOTS_AVAILABLE",
+            audit["entry_decision_missing_inputs"], "HISTORICAL_EXECUTABLE_TICKER"
         )
-        self.assertNotIn("INTRABAR_FILL_ORDER", with_key_levels["entry_decision_missing_inputs"])
+        self.assertEqual(
+            audit["entry_decision_liquidation_context_status"], "NOT_USED"
+        )
+        self.assertNotIn("COINGLASS", audit["entry_decision_missing_inputs"])
+        self.assertNotIn("HEATMAP", audit["entry_decision_missing_inputs"])
         self.assertIn(
             "INTRABAR_FILL_ORDER_UNRESOLVED_WHEN_TOUCHES_SHARE_1M_CANDLE",
-            with_key_levels["entry_decision_execution_limitations"],
+            audit["entry_decision_execution_limitations"],
+        )
+        empty_audit = APP.HistoricalReplayEngine._execution_input_audit_fields(None)
+        self.assertEqual(
+            empty_audit["entry_decision_missing_inputs"], "HISTORICAL_EXECUTABLE_TICKER"
         )
 
-        without_key_levels = APP.HistoricalReplayEngine._execution_input_audit_fields({
-            "usable_ranges": [],
-            "snapshots_used": [],
-            "rejected_ranges": {"24h": "SNAPSHOT_EXPIRED"},
-        })
+    def test_legacy_btc_engine_has_no_external_liquidation_argument(self):
+        parameters = list(inspect.signature(APP.BTCAnalysisEngine.analyze).parameters)
+        self.assertEqual(parameters, ["indicators", "ohlc_data"])
         self.assertEqual(
-            without_key_levels["entry_decision_missing_inputs"].split(";"),
-            ["HISTORICAL_EXECUTABLE_TICKER", "COINGLASS_LIQUIDATION_SNAPSHOTS"],
-        )
-        self.assertEqual(
-            without_key_levels["entry_decision_liquidation_context_status"],
-            "NO_VALID_AS_OF_KEY_LEVEL_SNAPSHOTS",
+            APP.BTCAnalysisEngine._liquidation_map(95000)["zones"], []
         )
 
-        malformed_context = APP.HistoricalReplayEngine._execution_input_audit_fields(None)
-        self.assertEqual(
-            malformed_context["entry_decision_liquidation_context_status"],
-            "NO_VALID_AS_OF_KEY_LEVEL_SNAPSHOTS",
+    def test_replay_legacy_liquidation_context_is_always_disabled(self):
+        context = APP.HistoricalReplayEngine._historical_liquidation_context(
+            {"24h": {"range_code": "24h", "captured_at_ms": 1, "levels": [{"price": 95000}]}},
+            2, 95000, APP.BTCAnalysisEngine,
         )
+        self.assertEqual(context["source"], "NOT_USED")
+        self.assertEqual(context["usable_ranges"], [])
+        self.assertEqual(context["long_zones"], [])
+        self.assertEqual(context["short_zones"], [])
+        self.assertEqual(context["snapshots_used"], [])
 
+    def test_app_source_has_no_heatmap_controls_or_reader_paths(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        for retired in (
+            "OPEN COINGLASS HEATMAP",
+            "KEY LIQUIDATION LEVELS",
+            "read_key_liquidation_snapshots",
+            "save_key_liquidation_levels",
+            "class LiquidationWorker",
+        ):
+            self.assertNotIn(retired, source)
+        self.assertIn("purge_legacy_liquidation_storage", source)
+        self.assertIn("write_local_manifest()", source)
     def test_entry_precondition_snapshot_rejects_future_and_unstamped_external_metrics(self):
         origin = {
             "close_time_ms": 1_800_000_000_000,
@@ -3859,63 +3852,6 @@ class HistoricalReplayTests(unittest.TestCase):
             {"REVERSAL_EARLY": 1, "REVERSAL_CONFIRMED": 1},
         )
 
-
-    def test_historical_key_levels_are_used_only_as_of_capture_and_within_range_ttl(self):
-        captured = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
-        snapshot = {
-            "range_code": "24h",
-            "captured_at_ms": captured,
-            "row_count": 2,
-            "validation_status": "DOM_VALIDATED",
-            "range_label_validation": "VERIFIED_AT_ANALYSIS",
-            "payload": {
-                "range_label_validation": "VERIFIED_AT_ANALYSIS",
-                "expected_range_label": "24 hour",
-                "detected_range_label": "24 hour",
-                "row_count": 2,
-                "dom_validation": {
-                    "status": "DOM_VALIDATED", "row_count": 2, "valid_row_count": 2,
-                },
-                "levels": [
-                    {"side": "SHORT", "price_display": "102,000",
-                     "value_display": "12.4M", "distance_pct": "+2.0%",
-                     "raw_row": "SHORT 102000 12.4M +2.0%"},
-                    {"side": "LONG", "price_display": "98,000",
-                     "value_display": "8.7M", "distance_pct": "-2.0%",
-                     "raw_row": "LONG 98000 8.7M -2.0%"},
-                ],
-            },
-        }
-        engine = APP.HistoricalReplayEngine
-        live = engine._historical_liquidation_context(
-            {"24h": snapshot}, captured + 15 * 60 * 1000, 100000.0,
-            APP.BTCAnalysisEngine,
-        )
-        self.assertEqual(live["usable_ranges"], ["24h"])
-        self.assertEqual(len(live["long_zones"]), 1)
-        self.assertEqual(len(live["short_zones"]), 1)
-        self.assertEqual(live["snapshots_used"][0]["captured_at_ms"], captured)
-
-        future = engine._historical_liquidation_context(
-            {"24h": snapshot}, captured - 1, 100000.0, APP.BTCAnalysisEngine,
-        )
-        self.assertEqual(future["usable_ranges"], [])
-        self.assertEqual(future["rejected_ranges"]["24h"], "FUTURE_SNAPSHOT_BLOCKED")
-
-        stale = engine._historical_liquidation_context(
-            {"24h": snapshot}, captured + engine.KEY_LEVEL_MAX_AGE_MS["24h"] + 1,
-            100000.0, APP.BTCAnalysisEngine,
-        )
-        self.assertEqual(stale["usable_ranges"], [])
-        self.assertEqual(stale["rejected_ranges"]["24h"], "SNAPSHOT_EXPIRED")
-
-        invalid = dict(snapshot)
-        invalid["range_label_validation"] = "FAILED_OR_INCOMPLETE"
-        rejected = engine._historical_liquidation_context(
-            {"24h": invalid}, captured + 1000, 100000.0, APP.BTCAnalysisEngine,
-        )
-        self.assertEqual(rejected["usable_ranges"], [])
-        self.assertEqual(rejected["rejected_ranges"]["24h"], "RANGE_LABEL_NOT_VERIFIED")
 
     @staticmethod
     def _kline(open_ms, interval_ms, delta_quote=10.0):
@@ -5043,9 +4979,6 @@ class HistoricalReplayTests(unittest.TestCase):
                 "open_interest": [{"timestamp": 1_800_000_000_000, "value": 12.0}],
                 "funding": [{"fundingTime": 1_800_000_000_000, "fundingRate": 0.001}],
             },
-            "historical_key_liquidation_snapshots": [
-                {"captured_at_ms": 1_800_000_000_000, "range_code": "24h", "levels": []},
-            ],
             "execution_candles_1m": [
                 {"open_time_ms": 1_800_000_000_000, "close_time_ms": 1_800_000_059_999, "close": 100.0},
             ],
@@ -5055,7 +4988,7 @@ class HistoricalReplayTests(unittest.TestCase):
         second = APP.HistoricalReplayEngine._build_replay_input_fingerprint(dataset)
         self.assertEqual(first["status"], "READY")
         self.assertEqual(first["version"], "HISTORICAL_REPLAY_INPUT_FINGERPRINT_1.0")
-        self.assertEqual(first["component_count"], 10)
+        self.assertEqual(first["component_count"], 9)
         self.assertEqual(first["overall_sha256"], second["overall_sha256"])
         self.assertEqual(len(first["overall_sha256"]), 64)
         self.assertEqual(
@@ -8326,21 +8259,16 @@ class BinanceMetricProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Không có bản ghi Taker Ratio hợp lệ"):
             APP.BinanceMetricDataProvider.taker_delta_from_ratio_rows(rows, now_ms=now_ms)
 
-    def test_dom_validation_status_is_accepted_by_quality_audit_only_with_exact_row_parity(self):
+    def test_mixed_timeframe_metric_span_is_diagnostic_without_external_range_capture(self):
         engine = APP.BTCAnalysisEngine
-        self.assertTrue(engine._coordinate_audit_passed("DOM_VALIDATED", 8, 8, 8))
-        self.assertTrue(engine._coordinate_audit_passed("MATCH", 8, 8, 8))
-        self.assertFalse(engine._coordinate_audit_passed("DOM_VALIDATED", 7, 8, 8))
-        self.assertFalse(engine._coordinate_audit_passed("NOT MAPPED", 8, 8, 8))
-
-    def test_mixed_timeframe_metric_span_is_diagnostic_but_heatmap_range_spread_gates(self):
-        engine = APP.BTCAnalysisEngine
-        normal = engine._timing_quality_audit(74.3, 0.0)
-        self.assertTrue(normal["metric_observation_spread_is_diagnostic"])
-        self.assertFalse(normal["warning"])
-        self.assertEqual(normal["warning_basis"], "COINGLASS_RANGE_CAPTURE_SPREAD_ONLY")
-        delayed_ranges = engine._timing_quality_audit(1.0, 46.0)
-        self.assertTrue(delayed_ranges["warning"])
+        audit = engine._timing_quality_audit(74.3)
+        self.assertTrue(audit["metric_observation_spread_is_diagnostic"])
+        self.assertFalse(audit["warning"])
+        self.assertEqual(
+            audit["warning_basis"],
+            "BINANCE_METRIC_TIMESTAMP_SPREAD_DIAGNOSTIC_ONLY",
+        )
+        self.assertEqual(audit["metric_observation_spread_minutes"], 74.3)
 
     def test_provider_rows_cover_every_engine_metric(self):
         now_ms = int(time.time() * 1000)
@@ -8395,13 +8323,6 @@ class AutoAnalysisPrerequisiteTests(unittest.TestCase):
         app._binance_api_key = None
         app.liquidation_browser = LiveBrowser()
         self.assertEqual(app._auto_prerequisite_error(), "")
-
-    def test_auto_analysis_still_requires_coin_glass_capture_browser(self):
-        app = APP.App.__new__(APP.App)
-        app._binance_api_key = None
-        app.liquidation_browser = None
-        self.assertIn("CoinGlass Heatmap Chromium", app._auto_prerequisite_error())
-
 
 class AnalysisEngineRegressionTests(unittest.TestCase):
     def test_scenario_gate_denominators_match_the_metrics_it_counts(self):
@@ -8550,260 +8471,7 @@ class AnalysisEngineRegressionTests(unittest.TestCase):
         self.assertEqual(APP.BTCAnalysisEngine.METRIC_NAMES["funding_4h"], "Latest Funding Rate")
         self.assertEqual(APP.BTCAnalysisEngine.METRIC_MAX_AGE_MIN["funding_4h"], 15)
 
-    def test_heatmap_levels_require_range_label_verification_for_the_correct_slot(self):
-        audit = APP.BTCAnalysisEngine._range_label_audit_passed
-        correct = {
-            "range_label_validation": "VERIFIED_AT_ANALYSIS",
-            "expected_range_label": "24 hour",
-            "detected_range_label": "24 hour",
-        }
-        self.assertTrue(audit(correct, "24h"))
-        self.assertFalse(audit({}, "24h"))
-        self.assertFalse(audit(dict(correct, detected_range_label="3 day"), "24h"))
-        self.assertFalse(audit(dict(correct, expected_range_label="3 day"), "24h"))
-
-class HeatmapRangeSelectionTests(unittest.TestCase):
-    def test_waits_for_full_page_load_without_reading_range_label(self):
-        class FakePage:
-            def __init__(self):
-                self.events = []
-
-            async def wait_for_load_state(self, state, timeout):
-                self.events.append(("load_state", state, timeout))
-
-            async def evaluate(self, _script):
-                self.events.append(("ready_state", "complete"))
-                return "complete"
-
-            async def wait_for_timeout(self, milliseconds):
-                self.events.append(("sleep", milliseconds))
-
-        async def run_check():
-            worker = object.__new__(APP.LiquidationWorker)
-            page = FakePage()
-
-            async def forbidden_range_read(_page):
-                raise AssertionError("Không được đọc nhãn Range trên giao diện.")
-
-            worker._async_read_display_range = forbidden_range_read
-            result = await worker._async_wait_heatmap_ready(
-                page, "24 hour", "24h", timeout_ms=5000
-            )
-            return page, result
-
-        page, result = asyncio.run(run_check())
-        self.assertEqual(page.events[0][0:2], ("load_state", "load"))
-        self.assertIn(("ready_state", "complete"), page.events)
-        self.assertIn(("sleep", 1800), page.events)
-        self.assertEqual(result["load_event"], "FIRED")
-        self.assertEqual(result["document_ready_state"], "complete")
-        self.assertFalse(result["range_label_checked"])
-
-    def test_manual_tab_assignment_does_not_inspect_visible_range_labels(self):
-        class FakePage:
-            def __init__(self, name):
-                self.name = name
-
-            def is_closed(self):
-                return False
-
-        async def forbidden_range_read(_page):
-            raise AssertionError("Capture mapping must not inspect Range labels.")
-
-        worker = object.__new__(APP.LiquidationWorker)
-        pages = {
-            "24h": FakePage("tab-24h"),
-            "3d": FakePage("tab-3d"),
-            "7d": FakePage("tab-7d"),
-        }
-        worker.range_pages = pages
-        worker.range_selection_status = {}
-        worker._async_read_display_range = forbidden_range_read
-
-        selected = worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
-        self.assertEqual([item[1] for item in selected], ["24h", "3d", "7d"])
-        self.assertEqual([item[2] for item in selected],
-                         [pages["24h"], pages["3d"], pages["7d"]])
-        for _label, code, _page in selected:
-            status = worker.range_selection_status[code]
-            self.assertIsNone(status["verified"])
-            self.assertTrue(status["manual_required"])
-            self.assertEqual(status["range_label_check"], "DISABLED")
-            self.assertEqual(status["method"], "MANUAL_TAB_ASSIGNMENT")
-
-    def test_manual_tab_assignment_preserves_a_missing_slot_for_analysis_validation(self):
-        class FakePage:
-            def is_closed(self):
-                return False
-
-        worker = object.__new__(APP.LiquidationWorker)
-        worker.range_pages = {"24h": FakePage(), "3d": None, "7d": FakePage()}
-        worker.range_selection_status = {}
-        selected = worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
-        self.assertEqual([item[1] for item in selected], ["24h", "3d", "7d"])
-        self.assertIsNone(selected[1][2])
-        self.assertIsNone(worker.range_selection_status["24h"]["verified"])
-        self.assertFalse(worker.range_selection_status["3d"]["verified"])
-        self.assertEqual(worker.range_selection_status["3d"]["failure_type"], "RANGE_TAB_MISSING")
-        self.assertEqual(worker.range_selection_status["3d"]["range_label_check"], "FAILED_AT_ANALYSIS")
-
-    def test_visible_range_labels_are_verified_when_analysis_starts(self):
-        class FakePage:
-            def __init__(self, code):
-                self.code = code
-
-            def is_closed(self):
-                return False
-
-        worker = object.__new__(APP.LiquidationWorker)
-        worker.range_pages = {
-            "24h": FakePage("24h"),
-            "3d": FakePage("3d"),
-            "7d": FakePage("7d"),
-        }
-        worker.range_selection_status = {}
-        reads = []
-
-        async def read_range(page):
-            reads.append(page.code)
-            return {"24h": "24 hour", "3d": "3 day", "7d": "1 week"}[page.code]
-
-        worker._async_read_display_range = read_range
-        selected = worker._manual_range_pages_for_capture(["24h", "3d", "7d"])
-        inspected = asyncio.run(worker._validate_manual_range_pages_for_analysis(selected))
-        self.assertEqual(len(inspected), 3)
-        self.assertEqual(set(reads), {"24h", "3d", "7d"})
-        for code, label in (("24h", "24 hour"), ("3d", "3 day"), ("7d", "1 week")):
-            status = worker.range_selection_status[code]
-            self.assertTrue(status["verified"])
-            self.assertEqual(status["detected_label"], label)
-            self.assertEqual(status["range_label_check"], "VERIFIED_AT_ANALYSIS")
-            self.assertEqual(status["method"], "VISIBLE_RANGE_LABEL_AT_ANALYSIS")
-
-    def test_analysis_range_mismatch_blocks_before_refresh(self):
-        class FakePage:
-            def is_closed(self):
-                return False
-
-        worker = object.__new__(APP.LiquidationWorker)
-        worker.range_pages = {"24h": FakePage()}
-        worker.range_selection_status = {}
-        refreshed = []
-
-        async def wrong_range(_page):
-            return "3 day"
-
-        async def refresh(_page, _label, _code):
-            refreshed.append(True)
-            return {}
-
-        worker._async_read_display_range = wrong_range
-        worker._async_refresh_and_wait = refresh
-        with tempfile.TemporaryDirectory() as temp_dir:
-            successes, failures, _session = asyncio.run(
-                worker._capture_ranges_concurrently(
-                    ["24h"], {"session_dir": temp_dir}
-                )
-            )
-        self.assertEqual(successes, [])
-        self.assertEqual(len(failures), 1)
-        self.assertIn("cần 24 hour", failures[0]["error"])
-        self.assertEqual(failures[0]["failure_type"], "RANGE_VALIDATION")
-        self.assertEqual(failures[0]["expected_range_label"], "24 hour")
-        self.assertEqual(failures[0]["detected_range_label"], "3 day")
-        self.assertEqual(failures[0]["range_label_check"], "FAILED_AT_ANALYSIS")
-        self.assertEqual(refreshed, [])
-
-    def test_missing_heatmap_tab_blocks_all_refreshes(self):
-        class FakePage:
-            def __init__(self, code):
-                self.code = code
-
-            def is_closed(self):
-                return False
-
-        worker = object.__new__(APP.LiquidationWorker)
-        worker.range_pages = {
-            "24h": FakePage("24h"),
-            "3d": FakePage("3d"),
-            # 7d is deliberately missing.
-        }
-        worker.range_selection_status = {}
-        refreshed = []
-
-        async def read_range(page):
-            return {"24h": "24 hour", "3d": "3 day"}[page.code]
-
-        async def refresh(_page, _label, code):
-            refreshed.append(code)
-            return {}
-
-        worker._async_read_display_range = read_range
-        worker._async_refresh_and_wait = refresh
-        with tempfile.TemporaryDirectory() as temp_dir:
-            successes, failures, _session = asyncio.run(
-                worker._capture_ranges_concurrently(
-                    ["24h", "3d", "7d"], {"session_dir": temp_dir}
-                )
-            )
-        self.assertEqual(successes, [])
-        self.assertEqual(refreshed, [])
-        self.assertEqual(len(failures), 1)
-        self.assertEqual(failures[0]["range_code"], "7d")
-        self.assertEqual(failures[0]["failure_type"], "RANGE_TAB_MISSING")
-        self.assertIn("thiếu hoặc đã đóng", failures[0]["error"])
-        self.assertEqual(worker.range_selection_status["7d"]["range_label_check"], "FAILED_AT_ANALYSIS")
-
-    def test_closed_heatmap_tab_blocks_all_refreshes(self):
-        class FakePage:
-            def __init__(self, code, closed=False):
-                self.code = code
-                self.closed = closed
-
-            def is_closed(self):
-                return self.closed
-
-        worker = object.__new__(APP.LiquidationWorker)
-        worker.range_pages = {
-            "24h": FakePage("24h"),
-            "3d": FakePage("3d"),
-            "7d": FakePage("7d", closed=True),
-        }
-        worker.range_selection_status = {}
-        refreshed = []
-
-        async def read_range(page):
-            return {"24h": "24 hour", "3d": "3 day"}[page.code]
-
-        async def refresh(_page, _label, code):
-            refreshed.append(code)
-            return {}
-
-        worker._async_read_display_range = read_range
-        worker._async_refresh_and_wait = refresh
-        with tempfile.TemporaryDirectory() as temp_dir:
-            successes, failures, _session = asyncio.run(
-                worker._capture_ranges_concurrently(
-                    ["24h", "3d", "7d"], {"session_dir": temp_dir}
-                )
-            )
-        self.assertEqual(successes, [])
-        self.assertEqual(refreshed, [])
-        self.assertEqual(len(failures), 1)
-        self.assertEqual(failures[0]["range_code"], "7d")
-        self.assertEqual(failures[0]["failure_type"], "RANGE_TAB_MISSING")
-
-    def test_missing_heatmap_tab_popup_is_explicit(self):
-        message = APP.heatmap_range_validation_message([{
-            "range_code": "7d",
-            "failure_type": "RANGE_TAB_MISSING",
-            "expected_range_label": "1 week",
-        }])
-        self.assertIn("tab bị thiếu hoặc đã đóng", message)
-        self.assertIn("7D", message)
-        self.assertIn("1 week", message)
-        self.assertIn("không tạo báo cáo mới", message)
-
+class AppDashboardAndReportTests(unittest.TestCase):
     def test_decision_dashboard_defines_daily_bias_in_its_own_scope(self):
         source = SOURCE.read_text(encoding="utf-8")
         start = source.index("    def _render_decision_dashboard(self, report):")
@@ -8928,7 +8596,7 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         app.upload_report_button = FakeButton()
         app.upload_report_page_button = FakeButton()
 
-        APP.App._mark_analysis_report_stale(app, "Range Heatmap sai")
+        APP.App._mark_analysis_report_stale(app, "Binance data mismatch")
         self.assertIsNotNone(app.analysis_last_report)
         self.assertEqual(app.analysis_last_report["report_text"], "old engine report")
         self.assertTrue(app._analysis_report_stale)
@@ -8977,31 +8645,6 @@ class HeatmapRangeSelectionTests(unittest.TestCase):
         self.assertIn("--start-maximized", args)
         self.assertNotIn("--start-minimized", args)
         self.assertIn("--window-position=0,0", args)
-
-    def test_manual_tab_mapping_remains_24h_3d_7d(self):
-        expected = (
-            ("24 hour", "24h"),
-            ("3 day", "3d"),
-            ("1 week", "7d"),
-        )
-        self.assertEqual(APP.LIQUIDATION_RANGES, expected)
-
-    def test_heatmap_startup_never_forces_a_foreground_tab_switch(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        start = source.index("class LiquidationWorker")
-        next_class = source.find("\nclass ", start + len("class LiquidationWorker"))
-        worker_source = source[start:next_class if next_class >= 0 else len(source)]
-        self.assertNotIn("bring_to_front(", worker_source)
-        self.assertIn("new_background_page_async(context)", worker_source)
-        self.assertIn("page.goto(LIQUIDATION_URL, wait_until=\"domcontentloaded\"", worker_source)
-        run_start = worker_source.index("async def _run_async(self):")
-        next_method = worker_source.index("\n    async def _set_window_marker_async", run_start)
-        startup_body = worker_source[run_start:next_method]
-        self.assertNotIn("_validate_manual_range_pages_for_analysis(", startup_body)
-        diagnostic_start = worker_source.index("async def _async_save_range_diagnostic")
-        diagnostic_end = worker_source.index("\n    async def _run_async", diagnostic_start)
-        diagnostic_body = worker_source[diagnostic_start:diagnostic_end]
-        self.assertNotIn("await self._async_read_display_range(page)", diagnostic_body)
 
     def test_background_tab_helpers_never_fall_back_to_foreground_new_page(self):
         class ModernAsyncContext:
@@ -9069,88 +8712,6 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
         self.assertIn("TP1/RR hợp lệ", note)
         self.assertIn("chờ quyền giao dịch", note)
 
-    def test_heatmap_range_popup_lists_expected_and_detected_labels(self):
-        message = APP.heatmap_range_validation_message([
-            {
-                "range_code": "24h",
-                "expected_range_label": "24 hour",
-                "detected_range_label": "3 day",
-            },
-            {
-                "range_code": "7d",
-                "expected_range_label": "1 week",
-                "detected_range_label": None,
-            },
-        ])
-        self.assertIn("ANALYZE đã dừng", message)
-        self.assertIn("24H: đang là 3 day · yêu cầu 24 hour", message)
-        self.assertIn("7D: đang là không đọc được · yêu cầu 1 week", message)
-        self.assertIn("Cửa sổ Chromium vẫn mở", message)
-
-    def test_heatmap_range_mismatch_aborts_analysis_and_shows_popup(self):
-        class FakeVar:
-            def __init__(self):
-                self.value = None
-
-            def set(self, value):
-                self.value = value
-
-        class FakeNotebook:
-            def select(self, _page):
-                pass
-
-        app = object.__new__(APP.App)
-        app._capture_both_active = True
-        app._analysis_run_active = True
-        app._auto_enabled = False
-        app._capture_both_errors = []
-        app.status = FakeVar()
-        app.analysis_status_var = FakeVar()
-        app.main_notebook = FakeNotebook()
-        app.analysis_page = object()
-        idle_updates = []
-        app._set_analysis_button_idle = lambda value: idle_updates.append(value)
-        popup_calls = []
-        original_showwarning = APP.messagebox.showwarning
-        APP.messagebox.showwarning = lambda title, message: popup_calls.append((title, message))
-        try:
-            app._abort_analysis_for_heatmap_range({
-                "failures": [{
-                    "range_code": "3d",
-                    "expected_range_label": "3 day",
-                    "detected_range_label": "24 hour",
-                }]
-            })
-        finally:
-            APP.messagebox.showwarning = original_showwarning
-
-        self.assertTrue(app._capture_both_aborted)
-        self.assertFalse(app._capture_both_active)
-        self.assertFalse(app._analysis_run_active)
-        self.assertEqual(len(idle_updates), 1)
-        self.assertEqual(popup_calls[0][0], "ANALYZE · HEATMAP RANGE")
-        self.assertIn("3D: đang là 24 hour · yêu cầu 3 day", popup_calls[0][1])
-        self.assertIn("không tạo báo cáo", app.analysis_status_var.value)
-
-    def test_heatmap_range_failure_is_dispatched_as_fatal_event_and_blocks_completion(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('"RANGE_TAB_MISSING"', source)
-        self.assertIn('("liquidation_range_validation_failed"', source)
-        worker_start = source.index("async def _capture_all_ranges_parallel")
-        worker_end = source.index("\n    async def _capture_single_range_parallel", worker_start)
-        worker_body = source[worker_start:worker_end]
-        self.assertIn('("liquidation_range_validation_failed"', worker_body)
-
-        abort_start = source.index("def _abort_analysis_for_heatmap_range")
-        finish_start = source.index("def _maybe_finish_capture_both", abort_start)
-        abort_body = source[abort_start:finish_start]
-        self.assertIn('messagebox.showwarning("ANALYZE · HEATMAP RANGE"', abort_body)
-        self.assertIn('self._capture_both_aborted = True', abort_body)
-
-        finish_end = source.index("def _finish_full_analysis_run", finish_start)
-        finish_body = source[finish_start:finish_end]
-        self.assertIn('getattr(self, "_capture_both_aborted", False)', finish_body)
-
     def test_report_brand_and_reversal_event_wording_are_consistent(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('"BINANCE "+APP_VERSION+" · BTC ANALYSIS ENGINE"', source)
@@ -9172,50 +8733,6 @@ class BinanceDecisionReportPresentationTests(unittest.TestCase):
         self.assertIn("class DecisionEngineV2", source)
         self.assertIn("os.replace(temp_path, module_path)", source)
         self.assertIn("automatic recovery failed", source)
-
-
-class CoinGlassDOMValidationTests(unittest.TestCase):
-    def test_key_levels_dom_requires_complete_short_and_long_rows(self):
-        rows = [
-            {"side": "SHORT", "price": "45,500", "value_display": "1.25M", "distance_pct": "+2.1%"},
-            {"side": "LONG", "price": "42,800", "value_display": "850K", "distance_pct": "-3.9%"},
-        ]
-        result = APP.LiquidationWorker._validate_dom_key_levels_rows(rows)
-        self.assertEqual(result["status"], "DOM_VALIDATED")
-        self.assertEqual(result["valid_row_count"], 2)
-        self.assertEqual(result["short_rows"], 1)
-        self.assertEqual(result["long_rows"], 1)
-        self.assertTrue(all(row["coordinate_status"] == "DOM_VALIDATED" for row in rows))
-
-    def test_key_levels_dom_fails_closed_for_missing_side_or_malformed_fields(self):
-        rows = [
-            {"side": "SHORT", "price": "45500", "value_display": "1.25M", "distance_pct": "+2.1%"},
-            {"side": "SHORT", "price": "not-a-price", "value_display": "unknown", "distance_pct": "3.9%"},
-        ]
-        result = APP.LiquidationWorker._validate_dom_key_levels_rows(rows)
-        self.assertEqual(result["status"], "DOM_CHECK")
-        self.assertEqual(result["valid_row_count"], 1)
-        self.assertGreaterEqual(len(result["issues"]), 2)
-        self.assertEqual(rows[1]["coordinate_status"], "DOM_CHECK")
-
-    def test_dom_only_capture_skips_page_screenshot(self):
-        class FakePage:
-            pass
-
-        worker = object.__new__(APP.LiquidationWorker)
-
-        async def extract_dom(_page):
-            return "Above / Short\n45,500 1.25M +2.1%\nBelow / Long\n42,800 850K -3.9%"
-
-        worker._async_extract_key_section = extract_dom
-        with tempfile.TemporaryDirectory() as temp_dir:
-            result = asyncio.run(worker._capture_range_viewport_async(
-                {"page": FakePage(), "range_code": "24h"},
-                Path(temp_dir), None, None, None,
-            ))
-        self.assertIsNone(result["roi_capture"])
-        self.assertIn("Above / Short", result["section"])
-
 
 
 class SwingDecisionCoreTests(unittest.TestCase):
@@ -10297,8 +9814,9 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 {"status": "READY", "source": "Binance USD-M Futures public Klines",
                  "timeframes": {"15m": {"candles": [self._candle(dec), self._candle(jan)]}}},
             )
-            self.assertFalse(result["heatmap_saved"])
-            self.assertFalse(result["key_liquidation_levels_saved"])
+            self.assertEqual(result["data_scope"], "BINANCE_API_ONLY_NO_HEATMAP")
+            self.assertNotIn("heatmap_saved", result)
+            self.assertNotIn("key_liquidation_levels_saved", result)
             self.assertIn("2026-12", result["months"])
             self.assertIn("2027-01", result["months"])
 
@@ -10319,114 +9837,116 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
             self.assertEqual(candles, 1)
             self.assertIn(("spot_cvd_15m",), metrics_saved)
             self.assertNotIn(("liquidation_heatmap_24h",), metrics_saved)
-            self.assertIn("key_liquidation_snapshots", table_names)
-            self.assertIn("key_liquidation_observations", table_names)
+            self.assertNotIn("key_liquidation_snapshots", table_names)
+            self.assertNotIn("key_liquidation_observations", table_names)
             self.assertFalse(any("heatmap" in name.lower() for name in table_names))
 
-    def test_complete_key_liquidation_snapshots_deduplicate_and_keep_every_changed_state(self):
+    def test_legacy_heatmap_migration_drops_old_data_and_preserves_binance_history(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
-            base = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
-
-            def make_payload(code, stamp, extra_price=0.0):
-                iso = datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat()
-                label = {"24h": "24H", "3d": "3D", "7d": "7D"}[code]
-                return {
-                    "schema_version": "1.1", "symbol": "BTC", "range_code": code,
-                    "range_label": label, "captured_at_local": iso,
-                    "capture_batch_id": "batch-1", "capture_mode": "PARALLEL_REFRESH_DOM_ONLY",
-                    "range_label_validation": "VERIFIED_AT_ANALYSIS",
-                    "expected_range_label": label, "detected_range_label": label,
-                    "row_count": 2,
-                    "levels": [
-                        {"side": "SHORT", "price": 105000.0 + extra_price,
-                         "price_display": "105,000", "value_display": "12.4M",
-                         "distance_pct": "+1.2%", "raw_row": "SHORT 105000 12.4M +1.2%"},
-                        {"side": "LONG", "price": 95000.0,
-                         "price_display": "95,000", "value_display": "8.7M",
-                         "distance_pct": "-1.4%", "raw_row": "LONG 95000 8.7M -1.4%"},
-                    ],
-                    "dom_validation": {
-                        "status": "DOM_VALIDATED", "row_count": 2, "valid_row_count": 2,
-                        "short_rows": 1, "long_rows": 1,
-                    },
-                    "refresh": {"clicked": True}, "refresh_verification": "VERIFIED",
-                    "raw_key_liquidation_levels_text":
-                        "SHORT 105000 12.4M +1.2%\\nLONG 95000 8.7M -1.4%",
-                }
-
-            first_payloads = {
-                code: make_payload(code, base) for code in ("24h", "3d", "7d")
-            }
-            first = manager.save_key_liquidation_levels(first_payloads, captured_at_ms=base)
-            self.assertEqual(first["inserted"], 3)
-            self.assertEqual(first["observations_recorded"], 3)
-            self.assertEqual(first["ranges_received"], 3)
-
-            repeated_payloads = {
-                code: make_payload(code, base + 2 * 60 * 1000)
-                for code in ("24h", "3d", "7d")
-            }
-            repeated = manager.save_key_liquidation_levels(
-                repeated_payloads, captured_at_ms=base + 2 * 60 * 1000,
-            )
-            self.assertEqual(repeated["inserted"], 0)
-            self.assertEqual(repeated["observations_recorded"], 3)
-            self.assertEqual(repeated["unchanged_skipped"], 3)
-
-            changed_payloads = dict(repeated_payloads)
-            changed_payloads["3d"] = make_payload("3d", base + 5 * 60 * 1000, extra_price=250.0)
-            changed = manager.save_key_liquidation_levels(
-                changed_payloads, captured_at_ms=base + 5 * 60 * 1000,
-            )
-            self.assertEqual(changed["inserted"], 1)
-            self.assertEqual(changed["observations_recorded"], 1)
-            self.assertEqual(changed["unchanged_skipped"], 2)
-
-            observations = MARKET_DB.read_key_liquidation_snapshots(
-                temp, base - 1, base + 10 * 60 * 1000,
-            )
-            self.assertEqual(len(observations), 7)
-            changed_3d = [item for item in observations if item["range_code"] == "3d"]
-            self.assertEqual(len(changed_3d), 3)
-            self.assertEqual(
-                [item["captured_at_ms"] for item in changed_3d],
-                [base, base + 2 * 60 * 1000, base + 5 * 60 * 1000],
-            )
-            self.assertEqual(
-                [item["snapshot_captured_at_ms"] for item in changed_3d],
-                [base, base, base + 5 * 60 * 1000],
-            )
-            self.assertEqual(changed_3d[-1]["payload"]["levels"][0]["price"], 105250.0)
-            self.assertEqual(changed_3d[-1]["row_count"], 2)
-            self.assertEqual(changed_3d[-1]["validation_status"], "DOM_VALIDATED")
-
-            hourly_payloads = {
-                code: make_payload(
-                    code, base + 65 * 60 * 1000,
-                    extra_price=(250.0 if code == "3d" else 0.0),
-                )
-                for code in ("24h", "3d", "7d")
-            }
-            hourly = manager.save_key_liquidation_levels(
-                hourly_payloads, captured_at_ms=base + 65 * 60 * 1000,
-            )
-            self.assertEqual(hourly["refreshed"], 3)
-            self.assertEqual(hourly["observations_recorded"], 3)
-            conn = sqlite3.connect(manager.db_path("2026-12"))
+            stamp = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            manager.save_candles([self._candle(stamp)])
+            manager.save_metrics([{
+                "id": "spot_cvd_15m", "indicator_value": "-12.5",
+                "last_test_at": "2026-12-21T12:00:00+00:00",
+                "metric_source": "Binance Spot REST API", "source_status": "READY",
+            }], captured_at_ms=stamp)
+            db_path = manager.db_path("2026-12")
+            conn = sqlite3.connect(db_path)
             try:
-                counts = conn.execute("""
-                    SELECT range_code,COUNT(*)
-                    FROM key_liquidation_snapshots GROUP BY range_code ORDER BY range_code
-                """).fetchall()
-                observed = conn.execute("""
-                    SELECT last_seen_at_ms,observation_count
-                    FROM key_liquidation_snapshots WHERE range_code='24h'
-                """).fetchone()
+                conn.execute("CREATE TABLE key_liquidation_snapshots (payload_json TEXT)")
+                conn.execute("CREATE TABLE key_liquidation_observations (payload_json TEXT)")
+                conn.execute("INSERT INTO key_liquidation_snapshots VALUES (?)",
+                             ('{"levels":[{"side":"SHORT","price":105000}]}',))
+                conn.execute("INSERT INTO key_liquidation_observations VALUES (?)",
+                             ('{"range_code":"24h","captured_at_ms":123}',))
+                conn.execute("""
+                    INSERT INTO metric_snapshots(
+                        symbol,metric_id,market,interval,observed_at_ms,captured_at_ms,
+                        value_num,value_text,unit,source,status,basis,payload_json
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """, (
+                    "BTCUSDT", "liquidation_heatmap_24h", "BINANCE_USDM_FUTURES", "",
+                    stamp, stamp, 9000000.0, "9000000", "USD", "CoinGlass", "READY", "",
+                    '{"heatmap":"legacy"}',
+                ))
+                conn.execute("""
+                    INSERT INTO source_watermarks(
+                        source,dataset,symbol,market,interval,last_open_time_ms,
+                        last_fetch_at_ms,status,error
+                    ) VALUES(?,?,?,?,?,?,?,?,?)
+                """, (
+                    "COINGLASS_KEY_LEVELS", "key_liquidation_levels", "BTCUSDT",
+                    "COIN", "24h", stamp, stamp, "READY", None,
+                ))
+                conn.execute("""
+                    INSERT INTO collection_gaps(
+                        source,dataset,symbol,market,interval,gap_start_ms,gap_end_ms,
+                        recovery_status,updated_at_ms,error
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """, (
+                    "COINGLASS_KEY_LEVELS", "key_liquidation_levels", "BTCUSDT",
+                    "COIN", "24h", stamp, stamp + 1000, "OPEN", stamp, None,
+                ))
+                conn.execute("""
+                    INSERT INTO capture_runs(
+                        run_id,captured_at_ms,status,candle_rows_inserted,
+                        metric_rows_inserted,details_json
+                    ) VALUES(?,?,?,?,?,?)
+                """, (
+                    "legacy-heatmap-run", stamp, "ANALYZE_SUCCESS", 1, 1,
+                    '{"collector":"LOCAL_WINDOWS","heatmap_persisted":false,'
+                    '"key_liquidation_levels":{"snapshots_inserted":1}}',
+                ))
+                conn.commit()
             finally:
                 conn.close()
-            self.assertEqual(counts, [("24h", 1), ("3d", 2), ("7d", 1)])
-            self.assertEqual(observed, (base + 65 * 60 * 1000, 2))
+            migrated = MARKET_DB.MonthlyMarketDatabase(temp)
+            self.assertEqual(migrated.legacy_migration_report["tables_dropped"], 2)
+            self.assertEqual(migrated.legacy_migration_report["metric_rows_deleted"], 1)
+            self.assertEqual(migrated.legacy_migration_report["watermarks_deleted"], 1)
+            self.assertEqual(migrated.legacy_migration_report["gaps_deleted"], 1)
+            self.assertEqual(migrated.legacy_migration_report["capture_runs_scrubbed"], 1)
+            conn = sqlite3.connect(db_path)
+            try:
+                tables = {row[0] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                self.assertNotIn("key_liquidation_snapshots", tables)
+                self.assertNotIn("key_liquidation_observations", tables)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM metric_snapshots WHERE metric_id LIKE '%liquidation%'"
+                ).fetchone()[0], 0)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM metric_snapshots WHERE metric_id='spot_cvd_15m'"
+                ).fetchone()[0], 1)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM ohlcv_candles"
+                ).fetchone()[0], 1)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM source_watermarks "
+                    "WHERE lower(source) LIKE '%coinglass%' "
+                    "OR lower(source) LIKE '%heatmap%' "
+                    "OR lower(dataset) LIKE '%key_liquidation%'"
+                ).fetchone()[0], 0)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM source_watermarks WHERE dataset='ohlcv' "
+                    "AND source='BINANCE_API'"
+                ).fetchone()[0], 1)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM collection_gaps"
+                ).fetchone()[0], 0)
+                details = conn.execute(
+                    "SELECT details_json FROM capture_runs WHERE run_id='legacy-heatmap-run'"
+                ).fetchone()[0]
+                self.assertNotIn("key_liquidation", details)
+                self.assertNotIn("heatmap_persisted", details)
+                self.assertEqual(conn.execute(
+                    "SELECT value FROM schema_metadata WHERE key='schema_version'"
+                ).fetchone()[0], "5")
+            finally:
+                conn.close()
+
 
     def test_repeated_analysis_upserts_do_not_duplicate_candles_or_metric_snapshots(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -10713,23 +10233,6 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
         written = json.loads(base64.b64decode(put_payload["content"]).decode("utf-8"))
         self.assertEqual(written["latest_collector_run"], candidate)
 
-    def test_monthly_manifest_declares_utc_partitions_and_key_levels_only_storage(self):
-        with tempfile.TemporaryDirectory() as temp:
-            manager = MARKET_DB.MonthlyMarketDatabase(temp)
-            stamp = int(datetime(2026, 12, 21, tzinfo=timezone.utc).timestamp() * 1000)
-            manager.save_candles([self._candle(stamp)])
-            manifest = manager.write_local_manifest()
-            self.assertEqual(manifest["partitioning"], "UTC_CALENDAR_MONTH")
-            self.assertEqual(
-                manifest["heatmap_storage"], "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP"
-            )
-            self.assertEqual(
-                manifest["key_liquidation_levels_storage"],
-                "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
-            )
-            self.assertEqual(manifest["partitions"][0]["month"], "2026-12")
-
-
 class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
     def test_desktop_analyze_snapshots_feed_replay_context_with_normalized_units(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -11004,26 +10507,6 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
                 "tf": "8h",
             }])
             self.assertEqual(metric_result["inserted"], 1)
-            iso = datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat()
-            key_result = manager.save_key_liquidation_levels({
-                "24h": {
-                    "captured_at_local": iso,
-                    "range_label": "24 hour",
-                    "range_label_validation": "VERIFIED_AT_ANALYSIS",
-                    "expected_range_label": "24 hour",
-                    "detected_range_label": "24 hour",
-                    "levels": [{
-                        "side": "SHORT", "price_display": "102,000",
-                        "value_display": "12.4M", "distance_pct": "+2.0%",
-                        "raw_row": "SHORT 102000 12.4M +2.0%",
-                    }],
-                    "dom_validation": {
-                        "status": "DOM_VALIDATED", "row_count": 1, "valid_row_count": 1,
-                    },
-                    "refresh_verification": "VERIFIED",
-                },
-            }, captured_at_ms=stamp)
-            self.assertEqual(key_result["inserted"], 1)
             manager.record_capture_run(
                 captured_at_ms=stamp,
                 candle_count=1,
@@ -11045,8 +10528,6 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(month["integrity_check"], "ok")
             self.assertEqual(month["table_counts"]["ohlcv_candles"], 1)
             self.assertEqual(month["table_counts"]["metric_snapshots"], 1)
-            self.assertEqual(month["table_counts"]["key_liquidation_snapshots"], 1)
-            self.assertEqual(month["table_counts"]["key_liquidation_observations"], 1)
             self.assertEqual(month["table_counts"]["capture_runs"], 1)
             self.assertEqual(month["capture_run_status_counts"]["COLLECTOR_SUCCESS"], 1)
             self.assertEqual(inventory["latest_capture_run"]["status"], "COLLECTOR_SUCCESS")
@@ -11062,8 +10543,47 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
             self.assertEqual(
                 month["ohlcv_by_market_interval"]["BINANCE_USDM_FUTURES:15m"], 1,
             )
-            self.assertEqual(month["key_liquidation_by_range"]["24h"]["snapshots"], 1)
-            self.assertEqual(month["key_liquidation_observations_by_range"]["24h"], 1)
+
+    def test_monthly_manifest_declares_utc_partitions_without_heatmap_storage(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            stamp = int(datetime(2026, 12, 21, tzinfo=timezone.utc).timestamp() * 1000)
+            manager.save_candles([MonthlyMarketDatabaseTests._candle(stamp)])
+            manifest = manager.write_local_manifest()
+            self.assertEqual(manifest["schema_version"], 5)
+            self.assertEqual(manifest["partitioning"], "UTC_CALENDAR_MONTH")
+            self.assertEqual(manifest["database_scope"], "BINANCE_API_ONLY_NO_HEATMAP")
+            self.assertNotIn("heatmap_storage", manifest)
+            self.assertNotIn("key_liquidation_levels_storage", manifest)
+            self.assertEqual(manifest["partitions"][0]["month"], "2026-12")
+
+
+    def test_fresh_partition_creates_only_binance_tables(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = MARKET_DB.MonthlyMarketDatabase(temp)
+            conn = manager._connect("2026-12")
+            try:
+                tables = {
+                    row[0] for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                self.assertEqual(
+                    tables,
+                    {
+                        "schema_metadata", "ohlcv_candles", "metric_snapshots",
+                        "source_watermarks", "collection_gaps", "capture_runs",
+                    },
+                )
+                self.assertEqual(
+                    conn.execute(
+                        "SELECT value FROM schema_metadata WHERE key='schema_version'"
+                    ).fetchone()[0],
+                    "5",
+                )
+            finally:
+                conn.close()
+
 
     def test_one_minute_spot_futures_data_aggregates_into_closed_five_minute_flow(self):
         with tempfile.TemporaryDirectory() as temp:

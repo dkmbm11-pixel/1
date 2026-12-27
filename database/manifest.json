@@ -1,9 +1,7 @@
 {
-  "schema_version": 3,
+  "schema_version": 5,
   "symbol": "BTCUSDT",
   "partitioning": "UTC_CALENDAR_MONTH",
-  "heatmap_storage": "KEY_LIQUIDATION_LEVELS_ONLY_NO_FULL_HEATMAP",
-  "key_liquidation_levels_storage": "FULL_SNAPSHOTS_DEDUPLICATED_BY_CONSECUTIVE_CONTENT",
   "partitions": {
     "2025-12": {
       "month": "2025-12",
@@ -338,5 +336,6 @@
         "failure_pattern_counts": {}
       }
     }
-  }
+  },
+  "database_scope": "BINANCE_API_ONLY_NO_HEATMAP"
 }

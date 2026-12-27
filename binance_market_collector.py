@@ -1009,7 +1009,6 @@ def collect(project_root, token=None, repository=DATABASE_REPOSITORY, api_key=No
             "runtime": collector_runtime_metadata(collector=str(collector_source or "GITHUB_ACTIONS").upper()),
             "database_storage_mode": "LOCAL_ONLY" if local_only else "GITHUB_RELEASE_SYNC",
             "restored_months": restored,
-            "heatmap_stored": False,
             "partial": bool(failed_datasets),
             "failed_datasets": failed_datasets,
             "failure_diagnostics": _collector_failure_diagnostics(results),

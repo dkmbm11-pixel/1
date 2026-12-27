@@ -1,0 +1,36 @@
+name: Rebuild Binance Market DB Without Heatmap
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/rebuild_market_database_no_heatmap.py"
+      - ".github/workflows/rebuild-market-db-no-heatmap.yml"
+      - "binance_market_database.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rebuild-binance-market-db-no-heatmap
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Rebuild all monthly Release databases with schema 5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python scripts/rebuild_market_database_no_heatmap.py
