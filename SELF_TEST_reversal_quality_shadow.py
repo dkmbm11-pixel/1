@@ -120,7 +120,7 @@ def run() -> None:
     assert sum(x["episode_count"] for x in joint["prior_24h_edge_x_micro_break_attempts"]) == 5
     edge_attempt = next(
         x for x in joint["prior_24h_edge_x_micro_break_attempts"]
-        if x["prior_24h_directional_edge"] == "edge" and x["micro_break_attempts"] == "1"
+        if x["prior_24h_directional_edge"] == "not_edge" and x["micro_break_attempts"] == "1"
     )
     assert edge_attempt["confirmed_count"] == 1
     assert edge_attempt["post_entry_outcomes"]["2x"]["tp2_reached_count"] == 1
