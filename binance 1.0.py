@@ -10614,7 +10614,7 @@ class BTCAnalysisEngine:
         else: lines.append("Không phát hiện thiếu trường theo các rule đang bật.")
         lines += [
             f"Flow coverage: Spot {quality['spot_flow_coverage_pct']:.0f}% · Futures {quality['futures_flow_coverage_pct']:.0f}% · mixed-timeframe observation span {quality['sample_spread_minutes']} phút (diagnostic only; freshness checked per metric)",
-            f                        "Signed metric: dấu trừ = âm; không có dấu trừ = dương. Hai số màu được giữ riêng, không tự chọn hoặc cộng.",
+            "Signed metric: dấu trừ = âm; không có dấu trừ = dương. Hai số màu được giữ riêng, không tự chọn hoặc cộng.",
                         "Order Book Depth/Bid-Ask panels are excluded from the active reversal engine because passive liquidity can be cancelled and overlaps with executed flow.",
             "OHLC chỉ dùng nến đã đóng từ Binance USD-M Futures BTCUSDT. Khi OHLC thiếu/không hợp lệ, PRE-ALERT chỉ dùng chart price/fresh Binance metrics; candle pattern và Entry chính thức bị khóa. Nếu chart snapshot và ticker mới đều stale/không có timestamp hợp lệ, Entry giữ WAIT_LIVE_PRICE_REVALIDATION.",
         ]
